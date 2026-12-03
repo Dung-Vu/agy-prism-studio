@@ -20,7 +20,6 @@ import {
   collectNativePluginEntries,
   createInstallManifestPayload,
 } from '../scripts/build-common.mjs';
-import { collectLinuxPortableEntries } from '../scripts/build-linux.mjs';
 
 const require = createRequire(import.meta.url);
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -256,14 +255,12 @@ test('R2 Task 2: Ch8 periodicPicker <2KB stub prewarms/intercepts, upgrades via 
   assert.equal(probeFull.hasPeriodicPicker, true);
   assert.equal(probeFull.periodicPickerCodeHash, stubMountRes.codeHash);
 
-  // 三端打包清单与安装保护清单校验
+  // Win/macOS 打包清单与安装保护清单校验
   const topNames = new Set(collectOptionalOmniTopEntries().map((e) => e.name));
   assert.equal(topNames.has('vendor/periodic-picker/periodic-picker-stub.js'), true, 'Win/macOS top entries must include periodic-picker-stub.js');
   const nativeEntries = collectNativePluginEntries();
   const nativeNames = new Set(nativeEntries.map((e) => e.name));
   assert.equal(nativeNames.has('native-plugin/vendor/periodic-picker/periodic-picker-stub.js'), true);
-  const linuxNames = new Set(collectLinuxPortableEntries().map((e) => e.name));
-  assert.equal(linuxNames.has('obsidian-prism-linux/native-plugin/vendor/periodic-picker/periodic-picker-stub.js'), true);
   const { manifest } = createInstallManifestPayload({ pluginEntries: nativeEntries });
   assert.ok(manifest.files.some((f) => f.path === 'vendor/periodic-picker/periodic-picker-stub.js'));
   assert.ok(PROTECTED_USER_PATHS.includes('.bundle-cache/'));

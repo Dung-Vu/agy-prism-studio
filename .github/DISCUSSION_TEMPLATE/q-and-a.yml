@@ -17,7 +17,6 @@ body:
         - Windows 10
         - macOS (Apple Silicon)
         - macOS (Intel)
-        - Linux
     validations:
       required: true
 
@@ -26,7 +25,7 @@ body:
     attributes:
       label: Installation Method / 安装方式
       options:
-        - Installer (Windows .exe / macOS .dmg / Linux tarball)
+        - Installer (Windows .exe / macOS .dmg)
         - Node CLI (npm run install:plugin / node inject.js)
         - Git Sync
     validations:

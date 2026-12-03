@@ -21,7 +21,6 @@ body:
         - Windows 10
         - macOS (Apple Silicon)
         - macOS (Intel)
-        - Linux
         - Other / 其他
     validations:
       required: true
@@ -50,7 +49,7 @@ body:
       label: Installation Method / 安装方式
       description: How did you install or sync Obsidian Prism? / 你是如何安装或同步 Obsidian Prism 的？
       options:
-        - Installer (Windows .exe / macOS .dmg / Linux tarball)
+        - Installer (Windows .exe / macOS .dmg)
         - Node CLI (npm run install:plugin / node inject.js)
         - Git Sync (git pull / repo-sync)
     validations:

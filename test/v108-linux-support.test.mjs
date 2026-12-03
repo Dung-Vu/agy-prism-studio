@@ -4,7 +4,6 @@ import EventEmitter from 'node:events';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 
@@ -24,14 +23,6 @@ const {
   resolveLinuxHostExecutable,
   launchHostWithCdpFlag,
 } = await import('../sidecars/daemon/conversation-archive.mjs');
-const {
-  ARCHIVE_ROOT_PREFIX,
-  generateInstallSh,
-  generateUninstallSh,
-  generateStatusSh,
-  parseTarEntries,
-  buildLinuxPortable,
-} = await import('../scripts/build-linux.mjs');
 
 function makeTempDir(prefix = 'obsidian-prism-linux-test-') {
   return fs.mkdtempSync(path.join(os.tmpdir(), prefix));
@@ -694,79 +685,6 @@ test('installPlugin / uninstallPlugin Linux branch: case-sensitive paths, manage
   }
 });
 
-test('scripts/build-linux.mjs builds valid zero-dependency portable tar.gz in tmpdir with clean POSIX scripts', () => {
-  const tmpRoot = makeTempDir();
-  try {
-    const outTarGz = path.join(tmpRoot, 'obsidian-prism-linux-portable.tar.gz');
-    const buildRes = buildLinuxPortable({ outPath: outTarGz });
-    assert.equal(fs.existsSync(outTarGz), true);
-    assert.ok(buildRes.sizeBytes > 10 * 1024);
-    assert.ok(buildRes.fileCount > 30);
-
-    const gzBuf = fs.readFileSync(outTarGz);
-    const entries = parseTarEntries(gzBuf);
-    const byName = new Map(entries.map((e) => [e.name, e]));
-
-    for (const shRel of ['install.sh', 'uninstall.sh', 'status.sh']) {
-      const fullName = `${ARCHIVE_ROOT_PREFIX}/${shRel}`;
-      const entry = byName.get(fullName);
-      assert.ok(entry, `Missing ${fullName} in tarball`);
-      assert.equal(entry.mode & 0o777, 0o755, `${fullName} must be executable (0755)`);
-      const text = entry.data.toString('utf8');
-      assert.equal(text.includes('\r'), false, `${fullName} must use pure LF`);
-      assert.equal(entry.data[0] === 0xef && entry.data[1] === 0xbb && entry.data[2] === 0xbf, false);
-      assert.equal(/kill\s+-9|SIGKILL|pkill\s+-9/i.test(text), false, `${fullName} must not use SIGKILL`);
-      assert.equal(/patch-asar/i.test(text), false, `${fullName} must never invoke patch-asar`);
-      assert.ok(text.includes('tools/install-plugin.cjs'), `${fullName} must delegate to tools/install-plugin.cjs`);
-    }
-
-    assert.ok(byName.get(`${ARCHIVE_ROOT_PREFIX}/uninstall.sh`).data.toString('utf8').includes('remove.js'));
-
-    // Verify complete native-plugin payload inside tarball (without legacy patch-asar.cjs or pruned dead vendor files)
-    for (const required of [
-      'native-plugin/cdp.js',
-      'native-plugin/style.css',
-      'native-plugin/remove.js',
-      'native-plugin/plugin.json',
-      'native-plugin/tools/install-plugin.cjs',
-      'native-plugin/sidecars/daemon/main.mjs',
-      'native-plugin/sidecars/daemon/conversation-archive.mjs',
-      'native-plugin/assets/logo.svg',
-      'assets/obsidian-prism-256.png',
-    ]) {
-      const entry = byName.get(`${ARCHIVE_ROOT_PREFIX}/${required}`);
-      assert.ok(entry && entry.size > 0, `Missing required tarball entry: ${required}`);
-    }
-    for (const excluded of [
-      'native-plugin/tools/patch-asar.cjs',
-      'native-plugin/vendor/pulse-dashboard/sidecars/panel/sdk.mjs',
-      'native-plugin/vendor/pulse-dashboard/sidecars/panel/format.mjs',
-      'native-plugin/vendor/pulse-dashboard/compat/inline-widget.cjs',
-      'native-plugin/vendor/pulse-dashboard/compat/usage-ui.cjs',
-      'native-plugin/vendor/pulse-dashboard/compat/runtime-ui.mjs',
-    ]) {
-      assert.equal(byName.has(`${ARCHIVE_ROOT_PREFIX}/${excluded}`), false, `Linux tarball must NOT bundle excluded file: ${excluded}`);
-    }
-
-    // On Linux CI, run real `bash -n` syntax validation on all generated shell scripts
-    if (process.platform === 'linux') {
-      const scripts = [
-        ['install.sh', generateInstallSh()],
-        ['uninstall.sh', generateUninstallSh()],
-        ['status.sh', generateStatusSh()],
-        ['relaunch.sh', cdp.LINUX_DETACHED_RELAUNCH_SH],
-      ];
-      for (const [name, content] of scripts) {
-        const scriptFile = path.join(tmpRoot, name);
-        fs.writeFileSync(scriptFile, content, 'utf8');
-        execFileSync(name === 'relaunch.sh' ? '/bin/sh' : 'bash', ['-n', scriptFile], { stdio: 'pipe' });
-      }
-    }
-  } finally {
-    fs.rmSync(tmpRoot, { recursive: true, force: true });
-  }
-});
-
 test('style.css Antigravity 2.29.1 selectors, zero :has(), ASCII-only, Ch1 budget < 550,000 B, and UTF-8 LF hygiene', () => {
   const cssPath = path.join(ROOT_DIR, 'style.css');
   const css = fs.readFileSync(cssPath, 'utf8');
@@ -792,7 +710,6 @@ test('style.css Antigravity 2.29.1 selectors, zero :has(), ASCII-only, Ch1 budge
     'sidecars/daemon/main.mjs',
     'sidecars/daemon/conversation-archive.mjs',
     'tools/install-plugin.cjs',
-    'scripts/build-linux.mjs',
     '.github/workflows/release.yml',
     'test/v108-linux-support.test.mjs',
   ];

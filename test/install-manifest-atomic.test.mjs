@@ -24,7 +24,6 @@ import {
 } from '../src/platform/install-manifest.cjs';
 import { copyUpdatedRuntimeFromRepo, syncPluginDirWithManifest } from '../src/platform/repo-sync.cjs';
 import { collectNativePluginEntries, createInstallManifestPayload } from '../scripts/build-common.mjs';
-import { buildLinuxPortable, parseTarEntries, ARCHIVE_ROOT_PREFIX } from '../scripts/build-linux.mjs';
 import { buildInstaller } from '../scripts/build-installer.mjs';
 
 const require = createRequire(import.meta.url);
@@ -386,7 +385,7 @@ test('Cross-platform sync parity: assets/screenshots excluded, remove.js aligns 
   assert.ok(PURGE_DATA_FILES.includes('obsidian-prism-storage-guard-state.json'));
   assert.deepEqual([...removeMod.PURGE_EXACT_FILES].sort(), [...PURGE_DATA_FILES].sort());
 
-  // 2) build-common & build-linux exclude assets/screenshots and include install-manifest.json
+  // 2) build-common excludes assets/screenshots and include install-manifest.json
   const nativeEntries = collectNativePluginEntries();
   assert.equal(
     nativeEntries.some((e) => e.name.toLowerCase().includes('assets/screenshots')),
@@ -403,19 +402,6 @@ test('Cross-platform sync parity: assets/screenshots excluded, remove.js aligns 
 
   const tmpDir = mkTmp('prism-parity-');
   try {
-    // Linux portable tarball contains both top-level and native-plugin/install-manifest.json and 0 assets/screenshots
-    const outTarGz = path.join(tmpDir, 'linux.tar.gz');
-    buildLinuxPortable({ outPath: outTarGz });
-    const tarEntries = parseTarEntries(fs.readFileSync(outTarGz));
-    const names = new Set(tarEntries.map((e) => e.name));
-    assert.equal(names.has(`${ARCHIVE_ROOT_PREFIX}/${INSTALL_MANIFEST_FILENAME}`), true);
-    assert.equal(names.has(`${ARCHIVE_ROOT_PREFIX}/native-plugin/${INSTALL_MANIFEST_FILENAME}`), true);
-    assert.equal(
-      [...names].some((n) => n.toLowerCase().includes('assets/screenshots')),
-      false,
-      'Linux tarball must exclude assets/screenshots'
-    );
-
     // 3) copyUpdatedRuntimeFromRepo excludes assets/screenshots, preserves custom.css/wallpapers/, and cleans obsoletePaths
     const fakeRepo = path.join(tmpDir, 'repo');
     const fakePlugin = path.join(tmpDir, 'plugin');
