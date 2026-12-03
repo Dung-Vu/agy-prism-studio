@@ -27,39 +27,20 @@ namespace AgyClaudeStyle
         {
             if (string.IsNullOrEmpty(raw)) return null;
             string s = raw.Trim().ToLowerInvariant();
-            if (s.Length == 0 || s == "auto" || s == "system" || s == "default")
-            {
-                return null;
-            }
-            if (s == "zh" ||
-                s.StartsWith("zh-", StringComparison.Ordinal) ||
-                s.StartsWith("zh_", StringComparison.Ordinal) ||
-                s == "cn" ||
-                s == "chinese")
-            {
-                return "zh";
-            }
+            if (s.Length == 0 || s == "auto" || s == "system" || s == "default") return null;
+            if (s == "zh" || s.StartsWith("zh-", StringComparison.Ordinal) || s.StartsWith("zh_", StringComparison.Ordinal) || s == "cn" || s == "chinese") return "zh";
             return "en";
         }
 
         public static void SetPreferredLang(string lang)
         {
             string normalized = NormalizeLang(lang);
-            lock (_langLock)
-            {
-                _explicitLang = normalized;
-            }
+            lock (_langLock) { _explicitLang = normalized; }
         }
 
         public static string ExplicitLang
         {
-            get
-            {
-                lock (_langLock)
-                {
-                    return _explicitLang;
-                }
-            }
+            get { lock (_langLock) { return _explicitLang; } }
         }
 
         public static string EffectiveLang
@@ -67,27 +48,15 @@ namespace AgyClaudeStyle
             get
             {
                 string explicitCopy;
-                lock (_langLock)
-                {
-                    explicitCopy = _explicitLang;
-                }
-                if (!string.IsNullOrEmpty(explicitCopy))
-                {
-                    return explicitCopy;
-                }
+                lock (_langLock) { explicitCopy = _explicitLang; }
+                if (!string.IsNullOrEmpty(explicitCopy)) return explicitCopy;
                 string envLang = NormalizeLang(Environment.GetEnvironmentVariable("AG_PRISM_LANG"));
-                if (!string.IsNullOrEmpty(envLang))
-                {
-                    return envLang;
-                }
+                if (!string.IsNullOrEmpty(envLang)) return envLang;
                 string uiName = "";
                 try
                 {
                     CultureInfo ui = CultureInfo.CurrentUICulture;
-                    if (ui != null && !string.IsNullOrEmpty(ui.Name))
-                    {
-                        uiName = ui.Name;
-                    }
+                    if (ui != null && !string.IsNullOrEmpty(ui.Name)) uiName = ui.Name;
                 }
                 catch { }
                 return uiName.StartsWith("zh", StringComparison.OrdinalIgnoreCase) ? "zh" : "en";
@@ -246,13 +215,44 @@ namespace AgyClaudeStyle
             _ws = ws;
         }
 
+        public static bool IsAllowedLoopbackWsUri(Uri uri)
+        {
+            if (uri == null || !uri.IsAbsoluteUri || !string.IsNullOrEmpty(uri.UserInfo)) return false;
+            string s = uri.Scheme.ToLowerInvariant();
+            if (s != "ws" && s != "wss") return false;
+            string h = (!string.IsNullOrEmpty(uri.DnsSafeHost) ? uri.DnsSafeHost : (uri.Host ?? "")).Trim('[', ']').ToLowerInvariant();
+            if (h == "127.0.0.1" || h == "localhost" || h == "::1") return true;
+            IPAddress ip;
+            return IPAddress.TryParse(h, out ip) && ip.AddressFamily == AddressFamily.InterNetworkV6 && IPAddress.IPv6Loopback.Equals(ip);
+        }
+
+        public static bool IsAllowedCdpMethod(string method)
+        {
+            if (string.IsNullOrEmpty(method)) return false;
+            if (method == "Browser.close") return true;
+            int dot = method.IndexOf('.');
+            if (dot <= 0 || dot >= method.Length - 1) return false;
+            string d = method.Substring(0, dot);
+            if (d != "Page" && d != "Runtime" && d != "Target") return false;
+            for (int i = dot + 1; i < method.Length; i++)
+            {
+                char c = method[i];
+                if (!((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9'))) return false;
+            }
+            return true;
+        }
+
         public static async Task<CdpSession> ConnectAsync(string wsUrl, int timeoutMs)
         {
+            Uri uri;
+            if (string.IsNullOrEmpty(wsUrl) || !Uri.TryCreate(wsUrl.Trim(), UriKind.Absolute, out uri) || !IsAllowedLoopbackWsUri(uri))
+                throw new InvalidOperationException("Refused non-loopback CDP WebSocket URL");
             ClientWebSocket ws = new ClientWebSocket();
+            ws.Options.Proxy = null;
             CancellationTokenSource cts = new CancellationTokenSource(timeoutMs);
             try
             {
-                await ws.ConnectAsync(new Uri(wsUrl), cts.Token).ConfigureAwait(false);
+                await ws.ConnectAsync(uri, cts.Token).ConfigureAwait(false);
                 CdpSession session = new CdpSession(ws);
                 session.StartReceiveLoop();
                 return session;
@@ -262,10 +262,7 @@ namespace AgyClaudeStyle
                 try { ws.Dispose(); } catch { }
                 throw;
             }
-            finally
-            {
-                cts.Dispose();
-            }
+            finally { cts.Dispose(); }
         }
 
         public void On(string method, Action<Dictionary<string, object>> callback)
@@ -284,6 +281,7 @@ namespace AgyClaudeStyle
 
         public async Task<Dictionary<string, object>> SendAsync(string method, Dictionary<string, object> parameters, int timeoutMs)
         {
+            if (!IsAllowedCdpMethod(method)) throw new InvalidOperationException("Blocked CDP method: " + (method ?? ""));
             if (_closed) throw new InvalidOperationException("CDP connection closed");
             int id = Interlocked.Increment(ref _nextId);
             Dictionary<string, object> payload = new Dictionary<string, object>(StringComparer.Ordinal);
@@ -544,7 +542,6 @@ namespace AgyClaudeStyle
             HttpClientHandler handler = new HttpClientHandler();
             handler.UseProxy = false;
             HttpClient client = new HttpClient(handler);
-            // 高于 Windows loopback TCP SYN 重传(~2.1s)，以捕获 ConnectionRefused
             client.Timeout = TimeSpan.FromMilliseconds(3000);
             return client;
         }
@@ -712,7 +709,6 @@ namespace AgyClaudeStyle
                 res.IsConnectionRefused = isRefused;
                 res.IsTransientTimeout = isTimeout;
                 res.ConsecutiveFailures = nextFailures;
-                // 活跃会话：Refused 立即判死，瞬态超时连败 2 次判死
                 if (isRefused)
                 {
                     res.IsStalePort = true;
@@ -836,9 +832,10 @@ namespace AgyClaudeStyle
         private static readonly string[] AutoOnOffValues = new string[] { "auto", "on", "off" };
         private static readonly string[] StrictOnBoolKeys = new string[] { "ignoreReducedMotion", "sidebarCompact", "codeLigatures", "autoArchiveOnExit" };
         private static readonly string[] NotOffBoolKeys = new string[] { "homeGlow", "smoothCaret", "contextMenu" };
-        private static readonly string[] BoolToOnOffKeys = new string[] { "telemetryModule", "effortSliderModule", "effortMemory", "sidebarNavFold", "projectPartitions", "omniModule", "sidebarStudio", "autoUpdate" };
+        private static readonly string[] BoolToOnOffKeys = new string[] { "telemetryModule", "effortSliderModule", "effortMemory", "sidebarNavFold", "projectPartitions", "omniModule", "sidebarStudio", "autoUpdate", "inlineDiffModule", "wallpaperModule", "suggesterModule" };
 
-        // Schema 表（与 schema.cjs 56 键对齐）
+        private static bool IsOptOnOffKey(string k) { return k == "inlineDiffModule" || k == "wallpaperModule" || k == "suggesterModule"; }
+
         private static readonly string[,] EnumSchemaSpecs = new string[,]
         {
             { "language", "auto", "L" }, { "lang", "auto", "L" },
@@ -1110,6 +1107,7 @@ namespace AgyClaudeStyle
                             if (kv.Value is bool) cfg[kv.Key] = kv.Value;
                             continue;
                         }
+                        if (IsOptOnOffKey(kv.Key)) { string mv = kv.Value as string; if (mv == "on" || mv == "off") cfg[kv.Key] = mv; continue; }
                         bool isKnown = BuiltinValidators.ContainsKey(kv.Key) || (manifest != null && manifest.Validators != null && manifest.Validators.ContainsKey(kv.Key));
                         if (!isKnown || ValidateConfigEntry(manifest, kv.Key, kv.Value))
                         {
@@ -1150,10 +1148,8 @@ namespace AgyClaudeStyle
                 long iv;
                 return TryGetSchemaInteger(value, out iv) && iv >= 500L && iv <= 60000L;
             }
-            if (key == "autoPromptCdpRelaunch" || key == "autoRelaunchOnBareLaunch")
-            {
-                return value is bool;
-            }
+            if (key == "autoPromptCdpRelaunch" || key == "autoRelaunchOnBareLaunch") return value is bool;
+            if (IsOptOnOffKey(key)) { string mv = value as string; return mv == "on" || mv == "off"; }
             object rule = null;
             if (manifest == null || manifest.Validators == null || !manifest.Validators.TryGetValue(key, out rule))
             {
@@ -1223,7 +1219,6 @@ namespace AgyClaudeStyle
         [DllImport("kernel32.dll", SetLastError = true)]
         private static extern bool FindClose(IntPtr hFindFile);
 
-        // 放行 WOF/OneDrive/Dedup 非重定向标签，其余 Fail-Closed
         public static bool IsSafeNonRedirectReparseTag(uint tag)
         {
             if (tag == IO_REPARSE_TAG_WOF ||
@@ -1367,7 +1362,6 @@ namespace AgyClaudeStyle
             return IsUnsafeReparsePoint(path, out tag);
         }
 
-        // FindFirstFileW 判定不安全重解析点（非 NotFound 错误一律 Fail-Closed）
         public static bool IsUnsafeReparsePoint(string path, out uint reparseTag)
         {
             reparseTag = 0u;
@@ -1428,7 +1422,6 @@ namespace AgyClaudeStyle
             return full.TrimEnd('\\', '/');
         }
 
-        // 检查目录祖先链不安全重解析点（异常 Fail-Closed）
         public static bool HasUnsafeReparsePointInChain(string dirPath, out string unsafePath, out uint reparseTag)
         {
             unsafePath = dirPath ?? "";
@@ -1449,9 +1442,10 @@ namespace AgyClaudeStyle
                 string stopRoot = null;
                 string userHome = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
                 if (string.IsNullOrEmpty(userHome)) userHome = Environment.GetEnvironmentVariable("USERPROFILE");
-                if (!string.IsNullOrEmpty(userHome))
+                string normHome = !string.IsNullOrEmpty(userHome) ? NormalizeChainPath(userHome) : null;
+                if (!string.IsNullOrEmpty(normHome))
                 {
-                    string defaultGemini = NormalizeChainPath(Path.Combine(userHome, ".gemini"));
+                    string defaultGemini = NormalizeChainPath(Path.Combine(normHome, ".gemini"));
                     string defaultGeminiPrefix = defaultGemini.TrimEnd('\\', '/') + Path.DirectorySeparatorChar;
                     if (string.Equals(cur, defaultGemini, StringComparison.OrdinalIgnoreCase) ||
                         cur.StartsWith(defaultGeminiPrefix, StringComparison.OrdinalIgnoreCase))
@@ -1476,7 +1470,13 @@ namespace AgyClaudeStyle
                 }
                 if (string.IsNullOrEmpty(stopRoot))
                 {
-                    stopRoot = cur;
+                    if (!string.IsNullOrEmpty(normHome) && (string.Equals(cur, normHome, StringComparison.OrdinalIgnoreCase) || cur.StartsWith(normHome.TrimEnd('\\', '/') + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)))
+                        stopRoot = normHome;
+                    else
+                    {
+                        string pr = Path.GetPathRoot(cur);
+                        if (!string.IsNullOrEmpty(pr)) stopRoot = NormalizeChainPath(pr);
+                    }
                 }
 
                 string walk = cur;
@@ -1865,7 +1865,6 @@ namespace AgyClaudeStyle
         {
             accessDenied = false;
             if (pid <= 0) return "";
-            // 纯 PEB 通道：遇拒绝/退出即返，瞬态空串极短重试
             int maxAttempts = 2;
             int retryDelayMs = allowRetry ? 50 : 25;
             for (int attempt = 0; attempt < maxAttempts; attempt++)
@@ -2714,7 +2713,6 @@ namespace AgyClaudeStyle
                 return dirs;
             }
 
-            // 隔离测试沙盒，避免触碰真实桌面快捷方式
             if (IsTestSandboxEnvironment(installDir))
             {
                 return dirs;
@@ -2927,7 +2925,6 @@ namespace AgyClaudeStyle
                         string nextArgs = string.IsNullOrEmpty(origArgs.Trim())
                             ? CdpOptInFlag
                             : (origArgs.TrimEnd() + " " + CdpOptInFlag);
-                        // 清理普通 .lnk 只读属性后以 MS-SHLLINK 写回
                         ClearReadOnlyAndHiddenAttributes(lnkPath);
                         WindowsLnkCodec.WriteArguments(lnkPath, nextArgs);
                         recorded.Add(lnkPath);
@@ -3079,6 +3076,7 @@ namespace AgyClaudeStyle
 
         public static BareHostProcessInfo FindBareAntigravityMainProcess()
         {
+#if DEBUG
             string mockPidEnv = Environment.GetEnvironmentVariable("AG_PRISM_MOCK_BARE_HOST_PID");
             int mockPid;
             if (!string.IsNullOrEmpty(mockPidEnv) && int.TryParse(mockPidEnv.Trim(), out mockPid) && mockPid > 0)
@@ -3114,6 +3112,7 @@ namespace AgyClaudeStyle
                 }
                 return null;
             }
+#endif
 
             try
             {
@@ -3132,7 +3131,6 @@ namespace AgyClaudeStyle
                         }
                         catch (Win32Exception wex)
                         {
-                            // 权限不足跳过，防误判裸启
                             if (wex.NativeErrorCode == ERROR_ACCESS_DENIED) continue;
                         }
                         if (exited) continue;
@@ -3142,7 +3140,6 @@ namespace AgyClaudeStyle
                         string cmd = QueryWindowsProcessCommandLine(p.Id, hasMainWindow, out accessDenied);
                         if (string.IsNullOrEmpty(cmd))
                         {
-                            // 命令行不可读时不激活 fallback，防误判带参管理员窗口
                             if (!accessDenied && windowFallbackCandidate == null && hasMainWindow)
                             {
                                 bool mainModuleDenied = false;
@@ -3175,11 +3172,7 @@ namespace AgyClaudeStyle
                         {
                             continue;
                         }
-                        if (cmd.IndexOf("--remote-debugging-port", StringComparison.OrdinalIgnoreCase) >= 0)
-                        {
-                            // A host process already opted into CDP is running
-                            return null;
-                        }
+                        if (cmd.IndexOf("--remote-debugging-port", StringComparison.OrdinalIgnoreCase) >= 0) return null;
                         if (candidate == null)
                         {
                             long stMs = ProcessStartEpochMs(p);
@@ -3334,7 +3327,6 @@ namespace AgyClaudeStyle
         public static void RecordPromptedForHost(int hostPid, long startTimeMs, string decision, string installDir, string pluginDir)
         {
             if (hostPid <= 0) return;
-            // 先记内存防磁盘只读时重复弹窗
             RememberPromptedHostInMemory(hostPid, startTimeMs);
             string hostKey = hostPid + ":" + startTimeMs;
             Dictionary<string, object> obj = new Dictionary<string, object>(StringComparer.Ordinal);
@@ -3381,12 +3373,14 @@ namespace AgyClaudeStyle
 
         public static bool PromptUserForCdpRelaunch()
         {
+#if DEBUG
             string mockDec = Environment.GetEnvironmentVariable("AG_PRISM_MOCK_RELAUNCH_DECISION");
             if (!string.IsNullOrEmpty(mockDec))
             {
                 return string.Equals(mockDec.Trim(), "yes", StringComparison.OrdinalIgnoreCase) ||
                        string.Equals(mockDec.Trim(), "1", StringComparison.OrdinalIgnoreCase);
             }
+#endif
             string text = GetCdpRelaunchPromptText();
             string caption = GetCdpRelaunchPromptCaption();
             int ans = MessageBoxW(IntPtr.Zero, text, caption, MB_YESNO | MB_ICONQUESTION | MB_SETFOREGROUND);
@@ -3406,27 +3400,27 @@ namespace AgyClaudeStyle
             try
             {
                 Process target = null;
+                bool exitedCleanly = false;
                 try
                 {
                     target = Process.GetProcessById(host.Pid);
-                    if (!target.HasExited)
+                    if (target.HasExited) exitedCleanly = true;
+                    else
                     {
                         try { target.CloseMainWindow(); } catch { }
                         int softWait = Math.Min(8000, Math.Max(1000, waitExitMs));
-                        if (!target.WaitForExit(softWait) && !target.HasExited)
-                        {
-                            try { target.Kill(); } catch { }
-                            target.WaitForExit(4000);
-                        }
+                        exitedCleanly = target.WaitForExit(softWait) || target.HasExited;
                     }
                 }
+                catch (ArgumentException) { exitedCleanly = true; }
                 catch { }
-                finally
+                finally { if (target != null) { try { target.Dispose(); } catch { } } }
+                if (!exitedCleanly)
                 {
-                    if (target != null) { try { target.Dispose(); } catch { } }
+                    if (log != null) log(InstallerI18n.TrFormat("Antigravity (PID {0}) 退出超时，已中止重开", "Antigravity (PID {0}) exit timed out; relaunch aborted", host.Pid));
+                    return false;
                 }
 
-                // Wait until single-instance lock holder is fully gone before spawning --remote-debugging-port=0
                 int waited = 0;
                 while (waited < 5000)
                 {
@@ -3437,8 +3431,11 @@ namespace AgyClaudeStyle
                 }
                 Thread.Sleep(250);
 
-                string launchArgs = Environment.GetEnvironmentVariable("AG_PRISM_MOCK_RELAUNCH_ARGS");
-                if (string.IsNullOrEmpty(launchArgs)) launchArgs = CdpOptInFlag;
+                string launchArgs = CdpOptInFlag;
+#if DEBUG
+                string mockLaunchArgs = Environment.GetEnvironmentVariable("AG_PRISM_MOCK_RELAUNCH_ARGS");
+                if (!string.IsNullOrEmpty(mockLaunchArgs)) launchArgs = mockLaunchArgs;
+#endif
                 ProcessStartInfo psi = new ProcessStartInfo();
                 psi.FileName = host.ExePath;
                 psi.Arguments = launchArgs;
@@ -4000,7 +3997,6 @@ namespace AgyClaudeStyle
         public int ExtraDataStart;
     }
 
-    // 纯 C# MS-SHLLINK 读写器与 ShellLink COM 创建器
     public static class WindowsLnkCodec
     {
         public const int HeaderSize = 0x4C;
@@ -4232,7 +4228,6 @@ namespace AgyClaudeStyle
                 if (blockSize >= 8)
                 {
                     uint sig = ReadUInt32LE(buf, off + 4);
-                    // EnvironmentVariableDataBlock (MS-SHLLINK 2.5.4)
                     if (sig == 0xA0000001u && blockSize >= 0x0314)
                     {
                         string uni = ReadNullTerminatedUtf16LE(buf, off + 268, off + 268 + 520);
@@ -4517,7 +4512,6 @@ namespace AgyClaudeStyle
                 return output;
             }
 
-            // ANSI .lnk 写非 ASCII 时升格 IsUnicode 并无损转码 StringData
             uint upgradedFlags = parsed.Flags | FlagIsUnicode | FlagHasArguments;
             List<byte[]> chunks = new List<byte[]>();
             byte[] beforeStrings = new byte[parsed.StringDataStart];

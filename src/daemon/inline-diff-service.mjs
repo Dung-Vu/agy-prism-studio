@@ -32,7 +32,7 @@ const INLINE_DIFF_GIT_TTL_MS = 2500;
 const INLINE_DIFF_GIT_META_CACHE_MAX = 128;
 const INLINE_DIFF_GIT_STATUS_MAX_BUFFER = 256 * 1024;
 const INLINE_DIFF_MAX_GIT_CONFIG_BYTES = 64 * 1024;
-const INLINE_DIFF_UNSAFE_GIT_CONFIG_FILTER_RE = /^[ \t]*\[filter\s+/im;
+const INLINE_DIFF_UNSAFE_GIT_CONFIG_FILTER_RE = /^[ \t]*\[[ \t]*(?:filter|include|includeif)\b/im;
 const INLINE_DIFF_UNSAFE_GIT_CONFIG_FSMONITOR_RE = /\bfsmonitor\s*=/i;
 
 const inlineDiffLruCache = new Map();
@@ -125,6 +125,8 @@ function execGitInlineDiff(
           GIT_TERMINAL_PROMPT: '0',
           GIT_LITERAL_PATHSPECS: '1',
           GIT_OPTIONAL_LOCKS: '0',
+          GIT_CONFIG_NOSYSTEM: '1',
+          GIT_CONFIG_GLOBAL: process.platform === 'win32' ? 'NUL' : '/dev/null',
           NoDefaultCurrentDirectoryInExePath: '1',
         },
       },
@@ -614,7 +616,6 @@ export async function readSafeInlineDiff(rawUri, opts = {}) {
   let realCommonGitDir = null;
   let gitRelPath = '';
   let gitIndexMtimeMs = 0;
-  let isNonGit = false;
   const fastGit = findGitRootFast(dir, { noCache: Boolean(opts?.noCache) });
   if (fastGit.status === 'invalid') {
     return { ok: false, reason: 'outside_git_repo', error: 'outside_git_repo' };
@@ -644,13 +645,12 @@ export async function readSafeInlineDiff(rawUri, opts = {}) {
       return { ok: false, reason: 'outside_git_repo', error: 'outside_git_repo' };
     }
   } else {
-    // 已通过全部路径规范化、敏感路径、UNC/ADS 与非符号链接校验的纯非 Git 文件：降级为受控只读快照
-    isNonGit = true;
+    return { ok: false, reason: 'outside_git_repo', error: 'outside_git_repo' };
   }
 
-  const skipGitSubprocess = isNonGit || hasUnsafeGitConfig(realGitDir, realCommonGitDir, { noCache: Boolean(opts?.noCache) });
-  const wantCommitFallback = !isNonGit && (hintAdd > 0 || hintDel > 0) && !hintIsCreated ? 1 : 0;
-  const rawCacheKey = `${realPath}|${st.mtimeMs}|${st.size}|${isNonGit ? 'nogit' : gitIndexMtimeMs}|${skipGitSubprocess ? 1 : 0}|${wantCommitFallback}|${maxReadBytes}|${gitMaxBuffer}`;
+  const skipGitSubprocess = hasUnsafeGitConfig(realGitDir, realCommonGitDir, { noCache: Boolean(opts?.noCache) });
+  const wantCommitFallback = (hintAdd > 0 || hintDel > 0) && !hintIsCreated ? 1 : 0;
+  const rawCacheKey = `${realPath}|${st.mtimeMs}|${st.size}|${gitIndexMtimeMs}|${skipGitSubprocess ? 1 : 0}|${wantCommitFallback}|${maxReadBytes}|${gitMaxBuffer}`;
   const projectionOpts = { maxDiffLines, maxSnapshotLines, maxLineChars, hintAdd, hintDel, hintIsCreated, expand };
 
   if (!opts?.noCache) {
@@ -769,7 +769,7 @@ export async function readSafeInlineDiff(rawUri, opts = {}) {
 
       const rawText = slice.toString('utf8').replace(/\r\n/g, '\n');
       const byteTruncated = bytesRead < fileSize;
-      return { ok: true, kind: 'file', fileName, rawText, byteTruncated, isUntracked, isNonGit };
+      return { ok: true, kind: 'file', fileName, rawText, byteTruncated, isUntracked, isNonGit: false };
     });
 
   if (opts?.noCache) {

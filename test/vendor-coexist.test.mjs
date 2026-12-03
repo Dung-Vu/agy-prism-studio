@@ -1561,6 +1561,16 @@ test('PrismDaemon HS-1 & SEC-2: 68 rapid-fire setting updates, multi-window cros
     }
     assert.ok(stA.vmWin.__agPrism, 'Expected NewDocument scripts to mount Prism cleanly after simulated reload');
 
+    // Emit DOM ready so SessionRegistry healOnNav re-verifies the reloaded document's host context (ctx 10)
+    sendWs(sockA, { method: 'Page.domContentLoadedEventFired', params: {} });
+    const entryA = [...daemon.sessions.values()].find((e) => e.pageId === 'page-a');
+    for (let w = 0; w < 80; w++) {
+      if (entryA?.sidebarHostVerified === true && entryA.sidebarHostContextId === 10 && entryA.verifyDirty === false) break;
+      await new Promise((r) => setTimeout(r, 25));
+    }
+    assert.equal(entryA?.sidebarHostVerified, true, 'Reloaded Window A must re-verify host context after Page.domContentLoadedEventFired');
+    assert.equal(entryA?.sidebarHostContextId, 10, 'Reloaded Window A must bind verified host to new main executionContextId=10');
+
     for (let k = 1; k <= 10; k++) {
       const patch =
         k === 10

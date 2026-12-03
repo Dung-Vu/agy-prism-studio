@@ -1346,6 +1346,7 @@ test('SetFix #5/#6/#7b/#7d: legacy alias normalization, thoughtView off removal,
         },
       },
       mainFrameId: 'f-main',
+      sidebarHostVerified: true,
       contextFrames: new Map([[1, { isDefault: true, type: 'default', frameId: 'f-main' }]]),
     };
     await daemon.handleBindingCall(fakeRepoEntry, {

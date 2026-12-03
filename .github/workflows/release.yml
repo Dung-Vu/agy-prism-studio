@@ -13,8 +13,27 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  verify:
+    name: Pre-Release Gates & Tests
+    if: github.event.repository.private == false
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: Run architecture, security, budget & i18n gates
+        run: npm run test:gates
+      - name: Verify single version SSOT sync
+        run: npm run version:check
+      - name: Run full test suite
+        run: node scripts/run-tests.mjs --no-gates
+
   build-windows:
     if: github.event.repository.private == false
+    needs: [verify]
     runs-on: windows-latest
     permissions:
       contents: read
@@ -88,6 +107,7 @@ jobs:
 
   build-macos:
     if: github.event.repository.private == false
+    needs: [verify]
     runs-on: macos-26-intel
     steps:
       - uses: actions/checkout@v7
@@ -103,6 +123,7 @@ jobs:
 
   build-linux:
     if: github.event.repository.private == false
+    needs: [verify]
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7

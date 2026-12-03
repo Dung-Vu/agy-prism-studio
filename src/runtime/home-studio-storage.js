@@ -3,13 +3,13 @@
   'use strict';
   if (!G) return;
   const LS_CHAR_BUDGET = 72000, COLD_PREFIX = '__ag_cold__:', IDB_STORE = 'scopes';
-  const K = 'calls,total,input,output,cacheRead,cacheWrite'.split(','), O = Object;
+  const K = 'calls,total,input,output,cacheRead,cacheWrite'.split(','), O = Object, max = Math.max;
   const ok = (k) => k && !/^(?:__proto__|constructor|prototype)$/.test(k);
   const ks = (o) => (o ? O.keys(o).filter(ok) : []);
-  const tn = (v) => { const n = typeof v === 'number' || typeof v === 'bigint' || typeof v === 'string' ? Number(v) : 0; return Number.isFinite(n) ? n : 0; };
+  const tn = (v) => { const n = /^(?:num|big|str)/.test(typeof v) ? Number(v) : 0; return Number.isFinite(n) ? n : 0; };
   const isColdId = (id, r) => !!(r?._cold || (typeof id === 'string' && id.startsWith(COLD_PREFIX)));
-  const getLs = () => (typeof localStorage < 'u' && localStorage) || G.localStorage || null;
-  const getIdb = () => { try { return (typeof indexedDB < 'u' && indexedDB) || G.indexedDB || null; } catch { return null; } };
+  const gProp = (k) => { try { return G[k] || null; } catch { return null; } };
+  const getLs = () => gProp('localStorage'), getIdb = () => gProp('indexedDB');
   const addTok = (d, s) => { for (let i = 0, k, v; i < 6; i++) if ((v = tn(s?.[k = K[i]])) > 0 || i < 2) d[k] = (d[k] || 0) + v; };
   const addMH = (d, s) => {
     for (const k of ks(s.hours)) { const h = +k, v = tn(s.hours[k]); if (h >= 0 && h < 24 && v > 0) (d.hours ||= {})[h] = (d.hours[h] || 0) + v; }
@@ -29,7 +29,7 @@
     return o;
   };
   const buildTieredLocalPayload = (map, opts = {}) => {
-    const maxR = Math.max(1, tn(opts.maxRecords) || 1200), hotMax = Math.max(1, tn(opts.hotMax) || 120), budget = Math.max(4096, tn(opts.charBudget) || LS_CHAR_BUDGET);
+    const maxR = max(1, tn(opts.maxRecords) || 1200), hotMax = max(1, tn(opts.hotMax) || 120), budget = max(4096, tn(opts.charBudget) || LS_CHAR_BUDGET);
     const real = [], coldIn = [];
     for (const e of map instanceof Map ? map : O.entries(map || {})) if (ok(e[0]) && e[1]?.days) (isColdId(e[0], e[1]) ? coldIn : real).push(e);
     real.sort((a, b) => tn(b[1].lastModifiedSec) - tn(a[1].lastModifiedSec));
@@ -40,8 +40,8 @@
       const ws = mWs ? '' : String(r.workspace || ''), arch = !!r.archived, sub = !!r.subagent, bk = `${ws}\0${+arch}\0${+sub}`;
       let b = cm.get(bk);
       if (!b) cm.set(bk, b = { cascadeId: COLD_PREFIX + cm.size, lastModifiedSec: 0, subagent: sub, workspace: ws, calls: 0, days: {}, _cold: 1, _sc: 0, ...(arch ? { archived: true } : null) });
-      b.lastModifiedSec = Math.max(b.lastModifiedSec, tn(r.lastModifiedSec));
-      b._sc += r._cold ? Math.max(1, tn(r._sc || 1)) : 1;
+      b.lastModifiedSec = max(b.lastModifiedSec, tn(r.lastModifiedSec));
+      b._sc += r._cold ? max(1, tn(r._sc || 1)) : 1;
       b.calls += tn(r.calls);
       for (const dk of ks(r.days)) {
         if (cCut && dk < cCut) mergeDay(b.days, '1970-01-01', r.days[dk]);
@@ -50,7 +50,7 @@
       }
     };
     for (const t of [hotMax, 48, 16, 4, 0, -1]) {
-      const tk = Math.min(Math.max(0, t), fullEntries.length), out = {}, cm = new Map(), cCut = t < 0 ? '9999' : t < hotMax ? cut : '', mWs = t <= 4, slimOld = t >= 0 && t < hotMax;
+      const tk = Math.min(max(0, t), fullEntries.length), out = {}, cm = new Map(), cCut = t < 0 ? '9999' : t < hotMax ? cut : '', mWs = t <= 4, slimOld = t >= 0 && t < hotMax;
       for (let i = 0; i < fullEntries.length; i++) { const e = fullEntries[i]; i < tk ? (out[e[0]] = e[1]) : addC(cm, e[1], cCut, mWs, slimOld); }
       for (const e of coldIn) addC(cm, e[1], cCut, mWs, slimOld);
       for (const b of cm.values()) out[b.cascadeId] = b;
@@ -75,8 +75,8 @@
     return db ? new Promise((ok) => {
       try {
         const tx = db.transaction(IDB_STORE, rw ? 'readwrite' : 'readonly'), st = tx.objectStore(IDB_STORE), k = String(key || '');
-        if (rw) { st.put({ v: 1, records: O.fromEntries(full) }, k); tx.oncomplete = () => ok(true); tx.onerror = tx.onabort = () => ok(false); }
-        else { const q = st.get(k); q.onsuccess = () => ok(q.result?.records || null); q.onerror = () => ok(null); }
+        if (rw) { st.put({ v: 1, records: O.fromEntries(full) }, k); tx.oncomplete = () => ok(true); tx.onerror = tx.onabort = () => ok(fb); }
+        else { const q = st.get(k); q.onsuccess = () => ok(q.result?.records || fb); q.onerror = () => ok(fb); }
       } catch { ok(fb); }
     }) : fb;
   };
@@ -89,19 +89,20 @@
       x();
       if ((sc === 'local' && blk) || (!recs.size && !lf) || (!dirty && !healed)) return false;
       try {
-        const ls = getLs(), k = ls && scopeKey(sc);
+        const ls = getLs(), idb = getIdb(), k = (ls || idb) && scopeKey(sc);
         if (!k) return false;
         const p = buildTieredLocalPayload(recs);
+        let w = 0;
+        try { ls.setItem(k, p.json); w = 1; } catch {}
+        if (!hasCold && p.fullEntries.length && idb) w = (idbOp(k, p.fullEntries), 1);
+        if (!w) return false;
         for (const id of p.evictedIds) recs.delete(id);
-        ls.setItem(k, p.json);
-        dirty = healed = false;
-        if (!hasCold && p.fullEntries.length && getIdb()) void idbOp(k, p.fullEntries);
-        return true;
+        return !(dirty = healed = false);
       } catch { return false; }
     };
     return {
       x, f, m: () => { dirty = true; }, h: () => healed, d: () => dirty,
-      n: () => { let n = 0; for (const [k, r] of recs) n += isColdId(k, r) ? Math.max(1, tn(r?._sc || 1)) : 1; return n; },
+      n: () => { let n = 0; for (const [k, r] of recs) n += isColdId(k, r) ? max(1, tn(r?._sc || 1)) : 1; return n; },
       l: (sc, getSc) => {
         recs.clear(); dirty = healed = hasCold = false;
         const k = scopeKey(sc);
@@ -145,7 +146,7 @@
       c: (bRecs) => {
         if (!hasCold || !bRecs?.length) return false;
         let mx = 0;
-        for (const [k, v] of recs) if (isColdId(k, v)) mx = Math.max(mx, tn(v.lastModifiedSec));
+        for (const [k, v] of recs) if (isColdId(k, v)) mx = max(mx, tn(v.lastModifiedSec));
         return bRecs.some((h) => h?.archived || (h?.record?.days && mx > 0 && tn(h.record.lastModifiedSec) <= mx)) && dropCold() ? (dirty = true) : false;
       },
     };

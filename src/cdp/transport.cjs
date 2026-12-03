@@ -43,6 +43,32 @@ function isEligibleTarget(target) {
 
 const SENSITIVE_URL_QUERY_RE = /([?&](?:token|auth|signature|key|secret)=)[^&\s#"']+/gi;
 const SWARM_SIDECAR_HOST_RE = /^swarm--swarm_board-\d+$/;
+const ALLOWED_CDP_WS_HOSTS = new Set(['127.0.0.1', 'localhost', '[::1]', '::1']);
+const ALLOWED_CDP_METHOD_RE = /^(?:(?:Page|Runtime|Target)\.[A-Za-z0-9_]+|Browser\.close)$/;
+
+function validateCdpWsUrl(wsUrl) {
+  let parsed;
+  try {
+    parsed = new URL(String(wsUrl || '').trim());
+  } catch {
+    throw new Error('Invalid CDP WebSocket URL');
+  }
+  if (parsed.protocol !== 'ws:' && parsed.protocol !== 'wss:') {
+    throw new Error(`Refusing non-WebSocket CDP URL protocol: ${parsed.protocol}`);
+  }
+  if (parsed.username || parsed.password) {
+    throw new Error('Refusing CDP WebSocket URL with embedded credentials');
+  }
+  const host = String(parsed.hostname || '').toLowerCase();
+  if (!ALLOWED_CDP_WS_HOSTS.has(host)) {
+    throw new Error(`Refusing non-loopback CDP WebSocket host: ${host || '(empty)'}`);
+  }
+  return parsed.href;
+}
+
+function isAllowedCdpMethod(method) {
+  return typeof method === 'string' && ALLOWED_CDP_METHOD_RE.test(method);
+}
 
 function redactSensitiveUrl(rawUrl) {
   if (rawUrl === null || rawUrl === undefined) return '';
@@ -170,8 +196,14 @@ class CdpSession {
   }
 
   static connect(wsUrl, timeoutMs = 3000) {
+    let safeWsUrl;
+    try {
+      safeWsUrl = validateCdpWsUrl(wsUrl);
+    } catch (err) {
+      return Promise.reject(err);
+    }
     return new Promise((resolve, reject) => {
-      const ws = new WebSocket(wsUrl);
+      const ws = new WebSocket(safeWsUrl);
       const timer = setTimeout(() => {
         try {
           ws.close();
@@ -199,6 +231,9 @@ class CdpSession {
   }
 
   send(method, params = {}, timeoutMs = 5000, sessionId = null) {
+    if (!isAllowedCdpMethod(method)) {
+      return Promise.reject(new Error(`Refusing disallowed CDP method: ${String(method ?? '')}`));
+    }
     if (this.closed) return Promise.reject(new Error('CDP connection closed'));
     const id = this.nextId++;
     return new Promise((resolve, reject) => {
@@ -253,6 +288,9 @@ class CdpSession {
         return childClosed || parent.closed;
       },
       send(method, params = {}, timeoutMs = 5000) {
+        if (!isAllowedCdpMethod(method)) {
+          return Promise.reject(new Error(`Refusing disallowed CDP method: ${String(method ?? '')}`));
+        }
         if (childClosed || parent.closed) {
           return Promise.reject(new Error('CDP child session closed'));
         }
@@ -311,10 +349,10 @@ class CdpSession {
       },
       timeoutMs
     );
-    if (res.exceptionDetails) {
+    if (res && res.exceptionDetails) {
       throw new Error(res.exceptionDetails.exception?.description || res.exceptionDetails.text);
     }
-    return res.result.value;
+    return res && res.result ? res.result.value : undefined;
   }
 
   close() {
@@ -326,6 +364,8 @@ module.exports = {
   isEligibleTarget,
   redactSensitiveUrl,
   isSwarmSidecarUrl,
+  validateCdpWsUrl,
+  isAllowedCdpMethod,
   listPages,
   listSwarmTargets,
   getBrowserWsUrl,

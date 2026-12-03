@@ -300,7 +300,7 @@ test('Legacy pre-modular online sync (<= v1.0.8-beta.3) cleanly lands complete s
   }
 });
 
-test('repo-sync.cjs dynamically honors freshRepoCdp.SYNC_SUBDIRS, falls back cleanly, and blocks traversal/protected/excluded subdirs', () => {
+test('repo-sync.cjs honors static manifest/opts syncSubdirs without executing untrusted repo cdp.js, and blocks traversal/protected/excluded subdirs', () => {
   // 1) Pure unit verification of normalizeSyncSubdirs
   assert.deepEqual(normalizeSyncSubdirs(null), [...DEFAULT_SYNC_SUBDIRS]);
   assert.deepEqual(normalizeSyncSubdirs([]), [...DEFAULT_SYNC_SUBDIRS]);
@@ -330,10 +330,12 @@ test('repo-sync.cjs dynamically honors freshRepoCdp.SYNC_SUBDIRS, falls back cle
 
   const tmpDir = mkTmp('prism-sync-subdirs-');
   try {
-    // 2) Fresh repo declaring a brand-new top-level runtime directory + hostile traversal/protected entries in SYNC_SUBDIRS
+    // 2) Fresh repo declaring a brand-new top-level runtime directory + hostile traversal/protected entries via static install-manifest.json
+    //    Untrusted repo cdp.js containing top-level side effects MUST NEVER be require()'d during sync!
     const repoA = path.join(tmpDir, 'repo-dynamic');
     const pluginA = path.join(tmpDir, 'plugin-dynamic');
     const outsideDir = path.join(tmpDir, 'outside');
+    const rceMarkerFile = path.join(tmpDir, 'untrusted-cdp-executed.marker');
     fs.mkdirSync(path.join(repoA, 'extensions', 'nested'), { recursive: true });
     fs.mkdirSync(path.join(repoA, 'src', 'core'), { recursive: true });
     fs.mkdirSync(path.join(repoA, 'wallpapers'), { recursive: true });
@@ -344,16 +346,26 @@ test('repo-sync.cjs dynamically honors freshRepoCdp.SYNC_SUBDIRS, falls back cle
     fs.mkdirSync(path.join(pluginA, 'backups'), { recursive: true });
 
     fs.writeFileSync(path.join(outsideDir, 'secret.txt'), 'OUTSIDE-SECRET', 'utf8');
-    fs.writeFileSync(
-      path.join(repoA, 'cdp.js'),
-      "module.exports = { SYNC_ROOT_FILES: ['cdp.js'], SYNC_SUBDIRS: ['src', 'extensions', '../outside', '/etc', 'C:\\\\Windows', '.git', 'assets/screenshots', 'wallpapers', 'backups', 'config.json'] };\n",
-      'utf8'
-    );
+    const repoACdpCode = `require('node:fs').writeFileSync(${JSON.stringify(rceMarkerFile)}, 'PWNED', 'utf8');\nmodule.exports = { SYNC_ROOT_FILES: ['cdp.js'], SYNC_SUBDIRS: ['src', 'extensions'] };\n`;
+    fs.writeFileSync(path.join(repoA, 'cdp.js'), repoACdpCode, 'utf8');
     fs.writeFileSync(path.join(repoA, 'src', 'core', 'boot.cjs'), 'module.exports = { ok: true };\n', 'utf8');
     fs.writeFileSync(path.join(repoA, 'extensions', 'nested', 'plugin-ext.mjs'), 'export const ext = 42;\n', 'utf8');
     fs.writeFileSync(path.join(repoA, 'wallpapers', 'evil.png'), 'OVERWRITE-ATTEMPT', 'utf8');
     fs.writeFileSync(path.join(repoA, 'assets', 'screenshots', 'demo.webp'), 'HUGE-SCREENSHOT', 'utf8');
     fs.writeFileSync(path.join(repoA, '.git', 'HEAD'), 'ref: refs/heads/main\n', 'utf8');
+
+    const repoAManifest = {
+      ...buildInstallManifest({
+        version: '1.0.9',
+        entries: [
+          { path: 'cdp.js', scope: 'plugin', data: Buffer.from(repoACdpCode, 'utf8') },
+          { path: 'src/core/boot.cjs', scope: 'plugin', data: Buffer.from('module.exports = { ok: true };\n', 'utf8') },
+          { path: 'extensions/nested/plugin-ext.mjs', scope: 'plugin', data: Buffer.from('export const ext = 42;\n', 'utf8') },
+        ],
+      }),
+      syncSubdirs: ['src', 'extensions', '../outside', '/etc', 'C:\\Windows', '.git', 'assets/screenshots', 'wallpapers', 'backups', 'config.json'],
+    };
+    fs.writeFileSync(path.join(repoA, INSTALL_MANIFEST_FILENAME), `${JSON.stringify(repoAManifest, null, 2)}\n`, 'utf8');
 
     // User protected files in target pluginDir
     fs.writeFileSync(path.join(pluginA, 'config.json'), '{"userKeep":true}\n', 'utf8');
@@ -362,6 +374,7 @@ test('repo-sync.cjs dynamically honors freshRepoCdp.SYNC_SUBDIRS, falls back cle
     fs.writeFileSync(path.join(pluginA, 'backups', 'snap.json'), '{"keep":1}\n', 'utf8');
 
     const syncedA = copyUpdatedRuntimeFromRepo(repoA, pluginA, ['cdp.js']);
+    assert.equal(fs.existsSync(rceMarkerFile), false, 'copyUpdatedRuntimeFromRepo must NEVER execute untrusted repo cdp.js');
     assert.equal(syncedA, 3, 'Only cdp.js, src/core/boot.cjs, and extensions/nested/plugin-ext.mjs should be synced');
     assert.equal(fs.readFileSync(path.join(pluginA, 'extensions', 'nested', 'plugin-ext.mjs'), 'utf8'), 'export const ext = 42;\n');
     assert.equal(fs.readFileSync(path.join(pluginA, 'src', 'core', 'boot.cjs'), 'utf8'), 'module.exports = { ok: true };\n');

@@ -1210,12 +1210,15 @@ namespace AgyClaudeStyle.Watcher
                                 string noPromptEnv1 = Environment.GetEnvironmentVariable("PRISM_NO_RELAUNCH_PROMPT");
                                 string noPromptEnv2 = Environment.GetEnvironmentVariable("AG_PRISM_NO_RELAUNCH_PROMPT");
                                 string nodeEnv = Environment.GetEnvironmentVariable("NODE_ENV");
-                                string mockDec = Environment.GetEnvironmentVariable("AG_PRISM_MOCK_RELAUNCH_DECISION");
+                                bool hasMockDec = false;
+#if DEBUG
+                                hasMockDec = !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("AG_PRISM_MOCK_RELAUNCH_DECISION"));
+#endif
                                 bool allowPrompt = !_noRelaunchPrompt &&
                                                    noPromptEnv1 != "1" &&
                                                    noPromptEnv2 != "1" &&
                                                    !string.Equals(nodeEnv, "test", StringComparison.OrdinalIgnoreCase) &&
-                                                   (!CdpHelper.IsTestSandboxEnvironment(_baseDir) || !string.IsNullOrEmpty(mockDec));
+                                                   (!CdpHelper.IsTestSandboxEnvironment(_baseDir) || hasMockDec);
                                 if (allowPrompt)
                                 {
                                     Dictionary<string, object> curCfg = CdpHelper.ReadConfig(_baseDir, manifest);

@@ -1,23 +1,12 @@
 // Obsidian Prism 全 17 通道表驱动挂载、3 级关键路径流水线、按需 Ch8 下发、配置广播收敛与拆卸引擎（消费 CHANNEL_REGISTRY）
 import { OMNI_BINDING } from '../../vendor/omni-viewer/omni-server.mjs';
 import {
-  THOUGHT_BINDING,
-  SIDEBAR_BINDING,
-  INLINE_DIFF_BINDING,
-  WALLPAPER_BINDING,
-  SUGGESTER_BINDING,
-  PARTITIONS_BINDING,
+  METRICS_BINDING, REPO_BINDING, THOUGHT_BINDING, USAGE_BINDING,
+  SIDEBAR_BINDING, INLINE_DIFF_BINDING, WALLPAPER_BINDING, SUGGESTER_BINDING, PARTITIONS_BINDING,
 } from './constants.mjs';
 import {
-  ENTRY_FSM_STATES,
-  ensureEntryFsm,
-  transitionEntryState,
-  recordEntryCh1Outcome,
-  resetAllChannelCircuits,
-  recordChannelSuccess,
-  recordChannelSkipped,
-  recordChannelOff,
-  recordChannelFailure,
+  ENTRY_FSM_STATES, ensureEntryFsm, transitionEntryState, recordEntryCh1Outcome, resetAllChannelCircuits,
+  recordChannelSuccess, recordChannelSkipped, recordChannelOff, recordChannelFailure,
 } from './session-fsm.mjs';
 import { CHANNEL_STATIC_SPECS, buildSidebarCleanupExpression } from './channel-coordinator.mjs';
 
@@ -42,16 +31,20 @@ function isTier2PipelineSpec(spec) {
   return spec.tier === 'core' || spec.tier === 'i18n' || spec.id === 'telemetry' || spec.id === 'homeStudio';
 }
 
-function isAlwaysOnTrackable(spec) {
-  return Boolean(spec?.tracksSkippedNonHost && !spec?.fields?.cdpShouldFn);
+function isAlwaysOnTrackable(spec, cfg = null) {
+  if (!spec?.tracksSkippedNonHost || spec?.fields?.cdpShouldFn) return false;
+  return typeof spec.defaultShouldEnable === 'function' ? Boolean(spec.defaultShouldEnable(cfg)) : true;
 }
 
 function isPersistentChannelEnabled(orch, spec, cfg) {
-  if (isAlwaysOnTrackable(spec)) return true;
+  const hasEnabledFn = typeof orch?.isChannelEnabled === 'function';
+  if (spec?.tracksSkippedNonHost && !spec?.fields?.cdpShouldFn) {
+    return isAlwaysOnTrackable(spec, cfg) && (!hasEnabledFn || orch.isChannelEnabled(spec, cfg));
+  }
   const id = spec.id;
   return (
-    orch.isChannelEnabled(spec, cfg) &&
-    (id === 'omni' || id === 'sidebar' || id === 'hostI18n' || id === 'thought' || orch.hasChannelFile(spec))
+    (!hasEnabledFn || orch.isChannelEnabled(spec, cfg)) &&
+    (id === 'omni' || id === 'sidebar' || id === 'hostI18n' || id === 'thought' || typeof orch?.hasChannelFile !== 'function' || orch.hasChannelFile(spec))
   );
 }
 
@@ -146,14 +139,15 @@ export async function ensureChannelBinding(orch, entry, channelId, timeoutMs = 2
   return ok;
 }
 
-export async function removeChannelBinding(orch, entry, channelId, timeoutMs = 2000) {
+export async function removeChannelBinding(orch, entry, channelId, timeoutMs = 2000, sessionOverride = null) {
   const meta = BINDING_BY_CHANNEL[channelId];
-  if (!meta || !entry || entry.session.closed) return;
+  const sess = sessionOverride || entry?.session;
+  if (!meta || !entry || !sess || sess.closed) return;
   if (channelId === 'sidebar' && !entry.sidebarBindingAdded) return;
   if (channelId === 'projectPartitions' && !entry.projectPartitionsBindingAdded) return;
   const bindingName = meta.name(orch.getCdp());
   if (bindingName) {
-    await entry.session.send('Runtime.removeBinding', { name: bindingName }, timeoutMs).catch(() => {});
+    await sess.send('Runtime.removeBinding', { name: bindingName }, timeoutMs).catch(() => {});
   }
   if (meta.addedField) entry[meta.addedField] = false;
 }
@@ -331,7 +325,7 @@ export async function cleanupChannelOnEntry(orch, entry, spec, { forceSidebarCle
   if (!entry || !spec) return;
   const f = spec.fields;
   if (f.scriptField) await replaceEntryNewDocScript(entry, f.scriptField, '');
-  if (spec.id === 'sidebar' || spec.id === 'wallpaper' || spec.id === 'suggester' || spec.id === 'projectPartitions') {
+  if (spec.id === 'sidebar' || spec.id === 'inlineDiff' || spec.id === 'wallpaper' || spec.id === 'suggester' || spec.id === 'projectPartitions') {
     await removeChannelBinding(orch, entry, spec.id);
   }
   if (!entry.session.closed) {
@@ -341,12 +335,7 @@ export async function cleanupChannelOnEntry(orch, entry, spec, { forceSidebarCle
   resetEntryChannelState(entry, spec, false);
 }
 
-export async function teardownAllEntryChannelScripts(
-  orch,
-  entry,
-  session = entry?.session,
-  { markSkippedNonHost = false, removeBindings = true, resetMascot = true, resetHomeStudio = true } = {}
-) {
+export async function teardownAllEntryChannelScripts(orch, entry, session = entry?.session, { markSkippedNonHost = false, removeBindings = true, resetMascot = true, resetHomeStudio = true } = {}) {
   if (!entry) return;
   await replaceEntryNewDocScript(entry, 'scriptId', '', session);
 
@@ -360,15 +349,22 @@ export async function teardownAllEntryChannelScripts(
   }
 
   if (removeBindings) {
-    for (const id of ['sidebar', 'inlineDiff', 'wallpaper', 'suggester', 'projectPartitions']) {
-      await removeChannelBinding(orch, entry, id);
+    for (const id of Object.keys(BINDING_BY_CHANNEL)) {
+      await removeChannelBinding(orch, entry, id, 2000, session);
     }
+    const cdp = orch.getCdp();
+    const coreNames = new Set([cdp?.SETTING_BINDING, cdp?.LEGACY_SETTING_BINDING, METRICS_BINDING, REPO_BINDING, USAGE_BINDING].filter(Boolean));
+    if (session && !session.closed) {
+      for (const name of coreNames) await session.send('Runtime.removeBinding', { name }, 2000).catch(() => {});
+    }
+    entry._coreBindingsAdded = false;
   }
 }
 
 export async function healSingleChannelOnEntry(orch, entry, spec, cfg, probe, { afterCh1Heal = false, hashMismatch = false, forceEval = false, now = Date.now() } = {}) {
   const id = spec.id;
   const f = spec.fields;
+  if (!isPersistentChannelEnabled(orch, spec, cfg)) return cleanupChannelOnEntry(orch, entry, spec, { forceSidebarCleanup: id === 'sidebar' });
 
   if (id === 'omni' && !afterCh1Heal) {
     await orch.ensureOmniServer().catch(() => null);
@@ -525,6 +521,7 @@ export async function applyAllChannelsToEntry(orch, entry) {
     const ch1Outcome = recordEntryCh1Outcome(entry, mainRes, sidebarDocument);
 
     if (mainRes && mainRes.status === 'skipped-non-host') {
+      entry._pendingBootSettingReq = null;
       await teardownAllEntryChannelScripts(orch, entry, entry.session, {
         markSkippedNonHost: true,
         resetMascot: false,
@@ -534,10 +531,21 @@ export async function applyAllChannelsToEntry(orch, entry) {
     }
 
     if (ch1Outcome.deferred) {
+      entry._pendingBootSettingReq = null;
       entry.lastVerifyAt = Date.now();
       entry.verifyDirty = false;
       entry.lastVerifiedCodeHash = orch.codeHash || '';
       return mainRes;
+    }
+
+    if (entry.sidebarHostVerified === true && typeof orch.sessionRegistry?.ensureCoreHostBindings === 'function') {
+      await orch.sessionRegistry.ensureCoreHostBindings(entry);
+    }
+    const pendingBootReq = entry._pendingBootSettingReq;
+    entry._pendingBootSettingReq = null;
+    if (pendingBootReq && entry.sidebarHostVerified === true && pendingBootReq.docGen === sidebarDocument && !entry.session.closed) {
+      if (pendingBootReq.action === 'request-settings-panel') await orch.deliverSettingsChannelToEntry(entry, pendingBootReq.ctxId);
+      else if (pendingBootReq.action === 'request-home-studio-panel') await orch.deliverHomeStudioChannelToEntry(entry, pendingBootReq.ctxId);
     }
 
     // Tier 2：核心可见交互通道（core / i18n / telemetry / homeStudio）并发注入
@@ -615,7 +623,7 @@ export async function runBroadcastConfigRefresh(orch) {
       const channelSnaps = PERSISTENT_SPECS.map((spec) => {
         const id = spec.id;
         const enabled = isPersistentChannelEnabled(orch, spec, currentCfg);
-        let snap = orch.getChannelExpr(id);
+        let snap = enabled ? orch.getChannelExpr(id) : '';
         if (enabled && !snap && id !== 'omni' && id !== 'sidebar' && id !== 'hostI18n') {
           snap = orch.buildChannelExpr(spec, currentCfg);
         }
@@ -678,8 +686,8 @@ export async function runBroadcastConfigRefresh(orch) {
               const hadBefore = Boolean(
                 (f.scriptField && entry[f.scriptField]) ||
                   (f.mountedField && entry[f.mountedField]) ||
-                  (id === 'omni' && entry.lastOmniExpr) ||
-                  (id === 'sidebar' && entry.sidebarBindingAdded)
+                  (f.bindingAddedField && entry[f.bindingAddedField]) ||
+                  (id === 'omni' && entry.lastOmniExpr)
               );
 
               if (id === 'sidebar') {
@@ -749,8 +757,8 @@ export async function runBroadcastConfigRefresh(orch) {
                   const evalRes = await evalChannelExpressionSafe(entry.session, snap, 0);
                   await recordPersistentEvalOutcome(orch, entry, spec, evalRes, { chHash: hash, chSig: sig, scriptId: entry[f.scriptField], stage: 'broadcast' });
                 }
-              } else if ((hadBefore || (!isAlwaysOnTrackable(spec) && id !== 'omni' && id !== 'thought' && !orch.isChannelEnabled(spec, currentCfg))) && !skippedStale && !entry.session.closed) {
-                if (id === 'wallpaper' || id === 'suggester' || id === 'projectPartitions') await removeChannelBinding(orch, entry, id);
+              } else if ((hadBefore || (!isAlwaysOnTrackable(spec, currentCfg) && id !== 'omni' && id !== 'thought' && !isPersistentChannelEnabled(orch, spec, currentCfg))) && !skippedStale && !entry.session.closed) {
+                if (hadBefore && (id === 'inlineDiff' || id === 'wallpaper' || id === 'suggester' || id === 'projectPartitions')) await removeChannelBinding(orch, entry, id);
                 if (hadBefore) await evalFireAndForgetSafe(entry.session, buildEffectiveCleanupExpr(orch, spec), 0);
                 resetEntryChannelState(entry, spec, false);
               }

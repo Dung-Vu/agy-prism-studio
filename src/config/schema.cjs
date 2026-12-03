@@ -110,6 +110,9 @@ const CONFIG_SCHEMA = Object.freeze({
   pollIntervalMs: Object.freeze({ type: 'integer', default: 2500, min: 500, max: 60000, inValidators: false }),
   autoPromptCdpRelaunch: Object.freeze({ type: 'boolean', optional: true, strictBoolean: true, inValidators: false }),
   autoRelaunchOnBareLaunch: Object.freeze({ type: 'boolean', optional: true, strictBoolean: true, inValidators: false }),
+  inlineDiffModule: Object.freeze({ type: 'enum', values: ON_OFF_VALUES, default: 'on', optional: true, inValidators: false, coerceBoolToOnOff: true }),
+  wallpaperModule: Object.freeze({ type: 'enum', values: ON_OFF_VALUES, default: 'on', optional: true, inValidators: false, coerceBoolToOnOff: true }),
+  suggesterModule: Object.freeze({ type: 'enum', values: ON_OFF_VALUES, default: 'on', optional: true, inValidators: false, coerceBoolToOnOff: true }),
 });
 
 const DEFAULT_CONFIG = {};

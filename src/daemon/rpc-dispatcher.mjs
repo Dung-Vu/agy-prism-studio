@@ -67,17 +67,8 @@ export function isTrustedMainFrameBindingCall(entry, executionContextId) {
 /**
  * 统一受信任宿主上下文守卫：校验窗口存活、sidebarHostVerified、主帧默认上下文引用、docGen 文档代际及 sidebarHostContextId。
  */
-export function isTrustedHostContext(
-  entry,
-  ctxId,
-  expectedDocGen = null,
-  {
-    stopped = false,
-    expectedContext = undefined,
-    requireTrackedFrames = false,
-    strictContextType = false,
-  } = {}
-) {
+export function isTrustedHostContext(entry, ctxId, expectedDocGen = null, opts = {}) {
+  const { stopped = false, expectedContext = undefined, requireTrackedFrames = false, strictContextType = false } = opts;
   if (stopped || !entry || entry.session?.closed) return false;
   if (entry.sidebarHostVerified !== true) return false;
 
@@ -135,6 +126,12 @@ export function resolveTrustedBroadcastContextId(other) {
   return { ok: true, contextId: other.sidebarHostContextId };
 }
 
+function makeHostGuard(entry, ctxId) {
+  const expectedContext = typeof ctxId === 'number' ? entry?.contextFrames?.get(ctxId) : undefined;
+  const expectedDocGen = typeof entry?.sidebarDocument === 'number' ? entry.sidebarDocument : null;
+  return () => isTrustedHostContext(entry, ctxId, expectedDocGen, { expectedContext });
+}
+
 async function handleSettingBinding(rpc, entry, payload, executionContextId) {
   if (typeof payload !== 'string' || payload.length > 8192) return;
   try {
@@ -166,19 +163,15 @@ async function handleSettingBinding(rpc, entry, payload, executionContextId) {
 }
 
 async function handleRepoBinding(rpc, entry, payload, executionContextId) {
-  if (typeof payload !== 'string' || payload.length > 4096) return;
+  const checkCtx = makeHostGuard(entry, executionContextId);
+  if (!checkCtx() || typeof payload !== 'string' || payload.length > 4096) return;
   let parsed;
   try { parsed = JSON.parse(payload); } catch { return; }
   const reqId = parsed && Number.isSafeInteger(parsed.id) ? parsed.id : null;
-  const action =
-    parsed?.action || parsed?.type || parsed?.input?.action || parsed?.payload?.action || 'status';
-
-  const inputPayload =
-    parsed?.input && typeof parsed.input === 'object' && !Array.isArray(parsed.input)
-      ? { ...parsed.input }
-      : parsed?.payload && typeof parsed.payload === 'object' && !Array.isArray(parsed.payload)
-        ? { ...parsed.payload }
-        : {};
+  const action = parsed?.action || parsed?.type || parsed?.input?.action || parsed?.payload?.action || 'status';
+  const inputPayload = parsed?.input && typeof parsed.input === 'object' && !Array.isArray(parsed.input)
+    ? { ...parsed.input }
+    : parsed?.payload && typeof parsed.payload === 'object' && !Array.isArray(parsed.payload) ? { ...parsed.payload } : {};
   delete inputPayload._testOverrides;
   delete inputPayload.forceBusy;
   delete inputPayload.convDir;
@@ -195,7 +188,7 @@ async function handleRepoBinding(rpc, entry, payload, executionContextId) {
   if (inputPayload.version === undefined && typeof parsed?.input === 'string') inputPayload.version = parsed.input;
 
   const result = await rpc.invokeExecuteRepoAction({ ...inputPayload, action });
-  if (reqId !== null) {
+  if (reqId !== null && checkCtx()) {
     const safeId = Number(reqId) | 0;
     const payloadExpr = formatJsonArgForEval(result);
     const expr = `(() => {
@@ -211,14 +204,14 @@ async function handleRepoBinding(rpc, entry, payload, executionContextId) {
 }
 
 async function handleMetricsBinding(rpc, entry, payload, executionContextId) {
-  if (typeof payload !== 'string' || payload.length > 4096) return;
+  const checkCtx = makeHostGuard(entry, executionContextId);
+  if (!checkCtx() || typeof payload !== 'string' || payload.length > 4096) return;
   let parsed;
   try { parsed = JSON.parse(payload); } catch { return; }
   const reqId = parsed && Number.isSafeInteger(parsed.id) ? parsed.id : null;
   if (!reqId) return;
 
   const tel = rpc.telemetrySubsystem;
-  const documentGeneration = entry.sidebarDocument;
   let result;
   if (!tel._customMetricsProvider && tel.isDisabled()) {
     tel.releaseIdle(true);
@@ -237,7 +230,7 @@ async function handleMetricsBinding(rpc, entry, payload, executionContextId) {
       }
     }
   }
-  if (entry.session.closed || entry.sidebarDocument !== documentGeneration) return;
+  if (!checkCtx()) return;
   result = buildMetricsBindingReply(result, parsed?.input);
   const safeId = Number(reqId) | 0;
   const expr = `window.__agPrismMetricsResolve && window.__agPrismMetricsResolve(${safeId}, ${formatJsonArgForEval(result)})`;
@@ -245,7 +238,8 @@ async function handleMetricsBinding(rpc, entry, payload, executionContextId) {
 }
 
 async function handleThoughtBinding(rpc, entry, payload, executionContextId) {
-  if (typeof payload !== 'string' || payload.length > 131072) return;
+  const checkCtx = makeHostGuard(entry, executionContextId);
+  if (!checkCtx() || typeof payload !== 'string' || payload.length > 131072) return;
   let parsed;
   try { parsed = JSON.parse(payload); } catch { return; }
   const reqId = parsed && Number.isSafeInteger(parsed.id) ? parsed.id : null;
@@ -296,7 +290,7 @@ async function handleThoughtBinding(rpc, entry, payload, executionContextId) {
         }
       };
       const scheduleFlushPartial = () => {
-        if (streamDone || sendingPartial || pendingPartial === null || !entry || entry.session.closed) return;
+        if (streamDone || sendingPartial || pendingPartial === null || !checkCtx()) return;
         const elapsed = lastFrameAt > 0 ? rpc._now() - lastFrameAt : THOUGHT_STREAM_FRAME_MS;
         if (elapsed >= THOUGHT_STREAM_FRAME_MS) {
           clearFrameTimer();
@@ -316,7 +310,7 @@ async function handleThoughtBinding(rpc, entry, payload, executionContextId) {
         sendingPartial = true;
         try {
           while (pendingPartial !== null) {
-            if (streamDone || !entry || entry.session.closed) { pendingPartial = null; break; }
+            if (streamDone || !checkCtx()) { pendingPartial = null; break; }
             const target = pendingPartial;
             pendingPartial = null;
             if (target === lastSent) continue;
@@ -349,7 +343,7 @@ async function handleThoughtBinding(rpc, entry, payload, executionContextId) {
           bypassCache: Boolean(input.bypassCache),
           targetLang: input.targetLang || input.lang || '',
           onPartial: (partialText) => {
-            if (streamDone || !entry || entry.session.closed) return;
+            if (streamDone || !checkCtx()) return;
             pendingPartial = String(partialText || '');
             scheduleFlushPartial();
           },
@@ -366,7 +360,7 @@ async function handleThoughtBinding(rpc, entry, payload, executionContextId) {
     result = { ok: false, error: sanitizeSecretText(err?.message || err) };
   }
 
-  if (!entry.session.closed) {
+  if (checkCtx()) {
     const safeId = Number(reqId) | 0;
     const payloadExpr = formatJsonArgForEval(result);
     const resolveExpr = `window.__agPrismThoughtResolve && window.__agPrismThoughtResolve(${safeId}, ${payloadExpr})`;
@@ -376,7 +370,7 @@ async function handleThoughtBinding(rpc, entry, payload, executionContextId) {
     const selfNotifyExpr = '(() => { try { window.__agPrismSuggesterSettingsUi?.reloadProfiles?.(); } catch {} try { window.__agPrismSuggester?.sync?.(); } catch {} })()';
     const peerNotifyExpr = "(() => { try { window.__agPrismSuggesterSettingsUi?.reloadProfiles?.(); } catch {} try { window.__agPrismSuggester?.sync?.(); } catch {} try { const sec = document.getElementById?.('ag-cs-settings-sec') || document.getElementById?.('ag-prism-settings-sec'); sec?.__prismThoughtUiHandle?.reloadConfig?.(); } catch {} })()";
     const notifyTasks = [];
-    if (!entry.session.closed) {
+    if (checkCtx()) {
       notifyTasks.push(sendFireAndForgetEval(entry.session, selfNotifyExpr, executionContextId, 2000));
     }
     for (const other of rpc.sessionRegistry.sessions.values()) {
@@ -390,7 +384,8 @@ async function handleThoughtBinding(rpc, entry, payload, executionContextId) {
 }
 
 async function handleUsageBinding(rpc, entry, payload, executionContextId) {
-  if (typeof payload !== 'string' || payload.length > 65536) return;
+  const checkCtx = makeHostGuard(entry, executionContextId);
+  if (!checkCtx() || typeof payload !== 'string' || payload.length > 65536) return;
   let parsed;
   try { parsed = JSON.parse(payload); } catch { return; }
   const reqId = parsed && Number.isSafeInteger(parsed.id) ? parsed.id : null;
@@ -411,7 +406,7 @@ async function handleUsageBinding(rpc, entry, payload, executionContextId) {
   } finally {
     tel.endActivity();
   }
-  if (!entry.session.closed) {
+  if (checkCtx()) {
     const safeId = Number(reqId) | 0;
     const resolveExpr = `window.__agPrismUsageResolve && window.__agPrismUsageResolve(${safeId}, ${formatJsonArgForEval(result)})`;
     await sendFireAndForgetEval(entry.session, resolveExpr, executionContextId);
@@ -462,7 +457,8 @@ async function handleInlineDiffBinding(_rpc, entry, payload, executionContextId)
 }
 
 async function handleOmniBinding(rpc, entry, payload, executionContextId) {
-  if (typeof payload !== 'string' || payload.length > 65536) return;
+  const checkCtx = makeHostGuard(entry, executionContextId);
+  if (!checkCtx() || typeof payload !== 'string' || payload.length > 65536) return;
   let parsed;
   try { parsed = JSON.parse(payload); } catch { return; }
   const reqId = parsed && Number.isSafeInteger(parsed.id) ? parsed.id : null;
@@ -485,7 +481,7 @@ async function handleOmniBinding(rpc, entry, payload, executionContextId) {
       result = { ok: false, error: sanitizeSecretText(err?.message || err) };
     }
   }
-  if (!entry.session.closed) {
+  if (checkCtx()) {
     const safeId = Number(reqId) | 0;
     const jsonRes = formatJsonArgForEval(result);
     const resolveExpr = `(() => { const r = ${jsonRes}; const b = window.__agPrismOmniBridge; if (b && typeof b.resolve === 'function') b.resolve(${safeId}, r); if (typeof window.__agPrismOmniResolve === 'function' && (!b || window.__agPrismOmniResolve !== b.resolve)) window.__agPrismOmniResolve(${safeId}, r); })()`;
@@ -720,17 +716,8 @@ const STATIC_BINDING_TABLE = Object.freeze({
 });
 
 export class RpcDispatcher {
-  constructor({
-    getCdp = () => null,
-    sessionRegistry = null,
-    channelOrchestrator = null,
-    telemetrySubsystem = null,
-    updateStorageSubsystem = null,
-    invokeExecuteRepoAction = null,
-    invokeBroadcastConfigRefresh = null,
-    invokeEnsureMainFrameId = null,
-    clock = null,
-  } = {}) {
+  constructor(opts = {}) {
+    const { getCdp = () => null, sessionRegistry = null, channelOrchestrator = null, telemetrySubsystem = null, updateStorageSubsystem = null, invokeExecuteRepoAction = null, invokeBroadcastConfigRefresh = null, invokeEnsureMainFrameId = null, clock = null } = opts;
     this._getCdp = getCdp;
     this.sessionRegistry = sessionRegistry;
     this.channelOrchestrator = channelOrchestrator;
@@ -769,6 +756,18 @@ export class RpcDispatcher {
       if (meta && (meta.isDefault !== true || (meta.type && meta.type !== 'default'))) return;
       await this.invokeEnsureMainFrameId(entry, 3000, 0);
       if (!isTrustedMainFrameBindingCall(entry, executionContextId)) return;
+    }
+    if (!isTrustedHostContext(entry, executionContextId)) {
+      const c = this.getCdp();
+      if (entry?.fsmState === 'INJECTING_CH1' && (name === c?.SETTING_BINDING || name === c?.LEGACY_SETTING_BINDING) && typeof payload === 'string' && payload.length <= 512) {
+        try {
+          const b = JSON.parse(payload);
+          if (b?.action === 'request-settings-panel' || b?.action === 'request-home-studio-panel') {
+            entry._pendingBootSettingReq = { action: b.action, ctxId: executionContextId, docGen: entry.sidebarDocument };
+          }
+        } catch {}
+      }
+      return;
     }
 
     const cdp = this.getCdp();

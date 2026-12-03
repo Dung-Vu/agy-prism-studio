@@ -989,6 +989,7 @@ test('RpcDispatcher handleMetricsBinding sanitizes secrets in catch error payloa
   const fakeEntry = {
     mainFrameId: 'frame-1',
     hasFrameTree: true,
+    sidebarHostVerified: true,
     contextFrames: new Map([[1, { isDefault: true, type: 'default', frameId: 'frame-1' }]]),
     session: {
       closed: false,

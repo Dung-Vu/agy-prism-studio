@@ -76,6 +76,8 @@ export class ChannelServiceManager {
     const { ThoughtTranslatorService } = await import(modUrl.href);
     this._lazyThoughtService = new ThoughtTranslatorService({
       getLanguage: () => this._getCdp?.()?.readConfig?.()?.language || '',
+      allowInsecureHttp: false,
+      allowPrivateIp: false,
     });
     return this._lazyThoughtService;
   }

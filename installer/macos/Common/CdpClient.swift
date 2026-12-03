@@ -28,16 +28,9 @@ enum InstallerI18n {
     private static var cachedLang: String? = nil
 
     static func normalizeLangCode(_ raw: String?) -> String? {
-        guard let s = raw?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(),
-              !s.isEmpty else {
-            return nil
-        }
-        if s == "zh" || s.hasPrefix("zh-") || s.hasPrefix("zh_") || s == "cn" {
-            return "zh"
-        }
-        if s == "en" || s.hasPrefix("en-") || s.hasPrefix("en_") {
-            return "en"
-        }
+        guard let s = raw?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(), !s.isEmpty else { return nil }
+        if s == "zh" || s.hasPrefix("zh-") || s.hasPrefix("zh_") || s == "cn" { return "zh" }
+        if s == "en" || s.hasPrefix("en-") || s.hasPrefix("en_") { return "en" }
         return nil
     }
 
@@ -46,18 +39,10 @@ enum InstallerI18n {
         while i < args.count {
             let a = args[i]
             if a == "--lang", i + 1 < args.count {
-                if let norm = normalizeLangCode(args[i + 1]) {
-                    return norm
-                }
-                i += 2
-                continue
+                if let norm = normalizeLangCode(args[i + 1]) { return norm }
+                i += 2; continue
             }
-            if a.hasPrefix("--lang=") {
-                let val = String(a.dropFirst("--lang=".count))
-                if let norm = normalizeLangCode(val) {
-                    return norm
-                }
-            }
+            if a.hasPrefix("--lang="), let norm = normalizeLangCode(String(a.dropFirst(7))) { return norm }
             i += 1
         }
         return nil
@@ -68,45 +53,28 @@ enum InstallerI18n {
         environment: [String: String] = ProcessInfo.processInfo.environment,
         preferredLanguages: [String] = Locale.preferredLanguages
     ) -> String {
-        if let cli = parseCliLang(args) {
-            return cli
-        }
-        if let envVal = normalizeLangCode(environment["AG_PRISM_LANG"]) {
-            return envVal
-        }
-        if let first = preferredLanguages.first?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(),
-           first.hasPrefix("zh") {
-            return "zh"
-        }
+        if let cli = parseCliLang(args) { return cli }
+        if let envVal = normalizeLangCode(environment["AG_PRISM_LANG"]) { return envVal }
+        if let first = preferredLanguages.first?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(), first.hasPrefix("zh") { return "zh" }
         return "en"
     }
 
     static func setExplicitLanguage(_ raw: String?) {
         guard let norm = normalizeLangCode(raw) else { return }
-        lock.lock()
-        cachedLang = norm
-        lock.unlock()
+        lock.lock(); cachedLang = norm; lock.unlock()
     }
 
     static var currentLanguage: String {
         lock.lock()
-        if let existing = cachedLang {
-            lock.unlock()
-            return existing
-        }
+        if let existing = cachedLang { lock.unlock(); return existing }
         let resolved = detectLanguage()
         cachedLang = resolved
         lock.unlock()
         return resolved
     }
 
-    static var isChinese: Bool {
-        return currentLanguage == "zh"
-    }
-
-    static func tr(_ zh: String, _ en: String) -> String {
-        return isChinese ? zh : en
-    }
+    static var isChinese: Bool { return currentLanguage == "zh" }
+    static func tr(_ zh: String, _ en: String) -> String { return isChinese ? zh : en }
 }
 
 final class PluginManifest {
@@ -196,9 +164,23 @@ final class CdpSession: NSObject, URLSessionWebSocketDelegate {
         super.init()
     }
 
+    private static func isLoopbackWsUrl(_ u: URL) -> Bool {
+        guard let s = u.scheme?.lowercased(), s == "ws" || s == "wss", u.user == nil, u.password == nil,
+              let h = u.host?.trimmingCharacters(in: CharacterSet(charactersIn: "[]")).lowercased() else { return false }
+        return h == "127.0.0.1" || h == "localhost" || h == "::1"
+    }
+
+    private static func isAllowedCdpMethod(_ m: String) -> Bool {
+        if m == "Browser.close" { return true }
+        guard let i = m.firstIndex(of: ".") else { return false }
+        let d = m[..<i], fn = m[m.index(after: i)...]
+        guard (d == "Page" || d == "Runtime" || d == "Target") && !fn.isEmpty else { return false }
+        return fn.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber) }
+    }
+
     static func connect(wsUrl: String, timeoutMs: Int = 3000) throws -> CdpSession {
-        guard let url = URL(string: wsUrl) else {
-            throw CdpError("Invalid WebSocket URL: \(wsUrl)")
+        guard let url = URL(string: wsUrl), isLoopbackWsUrl(url) else {
+            throw CdpError("Refused non-loopback CDP WebSocket URL")
         }
         let session = CdpSession()
         let cfg = URLSessionConfiguration.ephemeral
@@ -249,6 +231,7 @@ final class CdpSession: NSObject, URLSessionWebSocketDelegate {
     }
 
     func send(_ method: String, params: [String: JsonValue]? = nil, timeoutMs: Int = 5000) throws -> [String: JsonValue] {
+        guard CdpSession.isAllowedCdpMethod(method) else { throw CdpError("Blocked CDP method: \(method)") }
         lock.lock()
         if closed {
             lock.unlock()
@@ -393,7 +376,6 @@ final class CdpSession: NSObject, URLSessionWebSocketDelegate {
             lock.unlock()
             guard let callback = cb else { return }
             if let errVal = msg["error"], case .null = errVal {
-                // error is null -> treat as success
             } else if let errVal = msg["error"] {
                 let errMsg = errVal.objectValue?["message"]?.stringValue ?? MiniJson.stringify(errVal, pretty: false)
                 callback(.failure(CdpError(errMsg)))
@@ -406,10 +388,7 @@ final class CdpSession: NSObject, URLSessionWebSocketDelegate {
 
     private func markClosed() {
         lock.lock()
-        if closed {
-            lock.unlock()
-            return
-        }
+        if closed { lock.unlock(); return }
         closed = true
         let pendingCallbacks = pending
         pending.removeAll()
@@ -419,13 +398,9 @@ final class CdpSession: NSObject, URLSessionWebSocketDelegate {
         lock.unlock()
 
         openCb?(CdpError("CDP connection closed"))
-        for (_, cb) in pendingCallbacks {
-            cb(.failure(CdpError("CDP connection closed")))
-        }
+        for (_, cb) in pendingCallbacks { cb(.failure(CdpError("CDP connection closed"))) }
         closeHandler?()
     }
-
-    // MARK: - URLSessionWebSocketDelegate
 
     func urlSession(_ session: URLSession, webSocketTask: URLSessionWebSocketTask, didOpenWithProtocol protocol: String?) {
         lock.lock()
@@ -588,7 +563,6 @@ enum CdpHelper {
     private static let strictOnBoolKeys = ["ignoreReducedMotion", "sidebarCompact", "codeLigatures", "autoArchiveOnExit"]
     private static let notOffBoolKeys = ["homeGlow", "smoothCaret", "contextMenu"]
 
-    // 单源声明式 Schema 表（与 src/config/schema.cjs 全部 56 键 100% 对齐）
     private static let enumSchemaSpecs: [(String, String, String)] = [
         ("language", "auto", "L"), ("lang", "auto", "L"),
         ("palette", "obsidian", "host,obsidian,warm,claude"), ("lightPreset", "crystal", "crystal,alabaster"),
@@ -769,7 +743,7 @@ enum CdpHelper {
         }
         for k in strictOnBoolKeys { if let v = out[k], (v.boolValue != nil || v.stringValue != nil) { out[k] = .bool(toStrictOnBool(v)) } }
         for k in notOffBoolKeys { if let v = out[k], (v.boolValue != nil || v.stringValue != nil) { out[k] = .bool(toBoolOnOff(v)) } }
-        for k in ["telemetryModule", "effortSliderModule", "effortMemory", "omniModule", "sidebarStudio", "autoUpdate", "sidebarNavFold", "projectPartitions"] {
+        for k in ["telemetryModule", "effortSliderModule", "effortMemory", "omniModule", "sidebarStudio", "autoUpdate", "sidebarNavFold", "projectPartitions", "inlineDiffModule", "wallpaperModule", "suggesterModule"] {
             if let v = out[k], case .bool(let b) = v { out[k] = .string(b ? "on" : "off") }
         }
         if out["palette"]?.stringValue == "claude" { out["palette"] = .string("warm") }
@@ -811,6 +785,10 @@ enum CdpHelper {
                     if v.boolValue != nil { cfg[k] = v }
                     continue
                 }
+                if k == "inlineDiffModule" || k == "wallpaperModule" || k == "suggesterModule" {
+                    if let s = v.stringValue, s == "on" || s == "off" { cfg[k] = v }
+                    continue
+                }
                 let isKnown = builtinValidators[k] != nil || manifest.validators[k] != nil
                 if !isKnown || validateConfigEntry(manifest: manifest, key: k, value: v) {
                     cfg[k] = v
@@ -844,6 +822,9 @@ enum CdpHelper {
         if key == "autoPromptCdpRelaunch" || key == "autoRelaunchOnBareLaunch" {
             if case .bool = value { return true }
             return false
+        }
+        if key == "inlineDiffModule" || key == "wallpaperModule" || key == "suggesterModule" {
+            return value.stringValue == "on" || value.stringValue == "off"
         }
         guard let rule = manifest.validators[key] ?? builtinValidators[key] else { return false }
         if let ruleStr = rule.stringValue {
@@ -932,7 +913,6 @@ enum CdpHelper {
             process.standardOutput = output
             process.standardError = FileHandle.nullDevice
             try process.run()
-            // Drain stdout before waiting: a process listing can exceed the pipe capacity.
             let data = output.fileHandleForReading.readDataToEndOfFile()
             process.waitUntilExit()
             return data
@@ -1075,23 +1055,19 @@ enum CdpHelper {
         return clean
     }
 
-    /// 通过 lstat 检查路径是否为符号链接；除 ENOENT（目标不存在）外，所有非 ENOENT 错误均 Fail-Closed 返回 true。
     static func isSymbolicLinkOrUnsafePath(_ path: String) -> Bool {
         guard !path.isEmpty else { return true }
         var st = stat()
-        if lstat(path, &st) != 0 {
-            return errno != ENOENT
-        }
+        if lstat(path, &st) != 0 { return errno != ENOENT }
         return (st.st_mode & S_IFMT) == S_IFLNK
     }
 
-    /// 检查宿主配置目录祖先链（覆盖 ~/.gemini → cfgDir 或沙盒 .gemini → cfgDir）是否含符号链接或不可验证节点（Fail-Closed）。
     static func hasSymbolicLinkInHostConfigChain(_ cfgDir: String) -> Bool {
         let normDir = normalizeHostSystemRootPrefix(cfgDir)
         if normDir.isEmpty { return true }
         let normHome = normalizeHostSystemRootPrefix(FileManager.default.homeDirectoryForCurrentUser.path)
         let defaultGemini = normHome.isEmpty ? "" : (normHome as NSString).appendingPathComponent(".gemini")
-        var stopRoot = normDir
+        var stopRoot = ""
         if !defaultGemini.isEmpty && (normDir == defaultGemini || normDir.hasPrefix(defaultGemini + "/")) {
             stopRoot = defaultGemini
         } else {
@@ -1105,6 +1081,9 @@ enum CdpHelper {
                 if up.isEmpty || up == scan { break }
                 scan = up
             }
+        }
+        if stopRoot.isEmpty {
+            stopRoot = (!normHome.isEmpty && (normDir == normHome || normDir.hasPrefix(normHome + "/"))) ? normHome : "/"
         }
         var cur = normDir
         var reachedStop = false
@@ -1272,7 +1251,6 @@ enum CdpHelper {
                     }
                 }
             }
-            // Remove ephemeral translation cache while strictly preserving user secret file obsidian-prism-thought.json
             let cacheFile = (cfgDir as NSString).appendingPathComponent("obsidian-prism-thought-cache.json")
             if !isSymbolicLinkOrUnsafePath(cacheFile) && fm.fileExists(atPath: cacheFile) {
                 try? fm.removeItem(atPath: cacheFile)
@@ -1440,6 +1418,7 @@ enum CdpHelper {
     }
 
     static func findBareAntigravityMainProcess() -> BareHostAppInfo? {
+        #if DEBUG
         let env = ProcessInfo.processInfo.environment
         if let mockPidStr = env["AG_PRISM_MOCK_BARE_HOST_PID"]?.trimmingCharacters(in: .whitespacesAndNewlines),
            let mockPid = Int32(mockPidStr), mockPid > 0, kill(mockPid, 0) == 0 {
@@ -1448,6 +1427,7 @@ enum CdpHelper {
             let appPath = env["AG_PRISM_MOCK_BARE_HOST_APP"] ?? "/Applications/Antigravity.app"
             return BareHostAppInfo(pid: mockPid, appPath: appPath, startTimeMs: nowMs - forcedUptime, uptimeMs: forcedUptime)
         }
+        #endif
 
         let proc = Process()
         proc.executableURL = URL(fileURLWithPath: "/bin/ps")
@@ -1467,10 +1447,7 @@ enum CdpHelper {
                 let lowerCmd = cmd.lowercased()
                 guard let appRange = lowerCmd.range(of: ".app/contents/macos/antigravity") else { continue }
                 let afterSuffix = lowerCmd[appRange.upperBound...]
-                if !afterSuffix.isEmpty && afterSuffix.first != " " && afterSuffix.first != "\"" {
-                    // Excludes "Antigravity Helper" and other helper binaries
-                    continue
-                }
+                if !afterSuffix.isEmpty && afterSuffix.first != " " && afterSuffix.first != "\"" { continue }
                 if lowerCmd.contains("--type=") ||
                    lowerCmd.contains("sidecar_sdk") ||
                    lowerCmd.contains("main.mjs") ||
@@ -1680,10 +1657,12 @@ enum CdpHelper {
     }
 
     static func promptUserForCdpRelaunch() -> Bool {
+        #if DEBUG
         if let mockDec = ProcessInfo.processInfo.environment["AG_PRISM_MOCK_RELAUNCH_DECISION"]?.trimmingCharacters(in: .whitespacesAndNewlines),
            !mockDec.isEmpty {
             return mockDec.caseInsensitiveCompare("yes") == .orderedSame || mockDec == "1"
         }
+        #endif
         let laterBtn = InstallerI18n.tr("稍后手动重开", "Later")
         let relaunchBtn = InstallerI18n.tr("立即重新打开", "Relaunch Now")
         let dialogTitle = InstallerI18n.tr(
@@ -1718,8 +1697,6 @@ enum CdpHelper {
         let normalizedAppPath = normalizeAntigravityAppPath(host.appPath)
         let appBaseName = (normalizedAppPath as NSString).lastPathComponent
 
-        // Prefer native NSRunningApplication.terminate() to avoid macOS AppleEvents TCC prompts;
-        // fall back to AppleScript quit and SIGTERM if unavailable.
         var quitSent = requestNativeGracefulQuit(pid: host.pid)
         if !quitSent {
             let quitScript: String
@@ -1792,7 +1769,6 @@ enum CdpHelper {
             ))
         }
 
-        // Wait an extra 0.5s after full exit so LaunchServices finishes unregistering the old instance.
         Thread.sleep(forTimeInterval: 0.5)
 
         let launchStartedAt = Date()

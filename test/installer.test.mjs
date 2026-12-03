@@ -33,7 +33,21 @@ function runExe(exePath, args, timeoutMs = 20000, customEnv = null) {
   });
 }
 
-import { VALIDATORS, buildInstaller } from '../scripts/build-installer.mjs';
+import {
+  VALIDATORS,
+  buildInstaller,
+  buildMultiResIco,
+  buildZip,
+  generateAssemblyInfoCs,
+} from '../scripts/build-installer.mjs';
+import {
+  createManifest,
+  resolveActiveConfigFile,
+  collectOptionalOmniTopEntries,
+  collectNativePluginEntries,
+  createInstallManifestPayload,
+  INSTALL_MANIFEST_FILENAME,
+} from '../scripts/build-common.mjs';
 
 const require = createRequire(import.meta.url);
 const __filename = fileURLToPath(import.meta.url);
@@ -1048,8 +1062,136 @@ test(
       windowsHide: true,
     });
 
+    const relInstallDir = path.join(workDir, 'rel-installed');
+    const relPluginDir = path.join(workDir, 'rel-plugins', 'obsidian-prism');
+    const relShortcutDir = path.join(workDir, 'rel-shortcuts');
+    const relOutInstall = path.join(workDir, 'rel-install.json');
+    const relInstallerExe = path.join(workDir, 'release-installer.exe');
+    fs.mkdirSync(relShortcutDir, { recursive: true });
+
+    const findWindowsCsc = () => {
+      const winDir = process.env.WINDIR || 'C:\\Windows';
+      const csc = [
+        path.join(winDir, 'Microsoft.NET', 'Framework64', 'v4.0.30319', 'csc.exe'),
+        path.join(winDir, 'Microsoft.NET', 'Framework', 'v4.0.30319', 'csc.exe'),
+      ].find((p) => fs.existsSync(p));
+      if (!csc) throw new Error('csc.exe (.NET Framework 4.x) not found');
+      return csc;
+    };
+
+    const buildDebugInstallerForTest = (outExe) => {
+      const csc = findWindowsCsc();
+      const stageDir = path.join(workDir, 'debug-stage');
+      fs.mkdirSync(stageDir, { recursive: true });
+      const icoPath = path.join(stageDir, 'app.ico');
+      fs.writeFileSync(icoPath, buildMultiResIco());
+      const verInfo = { version: cdp.PLUGIN_VERSION || '1.0.9', windows4: '1.0.9.0' };
+      const watcherAsm = path.join(stageDir, 'WatcherAssemblyInfo.cs');
+      fs.writeFileSync(watcherAsm, generateAssemblyInfoCs({ title: 'Obsidian Prism Watcher', description: 'Debug test watcher', ...verInfo }), 'utf8');
+      const watcherOut = path.join(stageDir, 'obsidian-prism-watcher.exe');
+      execFileSync(csc, [
+        '/nologo', '/utf8output', '/codepage:65001', '/warnaserror', '/target:winexe', '/define:DEBUG',
+        `/win32icon:${icoPath}`,
+        `/win32manifest:${path.join(ROOT_DIR, 'installer', 'watcher', 'app.manifest')}`,
+        `/out:${watcherOut}`,
+        '/r:System.dll', '/r:System.Core.dll', '/r:System.Drawing.dll', '/r:System.Net.Http.dll', '/r:System.Windows.Forms.dll',
+        watcherAsm,
+        path.join(ROOT_DIR, 'installer', 'common', 'MiniJson.cs'),
+        path.join(ROOT_DIR, 'installer', 'common', 'CdpClient.cs'),
+        path.join(ROOT_DIR, 'installer', 'common', 'RuntimeChannels.cs'),
+        path.join(ROOT_DIR, 'installer', 'watcher', 'Program.cs'),
+        path.join(ROOT_DIR, 'installer', 'watcher', 'FilePicker.cs'),
+      ], { stdio: 'pipe' });
+
+      const manifest = createManifest();
+      const manifestJson = JSON.stringify(manifest, null, 2) + '\n';
+      const activeConfigFile = resolveActiveConfigFile();
+      const topEntries = [
+        { name: 'obsidian-prism-watcher.exe', data: fs.readFileSync(watcherOut) },
+        { name: 'manifest.json', data: Buffer.from(manifestJson, 'utf8') },
+        { name: 'style.css', data: Buffer.from(cdp.readCss(), 'utf8') },
+        { name: 'config.json', data: fs.readFileSync(activeConfigFile) },
+        { name: 'config.example.json', data: fs.readFileSync(path.join(ROOT_DIR, 'config.example.json')) },
+        ...manifest.parts.map((part) => ({
+          name: part,
+          data: Buffer.from(cdp.prepareRuntimePart(part, fs.readFileSync(path.join(ROOT_DIR, part), 'utf8')), 'utf8'),
+        })),
+        ...collectOptionalOmniTopEntries(),
+      ];
+      const nativeEntries = collectNativePluginEntries(activeConfigFile);
+      const installManifestPayload = createInstallManifestPayload({ version: verInfo.version, installEntries: topEntries, pluginEntries: nativeEntries });
+      const payloadZip = path.join(stageDir, 'payload.zip');
+      fs.writeFileSync(payloadZip, buildZip([
+        ...topEntries,
+        { name: INSTALL_MANIFEST_FILENAME, data: installManifestPayload.buffer },
+        ...nativeEntries,
+        { name: `native-plugin/${INSTALL_MANIFEST_FILENAME}`, data: installManifestPayload.buffer },
+      ]));
+
+      const setupAsm = path.join(stageDir, 'InstallerAssemblyInfo.cs');
+      fs.writeFileSync(setupAsm, generateAssemblyInfoCs({ title: 'Obsidian Prism Installer', description: 'Debug test installer', ...verInfo }), 'utf8');
+      execFileSync(csc, [
+        '/nologo', '/utf8output', '/codepage:65001', '/warnaserror', '/target:winexe', '/define:DEBUG',
+        `/win32icon:${icoPath}`,
+        `/win32manifest:${path.join(ROOT_DIR, 'installer', 'setup', 'app.manifest')}`,
+        `/resource:${payloadZip},AGY_PAYLOAD.zip`,
+        `/out:${outExe}`,
+        '/r:System.dll', '/r:System.Core.dll', '/r:System.Drawing.dll', '/r:System.IO.Compression.dll',
+        '/r:System.IO.Compression.FileSystem.dll', '/r:System.Net.Http.dll', '/r:System.Windows.Forms.dll',
+        setupAsm,
+        path.join(ROOT_DIR, 'installer', 'common', 'MiniJson.cs'),
+        path.join(ROOT_DIR, 'installer', 'common', 'CdpClient.cs'),
+        path.join(ROOT_DIR, 'installer', 'common', 'RuntimeChannels.cs'),
+        path.join(ROOT_DIR, 'installer', 'common', 'InstallManifest.cs'),
+        path.join(ROOT_DIR, 'installer', 'setup', 'Program.cs'),
+      ], { stdio: 'pipe' });
+    };
+
     try {
-      buildInstaller({ outputPath: installerExe });
+      // 1) Release build MUST strip AG_PRISM_MOCK_* hooks (#if DEBUG) and ignore mock env vars at runtime
+      buildInstaller({ outputPath: relInstallerExe });
+      const relExeBytes = fs.readFileSync(relInstallerExe);
+      for (const mockKey of ['AG_PRISM_MOCK_BARE_HOST_PID', 'AG_PRISM_MOCK_BARE_HOST_UPTIME_MS', 'AG_PRISM_MOCK_RELAUNCH_DECISION']) {
+        assert.equal(relExeBytes.includes(Buffer.from(mockKey, 'utf16le')), false, `Release installer.exe must strip ${mockKey}`);
+        assert.equal(relExeBytes.includes(Buffer.from(mockKey, 'utf8')), false, `Release installer.exe must not contain ASCII ${mockKey}`);
+      }
+      const relEnv = {
+        ...process.env,
+        APPDATA: fakeAppData,
+        AG_PRISM_SHORTCUT_DIRS: relShortcutDir,
+        AG_PRISM_MOCK_BARE_HOST_PID: String(dummyBareHost.pid),
+        AG_PRISM_MOCK_BARE_HOST_UPTIME_MS: '12000',
+        AG_PRISM_MOCK_RELAUNCH_DECISION: 'no',
+      };
+      delete relEnv.NODE_ENV;
+      delete relEnv.PRISM_NO_RELAUNCH_PROMPT;
+      delete relEnv.AG_PRISM_NO_RELAUNCH_PROMPT;
+      await runExe(
+        relInstallerExe,
+        ['--silent', '--no-autostart', '--no-kill-legacy', '--no-native-daemon', '--install-dir', relInstallDir, '--plugin-dir', relPluginDir, '--out', relOutInstall],
+        20000,
+        relEnv
+      );
+      const relWatcherBytes = fs.readFileSync(path.join(relInstallDir, 'obsidian-prism-watcher.exe'));
+      for (const mockKey of ['AG_PRISM_MOCK_BARE_HOST_PID', 'AG_PRISM_MOCK_BARE_HOST_UPTIME_MS', 'AG_PRISM_MOCK_RELAUNCH_DECISION']) {
+        assert.equal(relWatcherBytes.includes(Buffer.from(mockKey, 'utf16le')), false, `Release watcher.exe must strip ${mockKey}`);
+      }
+      await new Promise((r) => setTimeout(r, 1200));
+      const relPromptPath = path.join(relPluginDir, '.relaunch-prompt-state.json');
+      if (fs.existsSync(relPromptPath)) {
+        const relPrompt = JSON.parse(fs.readFileSync(relPromptPath, 'utf8'));
+        assert.notEqual(relPrompt.hostPid, dummyBareHost.pid, 'Release watcher must ignore AG_PRISM_MOCK_BARE_HOST_PID');
+      }
+      try {
+        const rwPidFile = path.join(relInstallDir, '.watch.pid');
+        if (fs.existsSync(rwPidFile)) {
+          const rwPid = parseInt(fs.readFileSync(rwPidFile, 'utf8'), 10);
+          if (rwPid) process.kill(rwPid);
+        }
+      } catch {}
+
+      // 2) Temporary /define:DEBUG test build exercises AG_PRISM_MOCK_* E2E bare-host & relaunch-state flow
+      buildDebugInstallerForTest(installerExe);
 
       const testEnv = {
         ...process.env,
@@ -1130,13 +1272,15 @@ test(
       try {
         dummyBareHost.kill();
       } catch {}
-      try {
-        const wPidFile = path.join(installDir, '.watch.pid');
-        if (fs.existsSync(wPidFile)) {
-          const wPid = parseInt(fs.readFileSync(wPidFile, 'utf8'), 10);
-          if (wPid) process.kill(wPid);
-        }
-      } catch {}
+      for (const dir of [installDir, relInstallDir]) {
+        try {
+          const wPidFile = path.join(dir, '.watch.pid');
+          if (fs.existsSync(wPidFile)) {
+            const wPid = parseInt(fs.readFileSync(wPidFile, 'utf8'), 10);
+            if (wPid) process.kill(wPid);
+          }
+        } catch {}
+      }
       try {
         fs.rmSync(workDir, { recursive: true, force: true });
       } catch {}

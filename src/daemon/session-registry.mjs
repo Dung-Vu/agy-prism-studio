@@ -1,14 +1,5 @@
 // Obsidian Prism 窗口会话注册表子系统（SessionRegistry：窗口会话 Map、主帧/上下文追踪、Per-Window Entry FSM、事件订阅与目标发现）
-import { OMNI_BINDING } from '../../vendor/omni-viewer/omni-server.mjs';
-import {
-  METRICS_BINDING,
-  REPO_BINDING,
-  THOUGHT_BINDING,
-  USAGE_BINDING,
-  INLINE_DIFF_BINDING,
-  SIDEBAR_BINDING,
-  isEligibleTarget,
-} from './constants.mjs';
+import { METRICS_BINDING, REPO_BINDING, THOUGHT_BINDING, USAGE_BINDING, isEligibleTarget } from './constants.mjs';
 import {
   HOST_FSM_STATES,
   ENTRY_FSM_STATES,
@@ -104,10 +95,50 @@ export class SessionRegistry {
       entry.sidebarHostVerified = true;
       entry.sidebarVerifiedDocument = expectedDoc;
       entry.sidebarHostContextId = this.findCurrentMainDefaultContextId(entry);
+      if (!entry._coreBindingsAdded && !entry._coreBindingsPromise) {
+        void this.ensureCoreHostBindings(entry).catch(() => {});
+      }
     } else {
       entry.sidebarHostVerified = false;
       entry.sidebarVerifiedDocument = -1;
       entry.sidebarHostContextId = null;
+    }
+  }
+
+  async ensureCoreHostBindings(entry) {
+    if (!entry || entry.session?.closed || typeof entry.session?.send !== 'function') return false;
+    if (entry.sidebarHostVerified !== true) return false;
+    if (entry._coreBindingsAdded) return true;
+    if (entry._coreBindingsPromise) return entry._coreBindingsPromise;
+    const liveCdp = this._deps.getCdp();
+    const seen = new Set();
+    const addUnique = (name) => {
+      if (!name || seen.has(name)) return null;
+      seen.add(name);
+      return entry.session.send('Runtime.addBinding', { name }).catch(() => {});
+    };
+    const task = Promise.all(
+      [
+        addUnique(liveCdp?.SETTING_BINDING),
+        addUnique(liveCdp?.LEGACY_SETTING_BINDING),
+        addUnique(METRICS_BINDING),
+        addUnique(REPO_BINDING),
+        addUnique(THOUGHT_BINDING),
+        addUnique(USAGE_BINDING),
+      ].filter(Boolean)
+    ).then(() => {
+      if (!entry.session?.closed && entry.sidebarHostVerified === true) {
+        entry._coreBindingsAdded = true;
+        entry.thoughtBindingAdded = true;
+        return true;
+      }
+      return false;
+    });
+    entry._coreBindingsPromise = task;
+    try {
+      return await task;
+    } finally {
+      if (entry._coreBindingsPromise === task) entry._coreBindingsPromise = null;
     }
   }
 
@@ -262,6 +293,8 @@ export class SessionRegistry {
           sidebarVerifiedDocument: -1,
           sidebarHostContextId: null,
           sidebarDocument: 0,
+          _coreBindingsAdded: false,
+          _coreBindingsPromise: null,
           _rendererRpcInstalledDocGen: -1,
           lastOmniExpr: '',
           lastVerifyAt: 0,
@@ -302,6 +335,7 @@ export class SessionRegistry {
         entry.sidebarHostVerified = false;
         entry.sidebarVerifiedDocument = -1;
         entry.sidebarHostContextId = null;
+        entry._pendingBootSettingReq = null;
         this._deps.onDisposeEntryMetrics?.(entry);
         entry._usageScopeVerified = false;
         entry.detectedScopeKey = '';
@@ -449,37 +483,12 @@ export class SessionRegistry {
         void this._deps.onBindingCall(entry, params || {});
       });
 
-      const liveCdp = this._deps.getCdp();
-      const omniEnabled = Boolean(this._deps.isOmniEnabled?.());
-      const sidebarEnabled = Boolean(this._deps.isSidebarStudioEnabled?.());
-      const seenBindings = new Set();
-      const addUniqueBinding = (bindingName, swallowErr = false) => {
-        if (!bindingName || seenBindings.has(bindingName)) return null;
-        seenBindings.add(bindingName);
-        const p = session.send('Runtime.addBinding', { name: bindingName });
-        return swallowErr ? p.catch(() => {}) : p;
-      };
-
-      // 并发打包 CDP 域握手与去重后的 Runtime.addBinding（11 RTT -> 1 并发批次）
-      const handshakeTasks = [
+      // 仅执行非特权 CDP 域握手；全部特权 Runtime.addBinding 延后至 Ch1 验证宿主通过（sidebarHostVerified === true）后再注册
+      await Promise.all([
         session.send('Page.enable'),
         this.ensureMainFrameId(entry, 4500, 1),
         session.send('Runtime.enable'),
-        addUniqueBinding(liveCdp.SETTING_BINDING),
-        addUniqueBinding(liveCdp.LEGACY_SETTING_BINDING, true),
-        addUniqueBinding(METRICS_BINDING),
-        addUniqueBinding(REPO_BINDING),
-        addUniqueBinding(THOUGHT_BINDING),
-        addUniqueBinding(USAGE_BINDING),
-        addUniqueBinding(INLINE_DIFF_BINDING),
-        omniEnabled ? addUniqueBinding(OMNI_BINDING) : null,
-        sidebarEnabled ? addUniqueBinding(SIDEBAR_BINDING) : null,
-      ].filter(Boolean);
-      await Promise.all(handshakeTasks);
-      entry.thoughtBindingAdded = true;
-      entry.inlineDiffBindingAdded = true;
-      if (omniEnabled) entry.omniBindingAdded = true;
-      if (sidebarEnabled) entry.sidebarBindingAdded = true;
+      ]);
 
       const healOnNav = () => {
         if (!this._deps.isRunning() || entry.session.closed) return;

@@ -6512,9 +6512,89 @@
       };
       var glObjs = null;
 
+      function releaseGlResources(loseCtx) {
+        if (gl) {
+          try {
+            if (typeof gl.bindFramebuffer === 'function') {
+              gl.bindFramebuffer(gl.FRAMEBUFFER || 0x8d40, null);
+            }
+            if (typeof gl.bindVertexArray === 'function') gl.bindVertexArray(null);
+            gl.bindBuffer(gl.ARRAY_BUFFER, null);
+            gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, null);
+            if (gl.UNIFORM_BUFFER) gl.bindBuffer(gl.UNIFORM_BUFFER, null);
+            for (var u = 3; u >= 0; u--) {
+              gl.activeTexture(gl.TEXTURE0 + u);
+              gl.bindTexture(gl.TEXTURE_2D, null);
+            }
+            gl.useProgram(null);
+            if (typeof gl.deleteFramebuffer === 'function') {
+              for (var fbi = 0; fbi < glRes.framebuffers.length; fbi++) gl.deleteFramebuffer(glRes.framebuffers[fbi]);
+            }
+            for (var ti = 0; ti < glRes.textures.length; ti++) gl.deleteTexture(glRes.textures[ti]);
+            for (var bi = 0; bi < glRes.buffers.length; bi++) gl.deleteBuffer(glRes.buffers[bi]);
+            for (var vi = 0; vi < glRes.vaos.length; vi++) gl.deleteVertexArray(glRes.vaos[vi]);
+            for (var pi = 0; pi < glRes.programs.length; pi++) gl.deleteProgram(glRes.programs[pi]);
+            for (var shi = 0; shi < glRes.shaders.length; shi++) gl.deleteShader(glRes.shaders[shi]);
+            if (loseCtx && typeof gl.getExtension === 'function') {
+              var loseExt = gl.getExtension('WEBGL_lose_context');
+              if (loseExt && typeof loseExt.loseContext === 'function') loseExt.loseContext();
+            }
+          } catch (_glRelErr) {}
+        }
+        glRes = { programs: [], shaders: [], buffers: [], vaos: [], textures: [], framebuffers: [] };
+        glObjs = null;
+      }
+
+      function replaceCanvasFor2DFallback() {
+        var oldCv = canvas;
+        if (!oldCv) return null;
+        var ownerDoc = doc || oldCv.ownerDocument || null;
+        var nextCv = null;
+        if (ownerDoc && typeof ownerDoc.createElement === 'function') {
+          try {
+            var created = ownerDoc.createElement('canvas');
+            if (created && typeof created.getContext === 'function') nextCv = created;
+          } catch (_cvErr) {
+            nextCv = null;
+          }
+        }
+        if (nextCv) {
+          if (oldCv.className) nextCv.className = oldCv.className;
+          if (typeof oldCv.getAttribute === 'function' && typeof nextCv.setAttribute === 'function') {
+            var ariaH = oldCv.getAttribute('aria-hidden');
+            if (ariaH !== null && ariaH !== undefined) nextCv.setAttribute('aria-hidden', ariaH);
+          }
+          if (oldCv.width) nextCv.width = oldCv.width;
+          if (oldCv.height) nextCv.height = oldCv.height;
+          if (oldCv.style && nextCv.style && typeof oldCv.style.cssText === 'string' && oldCv.style.cssText) {
+            nextCv.style.cssText = oldCv.style.cssText;
+          }
+          var p = oldCv.parentNode;
+          if (p) {
+            if (typeof p.replaceChild === 'function') {
+              try { p.replaceChild(nextCv, oldCv); } catch (_rcErr) {}
+            } else if (typeof p.insertBefore === 'function') {
+              try {
+                p.insertBefore(nextCv, oldCv);
+                if (typeof oldCv.remove === 'function') oldCv.remove();
+                else if (typeof p.removeChild === 'function') p.removeChild(oldCv);
+              } catch (_ibErr) {}
+            }
+          }
+          try { oldCv.width = 0; oldCv.height = 0; } catch (_zErr) {}
+          canvas = nextCv;
+          lastCanvasRectFn = canvas.getBoundingClientRect;
+          if (typeof opts.onCanvasReplaced === 'function') {
+            try { opts.onCanvasReplaced(nextCv, oldCv); } catch (_cbErr) {}
+          }
+        }
+        return canvas;
+      }
+
       if (canvas && typeof canvas.getContext === 'function') {
+        var candGl = null;
         try {
-          var candGl = canvas.getContext('webgl2', {
+          candGl = canvas.getContext('webgl2', {
             alpha: true,
             antialias: true,
             depth: true,
@@ -6531,6 +6611,7 @@
           gl = null;
         }
         if (!gl) {
+          if (candGl) replaceCanvasFor2DFallback();
           try {
             ctx2d = canvas.getContext('2d');
           } catch (_c2dErr) {
@@ -6805,10 +6886,15 @@
 
       function initWebGLPipeline() {
         if (!gl) return false;
+        var hSolid = null;
+        var hKeycap = null;
+        var hScreen = null;
+        var pendingShadowPass = null;
+        try {
         /* 阶段 1：第一时间并发提交全部 5 个着色器程序（3 主 PBR + 2 阴影 Pass）给 GPU 后台并行编译，与后续 CPU VAO/Buffer/纹理上传 100% 重叠 */
-        var hSolid = beginLinkProgram(SOLID_VS, SOLID_FS);
-        var hKeycap = beginLinkProgram(KEYCAP_VS, KEYCAP_FS);
-        var hScreen = beginLinkProgram(SCREEN_VS, SCREEN_FS);
+        hSolid = beginLinkProgram(SOLID_VS, SOLID_FS);
+        hKeycap = beginLinkProgram(KEYCAP_VS, KEYCAP_FS);
+        hScreen = beginLinkProgram(SCREEN_VS, SCREEN_FS);
         if (!hSolid || !hKeycap || !hScreen) {
           discardPendingProgram(hSolid);
           discardPendingProgram(hKeycap);
@@ -6816,7 +6902,7 @@
           return false;
         }
         /* 1024×1024 实时软阴影 FBO 提前建好并延迟检查链接状态，确保 5 程序并行编译零中途 stall */
-        var pendingShadowPass = initShadowMapResources(resolveTargetShadowMapSize(), true);
+        pendingShadowPass = initShadowMapResources(resolveTargetShadowMapSize(), true);
 
         /* 1. 雕塑球帽 VAO + (90 主盘 + 6 副盘) 合批实例缓冲区（每实例 32 floats = 128 bytes，0 新增 VAO/Buffer） */
         var capGeom = buildSculptedKeycapGeometry();
@@ -6996,7 +7082,9 @@
         var progKeycap = finishLinkProgram(hKeycap);
         var progScreen = finishLinkProgram(hScreen);
         var shadowPass = finalizeShadowMapPrograms(pendingShadowPass);
+        hSolid = hKeycap = hScreen = pendingShadowPass = null;
         if (!progSolid || !progKeycap || !progScreen) {
+          releaseGlResources(false);
           return false;
         }
         shadowDirty = true;
@@ -7088,11 +7176,26 @@
           oledTex: oledTex,
         };
         return true;
+        } catch (_pipeInitErr) {
+          discardPendingProgram(hSolid);
+          discardPendingProgram(hKeycap);
+          discardPendingProgram(hScreen);
+          if (pendingShadowPass) {
+            discardPendingProgram(pendingShadowPass._pendingSolid);
+            discardPendingProgram(pendingShadowPass._pendingKeycap);
+            if (pendingShadowPass.fbo && typeof gl.deleteFramebuffer === 'function') gl.deleteFramebuffer(pendingShadowPass.fbo);
+            if (pendingShadowPass.tex) gl.deleteTexture(pendingShadowPass.tex);
+          }
+          releaseGlResources(false);
+          return false;
+        }
       }
 
       if (gl && !initWebGLPipeline()) {
+        releaseGlResources(true);
         gl = null;
         rendererMode = 'canvas2d';
+        replaceCanvasFor2DFallback();
         if (canvas && typeof canvas.getContext === 'function') {
           try {
             ctx2d = canvas.getContext('2d');
@@ -12373,53 +12476,7 @@
           canvas.removeEventListener('webglcontextrestored', onWebglContextRestored, false);
         }
 
-        if (gl) {
-          try {
-            if (typeof gl.bindFramebuffer === 'function') {
-              gl.bindFramebuffer(gl.FRAMEBUFFER || 0x8d40, null);
-            }
-            gl.bindVertexArray(null);
-            gl.bindBuffer(gl.ARRAY_BUFFER, null);
-            gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, null);
-            if (gl.UNIFORM_BUFFER) gl.bindBuffer(gl.UNIFORM_BUFFER, null);
-            gl.activeTexture(gl.TEXTURE0 + 3);
-            gl.bindTexture(gl.TEXTURE_2D, null);
-            gl.activeTexture(gl.TEXTURE0 + 2);
-            gl.bindTexture(gl.TEXTURE_2D, null);
-            gl.activeTexture(gl.TEXTURE0 + 1);
-            gl.bindTexture(gl.TEXTURE_2D, null);
-            gl.activeTexture(gl.TEXTURE0);
-            gl.bindTexture(gl.TEXTURE_2D, null);
-            gl.useProgram(null);
-
-            if (typeof gl.deleteFramebuffer === 'function') {
-              for (var fbi = 0; fbi < glRes.framebuffers.length; fbi++) {
-                gl.deleteFramebuffer(glRes.framebuffers[fbi]);
-              }
-            }
-            for (var ti = 0; ti < glRes.textures.length; ti++) {
-              gl.deleteTexture(glRes.textures[ti]);
-            }
-            for (var bi = 0; bi < glRes.buffers.length; bi++) {
-              gl.deleteBuffer(glRes.buffers[bi]);
-            }
-            for (var vi = 0; vi < glRes.vaos.length; vi++) {
-              gl.deleteVertexArray(glRes.vaos[vi]);
-            }
-            for (var pi = 0; pi < glRes.programs.length; pi++) {
-              gl.deleteProgram(glRes.programs[pi]);
-            }
-            for (var shi = 0; shi < glRes.shaders.length; shi++) {
-              gl.deleteShader(glRes.shaders[shi]);
-            }
-            var loseExt = gl.getExtension('WEBGL_lose_context');
-            if (loseExt && typeof loseExt.loseContext === 'function') {
-              loseExt.loseContext();
-            }
-          } catch (_disposeErr) {
-            /* ignore context already lost */
-          }
-        }
+        releaseGlResources(true);
 
         var offSurfs = [oledSurf, atlasSurf, auxStripSurf];
         for (var osi = 0; osi < offSurfs.length; osi++) {
@@ -12433,8 +12490,6 @@
           }
         }
 
-        glRes = { programs: [], shaders: [], buffers: [], vaos: [], textures: [], framebuffers: [] };
-        glObjs = null;
         gl = null;
         ctx2d = null;
         oledSurf = null;
@@ -12506,6 +12561,7 @@
         resize: resize,
         step: step,
         isIdle: isIdle,
+        getCanvas: function () { return canvas; },
         getRendererMode: getRendererMode,
         dispose: dispose,
       };

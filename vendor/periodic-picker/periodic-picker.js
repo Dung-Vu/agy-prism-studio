@@ -558,6 +558,11 @@
       var docListeners = [];
       var rootListeners = [];
 
+      function isChatModeActive() {
+        var de = doc && doc.documentElement;
+        return Boolean(de && typeof de.getAttribute === 'function' && de.getAttribute('data-ag-prism-mode') === 'chat');
+      }
+
       function onDoc(type, fn, capture) {
         if (!doc || typeof doc.addEventListener !== 'function') return;
         doc.addEventListener(type, fn, Boolean(capture));
@@ -4472,7 +4477,7 @@
       }
 
       function open(anchorBtn) {
-        if (isDestroyed || currentMode === 'off' || !doc || !doc.body) return false;
+        if (isDestroyed || currentMode === 'off' || !doc || !doc.body || isChatModeActive()) return false;
         var triggerEl =
           anchorBtn ||
           hostBridge.findFallbackModelTrigger(
@@ -4881,6 +4886,12 @@
               activeRenderer = kbFactory.createKeyboard3DRenderer({
                 canvas: canvasEl, doc: doc, root: root, slots: ELEMENTS_90,
                 auxModels: auxSlots, auxPage: activeAuxPage, auxPageCount: auxPageCount,
+                onCanvasReplaced: function (nextCanvas) {
+                  if (nextCanvas && nextCanvas !== canvasEl) {
+                    canvasEl = nextCanvas;
+                    bindCanvasClickHandler(canvasEl);
+                  }
+                },
               });
             } catch (e) { activeRenderer = null; }
           }
@@ -5574,7 +5585,7 @@
       /* ── Global Document & Window Handlers ─────────────────────────────── */
 
       function onDocPointerDown(ev) {
-        if (isDestroyed || currentMode === 'off' || !ev || isReplayingNativeTrigger) return;
+        if (isDestroyed || currentMode === 'off' || !ev || isReplayingNativeTrigger || isChatModeActive()) return;
         if (ev.button !== 0 || ev.ctrlKey || ev.metaKey || ev.altKey || ev.shiftKey) return;
 
         if (overlayEl) {
@@ -5704,7 +5715,7 @@
       }
 
       function onDocMouseDown(ev) {
-        if (isDestroyed || currentMode === 'off' || !ev || isReplayingNativeTrigger) return;
+        if (isDestroyed || currentMode === 'off' || !ev || isReplayingNativeTrigger || isChatModeActive()) return;
         if (ev.button !== 0 || ev.ctrlKey || ev.metaKey || ev.altKey || ev.shiftKey) return;
         if (overlayEl && isTargetWithinNode(overlayEl, ev.target)) return;
 
@@ -5782,6 +5793,11 @@
 
       function onDocPointerUp(ev) {
         if (isDestroyed || currentMode === 'off' || !ev || isReplayingNativeTrigger) return;
+        if (isChatModeActive()) {
+          if (holdState) cancelHold(false);
+          pendingLongPressReleaseBtn = null;
+          return;
+        }
         if (pendingLongPressReleaseBtn) {
           var lpBtn = pendingLongPressReleaseBtn;
           pendingLongPressReleaseBtn = null;
@@ -5872,7 +5888,7 @@
       }
 
       function onDocSuppressClick(ev) {
-        if (isReplayingNativeTrigger) return;
+        if (isReplayingNativeTrigger || isChatModeActive()) return;
 
         if (suppressTrailingUntilMs) {
           if (Date.now() > suppressTrailingUntilMs) {
@@ -5917,7 +5933,7 @@
 
       function onDocKeyDown(ev) {
         if (holdState) cancelHold(false);
-        if (!overlayEl || isDrawerClosing || !ev) return;
+        if (isChatModeActive() || !overlayEl || isDrawerClosing || !ev) return;
 
         if (ev.key === 'Tab') {
           if (!a11yKeysOk && overlayEl.getAttribute('data-gl-stage') === '1') syncHitLayerRects(true, { includeKeys: true });
@@ -6064,6 +6080,11 @@
             syncHostPauseState();
           }
           if (sawThemeAttr) {
+            if (isChatModeActive()) {
+              if (holdState) cancelHold(false);
+              if (overlayEl && !isDrawerClosing) close({ silent: true });
+              return;
+            }
             bentoUi.invalidateComputedThemeCache(doc);
             syncMiniKeycapBadges();
             if (overlayEl && !isDrawerClosing) syncSceneAndDom(true);
@@ -6084,6 +6105,7 @@
               'data-ag-cs-lang',
               'data-ag-cs-telemetry',
               'data-ag-cs-win-blur',
+              'data-ag-prism-mode',
               'class',
             ],
           });
@@ -6248,7 +6270,7 @@
               pendingTm = setT(function () {
                 if (pendingDone) return;
                 cancelPending();
-                if (!isDestroyed && currentMode === 'on') { try { open(po.trigger || null); } catch (_e) {} }
+                if (!isDestroyed && currentMode === 'on' && !isChatModeActive()) { try { open(po.trigger || null); } catch (_e) {} }
               }, Math.max(16, 260 - pa));
             }
           }

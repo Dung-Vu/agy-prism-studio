@@ -816,13 +816,17 @@ final class WatcherApp {
 
             if livePort == nil && overridePort == nil && !relaunchGuardBusy && !isManualInFlight && !self.hasPendingArchiveTask() {
                 let env = ProcessInfo.processInfo.environment
-                let mockDec = env["AG_PRISM_MOCK_RELAUNCH_DECISION"] ?? ""
+                #if DEBUG
+                let hasMockDec = !(env["AG_PRISM_MOCK_RELAUNCH_DECISION"] ?? "").isEmpty
+                #else
+                let hasMockDec = false
+                #endif
                 var allowPrompt = !self.noRelaunchPrompt &&
                     env["PRISM_NO_RELAUNCH_PROMPT"] != "1" &&
                     env["AG_PRISM_NO_RELAUNCH_PROMPT"] != "1" &&
                     (env["NODE_ENV"] ?? "").caseInsensitiveCompare("test") != .orderedSame &&
                     ((env["NODE_TEST_CONTEXT"] ?? "").isEmpty) &&
-                    (isDefaultDir || !self.isTempSandboxDir(self.baseDir) || !mockDec.isEmpty)
+                    (isDefaultDir || !self.isTempSandboxDir(self.baseDir) || hasMockDec)
                 if allowPrompt {
                     stateLock.lock()
                     let mSnap = manifest
@@ -1214,11 +1218,12 @@ final class WatcherApp {
     }
 
     private func readHostAppVersion(appPath: String) -> String {
-        let env = ProcessInfo.processInfo.environment
-        if let mockVer = env["AG_PRISM_MOCK_HOST_VERSION"]?.trimmingCharacters(in: .whitespacesAndNewlines),
+        #if DEBUG
+        if let mockVer = ProcessInfo.processInfo.environment["AG_PRISM_MOCK_HOST_VERSION"]?.trimmingCharacters(in: .whitespacesAndNewlines),
            !mockVer.isEmpty {
             return mockVer
         }
+        #endif
         guard !appPath.isEmpty else { return "" }
         let plistPath = (appPath as NSString).appendingPathComponent("Contents/Info.plist")
         guard let dict = NSDictionary(contentsOfFile: plistPath) else { return "" }

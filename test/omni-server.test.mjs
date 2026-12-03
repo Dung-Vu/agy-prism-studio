@@ -586,7 +586,7 @@ test('OmniServer /sandbox/ enforces strict opaque-origin CSP on .html/.htm and /
   });
   const info = await server.start();
 
-  const expectedSandboxCsp = "sandbox allow-scripts; connect-src 'none'; form-action 'none'; navigate-to 'none'";
+  const expectedSandboxCsp = "sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data: blob:; connect-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'";
   for (const targetFile of [htmlFile, htmFile]) {
     const initRes = await httpGetRaw(
       `${info.baseUrl}/sandbox-init?token=${info.token}&path=${encodeURIComponent(targetFile)}`
@@ -596,7 +596,7 @@ test('OmniServer /sandbox/ enforces strict opaque-origin CSP on .html/.htm and /
     const sbRes = await httpGetRaw(sandboxUrl);
     assert.equal(sbRes.statusCode, 200);
     assert.equal(sbRes.headers['content-security-policy'], expectedSandboxCsp);
-    assert.equal(String(sbRes.headers['content-security-policy']).includes("default-src 'none'"), false);
+    assert.equal(String(sbRes.headers['content-security-policy']).includes("default-src 'none'"), true);
   }
 
   // Relative CSS inside /sandbox/ remains readable without breaking styling

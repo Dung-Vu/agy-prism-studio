@@ -34,6 +34,10 @@ jobs:
             build-mode: none
           - language: actions
             build-mode: none
+          # Analyze Windows C# installer/watcher sources without MSBuild (.NET Framework csc.exe).
+          # Swift does not support build-mode: none on Ubuntu runners and requires a macOS build-mode job.
+          - language: csharp
+            build-mode: none
 
     steps:
       - name: Checkout repository

@@ -516,10 +516,10 @@ test('Phase 4D: settings-panel schema aligns with schema.cjs, cdp.js prunes 8 zo
   assert.equal(rootAttrs.get('data-theme'), 'dark', 'REMOVE_EXPRESSION must NEVER delete host documentElement[data-theme]');
 });
 
-test('Native CdpClient.cs & CdpClient.swift align 100% bidirectionally with all 56 keys in src/config/schema.cjs', () => {
+test('Native CdpClient.cs & CdpClient.swift align 100% bidirectionally with all 59 keys in src/config/schema.cjs', () => {
   const schema = cdp.CONFIG_SCHEMA;
   const allSchemaKeys = Object.keys(schema).sort();
-  assert.equal(allSchemaKeys.length, 56, 'CONFIG_SCHEMA expected 56 keys');
+  assert.equal(allSchemaKeys.length, 59, 'CONFIG_SCHEMA expected 59 keys');
 
   const canonicalLangs = [...schema.language.values];
   const autoOnOff = ['auto', 'on', 'off'];
@@ -664,7 +664,14 @@ test('settings-panel PRISM_SETTINGS_SCHEMA stays 100% in sync with all 47 user-f
   const panelSchema = settingsPanel.PRISM_SETTINGS_SCHEMA;
 
   const INTERNAL_ALIASES = new Set(['lang', 'homeMode', 'ripple', 'composer', 'promptStyle', 'sidebar']);
-  const DAEMON_ONLY_KEYS = new Set(['pollIntervalMs', 'autoPromptCdpRelaunch', 'autoRelaunchOnBareLaunch']);
+  const DAEMON_ONLY_KEYS = new Set([
+    'pollIntervalMs',
+    'autoPromptCdpRelaunch',
+    'autoRelaunchOnBareLaunch',
+    'inlineDiffModule',
+    'wallpaperModule',
+    'suggesterModule',
+  ]);
 
   // Verify exclusion sets match schema.cjs metadata exactly
   const actualAliases = Object.entries(cfgSchema).filter(([, s]) => Boolean(s.aliasOf)).map(([k]) => k).sort();

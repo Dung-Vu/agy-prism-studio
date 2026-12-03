@@ -37,7 +37,7 @@ const VIEWER_CSP = [
   "base-uri 'none'",
 ].join('; ');
 
-export const SANDBOX_HTML_CSP = "sandbox allow-scripts; connect-src 'none'; form-action 'none'; navigate-to 'none'";
+export const SANDBOX_HTML_CSP = "sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data: blob:; connect-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'";
 const SUPPORTED_VIEWER_LANGS = Object.freeze(['zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'es', 'fr', 'de', 'tr']);
 function normalizeViewerLang(raw) {
   const s = String(raw || '').trim();
@@ -147,36 +147,13 @@ const BLOCKED_EXTERNAL_EXEC_EXTS = new Set([
   '.library-ms', '.app', '.command', '.terminal', '.chm', '.iso', '.img', '.vhd', '.vhdx', '.inf',
 ]);
 
-const SENSITIVE_BASENAMES = new Set([
-  'keys.txt',
-  'secrets.json',
-  '.npmrc',
-  '.pypirc',
-  '.git-credentials',
-  '.netrc',
-  '.envrc',
-  '.pgpass',
-  '.bash_history',
-  'consolehost_history.txt',
-  'hosts.yml',
-  'logins.json',
-  'key4.db',
-  'obsidian-prism-sidebar.json',
-  'credentials.json',
-  'kubeconfig',
-  'cookies',
-  'cookies-journal',
-  'login data',
-  'login data-journal',
-  'local state',
-  'web data',
-]);
-
-const SENSITIVE_EXTS = new Set([
-  '.pem', '.key', '.pfx', '.p12', '.kdbx', '.jks', '.keystore', '.ppk', '.ovpn',
-]);
-
-const SENSITIVE_DIR_SEGMENTS = new Set(['.ssh', '.aws', '.gnupg', '.kube']);
+const _sr = JSON.parse(fs.readFileSync(new URL('../../sidecars/daemon/sensitive-path-rules.json', import.meta.url), 'utf8'));
+const S_BASES = new Set([...(_sr.basenames || []), ...(_sr.sshKeyNames || []), '.pgpass', 'consolehost_history.txt', 'hosts.yml', 'logins.json']);
+const S_EXTS = new Set(_sr.extensions || []);
+const S_DIRS = new Set([...(_sr.directories || []), '.git']);
+const S_SYS_RE = new RegExp(_sr.sysPrefixPattern);
+const S_SUB_RE = new RegExp(_sr.subpathPattern);
+const S_SUF = _sr.sysSuffixes || [];
 
 // 拦截远程 Windows UNC / SMB 路径（防 NetNTLMv2 哈希泄露，仅放行本地盘符或 WSL 回路）
 export function isBlockedUncPath(rawInput) {
@@ -236,21 +213,30 @@ export function isBlockedUncPath(rawInput) {
 // 敏感凭据文件统一黑名单校验
 export function isSensitiveFilePath(filePath) {
   if (!filePath || typeof filePath !== 'string') return false;
-  const normalized = filePath.replace(/\\/g, '/').replace(/\/+$/, '');
-  const base = path.posix.basename(normalized).toLowerCase();
-  if (!base) return false;
-  if (base === '.env' || base.startsWith('.env.')) return true;
-  if (/^obsidian-prism-thought.*\.json(?:\.tmp)?$/i.test(base)) return true;
-  if (SENSITIVE_BASENAMES.has(base)) return true;
-  const ext = path.posix.extname(base);
-  if (ext && SENSITIVE_EXTS.has(ext)) return true;
-  if (/^id_(?:rsa|ed25519|ecdsa|dsa)(?:\.pem|\.key)?$/.test(base)) return true;
-  const segs = normalized.toLowerCase().split('/');
-  for (let i = 0; i < segs.length; i++) {
-    if (SENSITIVE_DIR_SEGMENTS.has(segs[i])) return true;
-    if (segs[i] === 'thought-translator' && base.endsWith('.json')) return true;
+  const norm = filePath.replace(/\\/g, '/').replace(/\/+$/, '');
+  if (!norm) return false;
+  const lo = norm.toLowerCase();
+  const p0 = lo.replace(/^\/\/\?\//, '');
+  const hasDrv = /^[a-z]:\//.test(p0);
+  if (lo.includes('::$') || ((process.platform === 'win32' || hasDrv) && (hasDrv ? p0.slice(2) : p0).includes(':'))) return true;
+  const rawSegs = p0.split('/');
+  const segs = rawSegs.map((s, i) => (i === 0 && /^[a-z]:$/.test(s) ? s : s.split(':')[0]).replace(/[. ]+$/, ''));
+  const p1 = segs.join('/');
+  const rb = rawSegs[rawSegs.length - 1] || '';
+  const cb = segs[segs.length - 1] || '';
+  if (!rb && !cb) return false;
+  const bases = cb && cb !== rb ? [rb, cb] : [rb || cb];
+  for (const b of bases) {
+    if (b.startsWith('.env') || b.endsWith('_history') || S_BASES.has(b)) return true;
+    if (/^obsidian-prism-(?:thought|suggester|wallpaper|sidebar|storage-guard|usage-rollup)/.test(b) && /\.json(?:\.tmp)?$/.test(b)) return true;
+    if (/^config\.backup(?:\.|$)/.test(b) || /^id_(?:rsa|ed25519|ecdsa|dsa)(?:_sk)?(?:\.pem|\.key)?$/.test(b)) return true;
+    const ext = path.posix.extname(b);
+    if (ext && S_EXTS.has(ext)) return true;
   }
-  return false;
+  for (const p of p1 !== p0 ? [p0, p1] : [p0]) {
+    if (S_SYS_RE.test(p) || S_SUB_RE.test(p) || S_SUF.some((s) => p === s || p.endsWith(s))) return true;
+  }
+  return segs.some((s) => S_DIRS.has(s) || (s === 'thought-translator' && bases.some((b) => b.endsWith('.json'))));
 }
 
 export function detectPreviewKind(filePath, mime = '') {
@@ -679,8 +665,8 @@ export class OmniServer {
 
   _isValidHostHeader(req) {
     const rawHost = typeof req.headers.host === 'string' ? req.headers.host.trim().toLowerCase() : '';
-    if (!rawHost) return false;
-    return rawHost === `127.0.0.1:${this.port}` || rawHost === '127.0.0.1';
+    if (!rawHost || !(this.port > 0)) return false;
+    return rawHost === `127.0.0.1:${this.port}` || rawHost === `localhost:${this.port}` || rawHost === `[::1]:${this.port}`;
   }
 
   _isTrustedLocalOrigin(origin) {
@@ -788,7 +774,7 @@ export class OmniServer {
     if (isSandbox && (ext === '.html' || ext === '.htm')) {
       delete baseHeaders['X-Content-Type-Options'];
       baseHeaders['Content-Security-Policy'] = SANDBOX_HTML_CSP;
-    } else if (ext === '.html' || ext === '.htm' || ext === '.xhtml' || ext === '.svg') {
+    } else if (ext === '.html' || ext === '.htm' || ext === '.xhtml' || ext === '.svg' || ext === '.xml') {
       baseHeaders['Content-Security-Policy'] = "default-src 'none'; style-src 'unsafe-inline'; sandbox";
     }
 
@@ -810,34 +796,14 @@ export class OmniServer {
         'Content-Range': `bytes ${rangeInfo.start}-${rangeInfo.end}/${st.size}`,
         'Content-Length': rangeInfo.length,
       });
-      if (isHead) {
-        res.end();
-        return;
-      }
-      const stream = fs.createReadStream(realTarget, { start: rangeInfo.start, end: rangeInfo.end });
-      const cleanup = () => {
-        if (!stream.destroyed) stream.destroy();
-      };
-      req.once('close', cleanup);
-      res.once('close', cleanup);
-      stream.on('error', () => {
-        cleanup();
-        if (!res.headersSent) this._sendJson(res, 500, { ok: false, error: 'Stream read error' });
-        else res.destroy();
-      });
-      stream.pipe(res);
-      return;
+    } else {
+      res.writeHead(200, { ...baseHeaders, 'Content-Length': st.size });
     }
-
-    res.writeHead(200, {
-      ...baseHeaders,
-      'Content-Length': st.size,
-    });
-    if (isHead || st.size === 0) {
+    if (isHead || (!rangeInfo && st.size === 0)) {
       res.end();
       return;
     }
-    const stream = fs.createReadStream(realTarget);
+    const stream = fs.createReadStream(realTarget, rangeInfo ? { start: rangeInfo.start, end: rangeInfo.end } : undefined);
     const cleanup = () => {
       if (!stream.destroyed) stream.destroy();
     };
@@ -1177,42 +1143,9 @@ export class OmniServer {
 
     if (act === 'resolvePath') {
       const parsed = parseRawPathInput(rawParams.rawPath ?? rawParams.path ?? '', rawParams.workspaceHint || '');
-      if (parsed.blockedUnc) {
-        return {
-          ok: false,
-          blockedUnc: true,
-          error: 'Blocked remote UNC path',
-          exists: false,
-          path: '',
-          absPath: '',
-          relPath: '',
-          line: null,
-          endLine: null,
-          col: null,
-          lineStart: null,
-          lineEnd: null,
-          isDir: false,
-          size: 0,
-          ext: '',
-        };
-      }
-      if (!parsed.cleanPath) {
-        return {
-          ok: false,
-          exists: false,
-          path: '',
-          absPath: '',
-          relPath: '',
-          line: null,
-          endLine: null,
-          col: null,
-          lineStart: null,
-          lineEnd: null,
-          isDir: false,
-          size: 0,
-          ext: '',
-        };
-      }
+      const emptyRes = (extra) => ({ ok: false, exists: false, path: '', absPath: '', relPath: '', line: null, endLine: null, col: null, lineStart: null, lineEnd: null, isDir: false, size: 0, ext: '', ...extra });
+      if (parsed.blockedUnc) return emptyRes({ blockedUnc: true, error: 'Blocked remote UNC path' });
+      if (!parsed.cleanPath) return emptyRes();
       let isSens = isSensitiveFilePath(parsed.cleanPath);
       let st = null;
       try {
@@ -1269,27 +1202,28 @@ export class OmniServer {
         await this.execHooks.revealInFolder(absPath, { isDir });
         return { ok: true, absPath, isDir };
       }
+      const spawnDetached = (cmd, args, opts = {}) => {
+        const c = spawn(cmd, args, { detached: true, stdio: 'ignore', ...opts });
+        c.on('error', () => {});
+        c.unref();
+      };
       if (process.platform === 'win32') {
         const winPath = realTarget.replace(/\//g, '\\');
-        const args = isDir ? [winPath] : [`/select,${winPath}`];
-        const child = spawn('explorer.exe', args, { detached: true, stdio: 'ignore', windowsHide: false });
-        child.on('error', () => {});
-        child.unref();
+        spawnDetached('explorer.exe', isDir ? [winPath] : [`/select,${winPath}`], { windowsHide: false });
       } else if (process.platform === 'darwin') {
-        const args = isDir ? [realTarget] : ['-R', realTarget];
-        const child = spawn('open', args, { detached: true, stdio: 'ignore' });
-        child.on('error', () => {});
-        child.unref();
+        spawnDetached('open', isDir ? [realTarget] : ['-R', realTarget]);
       } else {
-        const targetDir = isDir ? realTarget : path.dirname(realTarget);
-        const child = spawn('xdg-open', [targetDir], { detached: true, stdio: 'ignore' });
-        child.on('error', () => {});
-        child.unref();
+        spawnDetached('xdg-open', [isDir ? realTarget : path.dirname(realTarget)]);
       }
       return { ok: true, absPath, isDir };
     }
 
     if (act === 'openExternal') {
+      const spawnDetached = (cmd, args, opts = {}) => {
+        const c = spawn(cmd, args, { detached: true, stdio: 'ignore', ...opts });
+        c.on('error', () => {});
+        c.unref();
+      };
       const rawTarget = String(rawParams.target ?? rawParams.url ?? rawParams.path ?? '').trim();
       if (!rawTarget || /[\x00-\x1f\x7f]/.test(rawTarget)) {
         return { ok: false, blocked: true, error: 'Invalid or unsafe target' };
@@ -1315,23 +1249,9 @@ export class OmniServer {
           await this.execHooks.openExternal(safeHref, { kind: 'url' });
           return { ok: true, target: safeHref, kind: 'url' };
         }
-        if (process.platform === 'win32') {
-          const child = spawn('rundll32.exe', ['url.dll,FileProtocolHandler', safeHref], {
-            detached: true,
-            stdio: 'ignore',
-            windowsHide: true,
-          });
-          child.on('error', () => {});
-          child.unref();
-        } else if (process.platform === 'darwin') {
-          const child = spawn('open', [safeHref], { detached: true, stdio: 'ignore' });
-          child.on('error', () => {});
-          child.unref();
-        } else {
-          const child = spawn('xdg-open', [safeHref], { detached: true, stdio: 'ignore' });
-          child.on('error', () => {});
-          child.unref();
-        }
+        if (process.platform === 'win32') spawnDetached('rundll32.exe', ['url.dll,FileProtocolHandler', safeHref], { windowsHide: true });
+        else if (process.platform === 'darwin') spawnDetached('open', [safeHref]);
+        else spawnDetached('xdg-open', [safeHref]);
         return { ok: true, target: safeHref, kind: 'url' };
       }
 
@@ -1366,20 +1286,9 @@ export class OmniServer {
         await this.execHooks.openExternal(realTarget, { kind: 'file' });
         return { ok: true, target: realTarget, kind: 'file' };
       }
-      if (process.platform === 'win32') {
-        const winPath = realTarget.replace(/\//g, '\\');
-        const child = spawn('explorer.exe', [winPath], { detached: true, stdio: 'ignore', windowsHide: false });
-        child.on('error', () => {});
-        child.unref();
-      } else if (process.platform === 'darwin') {
-        const child = spawn('open', [realTarget], { detached: true, stdio: 'ignore' });
-        child.on('error', () => {});
-        child.unref();
-      } else {
-        const child = spawn('xdg-open', [realTarget], { detached: true, stdio: 'ignore' });
-        child.on('error', () => {});
-        child.unref();
-      }
+      if (process.platform === 'win32') spawnDetached('explorer.exe', [realTarget.replace(/\//g, '\\')], { windowsHide: false });
+      else if (process.platform === 'darwin') spawnDetached('open', [realTarget]);
+      else spawnDetached('xdg-open', [realTarget]);
       return { ok: true, target: realTarget, kind: 'file' };
     }
 

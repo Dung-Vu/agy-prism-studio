@@ -328,9 +328,8 @@ test('Law 2: Module size & monolith ratchet (new files <= 800 lines / 40 KB; leg
 
 test('Law 6a: style.css anti-rot gate (0 :has(, 100% ASCII, balanced delimiters, non-growing --_* / short CSS vars)', () => {
   const cssPath = path.join(ROOT, 'style.css');
-  assertCssHygiene(cssPath);
-
   const cssText = fs.readFileSync(cssPath, 'utf8');
+  assertCssHygiene(cssText, 'style.css');
   const declaredVars = new Set([...cssText.matchAll(/(--[A-Za-z0-9_-]+)\s*:/g)].map((m) => m[1]));
   const badNewVars = [];
   for (const v of declaredVars) {

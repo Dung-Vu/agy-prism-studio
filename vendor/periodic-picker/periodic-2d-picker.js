@@ -11,7 +11,7 @@
 
   var HOLD_RING_MS = 110, HOLD_OPEN_MS = 420, HOLD_DRIFT_SQ = 144;
   var SUP_CLICK_MS = 650, SUP_TRAIL_MS = 260, SHORT_VP_H = 360, NARROW_W = 620, XS_W = 480, LOCK_GUARD_MS = 280;
-  var THEME_ATTRS = ['data-ag-cs-palette', 'data-ag-cs-theme', 'data-theme', 'data-ag-cs-light-preset', 'data-ag-cs-accent', 'data-ag-cs-corners', 'data-ag-cs-motion', 'data-ag-cs-perf-mode', 'data-ag-cs-ignore-rm', 'data-ag-cs-lang', 'class'];
+  var THEME_ATTRS = ['data-ag-cs-palette', 'data-ag-cs-theme', 'data-theme', 'data-ag-cs-light-preset', 'data-ag-cs-accent', 'data-ag-cs-corners', 'data-ag-cs-motion', 'data-ag-cs-perf-mode', 'data-ag-cs-ignore-rm', 'data-ag-cs-lang', 'data-ag-prism-mode', 'class'];
 
   function resolveSibling(rt, key, reqPath) {
     var hs = [rt, typeof globalThis === 'object' ? globalThis : null, typeof window === 'object' ? window : null];
@@ -82,6 +82,7 @@
       dLs.length = 0; rLs.length = 0;
     }
     function isLock(b) { return isFn(br.isModelTriggerLocked) && Boolean(br.isModelTriggerLocked(b, doc)); }
+    function isChatMode() { var de = doc && doc.documentElement; return Boolean(de && isFn(de.getAttribute) && de.getAttribute('data-ag-prism-mode') === 'chat'); }
     function syncHost() { try { if (rt && rt.__agPrism && isFn(rt.__agPrism.sync)) rt.__agPrism.sync(); } catch (e) {} }
     function syncRim() { try { if (rt && isFn(rt.__agPrismRimSync)) rt.__agPrismRimSync(); } catch (e) {} syncHost(); }
     function curMotionTier() { return isFn(sty.resolveEffectiveMotion) ? sty.resolveEffectiveMotion(doc, rt) : 'standard'; }
@@ -289,7 +290,7 @@
     function stopLock() { if (lockTm && clrI) { clrI(lockTm); lockTm = 0; } }
 
     function open(btn) {
-      if (dead || curMode === 'off' || !doc) return false;
+      if (dead || curMode === 'off' || !doc || isChatMode()) return false;
       var trig = btn || br.findFallbackModelTrigger(doc);
       if (isLock(trig)) return false;
       anchorBtn = trig || null; sty.ensureStyles(doc); hydrate(anchorBtn); hovZ = null; hovAux = null;
@@ -403,7 +404,7 @@
       return ok;
     }
 
-    function isMod(ev) { return dead || curMode === 'off' || !ev || replaying || ev.button !== 0 || ev.ctrlKey || ev.metaKey || ev.altKey || ev.shiftKey; }
+    function isMod(ev) { return dead || curMode === 'off' || !ev || replaying || isChatMode() || ev.button !== 0 || ev.ctrlKey || ev.metaKey || ev.altKey || ev.shiftKey; }
 
     function onDown(ev) {
       if (isMod(ev)) return;
@@ -470,6 +471,7 @@
 
     function onUp(ev) {
       if (dead || curMode === 'off' || !ev || replaying) return;
+      if (isChatMode()) { if (hold) cancelHold(false); pendLpBtn = null; return; }
       if (pendLpBtn) {
         var lp = pendLpBtn; pendLpBtn = null; armSup(lp);
         if (!view || !sy.isIn(view.rootEl, sy.normTarget(ev.target))) sy.stopEv(ev);
@@ -492,7 +494,7 @@
     function onCancel() { pendLpBtn = null; if (hold) { var b = hold.btn; cancelHold(false); armTrail(b); } }
 
     function onSupClick(ev) {
-      if (replaying) return;
+      if (replaying || isChatMode()) return;
       var tgt = sy.normTarget(ev && ev.target);
       if (trailMs) {
         if (Date.now() > trailMs) { trailMs = 0; trailBtn = null; }
@@ -507,7 +509,7 @@
 
     function onKey(ev) {
       if (hold) cancelHold(false);
-      if (!view || !ev) return;
+      if (isChatMode() || !view || !ev) return;
       if (ev.key === 'Escape') { sy.stopEv(ev); close(); return; }
       if (sy.isEditable(ev, doc, view.rootEl)) return;
     }
@@ -528,6 +530,7 @@
 
     function onEnvChange() {
       if (dead || curMode === 'off') return;
+      if (isChatMode()) { if (hold) cancelHold(false); if (view) close(true); return; }
       sty.invalidateComputedThemeCache(doc);
       syncBadges();
       if (view) { readDims(view.rootEl.parentElement); syncView(); }
@@ -564,18 +567,18 @@
       };
       var onPendUp = function (ev) {
         off();
-        if (dead || view || wasOpenAtMount || !sy.isConn(doc, trig) || isLock(trig)) return;
+        if (dead || view || isChatMode() || wasOpenAtMount || !sy.isConn(doc, trig) || isLock(trig)) return;
         var cx = ev && ev.clientX !== undefined ? Number(ev.clientX) || 0 : 0, cy = ev && ev.clientY !== undefined ? Number(ev.clientY) || 0 : 0;
         var pid = ev && ev.pointerId !== undefined ? ev.pointerId : 1, pt = ev && typeof ev.pointerType === 'string' && ev.pointerType ? ev.pointerType : 'mouse';
         if (pendVerifyTm) clrT(pendVerifyTm);
         pendVerifyTm = setT(function () {
           pendVerifyTm = 0;
-          if (dead || view || !sy.isConn(doc, trig) || isLock(trig) || sy.isNativeMenuOpen(doc, trig, null)) return;
+          if (dead || view || isChatMode() || !sy.isConn(doc, trig) || isLock(trig) || sy.isNativeMenuOpen(doc, trig, null)) return;
           replayNativeClick(trig, { clientX: cx, clientY: cy, pointerId: pid, pointerType: pt, wasNativeMenuOpen: false });
         }, 85);
       };
       pendOpenOff = off; doc.addEventListener('pointerup', onPendUp, true); doc.addEventListener('pointercancel', off, true);
-      tm = setT(function () { if (!done) { off(); if (!dead && curMode === 'on') try { open(trig || null); } catch (e) {} } }, Math.max(16, 260 - age));
+      tm = setT(function () { if (!done) { off(); if (!dead && curMode === 'on' && !isChatMode()) try { open(trig || null); } catch (e) {} } }, Math.max(16, 260 - age));
     }
 
     function activate() {

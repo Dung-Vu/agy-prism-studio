@@ -1544,6 +1544,9 @@ export function createWallpaperService(opts = {}) {
     if (disposed) {
       return { ok: false, code: 'service-disposed', error: 'Wallpaper service is disposed' };
     }
+    if (!config.enabled) {
+      return { ok: false, code: 'wallpaper-disabled', error: 'Wallpaper is disabled' };
+    }
     // 严格仅允许读取当前已保存配置的壁纸文件，杜绝通过 RPC 探测读取任意本地图片
     if (payload && typeof payload.mediaPath === 'string' && payload.mediaPath.trim() && config.mediaPath) {
       const reqResolved = path.resolve(payload.mediaPath.trim());
@@ -1605,6 +1608,9 @@ export function createWallpaperService(opts = {}) {
       }
       if (disposed) {
         return { ok: false, code: 'service-disposed', error: 'Wallpaper service is disposed' };
+      }
+      if (!config.enabled) {
+        return { ok: false, code: 'wallpaper-disabled', error: 'Wallpaper is disabled' };
       }
       return readBlobFileAsync(checked, reqRev);
     })().finally(() => {

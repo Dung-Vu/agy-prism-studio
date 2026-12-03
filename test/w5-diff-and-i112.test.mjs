@@ -591,7 +591,7 @@ test('W5-2: v2.35.2 React Fiber patch extraction (CortexStepGeneric edit_file/wr
   }
 });
 
-test('W5-3: non-Git normal source/SKILL.md returns safe bounded snapshot while sensitive files & symlinks stay 100% blocked_sensitive', async () => {
+test('W5-3: non-Git files fail closed (outside_git_repo) while sensitive files & symlinks stay 100% blocked_sensitive and in-repo snapshot/new-file/binary/diff work', async () => {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-prism-w5-nongit-'));
   try {
     const skillDir = path.join(tmpDir, '.gemini', 'config', 'skills', 't3code-dispatcher');
@@ -599,51 +599,16 @@ test('W5-3: non-Git normal source/SKILL.md returns safe bounded snapshot while s
     const skillFile = path.join(skillDir, 'SKILL.md');
     fs.writeFileSync(skillFile, '# T3 Dispatcher\nLine 2\nLine 3\n', 'utf8');
 
-    // Even with hints { additions: 10, deletions: 0 }, non-Git file must return mode='snapshot', additions=0, deletions=0
+    // Non-Git files MUST fail closed with outside_git_repo (even with hints)
     const skillRes = await readSafeInlineDiff(pathToFileURL(skillFile).href, { hints: { additions: 10, deletions: 0 } });
-    assert.equal(skillRes.ok, true, `Expected non-Git SKILL.md allowed, got ${JSON.stringify(skillRes)}`);
-    assert.equal(skillRes.mode, 'snapshot');
-    assert.equal(skillRes.fileName, 'SKILL.md');
-    assert.equal(skillRes.additions, 0);
-    assert.equal(skillRes.deletions, 0);
-    assert.equal(skillRes.truncated, false);
-    assert.deepEqual(skillRes.lines, [
-      { kind: 'ctx', ln: '1', sign: ' ', text: '# T3 Dispatcher' },
-      { kind: 'ctx', ln: '2', sign: ' ', text: 'Line 2' },
-      { kind: 'ctx', ln: '3', sign: ' ', text: 'Line 3' },
-    ]);
+    assert.deepEqual(
+      skillRes,
+      { ok: false, reason: 'outside_git_repo', error: 'outside_git_repo' },
+      `Expected non-Git SKILL.md rejected with outside_git_repo, got ${JSON.stringify(skillRes)}`
+    );
 
-    // Line & byte truncation enforcement in non-Git directory + expand:true full unlock + non-Git isCreated new-file mode
-    const longFile = path.join(skillDir, 'long-guide.md');
-    fs.writeFileSync(longFile, Array.from({ length: 120 }, (_, i) => `row-${i + 1}`).join('\n') + '\n', 'utf8');
-    const longRes = await readSafeInlineDiff(longFile);
-    assert.equal(longRes.ok, true);
-    assert.equal(longRes.mode, 'snapshot');
-    assert.equal(longRes.truncated, true);
-    assert.equal(longRes.totalLines, 120);
-    assert.equal(longRes.lines.length, 80);
-
-    const expandedLong = await readSafeInlineDiff(longFile, { expand: true });
-    assert.equal(expandedLong.ok, true);
-    assert.equal(expandedLong.mode, 'snapshot');
-    assert.equal(expandedLong.truncated, false);
-    assert.equal(expandedLong.totalLines, 120);
-    assert.equal(expandedLong.lines.length, 120);
-
-    const nonGitCreated = await readSafeInlineDiff(longFile, { hints: { additions: 120, deletions: 0, isCreated: true }, expand: true });
-    assert.equal(nonGitCreated.ok, true);
-    assert.equal(nonGitCreated.mode, 'new-file', 'Non-Git created file with hints.isCreated=true must return mode=new-file');
-    assert.equal(nonGitCreated.truncated, false);
-    assert.equal(nonGitCreated.lines.length, 120);
-    assert.equal(nonGitCreated.lines.every((l) => l.kind === 'add' && l.sign === '+'), true);
-
-    // Binary file detection still works in non-Git directory
-    const binFile = path.join(skillDir, 'icon.bin');
-    fs.writeFileSync(binFile, Buffer.from([0x50, 0x4b, 0x00, 0x03]));
-    const binRes = await readSafeInlineDiff(binFile);
-    assert.equal(binRes.ok, true);
-    assert.equal(binRes.mode, 'binary');
-    assert.deepEqual(binRes.lines, []);
+    const nonGitCreatedRes = await readSafeInlineDiff(skillFile, { hints: { additions: 3, deletions: 0, isCreated: true }, expand: true });
+    assert.deepEqual(nonGitCreatedRes, { ok: false, reason: 'outside_git_repo', error: 'outside_git_repo' });
 
     // Sensitive files in non-Git directory remain 100% blocked_sensitive
     const sensitiveFiles = [
@@ -697,6 +662,40 @@ test('W5-3: non-Git normal source/SKILL.md returns safe bounded snapshot while s
     runGit(['config', 'user.name', 'Prism Test']);
     runGit(['config', 'user.email', 'prism-test@example.invalid']);
     runGit(['config', 'core.autocrlf', 'false']);
+
+    // Line & byte truncation enforcement in Git repo snapshot + expand:true full unlock + isCreated new-file mode + binary detection
+    const longFile = path.join(gitRepo, 'long-guide.md');
+    fs.writeFileSync(longFile, Array.from({ length: 120 }, (_, i) => `row-${i + 1}`).join('\n') + '\n', 'utf8');
+    runGit(['add', 'long-guide.md']);
+    runGit(['commit', '-m', 'add long-guide']);
+    const longRes = await readSafeInlineDiff(longFile);
+    assert.equal(longRes.ok, true);
+    assert.equal(longRes.mode, 'snapshot');
+    assert.equal(longRes.truncated, true);
+    assert.equal(longRes.totalLines, 120);
+    assert.equal(longRes.lines.length, 80);
+
+    const expandedLong = await readSafeInlineDiff(longFile, { expand: true });
+    assert.equal(expandedLong.ok, true);
+    assert.equal(expandedLong.mode, 'snapshot');
+    assert.equal(expandedLong.truncated, false);
+    assert.equal(expandedLong.totalLines, 120);
+    assert.equal(expandedLong.lines.length, 120);
+
+    const repoCreated = await readSafeInlineDiff(longFile, { hints: { additions: 120, deletions: 0, isCreated: true }, expand: true });
+    assert.equal(repoCreated.ok, true);
+    assert.equal(repoCreated.mode, 'new-file', 'In-repo created file with hints.isCreated=true must return mode=new-file');
+    assert.equal(repoCreated.truncated, false);
+    assert.equal(repoCreated.lines.length, 120);
+    assert.equal(repoCreated.lines.every((l) => l.kind === 'add' && l.sign === '+'), true);
+
+    const binFile = path.join(gitRepo, 'icon.bin');
+    fs.writeFileSync(binFile, Buffer.from([0x50, 0x4b, 0x00, 0x03]));
+    const binRes = await readSafeInlineDiff(binFile);
+    assert.equal(binRes.ok, true);
+    assert.equal(binRes.mode, 'binary');
+    assert.deepEqual(binRes.lines, []);
+
     const trackedFile = path.join(gitRepo, 'module.js');
     const baseLines = Array.from({ length: 20 }, (_, i) => `const line_${i + 1} = ${i + 1};`);
     fs.writeFileSync(trackedFile, baseLines.join('\n') + '\n', 'utf8');

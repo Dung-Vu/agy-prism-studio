@@ -122,7 +122,7 @@ test('inline-diff-rpc 1: reads modified git diff, staged (--cached) diff, untrac
       { kind: 'add', ln: '2', sign: '+', text: 'export const y = 2;' },
     ]);
 
-    // 4) Clean committed file -> snapshot (all ctx); non-git normal file -> safe bounded snapshot; non-git sensitive file -> blocked_sensitive
+    // 4) Clean committed file -> snapshot (all ctx); non-git normal file -> rejected outside_git_repo; non-git sensitive file -> blocked_sensitive
     const cleanRes = await readSafeInlineDiff(cleanFile);
     assert.equal(cleanRes.ok, true);
     assert.equal(cleanRes.mode, 'snapshot');
@@ -133,16 +133,9 @@ test('inline-diff-rpc 1: reads modified git diff, staged (--cached) diff, untrac
     const outsideFile = path.join(outsideDir, 'notes.txt');
     fs.writeFileSync(outsideFile, 'hello\nworld\n', 'utf8');
     const outsideRes = await readSafeInlineDiff(outsideFile);
-    assert.equal(outsideRes.ok, true);
-    assert.equal(outsideRes.mode, 'snapshot');
-    assert.equal(outsideRes.fileName, 'notes.txt');
-    assert.equal(outsideRes.additions, 0);
-    assert.equal(outsideRes.deletions, 0);
-    assert.equal(outsideRes.truncated, false);
-    assert.deepEqual(outsideRes.lines, [
-      { kind: 'ctx', ln: '1', sign: ' ', text: 'hello' },
-      { kind: 'ctx', ln: '2', sign: ' ', text: 'world' },
-    ]);
+    assert.equal(outsideRes.ok, false);
+    assert.equal(outsideRes.reason, 'outside_git_repo');
+    assert.equal(outsideRes.error, 'outside_git_repo');
 
     const outsideSecret = path.join(outsideDir, '.env');
     fs.writeFileSync(outsideSecret, 'SECRET_KEY=1\n', 'utf8');
@@ -587,8 +580,8 @@ test('inline-diff-rpc 5: inline-diff-service guards promise.finally with .catch(
   );
   assert.match(
     diffSrc,
-    /INLINE_DIFF_UNSAFE_GIT_CONFIG_FILTER_RE\s*=\s*\/\^\[ \\t\]\*\\\[filter\\s\+\/im;/,
-    'filter config regex must use linear line-anchored matching without backtracking alternation'
+    /INLINE_DIFF_UNSAFE_GIT_CONFIG_FILTER_RE\s*=\s*\/\^\[ \\t\]\*\\\[\[ \\t\]\*\(\?:filter\|include\|includeif\)\\b\/im;/,
+    'git config security regex must use linear line-anchored matching blocking [filter], [include], and [includeIf]'
   );
 
   const rejections = [];

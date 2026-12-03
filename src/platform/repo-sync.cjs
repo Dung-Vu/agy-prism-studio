@@ -327,32 +327,17 @@ function copyUpdatedRuntimeFromRepo(repoDir, pluginDir, syncFilesList, opts = nu
   const repoManifest = readInstallManifestFromDir(repoRoot);
   const protectedPaths = mergeProtectedUserPaths(repoManifest?.protectedUserPaths);
 
-  let resolvedFiles = null;
-  let resolvedSubdirs = null;
-  const repoCdpPath = path.join(repoRoot, 'cdp.js');
-  try {
-    const cdpStat = fs.lstatSync(repoCdpPath);
-    if (!cdpStat.isSymbolicLink() && cdpStat.isFile()) {
-      const realCdp = fs.realpathSync(repoCdpPath);
-      if (isPathWithinRoot(realRepoRoot, realCdp)) {
-        clearCdpRequireCache(repoRoot);
-        const freshRepoCdp = require(repoCdpPath);
-        if (Array.isArray(freshRepoCdp?.SYNC_ROOT_FILES) && freshRepoCdp.SYNC_ROOT_FILES.length > 0) {
-          resolvedFiles = freshRepoCdp.SYNC_ROOT_FILES;
-        }
-        if (Array.isArray(freshRepoCdp?.SYNC_SUBDIRS) && freshRepoCdp.SYNC_SUBDIRS.length > 0) {
-          resolvedSubdirs = freshRepoCdp.SYNC_SUBDIRS;
-        }
-      }
-    }
-  } catch {}
-
   const stagedMap = new Map();
-  const files =
-    resolvedFiles ||
-    (Array.isArray(syncFilesList) && syncFilesList.length > 0
+  const manifestFiles = Array.isArray(repoManifest?.files)
+    ? repoManifest.files
+        .filter((e) => e && typeof e.path === 'string' && (!e.scope || e.scope === 'plugin' || e.scope === 'both'))
+        .map((e) => e.path)
+    : [];
+  const baseFiles =
+    Array.isArray(syncFilesList) && syncFilesList.length > 0
       ? syncFilesList
-      : ['cdp.js', 'style.css', 'ui-runtime.js', 'tools/install-plugin.cjs', 'README.en.md', 'CHANGELOG.md', 'workbench/app.js']);
+      : ['cdp.js', 'style.css', 'ui-runtime.js', 'tools/install-plugin.cjs', 'README.en.md', 'CHANGELOG.md', 'workbench/app.js'];
+  const files = manifestFiles.length > 0 ? [...new Set([...baseFiles, ...manifestFiles])] : baseFiles;
   for (const rel of files) {
     collectSafeFileIntoStage({
       rel,
@@ -366,13 +351,11 @@ function copyUpdatedRuntimeFromRepo(repoDir, pluginDir, syncFilesList, opts = nu
     });
   }
 
-  // 优先消费新仓声明的 SYNC_SUBDIRS（其次 install-manifest.json 的 syncSubdirs / 调用方兜底 / 默认清单），
-  // 经严格路径与受保护路径过滤后递归同步，杜绝未来新增顶层目录漏拷与越界风险。
-  let rawSubdirs = resolvedSubdirs;
-  if (!rawSubdirs && Array.isArray(repoManifest?.syncSubdirs) && repoManifest.syncSubdirs.length > 0) {
+  // 严禁在 staging/SHA-256 校验前动态 require 未受信任仓内 JS；仅消费静态 JSON 清单 / 调用方清单 / 默认目录表
+  let rawSubdirs = null;
+  if (Array.isArray(repoManifest?.syncSubdirs) && repoManifest.syncSubdirs.length > 0) {
     rawSubdirs = repoManifest.syncSubdirs;
-  }
-  if (!rawSubdirs && Array.isArray(opts?.syncSubdirs) && opts.syncSubdirs.length > 0) {
+  } else if (Array.isArray(opts?.syncSubdirs) && opts.syncSubdirs.length > 0) {
     rawSubdirs = opts.syncSubdirs;
   }
   const syncSubdirs = normalizeSyncSubdirs(rawSubdirs, {

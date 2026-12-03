@@ -14,7 +14,11 @@ import {
   THOUGHT_BINDING,
   WALLPAPER_BINDING,
 } from '../sidecars/daemon/main.mjs';
-import { buildInstaller } from '../scripts/build-installer.mjs';
+import {
+  buildInstaller,
+  buildMultiResIco,
+  generateAssemblyInfoCs,
+} from '../scripts/build-installer.mjs';
 
 const require = createRequire(import.meta.url);
 const __filename = fileURLToPath(import.meta.url);
@@ -376,8 +380,88 @@ test('盲区 1 (Windows Watcher E2E): 残留死端口 DevToolsActivePort 不再�
     windowsHide: true,
   });
 
+  const relInstallerExe = path.join(workDir, 'release-installer.exe');
+  const relInstallDir = path.join(workDir, 'rel-installed');
+  const relPluginDir = path.join(workDir, 'rel-plugins', 'obsidian-prism');
+  const relOutInstall = path.join(workDir, 'rel-install.json');
+
   try {
-    buildInstaller({ outputPath: installerExe });
+    // 1) Release build MUST strip AG_PRISM_MOCK_* hooks (#if DEBUG) and ignore mock env vars at runtime
+    buildInstaller({ outputPath: relInstallerExe });
+    const relEnv = {
+      ...process.env,
+      APPDATA: fakeAppData,
+      AG_PRISM_SHORTCUT_DIRS: path.join(workDir, 'empty-shortcuts'),
+      AG_PRISM_MOCK_BARE_HOST_PID: String(dummyBareHost.pid),
+      AG_PRISM_MOCK_BARE_HOST_UPTIME_MS: '12000',
+      AG_PRISM_MOCK_RELAUNCH_DECISION: 'no',
+    };
+    delete relEnv.NODE_ENV;
+    delete relEnv.NODE_TEST_CONTEXT;
+    delete relEnv.AG_CDP_PORT;
+    delete relEnv.PRISM_NO_RELAUNCH_PROMPT;
+    delete relEnv.AG_PRISM_NO_RELAUNCH_PROMPT;
+    await new Promise((resolve, reject) => {
+      const child = spawn(
+        relInstallerExe,
+        ['--silent', '--no-autostart', '--no-kill-legacy', '--no-native-daemon', '--install-dir', relInstallDir, '--plugin-dir', relPluginDir, '--out', relOutInstall],
+        { stdio: 'ignore', windowsHide: true, env: relEnv }
+      );
+      child.on('error', reject);
+      child.on('exit', (code) => (code === 0 ? resolve() : reject(new Error(`release installer exit ${code}`))));
+    });
+    const relWatcherBytes = fs.readFileSync(path.join(relInstallDir, 'obsidian-prism-watcher.exe'));
+    for (const mockKey of ['AG_PRISM_MOCK_BARE_HOST_PID', 'AG_PRISM_MOCK_BARE_HOST_UPTIME_MS', 'AG_PRISM_MOCK_RELAUNCH_DECISION']) {
+      assert.equal(relWatcherBytes.includes(Buffer.from(mockKey, 'utf16le')), false, `Release watcher.exe must strip ${mockKey}`);
+    }
+    await new Promise((r) => setTimeout(r, 1200));
+    const relPromptPath = path.join(relPluginDir, '.relaunch-prompt-state.json');
+    if (fs.existsSync(relPromptPath)) {
+      const relParsed = JSON.parse(fs.readFileSync(relPromptPath, 'utf8'));
+      assert.notEqual(relParsed.hostPid, dummyBareHost.pid, 'Release watcher must ignore AG_PRISM_MOCK_BARE_HOST_PID');
+    }
+    try {
+      const rPidFile = path.join(relInstallDir, '.watch.pid');
+      if (fs.existsSync(rPidFile)) {
+        const rPid = parseInt(fs.readFileSync(rPidFile, 'utf8'), 10);
+        if (rPid) process.kill(rPid);
+      }
+    } catch {}
+
+    // 2) Compile temporary /define:DEBUG watcher inside workDir to exercise AG_PRISM_MOCK_* E2E assertions
+    const csc = getWindowsCscPath();
+    assert.ok(csc, 'csc.exe (.NET Framework 4.x) must be available on Windows');
+    const dbgStage = path.join(workDir, 'debug-watcher-stage');
+    fs.mkdirSync(dbgStage, { recursive: true });
+    const icoPath = path.join(dbgStage, 'app.ico');
+    fs.writeFileSync(icoPath, buildMultiResIco());
+    const watcherAsm = path.join(dbgStage, 'WatcherAssemblyInfo.cs');
+    fs.writeFileSync(
+      watcherAsm,
+      generateAssemblyInfoCs({
+        title: 'Obsidian Prism Watcher',
+        description: 'Debug test watcher',
+        version: cdp.PLUGIN_VERSION || '1.0.9',
+        windows4: '1.0.9.0',
+      }),
+      'utf8'
+    );
+    const debugWatcherExe = path.join(dbgStage, 'obsidian-prism-watcher.exe');
+    execFileSync(csc, [
+      '/nologo', '/utf8output', '/codepage:65001', '/warnaserror', '/target:winexe', '/define:DEBUG',
+      `/win32icon:${icoPath}`,
+      `/win32manifest:${path.join(ROOT_DIR, 'installer', 'watcher', 'app.manifest')}`,
+      `/out:${debugWatcherExe}`,
+      '/r:System.dll', '/r:System.Core.dll', '/r:System.Drawing.dll', '/r:System.Net.Http.dll', '/r:System.Windows.Forms.dll',
+      watcherAsm,
+      path.join(ROOT_DIR, 'installer', 'common', 'MiniJson.cs'),
+      path.join(ROOT_DIR, 'installer', 'common', 'CdpClient.cs'),
+      path.join(ROOT_DIR, 'installer', 'common', 'RuntimeChannels.cs'),
+      path.join(ROOT_DIR, 'installer', 'watcher', 'Program.cs'),
+      path.join(ROOT_DIR, 'installer', 'watcher', 'FilePicker.cs'),
+    ], { stdio: 'pipe' });
+
+    buildInstaller({ outputPath: installerExe, prebuiltWatcherPath: debugWatcherExe });
     const env = {
       ...process.env,
       APPDATA: fakeAppData,
@@ -439,13 +523,15 @@ test('盲区 1 (Windows Watcher E2E): 残留死端口 DevToolsActivePort 不再�
     assert.equal(staleMatches.length, 1, `Expected stale-port log deduplicated to 1 occurrence, got ${staleMatches.length}`);
   } finally {
     try { dummyBareHost.kill(); } catch {}
-    try {
-      const pidFile = path.join(installDir, '.watch.pid');
-      if (fs.existsSync(pidFile)) {
-        const pid = parseInt(fs.readFileSync(pidFile, 'utf8'), 10);
-        if (pid) process.kill(pid);
-      }
-    } catch {}
+    for (const dir of [installDir, relInstallDir]) {
+      try {
+        const pidFile = path.join(dir, '.watch.pid');
+        if (fs.existsSync(pidFile)) {
+          const pid = parseInt(fs.readFileSync(pidFile, 'utf8'), 10);
+          if (pid) process.kill(pid);
+        }
+      } catch {}
+    }
     await new Promise((r) => setTimeout(r, 200));
     try {
       fs.rmSync(workDir, { recursive: true, force: true });

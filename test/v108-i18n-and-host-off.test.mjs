@@ -1333,6 +1333,7 @@ test('Channel 12 (homeStudio): deferred extraction, cold/route-switch mount, ide
       url: 'https://127.0.0.1:42000/',
       title: 'Antigravity',
       mainFrameId: 'main-frame',
+      sidebarHostVerified: true,
       contextFrames: new Map([[42, { frameId: 'main-frame', isDefault: true, type: 'default' }]]),
       homeStudioScriptId: null,
       homeStudioMounted: false,

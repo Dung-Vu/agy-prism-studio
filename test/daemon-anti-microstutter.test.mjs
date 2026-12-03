@@ -615,6 +615,7 @@ test('3. pulse-vial-bridge 0 :has(), GPU-only pv-in, data-has-quota sync, domBus
     const fakeEntry = {
       mainFrameId: 'F1',
       hasFrameTree: true,
+      sidebarHostVerified: true,
       contextFrames: new Map([[1, { isDefault: true, type: 'default', frameId: 'F1' }]]),
       session: { closed: false, async send(m, p) { if (m === 'Runtime.evaluate') sentExprs.push(p.expression); return {}; } },
     };
@@ -943,6 +944,7 @@ test('7. telemetry-cache 0-JSON.stringify dirty diff, DaemonLogger async buffer 
     const entry = {
       mainFrameId: 'F1',
       hasFrameTree: true,
+      sidebarHostVerified: true,
       contextFrames: new Map([[1, { isDefault: true, type: 'default', frameId: 'F1' }]]),
       session: {
         closed: false,
@@ -1099,6 +1101,7 @@ test('8. Wave P3-D: Metrics delta {unchanged:true} protocol, client.mjs incremen
   const entry = {
     mainFrameId: 'F1',
     hasFrameTree: true,
+    sidebarHostVerified: true,
     contextFrames: new Map([[1, { isDefault: true, type: 'default', frameId: 'F1' }]]),
     session: { closed: false, async send(m, p) { if (m === 'Runtime.evaluate') sentExprs.push(p.expression); return {}; } },
   };

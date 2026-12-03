@@ -715,9 +715,9 @@ export class PromptSuggesterService {
     if (!ai.tr || typeof ai.tr.fetchModels !== 'function') {
       return { ok: false, error: 'Translator service unavailable' };
     }
-    const lookupProfileId = String(
-      payload?.copyKeyFromId || payload?.profileId || ai.selectedProfileId || ''
-    ).trim();
+    const copyId = String(payload?.copyKeyFromId || '').trim();
+    const copySrc = copyId ? ai.profiles.find((p) => p.id === copyId) : null;
+    const lookupProfileId = String((copySrc && sameUrlOrigin(payload?.baseUrl, copySrc.baseUrl) ? copyId : '') || payload?.profileId || ai.selectedProfileId || '').trim();
     const res = await ai.tr.fetchModels({
       profileId: lookupProfileId,
       baseUrl: payload?.baseUrl,

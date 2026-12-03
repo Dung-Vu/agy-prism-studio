@@ -565,10 +565,15 @@ test('P1 translator-service: blocks IPv6/multicast SSRF variants, keeps explicit
       });
     };
 
-    const svc = new ThoughtTranslatorService({ configDir: tmpDir, fetchImpl: spyFetch });
+    const svc = new ThoughtTranslatorService({
+      configDir: tmpDir,
+      fetchImpl: spyFetch,
+      allowInsecureHttp: true,
+      allowPrivateIp: true,
+    });
     const thirdPartyKey = 'sk-thirdparty-secret-99887766';
 
-    // 4-compat) 用户自建公网 http:// 中转站与局域网 Ollama 均可保存不回弹，并可供思考翻译与提示词建议复用
+    // 4-compat) 显式开启 allowInsecureHttp/allowPrivateIp 时，公网 http:// 中转站与局域网 Ollama 均可保存不回弹，并可供思考翻译与提示词建议复用
     const savedCompat = svc.saveConfig({
       activeProfileId: 'relay-http',
       profiles: [
@@ -593,7 +598,12 @@ test('P1 translator-service: blocks IPv6/multicast SSRF variants, keeps explicit
     assert.equal(savedCompat.profiles[1].baseUrl, 'http://192.168.1.20:11434/v1');
 
     // 重启重新加载磁盘配置同样保留原 http:// 与局域网地址，绝不回弹默认 OpenAI
-    const svcCompatReload = new ThoughtTranslatorService({ configDir: tmpDir, fetchImpl: spyFetch });
+    const svcCompatReload = new ThoughtTranslatorService({
+      configDir: tmpDir,
+      fetchImpl: spyFetch,
+      allowInsecureHttp: true,
+      allowPrivateIp: true,
+    });
     const reloadedCfg = svcCompatReload.getSanitizedConfig();
     assert.equal(reloadedCfg.profiles[0].baseUrl, 'http://216.36.109.246/v1');
     assert.equal(reloadedCfg.profiles[1].baseUrl, 'http://192.168.1.20:11434/v1');
@@ -620,11 +630,10 @@ test('P1 translator-service: blocks IPv6/multicast SSRF variants, keeps explicit
     assert.match(sgBadSave.error, /Blocked Base URL/);
     fetchCalls.length = 0;
 
-    // 显式 allowInsecureHttp: false 构造严格模式时仍拦截非回环 http://
+    // 默认严格模式（未传 allowInsecureHttp/allowPrivateIp）默认 fail-closed：拦截非回环 http:// 与内网 RFC1918，同时放行本机回环 Ollama
     const strictSvc = new ThoughtTranslatorService({
       configDir: path.join(tmpDir, 'strict-http'),
       fetchImpl: spyFetch,
-      allowInsecureHttp: false,
     });
     const strictSave = strictSvc.saveConfig({
       activeProfileId: 'strict-http',
@@ -632,6 +641,15 @@ test('P1 translator-service: blocks IPv6/multicast SSRF variants, keeps explicit
     });
     assert.equal(strictSave.ok, false);
     assert.match(strictSave.error, /Plaintext http:\/\/ is blocked/);
+    const strictLanReq = await strictSvc.fetchModels({ baseUrl: 'https://192.168.1.20:11434/v1', apiKey: '' });
+    assert.equal(strictLanReq.ok, false);
+    assert.match(strictLanReq.error, /Blocked private or reserved IP/i);
+    const strictLoopbackSave = strictSvc.saveConfig({
+      activeProfileId: 'strict-loopback',
+      profiles: [{ id: 'strict-loopback', name: 'Local Ollama', baseUrl: 'http://127.0.0.1:11434/v1', apiKey: '', model: 'qwen2.5:7b' }],
+    });
+    assert.equal(strictLoopbackSave.ok, true);
+    assert.equal(strictLoopbackSave.profiles[0].baseUrl, 'http://127.0.0.1:11434/v1');
 
     // 4a) 直接传被拦截的 baseUrl + 第三方 Key 给 fetchModels / testConnection
     const fmRes = await svc.fetchModels({ baseUrl: 'http://[::a9fe:a9fe]/v1', apiKey: thirdPartyKey });
@@ -900,7 +918,7 @@ test('security-vendor 7: ThoughtTranslatorService _request blocks DNS-rebinding 
     );
     assert.equal(proxyFetchInvoked, false, '_fetchViaProxy must not run when DNS resolves to blocked metadata IP');
 
-    // 3) 用户显式填写本机回环 / 局域网 Ollama IP / 公网 http:// 中转站默认放行，且强制 redirect='error'
+    // 3) 默认严格模式放行本机回环 Ollama 与公网 https://，并拦截非回环 http:// 与内网 RFC1918；显式开启 opt-in 才放行局域网/http 中转，且全部强制 redirect='error'
     const captured = [];
     const okSvc = new ThoughtTranslatorService({
       configFile: path.join(tmpDir, 'ok.json'),
@@ -916,18 +934,35 @@ test('security-vendor 7: ThoughtTranslatorService _request blocks DNS-rebinding 
     });
     await okSvc._request('http://127.0.0.1:11434/v1/models', { method: 'GET', redirect: 'follow' });
     await okSvc._request('http://localhost:1234/v1/models', { method: 'GET' });
-    await okSvc._request('http://192.168.1.20:11434/v1/models', { method: 'GET', redirect: 'follow' });
-    await okSvc._request('http://216.36.109.246/v1/models', { method: 'GET', redirect: 'follow' });
     await okSvc._request('https://api.public.example/v1/models', {
       method: 'GET',
       redirect: 'follow',
       headers: { Authorization: 'Bearer sk-secret-token' },
     });
+    assert.equal(captured.length, 3);
+    await assert.rejects(() => okSvc._request('http://192.168.1.20:11434/v1/models', { method: 'GET' }), /SSRF|Blocked/i);
+    const blockedPlainHttp = await okSvc.fetchModels({ baseUrl: 'http://216.36.109.246/v1' });
+    assert.equal(blockedPlainHttp.ok, false);
+    assert.match(blockedPlainHttp.error, /Plaintext http:\/\/ is blocked/i);
+
+    const optInSvc = new ThoughtTranslatorService({
+      configFile: path.join(tmpDir, 'opt-in.json'),
+      cacheFile: path.join(tmpDir, 'opt-in-cache.json'),
+      allowInsecureHttp: true,
+      allowPrivateIp: true,
+      dnsLookup: async () => [{ address: '127.0.0.1', family: 4 }],
+      fetchImpl: async (url, init) => {
+        captured.push({ url, init });
+        return { ok: true, status: 200, text: async () => '{"data":[]}' };
+      },
+    });
+    await optInSvc._request('http://192.168.1.20:11434/v1/models', { method: 'GET', redirect: 'follow' });
+    await optInSvc._request('http://216.36.109.246/v1/models', { method: 'GET', redirect: 'follow' });
     assert.equal(captured.length, 5);
     for (const item of captured) {
       assert.equal(item.init.redirect, 'error', `Request ${item.url} must enforce redirect=error`);
     }
-    // 危险云元数据 / 组播 IP 字面量即使在默认配置下依然 100% 封杀
+    // 危险云元数据 / 组播 IP 字面量即使在显式 opt-in 配置下依然 100% 封杀
     for (const badDirect of [
       'http://169.254.169.254/latest/meta-data/',
       'http://100.100.100.200/latest/meta-data/',
@@ -938,6 +973,7 @@ test('security-vendor 7: ThoughtTranslatorService _request blocks DNS-rebinding 
       'http://[fd00:ec2::254]/latest/meta-data/',
     ]) {
       await assert.rejects(() => okSvc._request(badDirect, { method: 'GET' }), /SSRF|Blocked/i);
+      await assert.rejects(() => optInSvc._request(badDirect, { method: 'GET' }), /SSRF|Blocked/i);
     }
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
@@ -1201,7 +1237,7 @@ test('security-vendor 12: thought-settings-ui preserves explicit http:// URLs an
   );
   const tmpDir = mkRealTempDir('prism-tt-ui-err-');
   try {
-    const svc = new ThoughtTranslatorService({ configDir: tmpDir });
+    const svc = new ThoughtTranslatorService({ configDir: tmpDir, allowInsecureHttp: true });
     const listeners = new Map();
     const makeEl = (tag) => {
       const attrs = new Map();

@@ -1212,8 +1212,8 @@ export class ThoughtTranslatorService {
     this._proxyExecFileAsync = typeof opts.proxyExecFileAsync === 'function' ? opts.proxyExecFileAsync : null;
     this._proxyTlsOptions = opts.proxyTlsOptions || null;
     this._dnsLookup = typeof opts.dnsLookup === 'function' ? opts.dnsLookup : null;
-    this._allowInsecureHttp = opts.allowInsecureHttp !== false;
-    this._allowPrivateIp = opts.allowPrivateIp !== false;
+    this._allowInsecureHttp = opts.allowInsecureHttp === true;
+    this._allowPrivateIp = opts.allowPrivateIp === true;
     this._socks5HandshakeTimeoutMs = Number(opts.socks5HandshakeTimeoutMs) || 0;
     this._connectHandshakeTimeoutMs = Number(opts.connectHandshakeTimeoutMs) || 0;
     this._proxyCache = { ts: 0, value: null, loaded: false };

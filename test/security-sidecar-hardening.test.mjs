@@ -1436,7 +1436,7 @@ test('security-sidecar 6: red-team hardening for NT device/mixed-slash UNC white
     assert.equal(pdfRes.statusCode, 200);
     assert.equal(pdfRes.headers['content-security-policy'], undefined, '/stream for .pdf must not force sandbox CSP');
 
-    // Sandbox HTML route (/sandbox/<tok>/<mountId>/page.html) must enforce strict opaque-origin sandbox CSP without default-src none
+    // Sandbox HTML route (/sandbox/<tok>/<mountId>/page.html) must enforce strict opaque-origin sandbox CSP with default-src 'none'
     const htmlFile = path.join(tmpDir, 'page.html');
     const initResp = await httpGet(`${info.baseUrl}/sandbox-init?token=${info.token}&path=${encodeURIComponent(htmlFile)}`);
     assert.equal(initResp.statusCode, 200);
@@ -1444,10 +1444,10 @@ test('security-sidecar 6: red-team hardening for NT device/mixed-slash UNC white
     const sbResp = await httpGet(initJson.sandboxUrl);
     assert.equal(sbResp.statusCode, 200);
     const sbCsp = String(sbResp.headers['content-security-policy'] || '');
-    assert.equal(sbCsp.includes("default-src 'none'"), false, 'Isolated /sandbox/ HTML must not set default-src none CSP');
+    assert.equal(sbCsp.includes("default-src 'none'"), true, 'Isolated /sandbox/ HTML must lock down default-src none CSP');
     assert.equal(
       sbCsp,
-      "sandbox allow-scripts; connect-src 'none'; form-action 'none'; navigate-to 'none'",
+      "sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data: blob:; connect-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'",
       'Isolated /sandbox/ HTML must enforce strict opaque-origin sandbox CSP'
     );
   }

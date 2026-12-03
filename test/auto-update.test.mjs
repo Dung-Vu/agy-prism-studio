@@ -709,6 +709,7 @@ test('PrismDaemon honors autoUpdate=off/on, exposes update-status/check-update/a
     const fakeEntry = {
       session: fakeSession,
       mainFrameId: 'f1',
+      sidebarHostVerified: true,
       contextFrames: new Map([[1, { isDefault: true, type: 'default', frameId: 'f1' }]]),
     };
     await daemon.handleBindingCall(fakeEntry, {
