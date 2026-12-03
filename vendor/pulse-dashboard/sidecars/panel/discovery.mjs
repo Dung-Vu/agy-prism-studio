@@ -3,13 +3,11 @@
 // Windows zero-PowerShell / zero-WMI / zero-Add-Type discovery using native tasklist + netstat + loopback probe.
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { readFile, readdir } from 'node:fs/promises';
-import { join } from 'node:path';
 import { createConnection } from 'node:net';
 import { performance } from 'node:perf_hooks';
 
 const exec = promisify(execFile);
-const languageServer = command => /(?:^|[\/\\])language_server(?:_(?:windows|linux|macos|darwin)(?:_(?:x64|arm|arm64))?)?(?:\.exe)?(?:\s|$)/i.test(command);
+const languageServer = command => /(?:^|[\/\\])language_server(?:_(?:windows|macos|darwin)(?:_(?:x64|arm|arm64))?)?(?:\.exe)?(?:\s|$)/i.test(command);
 const agyHubCommand = command => /(?:^|[\/\\"'])agy(?:\.exe)?(?:["']?(?:\s|$))/i.test(command) && /(?:^|\s)["']?--hub(?:["']?)(?=\s|$)/i.test(command) && !/(?:^|\s)["']?--enable_lsp(?:=|\s|$)/i.test(command);
 const agyExeName = name => /^agy(?:\.exe)?$/i.test(String(name || '').trim());
 
@@ -51,16 +49,6 @@ export function parseLsof(text) {
     if (pid && port) ports.get(pid).push(Number(port));
   }
   return ports;
-}
-
-export function parseProcNet(text) {
-  return text.split(/\r?\n/).flatMap(line => {
-    const fields = line.trim().split(/\s+/);
-    if (fields[3] !== '0A' || !/^\d+$/.test(fields[9] || '')) return [];
-    const hex = fields[1]?.split(':')[1];
-    const port = /^[0-9A-F]{4}$/i.test(hex || '') ? parseInt(hex, 16) : 0;
-    return port > 0 ? [{ inode: fields[9], port }] : [];
-  });
 }
 
 const validPid = value => Number.isSafeInteger(value) && value > 0 && value <= 0xffffffff;
@@ -231,23 +219,6 @@ export async function discoverWindowsPorts(pids, { run = exec, expectedPorts = n
   return ports;
 }
 
-export async function linuxPorts(pid, { proc = '/proc' } = {}) {
-  const { readlink } = await import('node:fs/promises');
-  const inodes = new Set();
-  for (const fd of await readdir(join(proc, String(pid), 'fd'))) {
-    try {
-      const link = await readlink(join(proc, String(pid), 'fd', fd));
-      const m = link.match(/^socket:\[(\d+)\]$/);
-      if (m) inodes.add(m[1]);
-    } catch {}
-  }
-  const rows = [];
-  for (const name of ['tcp', 'tcp6']) {
-    try { rows.push(...parseProcNet(await readFile(join(proc, String(pid), 'net', name), 'utf8'))); } catch {}
-  }
-  return [...new Set(rows.filter(row => inodes.has(row.inode)).map(row => row.port))];
-}
-
 const MAX_LINEAGE_HOPS = 6;
 function isDescendantOfAny(pid, ownerPids, byPid, maxHops = MAX_LINEAGE_HOPS) {
   if (!validPid(pid) || !ownerPids.size) return false;
@@ -287,7 +258,7 @@ export function selectServerByCdpLineage(candidates, allRows, portOwners, cdpPor
   return matched.length ? matched : candidates;
 }
 
-export async function discoverProcesses({ platform = process.platform, run = exec, uid = process.getuid?.(), proc = '/proc', expectedPorts = [], cdpPort = null, probe = probeLoopbackPort } = {}) {
+export async function discoverProcesses({ platform = process.platform, run = exec, uid = process.getuid?.(), expectedPorts = [], cdpPort = null, probe = probeLoopbackPort } = {}) {
   const targetCdpPort = typeof cdpPort === 'function' ? Number(cdpPort()) : Number(cdpPort);
   const hasCdpHint = validPort(targetCdpPort);
 
@@ -353,37 +324,6 @@ export async function discoverProcesses({ platform = process.platform, run = exe
       candidates = selectServerByCdpLineage(candidates, allRows, owners, targetCdpPort);
     }
     return candidates.map(row => ({ ...row, Ports: ports.get(row.ProcessId) || [], HubPort: extractHubPort(row.CommandLine) }));
-  }
-
-  if (platform === 'linux') {
-    const allRows = [];
-    for (const pid of (await readdir(proc)).filter(p => /^\d+$/.test(p))) {
-      try {
-        const status = await readFile(join(proc, pid, 'status'), 'utf8');
-        if (Number(status.match(/^Uid:\s+(\d+)/m)?.[1]) !== uid) continue;
-        const ppid = Number(status.match(/^PPid:\s+(\d+)/m)?.[1] || 0);
-        const command = (await readFile(join(proc, pid, 'cmdline'), 'utf8')).split('\0').filter(Boolean).join(' ');
-        allRows.push({ ProcessId: Number(pid), ParentProcessId: ppid, CommandLine: command });
-      } catch {}
-    }
-    let candidates = allRows.filter(r =>
-      (languageServer(r.CommandLine) && /--standalone\b/.test(r.CommandLine)) ||
-      (hasCdpHint && agyHubCommand(r.CommandLine))
-    );
-    if (!candidates.length) return [];
-    if (hasCdpHint && candidates.length > 1) {
-      const owners = new Map();
-      for (const r of allRows) {
-        const pList = await linuxPorts(r.ProcessId, { proc }).catch(() => []);
-        for (const p of pList) { if (!owners.has(p)) owners.set(p, new Set()); owners.get(p).add(r.ProcessId); }
-      }
-      candidates = selectServerByCdpLineage(candidates, allRows, owners, targetCdpPort);
-    }
-    return Promise.all(candidates.map(async row => ({
-      ...row,
-      Ports: await linuxPorts(row.ProcessId, { proc }).catch(() => []),
-      HubPort: extractHubPort(row.CommandLine),
-    })));
   }
 
   return [];

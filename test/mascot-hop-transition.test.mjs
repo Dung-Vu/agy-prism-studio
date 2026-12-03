@@ -7,7 +7,6 @@ import vm from 'node:vm';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { collectNativePluginEntries } from '../scripts/build-common.mjs';
-import { collectLinuxPortableEntries } from '../scripts/build-linux.mjs';
 
 const require = createRequire(import.meta.url);
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -710,8 +709,6 @@ test('6) End-to-end ui-runtime + Ch10 mascot wiring, complete dispose/teardown &
   // Verify packaging scripts auto-include src/runtime/mascot-hop-transition.js
   const nativeEntries = new Set(collectNativePluginEntries().map((e) => e.name));
   assert.ok(nativeEntries.has('native-plugin/src/runtime/mascot-hop-transition.js'), 'build-common native-plugin must include mascot-hop-transition.js');
-  const linuxEntries = new Set(collectLinuxPortableEntries().map((e) => e.name));
-  assert.ok(linuxEntries.has('obsidian-prism-linux/native-plugin/src/runtime/mascot-hop-transition.js'), 'build-linux portable archive must include mascot-hop-transition.js');
 
   // Full ui-runtime + mascot-hop-transition integration test
   const env = createMockEnv({ reducedMatches: false });

@@ -15,7 +15,7 @@
 <p>
   <a href="https://github.com/RMvdesi/obsidian-prism/releases"><img src="https://img.shields.io/github/v/release/RMvdesi/obsidian-prism?style=flat-square&color=3186ff&label=Release" alt="Latest Release" /></a>
   <img src="https://img.shields.io/badge/Version-1.0.9--beta.2-0f172a?style=flat-square" alt="Version 1.0.9-beta.2" />
-  <img src="https://img.shields.io/badge/Platform-Windows%20%7C%20macOS%20Universal%20%7C%20Linux-1e293b?style=flat-square" alt="Platform" />
+  <img src="https://img.shields.io/badge/Platform-Windows%20%7C%20macOS%20Universal-1e293b?style=flat-square" alt="Platform" />
   <a href="https://github.com/RMvdesi/obsidian-prism/actions"><img src="https://img.shields.io/github/actions/workflow/status/RMvdesi/obsidian-prism/ci.yml?branch=main&style=flat-square&label=CI" alt="CI Status" /></a>
   <a href="../LICENSE"><img src="https://img.shields.io/badge/License-GPL--3.0-2563eb?style=flat-square" alt="License: GPL-3.0" /></a>
   <a href="../NOTICE"><img src="https://img.shields.io/badge/Attribution-Required%20(NOTICE)-8b5cf6?style=flat-square" alt="Attribution Required" /></a>
@@ -134,7 +134,6 @@ Obsidian Prism 提供 **「免环境图形安装包」** 与 **「Node CLI / 源
 1. **Windows (`x64`)**：下载 [**`obsidian-prism-installer.exe`**](https://github.com/RMvdesi/obsidian-prism/releases/latest/download/obsidian-prism-installer.exe) 并双击运行，点击安装即可一键部署完整本地插件至 `~/.gemini/config/plugins/obsidian-prism`，自动复用 Antigravity 内置运行时无窗拉起后台守护服务并注册开机自启；再次运行同一程序可一键干净卸载还原。
    - *卡巴斯基等严格杀软误报提示*：未签名开源 `.exe` 可能触发启发式误报——建议直接改用下方 **方式二（免 `.exe` 纯 Node CLI 安装）**！
 2. **macOS (`Apple Silicon & Intel Universal`)**：下载 [**`Obsidian-Prism-macOS-universal.dmg`**](https://github.com/RMvdesi/obsidian-prism/releases/latest/download/Obsidian-Prism-macOS-universal.dmg)，挂载镜像并将 `Obsidian Prism.app` 拖入 `/Applications`，随后**双击运行一次 `Obsidian Prism.app`** 即可完成本地插件部署与 `LaunchAgent` 自启配置（同一应用亦提供一键卸载还原）。
-3. **Linux (`Portable Archive`)**：下载 [**`obsidian-prism-linux-portable.tar.gz`**](https://github.com/RMvdesi/obsidian-prism/releases/latest/download/obsidian-prism-linux-portable.tar.gz)，解压后在目录内执行 `./install.sh` 即可无损部署本地插件并拉起后台守护（需系统已安装 Node.js >= 22，随包附带 `./uninstall.sh` 一键卸载还原）。
 
 > **首次打开系统安全提示（未签名开源构建说明）**
 > - **Windows SmartScreen**：首次运行安装器若弹出「Windows 已保护你的电脑」，请点击 **「更多信息」→「仍要运行」**。Windows 官方发版产物计划由 [SignPath Foundation](https://signpath.org/)（[SignPath.io](https://signpath.io/)）提供免费开源代码签名，待公开 CI 签名管道启用后于官方公开标签发版生效，详见 [**代码签名策略 (`CODE_SIGNING_POLICY.md`)**](./CODE_SIGNING_POLICY.md)。
@@ -226,7 +225,7 @@ obsidian-prism/
 ├── src/                                # 分层核心库 (L0–L3)：config / utils / cdp / compat / compiler / channels (17 条按需通道) / security / runtime / platform / daemon
 ├── sidecars/daemon/                    # 本地常驻守护服务 (设置/遥测/用量/Git/归档/思考/Omni/行内Diff/壁纸Beta/项目分区)
 ├── vendor/                             # 17 条按需通道实现：pulse-dashboard (v0.9.1)、effort-slider、thought-translator、inline-diff、wallpaper、omni-viewer、sidebar-studio、host-i18n、periodic-picker、clawd-mascot、prompt-suggester 与 project-partitions (Ch17)
-└── installer/ & tools/                 # Windows (C#) / macOS (Swift) / Linux 原生插件安装器与工具链
+└── installer/ & tools/                 # Windows (C#) / macOS (Swift) 原生插件安装器与工具链
 ```
 </details>
 

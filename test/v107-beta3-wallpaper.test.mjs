@@ -966,18 +966,18 @@ test('wallpaper-service: get-media-blob supports <= 8 MB images, rejects > 8 MB 
     await macSvc.dispose();
   }
 
-  // Native picker: Linux returns manual-input-required
-  const linuxSvc = createWallpaperService({
-    configPath: path.join(tmpDir, 'linux.json'),
-    platform: 'linux',
+  // Native picker: unsupported platform falls back to manual-input-required
+  const otherSvc = createWallpaperService({
+    configPath: path.join(tmpDir, 'other.json'),
+    platform: 'aix',
   });
   try {
-    const linuxRes = await linuxSvc.handleAction('pick-media');
-    assert.equal(linuxRes.ok, false);
-    assert.equal(linuxRes.manualRequired, true);
-    assert.equal(linuxRes.code, 'manual-input-required');
+    const otherRes = await otherSvc.handleAction('pick-media');
+    assert.equal(otherRes.ok, false);
+    assert.equal(otherRes.manualRequired, true);
+    assert.equal(otherRes.code, 'manual-input-required');
   } finally {
-    await linuxSvc.dispose();
+    await otherSvc.dispose();
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });
@@ -1196,13 +1196,13 @@ test('wallpaper-settings-ui.js: 0 innerHTML, 8 locales + yue migration, 5+1 anti
   assert.equal(handle.root.getAttribute('data-ag-cs-lang'), 'zh-CN');
   assert.equal(handle.root.querySelector('.ag-prism-wp-title').textContent, wallpaperSettingsUiMod.WALLPAPER_I18N['zh-CN'].title);
 
-  // Click pick button -> Linux manual input hint shown
+  // Click pick button -> manual path input hint shown
   handle.updateLang('en');
   handle.root.querySelector('[data-testid="prism-wp-pick-btn"]').click();
   await new Promise((r) => setTimeout(r, 20));
   assert.equal(
     handle.root.querySelector('[data-testid="prism-wp-status"]').textContent,
-    wallpaperSettingsUiMod.WALLPAPER_I18N.en.stManualLinux
+    wallpaperSettingsUiMod.WALLPAPER_I18N.en.stManualPath
   );
 
   // Slider preview + change persists via save-config

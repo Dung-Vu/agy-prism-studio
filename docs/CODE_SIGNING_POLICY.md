@@ -12,7 +12,7 @@
 
 - **Project**: `RMvdesi/obsidian-prism` (**Obsidian Prism / 黑曜棱镜**)
 - **License**: **GNU General Public License v3.0 only (`GPL-3.0-only`)** — see [`LICENSE`](../LICENSE).
-- **100% Open Source & Zero Runtime npm Dependencies**: All source code (JavaScript/ESM, C# Windows installer/watcher, Swift macOS installer/watcher, and Linux portable scripts) is publicly auditable in this repository with zero closed-source blobs and zero external runtime `node_modules` dependencies.
+- **100% Open Source & Zero Runtime npm Dependencies**: All source code (JavaScript/ESM, C# Windows installer/watcher, and Swift macOS installer/watcher) is publicly auditable in this repository with zero closed-source blobs and zero external runtime `node_modules` dependencies.
 - **Signed Artifacts Scope**:
   1. `obsidian-prism-watcher.exe` — Background optical bridge watcher (embedded inside the Windows installer payload);
   2. `obsidian-prism-installer.exe` — Standalone Windows installer & uninstaller.
@@ -79,12 +79,6 @@ Get-AuthenticodeSignature .\obsidian-prism-installer.exe | Format-List Status, S
 ```bash
 shasum -a 256 Obsidian-Prism-macOS-universal.dmg
 # Compare the digest with the corresponding line in SHA256SUMS.txt
-```
-
-### Linux (Terminal)
-
-```bash
-sha256sum -c SHA256SUMS.txt --ignore-missing
 ```
 
 ---

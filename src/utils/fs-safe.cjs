@@ -8,13 +8,10 @@ const path = require('path');
 
 const IS_MAC = process.platform === 'darwin';
 const IS_WIN = process.platform === 'win32';
-const IS_LINUX = process.platform === 'linux';
 
 const APP_DATA = IS_MAC
   ? path.join(os.homedir(), 'Library', 'Application Support')
-  : IS_WIN
-  ? process.env.APPDATA || path.join(os.homedir(), 'AppData', 'Roaming')
-  : process.env.XDG_CONFIG_HOME || path.join(os.homedir(), '.config');
+  : process.env.APPDATA || path.join(os.homedir(), 'AppData', 'Roaming');
 
 const PORT_FILE = path.join(APP_DATA, 'Antigravity', 'DevToolsActivePort');
 const DEFAULT_MAX_SAFE_FILE_BYTES = 1024 * 1024;
@@ -204,7 +201,6 @@ function serializeJsonForEval(val) {
 module.exports = {
   IS_MAC,
   IS_WIN,
-  IS_LINUX,
   APP_DATA,
   PORT_FILE,
   readPkgVersionSafe,

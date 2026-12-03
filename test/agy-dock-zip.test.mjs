@@ -94,7 +94,6 @@ test('adaptCdpForAgyDock and adaptPlatformModuleForAgyDock strip shortcut, probe
 
   for (const rel of [
     'src/platform/win-lnk.cjs',
-    'src/platform/linux-desktop.cjs',
     'src/platform/shortcut-guard.cjs',
     'src/platform/host-relaunch.cjs',
     'src/platform/locale-dialog.cjs',
@@ -367,7 +366,7 @@ test('release.yml builds plugin zip only on stable releases and keeps SignPath S
   assert.ok(yml.includes('scripts/build-agy-dock-zip.mjs'));
   assert.ok(yml.includes('[[ "${TAG_NAME#v}" != *-* ]]'));
   assert.ok(yml.includes('plugin-zip/*.zip'));
-  assert.ok(yml.includes('linux-portable/*'));
+  assert.equal(yml.includes('linux-portable'), false);
   assert.ok(yml.includes('a2c5b60d9c75f073142b653c354b632eedce097b'));
   assert.ok(yml.includes('actions: read'));
   assert.ok(yml.includes('github-artifact-id:'));

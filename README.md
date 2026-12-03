@@ -15,7 +15,7 @@ Four dark & daylight themes · 2D Flat Periodic Model Picker (default) & 3D Mode
 <p>
   <a href="https://github.com/RMvdesi/obsidian-prism/releases"><img src="https://img.shields.io/github/v/release/RMvdesi/obsidian-prism?style=flat-square&color=3186ff&label=Release" alt="Latest Release" /></a>
   <img src="https://img.shields.io/badge/Version-1.0.9--beta.2-0f172a?style=flat-square" alt="Version 1.0.9-beta.2" />
-  <img src="https://img.shields.io/badge/Platform-Windows%20%7C%20macOS%20Universal%20%7C%20Linux-1e293b?style=flat-square" alt="Platform" />
+  <img src="https://img.shields.io/badge/Platform-Windows%20%7C%20macOS%20Universal-1e293b?style=flat-square" alt="Platform" />
   <a href="https://github.com/RMvdesi/obsidian-prism/actions"><img src="https://img.shields.io/github/actions/workflow/status/RMvdesi/obsidian-prism/ci.yml?branch=main&style=flat-square&label=CI" alt="CI Status" /></a>
   <a href="./LICENSE"><img src="https://img.shields.io/badge/License-GPL--3.0-2563eb?style=flat-square" alt="License: GPL-3.0" /></a>
   <a href="./NOTICE"><img src="https://img.shields.io/badge/Attribution-Required%20(NOTICE)-8b5cf6?style=flat-square" alt="Attribution Required" /></a>
@@ -123,7 +123,7 @@ Off by default — enable it under **Settings → Appearance → Beta**. A switc
 
 ## Quick Start
 
-Obsidian Prism provides **standalone GUI/portable installers** (Windows / macOS / Linux) and **Node CLI / source-based native plugin deployment**, natively compatible with **`Antigravity v2.33.0+`** (automatically maintaining `--remote-debugging-port=0` on launch shortcuts and offering one-click relaunch recovery after in-app updates):
+Obsidian Prism provides **standalone GUI/portable installers** (Windows / macOS) and **Node CLI / source-based native plugin deployment**, natively compatible with **`Antigravity v2.33.0+`** (automatically maintaining `--remote-debugging-port=0` on launch shortcuts and offering one-click relaunch recovery after in-app updates):
 
 > [!IMPORTANT]
 > **Run the installer or terminal commands yourself — do NOT ask the host AI agent inside Antigravity to install or restart itself.**
@@ -134,7 +134,6 @@ Download the latest release binary directly below (or browse all versions & Beta
 1. **Windows (`x64`)**: Download [**`obsidian-prism-installer.exe`**](https://github.com/RMvdesi/obsidian-prism/releases/latest/download/obsidian-prism-installer.exe) and run it. With zero external runtime dependencies (no system Node.js required), it deploys the complete local plugin to `~/.gemini/config/plugins/obsidian-prism`, reuses the bundled Antigravity runtime headlessly to activate the background daemon immediately, and registers background startup protection (re-run the same `.exe` anytime for a one-click clean uninstall).
    - *Using Kaspersky or strict endpoint AV?* Unsigned C# installers may trigger heuristic false positives — skip the `.exe` and use **Option B (Node CLI, zero binaries)** below!
 2. **macOS (`Apple Silicon & Intel Universal`)**: Download [**`Obsidian-Prism-macOS-universal.dmg`**](https://github.com/RMvdesi/obsidian-prism/releases/latest/download/Obsidian-Prism-macOS-universal.dmg), mount the disk image, drag `Obsidian Prism.app` into `/Applications`, and **double-click `Obsidian Prism.app` once** to complete local plugin deployment and `LaunchAgent` setup (the same app also provides one-click clean uninstall).
-3. **Linux (`Portable Archive`)**: Download [**`obsidian-prism-linux-portable.tar.gz`**](https://github.com/RMvdesi/obsidian-prism/releases/latest/download/obsidian-prism-linux-portable.tar.gz), extract it, and run `./install.sh` to deploy the local plugin and start the background daemon (requires Node.js >= 22; includes `./uninstall.sh` for clean removal).
 
 > **First-Launch OS Security Prompt (Open-Source Build Note)**
 > - **Windows SmartScreen**: Because the installer is currently built without a commercial EV code-signing certificate, if Windows shows *"Windows protected your PC"*, click **More info → Run anyway**. Free open-source code signing for official Windows release binaries is planned via [SignPath.io](https://signpath.io/) / [SignPath Foundation](https://signpath.org/), taking effect once the public CI signing pipeline is enabled on official public release tags (see [**Code Signing Policy (`CODE_SIGNING_POLICY.md`)**](./docs/CODE_SIGNING_POLICY.md)).
@@ -226,7 +225,7 @@ obsidian-prism/
 ├── src/                                # Layered core (L0–L3): config / utils / cdp / compat / compiler / channels (17 on-demand channels) / security / runtime / platform / daemon
 ├── sidecars/daemon/                    # Persistent local daemon (settings/metrics/usage/repo/archiver/thought/omni/inline-diff/wallpaper-beta/partitions)
 ├── vendor/                             # 17 on-demand channels: pulse-dashboard (v0.9.1), effort-slider, thought-translator, inline-diff, wallpaper, omni-viewer, sidebar-studio, host-i18n, periodic-picker, clawd-mascot, prompt-suggester & project-partitions (Ch17)
-└── installer/ & tools/                 # Windows (C#) / macOS (Swift) / Linux native-plugin installers & scripts
+└── installer/ & tools/                 # Windows (C#) / macOS (Swift) native-plugin installers & scripts
 ```
 </details>
 

@@ -8,7 +8,7 @@
 // AGY Dock 托管模式专供净化（不修改仓库原文件）：
 // 1. 排除独立版自启/注入入口文件（sidecars/daemon/sidecar.json、inject.js、remove.js、plugin.json、tools/patch-asar.cjs）
 // 2. 替换 sidecars/daemon/update-service.mjs 为零联网受管 Stub，杜绝拉起独立版 .exe 安装器
-// 3. 净化 cdp.js 与 src/platform/{win-lnk,linux-desktop,shortcut-guard,host-relaunch,locale-dialog,relaunch-helper}.cjs
+// 3. 净化 cdp.js 与 src/platform/{win-lnk,shortcut-guard,host-relaunch,locale-dialog,relaunch-helper}.cjs
 //    副本中的独立版快捷方式改写、宿主探测、弹窗与脱离重启逻辑为安全 No-Op
 // 4. 在 settings-panel.js 与 style.css 副本中隐藏内置更新/自动更新/通道切换与一键卸载入口
 
@@ -154,14 +154,11 @@ const AGY_DOCK_CDP_EXPORTS_PATCH = [
   '',
   '// AGY Dock managed safety overrides: disable standalone shortcut, relaunch & prompt helpers',
   "module.exports.MAC_DETACHED_RELAUNCH_SH = '';",
-  "module.exports.LINUX_DETACHED_RELAUNCH_SH = '';",
   "module.exports.runWindowsShortcutAdapter = () => ({ supported: false, entries: [], patched: [], restored: [], skipped: [], disabled: 'agy-dock', applyUpdates: () => ({ applied: [], skipped: [] }) });",
   "module.exports.runWindowsShortcutAdapterAsync = async () => ({ supported: false, entries: [], patched: [], restored: [], skipped: [], disabled: 'agy-dock', applyUpdates: async () => ({ applied: [], skipped: [] }) });",
   "module.exports.ensureAntigravityShortcutsCdpFlag = () => ({ supported: false, scanned: 0, matched: 0, patched: [], alreadySet: [], skipped: [], disabled: 'agy-dock' });",
   "module.exports.ensureAntigravityShortcutsCdpFlagAsync = async () => ({ supported: false, scanned: 0, matched: 0, patched: [], alreadySet: [], skipped: [], disabled: 'agy-dock' });",
   "module.exports.restoreAntigravityShortcutsCdpFlag = () => ({ supported: false, restored: [], skipped: [], disabled: 'agy-dock' });",
-  "module.exports.ensureLinuxDesktopShortcutsCdpFlag = () => ({ supported: false, scanned: 0, matched: 0, patched: [], alreadySet: [], skipped: [], disabled: 'agy-dock' });",
-  "module.exports.restoreLinuxDesktopShortcutsCdpFlag = () => ({ supported: false, restored: [], skipped: [], disabled: 'agy-dock' });",
   "module.exports.detectRunningAntigravityHostSync = () => ({ running: false, pid: 0, exePath: '', hasCdpFlag: true, disabled: 'agy-dock' });",
   "module.exports.detectRunningAntigravityHost = async () => ({ running: false, pid: 0, exePath: '', hasCdpFlag: true, disabled: 'agy-dock' });",
   "module.exports.promptUserForHostRelaunch = () => ({ confirmed: false, supported: false, reason: 'disabled-in-agy-dock' });",
@@ -187,7 +184,6 @@ export function adaptCdpForAgyDock(sourceText) {
     'WIN_DETACHED_RELAUNCH_PS',
     'WIN_WMI_BREAKAWAY_PS',
     'MAC_DETACHED_RELAUNCH_SH',
-    'LINUX_DETACHED_RELAUNCH_SH',
   ]);
 
   const b64Consts = [
@@ -283,19 +279,6 @@ export function adaptPlatformModuleForAgyDock(normRel, sourceText) {
     );
     return text;
   }
-  if (normRel === 'src/platform/linux-desktop.cjs') {
-    text = replaceFunctionDeclaration(
-      text,
-      'ensureLinuxDesktopShortcutsCdpFlag',
-      "function ensureLinuxDesktopShortcutsCdpFlag() {\n  return { supported: false, scanned: 0, matched: 0, patched: [], alreadySet: [], skipped: [], disabled: 'agy-dock' };\n}"
-    );
-    text = replaceFunctionDeclaration(
-      text,
-      'restoreLinuxDesktopShortcutsCdpFlag',
-      "function restoreLinuxDesktopShortcutsCdpFlag() {\n  return { supported: false, restored: [], skipped: [], disabled: 'agy-dock' };\n}"
-    );
-    return text;
-  }
   if (normRel === 'src/platform/shortcut-guard.cjs') {
     text = replaceFunctionDeclaration(
       text,
@@ -347,7 +330,7 @@ export function adaptPlatformModuleForAgyDock(normRel, sourceText) {
     return text;
   }
   if (normRel === 'src/platform/relaunch-helper.cjs') {
-    text = clearMultilineArrayConst(text, ['MAC_DETACHED_RELAUNCH_SH', 'LINUX_DETACHED_RELAUNCH_SH']);
+    text = clearMultilineArrayConst(text, ['MAC_DETACHED_RELAUNCH_SH']);
     text = replaceFunctionDeclaration(
       text,
       'suspendAntigravityRunInBackground',
@@ -515,7 +498,6 @@ function extractRootFilesFromCdpSource(cdpSource) {
 
 const PLATFORM_ADAPT_TARGETS = new Set([
   'src/platform/win-lnk.cjs',
-  'src/platform/linux-desktop.cjs',
   'src/platform/shortcut-guard.cjs',
   'src/platform/host-relaunch.cjs',
   'src/platform/locale-dialog.cjs',

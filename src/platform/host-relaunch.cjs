@@ -5,7 +5,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { execFile, execFileSync } = require('child_process');
-const { IS_MAC, IS_WIN, IS_LINUX, APP_DATA } = require('../utils/fs-safe.cjs');
+const { IS_MAC, IS_WIN, APP_DATA } = require('../utils/fs-safe.cjs');
 const {
   readPort,
   readPidFromLockFile,
@@ -15,7 +15,6 @@ const {
   CDP_OPT_IN_SWITCH,
   RELAUNCH_STATE_FILENAME,
   hasRemoteDebuggingPortSwitch,
-  isAntigravityLinuxTarget,
   isMainAntigravityProcessSignature,
 } = require('./shortcut-flags.cjs');
 
@@ -218,7 +217,7 @@ function isMeaningfulWindowsHostTitle(rawTitle) {
   return true;
 }
 
-// 解析 POSIX `ps -axo pid=,etime=,comm=,args=` 的 BSD/Linux etime（[[dd-]hh:]mm:ss）为毫秒
+// 解析 POSIX `ps -axo pid=,etime=,comm=,args=` 的 BSD etime（[[dd-]hh:]mm:ss）为毫秒
 function parsePsElapsedMs(etimeStr) {
   const raw = String(etimeStr || '').trim();
   if (!raw) return 0;
@@ -289,55 +288,13 @@ function extractPosixCommandExecutable(cmdLine) {
     const slashAfter = s.indexOf(' ', macAppIdx + 20);
     return slashAfter > 0 ? s.slice(0, slashAfter) : s;
   }
-  const linuxSpacedMatch = /^(\/[^\0]*?\/(?:antigravity(?:[-_.][^\s/]+\.appimage|\.appimage)?))(?=\s|$)/i.exec(s);
-  if (linuxSpacedMatch && linuxSpacedMatch[1]) {
-    return linuxSpacedMatch[1];
-  }
   const spIdx = s.indexOf(' ');
   return spIdx > 0 ? s.slice(0, spIdx) : s;
-}
-
-function parseAppImageFromProcEnviron(rawEnviron) {
-  if (!rawEnviron) return '';
-  const text = Buffer.isBuffer(rawEnviron) ? rawEnviron.toString('utf8') : String(rawEnviron);
-  const parts = text.split(/\0|\r?\n/);
-  for (const entry of parts) {
-    if (entry.startsWith('APPIMAGE=')) {
-      const val = entry.slice('APPIMAGE='.length).trim();
-      if (val) return val;
-    }
-  }
-  return '';
 }
 
 function parsePosixPsHostCandidates(psStdout, nowMs = Date.now(), opts = null) {
   const effectivePlatform = (opts && opts.platformOverride) || process.platform;
   const isMacPlatform = effectivePlatform === 'darwin';
-  const isLinuxPlatform = effectivePlatform === 'linux';
-  const readProcExe =
-    opts && typeof opts.readProcExe === 'function'
-      ? opts.readProcExe
-      : isLinuxPlatform && IS_LINUX
-        ? (pid) => {
-            try {
-              return fs.readlinkSync(`/proc/${pid}/exe`);
-            } catch {
-              return '';
-            }
-          }
-        : null;
-  const readProcEnviron =
-    opts && typeof opts.readProcEnviron === 'function'
-      ? opts.readProcEnviron
-      : isLinuxPlatform && IS_LINUX
-        ? (pid) => {
-            try {
-              return fs.readFileSync(`/proc/${pid}/environ`);
-            } catch {
-              return '';
-            }
-          }
-        : null;
 
   const lines = String(psStdout || '').split(/\r?\n/);
   const list = [];
@@ -350,49 +307,15 @@ function parsePosixPsHostCandidates(psStdout, nowMs = Date.now(), opts = null) {
     const elapsedMs = parsePsElapsedMs(m[2]);
     const cmdLine = m[3].trim();
     const lowCmd = cmdLine.toLowerCase();
-    const looksRelevant = lowCmd.includes('antigravity') || lowCmd.includes('.mount_antigr');
-    let procExe = '';
-    let appImagePath = '';
-    if (isLinuxPlatform && (looksRelevant || (opts && opts.probeAllProc))) {
-      if (readProcExe) {
-        try {
-          procExe = String(readProcExe(pid) || '').replace(/\s+\(deleted\)$/, '').trim();
-        } catch {
-          procExe = '';
-        }
-      }
-      if (readProcEnviron) {
-        try {
-          appImagePath = parseAppImageFromProcEnviron(readProcEnviron(pid));
-        } catch {
-          appImagePath = '';
-        }
-      }
-    }
-    if (!looksRelevant && !isAntigravityLinuxTarget(procExe) && !isAntigravityLinuxTarget(appImagePath)) {
-      continue;
-    }
+    if (!lowCmd.includes('antigravity')) continue;
     const firstExe = extractPosixCommandExecutable(cmdLine);
     let appBundlePath = firstExe;
     const appEnd = firstExe.indexOf('.app/');
     if (appEnd > 0) {
       appBundlePath = firstExe.slice(0, appEnd + 4);
     }
-    let resolvedExePath = isMacPlatform && appBundlePath.endsWith('.app') ? appBundlePath : firstExe;
-    let resolvedImageName = firstExe;
-    if (isLinuxPlatform) {
-      if (appImagePath && isAntigravityLinuxTarget(appImagePath)) {
-        resolvedExePath = appImagePath;
-        if (!isAntigravityLinuxTarget(resolvedImageName)) {
-          resolvedImageName = appImagePath;
-        }
-      } else if (procExe && isAntigravityLinuxTarget(procExe)) {
-        resolvedExePath = procExe;
-        if (!isAntigravityLinuxTarget(resolvedImageName)) {
-          resolvedImageName = procExe;
-        }
-      }
-    }
+    const resolvedExePath = isMacPlatform && appBundlePath.endsWith('.app') ? appBundlePath : firstExe;
+    const resolvedImageName = firstExe;
     list.push({
       pid,
       imageName: resolvedImageName,
@@ -418,10 +341,6 @@ function getRelaunchPromptStatePaths(pluginDir, extraDirs = []) {
     } else if (IS_MAC) {
       const macWatcherDir = path.join(os.homedir(), 'Library', 'Application Support', 'obsidian-prism');
       if (fs.existsSync(macWatcherDir)) dirs.push(macWatcherDir);
-    } else if (IS_LINUX) {
-      const xdgState = process.env.XDG_STATE_HOME || path.join(os.homedir(), '.local', 'state');
-      const linuxStateDir = path.join(xdgState, 'obsidian-prism');
-      if (fs.existsSync(linuxStateDir)) dirs.push(linuxStateDir);
     }
   }
   const uniq = [];
@@ -670,7 +589,6 @@ function createHostRelaunch({ rootDir = path.resolve(__dirname, '..', '..') } = 
     collectKnownPrismDaemonPids,
     buildWindowsHostCandidatesFromTasklist,
     extractPosixCommandExecutable,
-    parseAppImageFromProcEnviron,
     parsePosixPsHostCandidates,
     detectRunningAntigravityHostSync,
     detectRunningAntigravityHost,
@@ -690,7 +608,6 @@ module.exports = {
   probeLoopbackCdpVersionSync,
   resolveInstalledAntigravityExeWin,
   extractPosixCommandExecutable,
-  parseAppImageFromProcEnviron,
   parsePosixPsHostCandidates,
   getRelaunchPromptStatePaths,
   hasRelaunchBeenPromptedForHost,

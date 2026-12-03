@@ -109,15 +109,6 @@ function getMacLaunchAgentPlistPath(homeDir = os.homedir()) {
   return path.join(homeDir, 'Library', 'LaunchAgents', `${MAC_LAUNCH_AGENT_LABEL}.plist`);
 }
 
-function getLinuxEnvDFilePath(homeDir = os.homedir(), env = process.env) {
-  const customHome = homeDir && path.resolve(homeDir) !== path.resolve(os.homedir());
-  const xdgConfig =
-    !customHome && typeof env?.XDG_CONFIG_HOME === 'string' && env.XDG_CONFIG_HOME.trim()
-      ? env.XDG_CONFIG_HOME.trim()
-      : path.join(homeDir, '.config');
-  return path.join(xdgConfig, 'environment.d', '90-obsidian-prism-gomemlimit.conf');
-}
-
 function buildMacLaunchAgentPlist(value) {
   return [
     '<?xml version="1.0" encoding="UTF-8"?>',
@@ -147,7 +138,7 @@ export function buildManualGoMemLimitGuide(platform = process.platform, value = 
   if (platform === 'darwin') {
     return `launchctl setenv GOMEMLIMIT ${v}`;
   }
-  return `mkdir -p ~/.config/environment.d && echo "GOMEMLIMIT=${v}" > ~/.config/environment.d/90-obsidian-prism-gomemlimit.conf`;
+  return '';
 }
 
 export async function getGoMemLimitStatus({
@@ -155,7 +146,6 @@ export async function getGoMemLimitStatus({
   execAsync = defaultExecFileAsync,
   env = process.env,
   homeDir = os.homedir(),
-  linuxEnvFile = null,
   macPlistPath = null,
 } = {}) {
   const processEnvValue = typeof env?.GOMEMLIMIT === 'string' ? env.GOMEMLIMIT.trim() : '';
@@ -195,17 +185,7 @@ export async function getGoMemLimitStatus({
         }
       }
     } else {
-      const envFile = linuxEnvFile || getLinuxEnvDFilePath(homeDir, env);
-      if (fs.existsSync(envFile)) {
-        assertNoSymlinkChain(envFile, 'environment.d file');
-        const txt = fs.readFileSync(envFile, 'utf8');
-        const m = /^\s*GOMEMLIMIT\s*=\s*([^\s#]+)\s*$/m.exec(txt);
-        if (m && m[1]) {
-          currentValue = m[1].trim();
-          source = 'linux-environment-d';
-        }
-      }
-      if (!currentValue && processEnvValue) {
+      if (processEnvValue) {
         currentValue = processEnvValue;
         source = 'process-env';
       }
@@ -225,7 +205,7 @@ export async function getGoMemLimitStatus({
     currentValue,
     processEnvValue,
     source,
-    supportedAutoApply: platform === 'win32' || platform === 'darwin' || platform === 'linux',
+    supportedAutoApply: platform === 'win32' || platform === 'darwin',
     recommendedValue: RECOMMENDED_GOMEMLIMIT,
     presets: [...ALLOWED_GOMEMLIMIT_PRESETS],
     restartRequired,
@@ -263,9 +243,6 @@ export async function setGoMemLimit(rawValue, opts = {}) {
       await execAsync('/bin/launchctl', ['setenv', 'GOMEMLIMIT', value], { encoding: 'utf8', timeout: 5000 });
       const plistPath = opts.macPlistPath || getMacLaunchAgentPlistPath(homeDir);
       writeAtomicPrivateFile(plistPath, buildMacLaunchAgentPlist(value), 0o600);
-    } else if (platform === 'linux') {
-      const envFile = opts.linuxEnvFile || getLinuxEnvDFilePath(homeDir, env);
-      writeAtomicPrivateFile(envFile, `# Managed by Obsidian Prism (optional Go soft memory limit)\nGOMEMLIMIT=${value}\n`, 0o600);
     } else {
       return { ok: false, code: 'UNSUPPORTED_PLATFORM', error: `Unsupported platform: ${platform}` };
     }
@@ -274,7 +251,6 @@ export async function setGoMemLimit(rawValue, opts = {}) {
       execAsync,
       env,
       homeDir,
-      linuxEnvFile: opts.linuxEnvFile,
       macPlistPath: opts.macPlistPath,
     });
     return { ...status, ok: true, appliedValue: value, restartRequired: true };
@@ -309,12 +285,6 @@ export async function clearGoMemLimit(opts = {}) {
         assertNoSymlinkChain(plistPath, 'LaunchAgent plist');
         fs.unlinkSync(plistPath);
       }
-    } else if (platform === 'linux') {
-      const envFile = opts.linuxEnvFile || getLinuxEnvDFilePath(homeDir, env);
-      if (fs.existsSync(envFile)) {
-        assertNoSymlinkChain(envFile, 'environment.d file');
-        fs.unlinkSync(envFile);
-      }
     } else {
       return { ok: false, code: 'UNSUPPORTED_PLATFORM', error: `Unsupported platform: ${platform}` };
     }
@@ -323,7 +293,6 @@ export async function clearGoMemLimit(opts = {}) {
       execAsync,
       env,
       homeDir,
-      linuxEnvFile: opts.linuxEnvFile,
       macPlistPath: opts.macPlistPath,
     });
     return { ...status, ok: true, cleared: true, restartRequired: Boolean(env?.GOMEMLIMIT) };

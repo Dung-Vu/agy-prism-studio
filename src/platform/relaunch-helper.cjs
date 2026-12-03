@@ -257,66 +257,6 @@ const MAC_DETACHED_RELAUNCH_SH = [
   'open -na "$app_path" --args --remote-debugging-port=0 >/dev/null 2>&1 &',
 ].join('\n');
 
-// 纯 POSIX sh 脱离重启脚本（所有动态参数经位置参数 "$1" "$2" 传入，零拼接、零强制终止、零宿主归档修改）
-const LINUX_DETACHED_RELAUNCH_SH = [
-  'target_pid="$1"',
-  'exe_path="$2"',
-  'unset ELECTRON_RUN_AS_NODE',
-  'resolve_exe() {',
-  '  if [ -n "$exe_path" ] && [ -x "$exe_path" ]; then',
-  '    printf \'%s\\n\' "$exe_path"',
-  '    return 0',
-  '  fi',
-  '  for cand in "/usr/share/antigravity/antigravity" "/opt/Antigravity/antigravity" "/usr/bin/antigravity" "$HOME/.local/bin/antigravity"; do',
-  '    if [ -x "$cand" ]; then',
-  '      printf \'%s\\n\' "$cand"',
-  '      return 0',
-  '    fi',
-  '  done',
-  '  if command -v antigravity >/dev/null 2>&1; then',
-  '    command -v antigravity',
-  '    return 0',
-  '  fi',
-  '  return 1',
-  '}',
-  'kill -TERM "$target_pid" >/dev/null 2>&1 || true',
-  'xdg_cfg="${XDG_CONFIG_HOME:-$HOME/.config}"',
-  'lock_file="$xdg_cfg/Antigravity/SingletonLock"',
-  'i=0',
-  'exited=0',
-  'while [ "$i" -lt 120 ]; do',
-  '  main_alive=0',
-  '  lock_alive=0',
-  '  if kill -0 "$target_pid" >/dev/null 2>&1; then main_alive=1; fi',
-  '  if [ -L "$lock_file" ]; then',
-  '    link_dest="$(readlink "$lock_file" 2>/dev/null || true)"',
-  '    lock_pid="${link_dest##*-}"',
-  '    case "$lock_pid" in',
-  '      \'\'|*[!0-9]*) lock_alive=1 ;;',
-  '      *) if kill -0 "$lock_pid" >/dev/null 2>&1; then lock_alive=1; fi ;;',
-  '    esac',
-  '  elif [ -e "$lock_file" ]; then',
-  '    lock_alive=1',
-  '  fi',
-  '  if [ "$main_alive" -eq 0 ] && [ "$lock_alive" -eq 0 ]; then exited=1; break; fi',
-  '  if [ "$i" -eq 40 ] && [ "$main_alive" -eq 1 ]; then kill -TERM "$target_pid" >/dev/null 2>&1 || true; fi',
-  '  sleep 0.25',
-  '  i=$((i + 1))',
-  'done',
-  'if [ "$exited" -ne 1 ] && kill -0 "$target_pid" >/dev/null 2>&1; then exit 0; fi',
-  'sleep 0.5',
-  'env_conf="$xdg_cfg/environment.d/90-obsidian-prism-gomemlimit.conf"',
-  'if [ -f "$env_conf" ] && [ ! -L "$env_conf" ]; then',
-  '  gomem_line="$(grep -E \'^GOMEMLIMIT=([0-9]+(B|KiB|MiB|GiB|TiB))$\' "$env_conf" 2>/dev/null | head -n 1 || true)"',
-  '  if [ -n "$gomem_line" ]; then',
-  '    export GOMEMLIMIT="${gomem_line#GOMEMLIMIT=}"',
-  '  fi',
-  'fi',
-  'launch_exe="$(resolve_exe || true)"',
-  'if [ -z "$launch_exe" ]; then exit 0; fi',
-  'nohup "$launch_exe" --remote-debugging-port=0 >/dev/null 2>&1 </dev/null &',
-].join('\n');
-
 function createRelaunchHelper({ rootDir = path.resolve(__dirname, '..', '..'), collectKnownPrismDaemonPids } = {}) {
   const defaultHelperPath = path.join(rootDir, 'cdp.js');
 
@@ -576,19 +516,6 @@ function createRelaunchHelper({ rootDir = path.resolve(__dirname, '..', '..'), c
       return { spawned: true, pid: (child && child.pid) || null, method: 'nohup-sh', appPath };
     }
 
-    if (effectivePlatform === 'linux') {
-      const exePath = String(task.exePath || '').trim();
-      const cleanEnv = { ...(opts.env || process.env) };
-      delete cleanEnv.ELECTRON_RUN_AS_NODE;
-      const child = spawnFn('/bin/sh', ['-c', LINUX_DETACHED_RELAUNCH_SH, '--', String(hostPid), exePath], {
-        detached: true,
-        stdio: 'ignore',
-        env: cleanEnv,
-      });
-      if (child && typeof child.unref === 'function') child.unref();
-      return { spawned: true, pid: (child && child.pid) || null, method: 'linux-sh', exePath };
-    }
-
     return { spawned: false, reason: 'unsupported-platform' };
   }
 
@@ -603,7 +530,6 @@ function createRelaunchHelper({ rootDir = path.resolve(__dirname, '..', '..'), c
     runWindowsDetachedRelaunchTask,
     normalizeMacAppBundlePath,
     MAC_DETACHED_RELAUNCH_SH,
-    LINUX_DETACHED_RELAUNCH_SH,
     spawnDetachedHostRelaunchHelper,
   };
 }
@@ -617,6 +543,5 @@ module.exports = {
   requestLoopbackCdpBrowserClose,
   normalizeMacAppBundlePath,
   MAC_DETACHED_RELAUNCH_SH,
-  LINUX_DETACHED_RELAUNCH_SH,
   createRelaunchHelper,
 };

@@ -40,7 +40,7 @@ const WIN_HOST_PROCESS_RE = /^(?:language_server[^"]*|antigravity|agy)\.exe$/i;
 const WIN_LS_ONLY_PROCESS_RE = /^language_server[^"]*\.exe$/i;
 const POSIX_LS_RE = /(?:^|\/)language_server(?:[^\s/]*)?(?:\s|$)/i;
 const POSIX_ANTIGRAVITY_APP_RE = /(?:^|\/)Antigravity(?:\s+Helper(?:\s+\([^)]+\))?)?\.app\/Contents\/MacOS\//i;
-const POSIX_HOST_ARGV0_RE = /^(?:["']?)(?:\S*\/)?(?:antigravity(?:\.appimage)?|agy)(?:["']?)(?:\s|$)/i;
+const POSIX_HOST_ARGV0_RE = /^(?:["']?)(?:\S*\/)?(?:antigravity|agy)(?:["']?)(?:\s|$)/i;
 const POSIX_ELECTRON_APP_RE = /(?:^|\/)antigravity\/resources\/app/i;
 const POSIX_SELF_SCRIPT_RE = /(?:^|[\/\s"'])(?:conversation-archive\.mjs|archive-(?:subagents|old-main)\.(?:sh|command)|restore-(?:latest-archive|batch-[0-9T-]+(?:-[a-f0-9]{8})?)\.(?:sh|command))(?:["'\s]|$)/i;
 
@@ -355,10 +355,6 @@ export function isIsolatedExternalAgyCommandLine(
           defaultAppDataCandidates.add(
             normalizePathForCompare(path.posix.join(inferredHome, 'Library', 'Application Support', 'Antigravity'), 'darwin', inferredHome)
           );
-        } else if (inferredHome) {
-          defaultAppDataCandidates.add(
-            normalizePathForCompare(path.posix.join(inferredHome, '.config', 'Antigravity'), platform, inferredHome)
-          );
         }
         if (defaultAppDataCandidates.has(targetAppData)) {
           return false;
@@ -508,7 +504,7 @@ function parsePosixProcessListDetailed(
   {
     selfPid = process.pid,
     selfPpid = process.ppid,
-    platform = process.platform === 'darwin' ? 'darwin' : 'linux',
+    platform = 'darwin',
     defaultGeminiDir = path.join(os.homedir(), '.gemini'),
     defaultAppDataDir = '',
   } = {}
@@ -598,11 +594,10 @@ export function inspectLanguageServerProcesses({
       maxBuffer: 8 * 1024 * 1024,
       stdio: ['ignore', 'pipe', 'pipe'],
     });
-    const posixPlatform = platform === 'darwin' ? 'darwin' : 'linux';
     return parsePosixProcessListDetailed(out, {
       selfPid,
       selfPpid,
-      platform: posixPlatform,
+      platform: 'darwin',
       defaultGeminiDir,
       defaultAppDataDir,
     });
@@ -2158,7 +2153,6 @@ function normalizeMacAppBundlePath(rawPath) {
 const WIN_ENV_REG_KEY = 'HKCU\\Environment';
 const APP_STORAGE_MAX_BYTES = 8 * 1024 * 1024;
 const ALLOWED_GOMEMLIMIT_RE = /^(?:1536MiB|2GiB|2500MiB|3GiB|4GiB)$/;
-const LINUX_ENVD_GOMEMLIMIT_LINE_RE = /^GOMEMLIMIT=([0-9]+(B|KiB|MiB|GiB|TiB))$/;
 
 function parseWindowsRegQueryValue(output, valueName = 'GOMEMLIMIT') {
   const escaped = String(valueName || 'GOMEMLIMIT').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -2263,64 +2257,6 @@ export function suspendWindowsRunInBackgroundForQuit(appStoragePath, opts = {}) 
     return false;
   };
   return { suspended: true, filePath: resolved, originalValue, markerPath, reason: 'suspended', restore };
-}
-
-export function readLinuxEnvDGoMemLimit(opts = {}) {
-  const env = opts.env || process.env;
-  const homeDir = opts.homeDir ? path.resolve(opts.homeDir) : os.homedir();
-  const hasCustomHome = Boolean(opts.homeDir && path.resolve(opts.homeDir) !== path.resolve(os.homedir()));
-  const xdgConfig =
-    !hasCustomHome && env && typeof env.XDG_CONFIG_HOME === 'string' && env.XDG_CONFIG_HOME.trim()
-      ? path.resolve(env.XDG_CONFIG_HOME.trim())
-      : path.join(homeDir, '.config');
-  const confPath = opts.envFile
-    ? path.resolve(opts.envFile)
-    : path.join(xdgConfig, 'environment.d', '90-obsidian-prism-gomemlimit.conf');
-  try {
-    const dirStat = fs.lstatSync(path.dirname(confPath));
-    if (dirStat.isSymbolicLink() || !dirStat.isDirectory()) return '';
-    const fileStat = fs.lstatSync(confPath);
-    if (fileStat.isSymbolicLink() || !fileStat.isFile()) return '';
-    const lines = fs.readFileSync(confPath, 'utf8').split(/\r?\n/);
-    for (const rawLine of lines) {
-      const line = rawLine.trim();
-      if (!line || line.startsWith('#')) continue;
-      const m = LINUX_ENVD_GOMEMLIMIT_LINE_RE.exec(line);
-      if (m && m[1]) return m[1];
-    }
-    return '';
-  } catch {
-    return '';
-  }
-}
-
-export function resolveLinuxHostExecutable(exePath, opts = {}) {
-  const existsFn = typeof opts.existsSync === 'function' ? opts.existsSync : fs.existsSync;
-  const homeDir = opts.homeDir ? path.resolve(opts.homeDir) : os.homedir();
-  const explicit = String(exePath || '').trim();
-  if (explicit) {
-    if (!explicit.includes('/') && !explicit.includes('\\')) {
-      return explicit;
-    }
-    try {
-      if (existsFn(explicit)) return explicit;
-    } catch {}
-  }
-  const candidates = Array.isArray(opts.candidatePaths) && opts.candidatePaths.length > 0
-    ? opts.candidatePaths
-    : [
-        '/usr/share/antigravity/antigravity',
-        '/opt/Antigravity/antigravity',
-        '/usr/bin/antigravity',
-        path.join(homeDir, '.local', 'bin', 'antigravity'),
-      ];
-  for (const cand of candidates) {
-    if (!cand) continue;
-    try {
-      if (existsFn(cand)) return cand;
-    } catch {}
-  }
-  return 'antigravity';
 }
 
 function normalizeLoopbackCdpPort(rawPort) {
@@ -2587,35 +2523,7 @@ export function launchHostWithCdpFlag(exePath, platform = process.platform, opts
       return false;
     }
   }
-  const freshLinuxGoMem = readLinuxEnvDGoMemLimit({
-    env: baseEnv,
-    homeDir: opts.homeDir,
-    envFile: opts.envFile,
-  });
-  if (freshLinuxGoMem) {
-    cleanEnv.GOMEMLIMIT = freshLinuxGoMem;
-  }
-  const resolvedExe = resolveLinuxHostExecutable(exePath, opts);
-  try {
-    const spawnOpts = {
-      detached: true,
-      stdio: 'ignore',
-      env: cleanEnv,
-    };
-    if (resolvedExe.includes('/') && path.isAbsolute(resolvedExe)) {
-      const parentDir = path.dirname(resolvedExe);
-      try {
-        const existsFn = typeof opts.existsSync === 'function' ? opts.existsSync : fs.existsSync;
-        if (existsFn(parentDir)) spawnOpts.cwd = parentDir;
-      } catch {}
-    }
-    const child = spawnFn(resolvedExe, ['--remote-debugging-port=0'], spawnOpts);
-    if (child && typeof child.on === 'function') child.on('error', () => {});
-    if (child && typeof child.unref === 'function') child.unref();
-    return Boolean(child && child.pid);
-  } catch {
-    return false;
-  }
+  return false;
 }
 
 function readDaemonPidFromPluginDir(pluginDir) {

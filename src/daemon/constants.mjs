@@ -95,11 +95,8 @@ export function resolvePortFileCandidates() {
   if (process.platform === 'win32') {
     const appData = process.env.APPDATA || path.join(os.homedir(), 'AppData', 'Roaming');
     candidates.push(path.join(appData, 'Antigravity', 'DevToolsActivePort'));
-  } else if (process.platform === 'darwin') {
-    candidates.push(path.join(os.homedir(), 'Library', 'Application Support', 'Antigravity', 'DevToolsActivePort'));
   } else {
-    const xdg = process.env.XDG_CONFIG_HOME || path.join(os.homedir(), '.config');
-    candidates.push(path.join(xdg, 'Antigravity', 'DevToolsActivePort'));
+    candidates.push(path.join(os.homedir(), 'Library', 'Application Support', 'Antigravity', 'DevToolsActivePort'));
   }
   return candidates;
 }

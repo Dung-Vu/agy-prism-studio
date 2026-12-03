@@ -209,7 +209,7 @@ test('SidebarStudioService localizes validation, sandbox, pickFolder, revealFold
         sparkRoot,
         knowledgeRoot,
         language: loc,
-        platform: 'linux',
+        platform: 'darwin',
         execFile: async () => {
           throw new Error('picker boom');
         },
@@ -375,8 +375,8 @@ test('tools/install-plugin.cjs self-check summary switches cleanly per locale an
     registrySynced: false,
     daemon: { pidVerified: true, pid: 1234 },
     live: { attachedPages: ['p1'] },
-    shortcuts: { patched: ['a'], alreadySet: ['b'], skipped: ['c'], shadowCreated: ['d'], error: 'warn-msg' },
-    launcher: { created: true, desktopPath: '/tmp/prism.desktop' },
+    shortcuts: { patched: ['a'], alreadySet: ['b'], skipped: ['c'], error: 'warn-msg' },
+    launcher: { created: true, appPath: '/tmp/Obsidian Prism.app' },
     selfCheck: {
       hasThoughtTranslator: true,
       hasWallpaperChannel: true,

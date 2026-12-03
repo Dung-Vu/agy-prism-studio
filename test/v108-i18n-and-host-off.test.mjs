@@ -1374,17 +1374,11 @@ test('Channel 12 (homeStudio): deferred extraction, cold/route-switch mount, ide
     assert.ok(sent.some((s) => s.method === 'evaluate' && s.expr.includes('detachHomeStudio')));
   }
 
-  // 5) Packaging parity across Windows/macOS/Linux builders (native-plugin/home-studio-panel.js included)
+  // 5) Packaging parity across Windows/macOS builders (native-plugin/home-studio-panel.js included)
   const buildCommon = await import(pathToFileURL(path.join(ROOT, 'scripts/build-common.mjs')).href);
-  const buildLinux = await import(pathToFileURL(path.join(ROOT, 'scripts/build-linux.mjs')).href);
   const nativeEntries = buildCommon.collectNativePluginEntries(path.join(ROOT, 'config.example.json'));
   assert.ok(
     nativeEntries.some((e) => e.name === 'native-plugin/home-studio-panel.js'),
     'Windows/macOS collectNativePluginEntries must bundle native-plugin/home-studio-panel.js'
-  );
-  const linuxEntries = buildLinux.collectLinuxPortableEntries();
-  assert.ok(
-    linuxEntries.some((e) => e.name === 'obsidian-prism-linux/native-plugin/home-studio-panel.js'),
-    'Linux collectLinuxPortableEntries must bundle obsidian-prism-linux/native-plugin/home-studio-panel.js'
   );
 });

@@ -215,50 +215,7 @@ function inspectProcessSync(pid, opts = null) {
         commandLine: '',
       };
     }
-    if (platform === 'linux') {
-      let imageName = '';
-      let commandLine = '';
-      let processStartMs = 0;
-      try {
-        imageName = fs.readFileSync(`/proc/${n}/comm`, 'utf8').trim();
-      } catch {}
-      try {
-        const rawCmd = fs.readFileSync(`/proc/${n}/cmdline`);
-        if (rawCmd && rawCmd.length > 0) {
-          commandLine = rawCmd.toString('utf8').replace(/\0+/g, ' ').trim();
-        }
-      } catch {}
-      try {
-        const statText = fs.readFileSync(`/proc/${n}/stat`, 'utf8');
-        const rparen = statText.lastIndexOf(')');
-        if (rparen > 0) {
-          const fields = statText.slice(rparen + 2).trim().split(/\s+/);
-          const startTicks = Number(fields[19]);
-          if (Number.isFinite(startTicks) && startTicks > 0) {
-            const procStat = fs.readFileSync('/proc/stat', 'utf8');
-            const btimeMatch = /^btime\s+(\d+)$/m.exec(procStat);
-            if (btimeMatch) {
-              const bootSec = Number(btimeMatch[1]);
-              if (Number.isFinite(bootSec) && bootSec > 0) {
-                processStartMs = Math.round(bootSec * 1000 + (startTicks / 100) * 1000);
-              }
-            }
-          }
-        }
-      } catch {}
-      if (!processStartMs && n === process.pid && !hasCustomExec) {
-        processStartMs = Math.max(1, Math.round(Date.now() - process.uptime() * 1000));
-      }
-      if (!imageName && !commandLine) return null;
-      return {
-        pid: n,
-        imageName: imageName || commandLine.split(/\s+/)[0] || '',
-        startTime: processStartMs,
-        processStartMs,
-        commandLine,
-      };
-    }
-    // macOS / 其他 POSIX：使用 ps 单次读取 args、comm 与 lstart（UTC）
+    // macOS：使用 ps 单次读取 args、comm 与 lstart（UTC）
     const posixEnv = { ...process.env, LC_ALL: 'C', TZ: 'UTC' };
     const commOut = execFn('ps', ['-p', String(n), '-o', 'comm='], {
       encoding: 'utf8',
