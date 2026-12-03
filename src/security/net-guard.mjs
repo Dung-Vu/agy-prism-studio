@@ -264,6 +264,8 @@ export async function verifyOutboundUrlSafety(urlStr, opts = {}) {
   return { ok: true, host, resolvedAddresses: addresses };
 }
 
+const IS_WIN_PLATFORM = process.platform === 'win32';
+
 export function assertNoSymlink(filePath, { expectDir = false } = {}) {
   const resolved = path.resolve(String(filePath || ''));
   const root = path.parse(resolved).root;
@@ -275,7 +277,13 @@ export function assertNoSymlink(filePath, { expectDir = false } = {}) {
     try {
       const st = fs.lstatSync(cur);
       if (st.isSymbolicLink()) {
-        throw new Error(`Refusing symbolic link path: ${cur}`);
+        // POSIX 系统级祖先软链（macOS /var -> /private/var、/tmp、/etc）由 root 持有，非 root 攻击者无法伪造；
+        // 仅放行非末段且 uid=0 的祖先软链，Windows（lstat uid 恒为 0）与目标本身仍一律拒绝。
+        const trustedRootAncestor = !IS_WIN_PLATFORM && cur !== resolved && st.uid === 0;
+        if (!trustedRootAncestor) {
+          throw new Error(`Refusing symbolic link path: ${cur}`);
+        }
+        continue;
       }
       if (cur === resolved) {
         if (expectDir) {
