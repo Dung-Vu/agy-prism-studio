@@ -1305,16 +1305,6 @@ export function createWallpaperService(opts = {}) {
       return finalizePickedPath(custom.path, payload);
     }
 
-    if (platform === 'linux') {
-      return {
-        ok: false,
-        manualRequired: true,
-        code: 'manual-input-required',
-        error: 'manual-input-required',
-        config: getConfigSync(),
-      };
-    }
-
     const trackChild = (spawned, finished) => {
       if (spawned) {
         if (disposed) {

@@ -94,7 +94,6 @@ test('adaptCdpForAgyDock and adaptPlatformModuleForAgyDock strip shortcut, probe
 
   for (const rel of [
     'src/platform/win-lnk.cjs',
-    'src/platform/linux-desktop.cjs',
     'src/platform/shortcut-guard.cjs',
     'src/platform/host-relaunch.cjs',
     'src/platform/locale-dialog.cjs',

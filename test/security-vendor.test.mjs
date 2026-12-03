@@ -1062,7 +1062,7 @@ test('security-vendor 9: OmniServer._isTrustedLocalOrigin rejects arbitrary file
   }
 });
 
-test('security-vendor 10: effort-slider upstream-client dumpTrace redacts Windows/macOS/Linux user home directories to <USER_HOME>', () => {
+test('security-vendor 10: effort-slider upstream-client dumpTrace redacts Windows/macOS/POSIX user home directories to <USER_HOME>', () => {
   const code = fs.readFileSync(path.join(ROOT_DIR, 'vendor', 'effort-slider', 'upstream-client.js'), 'utf8');
   let copiedText = '';
   const listeners = new Map();

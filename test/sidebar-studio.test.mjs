@@ -1045,7 +1045,7 @@ test('non-sandbox pick-folder and reveal-folder invoke execFile safely with stri
       if (file === fakeWatcherExe) {
         return { stdout: Buffer.from(validDir, 'utf8').toString('base64'), stderr: '' };
       }
-      if (file === '/usr/bin/osascript' || file === 'zenity' || file === 'kdialog') {
+      if (file === '/usr/bin/osascript') {
         return { stdout: `${validDir}\n`, stderr: '' };
       }
       return { stdout: '', stderr: '' };

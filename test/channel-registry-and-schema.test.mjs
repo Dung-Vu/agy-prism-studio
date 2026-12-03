@@ -32,20 +32,15 @@ const LEGACY_CDP_EXPORTS = [
   'getAntigravityAppStoragePath', 'suspendAntigravityRunInBackground',
   'restoreAntigravityRunInBackground', 'requestLoopbackCdpBrowserClose',
   'isWindowsAntigravityHostAliveSync', 'runWindowsDetachedRelaunchTask',
-  'IS_LINUX', 'LINUX_DESKTOP_SHADOW_MARKER', 'LINUX_GOMEMLIMIT_LINE_RE',
   'hasRemoteDebuggingPortSwitch', 'appendCdpFlagToArguments', 'stripCdpFlagFromArguments',
-  'isAntigravityShortcutTarget', 'isAntigravityLinuxTarget', 'isMainAntigravityProcessSignature',
-  'tokenizeDesktopExec', 'extractDesktopExecTarget', 'patchDesktopExecLine',
-  'stripDesktopExecLine', 'readDesktopShadowMarker', 'isManagedPrismDesktopContent',
-  'patchDesktopEntryContent', 'stripDesktopEntryContent', 'getDefaultLinuxDesktopDirs',
-  'ensureLinuxDesktopShortcutsCdpFlag', 'restoreLinuxDesktopShortcutsCdpFlag',
-  'readLinuxGoMemLimitFromEnvD', 'ensureAntigravityShortcutsCdpFlag',
+  'isAntigravityShortcutTarget', 'isMainAntigravityProcessSignature',
+  'ensureAntigravityShortcutsCdpFlag',
   'ensureAntigravityShortcutsCdpFlagAsync', 'restoreAntigravityShortcutsCdpFlag',
-  'extractPosixCommandExecutable', 'parseAppImageFromProcEnviron', 'parsePosixPsHostCandidates',
+  'extractPosixCommandExecutable', 'parsePosixPsHostCandidates',
   'detectRunningAntigravityHostSync', 'detectRunningAntigravityHost',
   'getRelaunchPromptStatePaths', 'hasRelaunchBeenPromptedForHost', 'recordRelaunchPromptState',
   'promptUserForHostRelaunch', 'executeHostRelaunchSequence',
-  'normalizeMacAppBundlePath', 'MAC_DETACHED_RELAUNCH_SH', 'LINUX_DETACHED_RELAUNCH_SH',
+  'normalizeMacAppBundlePath', 'MAC_DETACHED_RELAUNCH_SH',
   'spawnDetachedHostRelaunchHelper',
   'RUNTIME_PARTS', 'SYNC_ROOT_FILES', 'REMOVE_EXPRESSION',
   'readConfig', 'writeConfig', 'invalidateConfigCache', 'readCss', 'readPort',
@@ -297,14 +292,14 @@ test('CHANNEL_REGISTRY contract covers all 16 delayed/on-demand channels with va
   }
 });
 
-test('PURGE_DATA_FILES aligns 100% with src/platform/install-manifest.cjs and cdp.js Facade preserves all 151 legacy exports', () => {
+test('PURGE_DATA_FILES aligns 100% with src/platform/install-manifest.cjs and cdp.js Facade preserves all 133 legacy exports', () => {
   assert.deepEqual([...cdp.PURGE_DATA_FILES], [...MANIFEST_PURGE_DATA_FILES]);
 
   const missing = LEGACY_CDP_EXPORTS.filter((k) => !Object.prototype.hasOwnProperty.call(cdp, k));
   const undefs = LEGACY_CDP_EXPORTS.filter((k) => cdp[k] === undefined);
   assert.deepEqual(missing, [], `Missing legacy cdp.js exports: ${missing.join(', ')}`);
   assert.deepEqual(undefs, [], `Undefined legacy cdp.js exports: ${undefs.join(', ')}`);
-  assert.equal(LEGACY_CDP_EXPORTS.length, 151);
+  assert.equal(LEGACY_CDP_EXPORTS.length, 133);
 
   // Re-requiring cdp.js yields an isolated stateful instance
   const cdpPath = require.resolve(path.join(ROOT, 'cdp.js'));

@@ -90,25 +90,23 @@ test('security-daemon 1: isLanguageServerRunning detects platform-suffixed Windo
   for (const procLine of [
     '  901 /Applications/Antigravity.app/Contents/MacOS/Antigravity --remote-debugging-port=9222',
     '  902 /Applications/Antigravity.app/Contents/Frameworks/Antigravity Helper (Renderer).app/Contents/MacOS/Antigravity Helper (Renderer)',
-    '  903 /opt/antigravity/bin/language_server_linux_x64 --standalone',
     '  904 /Users/demo/bin/language_server_macos_arm64 --port=42000',
-    '  905 /usr/share/antigravity/antigravity --no-sandbox',
     '  906 /usr/local/bin/agy --hub',
   ]) {
     const psWithTarget = `${cleanPosixPs}\n${procLine}\n`;
     assert.equal(
-      arch.isLanguageServerRunning({ platform: 'linux', selfPid: 500, selfPpid: 499, exec: () => psWithTarget }),
+      arch.isLanguageServerRunning({ platform: 'darwin', selfPid: 500, selfPpid: 499, exec: () => psWithTarget }),
       true,
       `POSIX 必须检出目标进程: ${procLine}`
     );
   }
 
   // POSIX 空输出 / 非法输出 / 进程查询报错 -> fail-closed (true)
-  assert.equal(arch.isLanguageServerRunning({ platform: 'linux', exec: () => '' }), true);
-  assert.equal(arch.isLanguageServerRunning({ platform: 'linux', exec: () => 'ps: permission denied' }), true);
+  assert.equal(arch.isLanguageServerRunning({ platform: 'darwin', exec: () => '' }), true);
+  assert.equal(arch.isLanguageServerRunning({ platform: 'darwin', exec: () => 'ps: permission denied' }), true);
   assert.equal(
     arch.isLanguageServerRunning({
-      platform: 'linux',
+      platform: 'darwin',
       exec: () => {
         const e = new Error('ps failed');
         e.status = 1;

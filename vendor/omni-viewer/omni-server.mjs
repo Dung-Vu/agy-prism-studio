@@ -1210,10 +1210,8 @@ export class OmniServer {
       if (process.platform === 'win32') {
         const winPath = realTarget.replace(/\//g, '\\');
         spawnDetached('explorer.exe', isDir ? [winPath] : [`/select,${winPath}`], { windowsHide: false });
-      } else if (process.platform === 'darwin') {
-        spawnDetached('open', isDir ? [realTarget] : ['-R', realTarget]);
       } else {
-        spawnDetached('xdg-open', [isDir ? realTarget : path.dirname(realTarget)]);
+        spawnDetached('open', isDir ? [realTarget] : ['-R', realTarget]);
       }
       return { ok: true, absPath, isDir };
     }
@@ -1250,8 +1248,7 @@ export class OmniServer {
           return { ok: true, target: safeHref, kind: 'url' };
         }
         if (process.platform === 'win32') spawnDetached('rundll32.exe', ['url.dll,FileProtocolHandler', safeHref], { windowsHide: true });
-        else if (process.platform === 'darwin') spawnDetached('open', [safeHref]);
-        else spawnDetached('xdg-open', [safeHref]);
+        else spawnDetached('open', [safeHref]);
         return { ok: true, target: safeHref, kind: 'url' };
       }
 
@@ -1287,8 +1284,7 @@ export class OmniServer {
         return { ok: true, target: realTarget, kind: 'file' };
       }
       if (process.platform === 'win32') spawnDetached('explorer.exe', [realTarget.replace(/\//g, '\\')], { windowsHide: false });
-      else if (process.platform === 'darwin') spawnDetached('open', [realTarget]);
-      else spawnDetached('xdg-open', [realTarget]);
+      else spawnDetached('open', [realTarget]);
       return { ok: true, target: realTarget, kind: 'file' };
     }
 

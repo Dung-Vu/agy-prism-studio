@@ -182,60 +182,6 @@ function createLocaleDialog() {
         );
         return;
       }
-      if (effectivePlatform === 'linux') {
-        const hasGuiSession = Boolean(
-          (env && typeof env.DISPLAY === 'string' && env.DISPLAY.trim()) ||
-            (env && typeof env.WAYLAND_DISPLAY === 'string' && env.WAYLAND_DISPLAY.trim())
-        );
-        if (!hasGuiSession) {
-          resolve(false);
-          return;
-        }
-        execFn(
-          'zenity',
-          [
-            '--question',
-            '--no-markup',
-            '--title',
-            copy.title,
-            '--text',
-            copy.body,
-            '--ok-label',
-            copy.relaunchBtn,
-            '--cancel-label',
-            copy.laterBtn,
-          ],
-          { encoding: 'utf8', timeout: 120000, env },
-          (zenityErr) => {
-            if (!zenityErr) {
-              resolve(true);
-              return;
-            }
-            if (zenityErr.code !== 'ENOENT') {
-              resolve(false);
-              return;
-            }
-            execFn(
-              'kdialog',
-              [
-                '--title',
-                copy.title,
-                '--yesno',
-                copy.body,
-                '--yes-label',
-                copy.relaunchBtn,
-                '--no-label',
-                copy.laterBtn,
-              ],
-              { encoding: 'utf8', timeout: 120000, env },
-              (kdialogErr) => {
-                resolve(!kdialogErr);
-              }
-            );
-          }
-        );
-        return;
-      }
       resolve(false);
     });
   }

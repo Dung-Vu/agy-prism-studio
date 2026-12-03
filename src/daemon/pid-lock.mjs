@@ -101,11 +101,6 @@ export function queryProcessCommandLineSync(pid) {
   const n = Number(pid);
   if (!Number.isInteger(n) || n <= 0) return null;
   try {
-    if (process.platform === 'linux') {
-      const raw = fs.readFileSync(`/proc/${n}/cmdline`);
-      if (!raw || raw.length === 0) return '';
-      return raw.toString('utf8').replace(/\0+/g, ' ').trim();
-    }
     if (process.platform === 'win32') {
       return null;
     }

@@ -3621,7 +3621,7 @@ test('v1.0.1 compiler safety fixes, unified shared string pool (< 690 KiB CI bud
     fs.rmSync(tmpPidDir, { recursive: true, force: true });
   }
 
-  // 11. Native Sidecar process signature verification (Windows/macOS/Linux) & plain-HTTP title-spoof Omni token guard
+  // 11. Native Sidecar process signature verification (Windows/macOS) & plain-HTTP title-spoof Omni token guard
   assert.equal(cdp.matchesExpectedDaemonSignature('node.exe', 'node watch.js'), true);
   assert.equal(cdp.matchesExpectedDaemonSignature('obsidian-prism-watcher.exe', ''), true);
   assert.equal(

@@ -1112,17 +1112,15 @@ test('Defense 3: optional Go native GOMEMLIMIT enforces strict preset allowlist,
     }
   }
 
-  // 2) Linux: isolated ~/.config/environment.d/90-obsidian-prism-gomemlimit.conf
+  // 2) Unsupported platforms (only Windows + macOS auto-apply) fail closed without touching disk
   const tmpDir = mkTmp('prism-gomem-');
   try {
-    const linuxFile = path.join(tmpDir, 'environment.d', '90-obsidian-prism-gomemlimit.conf');
-    const linSet = await setGoMemLimit('2500MiB', { platform: 'linux', linuxEnvFile: linuxFile, env: {} });
-    assert.equal(linSet.ok, true);
-    assert.equal(linSet.currentValue, '2500MiB');
-    assert.ok(fs.readFileSync(linuxFile, 'utf8').includes('GOMEMLIMIT=2500MiB'));
-    const linClear = await clearGoMemLimit({ platform: 'linux', linuxEnvFile: linuxFile, env: {} });
-    assert.equal(linClear.ok, true);
-    assert.equal(fs.existsSync(linuxFile), false);
+    const otherSet = await setGoMemLimit('2500MiB', { platform: 'aix', env: {} });
+    assert.equal(otherSet.ok, false);
+    assert.equal(otherSet.code, 'UNSUPPORTED_PLATFORM');
+    const otherClear = await clearGoMemLimit({ platform: 'aix', env: {} });
+    assert.equal(otherClear.ok, false);
+    assert.equal(otherClear.code, 'UNSUPPORTED_PLATFORM');
 
     // 3) macOS: launchctl setenv + isolated LaunchAgent plist
     const macPlist = path.join(tmpDir, 'LaunchAgents', 'com.obsidian-prism.gomemlimit.plist');
@@ -1663,17 +1661,8 @@ test('Adversarial review regressions: stop/auto-exit Map.size flush, v2.34 searc
     assert.equal(delCalls.filter((x) => x === reopenedId).length, 2, 'Reopened child must not stay permanently skipped');
     assert.equal(delCalls.filter((x) => x === staleSumRunningId).length, 2, 'Authoritative raw.status=RUNNING must override stale summary.status=IDLE');
 
-    // 8) Bug 8 & 9: Settings schema includes autoArchiveOnExit, restore HOST_BUSY localizes in EN (0 CJK), Linux custom homeDir ignores process XDG_CONFIG_HOME, and 3-platform purge-data lists align
+    // 8) Bug 8 & 9: Settings schema includes autoArchiveOnExit, restore HOST_BUSY localizes in EN (0 CJK), and purge-data lists align
     assert.equal(settingsPanel.getDefaultSettingsPatch().autoArchiveOnExit, false);
-    const customLinuxHome = path.join(tmpRoot, 'linux-home');
-    const linCustomRes = await setGoMemLimit('2GiB', {
-      platform: 'linux',
-      homeDir: customLinuxHome,
-      env: { XDG_CONFIG_HOME: path.join(tmpRoot, 'wrong-xdg') },
-    });
-    assert.equal(linCustomRes.ok, true);
-    assert.equal(fs.existsSync(path.join(customLinuxHome, '.config', 'environment.d', '90-obsidian-prism-gomemlimit.conf')), true);
-    assert.equal(fs.existsSync(path.join(tmpRoot, 'wrong-xdg')), false);
 
     // EN settings panel restore HOST_BUSY shows English error without Chinese leak
     const { doc: enDoc, mkEl: mkEnEl } = createMiniDom();
@@ -2605,16 +2594,16 @@ test('PR #66 Track 3: isIsolatedExternalAgyCommandLine (tilde expansion, --gemin
   );
   assert.equal(
     arch.isIsolatedExternalAgyCommandLine('agy acp --gemini-dir ~/.gemini/antigravity --app-data-dir antigravity-acp', {
-      platform: 'linux',
-      defaultGeminiDir: '/home/alice/.gemini',
+      platform: 'darwin',
+      defaultGeminiDir: '/Users/alice/.gemini',
     }),
     false,
-    'Tilde ~/.gemini/antigravity in --gemini-dir must expand and fail-closed on Linux'
+    'Tilde ~/.gemini/antigravity in --gemini-dir must expand and fail-closed on macOS'
   );
   assert.equal(
     arch.isIsolatedExternalAgyCommandLine('agy acp --gemini-dir ~/.t3/isolated --app-data-dir antigravity-acp', {
-      platform: 'linux',
-      defaultGeminiDir: '/home/alice/.gemini',
+      platform: 'darwin',
+      defaultGeminiDir: '/Users/alice/.gemini',
     }),
     true,
     'Tilde ~/.t3/isolated must expand to non-default path and be exempted'
@@ -2626,14 +2615,6 @@ test('PR #66 Track 3: isIsolatedExternalAgyCommandLine (tilde expansion, --gemin
     }),
     false,
     'Full path --app-data-dir pointing to default AppData\\Roaming\\Antigravity must fail-closed'
-  );
-  assert.equal(
-    arch.isIsolatedExternalAgyCommandLine('agy acp --app-data-dir "~/.config/Antigravity"', {
-      platform: 'linux',
-      defaultGeminiDir: '/home/alice/.gemini',
-    }),
-    false,
-    'Tilde ~/.config/Antigravity --app-data-dir must expand and fail-closed on Linux'
   );
   assert.equal(
     arch.isIsolatedExternalAgyCommandLine('agy acp --app-data-dir "~/Library/Application Support/Antigravity"', {
@@ -2752,19 +2733,19 @@ test('PR #66 Track 3: isIsolatedExternalAgyCommandLine (tilde expansion, --gemin
   assert.deepEqual(afterReuse.blockers, [{ imageName: 'agy.exe', pid: 56244 }]);
 
   // POSIX ps -ww -eo pid=,args= feeds isIsolatedExternalAgyCommandLine directly
-  for (const posixPlat of ['linux', 'darwin']) {
+  for (const posixPlat of ['darwin']) {
     let seenArgs = null;
     const psIsolated = arch.inspectLanguageServerProcesses({
       platform: posixPlat,
       selfPid: 99999,
       selfPpid: 99998,
-      defaultGeminiDir: '/home/alice/.gemini',
+      defaultGeminiDir: '/Users/alice/.gemini',
       exec: (bin, args) => {
         assert.equal(bin, 'ps');
         seenArgs = args;
         return [
           '  100 /sbin/launchd',
-          '  200 /home/alice/.t3/tools/agy acp --gemini-dir /home/alice/.t3/isolated --app-data-dir antigravity-acp',
+          '  200 /Users/alice/.t3/tools/agy acp --gemini-dir /Users/alice/.t3/isolated --app-data-dir antigravity-acp',
         ].join('\n');
       },
     });
@@ -2774,7 +2755,7 @@ test('PR #66 Track 3: isIsolatedExternalAgyCommandLine (tilde expansion, --gemin
   assert.equal(
     arch.parsePosixProcessList(
       '  200 agy acp --gemini-dir ~/.gemini --app-data-dir antigravity-acp',
-      { selfPid: 99999, selfPpid: 99998, platform: 'linux', defaultGeminiDir: '/home/alice/.gemini' }
+      { selfPid: 99999, selfPpid: 99998, platform: 'darwin', defaultGeminiDir: '/Users/alice/.gemini' }
     ),
     true,
     'POSIX agy acp pointing to ~/.gemini must still block archiving'

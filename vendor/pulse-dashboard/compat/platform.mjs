@@ -12,10 +12,7 @@ export function platformPaths({ platform = process.platform, home = homedir(), e
     local = env.LOCALAPPDATA || join(home, 'AppData', 'Local');
   } else if (platform === 'darwin') {
     config = local = join(home, 'Library', 'Application Support');
-  } else if (platform === 'linux') {
-    config = env.XDG_CONFIG_HOME || join(home, '.config');
-    local = env.XDG_DATA_HOME || join(home, '.local', 'share');
-  } else throw new Error('Supported platforms: Windows, Linux, macOS');
+  } else throw new Error('Supported platforms: Windows, macOS');
   const settings = join(local, 'AntigravityPulse', 'settings.json');
   let saved = {};
   try { saved = JSON.parse(readFileSync(settings, 'utf8').replace(/^\uFEFF/, '')); } catch {}
@@ -54,7 +51,7 @@ export function agentExecutables({ platform = process.platform, home = homedir()
   const names =
     platform === 'win32'
       ? ['language_server.exe']
-      : ['language_server', `language_server_${platform === 'darwin' ? 'macos' : 'linux'}_${arch === 'arm64' ? 'arm' : 'x'}64`, `language_server_${platform === 'darwin' ? 'macos' : 'linux'}`];
+      : ['language_server', `language_server_macos_${arch === 'arm64' ? 'arm' : 'x'}64`, 'language_server_macos'];
   return roots.flatMap((root) => names.map((name) => join(root, 'bin', name)));
 }
 

@@ -82,7 +82,6 @@ const LEGACY_VERSIONED_TESTS = new Set([
   'v108-conv-ripple.test.mjs',
   'v108-i18n-and-host-off.test.mjs',
   'v108-issue57-58.test.mjs',
-  'v108-linux-support.test.mjs',
   'v108-ls-memory-guard.test.mjs',
   'v108-periodic-lock-and-cssom.test.mjs',
   'v108-split-view-multipane.test.mjs',

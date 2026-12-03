@@ -1,4 +1,4 @@
-// 跨平台 CDP 启动参数词法操作、主进程目标签名判别与快捷方式修补记录（供 win-lnk / linux-desktop / host-relaunch 共用）
+// 跨平台 CDP 启动参数词法操作、主进程目标签名判别与快捷方式修补记录（供 win-lnk / host-relaunch 共用）
 'use strict';
 
 const fs = require('fs');
@@ -94,29 +94,6 @@ function isAntigravityShortcutTarget(targetPath) {
   return base === 'antigravity.exe';
 }
 
-// 严格识别 Linux 下的 Antigravity 主可执行目标（原生二进制、.AppImage，排除 crashpad/language_server/tools/obsidian-prism）
-function isAntigravityLinuxTarget(targetPath) {
-  const cleaned = String(targetPath || '').trim().replace(/^["']+|["']+$/g, '');
-  if (!cleaned) return false;
-  const lowPath = cleaned.replace(/\\/g, '/').toLowerCase();
-  if (
-    lowPath.includes('antigravity-tools') ||
-    lowPath.includes('antigravity_tools') ||
-    lowPath.includes('uninstall') ||
-    lowPath.includes('obsidian-prism') ||
-    lowPath.includes('chrome_crashpad_handler') ||
-    lowPath.includes('language_server')
-  ) {
-    return false;
-  }
-  const parts = lowPath.split('/');
-  const base = (parts[parts.length - 1] || '').trim();
-  if (!base) return false;
-  if (base === 'antigravity') return true;
-  if (/^antigravity(?:[-_.][a-z0-9._+-]+)?\.appimage$/i.test(base)) return true;
-  return false;
-}
-
 // 精准识别真正的 Antigravity 主进程（过滤 --type= 渲染/GPU 子进程、crashpad、language_server、sidecar_sdk 守护进程与第三方 antigravity-tools）
 function isMainAntigravityProcessSignature(imageName, commandLine = '') {
   const rawImg = String(imageName || '').trim().replace(/^["']+|["']+$/g, '');
@@ -132,10 +109,7 @@ function isMainAntigravityProcessSignature(imageName, commandLine = '') {
   }
   const imgParts = normImg.split('/');
   const baseImg = (imgParts[imgParts.length - 1] || '').trim();
-  const isValidBase =
-    baseImg === 'antigravity' ||
-    baseImg === 'antigravity.exe' ||
-    /^antigravity(?:[-_.][a-z0-9._+-]+)?\.appimage$/i.test(baseImg);
+  const isValidBase = baseImg === 'antigravity' || baseImg === 'antigravity.exe';
   if (!isValidBase) {
     return false;
   }
@@ -197,7 +171,6 @@ module.exports = {
   appendCdpFlagToArguments,
   stripCdpFlagFromArguments,
   isAntigravityShortcutTarget,
-  isAntigravityLinuxTarget,
   isMainAntigravityProcessSignature,
   readPatchedShortcutsRecord,
   writePatchedShortcutsRecord,

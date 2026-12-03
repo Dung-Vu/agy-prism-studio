@@ -4126,24 +4126,12 @@ export class SidebarStudioService {
         return picked ? { ok: true, canceled: false, path: picked } : { ok: true, canceled: true, path: null };
       }
 
-      try {
-        const zArgs = ['--file-selection', '--directory', '--title', safeTitle];
-        if (safeInitDir) zArgs.push('--filename', safeInitDir.endsWith('/') ? safeInitDir : `${safeInitDir}/`);
-        const { stdout } = await this._execFile('zenity', zArgs, { env, timeout: 120000 });
-        const picked = String(stdout || '').trim();
-        return picked ? { ok: true, canceled: false, path: picked } : { ok: true, canceled: true, path: null };
-      } catch (zErr) {
-        if (zErr && zErr.code === 1) {
-          return { ok: true, canceled: true, path: null };
-        }
-        const { stdout } = await this._execFile(
-          'kdialog',
-          ['--getexistingdirectory', safeInitDir || os.homedir(), '--title', safeTitle],
-          { env, timeout: 120000 }
-        );
-        const picked = String(stdout || '').trim();
-        return picked ? { ok: true, canceled: false, path: picked } : { ok: true, canceled: true, path: null };
-      }
+      return {
+        ok: false,
+        manualRequired: true,
+        code: 'manual-input-required',
+        error: 'manual-input-required',
+      };
     } catch (err) {
       const msg = String(err?.stderr || err?.message || '');
       if (msg.includes('-128') || msg.toLowerCase().includes('user canceled')) {
@@ -4177,10 +4165,8 @@ export class SidebarStudioService {
         } catch (expErr) {
           if (expErr && expErr.code !== 1) throw expErr;
         }
-      } else if (process.platform === 'darwin') {
-        await this._execFile('/usr/bin/open', [realPath], { timeout: 15000 });
       } else {
-        await this._execFile('xdg-open', [realPath], { timeout: 15000 });
+        await this._execFile('/usr/bin/open', [realPath], { timeout: 15000 });
       }
       return { ok: true, path: realPath };
     } catch (err) {

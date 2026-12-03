@@ -900,14 +900,14 @@ test('Performance Fitness 6: profile-live-perf CLI --help smoke, expression safe
   assert.equal(sample.memory.usedJSHeapMB, 100);
   assert.ok(profMod.formatPerfReport({ ...sample, port: 9222, status: 'HEALTHY', warnings: [] }).includes('Live Performance Profile'));
 
-  // 6c) Ch1 RUNTIME_PARTS、teardown.cjs、Windows/macOS/Linux 打包脚本与 repo-sync.cjs 全链路覆盖
+  // 6c) Ch1 RUNTIME_PARTS、teardown.cjs、Windows/macOS 打包脚本与 repo-sync.cjs 全链路覆盖
   const cdp = require(path.join(ROOT, 'cdp.js'));
   assert.ok(cdp.RUNTIME_PARTS.includes('src/runtime/ripple-worker.js'), 'RUNTIME_PARTS must include src/runtime/ripple-worker.js');
   assert.ok(cdp.REMOVE_EXPRESSION.includes('__agPrismRippleWorker') && cdp.REMOVE_EXPRESSION.includes('disposeAll'), 'REMOVE_EXPRESSION must dispose and delete __agPrismRippleWorker');
 
   const { collectNativePluginEntries } = await import('../../scripts/build-common.mjs');
   const entries = new Set(collectNativePluginEntries(path.join(ROOT, 'config.example.json')).map((e) => e.name));
-  assert.ok(entries.has('native-plugin/src/runtime/ripple-worker.js'), 'Win/macOS/Linux collectNativePluginEntries must auto-include src/runtime/ripple-worker.js');
+  assert.ok(entries.has('native-plugin/src/runtime/ripple-worker.js'), 'Win/macOS collectNativePluginEntries must auto-include src/runtime/ripple-worker.js');
 
   const { copyUpdatedRuntimeFromRepo } = require(path.join(ROOT, 'src', 'platform', 'repo-sync.cjs'));
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'prism-sync-rw-'));

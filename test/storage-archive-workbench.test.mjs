@@ -1603,14 +1603,6 @@ test('PR #206: isWindowsHostSidecarJobObject uses path.win32.basename cross-plat
   );
   assert.equal(
     isWindowsHostSidecarJobObject({
-      platform: 'linux',
-      execPath: '/opt/Antigravity/antigravity',
-      execArgv: ['--import=sidecar_sdk/register_loader.js'],
-    }),
-    false
-  );
-  assert.equal(
-    isWindowsHostSidecarJobObject({
       platform: 'darwin',
       execPath: '/Applications/Antigravity.app/Contents/MacOS/Antigravity',
       execArgv: ['--import=sidecar_sdk/register_loader.js'],

@@ -15,7 +15,6 @@ const partitionsBinding = require('./src/cdp/partitions-binding.cjs');
 const shortcutFlags = require('./src/platform/shortcut-flags.cjs');
 const { createProcessProbe } = require('./src/platform/process-probe.cjs');
 const winLnk = require('./src/platform/win-lnk.cjs');
-const linuxDesktop = require('./src/platform/linux-desktop.cjs');
 const shortcutGuard = require('./src/platform/shortcut-guard.cjs');
 const { createLocaleDialog } = require('./src/platform/locale-dialog.cjs');
 const { createHostRelaunch } = require('./src/platform/host-relaunch.cjs');
@@ -174,32 +173,15 @@ module.exports = {
   requestLoopbackCdpBrowserClose: relaunchHelper.requestLoopbackCdpBrowserClose,
   isWindowsAntigravityHostAliveSync: relaunchHelper.isWindowsAntigravityHostAliveSync,
   runWindowsDetachedRelaunchTask: relaunchHelper.runWindowsDetachedRelaunchTask,
-  IS_LINUX: fsSafe.IS_LINUX,
-  LINUX_DESKTOP_SHADOW_MARKER: linuxDesktop.LINUX_DESKTOP_SHADOW_MARKER,
-  LINUX_GOMEMLIMIT_LINE_RE: linuxDesktop.LINUX_GOMEMLIMIT_LINE_RE,
   hasRemoteDebuggingPortSwitch: shortcutFlags.hasRemoteDebuggingPortSwitch,
   appendCdpFlagToArguments: shortcutFlags.appendCdpFlagToArguments,
   stripCdpFlagFromArguments: shortcutFlags.stripCdpFlagFromArguments,
   isAntigravityShortcutTarget: shortcutFlags.isAntigravityShortcutTarget,
-  isAntigravityLinuxTarget: shortcutFlags.isAntigravityLinuxTarget,
   isMainAntigravityProcessSignature: shortcutFlags.isMainAntigravityProcessSignature,
-  tokenizeDesktopExec: linuxDesktop.tokenizeDesktopExec,
-  extractDesktopExecTarget: linuxDesktop.extractDesktopExecTarget,
-  patchDesktopExecLine: linuxDesktop.patchDesktopExecLine,
-  stripDesktopExecLine: linuxDesktop.stripDesktopExecLine,
-  readDesktopShadowMarker: linuxDesktop.readDesktopShadowMarker,
-  isManagedPrismDesktopContent: linuxDesktop.isManagedPrismDesktopContent,
-  patchDesktopEntryContent: linuxDesktop.patchDesktopEntryContent,
-  stripDesktopEntryContent: linuxDesktop.stripDesktopEntryContent,
-  getDefaultLinuxDesktopDirs: linuxDesktop.getDefaultLinuxDesktopDirs,
-  ensureLinuxDesktopShortcutsCdpFlag: linuxDesktop.ensureLinuxDesktopShortcutsCdpFlag,
-  restoreLinuxDesktopShortcutsCdpFlag: linuxDesktop.restoreLinuxDesktopShortcutsCdpFlag,
-  readLinuxGoMemLimitFromEnvD: linuxDesktop.readLinuxGoMemLimitFromEnvD,
   ensureAntigravityShortcutsCdpFlag: shortcutGuard.ensureAntigravityShortcutsCdpFlag,
   ensureAntigravityShortcutsCdpFlagAsync: shortcutGuard.ensureAntigravityShortcutsCdpFlagAsync,
   restoreAntigravityShortcutsCdpFlag: shortcutGuard.restoreAntigravityShortcutsCdpFlag,
   extractPosixCommandExecutable: hostRelaunch.extractPosixCommandExecutable,
-  parseAppImageFromProcEnviron: hostRelaunch.parseAppImageFromProcEnviron,
   parsePosixPsHostCandidates: hostRelaunch.parsePosixPsHostCandidates,
   detectRunningAntigravityHostSync: hostRelaunch.detectRunningAntigravityHostSync,
   detectRunningAntigravityHost: hostRelaunch.detectRunningAntigravityHost,
@@ -210,7 +192,6 @@ module.exports = {
   executeHostRelaunchSequence: localeDialog.executeHostRelaunchSequence,
   normalizeMacAppBundlePath: relaunchHelper.normalizeMacAppBundlePath,
   MAC_DETACHED_RELAUNCH_SH: relaunchHelper.MAC_DETACHED_RELAUNCH_SH,
-  LINUX_DETACHED_RELAUNCH_SH: relaunchHelper.LINUX_DETACHED_RELAUNCH_SH,
   spawnDetachedHostRelaunchHelper: relaunchHelper.spawnDetachedHostRelaunchHelper,
   RUNTIME_PARTS: partPreprocess.RUNTIME_PARTS,
   SYNC_SUBDIRS: partPreprocess.SYNC_SUBDIRS,
