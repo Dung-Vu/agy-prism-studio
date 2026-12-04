@@ -1,4 +1,4 @@
-// Obsidian Prism Binding RPC 表驱动分发器与统一主帧上下文鉴权（Tier 2，独立组合类，无原型 Mixin）
+// AGY Prism Studio table-driven Binding RPC dispatcher and unified main-frame context auth guard (Tier 2, composed class)
 import { OMNI_BINDING } from '../../vendor/omni-viewer/omni-server.mjs';
 import { sanitizeSecretText } from '../../sidecars/daemon/redact.mjs';
 import {
@@ -24,7 +24,7 @@ import { deliverPeriodicPickerFullToEntry } from './channel-sync-engine.mjs';
 import { buildMetricsBindingReply } from './metrics-delta.mjs';
 import { handleProjectPartitionsBinding } from './project-partitions-rpc.mjs';
 
-// 统一 Fire-and-Forget 回调派发：强制 returnByValue:false / awaitPromise:false 且表达式末尾 ;void 0，防 V8 Inspector objectId 泄漏
+// Unified fire-and-forget callback dispatch: enforces returnByValue:false / awaitPromise:false and trailing ;void 0 to prevent V8 Inspector objectId leaks
 function sendFireAndForgetEval(session, expr, executionContextId = null, timeoutMs = 0, { rethrow = false } = {}) {
   if (!session || session.closed || !expr) return Promise.resolve();
   let trimmed = String(expr).trim();
@@ -42,7 +42,7 @@ function sendFireAndForgetEval(session, expr, executionContextId = null, timeout
 }
 
 /**
- * 公共主帧执行上下文基础校验（fail-closed）。
+ * Baseline validation for shared main-frame execution context (fail-closed).
  */
 export function isTrustedMainFrameBindingCall(entry, executionContextId) {
   if (!entry) return false;
@@ -65,7 +65,7 @@ export function isTrustedMainFrameBindingCall(entry, executionContextId) {
 }
 
 /**
- * 统一受信任宿主上下文守卫：校验窗口存活、sidebarHostVerified、主帧默认上下文引用、docGen 文档代际及 sidebarHostContextId。
+ * Unified trusted host context guard: validates liveness, sidebarHostVerified, default main-frame context, docGen generation, and sidebarHostContextId.
  */
 export function isTrustedHostContext(entry, ctxId, expectedDocGen = null, opts = {}) {
   const { stopped = false, expectedContext = undefined, requireTrackedFrames = false, strictContextType = false } = opts;

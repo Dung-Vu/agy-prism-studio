@@ -525,7 +525,7 @@ test('4) thought-client.js & thought-settings-ui.js mark owned UI roots/badges/b
       call: async ({ action }) => (action === 'get-cache' ? { ok: true, stylePreset: 'technical', entries: {} } : { ok: true }),
       translateStream: async (_opts, onPartial) => {
         if (failMode) return { ok: false, error: 'network_error' };
-        const txt = '已完成架构权衡与翻译边界核验。';
+        const txt = 'Đã hoàn tất đánh giá kiến trúc và kiểm tra ranh giới dịch thuật.';
         if (onPartial) onPartial(txt);
         return { ok: true, text: txt, engine: 'machine', fallback: true };
       },

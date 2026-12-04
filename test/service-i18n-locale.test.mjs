@@ -23,7 +23,7 @@ const installPlugin = require(path.join(ROOT, 'tools/install-plugin.cjs'));
 
 const CANONICAL_LOCALES = ['vi', 'en'];
 const CJK_RE = /[\u3400-\u9FFF\uF900-\uFAFF]/;
-const FORBIDDEN_TERM_RE = /八方旅人|octopath/i;
+const FORBIDDEN_TERM_RE = /\u516b\u65b9\u65c5\u4eba|octopath/i;
 
 function mkTmp(prefix = 'ag-svc-i18n-') {
   return fs.mkdtempSync(path.join(os.tmpdir(), prefix));
@@ -379,12 +379,12 @@ test('Storage guard actions, restore coordinator, telemetry-scope and conversati
 
 test('tools/install-plugin.cjs self-check summary switches cleanly per locale and keeps vi+en bilingual fallback parity', () => {
   const sampleRes = {
-    targetDir: '/tmp/obsidian-prism',
+    targetDir: '/tmp/agy-prism-studio',
     registrySynced: false,
     daemon: { pidVerified: true, pid: 1234 },
     live: { attachedPages: ['p1'] },
     shortcuts: { patched: ['a'], alreadySet: ['b'], skipped: ['c'], error: 'warn-msg' },
-    launcher: { created: true, appPath: '/tmp/Obsidian Prism.app' },
+    launcher: { created: true, appPath: '/tmp/AGY Prism Studio.app' },
     selfCheck: {
       hasThoughtTranslator: true,
       hasWallpaperChannel: true,
@@ -397,7 +397,7 @@ test('tools/install-plugin.cjs self-check summary switches cleanly per locale an
   for (const loc of CANONICAL_LOCALES) {
     const out = installPlugin.formatInstallSelfCheckSummary(sampleRes, { lang: loc });
     assert.equal(CJK_RE.test(out), false, `install summary(${loc}) must contain 0 CJK chars:\n${out}`);
-    assert.ok(out.includes('/tmp/obsidian-prism'));
+    assert.ok(out.includes('/tmp/agy-prism-studio'));
     assert.ok(out.includes('config.json'));
     assert.ok(out.includes('warn-msg'));
   }
@@ -408,7 +408,7 @@ test('tools/install-plugin.cjs self-check summary switches cleanly per locale an
   assert.ok(enByEnv.includes('skipped 1'));
 
   const viByEnv = installPlugin.formatInstallSelfCheckSummary(sampleRes, { env: { LANG: 'vi_VN.UTF-8' } });
-  assert.ok(viByEnv.includes('Tóm tắt tự kiểm tra Obsidian Prism'));
+  assert.ok(viByEnv.includes('Tóm tắt tự kiểm tra AGY Prism Studio'));
   assert.ok(viByEnv.includes('bỏ qua 1 mục do thiếu quyền'));
   assert.equal(viByEnv.includes('[EN]'), false, 'Single-locale vi summary should not dump [EN] block');
 
@@ -429,7 +429,7 @@ test('tools/install-plugin.cjs self-check summary switches cleanly per locale an
   // macOS launcher script branches NOT_FOUND_MSG by LOCALE_HINT instead of mixing languages into English alerts
   const macScript = installPlugin.generateMacosLauncherScript({ antigravityAppPath: '/Applications/Antigravity.app' });
   assert.equal(
-    macScript.includes('Antigravity.app was not found in /Applications or ~/Applications.\\n\\n未在'),
+    macScript.includes('Antigravity.app was not found in /Applications or ~/Applications.\\n\\n\u672a\u5728'),
     false,
     'macOS launcher NOT_FOUND_MSG must switch by LOCALE_HINT instead of hardcoding bilingual string'
   );

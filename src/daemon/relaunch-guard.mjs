@@ -1,4 +1,4 @@
-// Obsidian Prism 快捷方式 CDP 参数退避同步与无端口重启弹窗守卫（Tier 1，独立组合类，无原型 Mixin）
+// AGY Prism Studio shortcut CDP-flag backoff sync and missing-port relaunch prompt guard (Tier 1, composed class)
 import fs from 'node:fs';
 import path from 'node:path';
 import { discoverActivePort } from './constants.mjs';

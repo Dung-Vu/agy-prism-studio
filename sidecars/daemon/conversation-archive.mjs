@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Obsidian Prism — Safe Antigravity Conversation Storage Health & Archiver (move-only, fail-closed, anti-symlink)
+// AGY Prism Studio — Safe Antigravity Conversation Storage Health & Archiver (move-only, fail-closed, anti-symlink)
 
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -610,14 +610,14 @@ export function inspectLanguageServerProcesses({
   }
 }
 
-// Fail-closed：检测到 language_server/宿主运行或探针异常均返回 true
+// Fail-closed: returns true when language_server/host is running or probing fails
 export function isLanguageServerRunning(opts = {}) {
   return inspectLanguageServerProcesses(opts).running;
 }
 
 const LOOP_RUNNING_CHECK_INTERVAL_MS = 500;
 
-// 批量移动循环节流探针（500ms 窗 + 时钟回拨保护，未标记单测 mock 零节流）
+// Throttled probe inside batch move loops (500ms window + clock-skew guard; zero throttling for unmarked test mocks)
 export function createLoopRunningChecker(
   isRunning,
   rawCheckRunning,
@@ -678,7 +678,7 @@ export function appendArchiveTrace(archiveDir, event, detail = {}) {
 }
 
 /**
- * 只读解析 Windows tasklist /NH /FO CSV 中 language_server 进程内存占用（严格只读，零跨进程操作）。
+ * Read-only parser for language_server memory usage from Windows tasklist /NH /FO CSV (strictly read-only, zero cross-process operations).
  */
 export function parseWindowsTasklistMemoryCsv(csvText) {
   const text = String(csvText || '').trim();
@@ -713,7 +713,7 @@ export function parseWindowsTasklistMemoryCsv(csvText) {
 }
 
 /**
- * 只读解析 POSIX ps -eo pid=,rss=,args= 中 language_server 进程常驻内存占用（KB -> MB）。
+ * Read-only parser for language_server RSS memory usage from POSIX ps -eo pid=,rss=,args= (KB -> MB).
  */
 export function parsePosixPsRss(psText, { selfPid = process.pid, selfPpid = process.ppid } = {}) {
   const text = String(psText || '').trim();
@@ -764,7 +764,7 @@ function defaultExecFileAsync(file, args, options) {
 }
 
 /**
- * 异步只读探测当前 language_server 进程内存占用（仅通过系统标准进程列表接口只读采集，零跨进程句柄操作，0 Google 风控）。
+ * Async read-only probe of current language_server memory usage via standard OS process list APIs (zero cross-process handle access).
  */
 export async function getLanguageServerMemoryStatsAsync({
   platform = process.platform,
@@ -928,7 +928,7 @@ export function extractCatalogIndexFromSummaries(rawSummaries, extraSignals = nu
     };
   }
 
-  // 补充写入通过主对话 invokeSubagent / delegatedConversations 发现但未出现在 Redux 摘要里的子代理
+  // Supplement subagents discovered via main conversation invokeSubagent/delegatedConversations missing from Redux summaries
   for (const [id, discInfo] of discoveredSubs.entries()) {
     if (map[id]) continue;
     if (protectedMainIds.has(id) || chapterTitleIds.has(id)) continue;
@@ -943,7 +943,7 @@ export function extractCatalogIndexFromSummaries(rawSummaries, extraSignals = nu
     };
   }
 
-  // 将显式可见主对话白名单固化为 main，死守主对话
+  // Pin explicitly visible main-conversation allowlist entries as main to strictly protect main chats
   for (const mainId of protectedMainIds) {
     if (!map[mainId]) {
       map[mainId] = {
@@ -977,7 +977,7 @@ export function saveCatalogIndex(archiveDir, rawSummaries, opts = {}) {
       for (const [id, next] of Object.entries(fresh)) {
         const prev = merged[id];
         if (prev && prev.subagent === true && !next.subagent && !next.protectedMain) {
-          // 防止 v2.34+ 剥离了父字段的 Redux / searchConversations 条目冲掉已权威确认的子代理分类
+          // Prevent v2.34+ Redux/searchConversations entries lacking parent fields from overwriting authoritative subagent classification
           merged[id] = {
             ...prev,
             ...(next.title && !prev.title ? { title: next.title } : {}),
@@ -986,7 +986,7 @@ export function saveCatalogIndex(archiveDir, rawSummaries, opts = {}) {
             ...(Number(next.lastModifiedMs) > Number(prev.lastModifiedMs || 0) ? { lastModifiedMs: next.lastModifiedMs } : {}),
           };
         } else if (prev && prev.protectedMain === true && (!next.subagent || next.source === 'discovered')) {
-          // 保留先前确认的侧栏可见主对话白名单标记，防后续无 DOM 摘要刷新或启发式 DOM 发现覆盖主对话保护
+          // Preserve previously confirmed sidebar-visible main allowlist flag against later non-DOM refreshes or heuristic DOM discovery
           merged[id] = next.subagent
             ? { ...prev, subagent: false, protectedMain: true }
             : { ...next, subagent: false, protectedMain: true };
@@ -1060,7 +1060,7 @@ function normalizeNonNegativeThreshold(value, fallback, { integer = false } = {}
 const ASYNC_SCAN_LSTAT_CONCURRENCY = 24;
 const TOP_CONSUMERS_LIMIT = 5;
 
-// 与 main.mjs sanitizeSecretText 对齐并补全 rk-/pk-/ak-/AKIA 及控制字符脱敏
+// Align with main.mjs sanitizeSecretText and add redaction for rk-/pk-/ak-/AKIA tokens and control chars
 const REPORT_URL_CREDENTIALS_RE = /https?:\/\/[^/\s:@]+:[^/\s@]+@/gi;
 const REPORT_URL_SECRET_QUERY_RE = /([?&](?:token|auth|signature|key|secret)=)[^&\s#"']+/gi;
 const REPORT_BEARER_RE = /\bBearer\s+[A-Za-z0-9._\-]{8,}\b/gi;
@@ -1099,8 +1099,8 @@ function buildStorageScanReport({
   for (const g of groups.values()) {
     const info = catalogEntries ? catalogEntries[g.id] || null : null;
     const kind = info ? (info.subagent ? 'subagent' : 'main') : 'unknown';
-    // 判龄严格免疫 .db-shm（Antigravity 重启会刷新全部 .db-shm 时间戳）及 0 字节空 .db-wal：
-    // 优先使用宿主权威 RPC lastModifiedMs，缺失时以主 .db 与非空 .db-wal 的最新 mtime 兜底。
+    // Age detection strictly ignores .db-shm (refreshed on every Antigravity restart) and empty 0-byte .db-wal:
+    // prefer authoritative host RPC lastModifiedMs, falling back to latest mtime of main .db and non-empty .db-wal.
     const fileMtimeMs = Math.max(g.dbMtimeMs || 0, g.walNonEmptyMtimeMs || 0) || g.mtimeMs || 0;
     const rpcMs = info && Number(info.lastModifiedMs) > 0 ? Number(info.lastModifiedMs) : 0;
     const activityMs = rpcMs > 0 ? rpcMs : fileMtimeMs;
@@ -2152,10 +2152,10 @@ function parseWindowsRegQueryValue(output, valueName = 'GOMEMLIMIT') {
 
 function isWindowsRegNotFoundError(err) {
   const msg = String(err?.stderr || err?.message || err || '');
-  if (/access is denied|拒绝访问|permission denied|ENOENT|EACCES|EPERM/i.test(msg)) {
+  if (/access is denied|permission denied|quyền truy cập bị từ chối|ENOENT|EACCES|EPERM/i.test(msg)) {
     return false;
   }
-  if (/unable to find|cannot find|not found|找不到|見つかりません|찾을 수 없|no se encontr|introuvable|nicht gefunden/i.test(msg)) {
+  if (/unable to find|cannot find|not found|không thể tìm thấy/i.test(msg)) {
     return true;
   }
   return Number(err?.status) === 1 || Number(err?.code) === 1;
@@ -2187,7 +2187,7 @@ export function getDefaultWindowsAppStoragePath({ env = process.env, homeDir = o
   return path.join(appData, 'Antigravity', 'app_storage.json');
 }
 
-// Windows 托盘防卡死守卫：临时挂起 runInBackground 并落盘崩溃恢复标记，退出后重试无损恢复。
+// Windows tray-hang guard: temporarily suspend runInBackground with crash-recovery marker, then restore losslessly after exit.
 export function suspendWindowsRunInBackgroundForQuit(appStoragePath, opts = {}) {
   const platform = opts.platform || process.platform;
   const resolved = appStoragePath ? path.resolve(String(appStoragePath)) : '';
@@ -2299,7 +2299,7 @@ function isAntigravityCdpTarget(target) {
   return /\bantigravity\b/i.test(title);
 }
 
-// 通过本机回环 CDP 浏览器端点校验身份并发送标准 Browser.close 请求宿主优雅退出
+// Verify identity via local loopback CDP browser endpoint and issue standard Browser.close for graceful host exit
 export async function requestCdpBrowserClose(cdpPort, opts = {}) {
   const port = normalizeLoopbackCdpPort(cdpPort);
   if (!port) return false;
@@ -2346,7 +2346,7 @@ export async function requestCdpBrowserClose(cdpPort, opts = {}) {
     return false;
   }
 
-  // 二次校验 /json/list 确认目标端口属于 Antigravity，防止复用端口误关 Chrome/Edge/VS Code/其他 Electron
+  // Secondary check on /json/list to confirm target port belongs to Antigravity, avoiding closing Chrome/Edge/VS Code/other Electron apps
   const targets = await fetchJsonLoopback('/json/list');
   if (!Array.isArray(targets) || !targets.some(isAntigravityCdpTarget)) {
     return false;
@@ -2365,7 +2365,7 @@ export async function requestCdpBrowserClose(cdpPort, opts = {}) {
       } catch {}
       resolve(Boolean(ok));
     };
-    // 超时未收到 {id:1} ACK 且未正常关闭时一律 fail-closed 返回 false
+    // Fail-closed to false if neither {id:1} ACK nor normal socket close arrives before timeout
     const timer = setTimeout(() => finish(false), timeoutMs);
     try {
       ws = new WsCtor(parsed.href);
@@ -2427,7 +2427,7 @@ export async function requestGracefulHostQuit(hostPid, exePath, platform = proce
   const msgLang = resolveServiceLocale(opts?.lang || opts?.locale, 'en');
   try {
     if (platform === 'win32') {
-      // Windows 零脚本/零强杀策略：无可用 loopback CDP 或 CDP 未响应时返回温和提示，引导用户手动完全退出
+      // Windows zero-script / zero-force-kill policy: if loopback CDP is unavailable or unresponsive, prompt user to quit manually
       return makeResult(
         false,
         'manual-required',
@@ -2467,7 +2467,7 @@ export function launchHostWithCdpFlag(exePath, platform = process.platform, opts
   const cleanEnv = { ...baseEnv };
   delete cleanEnv.ELECTRON_RUN_AS_NODE;
   if (platform === 'win32') {
-    // 通过原生 reg.exe 同步读取最新的用户级 GOMEMLIMIT（仅白名单值），使设置后紧接一键重启即可立即生效
+    // Read latest allowlisted user-level GOMEMLIMIT via native reg.exe so one-click restart after updating takes effect immediately
     const regResult = readWindowsUserGoMemLimitSync({ execFileSyncFn: execSyncFn });
     if (regResult.found) {
       if (ALLOWED_GOMEMLIMIT_RE.test(regResult.value)) cleanEnv.GOMEMLIMIT = regResult.value;
@@ -2526,7 +2526,7 @@ function readDaemonPidFromPluginDir(pluginDir) {
   } catch { return 0; }
 }
 
-// 离线归档/还原与可选重启编排器：温和退出 -> 等退出(含自有 Daemon 让位) -> 静置双检 -> 移动 -> 重启
+// Offline archive/restore and optional relaunch orchestrator: graceful quit -> wait exit (incl. daemon yield) -> settle double-check -> move -> relaunch
 export async function executeArchiveTaskSequence(task = {}, hooks = {}) {
   const action = String(task.action || 'archive-and-restart');
   const msgLang = resolveServiceLocale(task?.lang || hooks?.lang || task?.locale || hooks?.locale, 'en');
@@ -2670,7 +2670,7 @@ export async function executeArchiveTaskSequence(task = {}, hooks = {}) {
         trace('QUIT_REQUESTED', { ok: quitRequested });
       }
 
-      // 等待 Antigravity 与 language_server 完全退出
+      // Wait for Antigravity and language_server to exit completely
       const deadline = Date.now() + waitExitTimeoutMs;
       exited = !safeIsRunning();
       if (!exited) tryYieldOwnDaemonBlockers();
@@ -2756,7 +2756,7 @@ export async function executeArchiveTaskSequence(task = {}, hooks = {}) {
 
     trace('HOST_EXITED', { elapsedMs: Date.now() - seqStartedAt, ignoredAcp: lastInspect.ignoredAcp });
 
-    // 静置 3~5 秒 + 双重 fail-closed 复检
+    // Settle 3-5s + double fail-closed recheck
     if (settleMs > 0) await sleepFn(settleMs);
     if (safeIsRunning()) {
       trace('HOST_RESTARTED_DURING_SETTLE', { phase: 'settle-1', blockers: lastInspect.blockers });
@@ -2851,7 +2851,7 @@ function isElectronHostBinaryPath(rawPath) {
   return false;
 }
 
-// 解析离线归档 Node 运行时：优先独立 node，无全局 node 时回退宿主二进制 + ELECTRON_RUN_AS_NODE=1
+// Resolve Node runtime for offline archive: prefer standalone node, falling back to host binary + ELECTRON_RUN_AS_NODE=1
 export function resolveArchiveNodeRuntime(
   nodeExec = process.execPath,
   { platform = process.platform, whichSync = null, existsSync = fs.existsSync } = {}
@@ -2904,7 +2904,7 @@ export function resolveArchiveNodeRuntime(
 }
 
 /**
- * 派生物理脱离当前进程树的独立离线任务进程（纯 Node 原生 detached spawn + unref）。
+ * Spawn an isolated detached offline task process outside the current process tree (native Node detached spawn + unref).
  */
 export function spawnDetachedArchiveTask(task = {}, opts = {}) {
   const targetPlatform = opts.platform || process.platform;
@@ -3245,8 +3245,8 @@ function resolveRealpathForEntry(targetPath) {
 }
 
 /**
- * 判断当前模块是否作为 CLI 主入口直接启动。
- * 解析符号链接与 Windows Junction（例如 ~/.gemini 迁至其他盘符），并在 Win32 下归一化盘符大小写。
+ * Check whether the current module was launched directly as the CLI entry point.
+ * Resolves symlinks and Windows junctions (e.g. ~/.gemini on another drive) and normalizes drive letter case on Win32.
  */
 export function isMainEntry(argv1, moduleUrl = import.meta.url) {
   if (!argv1 || !moduleUrl) return false;

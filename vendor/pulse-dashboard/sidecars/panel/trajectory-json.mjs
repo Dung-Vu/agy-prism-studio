@@ -1,5 +1,5 @@
 // Upstream: ATtacK030130/antigrative-dashboard v0.9.1 (MIT License — Copyright (c) 2026 AG Pulse contributors)
-// Integrated & adapted for Obsidian Prism under GPL-3.0-only compatibility terms.
+// Integrated for AGY Prism Studio (GPL-3.0-only).
 // Incremental JSON projection for trajectory RPCs (extended with workspace URI fields for Studio workspace filtering).
 import {budgetError} from './collection-state.mjs';
 import {normalizeConversationId} from './delegation.mjs';
@@ -41,7 +41,7 @@ const LITERAL_CH=/[a-zA-Z0-9+\-.]/;
 export class TrajectoryJson {
  constructor({maxRetainedBytes=8*1024*1024,projection=schema,onRecord=null,recordKeys=null}={}){this.maxRetainedBytes=maxRetainedBytes;this.projection=projection;this.onRecord=onRecord;this.recordCounts={steps:0,generatorMetadata:0};this.streamedKinds=new Set();this.recordKeys=recordKeys;this.emitted=0;if(recordKeys&&(!Array.isArray(recordKeys)||recordKeys.length>8||recordKeys.some(k=>typeof k!=='string'||!Object.hasOwn(projection,k))))throw Error('Invalid streamed record keys');}
  stack=[];token=null;result=undefined;done=false;retained=0;
- fail(){throw new Error('Antigravity 接口返回了无法解析的数据');}
+ fail(){throw new Error('Antigravity API returned unparseable data');}
  charge(n){if((this.retained+=n)>this.maxRetainedBytes)throw budgetError('retained-fields',this.retained,this.maxRetainedBytes);}
  node(){
   const f=this.stack.at(-1);if(!f)return this.projection;

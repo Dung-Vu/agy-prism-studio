@@ -31,7 +31,7 @@ function makeTempDir(prefix) {
 }
 
 test('security-daemon 1: isLanguageServerRunning detects platform-suffixed Windows/POSIX host processes, excludes self, and fails closed on query errors', () => {
-  // Windows 全量 CSV：命中 language_server_windows_x64.exe / arm64 / Antigravity.exe / agy.exe
+  // Windows full CSV: matches language_server_windows_x64.exe / arm64 / Antigravity.exe / agy.exe
   const cleanWinCsv = [
     '"System Idle Process","0","Services","0","8 K"',
     '"node.exe","4321","Console","1","45,120 K"',
@@ -40,7 +40,7 @@ test('security-daemon 1: isLanguageServerRunning detects platform-suffixed Windo
   assert.equal(
     arch.isLanguageServerRunning({ platform: 'win32', exec: () => cleanWinCsv }),
     false,
-    '无关进程列表应返回 false'
+    'Unrelated process list must return false'
   );
 
   for (const img of [
@@ -54,11 +54,11 @@ test('security-daemon 1: isLanguageServerRunning detects platform-suffixed Windo
     assert.equal(
       arch.isLanguageServerRunning({ platform: 'win32', exec: () => csvWithTarget }),
       true,
-      `Windows 必须检出目标进程 ${img}`
+      `Windows must detect target process ${img}`
     );
   }
 
-  // Windows 异常输出、空输出、命令失败 -> 严格 fail-closed (true)
+  // Windows malformed output, empty output, or command failure -> strict fail-closed (true)
   assert.equal(arch.isLanguageServerRunning({ platform: 'win32', exec: () => '' }), true);
   assert.equal(arch.isLanguageServerRunning({ platform: 'win32', exec: () => 'ERROR: Access denied.' }), true);
   assert.equal(
@@ -71,10 +71,10 @@ test('security-daemon 1: isLanguageServerRunning detects platform-suffixed Windo
       },
     }),
     true,
-    'Windows 进程查询非零退出必须 fail-closed'
+    'Non-zero Windows process query exit must fail-closed'
   );
 
-  // POSIX ps 输出：检出 language_server 与 Antigravity 主进程，同时排除归档脚本自身命令行
+  // POSIX ps output: detects language_server and Antigravity main process while excluding archive script itself
   const cleanPosixPs = [
     '    1 /sbin/launchd',
     '  500 /usr/local/bin/node /tmp/demo/sidecars/daemon/conversation-archive.mjs --archive',
@@ -84,7 +84,7 @@ test('security-daemon 1: isLanguageServerRunning detects platform-suffixed Windo
   assert.equal(
     arch.isLanguageServerRunning({ platform: 'darwin', selfPid: 500, selfPpid: 499, exec: () => cleanPosixPs }),
     false,
-    'POSIX 应排除当前归档脚本与父包装脚本，避免自误判'
+    'POSIX must exclude current archive script and parent wrapper to avoid self-matching'
   );
 
   for (const procLine of [
@@ -97,11 +97,11 @@ test('security-daemon 1: isLanguageServerRunning detects platform-suffixed Windo
     assert.equal(
       arch.isLanguageServerRunning({ platform: 'darwin', selfPid: 500, selfPpid: 499, exec: () => psWithTarget }),
       true,
-      `POSIX 必须检出目标进程: ${procLine}`
+      `POSIX must detect target process: ${procLine}`
     );
   }
 
-  // POSIX 空输出 / 非法输出 / 进程查询报错 -> fail-closed (true)
+  // POSIX empty / malformed output or query failure -> fail-closed (true)
   assert.equal(arch.isLanguageServerRunning({ platform: 'darwin', exec: () => '' }), true);
   assert.equal(arch.isLanguageServerRunning({ platform: 'darwin', exec: () => 'ps: permission denied' }), true);
   assert.equal(
@@ -118,7 +118,7 @@ test('security-daemon 1: isLanguageServerRunning detects platform-suffixed Windo
 });
 
 test('security-daemon 2: parseCliArgs rejects invalid numeric flags (fail-closed) and scanConversationStorage falls back to safe defaults instead of zeroing thresholds', () => {
-  // 1) parseCliArgs 非法参数全部抛错拒绝
+  // 1) parseCliArgs rejects all invalid arguments with an error
   const invalidArgLists = [
     ['--subagent-hours='],
     ['--subagent-hours=   '],
@@ -143,17 +143,17 @@ test('security-daemon 2: parseCliArgs rejects invalid numeric flags (fail-closed
     assert.throws(
       () => arch.parseCliArgs(argv),
       /Invalid CLI option/,
-      `非法 CLI 参数必须直接抛错: ${JSON.stringify(argv)}`
+      `Invalid CLI arguments must throw: ${JSON.stringify(argv)}`
     );
   }
 
-  // 合法参数（含显式 0 与小数小时/天数）正常解析
+  // Valid arguments (including explicit 0 and fractional hours/days) parse cleanly
   const okOpts = arch.parseCliArgs(['--archive', '--subagent-hours=0.5', '--main-days=0', '--keep-main=0']);
   assert.equal(okOpts.subagentHours, 0.5);
   assert.equal(okOpts.mainDays, 0);
   assert.equal(okOpts.keepRecentMain, 0);
 
-  // CLI 真实入口对非法参数以非零退出码退出
+  // Real CLI entry exits non-zero on invalid arguments
   const scriptPath = path.join(ROOT_DIR, 'sidecars', 'daemon', 'conversation-archive.mjs');
   assert.throws(
     () => {
@@ -165,10 +165,10 @@ test('security-daemon 2: parseCliArgs rejects invalid numeric flags (fail-closed
       });
     },
     (err) => err && err.status !== 0,
-    'CLI 遇到非法阈值参数必须以非零状态码退出'
+    'CLI must exit with non-zero status code on invalid threshold arguments'
   );
 
-  // 2) scanConversationStorage 对非有限/负值/空字符串参数回退安全默认值（6 / 14 / 20），严禁静默清零
+  // 2) scanConversationStorage falls back to safe defaults (6 / 14 / 20) for non-finite/negative/empty values, never silently zeroing
   const tmpRoot = makeTempDir('ag-prism-sec-thresh-');
   try {
     const convDir = path.join(tmpRoot, 'conversations');
@@ -224,16 +224,16 @@ test('security-daemon 2: parseCliArgs rejects invalid numeric flags (fail-closed
       assert.equal(
         scan.archivableSubagentCount,
         0,
-        `非法 subagentMaxAgeHours=${String(badVal)} 必须回退默认 6h（2h 旧子代理不得被列为可归档）`
+        `Invalid subagentMaxAgeHours=${String(badVal)} must fall back to default 6h (2h subagent must not be archivable)`
       );
       assert.equal(
         scan.archivableOldMainCount,
         0,
-        `非法 mainMaxAgeDays/keepRecentMain=${String(badVal)} 必须回退默认 14d/20（不得清空主对话保护）`
+        `Invalid mainMaxAgeDays/keepRecentMain=${String(badVal)} must fall back to default 14d/20 (must not clear main-chat protection)`
       );
     }
 
-    // 显式传入合法 0 仍按预期生效
+    // Explicit valid 0 still takes effect as expected
     const explicitZero = arch.scanConversationStorage({
       convDir,
       archiveDir,
@@ -252,7 +252,7 @@ test('security-daemon 2: parseCliArgs rejects invalid numeric flags (fail-closed
 
 test('security-daemon 3: conversation-archive POSIX helper scripts tighten permissions to 0o700', () => {
   const src = fs.readFileSync(path.join(ROOT_DIR, 'sidecars', 'daemon', 'conversation-archive.mjs'), 'utf8');
-  assert.equal(src.includes('0o755'), false, 'POSIX 辅助脚本不得保留 0o755 权限');
+  assert.equal(src.includes('0o755'), false, 'POSIX helper scripts must not retain 0o755 permissions');
   assert.ok(src.includes('atomicWriteTextExclusiveSync(archiveShPath, archiveSh, 0o700)'));
   assert.ok(src.includes('atomicWriteTextExclusiveSync(restoreShPath, restoreSh, 0o700)'));
 
@@ -349,7 +349,7 @@ test('security-daemon 4: verifyAndHealEntry serializes via _runEntryExclusive to
     },
   };
 
-  // 同时发起互斥队列操作与 verifyAndHealEntry，验证绝不并发交叉执行
+  // Launch exclusive queue op and verifyAndHealEntry concurrently; verify strictly serialized execution
   const exclusiveOp = daemon._runEntryExclusive(entry, async () => {
     activeCdpOps += 1;
     maxConcurrentCdpOps = Math.max(maxConcurrentCdpOps, activeCdpOps);
@@ -362,7 +362,7 @@ test('security-daemon 4: verifyAndHealEntry serializes via _runEntryExclusive to
   const healOp2 = daemon.verifyAndHealEntry(entry, true);
 
   await Promise.all([exclusiveOp, healOp1, healOp2]);
-  assert.equal(maxConcurrentCdpOps, 1, 'verifyAndHealEntry 必须与 _runEntryExclusive 严格串行化，最大并发必须为 1');
+  assert.equal(maxConcurrentCdpOps, 1, 'verifyAndHealEntry must serialize strictly with _runEntryExclusive (max concurrency = 1)');
   assert.deepEqual(trace, [
     'exclusive:enter',
     'exclusive:exit',
@@ -384,7 +384,7 @@ test('security-daemon 5: _handleStorageAction refreshes on NaN updatedAt and pro
     const subId = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
     fs.writeFileSync(path.join(convDir, `${subId}.db`), 'synthetic-sub-db', 'utf8');
 
-    // 写入包含非法 updatedAt 的 catalog index（Date.parse 结果为 NaN）
+    // Write catalog index with invalid updatedAt (Date.parse yields NaN)
     const indexPath = path.join(archiveDir, '.last-catalog-index.json');
     fs.writeFileSync(
       indexPath,
@@ -421,7 +421,7 @@ test('security-daemon 5: _handleStorageAction refreshes on NaN updatedAt and pro
         assert.equal(method, 'GetAllCascadeTrajectories');
         lsCalls += 1;
         inFlightObserved = daemon._telemetryInFlight;
-        // 模拟并发 tick() 在 RPC 飞行中尝试释放空闲客户端
+        // Simulate concurrent tick() trying to release idle client while RPC is in flight
         releaseDuringFlightSoft = daemon._releaseIdleTelemetry(false);
         releaseDuringFlightForce = daemon._releaseIdleTelemetry(true);
         return {
@@ -441,20 +441,20 @@ test('security-daemon 5: _handleStorageAction refreshes on NaN updatedAt and pro
 
     const res = await daemon._handleStorageAction('storage-health', { convDir, archiveDir });
     assert.equal(res.ok, true);
-    assert.equal(lsCalls, 1, '非法 updatedAt (NaN) 必须视为过期并触发索引刷新');
-    assert.equal(inFlightObserved, 1, 'ensureLsClient RPC 期间 _telemetryInFlight 必须递增为 1');
-    assert.equal(releaseDuringFlightSoft, false, 'RPC 飞行期间 _releaseIdleTelemetry(false) 必须被拦截');
-    assert.equal(releaseDuringFlightForce, false, 'RPC 飞行期间 _releaseIdleTelemetry(true) 也必须被拦截');
-    assert.equal(disposedCount, 0, 'RPC 飞行期间绝不可 dispose 正在使用的客户端');
-    assert.equal(daemon._telemetryInFlight, 0, 'RPC 结束后 _telemetryInFlight 必须归 0');
-    assert.ok(daemon._lastTelemetryActivityAt > 0, 'RPC 结束后必须刷新 _lastTelemetryActivityAt');
+    assert.equal(lsCalls, 1, 'Invalid updatedAt (NaN) must be treated as expired and trigger index refresh');
+    assert.equal(inFlightObserved, 1, '_telemetryInFlight must increment to 1 during ensureLsClient RPC');
+    assert.equal(releaseDuringFlightSoft, false, '_releaseIdleTelemetry(false) must be blocked while RPC is in flight');
+    assert.equal(releaseDuringFlightForce, false, '_releaseIdleTelemetry(true) must also be blocked while RPC is in flight');
+    assert.equal(disposedCount, 0, 'Active client must never be disposed while RPC is in flight');
+    assert.equal(daemon._telemetryInFlight, 0, '_telemetryInFlight must return to 0 after RPC finishes');
+    assert.ok(daemon._lastTelemetryActivityAt > 0, '_lastTelemetryActivityAt must update after RPC finishes');
 
-    // 验证落盘索引的 updatedAt 已刷新为有效时间戳
+    // Verify persisted index updatedAt was refreshed to a valid timestamp
     const refreshed = JSON.parse(fs.readFileSync(indexPath, 'utf8'));
-    assert.ok(Number.isFinite(Date.parse(refreshed.updatedAt)), '刷新后索引 updatedAt 必须为有效时间戳');
+    assert.ok(Number.isFinite(Date.parse(refreshed.updatedAt)), 'Refreshed index updatedAt must be a valid timestamp');
     assert.equal(refreshed.count, 1);
 
-    // 验证 RPC 抛错时 finally 仍能安全释放 _telemetryInFlight
+    // Verify finally still resets _telemetryInFlight when RPC throws
     daemon._storageHealthCache = null;
     daemon.ensureLsClient = async () => {
       throw new Error('simulated ls disconnect');
@@ -466,7 +466,7 @@ test('security-daemon 5: _handleStorageAction refreshes on NaN updatedAt and pro
     );
     const errFallbackRes = await daemon._handleStorageAction('storage-health', { convDir, archiveDir });
     assert.equal(errFallbackRes.ok, true);
-    assert.equal(daemon._telemetryInFlight, 0, 'RPC 异常时 finally 必须归零 _telemetryInFlight');
+    assert.equal(daemon._telemetryInFlight, 0, 'finally must reset _telemetryInFlight to 0 on RPC error');
   } finally {
     fs.rmSync(tmpRoot, { recursive: true, force: true });
   }
@@ -480,17 +480,17 @@ test('security-daemon 6: writeFileAtomicSync rejects symlink parent directory an
     fs.mkdirSync(realDir, { recursive: true });
     fs.mkdirSync(outsideDir, { recursive: true });
 
-    // 正常写入不存在目标文件（ENOENT 忽略）
+    // Normal write to non-existent target file (ENOENT ignored)
     const normalFile = path.join(realDir, 'config.json');
     writeFileAtomicSync(normalFile, '{"ok":true}\n', { mode: 0o600 });
     assert.equal(fs.readFileSync(normalFile, 'utf8'), '{"ok":true}\n');
     assert.equal(
       fs.readdirSync(realDir).some((f) => f.endsWith('.tmp')),
       false,
-      '原子写完成后不得残留 .tmp 文件'
+      'No leftover .tmp files allowed after atomic write completes'
     );
 
-    // 父目录为符号链接/junction 时必须拒绝写入
+    // Refuse write when parent directory is a symlink/junction
     const linkedParent = path.join(tmpRoot, 'linked-parent');
     let dirLinkCreated = false;
     try {
@@ -503,12 +503,12 @@ test('security-daemon 6: writeFileAtomicSync rejects symlink parent directory an
       assert.throws(
         () => writeFileAtomicSync(path.join(linkedParent, 'config.json'), 'OVERWRITTEN'),
         /symbolic link/i,
-        '符号链接/junction 父目录必须被 writeFileAtomicSync 拒绝'
+        'Symlink/junction parent directory must be refused by writeFileAtomicSync'
       );
       assert.equal(fs.readFileSync(victimInOutside, 'utf8'), 'ORIGINAL_SECRET');
     }
 
-    // 目标文件为符号链接时必须拒绝覆盖
+    // Refuse overwrite when target file is a symlink
     const victimFile = path.join(outsideDir, 'victim.json');
     fs.writeFileSync(victimFile, 'KEEP_INTACT', 'utf8');
     const linkedTarget = path.join(realDir, 'linked-config.json');
@@ -521,20 +521,20 @@ test('security-daemon 6: writeFileAtomicSync rejects symlink parent directory an
       assert.throws(
         () => writeFileAtomicSync(linkedTarget, 'OVERWRITTEN'),
         /symbolic link/i,
-        '符号链接目标文件必须被 writeFileAtomicSync 拒绝'
+        'Symlink target file must be refused by writeFileAtomicSync'
       );
       assert.equal(fs.readFileSync(victimFile, 'utf8'), 'KEEP_INTACT');
     }
 
-    // 静态核验 Windows copyFileSync 回退分支前存在父目录与目标文件 lstatSync 符号链接守卫
+    // Statically verify parent-dir and target-file lstatSync symlink guards precede Windows copyFileSync fallback
     const fsAtomicSrc = fs.readFileSync(path.join(ROOT_DIR, 'src', 'daemon', 'fs-atomic.mjs'), 'utf8');
     const copyIdx = fsAtomicSrc.indexOf('fs.copyFileSync(tmpPath, resolvedTarget)');
-    assert.ok(copyIdx > 0, '应保留 Windows copyFileSync 回退逻辑');
+    assert.ok(copyIdx > 0, 'Windows copyFileSync fallback logic must remain present');
     const beforeCopyWindow = fsAtomicSrc.slice(Math.max(0, copyIdx - 220), copyIdx);
     assert.ok(
       beforeCopyWindow.includes("assertNotSymlinkSync(dir, 'target directory')") &&
         beforeCopyWindow.includes("assertNotSymlinkSync(resolvedTarget, 'target file')"),
-      'copyFileSync 回退前必须再次校验父目录与目标文件非符号链接'
+      'Parent dir and target file non-symlink checks must run right before copyFileSync fallback'
     );
   } finally {
     fs.rmSync(tmpRoot, { recursive: true, force: true });
@@ -543,7 +543,7 @@ test('security-daemon 6: writeFileAtomicSync rejects symlink parent directory an
 
 test('security-daemon 7: SIDEBAR_BINDING has zero exposure in disabled state and hot-binds before client injection on off->on toggle', async () => {
   const workDir = makeTempDir('ag-prism-sec-sbbind-');
-  const targetPluginDir = path.join(workDir, 'obsidian-prism');
+  const targetPluginDir = path.join(workDir, 'agy-prism-studio');
   await installPluginTool.installPlugin({
     targetDir: targetPluginDir,
     noCdp: true,
@@ -559,7 +559,7 @@ test('security-daemon 7: SIDEBAR_BINDING has zero exposure in disabled state and
       pollIntervalMs: 5000,
       silent: true,
     });
-    assert.equal(daemon.cdp.DEFAULT_CONFIG.sidebarStudio, 'off', 'DEFAULT_CONFIG.sidebarStudio 必须保持 off');
+    assert.equal(daemon.cdp.DEFAULT_CONFIG.sidebarStudio, 'off', 'DEFAULT_CONFIG.sidebarStudio must stay off');
 
     const evListeners = new Map();
     const timeline = [];
@@ -595,7 +595,7 @@ test('security-daemon 7: SIDEBAR_BINDING has zero exposure in disabled state and
         } else if (s.includes(`delete window.${SIDEBAR_BINDING}`)) {
           timeline.push('evaluate:sidebar-cleanup');
         } else if (s.includes('hasSidebarBridge')) {
-          // verifyAndHealEntry 探针返回全健康但无侧栏
+          // verifyAndHealEntry probe reports healthy page without sidebar
           return {
             ready: true,
             isHostDom: true,
@@ -633,7 +633,7 @@ test('security-daemon 7: SIDEBAR_BINDING has zero exposure in disabled state and
       dispose: async () => {},
     });
 
-    // 1) 关闭态 attachTarget 与 verifyAndHealEntry 绝不注册 SIDEBAR_BINDING
+    // 1) When off, attachTarget and verifyAndHealEntry must never register SIDEBAR_BINDING
     const entry = await daemon.attachTarget({
       id: 'T_SB_ZERO',
       title: 'Antigravity',
@@ -642,21 +642,21 @@ test('security-daemon 7: SIDEBAR_BINDING has zero exposure in disabled state and
     });
     daemon.cdp.CdpSession.connect = origConnect;
 
-    assert.equal(entry.sidebarBindingAdded, false, '关闭态 attachTarget 不得标记 sidebarBindingAdded');
+    assert.equal(entry.sidebarBindingAdded, false, 'When off, attachTarget must not set sidebarBindingAdded');
     assert.equal(
       bindingCalls.some((c) => c.method === 'Runtime.addBinding' && c.name === SIDEBAR_BINDING),
       false,
-      '关闭态 attachTarget 严禁预注册 SIDEBAR_BINDING'
+      'When off, attachTarget must never pre-register SIDEBAR_BINDING'
     );
 
     await daemon.verifyAndHealEntry(entry, true);
     assert.equal(
       bindingCalls.some((c) => c.method === 'Runtime.addBinding' && c.name === SIDEBAR_BINDING),
       false,
-      '关闭态 verifyAndHealEntry 严禁注册 SIDEBAR_BINDING'
+      'When off, verifyAndHealEntry must never register SIDEBAR_BINDING'
     );
 
-    // 关闭态直接调用 handleBindingCall 仍保留 JSON.parse 前硬拦截纵深防御
+    // Direct handleBindingCall while off still retains pre-JSON.parse defense-in-depth rejection
     const disabledDirectRes = await daemon.handleBindingCall(entry, {
       name: SIDEBAR_BINDING,
       executionContextId: 1,
@@ -664,29 +664,29 @@ test('security-daemon 7: SIDEBAR_BINDING has zero exposure in disabled state and
     });
     assert.deepEqual(disabledDirectRes, { ok: false, error: 'Chat Beta is disabled' });
 
-    // 2) 热切 off -> on：broadcastConfigRefresh 必须先于 sidebar-client 注入补绑 SIDEBAR_BINDING
+    // 2) Hot toggle off -> on: broadcastConfigRefresh must register SIDEBAR_BINDING before injecting sidebar-client
     timeline.length = 0;
     daemon.updateConfigSetting('sidebarStudio', 'on');
     await daemon.broadcastConfigRefresh();
 
     const addIdx = timeline.indexOf(`Runtime.addBinding:${SIDEBAR_BINDING}`);
     const evalIdx = timeline.indexOf('evaluate:sidebar-client');
-    assert.ok(addIdx >= 0, 'off->on 热开时必须调用 Runtime.addBinding 注册 SIDEBAR_BINDING');
-    assert.ok(evalIdx > addIdx, 'SIDEBAR_BINDING 必须在注入 sidebar-client 之前完成注册');
+    assert.ok(addIdx >= 0, 'off->on hot enable must call Runtime.addBinding for SIDEBAR_BINDING');
+    assert.ok(evalIdx > addIdx, 'SIDEBAR_BINDING must be registered before injecting sidebar-client');
     assert.equal(entry.sidebarBindingAdded, true);
     assert.equal(entry.sidebarMounted, true);
 
-    // 3) 切回 on -> off：移除 SIDEBAR_BINDING 并下发清理脚本
+    // 3) Toggle on -> off: remove SIDEBAR_BINDING and run teardown script
     timeline.length = 0;
     daemon.updateConfigSetting('sidebarStudio', 'off');
     await daemon.broadcastConfigRefresh();
     assert.ok(
       timeline.includes(`Runtime.removeBinding:${SIDEBAR_BINDING}`),
-      'on->off 切换时应调用 Runtime.removeBinding 移除 SIDEBAR_BINDING'
+      'on->off toggle must call Runtime.removeBinding for SIDEBAR_BINDING'
     );
     assert.ok(
       timeline.includes('evaluate:sidebar-cleanup'),
-      'on->off 切换时应清理页面侧栏与全局句柄'
+      'on->off toggle must clean up page sidebar and global handle'
     );
     assert.equal(entry.sidebarBindingAdded, false);
     assert.equal(entry.sidebarMounted, false);
@@ -698,20 +698,20 @@ test('security-daemon 7: SIDEBAR_BINDING has zero exposure in disabled state and
 
 test('security-daemon 8: install-plugin atomicWriteFileSync uses crypto.randomBytes + O_EXCL ("wx") and copyDirRecursiveSync skips pid/log/tmp files', () => {
   const installerSrc = fs.readFileSync(path.join(ROOT_DIR, 'tools', 'install-plugin.cjs'), 'utf8');
-  assert.ok(installerSrc.includes('crypto.randomBytes(8).toString("hex")'), 'atomicWriteFileSync 必须使用 crypto.randomBytes 生成临时文件名');
-  assert.ok(installerSrc.includes('fs.openSync(tmpPath, "wx", mode)'), 'atomicWriteFileSync 必须使用 wx 排他创建临时文件');
-  assert.equal(installerSrc.includes('Math.random()'), false, 'atomicWriteFileSync 不得再使用弱随机 Math.random()');
+  assert.ok(installerSrc.includes('crypto.randomBytes(8).toString("hex")'), 'atomicWriteFileSync must use crypto.randomBytes for temp filename');
+  assert.ok(installerSrc.includes('fs.openSync(tmpPath, "wx", mode)'), 'atomicWriteFileSync must use wx exclusive temp file creation');
+  assert.equal(installerSrc.includes('Math.random()'), false, 'atomicWriteFileSync must not use weak Math.random()');
 
   const tmpRoot = makeTempDir('ag-prism-sec-install-');
   try {
-    // 1) atomicWriteFileSync 正常写盘与符号链接拒绝
+    // 1) atomicWriteFileSync normal write and symlink rejection
     const outFile = path.join(tmpRoot, 'out', 'meta.json');
     installPluginTool.atomicWriteFileSync(outFile, '{"v":1}\n', { encoding: 'utf8', mode: 0o600 });
     assert.equal(fs.readFileSync(outFile, 'utf8'), '{"v":1}\n');
     assert.equal(
       fs.readdirSync(path.dirname(outFile)).some((f) => f.includes('.tmp.')),
       false,
-      'atomicWriteFileSync 写盘后不得残留临时文件'
+      'No temp files may remain after atomicWriteFileSync completes'
     );
 
     const outsideDir = path.join(tmpRoot, 'outside');
@@ -729,7 +729,7 @@ test('security-daemon 8: install-plugin atomicWriteFileSync uses crypto.randomBy
       );
     }
 
-    // 2) copyDirRecursiveSync 跳过 .daemon.pid / *.log / *.tmp / *.tmp.* / __pycache__ / .DS_Store
+    // 2) copyDirRecursiveSync skips .daemon.pid / *.log / *.tmp / *.tmp.* / __pycache__ / .DS_Store
     const srcDir = path.join(tmpRoot, 'src-sidecars');
     const dstDir = path.join(tmpRoot, 'dst-sidecars');
     fs.mkdirSync(path.join(srcDir, 'daemon'), { recursive: true });
@@ -746,14 +746,14 @@ test('security-daemon 8: install-plugin atomicWriteFileSync uses crypto.randomBy
     fs.writeFileSync(path.join(srcDir, '__pycache__', 'x.pyc'), 'pyc\n', 'utf8');
 
     const copiedCount = installPluginTool.copyDirRecursiveSync(srcDir, dstDir);
-    assert.equal(copiedCount, 2, '仅应复制 2 个合法运行时文件');
+    assert.equal(copiedCount, 2, 'Must copy only the 2 valid runtime files');
     assert.equal(fs.existsSync(path.join(dstDir, 'daemon', 'main.mjs')), true);
     assert.equal(fs.existsSync(path.join(dstDir, 'daemon', 'sidecar.json')), true);
-    assert.equal(fs.existsSync(path.join(dstDir, 'daemon', '.daemon.pid')), false, '必须跳过 .daemon.pid');
-    assert.equal(fs.existsSync(path.join(dstDir, 'daemon', 'daemon.log')), false, '必须跳过 *.log');
-    assert.equal(fs.existsSync(path.join(dstDir, 'daemon', 'TRACE.LOG')), false, '必须大小写不敏感跳过 *.LOG');
-    assert.equal(fs.existsSync(path.join(dstDir, 'daemon', 'scratch.tmp')), false, '必须跳过 *.tmp');
-    assert.equal(fs.existsSync(path.join(dstDir, 'daemon', 'config.json.tmp.99.aabbcc')), false, '必须跳过 *.tmp.*');
+    assert.equal(fs.existsSync(path.join(dstDir, 'daemon', '.daemon.pid')), false, 'Must skip .daemon.pid');
+    assert.equal(fs.existsSync(path.join(dstDir, 'daemon', 'daemon.log')), false, 'Must skip *.log');
+    assert.equal(fs.existsSync(path.join(dstDir, 'daemon', 'TRACE.LOG')), false, 'Must skip *.LOG case-insensitively');
+    assert.equal(fs.existsSync(path.join(dstDir, 'daemon', 'scratch.tmp')), false, 'Must skip *.tmp');
+    assert.equal(fs.existsSync(path.join(dstDir, 'daemon', 'config.json.tmp.99.aabbcc')), false, 'Must skip *.tmp.*');
     assert.equal(fs.existsSync(path.join(dstDir, '.DS_Store')), false);
     assert.equal(fs.existsSync(path.join(dstDir, '__pycache__')), false);
   } finally {
@@ -763,7 +763,7 @@ test('security-daemon 8: install-plugin atomicWriteFileSync uses crypto.randomBy
 
 test('security-daemon 9: omniModule="off" lazy-start skips ensureOmniServer & omniExpr, start() avoids recursive root fs.watch by default, and verifyAndHealEntry backs off up to 45s with __agPrism host short-circuit', async () => {
   const workDir = makeTempDir('ag-prism-sec-omni-lazy-');
-  const targetPluginDir = path.join(workDir, 'obsidian-prism');
+  const targetPluginDir = path.join(workDir, 'agy-prism-studio');
   let daemon = null;
   const origWatch = fs.watch;
   const prevDevWatch = process.env.AG_PRISM_DEV_WATCH;
@@ -950,7 +950,7 @@ test('security-daemon 9: omniModule="off" lazy-start skips ensureOmniServer & om
 
 test('security-daemon 10: self-heals missing mainFrameId after initial Page.getFrameTree timeout while keeping sub-iframes 100% fail-closed', async () => {
   const workDir = makeTempDir('ag-prism-sec-ft-heal-');
-  const targetPluginDir = path.join(workDir, 'obsidian-prism');
+  const targetPluginDir = path.join(workDir, 'agy-prism-studio');
   await installPluginTool.installPlugin({
     targetDir: targetPluginDir,
     noCdp: true,
@@ -1176,7 +1176,7 @@ test('security-daemon 10: self-heals missing mainFrameId after initial Page.getF
   }
 });
 
-test('security-daemon 11 (#229 P1-2, P1-4, P2-4): WALLPAPER_BINDING 禁内联 Token、多窗严判 contextId 广播、detachAll/tick 移除绑定及无帧树非测试态 fail-closed', async () => {
+test('security-daemon 11 (#229 P1-2, P1-4, P2-4): WALLPAPER_BINDING forbids inline token, enforces contextId broadcast, removes binding on detachAll/tick, and fails closed without frame tree outside tests', async () => {
   const workDir = makeTempDir('ag-sec-wp-p1-');
   const portFile = path.join(workDir, 'DevToolsActivePort');
   fs.writeFileSync(portFile, '49991\n/devtools/browser/test\n', 'utf8');
@@ -1312,7 +1312,7 @@ test('security-daemon 11 (#229 P1-2, P1-4, P2-4): WALLPAPER_BINDING 禁内联 To
     });
     daemon.running = true;
 
-    // 1) P1-2: _buildWallpaperExprForConfig 严禁将 initialWallpaperConfig / Bearer Token / mediaPath 内联到 NewDocument 表达式
+    // 1) P1-2: _buildWallpaperExprForConfig must never inline initialWallpaperConfig / Bearer Token / mediaPath into NewDocument expression
     const capturedOpts = [];
     const origBuildWp = daemon.cdp.buildWallpaperExpression;
     daemon.cdp = {
@@ -1331,13 +1331,13 @@ test('security-daemon 11 (#229 P1-2, P1-4, P2-4): WALLPAPER_BINDING 禁内联 To
       false,
       '_buildWallpaperExprForConfig must NOT pass initialWallpaperConfig to buildWallpaperExpression'
     );
-    // 即使外部 cacheOpts 意外夹带 initialWallpaperConfig 也必须被剥离
+    // Even if external cacheOpts carries initialWallpaperConfig, it must be stripped
     const expr2 = daemon._buildWallpaperExprForConfig(null, {
       initialWallpaperConfig: { mediaUrl: 'http://127.0.0.1:45555/media?token=LEAKED_FROM_OPTS' },
     });
     assert.equal(expr2.includes('LEAKED_FROM_OPTS'), false, 'Explicit initialWallpaperConfig in cacheOpts must be stripped');
 
-    // 2) P1-4: 多窗口广播必须正判 sidebarHostVerified === true 且显式绑定 contextId: other.sidebarHostContextId
+    // 2) P1-4: Multi-window broadcast must verify sidebarHostVerified === true and bind explicit contextId: other.sidebarHostContextId
     const sHost1 = makeHostSession({ mainFrameId: 'F_HOST_1', mainCtxId: 11 });
     const sHost2 = makeHostSession({ mainFrameId: 'F_HOST_2', mainCtxId: 22 });
     const sUndef = makeHostSession({ mainFrameId: 'F_UNDEF', mainCtxId: 33 });
@@ -1365,7 +1365,7 @@ test('security-daemon 11 (#229 P1-2, P1-4, P2-4): WALLPAPER_BINDING 禁内联 To
     assert.equal(entry2.sidebarHostVerified, true);
     assert.equal(entry2.sidebarHostContextId, 22);
 
-    // 注入 4 个未通过验证/导航中/代际失配会话，验证广播全部严格跳过
+    // Inject 4 unverified/navigating/stale-generation sessions and confirm broadcast skips all of them
     daemon.sessions.set('ws://127.0.0.1:49991/undef', {
       wsUrl: 'ws://127.0.0.1:49991/undef',
       session: sUndef,
@@ -1436,13 +1436,13 @@ test('security-daemon 11 (#229 P1-2, P1-4, P2-4): WALLPAPER_BINDING 禁内联 To
       );
     }
 
-    // 清理测试占位会话，保留 entry1 / entry2 测试生命周期剥离
+    // Remove placeholder sessions while keeping entry1 / entry2 for lifecycle teardown checks
     daemon.sessions.delete('ws://127.0.0.1:49991/undef');
     daemon.sessions.delete('ws://127.0.0.1:49991/false');
     daemon.sessions.delete('ws://127.0.0.1:49991/noctx');
     daemon.sessions.delete('ws://127.0.0.1:49991/staledoc');
 
-    // 3) P1-4: tick() 剥离清理路径必须调用 _removeWallpaperBinding(entry2)
+    // 3) P1-4: tick() detach path must invoke _removeWallpaperBinding(entry2)
     sHost2.setHostDom(false);
     await daemon.tick();
     assert.equal(
@@ -1452,7 +1452,7 @@ test('security-daemon 11 (#229 P1-2, P1-4, P2-4): WALLPAPER_BINDING 禁内联 To
     );
     assert.equal(entry2.wallpaperBindingAdded, false);
 
-    // 4) P1-4: detachAll() 必须调用 _removeWallpaperBinding(entry1)
+    // 4) P1-4: detachAll() must invoke _removeWallpaperBinding(entry1)
     await daemon.detachAll(false);
     assert.equal(
       sHost1.getCalls().some((c) => c.method === 'Runtime.removeBinding' && c.params?.name === WALLPAPER_BINDING),
@@ -1461,7 +1461,7 @@ test('security-daemon 11 (#229 P1-2, P1-4, P2-4): WALLPAPER_BINDING 禁内联 To
     );
     assert.equal(entry1.wallpaperBindingAdded, false);
 
-    // 5) P2-4: hasTrackedFrames === false 分支必须在 sidebarHostVerified !== true 时拒绝，且在非测试运行时 100% fail-closed
+    // 5) P2-4: hasTrackedFrames === false branch must reject when sidebarHostVerified !== true and fail-closed 100% outside test runtime
     const noFrameUnverifiedEntry = {
       session: makeHostSession({ mainFrameId: 'NONE', mainCtxId: 1 }),
       hasFrameTree: false,
@@ -1476,7 +1476,7 @@ test('security-daemon 11 (#229 P1-2, P1-4, P2-4): WALLPAPER_BINDING 禁内联 To
     });
     assert.equal(actionCalls, prevActionCalls, 'WALLPAPER_BINDING must reject unverified entry even when hasTrackedFrames === false');
 
-    // 在干净的非测试子进程中验证 hasTrackedFrames === false 即使 sidebarHostVerified=true 也因 !isAutomatedTestRuntime() 强制 fail-closed
+    // Verify in a clean non-test subprocess that hasTrackedFrames === false fails closed via !isAutomatedTestRuntime() even when sidebarHostVerified=true
     const cleanEnv = { ...process.env };
     delete cleanEnv.NODE_ENV;
     delete cleanEnv.NODE_TEST_CONTEXT;
@@ -1632,7 +1632,7 @@ test('Privacy hardline: autoUpdate="off" performs 0 background git fetch / GitHu
 });
 
 test('security-daemon 24: RetrieveUserQuotaSummary({ forceRefresh: true }) enforces non-bypassable >=60s cooldown in PrismDaemon and AntigravityClient', async () => {
-  // 1) Guard 自身不可绕过 60s 下限
+  // 1) Guard itself cannot bypass the 60s minimum floor
   assert.equal(MIN_QUOTA_FORCE_REFRESH_COOLDOWN_MS, 60_000);
   let now = 10_000;
   const guard = new QuotaForceRefreshGuard({ cooldownMs: 500, now: () => now });
@@ -1643,27 +1643,27 @@ test('security-daemon 24: RetrieveUserQuotaSummary({ forceRefresh: true }) enfor
   assert.equal(first.body.forceRefresh, true);
   assert.equal(first.downgraded, false);
 
-  // 无缓存且仍在冷却期 -> 降级为非强制刷新（剥离 forceRefresh）
+  // No cache and still within cooldown -> downgrade to non-forced refresh (strip forceRefresh)
   now += 15_000;
   const noCacheDowngraded = guard.prepare({ forceRefresh: true, tag: 'x' });
   assert.equal(noCacheDowngraded.action, 'forward');
   assert.equal('forceRefresh' in noCacheDowngraded.body, false);
   assert.equal(noCacheDowngraded.downgraded, true);
 
-  // 写入缓存后冷却期内再次 forceRefresh -> 直接短路复用缓存
+  // After caching, another forceRefresh inside cooldown short-circuits to cached value
   guard.recordSuccess({ credits: 42 });
   now += 15_000;
   const cachedHit = guard.prepare({ forceRefresh: true });
   assert.equal(cachedHit.action, 'cached');
   assert.deepEqual(cachedHit.result, { credits: 42 });
 
-  // 超过 60s 后再次放行 forceRefresh: true
+  // After 60s elapses, allow forceRefresh: true again
   now += 31_000;
   const afterCooldown = guard.prepare({ forceRefresh: true });
   assert.equal(afterCooldown.action, 'forward');
   assert.equal(afterCooldown.body.forceRefresh, true);
 
-  // 2) PrismDaemon._invokeRendererLsRpc 端到端强制节流
+  // 2) PrismDaemon._invokeRendererLsRpc E2E mandatory throttling
   let daemonClock = 100_000;
   const workDir = makeTempDir('prism-quota-guard-');
   const daemon = new PrismDaemon({
@@ -1695,13 +1695,13 @@ test('security-daemon 24: RetrieveUserQuotaSummary({ forceRefresh: true }) enfor
     assert.equal(sentBodies[0].forceRefresh, true);
     assert.ok(r1);
 
-    // 30s 后高频重刷 -> 复用缓存，0 新 RPC
+    // Rapid refresh after 30s -> reuses cache, 0 new RPCs
     daemonClock += 30_000;
     const r2 = await daemon._invokeRendererLsRpc('RetrieveUserQuotaSummary', { forceRefresh: true });
     assert.equal(sentBodies.length, 1, 'Repeated forceRefresh within 60s must reuse cached result without hitting host RPC');
     assert.deepEqual(r2, r1);
 
-    // 61s 后恢复放行
+    // Allowed again after 61s
     daemonClock += 31_000;
     const r3 = await daemon._invokeRendererLsRpc('RetrieveUserQuotaSummary', { forceRefresh: true });
     assert.equal(sentBodies.length, 2);
@@ -1711,7 +1711,7 @@ test('security-daemon 24: RetrieveUserQuotaSummary({ forceRefresh: true }) enfor
     fs.rmSync(workDir, { recursive: true, force: true });
   }
 
-  // 3) AntigravityClient.call 代理层同样强制 >= 60s 节流
+  // 3) AntigravityClient.call proxy layer also enforces >= 60s throttle
   let clientClock = 200_000;
   const clientCalls = [];
   const client = new AntigravityClient({
@@ -1750,19 +1750,19 @@ test('security-daemon 25: app_storage.json pending runInBackground marker recove
     const appStoragePath = path.join(appDir, 'app_storage.json');
     fs.writeFileSync(appStoragePath, JSON.stringify({ runInBackground: true, theme: 'obsidian' }, null, 2), 'utf8');
 
-    // 1) suspend 写入崩溃恢复标记并把 runInBackground 设为 false
+    // 1) suspend writes crash-recovery marker and sets runInBackground to false
     const snap = cdpMod.suspendAntigravityRunInBackground(appStoragePath);
     assert.equal(snap.modified, true);
     const markerPath = path.join(appDir, '.pending-restore-run-in-bg.json');
     assert.equal(fs.existsSync(markerPath), true, 'suspend must write .pending-restore-run-in-bg.json');
     assert.equal(JSON.parse(fs.readFileSync(appStoragePath, 'utf8')).runInBackground, false);
 
-    // 模拟崩溃前宿主又写入了新字段
+    // Simulate host writing a new field prior to crash
     const mutated = JSON.parse(fs.readFileSync(appStoragePath, 'utf8'));
     mutated.newHostSetting = 'preserved';
     fs.writeFileSync(appStoragePath, JSON.stringify(mutated, null, 2), 'utf8');
 
-    // 2) Daemon 启动阶段检测到遗留恢复标记 -> 自动补偿还原 runInBackground 且保留新字段并删除标记
+    // 2) Daemon boot detects leftover recovery marker -> auto-restores runInBackground, preserves new field, and deletes marker
     daemon = new PrismDaemon({
       rootDir: ROOT_DIR,
       logFile: path.join(workDir, 'daemon.log'),
@@ -1779,7 +1779,7 @@ test('security-daemon 25: app_storage.json pending runInBackground marker recove
     assert.equal(recovered.newHostSetting, 'preserved', 'Daemon recovery must preserve newly written host settings');
     assert.equal(fs.existsSync(markerPath), false, 'Pending restore marker must be removed after recovery');
 
-    // 3) 正常 suspend -> restore 后自动清理标记
+    // 3) Normal suspend -> restore cleans up marker automatically
     const snap2 = cdpMod.suspendAntigravityRunInBackground(appStoragePath);
     assert.equal(snap2.modified, true);
     assert.equal(fs.existsSync(markerPath), true);
@@ -1788,7 +1788,7 @@ test('security-daemon 25: app_storage.json pending runInBackground marker recove
     assert.equal(fs.existsSync(markerPath), false, 'Normal restore must clear pending marker');
     assert.equal(JSON.parse(fs.readFileSync(appStoragePath, 'utf8')).runInBackground, true);
 
-    // 4) 拒绝通过 symlink/junction 路径读取恢复标记
+    // 4) Refuse reading recovery marker through symlink/junction path
     const recMod = require(path.join(ROOT_DIR, 'src', 'platform', 'run-in-bg-recovery.cjs'));
     const realMarkerDir = path.join(workDir, 'real-marker-dir');
     fs.mkdirSync(realMarkerDir, { recursive: true });
@@ -1832,7 +1832,7 @@ test('security-daemon 26: daemon.log and watch.log enforce 0o600 permissions and
     assert.match(written, /<USER_HOME>/);
     assert.equal(written.includes('sk-abc123456789'), false);
 
-    // 静态验证 daemon.log (src/daemon/logger.mjs) 与 watch.log (inject.js) 落盘均显式设置 mode: 0o600
+    // Statically verify daemon.log (src/daemon/logger.mjs) and watch.log (inject.js) both explicitly set mode: 0o600
     const loggerSrc = fs.readFileSync(path.join(ROOT_DIR, 'src', 'daemon', 'logger.mjs'), 'utf8');
     const injectSrc = fs.readFileSync(path.join(ROOT_DIR, 'inject.js'), 'utf8');
     assert.match(loggerSrc, /appendFileSync\(this\.logFile,[\s\S]{0,120}mode:\s*0o600/);
@@ -1843,7 +1843,7 @@ test('security-daemon 26: daemon.log and watch.log enforce 0o600 permissions and
 });
 
 test('security-daemon 27: build-common, install-plugin.cjs and copyUpdatedRuntimeFromRepo all package/sync src/ runtime modules', () => {
-  // 1) build-common.mjs collectNativePluginEntries 包含 src/daemon/* 全部核心模块
+  // 1) build-common.mjs collectNativePluginEntries includes all core src/daemon/* modules
   const entries = collectNativePluginEntries();
   const relSet = new Set(
     entries.map((e) => String(e?.name || '').replace(/\\/g, '/').replace(/^native-plugin\//, ''))
@@ -1860,11 +1860,11 @@ test('security-daemon 27: build-common, install-plugin.cjs and copyUpdatedRuntim
     assert.equal(relSet.has(requiredRel), true, `collectNativePluginEntries must include ${requiredRel}`);
   }
 
-  // 2) tools/install-plugin.cjs 的 DIRS_TO_SYNC 包含 "src"
+  // 2) tools/install-plugin.cjs DIRS_TO_SYNC includes "src"
   const installSrc = fs.readFileSync(path.join(ROOT_DIR, 'tools', 'install-plugin.cjs'), 'utf8');
   assert.match(installSrc, /DIRS_TO_SYNC\s*=\s*\[[^\]]*["']src["']/);
 
-  // 3) copyUpdatedRuntimeFromRepo 同步 src/ 目录到目标插件目录
+  // 3) copyUpdatedRuntimeFromRepo syncs src/ directory into target plugin dir
   const dstDir = makeTempDir('prism-sync-src-');
   try {
     copyUpdatedRuntimeFromRepo(ROOT_DIR, dstDir, []);

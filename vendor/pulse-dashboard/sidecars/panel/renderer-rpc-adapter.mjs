@@ -1,4 +1,4 @@
-// Obsidian Prism — Read-only Host Renderer LS Wrapper RPC Adapter (Antigravity v2.34.0+)
+// AGY Prism Studio — Read-only Host Renderer LS Wrapper RPC Adapter (Antigravity v2.34.0+)
 // Used ONLY as a fallback when language_server no longer exposes --csrf_token on the command line.
 // Strictly read-only allowlist; projects numeric/structural telemetry in-renderer and strips all prompts,
 // message text, snippets, tool payloads, and token breakdown trees before crossing CDP.
@@ -861,7 +861,7 @@ const collectVisibleMainIds = () => {
   try {
     if (typeof location !== 'undefined' && location && typeof location.href === 'string') addFrom(location.href);
     if (typeof document !== 'undefined' && document && typeof document.querySelectorAll === 'function') {
-      // 严格限定仅采集侧栏主对话行，排除子代理子树（避免主对话内子代理卡片 UUID 混入 protectedMainIds 导致永久漏归档）
+      // Collect only sidebar main-conversation rows, excluding subagent subtrees so subagent UUIDs never enter protectedMainIds
       const subTreeSel = '[data-testid="subagent-node"], [data-testid="subagent-tab-conversation"], [data-ag-sub-running]';
       const rows = document.querySelectorAll('[data-testid="conversation-row-sidebar"], nav [data-cascade-id], aside [data-cascade-id]');
       for (let i = 0; i < rows.length && i < 400 && seen.size < 512; i += 1) {
@@ -917,7 +917,7 @@ const collectVisibleSubagentIds = (mainIds) => {
       for (let j = 0; j < ms.length && found.size < 512; j += 1) addSub(ms[j], parentId);
     }
   };
-  // 1) 当前对话页内已渲染的子代理卡片/标签节点（零 RPC，绝不唤醒沉睡 .db）
+  // 1) Rendered subagent cards/tabs in current conversation page (zero RPC, never wakes dormant .db)
   try {
     if (typeof document !== 'undefined' && document && typeof document.querySelectorAll === 'function') {
       const subRoots = document.querySelectorAll('[data-testid="subagent-node"], [data-testid="subagent-tab-conversation"], [data-ag-sub-running]');
@@ -947,7 +947,7 @@ const collectVisibleSubagentIds = (mainIds) => {
             if (!p || typeof p !== 'object') continue;
             const pId = p.parentConversationId || p.parentCascadeId || p.parentId || parentHint;
             markExcludedParent(pId);
-            // 仅在卡片自身 Fiber(d===0)接受通用 cascadeId/conversationId，祖先层严禁把父主对话容器 ID 误当子代理
+            // Accept generic cascadeId/conversationId only on card Fiber (d===0); never treat ancestor main container ID as subagent
             const childKeys = d === 0
               ? ['subagentId', 'childConversationId', 'cascadeId', 'conversationId', 'trajectoryId']
               : ['subagentId', 'childConversationId'];
@@ -959,7 +959,7 @@ const collectVisibleSubagentIds = (mainIds) => {
       }
     }
   } catch {}
-  // 2) 当前活跃会话 AgentManager 纯内存状态中的委托子代理（零 GetCascadeTrajectory RPC）
+  // 2) Delegated subagents in active session AgentManager in-memory state (zero GetCascadeTrajectory RPC)
   try {
     const mgr = findAgentMgr();
     if (mgr && typeof mgr.getAgentStates === 'function') {

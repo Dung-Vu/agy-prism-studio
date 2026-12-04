@@ -1,4 +1,4 @@
-// Obsidian Prism 守护进程顶层薄编排器（真组件化组合：零原型 Mixin，L3 Assembly）
+// AGY Prism Studio daemon orchestrator (L3 Assembly)
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
@@ -34,7 +34,7 @@ import {
   parseTasklistCsvImageName,
   queryWindowsProcessImageNameSync,
   verifyDaemonPidLockToken,
-  isObsidianPrismDaemonCommandLine,
+  isPrismDaemonCommandLine,
   parseArgs,
   isMainEntry,
   DAEMON_SHUTDOWN_SIGNALS,
@@ -307,7 +307,7 @@ export class PrismDaemon extends PrismDaemonCompatBase {
     this._subsystemsReady = true;
   }
 
-  // ---- 薄委托方法（全部转交对应子系统） ----
+  // ---- Thin delegation methods (forwarded to subsystems) ----
   log(msg) { return this._s().logger.log(msg); }
   _redactSensitiveText(text) { return this._s().logger.redactSensitiveText(text); }
 
@@ -549,7 +549,7 @@ export function runDaemonCli(argv = process.argv) {
         process.exit(0);
       })
       .catch(async (err) => {
-        console.error('[obsidian-prism daemon] error:', err.message);
+        console.error('[agy-prism-studio daemon] error:', err.message);
         await daemon.stop(false, { skipAutoArchive: true });
         process.exitCode = 1;
       });
@@ -610,7 +610,7 @@ export {
   parseTasklistCsvImageName,
   queryWindowsProcessImageNameSync,
   verifyDaemonPidLockToken,
-  isObsidianPrismDaemonCommandLine,
+  isPrismDaemonCommandLine,
   isMainEntry,
   DAEMON_SHUTDOWN_SIGNALS,
   registerDaemonShutdownSignals,

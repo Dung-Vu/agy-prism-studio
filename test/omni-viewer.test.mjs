@@ -1357,12 +1357,12 @@ test('Compliance & copy hygiene: zero machine path leaks, zero secret patterns, 
     new RegExp(['\\bs', 'k-[A-Za-z0-9]{10,}'].join('')),
     new RegExp(
       [
-        ['宇宙', '第一'].join(''),
-        ['颠覆', '性'].join(''),
-        ['史诗', '级'].join(''),
-        ['吊', '打'].join(''),
-        ['遥遥', '领先'].join(''),
-        ['黑科', '技'].join(''),
+        ['\u5b87\u5b99', '\u7b2c\u4e00'].join(''),
+        ['\u98a0\u8986', '\u6027'].join(''),
+        ['\u53f2\u8bd7', '\u7ea7'].join(''),
+        ['\u540a', '\u6253'].join(''),
+        ['\u9065\u9065', '\u9886\u5148'].join(''),
+        ['\u9ed1\u79d1', '\u6280'].join(''),
       ].join('|')
     ),
   ];

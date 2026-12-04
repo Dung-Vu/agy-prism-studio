@@ -86,7 +86,7 @@ function createProxyClient(rendererRpc) {
   return client;
 }
 
-// 1. 后端 Renderer-Proxy：freshContext 立即穿透 4.5s store 冷却 + 3.5s client peek 门禁，且 0 次触发配额/会话列表强刷
+// 1. Backend Renderer-Proxy: freshContext bypasses 4.5s store cooldown + 3.5s client peek gate without forcing quota/session list refresh
 test('U9 Backend: freshContext bypasses 4.5s store cache & 3.5s client peek gate without forcing quota refresh', async (t) => {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'prism-u9-store-'));
   t.after(() => fs.rmSync(tmpDir, { recursive: true, force: true }));
@@ -170,16 +170,16 @@ test('U9 Backend: freshContext bypasses 4.5s store cache & 3.5s client peek gate
   assert.equal(getUserStatusCalls, 1);
   assert.equal(getTrajCalls, 1);
 
-  // 模拟 /compact 在 50ms 后完成（远短于 4.5s store 冷却与 3.5s client peek 门禁）
+  // Simulate /compact completing after 50ms (far shorter than 4.5s store cooldown and 3.5s client peek gate)
   compacted = true;
   await sleep(50);
 
-  // 普通 snapshot 仍命中 4.5s 热缓存（空闲 0 额外开销）
+  // Normal snapshot still hits 4.5s warm cache (0 extra idle overhead)
   const cachedSnap = await store.snapshot({ conversationId: CID_1, force: false });
   assert.equal(cachedSnap.speed.context.usedTokens, 460800);
   assert.equal(getTrajCalls, 1);
 
-  // freshContext: true 立即击穿 store 4.5s 缓存 + client 3.5s 门禁并回落水位
+  // freshContext: true bypasses store 4.5s cache + client 3.5s gate and drops usage watermark immediately
   const freshSnap = await store.snapshot({ conversationId: CID_1, freshContext: true });
   assert.equal(freshSnap.speed.context.usedTokens, 26000);
   assert.equal(freshSnap.speed.context.compacted, true);
@@ -190,7 +190,7 @@ test('U9 Backend: freshContext bypasses 4.5s store cache & 3.5s client peek gate
   assert.equal(listConvCalls, initListCalls, 'freshContext must NEVER force listConversations');
 });
 
-// 2. 长对话运行中（>=200 步，20s 动态 TTL）：普通 token 上升原地复用，/compact 或骤降立即击穿
+// 2. Long running chat (>=200 steps, 20s dynamic TTL): normal token rise reuses in-place; /compact or sharp drop busts immediately
 test('U9 Backend: long running conversation (>=200 steps) keeps 20s TTL on normal growth but breaks immediately on compaction or sharp drop', async () => {
   let trajCalls = 0, trajUsed = 380000, trajCwu = null;
   let peekState = {
@@ -212,7 +212,7 @@ test('U9 Backend: long running conversation (>=200 steps) keeps 20s TTL on norma
   assert.equal(trajCalls, 1);
   assert.equal(t1.numTotalSteps, 220);
 
-  // 普通 token 增长（380k -> 395k）原地刷新，不重拉全量轨迹
+  // Normal token increase (380k -> 395k) refreshes in-place without re-fetching full trajectory
   const cacheKey = `local::${CID_1.toLowerCase()}`;
   const entry = client._proxyTrajCache.get(cacheKey);
   entry.at = Date.now() - 5000;
@@ -221,7 +221,7 @@ test('U9 Backend: long running conversation (>=200 steps) keeps 20s TTL on norma
   assert.equal(trajCalls, 1, 'normal token growth must reuse cached trajectory in-place');
   assert.equal(t2.contextWindowUsage.estimatedTokensUsed, 395000);
 
-  // 场景 A：estimatedAfterCompaction=true 立即击穿 20s TTL
+  // Scenario A: estimatedAfterCompaction=true busts 20s TTL immediately
   trajUsed = 395000;
   trajCwu = { estimatedTokensUsed: 28000, maxContextTokens: 512000, estimatedAfterCompaction: true, lastStepIndex: 220 };
   peekState = { status: 'CASCADE_RUN_STATUS_RUNNING', stepCount: 221, lastModifiedTime: '2026-11-26T10:05:08.000Z', contextWindowUsage: trajCwu };
@@ -229,7 +229,7 @@ test('U9 Backend: long running conversation (>=200 steps) keeps 20s TTL on norma
   assert.equal(trajCalls, 2, 'estimatedAfterCompaction must immediately bust 20s TTL');
   assert.equal(t3.contextWindowUsage.estimatedTokensUsed, 28000);
 
-  // 场景 B：无 estimatedAfterCompaction 布尔值，但 token 骤降 >=30% 且 >=10k -> 同样击穿 20s TTL
+  // Scenario B: no estimatedAfterCompaction flag, but token sharp drop >=30% and >=10k also busts 20s TTL
   const entry2 = client._proxyTrajCache.get(cacheKey);
   entry2.ctxSig.used = 300000;
   entry2.ctxSig.afterCompact = false;
@@ -242,7 +242,7 @@ test('U9 Backend: long running conversation (>=200 steps) keeps 20s TTL on norma
   assert.equal(t4.contextWindowUsage.estimatedTokensUsed, 32000);
 });
 
-// 3. settled 缓存首次 peekMod 变更 & IDLE -> RUNNING 转换不再被空 peekMod 吞掉
+// 3. First peekMod change on settled cache & IDLE -> RUNNING transition no longer swallowed by empty peekMod
 test('U9 Backend: settled cache detects first lastModifiedTime change and IDLE->RUNNING transition', async () => {
   let trajCalls = 0;
   let peekPayload = { status: 'CASCADE_RUN_STATUS_IDLE', stepCount: 4, lastModifiedTime: '2026-11-26T10:00:05.000Z', contextWindowUsage: null };
@@ -267,7 +267,7 @@ test('U9 Backend: settled cache detects first lastModifiedTime change and IDLE->
   assert.equal(trajCalls, 3, 'IDLE -> RUNNING transition must invalidate settled cache');
 });
 
-// 4. metrics.mjs cwuSharpDrop 兜底 & 新回合无缝恢复
+// 4. metrics.mjs cwuSharpDrop fallback & seamless new-turn recovery
 test('U9 Metrics: cwuSharpDrop recovers context occupancy without estimatedAfterCompaction flag and restores on next chat turn', () => {
   const t0 = '2026-11-26T10:00:00.000Z', t2 = '2026-11-26T10:01:00.000Z';
   const dropped = trajectoryMetrics(makeTrajectory(CID_1, {
@@ -299,7 +299,7 @@ test('U9 Metrics: cwuSharpDrop recovers context occupancy without estimatedAfter
   assert.equal(nextTurn.context.compacted, undefined);
 });
 
-// 5. HTTP 直连 TrajectoryReader + backgroundOnly 30s 冷却绕过 + 进行中 CHECKPOINT 同步数回退重采
+// 5. Direct HTTP TrajectoryReader + backgroundOnly 30s cooldown bypass + in-progress CHECKPOINT rewind re-read
 test('U9 HTTP Direct: TrajectoryReader freshContext bypasses 6s/30s summary throttle, rewinds pending CHECKPOINT, and MetricsStore bypasses 30s backgroundOnly cooldown', async (t) => {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'prism-u9-http-'));
   t.after(() => fs.rmSync(tmpDir, { recursive: true, force: true }));
@@ -341,7 +341,7 @@ test('U9 HTTP Direct: TrajectoryReader freshContext bypasses 6s/30s summary thro
       }
       if (method === 'GetCascadeTrajectoryGeneratorMetadata') {
         const offset = Number(body?.generatorMetadataOffset || 0);
-        // 末条 generatorMetadata 指向 step 3：若无 pending CHECKPOINT 扫描，增量 offset=3 会跳过 step 2
+        // Final generatorMetadata points to step 3: without pending CHECKPOINT scan, incremental offset=3 would skip step 2
         const all = [makeChatGen(3, '2026-11-26T10:02:05.000Z', 420000)];
         return { generatorMetadata: all.slice(offset), numTotalGeneratorMetadata: all.length };
       }
@@ -361,7 +361,7 @@ test('U9 HTTP Direct: TrajectoryReader freshContext bypasses 6s/30s summary thro
   assert.ok(stepsCallOffsets.includes(2), 'pending CHECKPOINT at index 2 must rewind stepOffset from 3 back to 2');
   assert.equal(r2.trajectory.steps[2].status, 'CORTEX_STEP_STATUS_DONE');
 
-  // MetricsStore backgroundOnly 30s 冷却绕过验证
+  // Verify MetricsStore backgroundOnly 30s cooldown bypass
   const bgSummaryFreshArgs = [];
   let bgStarted = 0;
   const bgStore = new MetricsStore({ dataDir: tmpDir });
@@ -389,7 +389,7 @@ test('U9 HTTP Direct: TrajectoryReader freshContext bypasses 6s/30s summary thro
   assert.equal(bgStarted, 1, 'changed revision under freshContext must immediately restart background refresh');
 });
 
-// 6. Daemon telemetry-cache.mjs：向 _lazyStore.snapshot 透传 freshContext 且不误置 force
+// 6. Daemon telemetry-cache.mjs: forwards freshContext to _lazyStore.snapshot without escalating force
 test('U9 Daemon: ensureMetricsCollector forwards freshContext to _lazyStore.snapshot without escalating force', async () => {
   const received = [];
   const collect = await ensureMetricsCollector({
@@ -407,7 +407,7 @@ test('U9 Daemon: ensureMetricsCollector forwards freshContext to _lazyStore.snap
   assert.equal(received[0].conversationId, CID_1);
 });
 
-// 7 & 8. 前端 inline-fallback.js 完整事件驱动快刷、早停、二次压缩、busy 结束复核、竞态防回滚、mRes 联动与零泄漏
+// 7 & 8. Frontend inline-fallback.js event-driven fast refresh, early stop, second compact, busy-end check, race guard, mRes sync, and zero leaks
 function createCompactMockEnv({ cid = CID_1 } = {}) {
   const winListeners = new Map(), docListeners = new Map(), mos = [];
   const addL = (m, t, f) => { if (!m.has(t)) m.set(t, new Set()); m.get(t).add(f); };
@@ -578,7 +578,7 @@ test('U9 Frontend: /compact Enter, send click, slash option & Stop-button remova
   const bar = ctl.getPrimaryBar();
   assert.equal(bar.shadowRoot.getElementById('context-percent').textContent, '90%');
 
-  // 1) Enter 提交 /compact：~1.2s 内回落至 5% 并自动早停
+  // 1) Enter submits /compact: drops to 5% within ~1.2s and auto-stops early
   env.editor.textContent = '/compact';
   env.emitDoc('keydown', { key: 'Enter', target: env.editor });
   await sleep(1300);
@@ -587,7 +587,7 @@ test('U9 Frontend: /compact Enter, send click, slash option & Stop-button remova
   await sleep(1050);
   assert.equal(freshCount, 2, 'no extra freshContext polling after auto-stop');
 
-  // 2) 二次 /compact（基准已为 compacted=true、30%）不得因 sampledAt 变化误早停
+  // 2) Second /compact (baseline already compacted=true, 30%) must not early-stop falsely on sampledAt change
   currentSnap = makeSnap(153600, { compacted: true, sampledAt: '2026-11-26T10:01:00.000Z' });
   await ctl.refresh({ immediate: true });
   assert.equal(bar.shadowRoot.getElementById('context-percent').textContent, '30%');
@@ -596,7 +596,7 @@ test('U9 Frontend: /compact Enter, send click, slash option & Stop-button remova
   assert.equal(freshCount, 4, 'second /compact must NOT prematurely stop before tokens drop');
   assert.equal(bar.shadowRoot.getElementById('context-percent').textContent, '6%');
 
-  // 3) 点击发送按钮 & 斜杠菜单 /compact
+  // 3) Send button click & slash-menu /compact
   const beforeSend = freshCount;
   env.editor.textContent = '/compact';
   env.emitDoc('click', { target: env.sendBtn });
@@ -608,7 +608,7 @@ test('U9 Frontend: /compact Enter, send click, slash option & Stop-button remova
   await sleep(780);
   assert.ok(freshCount > beforeSlash, 'clicking slash /compact option must trigger burst');
 
-  // 4) Stop/Cancel 按钮消失（wasBusy -> !nowBusy）自动触发 180ms 快速复核
+  // 4) Stop/Cancel button removal (wasBusy -> !nowBusy) triggers 180ms fast recheck automatically
   currentSnap = makeSnap(435200, { compacted: false, sampledAt: '2026-11-26T10:02:00.000Z' });
   await ctl.refresh({ immediate: true });
   assert.equal(bar.shadowRoot.getElementById('context-percent').textContent, '85%');
@@ -648,7 +648,7 @@ test('U9 Frontend: reqGen prevents stale slow poll rollback, mRes syncs UI immed
   const bar = ctl.getPrimaryBar();
   assert.equal(bar.shadowRoot.getElementById('context-percent').textContent, '88%');
 
-  // 1) 竞态防回滚：慢普通请求晚于 freshContext 快刷到达，reqGen 丢弃 88% 旧包
+  // 1) Race anti-rollback: slow normal poll arrives after freshContext fast refresh; reqGen drops stale 88% packet
   const slowP = ctl.refresh({ immediate: true });
   const fastP = ctl.refresh({ immediate: true, freshContext: true });
   assert.equal(resolvers.length, 2, 'freshContext must bypass normal in-flight single-flight dedupe');
@@ -660,7 +660,7 @@ test('U9 Frontend: reqGen prevents stale slow poll rollback, mRes syncs UI immed
   await slowP;
   assert.equal(bar.shadowRoot.getElementById('context-percent').textContent, '5%');
 
-  // 2) mRes 跨桥即时同步渲染 + 防旧 sampledAt 回滚 + 防跨会话串台
+  // 2) Cross-bridge mRes instant sync render + stale sampledAt rollback guard + cross-session bleed guard
   const pNew = env.window.agPulseHost.getMetrics({ conversationId: CID_1 });
   resolvers.shift().resolve(makeSnap(20480, { compacted: true, sampledAt: '2026-11-26T10:00:06.000Z' }));
   await pNew;
@@ -676,7 +676,7 @@ test('U9 Frontend: reqGen prevents stale slow poll rollback, mRes syncs UI immed
   await pOther;
   assert.equal(bar.shadowRoot.getElementById('context-percent').textContent, '4%');
 
-  // 3) 失焦/隐藏 0 后台开销 & destroy() 100% 清理监听器
+  // 3) Zero background overhead on blur/hidden & 100% listener cleanup on destroy()
   const beforeBlur = burstCalls;
   ctl.notifyCompact(CID_1, [60, 60]);
   env.emitWin('blur');
@@ -708,32 +708,32 @@ test('U9 Frontend: burstGen prevents same-session re-arm race (no early-clear or
     const conv = env.document.querySelector('[data-testid="conversation-view"]');
     assert.equal(bar.shadowRoot.getElementById('context-percent').textContent, '88%');
 
-    // 1) 同会话二次 armCompactBurst：旧代际在途请求返回“已压缩”结果绝不能误清第 2 代际定时链
+    // 1) Second armCompactBurst on same session: stale in-flight compacted response must never clear gen-2 timer chain
     ctl.notifyCompact(CID_1, [20, 40, 40]);
     await sleep(35);
     assert.equal(freshCalls, 1, 'gen-1 first tick should be in-flight');
     const gen1Req = pending.shift();
 
-    // 在 gen-1 请求挂起期间，同会话触发第 2 次 burst（burstGen 递增）
+    // Trigger gen-2 burst on the same session while gen-1 request is still pending (increments burstGen)
     ctl.notifyCompact(CID_1, [45, 50]);
-    // gen-1 返回已压缩快照（若无 burstGen 校验，将命中 isCompactedDrop 并误调 clrBurst() 清掉 gen-2！）
+    // gen-1 resolves with compacted snapshot (without burstGen guard, isCompactedDrop would falsely call clrBurst() on gen-2)
     gen1Req.resolve(makeSnap(25600, { compacted: true, sampledAt: '2026-11-26T10:00:02.000Z' }));
     await sleep(70);
     assert.equal(freshCalls, 2, 'gen-1 compacted reply must NOT clear gen-2 burst timer');
 
-    // 2) 同会话再次重装：旧代际在途请求返回未压缩结果绝不能启动并行第二条定时链
+    // 2) Re-arm same session again: stale in-flight uncompacted response must never start a parallel second timer chain
     const gen2Req = pending.shift();
     ctl.notifyCompact(CID_1, [80, 200]);
-    // gen-2 返回未压缩快照（若无 burstGen 校验，将继续 stTm(tick, ...) 形成并行定时链！）
+    // gen-2 resolves with uncompacted snapshot (without burstGen guard, stTm(tick, ...) would spawn a parallel chain)
     gen2Req.resolve(makeSnap(450560, { compacted: false, sampledAt: '2026-11-26T10:00:01.000Z' }));
     await sleep(110);
     assert.equal(freshCalls, 3, 'gen-2 stale reply must NOT spawn a parallel timer chain');
-    // 清理 gen-3 在途请求并让其早停
+    // Drain gen-3 in-flight request and let it early-stop
     pending.shift().resolve(makeSnap(25600, { compacted: true, sampledAt: '2026-11-26T10:00:05.000Z' }));
     await sleep(30);
     assert.equal(bar.shadowRoot.getElementById('context-percent').textContent, '5%');
 
-    // 3) isStaleResult 拦截过期回包时直接返回，绝不写回 snapByCid（含 groups=[] 与 groups=[...] 两种形态）
+    // 3) isStaleResult drops stale responses immediately without writing back to snapByCid (both groups=[] and groups=[...])
     const slowP1 = ctl.refresh({ immediate: true });
     const fastP1 = ctl.refresh({ immediate: true, freshContext: true });
     const slowReq1 = pending.shift();
@@ -742,7 +742,7 @@ test('U9 Frontend: burstGen prevents same-session re-arm race (no early-clear or
     await fastP1;
     assert.equal(bar.shadowRoot.getElementById('context-percent').textContent, '4%');
 
-    // 过期慢回包携带 groups: []（绕过 mRes L253）直达 L712 isStaleResult，不得污染 snapByCid
+    // Stale slow packet with groups: [] (bypasses mRes L253) hits L712 isStaleResult and must not pollute snapByCid
     slowReq1.resolve({
       connection: 'renderer-proxy',
       groups: [],
@@ -755,7 +755,7 @@ test('U9 Frontend: burstGen prevents same-session re-arm race (no early-clear or
     assert.equal(bar.shadowRoot.getElementById('context-percent').textContent, '4%');
     assert.equal(ctl.getSnapshotForBar(CID_1)?.speed?.context?.usedTokens, 20480, 'stale reply (groups=[]) must NOT overwrite snapByCid');
 
-    // 过期慢回包携带 groups=[...] 且较旧 sampledAt，同样不得污染 snapByCid
+    // Stale slow packet with groups=[...] and older sampledAt must also not pollute snapByCid
     const slowP2 = ctl.refresh({ immediate: true });
     const fastP2 = ctl.refresh({ immediate: true, freshContext: true });
     const slowReq2 = pending.shift();
@@ -766,7 +766,7 @@ test('U9 Frontend: burstGen prevents same-session re-arm race (no early-clear or
     await slowP2;
     assert.equal(ctl.getSnapshotForBar(CID_1)?.speed?.context?.usedTokens, 25600, 'stale reply (older sampledAt) must NOT overwrite snapByCid');
 
-    // 切到 CID_2 再切回 CID_1：0ms 瞬显必须保持 5%，绝不短暂闪回 86%/88% 旧值
+    // Switch to CID_2 then back to CID_1: 0ms instant restore must stay 5% without briefly flashing stale 86%/88%
     conv.setAttribute('data-cascade-id', CID_2);
     env.window.location.pathname = `/c/${CID_2}`;
     env.window.location.href = `https://local/c/${CID_2}`;

@@ -1,5 +1,5 @@
 // Upstream: ATtacK030130/antigrative-dashboard v0.9.1 (MIT License — Copyright (c) 2026 AG Pulse contributors)
-// Integrated & adapted for Obsidian Prism under GPL-3.0-only compatibility terms.
+// Integrated for AGY Prism Studio (GPL-3.0-only).
 import { readFile, mkdir, writeFile, rename, unlink, readdir, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';

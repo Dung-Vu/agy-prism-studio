@@ -478,7 +478,7 @@ test(
     const workDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-prism-e2e-'));
     const installerExe = path.join(workDir, 'installer.exe');
     const installDir = path.join(workDir, 'installed');
-    const nativePluginDir = path.join(workDir, 'plugins', 'obsidian-prism');
+    const nativePluginDir = path.join(workDir, 'plugins', 'agy-prism-studio');
     const outInstall = path.join(workDir, 'install.json');
     const outUpgrade = path.join(workDir, 'upgrade.json');
     const outUninstall = path.join(workDir, 'uninstall.json');
@@ -505,9 +505,9 @@ test(
 
       // Prepare 0-byte empty host config.json, user secret file, ephemeral cache file, and usage rollup cache in sandbox config root
       const sandboxHostCfgPath = path.join(workDir, 'config.json');
-      const sandboxSecretPath = path.join(workDir, 'obsidian-prism-thought.json');
-      const sandboxCachePath = path.join(workDir, 'obsidian-prism-thought-cache.json');
-      const sandboxUsageCachePath = path.join(workDir, 'obsidian-prism-usage-rollup-cache.json');
+      const sandboxSecretPath = path.join(workDir, 'agy-prism-studio-thought.json');
+      const sandboxCachePath = path.join(workDir, 'agy-prism-studio-thought-cache.json');
+      const sandboxUsageCachePath = path.join(workDir, 'agy-prism-studio-usage-rollup-cache.json');
       fs.writeFileSync(sandboxHostCfgPath, '', 'utf8');
       fs.writeFileSync(sandboxSecretPath, JSON.stringify({ engine: 'gemini', apiKey: 'test-user-secret' }), 'utf8');
       fs.writeFileSync(sandboxCachePath, JSON.stringify({ entries: { a: '1' } }), 'utf8');
@@ -539,9 +539,9 @@ test(
       assert.equal(installResult.preservedExistingConfig, false);
       assert.deepEqual(installResult.injectedPages, ['Antigravity']);
       const hostRegistryAfterInstall = JSON.parse(fs.readFileSync(sandboxHostCfgPath, 'utf8'));
-      assert.deepEqual(hostRegistryAfterInstall.plugins['obsidian-prism'], { enabled: true });
-      assert.ok(fs.existsSync(path.join(installDir, 'obsidian-prism-watcher.exe')));
-      assert.ok(fs.existsSync(path.join(installDir, 'obsidian-prism-installer.exe')));
+      assert.deepEqual(hostRegistryAfterInstall.plugins['agy-prism-studio'], { enabled: true });
+      assert.ok(fs.existsSync(path.join(installDir, 'agy-prism-studio-watcher.exe')));
+      assert.ok(fs.existsSync(path.join(installDir, 'agy-prism-studio-installer.exe')));
       assert.ok(fs.existsSync(path.join(installDir, 'manifest.json')));
       assert.ok(fs.existsSync(path.join(installDir, 'host-workbench-enhancer.js')));
       assert.ok(fs.existsSync(path.join(installDir, 'vendor', 'pulse-dashboard', 'inline-fallback.js')));
@@ -593,7 +593,7 @@ test(
       assert.ok(injectedExpr.includes(`"lightPreset":"${expectedCfgObj.lightPreset}"`));
 
       // Verify watcher --once CLI mode works standalone against CDP
-      const watcherExe = path.join(installDir, 'obsidian-prism-watcher.exe');
+      const watcherExe = path.join(installDir, 'agy-prism-studio-watcher.exe');
       const onceOut = path.join(workDir, 'once.json');
       await runExe(
         watcherExe,
@@ -696,7 +696,7 @@ test(
         fs.writeFileSync(daemonPidPath, JSON.stringify({ pid: mockDaemonProc.pid }), 'utf8');
         await waitFor(() => {
           const logText = fs.existsSync(watchLogPath) ? fs.readFileSync(watchLogPath, 'utf8') : '';
-          return logText.includes('检测到本地守护服务运行中') ||
+          return logText.includes('Phát hiện daemon nền cục bộ đang chạy') ||
             logText.includes('Local background daemon detected; Watcher entering standby mode')
             ? true
             : null;
@@ -704,7 +704,7 @@ test(
         fs.unlinkSync(daemonPidPath);
         await waitFor(() => {
           const logText = fs.existsSync(watchLogPath) ? fs.readFileSync(watchLogPath, 'utf8') : '';
-          return logText.includes('本地守护服务已离线') ||
+          return logText.includes('Daemon nền cục bộ đã ngoại tuyến') ||
             logText.includes('Local background daemon offline; Watcher taking over live injection')
             ? true
             : null;
@@ -741,7 +741,7 @@ test(
       assert.equal(cfgAfterUpgrade.accentTone, 'iris');
 
       // 5. Test --uninstall from installed copy inside installDir (exercises self-delete, plugin cleanup & CDP cleanup)
-      const installedSelf = path.join(installDir, 'obsidian-prism-installer.exe');
+      const installedSelf = path.join(installDir, 'agy-prism-studio-installer.exe');
       await runExe(
         installedSelf,
         [
@@ -767,9 +767,9 @@ test(
       assert.equal(mockCdp.getLastRemovedExpr(), cdp.REMOVE_EXPRESSION);
       assert.equal(fs.existsSync(nativePluginDir), false);
       const hostRegistryAfterUninstall = JSON.parse(fs.readFileSync(sandboxHostCfgPath, 'utf8'));
-      assert.equal(hostRegistryAfterUninstall.plugins?.['obsidian-prism'], undefined);
+      assert.equal(hostRegistryAfterUninstall.plugins?.['agy-prism-studio'], undefined);
       assert.equal(fs.existsSync(sandboxCachePath), false, 'ephemeral thought cache must be removed on uninstall');
-      assert.equal(fs.existsSync(sandboxSecretPath), true, 'user secret file obsidian-prism-thought.json must be preserved');
+      assert.equal(fs.existsSync(sandboxSecretPath), true, 'user secret file agy-prism-studio-thought.json must be preserved');
       assert.equal(fs.existsSync(sandboxUsageCachePath), true, 'usage rollup cache must be preserved on default uninstall (without --purge-data)');
 
       await waitFor(() => (!fs.existsSync(installDir) ? true : null), 20000, 150);
@@ -794,25 +794,25 @@ test('CLI syncHostPluginRegistry safely initializes 0-byte config.json and prese
   const workDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-prism-cli-reg-'));
   try {
     const cfgPath = path.join(workDir, 'config.json');
-    const secretPath = path.join(workDir, 'obsidian-prism-thought.json');
-    const cachePath = path.join(workDir, 'obsidian-prism-thought-cache.json');
+    const secretPath = path.join(workDir, 'agy-prism-studio-thought.json');
+    const cachePath = path.join(workDir, 'agy-prism-studio-thought-cache.json');
     fs.writeFileSync(cfgPath, '', 'utf8');
     fs.writeFileSync(secretPath, '{"apiKey":"keep-me"}', 'utf8');
     fs.writeFileSync(cachePath, '{"cached":1}', 'utf8');
 
     assert.equal(cliInstaller.syncHostPluginRegistry(workDir, true), true);
     const enabledCfg = JSON.parse(fs.readFileSync(cfgPath, 'utf8'));
-    assert.deepEqual(enabledCfg.plugins['obsidian-prism'], { enabled: true });
+    assert.deepEqual(enabledCfg.plugins['agy-prism-studio'], { enabled: true });
 
     enabledCfg.plugins['antigravity-prism'] = { enabled: true };
-    enabledCfg.sidecars = { 'obsidian-prism/daemon': { enabled: true }, other: { enabled: true } };
+    enabledCfg.sidecars = { 'agy-prism-studio/daemon': { enabled: true }, other: { enabled: true } };
     fs.writeFileSync(cfgPath, JSON.stringify(enabledCfg, null, 2), 'utf8');
 
     assert.equal(cliInstaller.syncHostPluginRegistry(workDir, false), true);
     const cleanedCfg = JSON.parse(fs.readFileSync(cfgPath, 'utf8'));
-    assert.equal(cleanedCfg.plugins['obsidian-prism'], undefined);
+    assert.equal(cleanedCfg.plugins['agy-prism-studio'], undefined);
     assert.equal(cleanedCfg.plugins['antigravity-prism'], undefined);
-    assert.equal(cleanedCfg.sidecars['obsidian-prism/daemon'], undefined);
+    assert.equal(cleanedCfg.sidecars['agy-prism-studio/daemon'], undefined);
     assert.deepEqual(cleanedCfg.sidecars.other, { enabled: true });
     assert.equal(fs.existsSync(cachePath), false);
     assert.equal(fs.existsSync(secretPath), true);
@@ -828,7 +828,7 @@ test(
     const workDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-prism-zero-node-'));
     const installerExe = path.join(workDir, 'installer.exe');
     const installDir = path.join(workDir, 'installed');
-    const nativePluginDir = path.join(workDir, 'plugins', 'obsidian-prism');
+    const nativePluginDir = path.join(workDir, 'plugins', 'agy-prism-studio');
     const outInstall = path.join(workDir, 'install.json');
     const outStatus = path.join(workDir, 'status.json');
     const outUninstall = path.join(workDir, 'uninstall.json');
@@ -1002,7 +1002,7 @@ test(
     const workDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-prism-v233-'));
     const installerExe = path.join(workDir, 'installer.exe');
     const installDir = path.join(workDir, 'installed');
-    const nativePluginDir = path.join(workDir, 'plugins', 'obsidian-prism');
+    const nativePluginDir = path.join(workDir, 'plugins', 'agy-prism-studio');
     const shortcutDir = path.join(workDir, 'shortcuts');
     const fakeBinDir = path.join(workDir, 'fake-bin');
     const fakeAppData = path.join(workDir, 'appdata');
@@ -1063,7 +1063,7 @@ test(
     });
 
     const relInstallDir = path.join(workDir, 'rel-installed');
-    const relPluginDir = path.join(workDir, 'rel-plugins', 'obsidian-prism');
+    const relPluginDir = path.join(workDir, 'rel-plugins', 'agy-prism-studio');
     const relShortcutDir = path.join(workDir, 'rel-shortcuts');
     const relOutInstall = path.join(workDir, 'rel-install.json');
     const relInstallerExe = path.join(workDir, 'release-installer.exe');
@@ -1087,8 +1087,8 @@ test(
       fs.writeFileSync(icoPath, buildMultiResIco());
       const verInfo = { version: cdp.PLUGIN_VERSION || '1.0.9', windows4: '1.0.9.0' };
       const watcherAsm = path.join(stageDir, 'WatcherAssemblyInfo.cs');
-      fs.writeFileSync(watcherAsm, generateAssemblyInfoCs({ title: 'Obsidian Prism Watcher', description: 'Debug test watcher', ...verInfo }), 'utf8');
-      const watcherOut = path.join(stageDir, 'obsidian-prism-watcher.exe');
+      fs.writeFileSync(watcherAsm, generateAssemblyInfoCs({ title: 'AGY Prism Studio Watcher', description: 'Debug test watcher', ...verInfo }), 'utf8');
+      const watcherOut = path.join(stageDir, 'agy-prism-studio-watcher.exe');
       execFileSync(csc, [
         '/nologo', '/utf8output', '/codepage:65001', '/warnaserror', '/target:winexe', '/define:DEBUG',
         `/win32icon:${icoPath}`,
@@ -1107,7 +1107,7 @@ test(
       const manifestJson = JSON.stringify(manifest, null, 2) + '\n';
       const activeConfigFile = resolveActiveConfigFile();
       const topEntries = [
-        { name: 'obsidian-prism-watcher.exe', data: fs.readFileSync(watcherOut) },
+        { name: 'agy-prism-studio-watcher.exe', data: fs.readFileSync(watcherOut) },
         { name: 'manifest.json', data: Buffer.from(manifestJson, 'utf8') },
         { name: 'style.css', data: Buffer.from(cdp.readCss(), 'utf8') },
         { name: 'config.json', data: fs.readFileSync(activeConfigFile) },
@@ -1129,7 +1129,7 @@ test(
       ]));
 
       const setupAsm = path.join(stageDir, 'InstallerAssemblyInfo.cs');
-      fs.writeFileSync(setupAsm, generateAssemblyInfoCs({ title: 'Obsidian Prism Installer', description: 'Debug test installer', ...verInfo }), 'utf8');
+      fs.writeFileSync(setupAsm, generateAssemblyInfoCs({ title: 'AGY Prism Studio Installer', description: 'Debug test installer', ...verInfo }), 'utf8');
       execFileSync(csc, [
         '/nologo', '/utf8output', '/codepage:65001', '/warnaserror', '/target:winexe', '/define:DEBUG',
         `/win32icon:${icoPath}`,
@@ -1173,7 +1173,7 @@ test(
         20000,
         relEnv
       );
-      const relWatcherBytes = fs.readFileSync(path.join(relInstallDir, 'obsidian-prism-watcher.exe'));
+      const relWatcherBytes = fs.readFileSync(path.join(relInstallDir, 'agy-prism-studio-watcher.exe'));
       for (const mockKey of ['AG_PRISM_MOCK_BARE_HOST_PID', 'AG_PRISM_MOCK_BARE_HOST_UPTIME_MS', 'AG_PRISM_MOCK_RELAUNCH_DECISION']) {
         assert.equal(relWatcherBytes.includes(Buffer.from(mockKey, 'utf16le')), false, `Release watcher.exe must strip ${mockKey}`);
       }
@@ -1565,7 +1565,7 @@ test('remove.js preserves usage rollup cache by default and --purge-data safely 
   try {
     const geminiDir = path.join(workDir, '.gemini');
     const cfgDir = path.join(geminiDir, 'config');
-    const telemetryDir = path.join(geminiDir, 'antigravity', 'sidecar_data', 'obsidian-prism', 'telemetry');
+    const telemetryDir = path.join(geminiDir, 'antigravity', 'sidecar_data', 'agy-prism-studio', 'telemetry');
     const redlineDir = path.join(geminiDir, 'antigravity', 'conversations_archive');
     const overrideDir = path.join(workDir, 'override-usage');
     fs.mkdirSync(cfgDir, { recursive: true });
@@ -1573,16 +1573,16 @@ test('remove.js preserves usage rollup cache by default and --purge-data safely 
     fs.mkdirSync(redlineDir, { recursive: true });
     fs.mkdirSync(overrideDir, { recursive: true });
 
-    const usageCachePath = path.join(cfgDir, 'obsidian-prism-usage-rollup-cache.json');
-    const thoughtCfgPath = path.join(cfgDir, 'obsidian-prism-thought.json');
-    const thoughtCachePath = path.join(cfgDir, 'obsidian-prism-thought-cache.json');
-    const backupCfgPath = path.join(cfgDir, 'obsidian-prism-config.backup.json');
-    const sidebarCfgPath = path.join(cfgDir, 'obsidian-prism-sidebar.json');
-    const sidebarBakPath = path.join(cfgDir, 'obsidian-prism-sidebar.json.v1.bak');
+    const usageCachePath = path.join(cfgDir, 'agy-prism-studio-usage-rollup-cache.json');
+    const thoughtCfgPath = path.join(cfgDir, 'agy-prism-studio-thought.json');
+    const thoughtCachePath = path.join(cfgDir, 'agy-prism-studio-thought-cache.json');
+    const backupCfgPath = path.join(cfgDir, 'agy-prism-studio-config.backup.json');
+    const sidebarCfgPath = path.join(cfgDir, 'agy-prism-studio-sidebar.json');
+    const sidebarBakPath = path.join(cfgDir, 'agy-prism-studio-sidebar.json.v1.bak');
     const telSamplePath = path.join(telemetryDir, 'sample.json');
-    const safeOverrideUsagePath = path.join(overrideDir, 'obsidian-prism-usage-rollup-cache.json');
+    const safeOverrideUsagePath = path.join(overrideDir, 'agy-prism-studio-usage-rollup-cache.json');
     const hijackedNamePath = path.join(overrideDir, 'not-prism-file.json');
-    const redlineUsagePath = path.join(redlineDir, 'obsidian-prism-usage-rollup-cache.json');
+    const redlineUsagePath = path.join(redlineDir, 'agy-prism-studio-usage-rollup-cache.json');
 
     fs.writeFileSync(usageCachePath, '{"version":2,"scopes":{"local":{}}}', 'utf8');
     fs.writeFileSync(thoughtCfgPath, '{"engine":"gemini"}', 'utf8');
@@ -1612,9 +1612,9 @@ test('remove.js preserves usage rollup cache by default and --purge-data safely 
       env: baseEnv,
       stdio: 'pipe',
     });
-    assert.equal(fs.existsSync(usageCachePath), true, 'default remove.js must preserve obsidian-prism-usage-rollup-cache.json');
+    assert.equal(fs.existsSync(usageCachePath), true, 'default remove.js must preserve agy-prism-studio-usage-rollup-cache.json');
     assert.equal(fs.existsSync(safeOverrideUsagePath), true, 'default remove.js must preserve PRISM_USAGE_CACHE_PATH');
-    assert.equal(fs.existsSync(thoughtCfgPath), true, 'default remove.js must preserve obsidian-prism-thought.json');
+    assert.equal(fs.existsSync(thoughtCfgPath), true, 'default remove.js must preserve agy-prism-studio-thought.json');
     assert.equal(fs.existsSync(telSamplePath), true, 'default remove.js must preserve telemetry dir');
 
     // 2. `node remove.js --purge-data` cleans usage rollup cache, configs, caches, safe override, and telemetry
@@ -1622,7 +1622,7 @@ test('remove.js preserves usage rollup cache by default and --purge-data safely 
       env: baseEnv,
       stdio: 'pipe',
     });
-    assert.equal(fs.existsSync(usageCachePath), false, '--purge-data must remove obsidian-prism-usage-rollup-cache.json');
+    assert.equal(fs.existsSync(usageCachePath), false, '--purge-data must remove agy-prism-studio-usage-rollup-cache.json');
     assert.equal(fs.existsSync(safeOverrideUsagePath), false, '--purge-data must remove safe PRISM_USAGE_CACHE_PATH override');
     assert.equal(fs.existsSync(thoughtCfgPath), false);
     assert.equal(fs.existsSync(thoughtCachePath), false);
@@ -1640,7 +1640,7 @@ test('remove.js preserves usage rollup cache by default and --purge-data safely 
     // 4. Symlink guard: symlinked usage cache file must never be unlinked (best-effort on platforms allowing file symlinks)
     const realVictim = path.join(workDir, 'victim.json');
     fs.writeFileSync(realVictim, '{"protected":true}', 'utf8');
-    const symlinkCache = path.join(cfgDir, 'obsidian-prism-usage-rollup-cache.json');
+    const symlinkCache = path.join(cfgDir, 'agy-prism-studio-usage-rollup-cache.json');
     let symlinkCreated = false;
     try {
       fs.symlinkSync(realVictim, symlinkCache);
@@ -1671,7 +1671,7 @@ test('remove.js P1-5: --purge-data waits for slow-exiting daemon flush before de
     const cfgDir = path.join(geminiDir, 'config');
     fs.mkdirSync(cfgDir, { recursive: true });
 
-    const usageCachePath = path.join(cfgDir, 'obsidian-prism-usage-rollup-cache.json');
+    const usageCachePath = path.join(cfgDir, 'agy-prism-studio-usage-rollup-cache.json');
     const flushMarkerPath = path.join(workDir, 'remove-flushed.marker');
     const triggerFilePath = path.join(workDir, 'remove-sigterm.trigger');
     const readyMarkerPath = path.join(workDir, 'remove-daemon.ready');
@@ -1800,13 +1800,13 @@ test('remove.js P1-5: --purge-data waits for slow-exiting daemon flush before de
 });
 
 test(
-  'Windows installer.exe --uninstall --purge-data removes obsidian-prism-usage-rollup-cache.json & safe PRISM_USAGE_CACHE_PATH while sparing redline/hijacked files',
+  'Windows installer.exe --uninstall --purge-data removes agy-prism-studio-usage-rollup-cache.json & safe PRISM_USAGE_CACHE_PATH while sparing redline/hijacked files',
   { skip: process.platform !== 'win32' ? 'Windows-only installer.exe --purge-data E2E test' : false },
   async () => {
     const csSrc = fs.readFileSync(path.join(ROOT_DIR, 'installer', 'setup', 'Program.cs'), 'utf8');
     assert.ok(
-      csSrc.includes('"obsidian-prism-usage-rollup-cache.json"'),
-      'Program.cs PurgeUserPluginData must include obsidian-prism-usage-rollup-cache.json'
+      csSrc.includes('"agy-prism-studio-usage-rollup-cache.json"'),
+      'Program.cs PurgeUserPluginData must include agy-prism-studio-usage-rollup-cache.json'
     );
 
     const workDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-prism-win-purge-usage-'));
@@ -1814,7 +1814,7 @@ test(
     const installDir = path.join(workDir, 'installed');
     const geminiDir = path.join(workDir, '.gemini');
     const cfgDir = path.join(geminiDir, 'config');
-    const nativePluginDir = path.join(cfgDir, 'plugins', 'obsidian-prism');
+    const nativePluginDir = path.join(cfgDir, 'plugins', 'agy-prism-studio');
     const overrideDir = path.join(workDir, 'override');
     const redlineDir = path.join(geminiDir, 'antigravity', 'conversations_archive');
     const outPurge = path.join(workDir, 'purge.json');
@@ -1825,12 +1825,12 @@ test(
     fs.mkdirSync(overrideDir, { recursive: true });
     fs.mkdirSync(redlineDir, { recursive: true });
 
-    const usageCachePath = path.join(cfgDir, 'obsidian-prism-usage-rollup-cache.json');
-    const safeOverridePath = path.join(overrideDir, 'obsidian-prism-usage-rollup-cache.json');
-    const thoughtCfgPath = path.join(cfgDir, 'obsidian-prism-thought.json');
-    const wallpaperCfgPath = path.join(cfgDir, 'obsidian-prism-wallpaper.json');
+    const usageCachePath = path.join(cfgDir, 'agy-prism-studio-usage-rollup-cache.json');
+    const safeOverridePath = path.join(overrideDir, 'agy-prism-studio-usage-rollup-cache.json');
+    const thoughtCfgPath = path.join(cfgDir, 'agy-prism-studio-thought.json');
+    const wallpaperCfgPath = path.join(cfgDir, 'agy-prism-studio-wallpaper.json');
     const hijackedPath = path.join(overrideDir, 'important-user-data.json');
-    const redlinePath = path.join(redlineDir, 'obsidian-prism-usage-rollup-cache.json');
+    const redlinePath = path.join(redlineDir, 'agy-prism-studio-usage-rollup-cache.json');
 
     fs.writeFileSync(usageCachePath, '{"version":2,"scopes":{"local":{}}}', 'utf8');
     fs.writeFileSync(safeOverridePath, '{"version":2,"scopes":{"ssh:prod":{}}}', 'utf8');
@@ -1865,10 +1865,10 @@ test(
 
       const purgeRes = JSON.parse(fs.readFileSync(outPurge, 'utf8'));
       assert.equal(purgeRes.ok, true);
-      assert.equal(fs.existsSync(usageCachePath), false, 'installer.exe --purge-data must delete obsidian-prism-usage-rollup-cache.json');
+      assert.equal(fs.existsSync(usageCachePath), false, 'installer.exe --purge-data must delete agy-prism-studio-usage-rollup-cache.json');
       assert.equal(fs.existsSync(safeOverridePath), false, 'installer.exe --purge-data must delete safe PRISM_USAGE_CACHE_PATH');
       assert.equal(fs.existsSync(thoughtCfgPath), false);
-      assert.equal(fs.existsSync(wallpaperCfgPath), false, 'installer.exe --purge-data must delete obsidian-prism-wallpaper.json');
+      assert.equal(fs.existsSync(wallpaperCfgPath), false, 'installer.exe --purge-data must delete agy-prism-studio-wallpaper.json');
 
       // Re-run with hijacked filename & redline path -> must be strictly refused
       for (const dangerousTarget of [hijackedPath, redlinePath]) {
@@ -1933,20 +1933,20 @@ test('Windows C# installer & watcher bilingual vi/en i18n coverage: InstallerI18
 
   // 3. Key window/button/relaunch prompt English strings exist
   for (const phrase of [
-    'Obsidian Prism Installer',
+    'AGY Prism Studio Installer',
     'Uninstall & Reset',
     'Open Config Dir',
     'Install Now',
     'Reinstall / Update',
     'Launch Antigravity',
     'Done & Close',
-    'Activate Obsidian Prism Now',
+    'Activate AGY Prism Studio Now',
     'Confirm Uninstall',
   ]) {
     assert.ok(setupCs.includes(`"${phrase}"`), `setup/Program.cs must include English UI phrase: ${phrase}`);
   }
-  assert.ok(cdpCs.includes('"Obsidian Prism · Restore UI Connection"'));
-  assert.ok(cdpCs.includes('Reopen Antigravity now to restore the Obsidian Prism interface?'));
+  assert.ok(cdpCs.includes('"AGY Prism Studio · Restore UI Connection"'));
+  assert.ok(cdpCs.includes('Reopen Antigravity now to restore the AGY Prism Studio interface?'));
 
   // 4. Static audit: zero CJK string literals across all 4 C# files, and every Tr/TrFormat call has clean vi + en arguments.
   const allowedMatchKeywords = new Set();
@@ -2229,11 +2229,11 @@ test(
       assert.equal(out.parsePairOk, true);
       assert.equal(out.parseEqOk, true);
 
-      assert.equal(out.captionEn, 'Obsidian Prism · Restore UI Connection');
+      assert.equal(out.captionEn, 'AGY Prism Studio · Restore UI Connection');
       assert.equal(/[\u4e00-\u9fa5]/.test(out.captionEn), false);
       assert.equal(/[\u4e00-\u9fa5]/.test(out.textEn), false);
       assert.ok(out.textEn.includes('--remote-debugging-port=0'));
-      assert.ok(out.textEn.includes('Obsidian Prism'));
+      assert.ok(out.textEn.includes('AGY Prism Studio'));
       assert.equal(/[\u4e00-\u9fa5]/.test(out.captionVi), false);
       assert.equal(/[\u4e00-\u9fa5]/.test(out.textVi), false);
       assert.ok(out.captionVi.includes('Khôi phục kết nối giao diện'));
@@ -2258,7 +2258,7 @@ test(
     const workDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-prism-i18n-e2e-'));
     const installerExe = path.join(workDir, 'installer.exe');
     const installDir = path.join(workDir, 'installed');
-    const nativePluginDir = path.join(workDir, 'plugins', 'obsidian-prism');
+    const nativePluginDir = path.join(workDir, 'plugins', 'agy-prism-studio');
     const outHelpEn = path.join(workDir, 'help-en.txt');
     const outHelpVi = path.join(workDir, 'help-vi.txt');
     const outStatusEnvEn = path.join(workDir, 'status-env-en.json');
@@ -2280,9 +2280,9 @@ test(
       const helpVi = fs.readFileSync(outHelpVi, 'utf8');
       assert.equal(/[\u4e00-\u9fa5]/.test(helpEn), false, `English --help must not contain CJK: ${helpEn}`);
       assert.equal(/[\u4e00-\u9fa5]/.test(helpVi), false, `Vietnamese --help must not contain CJK: ${helpVi}`);
-      assert.ok(helpEn.includes('Obsidian Prism Installer for Windows'));
+      assert.ok(helpEn.includes('AGY Prism Studio Installer for Windows'));
       assert.ok(helpEn.includes('--lang <vi|en>'));
-      assert.ok(helpVi.includes('Trình cài đặt Obsidian Prism cho Windows') && helpVi.includes('--lang <vi|en>'));
+      assert.ok(helpVi.includes('Trình cài đặt AGY Prism Studio cho Windows') && helpVi.includes('--lang <vi|en>'));
 
       // 2. Priority check via --status: CLI --lang overrides AG_PRISM_LANG
       await runExe(
@@ -2342,18 +2342,18 @@ test(
       const watchLogEn = await waitFor(() => {
         if (!fs.existsSync(watchLogPath)) return null;
         const t = fs.readFileSync(watchLogPath, 'utf8');
-        return t.includes('[✓] Injected obsidian-prism:') ? t : null;
+        return t.includes('[✓] Injected agy-prism-studio:') ? t : null;
       }, 6000, 120);
       assert.ok(watchLogEn.includes('watcher started'));
       assert.ok(watchLogEn.includes('[+] Connected to debug port'));
       assert.equal(/[\u4e00-\u9fa5]/.test(watchLogEn), false, `English watch.log must not contain CJK: ${watchLogEn}`);
 
       // 4. Watcher --help --lang en
-      const watcherExe = path.join(installDir, 'obsidian-prism-watcher.exe');
+      const watcherExe = path.join(installDir, 'agy-prism-studio-watcher.exe');
       await runExe(watcherExe, ['--help', '--lang', 'en', '--out', outWatcherHelpEn], 10000, { ...process.env, AG_PRISM_LANG: 'vi' });
       const watcherHelpEn = fs.readFileSync(outWatcherHelpEn, 'utf8');
       assert.equal(/[\u4e00-\u9fa5]/.test(watcherHelpEn), false);
-      assert.ok(watcherHelpEn.includes('Obsidian Prism Background Watcher'));
+      assert.ok(watcherHelpEn.includes('AGY Prism Studio Background Watcher'));
 
       // 5. Silent uninstall in English mode via AG_PRISM_LANG=en
       await runExe(
@@ -2766,6 +2766,161 @@ test(
       assert.equal(res.persisted.mascot, 'r:c1,d1+m');
       assert.equal(res.persisted.customFutureKey, 'preserve-me');
       assert.equal(Object.prototype.hasOwnProperty.call(res.persisted, 'invalidIgnored'), false);
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  }
+);
+
+test(
+  'Windows C# P1/P2 audit regressions: legacy obsidian-prism registry/sibling migration, compile-cache purge, custom --dir watcher parity & InstallManifest protected paths',
+  { skip: process.platform !== 'win32' ? 'Windows-only csc runtime verification' : false },
+  () => {
+    const setupCs = fs.readFileSync(path.join(ROOT_DIR, 'installer', 'setup', 'Program.cs'), 'utf8');
+    const watcherCs = fs.readFileSync(path.join(ROOT_DIR, 'installer', 'watcher', 'Program.cs'), 'utf8');
+    const manifestCs = fs.readFileSync(path.join(ROOT_DIR, 'installer', 'common', 'InstallManifest.cs'), 'utf8');
+    const cdpCs = fs.readFileSync(path.join(ROOT_DIR, 'installer', 'common', 'CdpClient.cs'), 'utf8');
+
+    // P1 #2: Legacy Windows constants, StopWatcherInDir legacy stop event, StopLegacyNodeWatchers
+    assert.ok(setupCs.includes('LegacyUninstallRegSubKey = @"Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\ObsidianPrism"'));
+    assert.ok(setupCs.includes('LegacyStartupLnkName = "Obsidian-Prism.lnk"'));
+    assert.ok(setupCs.includes('LegacyWatcherExeName = "obsidian-prism-watcher.exe"'));
+    assert.ok(setupCs.includes('Local\\\\ObsidianPrismStop_'));
+    assert.ok(setupCs.includes('cmd.IndexOf("obsidian-prism"'));
+    assert.ok(cdpCs.includes('name == "obsidian-prism-watcher"'));
+    assert.ok(cdpCs.includes('cmd.Contains("obsidian-prism")'));
+
+    // P1 #9: Watcher custom --dir matches setup's <parent>/<baseName>-native-plugin convention
+    assert.ok(watcherCs.includes('"-native-plugin"'), 'Watcher custom --dir must derive <parent>/<baseName>-native-plugin');
+    assert.equal(watcherCs.includes('"agy-prism-studio-plugin"'), false, 'Watcher must not use stale agy-prism-studio-plugin fallback');
+
+    // P2: InstallManifest.cs default protected paths include project-partitions.json & .bundle-cache/
+    assert.ok(manifestCs.includes('"project-partitions.json"'));
+    assert.ok(manifestCs.includes('".bundle-cache/"'));
+
+    // Runtime C# probe: SyncHostPluginRegistry strips obsidian-prism + obsidian-prism/daemon on BOTH enable and disable,
+    // CleanupLegacySiblingPluginDirs migrates obsidian-prism config/partitions/custom.css, and PurgeLegacyAndCompileCache cleans compile-cache + legacy files.
+    const winDir = process.env.WINDIR || 'C:\\Windows';
+    const csc = [
+      path.join(winDir, 'Microsoft.NET', 'Framework64', 'v4.0.30319', 'csc.exe'),
+      path.join(winDir, 'Microsoft.NET', 'Framework', 'v4.0.30319', 'csc.exe'),
+    ].find((p) => fs.existsSync(p));
+    assert.ok(csc, 'Expected .NET Framework csc.exe on Windows');
+
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-prism-cs-legacy-reg-'));
+    try {
+      const geminiRoot = path.join(tmpDir, '.gemini');
+      const cfgDir = path.join(geminiRoot, 'config');
+      const pluginsDir = path.join(cfgDir, 'plugins');
+      const targetPlugin = path.join(pluginsDir, 'agy-prism-studio');
+      const legacyPlugin = path.join(pluginsDir, 'obsidian-prism');
+      const compileCacheDir = path.join(geminiRoot, 'antigravity', 'sidecar_data', 'agy-prism-studio', 'compile-cache');
+      const legacySidecarDir = path.join(geminiRoot, 'antigravity', 'sidecar_data', 'obsidian-prism', 'telemetry');
+      const redlineDir = path.join(geminiRoot, 'antigravity', 'conversations_archive');
+      fs.mkdirSync(targetPlugin, { recursive: true });
+      fs.mkdirSync(legacyPlugin, { recursive: true });
+      fs.mkdirSync(compileCacheDir, { recursive: true });
+      fs.mkdirSync(legacySidecarDir, { recursive: true });
+      fs.mkdirSync(redlineDir, { recursive: true });
+
+      fs.writeFileSync(path.join(legacyPlugin, 'config.json'), '{"palette":"warm","language":"en"}\n', 'utf8');
+      fs.writeFileSync(path.join(legacyPlugin, 'project-partitions.json'), '{"groups":[]}\n', 'utf8');
+      fs.writeFileSync(path.join(legacyPlugin, 'custom.css'), '/* user */\n', 'utf8');
+      fs.writeFileSync(path.join(compileCacheDir, 'chunk.cache'), 'cached', 'utf8');
+      fs.writeFileSync(path.join(legacySidecarDir, 'ledger.json'), '{}', 'utf8');
+      fs.writeFileSync(path.join(cfgDir, 'obsidian-prism-thought.json'), '{"key":"old"}', 'utf8');
+      fs.writeFileSync(path.join(cfgDir, 'obsidian-prism-sidebar.json.v1.bak'), '{}', 'utf8');
+      fs.writeFileSync(path.join(redlineDir, 'keep.txt'), 'safe', 'utf8');
+      fs.writeFileSync(
+        path.join(cfgDir, 'config.json'),
+        JSON.stringify({
+          plugins: { 'obsidian-prism': { enabled: true }, 'antigravity-prism': { enabled: true }, other: { enabled: true } },
+          sidecars: { 'obsidian-prism/daemon': { enabled: true }, 'other/daemon': { enabled: true } },
+        }),
+        'utf8'
+      );
+
+      const probeCs = path.join(tmpDir, 'ProbeLegacy.cs');
+      const probeExe = path.join(tmpDir, 'ProbeLegacy.exe');
+      fs.writeFileSync(
+        probeCs,
+        [
+          'using System;',
+          'using System.IO;',
+          'using AgyClaudeStyle;',
+          'using AgyClaudeStyle.Installer;',
+          'class ProbeLegacy {',
+          '  static void Main(string[] args) {',
+          '    string targetPlugin = args[0];',
+          '    string cfgDir = args[1];',
+          '    string geminiRoot = args[2];',
+          '    CdpHelper.SyncHostPluginRegistry(targetPlugin, true);',
+          '    string afterEnable = File.ReadAllText(Path.Combine(cfgDir, "config.json"));',
+          '    InstallManifestHelper.CleanupLegacySiblingPluginDirs(',
+          '      targetPlugin, (d) => {}, (d) => false, (p) => false,',
+          '      (p) => File.Exists(p), (s, d) => File.Copy(s, d, false),',
+          '      (d) => Directory.Delete(d, true), (d) => {});',
+          '    InstallManifestHelper.PurgeLegacyAndCompileCache(',
+          '      cfgDir, geminiRoot, new string[] { "agy-prism-studio-thought.json" },',
+          '      (f) => { if (File.Exists(f)) File.Delete(f); }, (d) => false, (a, b) => {},',
+          '      (d) => Directory.Delete(d, true));',
+          '    CdpHelper.SyncHostPluginRegistry(targetPlugin, false);',
+          '    string afterDisable = File.ReadAllText(Path.Combine(cfgDir, "config.json"));',
+          '    Console.Write(MiniJson.Stringify(new System.Collections.Generic.Dictionary<string, object> {',
+          '      { "afterEnable", afterEnable },',
+          '      { "afterDisable", afterDisable },',
+          '    }, false));',
+          '  }',
+          '}',
+        ].join('\n'),
+        'utf8'
+      );
+      execFileSync(
+        csc,
+        [
+          '/nologo',
+          '/utf8output',
+          '/codepage:65001',
+          '/warnaserror',
+          '/target:exe',
+          `/out:${probeExe}`,
+          '/r:System.dll',
+          '/r:System.Core.dll',
+          '/r:System.Drawing.dll',
+          '/r:System.IO.Compression.dll',
+          '/r:System.Net.Http.dll',
+          '/r:System.Windows.Forms.dll',
+          path.join(ROOT_DIR, 'installer', 'common', 'MiniJson.cs'),
+          path.join(ROOT_DIR, 'installer', 'common', 'CdpClient.cs'),
+          path.join(ROOT_DIR, 'installer', 'common', 'InstallManifest.cs'),
+          probeCs,
+        ],
+        { stdio: 'pipe' }
+      );
+      const out = JSON.parse(execFileSync(probeExe, [targetPlugin, cfgDir, geminiRoot], { encoding: 'utf8' }));
+      const enabledCfg = JSON.parse(out.afterEnable);
+      assert.equal(enabledCfg.plugins['agy-prism-studio'].enabled, true);
+      assert.equal(enabledCfg.plugins['obsidian-prism'], undefined, 'Enable must strip legacy obsidian-prism plugin entry');
+      assert.equal(enabledCfg.plugins['antigravity-prism'], undefined);
+      assert.equal(enabledCfg.sidecars['obsidian-prism/daemon'], undefined, 'Enable must strip legacy obsidian-prism/daemon sidecar entry');
+      assert.equal(enabledCfg.plugins.other.enabled, true);
+      assert.equal(enabledCfg.sidecars['other/daemon'].enabled, true);
+
+      const disabledCfg = JSON.parse(out.afterDisable);
+      assert.equal(disabledCfg.plugins['agy-prism-studio'], undefined);
+      assert.equal(disabledCfg.plugins['obsidian-prism'], undefined);
+      assert.equal(disabledCfg.sidecars['obsidian-prism/daemon'], undefined);
+      assert.equal(disabledCfg.plugins.other.enabled, true);
+
+      assert.equal(fs.existsSync(legacyPlugin), false, 'Legacy obsidian-prism sibling plugin dir must be removed');
+      assert.ok(fs.readFileSync(path.join(targetPlugin, 'config.json'), 'utf8').includes('"warm"'), 'Legacy config.json must be migrated');
+      assert.equal(fs.existsSync(path.join(targetPlugin, 'project-partitions.json')), true, 'Legacy project-partitions.json must be migrated');
+      assert.equal(fs.existsSync(path.join(targetPlugin, 'custom.css')), true, 'Legacy custom.css must be migrated');
+      assert.equal(fs.existsSync(compileCacheDir), false, 'compile-cache must be purged');
+      assert.equal(fs.existsSync(path.join(geminiRoot, 'antigravity', 'sidecar_data', 'obsidian-prism')), false, 'legacy sidecar_data/obsidian-prism must be purged');
+      assert.equal(fs.existsSync(path.join(cfgDir, 'obsidian-prism-thought.json')), false, 'legacy obsidian-prism-thought.json must be purged');
+      assert.equal(fs.existsSync(path.join(cfgDir, 'obsidian-prism-sidebar.json.v1.bak')), false, 'legacy sidebar bak must be purged');
+      assert.equal(fs.existsSync(path.join(redlineDir, 'keep.txt')), true, 'Redline conversations_archive must remain untouched');
     } finally {
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }

@@ -1,4 +1,4 @@
-// 在线同步升级兼容与单源 SYNC_SUBDIRS 契约回归测试（按模块域命名）
+// Online repo-sync upgrade compatibility and single-source SYNC_SUBDIRS contract regression tests
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -34,8 +34,8 @@ function mkTmp(prefix) {
 }
 
 /**
- * 精准复刻旧版（<= v1.0.8-beta.3）sidecars/daemon/main.mjs 中的在线 Git 同步算法：
- * 仅动态加载新仓 cdp.js 的 SYNC_ROOT_FILES，且子目录仅硬编码拷贝 assets / vendor / sidecars（不含 src/）。
+ * Faithfully reproduces the legacy (<= v1.0.8-beta.3) online Git sync algorithm from sidecars/daemon/main.mjs:
+ * dynamically loads SYNC_ROOT_FILES from new cdp.js, but hardcodes only assets / vendor / sidecars subdirs (excluding src/).
  */
 function runLegacyPreModularRepoSync(repoDir, pluginDir, fallbackFilesList) {
   const repoRoot = path.resolve(repoDir);
@@ -136,7 +136,7 @@ function runLegacyPreModularRepoSync(repoDir, pluginDir, fallbackFilesList) {
     }
   };
 
-  // 旧版仅硬编码 3 个目录，不包含 src/
+  // Legacy build hardcoded only 3 subdirs and omitted src/
   syncSubDir('assets');
   syncSubDir('vendor');
   syncSubDir('sidecars');

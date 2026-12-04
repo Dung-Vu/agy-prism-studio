@@ -123,7 +123,7 @@ test('Law 4+: Declarative CHANNEL_REGISTRY multi-channel payloads stay within pe
     lines.push(`${ch.id}=${ch.bytes}B/${ch.budgetBytes}B`);
   }
 
-  // 4 条 Phase 3B 下沉通道在关闭态必须 0 编译 / 0 注入（0 B）
+  // All 4 Phase 3B deferred runtime channels must compile/inject 0 B when off
   const offloadedDisabledCfg = {
     ...cdp.DEFAULT_CONFIG,
     telemetryModule: 'off',

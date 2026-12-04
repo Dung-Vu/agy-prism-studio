@@ -9,8 +9,10 @@ struct InstallManifestInfo {
 enum InstallManifestHelper {
     static let defaultProtectedUserPaths: [String] = [
         "config.json",
+        "project-partitions.json",
         "custom.css",
         ".bundle-cache.json",
+        ".bundle-cache/",
         ".daemon.pid",
         ".watch.pid",
         ".relaunch-prompt-state.json",
@@ -29,7 +31,9 @@ enum InstallManifestHelper {
     private static let skippedNativeNames: Set<String> = [
         ".git", ".DS_Store", "__pycache__", ".daemon.pid", ".watch.pid", ".watch.lock",
         "node_modules", "installer", "scripts", "test", "tools",
-        "Obsidian Prism.app", "Obsidian-Prism-macOS-universal.dmg", "installer.exe",
+        "AGY Prism Studio.app", "AGY-Prism-Studio-macOS-universal.dmg", "installer.exe",
+        "agy-prism-studio-installer.exe", "agy-prism-studio-watcher.exe",
+        "agy-prism-studio-installer", "agy-prism-studio-watcher",
     ]
 
     static func shouldSkipNativeAsset(_ name: String, relPath: String) -> Bool {
@@ -253,6 +257,152 @@ enum InstallManifestHelper {
                 }
             } else {
                 try? fm.removeItem(atPath: full)
+            }
+        }
+    }
+
+    static func isManagedLauncherBundle(
+        at appPath: String,
+        markerRelPaths: [String],
+        bundleIds: [String],
+        isUnsafeSymlink: (String) -> Bool,
+        isRegularFile: (String) -> Bool
+    ) -> Bool {
+        guard !appPath.isEmpty, !isUnsafeSymlink(appPath) else { return false }
+        let fm = FileManager.default
+        var isDir: ObjCBool = false
+        guard fm.fileExists(atPath: appPath, isDirectory: &isDir), isDir.boolValue else { return false }
+        let contentsDir = (appPath as NSString).appendingPathComponent("Contents")
+        if isUnsafeSymlink(contentsDir) { return false }
+        let resourcesDir = (contentsDir as NSString).appendingPathComponent("Resources")
+        if isUnsafeSymlink(resourcesDir) { return false }
+
+        for relMarker in markerRelPaths {
+            let markerPath = (appPath as NSString).appendingPathComponent(relMarker)
+            if !isUnsafeSymlink(markerPath),
+               isRegularFile(markerPath),
+               let raw = try? String(contentsOfFile: markerPath, encoding: .utf8),
+               let obj = try? MiniJson.parseObject(raw.trimmingCharacters(in: .whitespacesAndNewlines)),
+               let owner = obj["managedBy"]?.stringValue,
+               owner == "agy-prism-studio" || owner == "obsidian-prism" {
+                return true
+            }
+        }
+
+        let plistPath = (contentsDir as NSString).appendingPathComponent("Info.plist")
+        if !isUnsafeSymlink(plistPath),
+           isRegularFile(plistPath),
+           let dict = NSDictionary(contentsOfFile: plistPath),
+           let bundleId = dict["CFBundleIdentifier"] as? String,
+           bundleIds.contains(bundleId) {
+            return true
+        }
+        return false
+    }
+
+    static func cleanupLegacyObsidianInstall(
+        installDir: String,
+        defaultInstallDir: String,
+        cleanAutostart: Bool,
+        migrateConfig: Bool,
+        legacyPlistPath: String,
+        stopWatcher: (String, Bool) -> Void,
+        isDangerousRoot: (String) -> Bool,
+        isSymbolicLink: (String) -> Bool,
+        isValidConfig: (String) -> Bool,
+        clearReadOnly: (String) -> Void
+    ) {
+        let normInstall = URL(fileURLWithPath: installDir).standardizedFileURL.path
+        let normDefault = URL(fileURLWithPath: defaultInstallDir).standardizedFileURL.path
+        guard normInstall == normDefault else { return }
+        let fm = FileManager.default
+        let legacyInstall = ((normInstall as NSString).deletingLastPathComponent as NSString).appendingPathComponent("obsidian-prism")
+        if legacyInstall != normInstall && fm.fileExists(atPath: legacyInstall) && !isDangerousRoot(legacyInstall) && !isSymbolicLink(legacyInstall) {
+            stopWatcher(legacyInstall, !cleanAutostart)
+            if migrateConfig {
+                let lCfg = (legacyInstall as NSString).appendingPathComponent("config.json")
+                let tCfg = (normInstall as NSString).appendingPathComponent("config.json")
+                if isValidConfig(lCfg) && !fm.fileExists(atPath: tCfg) && !isSymbolicLink(tCfg) {
+                    try? fm.copyItem(atPath: lCfg, toPath: tCfg)
+                }
+            }
+            clearReadOnly(legacyInstall)
+            try? fm.removeItem(atPath: legacyInstall)
+        }
+        if cleanAutostart && !legacyPlistPath.isEmpty && fm.fileExists(atPath: legacyPlistPath) && !isSymbolicLink(legacyPlistPath) {
+            try? fm.removeItem(atPath: legacyPlistPath)
+        }
+    }
+
+    static func cleanupLegacySiblingPluginDirs(
+        pluginDir: String,
+        stopDaemon: (String) -> Void,
+        isDangerousRoot: (String) -> Bool,
+        isSymbolicLink: (String) -> Bool,
+        isValidConfig: (String) -> Bool,
+        isRegularFile: (String) -> Bool,
+        clearReadOnly: (String) -> Void,
+        onCleaned: (String) -> Void
+    ) {
+        guard !pluginDir.isEmpty else { return }
+        let fm = FileManager.default
+        let normPlugin = URL(fileURLWithPath: pluginDir).standardizedFileURL.path
+        let parent = (normPlugin as NSString).deletingLastPathComponent
+        guard !parent.isEmpty else { return }
+        for legacyName in ["obsidian-prism", "antigravity-prism"] {
+            let legacyDir = (parent as NSString).appendingPathComponent(legacyName)
+            guard legacyDir != normPlugin, fm.fileExists(atPath: legacyDir), !isDangerousRoot(legacyDir), !isSymbolicLink(legacyDir) else { continue }
+            stopDaemon(legacyDir)
+            let legacyCfg = (legacyDir as NSString).appendingPathComponent("config.json")
+            let targetCfg = (normPlugin as NSString).appendingPathComponent("config.json")
+            if isValidConfig(legacyCfg) && !fm.fileExists(atPath: targetCfg) && !isSymbolicLink(targetCfg) {
+                try? fm.copyItem(atPath: legacyCfg, toPath: targetCfg)
+            }
+            for extra in ["project-partitions.json", "custom.css"] {
+                let s = (legacyDir as NSString).appendingPathComponent(extra)
+                let d = (normPlugin as NSString).appendingPathComponent(extra)
+                if isRegularFile(s) && !fm.fileExists(atPath: d) && !isSymbolicLink(d) {
+                    try? fm.copyItem(atPath: s, toPath: d)
+                }
+            }
+            clearReadOnly(legacyDir)
+            if (try? fm.removeItem(atPath: legacyDir)) != nil {
+                onCleaned(legacyDir)
+            }
+        }
+    }
+
+    static func purgeLegacyAndCompileCache(
+        cfgDir: String,
+        geminiRoot: String,
+        exactFiles: [String],
+        normalizePrefix: (String) -> String,
+        isDangerousRoot: (String) -> Bool,
+        isSymbolicLink: (String) -> Bool,
+        hasSymlinkInChain: (String, String) -> Bool
+    ) {
+        let fm = FileManager.default
+        if !cfgDir.isEmpty && fm.fileExists(atPath: cfgDir) && !isSymbolicLink(cfgDir) {
+            for name in exactFiles {
+                let leg = name.replacingOccurrences(of: "agy-prism-studio-", with: "obsidian-prism-")
+                let fp = (cfgDir as NSString).appendingPathComponent(leg)
+                if fm.fileExists(atPath: fp) && !isSymbolicLink(fp) { try? fm.removeItem(atPath: fp) }
+            }
+            if let entries = try? fm.contentsOfDirectory(atPath: cfgDir) {
+                for name in entries where name.hasPrefix("obsidian-prism-sidebar.json.v1") && name.hasSuffix(".bak") {
+                    let fp = (cfgDir as NSString).appendingPathComponent(name)
+                    if !isSymbolicLink(fp) { try? fm.removeItem(atPath: fp) }
+                }
+            }
+        }
+        if !geminiRoot.isEmpty {
+            let normGRoot = normalizePrefix(geminiRoot)
+            let agDir = (geminiRoot as NSString).appendingPathComponent("antigravity")
+            for rel in ["sidecar_data/agy-prism-studio/compile-cache", "sidecar_data/obsidian-prism"] {
+                let d = normalizePrefix((agDir as NSString).appendingPathComponent(rel))
+                if fm.fileExists(atPath: d) && !isDangerousRoot(d) && !hasSymlinkInChain(d, normGRoot) && !isSymbolicLink(d) {
+                    try? fm.removeItem(atPath: d)
+                }
             }
         }
     }

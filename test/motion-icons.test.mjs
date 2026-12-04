@@ -137,7 +137,7 @@ function createMockElement(tagName = 'div', attrs = {}) {
   return el;
 }
 
-test('UMD 双端导出与 < 35KB 零依赖体积契约', () => {
+test('UMD dual export and < 35KB zero-dependency size contract', () => {
   assert.equal(globalThis.__agMotionEngine, motionEngine);
   assert.equal(globalThis.__agAnimatedIcons, animatedIcons);
 
@@ -151,7 +151,7 @@ test('UMD 双端导出与 < 35KB 零依赖体积契约', () => {
   );
 });
 
-test('springLinear 二阶阻尼谐振子物理收敛性（欠阻尼过冲 / 过阻尼无超调 / 精确锚点）', () => {
+test('springLinear 2nd-order damped harmonic oscillator convergence (underdamped overshoot / overdamped monotonic / exact anchor)', () => {
   const std = motionEngine.springLinear({ stiffness: 380, damping: 26, mass: 1 });
   assert.match(std.easing, /^linear\(0, .*, 1\)$/);
   assert.equal(std.samples[0], 0);
@@ -169,7 +169,7 @@ test('springLinear 二阶阻尼谐振子物理收敛性（欠阻尼过冲 / 过�
   assert.ok(maxOver <= 1.0001, `Expected overdamped no overshoot, got ${maxOver}`);
 });
 
-test('spring / stagger / glideIndicator / drawStroke 与 prefers-reduced-motion 保护', () => {
+test('spring / stagger / glideIndicator / drawStroke and prefers-reduced-motion protection', () => {
   const box = createMockElement('div');
   const h1 = motionEngine.spring(box, [{ opacity: 0 }, { opacity: 1 }], { stiffness: 400, damping: 28 });
   assert.equal(box.animateCalls.length, 1);
@@ -211,7 +211,7 @@ test('spring / stagger / glideIndicator / drawStroke 与 prefers-reduced-motion 
   assert.equal(checkPath.animateCalls.length, 1);
 });
 
-test('renderGoogleSparkOrbitSvg 正统四色高斯柔光单体星：亮暗四色饱满且零固定 ID 冲突', () => {
+test('renderGoogleSparkOrbitSvg authentic 4-color Gaussian soft-glow star: vibrant light/dark palette and 0 static ID collisions', () => {
   const svgColor = animatedIcons.renderGoogleSparkOrbitSvg({ size: 18, tier: 'auto', monochrome: false });
   assert.match(svgColor, /^<svg\b[^>]*viewBox="0 0 24 24"[^>]*>.*<\/svg>$/);
   assert.ok(!svgColor.includes('<linearGradient'), 'Must not contain <linearGradient>');
@@ -237,7 +237,7 @@ test('renderGoogleSparkOrbitSvg 正统四色高斯柔光单体星：亮暗四色
   assert.match(dataUri, /^data:image\/svg\+xml,/);
 });
 
-test('全部 21 枚微动态图标 SVG 合法性、24x24 描边规范与 .ai-part-* 子节点完整性', () => {
+test('All 21 micro-animated SVG icons validity, 24x24 stroke contract & .ai-part-* child integrity', () => {
   assert.equal(animatedIcons.ICON_NAMES.length, 21, `Expected all 21 icons, got ${animatedIcons.ICON_NAMES.length}`);
 
   for (const [iconName, requiredSelectors] of REQUIRED_ICONS_WITH_PARTS) {
@@ -259,7 +259,7 @@ test('全部 21 枚微动态图标 SVG 合法性、24x24 描边规范与 .ai-par
   }
 });
 
-test('bindMicroInteractions 幂等事件委托与 triggerIcon(copyBtn, "check") 状态切换', () => {
+test('bindMicroInteractions idempotent event delegation and triggerIcon(copyBtn, "check") state toggle', () => {
   const root = createMockElement('div');
   const b1 = motionEngine.bindMicroInteractions(root, { cooldownMs: 120 });
   const b2 = motionEngine.bindMicroInteractions(root, { cooldownMs: 120 });
@@ -297,7 +297,7 @@ test('bindMicroInteractions 幂等事件委托与 triggerIcon(copyBtn, "check") 
   assert.equal(root.listenerCount('pointerover'), 0);
 });
 
-test('syncHostAnimatedIcons: 粘贴附件删除按钮 (×) 不得被误判为 plus-spin (+)，新增附件按钮保持识别', () => {
+test('syncHostAnimatedIcons: pasted attachment delete button (x) must not be misclassified as plus-spin (+), add-attachment stays recognized', () => {
   const vm = require('node:vm');
   const cdp = require(path.join(ROOT_DIR, 'cdp.js'));
   const uiSrc = fs.readFileSync(path.join(ROOT_DIR, 'ui-runtime.js'), 'utf8');
@@ -384,8 +384,8 @@ test('syncHostAnimatedIcons: 粘贴附件删除按钮 (×) 不得被误判为 pl
   const removeAttachBtn = makeEl('button', { 'aria-label': 'Remove attachment', 'data-tooltip-id': 'remove-attachment' });
   removeAttachBtn.appendChild(makeEl('svg', { class: 'lucide lucide-x' }));
 
-  const deleteZhBtn = makeEl('button', { title: '移除附件' });
-  deleteZhBtn.appendChild(makeEl('svg', { class: 'w-3 h-3' }));
+  const deleteViBtn = makeEl('button', { title: 'Gỡ tệp đính kèm' });
+  deleteViBtn.appendChild(makeEl('svg', { class: 'w-3 h-3' }));
 
   const closeUploadBtn = makeEl('button', { 'aria-label': 'Delete uploaded context' });
   closeUploadBtn.appendChild(makeEl('svg', { class: 'w-3 h-3' }));
@@ -394,7 +394,7 @@ test('syncHostAnimatedIcons: 粘贴附件删除按钮 (×) 不得被误判为 pl
   addAttachBtn.appendChild(makeEl('svg', { class: 'w-4 h-4' }));
 
   previewWrap.appendChild(removeAttachBtn);
-  previewWrap.appendChild(deleteZhBtn);
+  previewWrap.appendChild(deleteViBtn);
   previewWrap.appendChild(closeUploadBtn);
   previewWrap.appendChild(addAttachBtn);
   inputBox.appendChild(previewWrap);
@@ -448,7 +448,7 @@ test('syncHostAnimatedIcons: 粘贴附件删除按钮 (×) 不得被误判为 pl
   try {
     win.__agPrism.sync();
     assert.equal(removeAttachBtn.getAttribute('data-ag-cs-icon-injected'), null, 'Remove attachment button must keep host × icon');
-    assert.equal(deleteZhBtn.getAttribute('data-ag-cs-icon-injected'), null, '移除附件 button must keep host × icon');
+    assert.equal(deleteViBtn.getAttribute('data-ag-cs-icon-injected'), null, 'Vietnamese remove-attachment button must keep host x icon');
     assert.equal(closeUploadBtn.getAttribute('data-ag-cs-icon-injected'), null, 'Delete uploaded context button must keep host × icon');
     assert.equal(addAttachBtn.getAttribute('data-ag-cs-icon-injected'), 'plus-spin', 'Genuine Add context button must still use plus-spin');
   } finally {

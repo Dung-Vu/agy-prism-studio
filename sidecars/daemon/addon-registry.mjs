@@ -1,11 +1,4 @@
-// Obsidian Prism 可插拔按需扩展底座 (sidecars/daemon/addon-registry.mjs)
-// 纯 Node 内置零外部 npm 依赖：
-// - 持久化目录默认 ~/.gemini/antigravity/sidecar_data/obsidian-prism/addons/（与 telemetry/ 同级）
-// - 严格白名单 HTTPS 下载 + 逐跳重定向重校验（防 SSRF / 开放重定向劫持）
-// - 先全量内存 SHA-256 验签再临时目录原子 rename 落盘
-// - 100% 拦截路径穿越与 Symlink/Junction 逃逸
-// - 内置声明 periodic-picker (bundled)，本地状态查询严格 0 隐藏网络请求
-// - 受 OBSIDIAN_PRISM_ADDONS_LAB=1 开发者隐藏标志门控，默认对普通用户完全不可见
+// AGY Prism Studio Addon Registry (zero-dep Node ESM; HTTPS allowlist + SHA-256)
 
 import fs from 'node:fs';
 import os from 'node:os';
@@ -17,8 +10,8 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const DEFAULT_ROOT_DIR = path.resolve(__dirname, '..', '..');
 
-export const GITHUB_REPO = 'RMvdesi/obsidian-prism';
-export const ADDONS_LAB_ENV_VAR = 'OBSIDIAN_PRISM_ADDONS_LAB';
+export const GITHUB_REPO = 'Dung-Vu/agy-prism-studio';
+export const ADDONS_LAB_ENV_VAR = 'AGY_PRISM_STUDIO_ADDONS_LAB';
 export const ADDONS_DIR_ENV_VAR = 'AG_PRISM_ADDONS_DIR';
 
 export const MAX_MANIFEST_BYTES = 512 * 1024; // 512 KiB
@@ -71,7 +64,7 @@ export const BUNDLED_ADDONS = Object.freeze([
 ]);
 
 /**
- * 开发者实验室隐藏标志门禁：仅当环境变量 OBSIDIAN_PRISM_ADDONS_LAB 严格等于 '1' 时放行。
+ * Developer lab gate: enabled only when AGY_PRISM_STUDIO_ADDONS_LAB === '1'.
  */
 export function isLabEnabled(env = process.env) {
   return Boolean(env && env[ADDONS_LAB_ENV_VAR] === '1');
@@ -79,9 +72,7 @@ export function isLabEnabled(env = process.env) {
 
 export { isLabEnabled as isAddonsLabEnabled };
 
-/**
- * 校验严格 SemVer 字符串（拒绝空预发布段或非法构建元数据段）。
- */
+// Validate SemVer string.
 export function isValidSemver(raw) {
   if (typeof raw !== 'string') return false;
   const trimmed = raw.trim();
@@ -191,10 +182,7 @@ function isProtectedRootSelf(resolvedPath, homeDir = os.homedir()) {
   return protectedSelf.some((p) => normalizeCmpPath(normalizeMacosPrefix(p)) === cmp);
 }
 
-/**
- * 检查 targetPath 到 stopRoot 路径链上是否存在任何符号链接或 NTFS Junction。
- * 返回 true 表示存在符号链接/联接点或未能安全到达 stopRoot（Fail-Closed）。
- */
+// Return true if any symlink/junction exists on targetPath..stopRoot (fail-closed).
 export function hasSymlinkInChain(targetPath, stopRoot, lstatSyncFn = fs.lstatSync) {
   if (!targetPath || !stopRoot) return true;
   let cur = normalizeMacosPrefix(targetPath);
@@ -225,16 +213,10 @@ export function hasSymlinkInChain(targetPath, stopRoot, lstatSyncFn = fs.lstatSy
 }
 
 export function getDefaultAddonsDir(homeDir = os.homedir()) {
-  return path.join(path.resolve(homeDir), '.gemini', 'antigravity', 'sidecar_data', 'obsidian-prism', 'addons');
+  return path.join(path.resolve(homeDir), '.gemini', 'antigravity', 'sidecar_data', 'agy-prism-studio', 'addons');
 }
 
-/**
- * 校验候选 addonsDir 是否合法：
- * - 必须严格位于 ~/.gemini 或 os.tmpdir() 之下（不得等于根目录或受保护父目录）
- * - 严禁命中红线目录段
- * - requireOwnedSegment=true（用于环境变量覆盖）时，路径段必须包含 addons 或 obsidian-prism
- * - 父链与目标本身不得包含符号链接/联接点
- */
+// Validate candidate addonsDir.
 export function validateAddonsDir(
   candidatePath,
   {
@@ -271,7 +253,7 @@ export function validateAddonsDir(
       .split(/[\\/]+/)
       .filter(Boolean)
       .map((s) => s.toLowerCase());
-    if (!segs.includes('addons') && !segs.includes('obsidian-prism')) {
+    if (!segs.includes('addons') && !segs.includes('agy-prism-studio')) {
       return { ok: false, error: 'unowned_addons_dir' };
     }
   }
@@ -283,9 +265,7 @@ export function validateAddonsDir(
   return { ok: true, dir: resolved, stopRoot: matchedRoot };
 }
 
-/**
- * 解析安全的 addons 目录；非法覆盖路径返回 null。
- */
+// Resolve safe addons dir or null.
 export function resolveSafeAddonsDir({
   addonsDir = null,
   env = process.env,
@@ -326,14 +306,7 @@ export function resolveSafeAddonsDir({
   return res.ok ? res.dir : null;
 }
 
-/**
- * 严格校验下载 URL 是否满足白名单安全红线：
- * - 仅允许 https:，严禁任何端口（含显式 :443）与 userInfo
- * - Host 严格限定在 TRUSTED_ADDON_HOSTS 6 个域名之内
- * - github.com / raw.githubusercontent.com 路径必须以 /RMvdesi/obsidian-prism/ 开头
- * - api.github.com 路径必须以 /repos/RMvdesi/obsidian-prism/ 开头
- * - 拒绝路径穿越（.. / \ / %2e / %5c / %00）
- */
+// Validate HTTPS allowlist URL (no port/userInfo/traversal, repo-locked hosts).
 export function isTrustedAddonUrl(rawUrl) {
   if (typeof rawUrl !== 'string') return false;
   const trimmed = rawUrl.trim();
@@ -354,7 +327,7 @@ export function isTrustedAddonUrl(rawUrl) {
   const host = u.hostname.toLowerCase();
   if (!TRUSTED_HOST_SET.has(host)) return false;
 
-  // 提取原始路径部分，防范编码穿越或规范化前含 .. 段
+  // Extract raw path portion to block encoded traversal or unnormalized .. segments
   const schemeEnd = trimmed.indexOf('://') + 3;
   const pathStart = trimmed.indexOf('/', schemeEnd);
   if (pathStart < 0) return false;
@@ -376,10 +349,7 @@ export function isTrustedAddonUrl(rawUrl) {
   return true;
 }
 
-/**
- * 校验扩展内部文件相对路径：
- * 100% 拒绝 ..、绝对路径、\0、\、盘符、NTFS ADS、Windows 非法字符与保留文件名。
- */
+// Validate addon-internal relative path.
 export function validateSafeRelativePath(relPath) {
   if (typeof relPath !== 'string') return { ok: false, error: 'invalid_relative_path' };
   const raw = relPath;
@@ -422,9 +392,7 @@ export function validateSafeRelativePath(relPath) {
   return { ok: true, normalized: segments.join('/'), segments };
 }
 
-/**
- * 严格校验 manifest.json Schema（支持远端安装校验与本地加载校验）。
- */
+// Validate manifest.json schema.
 export function validateAddonManifest(rawManifest, { manifestUrl = null, requireFileUrls = true } = {}) {
   if (!rawManifest || typeof rawManifest !== 'object' || Array.isArray(rawManifest)) {
     return { ok: false, error: 'invalid_manifest_object' };
@@ -684,11 +652,41 @@ export class AddonRegistry {
         });
         this.addonsDir = defCheck.ok ? defCheck.dir : defDir;
         this._addonsStopRoot = defCheck.ok ? defCheck.stopRoot : path.join(this.homeDir, '.gemini');
+        this._migrateLegacyAddonsIfMissing();
       } else {
         this.addonsDir = chosen.dir;
         this._addonsStopRoot = chosen.stopRoot;
       }
     }
+  }
+
+  _migrateLegacyAddonsIfMissing() {
+    try {
+      const leg = path.join(this.homeDir, '.gemini', 'antigravity', 'sidecar_data', 'obsidian-prism', 'addons');
+      const dst = this.addonsDir;
+      const ls = this.lstatSyncFn;
+      if (hasRedlineSegment(leg) || hasRedlineSegment(dst)) return;
+      if (hasSymlinkInChain(leg, this._addonsStopRoot, ls) || hasSymlinkInChain(dst, this._addonsStopRoot, ls)) return;
+      const lst = ls(leg);
+      if (!lst || lst.isSymbolicLink() || !lst.isDirectory()) return;
+      if (fs.existsSync(dst)) {
+        const ds = ls(dst);
+        if (!ds || ds.isSymbolicLink() || !ds.isDirectory() || fs.readdirSync(dst).length > 0) return;
+      }
+      const cp = (a, b) => {
+        fs.mkdirSync(b, { recursive: true, mode: 0o700 });
+        for (const e of fs.readdirSync(a, { withFileTypes: true })) {
+          if (e.isSymbolicLink()) continue;
+          const s = path.join(a, e.name), d = path.join(b, e.name);
+          if (hasRedlineSegment(s) || hasRedlineSegment(d)) continue;
+          const st = ls(s);
+          if (!st || st.isSymbolicLink()) continue;
+          if (st.isDirectory()) cp(s, d);
+          else if (st.isFile() && !fs.existsSync(d)) fs.writeFileSync(d, fs.readFileSync(s), { mode: 0o600 });
+        }
+      };
+      cp(leg, dst);
+    } catch {}
   }
 
   isLabEnabled() {
@@ -824,9 +822,7 @@ export class AddonRegistry {
     }
   }
 
-  /**
-   * 列出全部内置模块与已安装扩展（纯本地检测，严格 0 网络请求）。
-   */
+  // List bundled and installed addons (local-only, zero network).
   listAddons() {
     const addons = this._bundledAddons.map((b) => this._checkBundledAddonLocal(b));
     try {
@@ -849,9 +845,7 @@ export class AddonRegistry {
     };
   }
 
-  /**
-   * 查询单个扩展状态（纯本地检测，严格 0 网络请求）。
-   */
+  // Query single addon status (local-only, zero network).
   getAddonStatus(addonId) {
     const id = typeof addonId === 'string' ? addonId.trim() : '';
     if (!ADDON_ID_RE.test(id)) {
@@ -912,7 +906,7 @@ export class AddonRegistry {
       if (!loc) {
         throw new Error('redirect_without_location');
       }
-      // 若 Location 为绝对 URL 且携带显式端口，new URL().toString() 可能剥离 :443，需预先拦截
+      // Reject absolute Location URLs with explicit ports before new URL().toString() strips :443
       if (/^https?:\/\//i.test(loc) && EXPLICIT_PORT_RE.test(loc)) {
         throw new Error('untrusted_redirect_url');
       }
@@ -935,9 +929,7 @@ export class AddonRegistry {
     return res;
   }
 
-  /**
-   * 仅从白名单仓库拉取 manifest 与文件，全量在内存完成 SHA-256 校验后原子落盘至 addons/<id>/。
-   */
+  // Fetch allowlisted manifest/files, verify SHA-256 in memory, and stage atomically.
   async install({ manifestUrl, expectedManifestSha256 = null, id: expectedId = null } = {}) {
     if (!isTrustedAddonUrl(manifestUrl)) {
       return { ok: false, error: 'untrusted_addon_url' };
@@ -957,7 +949,7 @@ export class AddonRegistry {
       const mRes = await this._trustedFetch(manifestUrl, {
         headers: {
           Accept: 'application/json',
-          'User-Agent': 'Obsidian-Prism-AddonRegistry',
+          'User-Agent': 'AGY-Prism-Studio-AddonRegistry',
         },
       });
       if (!mRes.ok) {
@@ -1000,7 +992,7 @@ export class AddonRegistry {
       return { ok: false, error: 'cannot_override_bundled_addon' };
     }
 
-    // 第一阶段：全部文件先在内存中拉取并逐一校验 SHA-256，任意失败零磁盘写入
+    // Phase 1: fetch and SHA-256 verify every file in memory; any failure writes zero bytes to disk
     const verifiedBuffers = [];
     let totalBytes = 0;
     for (const fileItem of manifest.files) {
@@ -1008,7 +1000,7 @@ export class AddonRegistry {
       try {
         const fRes = await this._trustedFetch(fileItem.url, {
           headers: {
-            'User-Agent': 'Obsidian-Prism-AddonRegistry',
+            'User-Agent': 'AGY-Prism-Studio-AddonRegistry',
           },
         });
         if (!fRes.ok) {
@@ -1035,7 +1027,7 @@ export class AddonRegistry {
       verifiedBuffers.push({ fileItem, buf: fileBuf });
     }
 
-    // 第二阶段：校验目标目录链无符号链接，经隐藏临时 staging 目录写入后原子 rename 落盘
+    // Phase 2: verify no symlinks in target chain, write via hidden staging dir, and rename atomically
     let stagingDir = null;
     let backupDir = null;
     let targetDir = null;
@@ -1050,7 +1042,7 @@ export class AddonRegistry {
         throw new Error('path_traversal_detected');
       }
 
-      // 若目标已存在，严格确认其本身不是 symlink/junction 且真实路径在 addonsDir 内
+      // If target exists, verify it is not a symlink/junction and its realpath stays inside addonsDir
       let targetExists = false;
       try {
         const tStat = this.lstatSyncFn(targetDir);
@@ -1135,7 +1127,7 @@ export class AddonRegistry {
         fs.closeSync(mFd);
       }
 
-      // 原子替换前再次复核父链与目标状态
+      // Re-verify parent chain and target state right before atomic swap
       if (hasSymlinkInChain(this.addonsDir, stopRoot, this.lstatSyncFn)) {
         throw new Error('refused_symlink_addons_dir');
       }
@@ -1157,7 +1149,7 @@ export class AddonRegistry {
         try { fs.rmSync(backupDir, { recursive: true, force: true }); } catch {}
         backupDir = null;
       } else {
-        // 确保并发下 targetDir 没在此时被替换成 symlink
+        // Guard against targetDir being replaced by a symlink concurrently
         try {
           const lateStat = this.lstatSyncFn(targetDir);
           if (lateStat && lateStat.isSymbolicLink()) {
@@ -1196,9 +1188,7 @@ export class AddonRegistry {
     }
   }
 
-  /**
-   * 安全卸载指定外部扩展（拒绝卸载内置 bundled 模块，拒绝删除 symlink/junction 目标）。
-   */
+  // Uninstall external addon (refuses bundled modules and symlinks).
   remove(addonId) {
     const id = typeof addonId === 'string' ? addonId.trim() : '';
     if (!ADDON_ID_RE.test(id)) {

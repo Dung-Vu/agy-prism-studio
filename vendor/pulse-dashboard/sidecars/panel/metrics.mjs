@@ -1,5 +1,5 @@
 // Upstream: ATtacK030130/antigrative-dashboard v0.9.1 (MIT License — Copyright (c) 2026 AG Pulse contributors)
-// Integrated & adapted for Obsidian Prism under GPL-3.0-only compatibility terms.
+// Integrated for AGY Prism Studio (GPL-3.0-only).
 // Pure transforms. No credentials, prompts, or message text enter the public result.
 import { contextMetrics } from './context.mjs';
 import { classifyRates, RATE_VERSION, RATE_REASONS } from './rate-quality.mjs';
@@ -151,7 +151,7 @@ function findPostChatCompaction(response, trajectory, steps, lastChatInfo, lastA
             (hasBothTimes && cpMs > lastChatInfo.createdMs);
         }
       } else if (hasBothTimes && cpMs < lastChatInfo.createdMs) {
-        // 无强 stepIndices 锚点时，若 checkpoint 时间早于最新 chat 请求时间则严格否决，避免旧压缩误清高水位
+        // Without strong stepIndices anchor, reject checkpoints older than latest chat request to avoid clearing high watermark
         isAfter = false;
       } else if (lastChatInfo.anchorStepIndex !== null) {
         if (i > lastChatInfo.anchorStepIndex) isAfter = true;
@@ -286,8 +286,8 @@ function resolveContextMetrics(response, trajectory, steps, lastChatInfo, lastCh
     '';
 
   const latestCompaction = findPostChatCompaction(response, trajectory, steps, lastChatInfo, lastActiveAt);
-  // 防非主对话请求污染：仅采纳携带 contextWindowMetadata 且非纯 CHECKPOINT 的主请求 usage；
-  // 缺失 contextWindowMetadata 时仅回退至绑定 PLANNER_RESPONSE 的记录。
+  // Prevent non-main-chat usage pollution: accept only main requests with contextWindowMetadata (excluding pure CHECKPOINT);
+  // without contextWindowMetadata, fall back only to records bound to PLANNER_RESPONSE.
   const usageChat =
     lastChatInfo && !lastChatInfo.isCheckpointOnly && (lastChatInfo.hasCw || lastChatInfo.hasPlanner)
       ? lastChatInfo.chat
@@ -438,7 +438,7 @@ export function trajectoryMetrics(response, storage = null) {
         chat,
         maxStepIndex,
         startStepIndex,
-        // proto3 未设置标量常序列化为 0，仅在 startStepIndex > 0 时作为弱回退锚点，避免将 0 误判为有效步序锚点
+        // Unset proto3 scalars serialize as 0; use startStepIndex only when > 0 as a weak fallback anchor
         anchorStepIndex: maxStepIndex !== null ? maxStepIndex : (startStepIndex !== null && startStepIndex > 0 ? startStepIndex : null),
         checkpointIndex,
         createdAt,

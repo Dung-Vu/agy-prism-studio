@@ -1,4 +1,4 @@
-// Obsidian Prism 遥测子系统（TelemetrySubsystem：封装 UsageService、4MB LRU 盘缓存、LS-RPC 60s 冷却与 Scope 隔离，无原型 Mixin）
+// AGY Prism Studio telemetry subsystem (TelemetrySubsystem: UsageService, 4MB LRU disk cache, 60s LS-RPC cooldown, and scope isolation)
 import { QuotaForceRefreshGuard } from './quota-guard.mjs';
 import { resolveUsageCachePath } from './constants.mjs';
 import {

@@ -1,11 +1,11 @@
-// 系统 UI 语言探测、跨平台温和重开提示弹窗与重启顺序状态机（无反向依赖）
+// System UI locale detection, cross-platform graceful relaunch prompt, and relaunch sequence state machine (no reverse deps)
 'use strict';
 
 const { execFile, execFileSync } = require('child_process');
 const { IS_WIN } = require('../utils/fs-safe.cjs');
 const { CDP_OPT_IN_SWITCH } = require('./shortcut-flags.cjs');
 
-// Windows 桌面弹窗交由原生 C# 图形安装器/Watcher 处理，Node 侧不再派生 PowerShell MessageBox
+// Windows desktop dialogs are handled by the native C# installer/watcher; Node never spawns PowerShell MessageBox
 const MAC_DIALOG_APPLESCRIPT = [
   'on run argv',
   '  set msgText to item 1 of argv',
@@ -32,7 +32,7 @@ function parseRegMultiSzFirstLocale(output) {
   return '';
 }
 
-const WIN_UI_LOCALE_CACHE_SYM = Symbol.for('obsidianPrism.winUiLocaleCache');
+const WIN_UI_LOCALE_CACHE_SYM = Symbol.for('agyPrismStudio.winUiLocaleCache');
 
 function createLocaleDialog() {
   let _cachedWinUiLocale = undefined;
@@ -114,18 +114,18 @@ function createLocaleDialog() {
     const low = String(rawLang || 'en').toLowerCase();
     if (low === 'vi' || low.startsWith('vi-') || low.startsWith('vi_') || low === 'vietnamese' || low === 'tieng viet' || low === 'tieng-viet' || low === 'tiếng việt' || low === 'tiếng-việt') {
       return {
-        title: "Obsidian Prism",
+        title: "AGY Prism Studio",
         body:
-          "Antigravity đã khởi động hoặc cập nhật mà không có --remote-debugging-port=0, nên Obsidian Prism không thể gắn kết.\n\nMở lại Antigravity ngay để khôi phục Obsidian Prism?\n(Chọn \"Không / Để sau\" nếu đang có tác vụ chạy; các lối tắt đã được cập nhật cho lần mở tiếp theo.)",
+          "Antigravity đã khởi động hoặc cập nhật mà không có --remote-debugging-port=0, nên AGY Prism Studio không thể gắn kết.\n\nMở lại Antigravity ngay để khôi phục AGY Prism Studio?\n(Chọn \"Không / Để sau\" nếu đang có tác vụ chạy; các lối tắt đã được cập nhật cho lần mở tiếp theo.)",
         laterBtn: "Để sau",
         relaunchBtn: "Mở lại ngay",
       };
     }
     return {
-      title: 'Obsidian Prism',
+      title: 'AGY Prism Studio',
       body:
-        'Antigravity started or updated without --remote-debugging-port=0, so Obsidian Prism cannot attach.\n\n' +
-        'Relaunch Antigravity now to restore Obsidian Prism?\n' +
+        'Antigravity started or updated without --remote-debugging-port=0, so AGY Prism Studio cannot attach.\n\n' +
+        'Relaunch Antigravity now to restore AGY Prism Studio?\n' +
         '(Choose "No / Later" if a task is running; shortcuts have been updated for next launch.)',
       laterBtn: 'Later',
       relaunchBtn: 'Relaunch Now',
@@ -142,7 +142,7 @@ function createLocaleDialog() {
     const env = opts.env || process.env;
     return new Promise((resolve) => {
       if (effectivePlatform === 'win32') {
-        // Windows 图形弹窗统一交由原生 C# 安装器/Watcher 处理，Node 侧仅输出清晰 CLI 提示并返回 false（零 PowerShell 弹窗）
+        // Windows GUI dialogs are handled by the native C# installer/watcher; Node logs a clear CLI notice and returns false (zero PowerShell popups)
         const notice = {
           title: copy.title,
           body: copy.body,
@@ -183,7 +183,7 @@ function createLocaleDialog() {
     });
   }
 
-  // 纯异步顺序控制模型：温和请求退出 -> 轮询确认单实例锁完全释放 -> 带 --remote-debugging-port=0 拉起（供单测与脱离微进程复用）
+  // Pure async sequence controller: graceful quit -> poll until single-instance lock releases -> relaunch with --remote-debugging-port=0
   async function executeHostRelaunchSequence(task, hooks = {}) {
     const pid = Number(task && task.hostPid);
     const exePath = String((task && task.exePath) || '').trim();

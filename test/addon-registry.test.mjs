@@ -67,12 +67,12 @@ function createDirLink(targetDir, linkPath) {
   fs.symlinkSync(targetDir, linkPath, linkType);
 }
 
-test('isTrustedAddonUrl enforces HTTPS allowlist, RMvdesi/obsidian-prism repo prefix, and blocks ports/userInfo/traversal', () => {
-  // 允许的白名单 URL
+test('isTrustedAddonUrl enforces HTTPS allowlist, Dung-Vu/agy-prism-studio repo prefix, and blocks ports/userInfo/traversal', () => {
+  // Allowed allowlist URLs
   const allowed = [
-    'https://github.com/RMvdesi/obsidian-prism/releases/download/v1.0.8/manifest.json',
-    'https://raw.githubusercontent.com/RMvdesi/obsidian-prism/main/addons/demo/manifest.json',
-    'https://api.github.com/repos/RMvdesi/obsidian-prism/releases/latest',
+    'https://github.com/Dung-Vu/agy-prism-studio/releases/download/v1.0.8/manifest.json',
+    'https://raw.githubusercontent.com/Dung-Vu/agy-prism-studio/main/addons/demo/manifest.json',
+    'https://api.github.com/repos/Dung-Vu/agy-prism-studio/releases/latest',
     'https://objects.githubusercontent.com/github-production-release-asset-123/asset.js?sig=abc',
     'https://release-assets.githubusercontent.com/asset/foo.js',
     'https://github-releases.githubusercontent.com/1234/demo.js',
@@ -81,29 +81,29 @@ test('isTrustedAddonUrl enforces HTTPS allowlist, RMvdesi/obsidian-prism repo pr
     assert.equal(isTrustedAddonUrl(url), true, `Expected trusted URL to pass: ${url}`);
   }
 
-  // 严禁的非白名单 / SSRF / 绕过 URL
+  // Forbidden non-allowlist / SSRF / bypass URLs
   const blocked = [
     '',
-    'http://github.com/RMvdesi/obsidian-prism/releases/download/v1.0.8/manifest.json',
+    'http://github.com/Dung-Vu/agy-prism-studio/releases/download/v1.0.8/manifest.json',
     'file:///etc/passwd',
     'data:application/json,{}',
-    'https://github.com:443/RMvdesi/obsidian-prism/releases/download/v1.0.8/manifest.json',
-    'https://github.com:8443/RMvdesi/obsidian-prism/releases/download/v1.0.8/manifest.json',
+    'https://github.com:443/Dung-Vu/agy-prism-studio/releases/download/v1.0.8/manifest.json',
+    'https://github.com:8443/Dung-Vu/agy-prism-studio/releases/download/v1.0.8/manifest.json',
     'https://objects.githubusercontent.com:443/asset.js',
-    'https://user@github.com/RMvdesi/obsidian-prism/releases/download/v1.0.8/manifest.json',
-    'https://user:pass@raw.githubusercontent.com/RMvdesi/obsidian-prism/main/a.json',
-    'https://evil.example.com/RMvdesi/obsidian-prism/manifest.json',
-    'https://github.com.evil.com/RMvdesi/obsidian-prism/manifest.json',
-    'https://127.0.0.1/RMvdesi/obsidian-prism/manifest.json',
+    'https://user@github.com/Dung-Vu/agy-prism-studio/releases/download/v1.0.8/manifest.json',
+    'https://user:pass@raw.githubusercontent.com/Dung-Vu/agy-prism-studio/main/a.json',
+    'https://evil.example.com/Dung-Vu/agy-prism-studio/manifest.json',
+    'https://github.com.evil.com/Dung-Vu/agy-prism-studio/manifest.json',
+    'https://127.0.0.1/Dung-Vu/agy-prism-studio/manifest.json',
     'https://169.254.169.254/latest/meta-data/',
-    'https://github.com/other-org/obsidian-prism/releases/download/v1/manifest.json',
-    'https://github.com/RMvdesi/obsidian-prism-evil/releases/download/v1/manifest.json',
-    'https://raw.githubusercontent.com/attacker/obsidian-prism/main/manifest.json',
-    'https://api.github.com/repos/attacker/obsidian-prism/releases/latest',
-    'https://github.com/RMvdesi/obsidian-prism/',
-    'https://github.com/RMvdesi/obsidian-prism/../attacker/repo/manifest.json',
-    'https://github.com/RMvdesi/obsidian-prism/%2e%2e/attacker/manifest.json',
-    'https://raw.githubusercontent.com/RMvdesi/obsidian-prism/main/a%5cb.js',
+    'https://github.com/other-org/agy-prism-studio/releases/download/v1/manifest.json',
+    'https://github.com/Dung-Vu/agy-prism-studio-evil/releases/download/v1/manifest.json',
+    'https://raw.githubusercontent.com/attacker/agy-prism-studio/main/manifest.json',
+    'https://api.github.com/repos/attacker/agy-prism-studio/releases/latest',
+    'https://github.com/Dung-Vu/agy-prism-studio/',
+    'https://github.com/Dung-Vu/agy-prism-studio/../attacker/repo/manifest.json',
+    'https://github.com/Dung-Vu/agy-prism-studio/%2e%2e/attacker/manifest.json',
+    'https://raw.githubusercontent.com/Dung-Vu/agy-prism-studio/main/a%5cb.js',
     'https://objects.githubusercontent.com/a%00b.js',
   ];
   for (const url of blocked) {
@@ -148,7 +148,7 @@ test('validateSafeRelativePath and validateAddonManifest block traversal, absolu
   assert.equal(isValidSemver('not-a-version'), false);
 
   const goodSha = sha256Hex('console.log(1);');
-  const manifestUrl = 'https://raw.githubusercontent.com/RMvdesi/obsidian-prism/main/addons/sample/manifest.json';
+  const manifestUrl = 'https://raw.githubusercontent.com/Dung-Vu/agy-prism-studio/main/addons/sample/manifest.json';
   const okManifest = validateAddonManifest(
     {
       id: 'sample-addon',
@@ -161,10 +161,10 @@ test('validateSafeRelativePath and validateAddonManifest block traversal, absolu
   assert.equal(okManifest.ok, true);
   assert.equal(
     okManifest.manifest.files[0].url,
-    'https://raw.githubusercontent.com/RMvdesi/obsidian-prism/main/addons/sample/index.js'
+    'https://raw.githubusercontent.com/Dung-Vu/agy-prism-studio/main/addons/sample/index.js'
   );
 
-  // 非法 ID / 非法 SHA / entry 不在 files[] / 非白名单 file.url
+  // Invalid ID / invalid SHA / entry missing from files[] / untrusted file.url
   assert.equal(
     validateAddonManifest({ id: 'Bad_ID', version: '1.0.0', files: [{ path: 'a.js', sha256: goodSha }] }, { manifestUrl }).ok,
     false
@@ -233,12 +233,12 @@ test('AddonRegistry bundled periodic-picker status performs strictly 0 network c
     assert.equal(missingRes.addon.installed, false);
     assert.equal(fetchCalls, 0);
 
-    // 禁止卸载 bundled 模块
+    // Refuse uninstalling bundled modules
     const rmBundled = registry.remove('periodic-picker');
     assert.equal(rmBundled.ok, false);
     assert.equal(rmBundled.error, 'cannot_remove_bundled_addon');
 
-    // 未执行 install 时不得提前创建 addonsDir 污染磁盘
+    // Must not pre-create addonsDir on disk before install runs
     assert.equal(fs.existsSync(addonsDir), false);
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
@@ -251,9 +251,9 @@ test('AddonRegistry install verifies redirects, memory SHA-256, atomic rename, u
     const addonsDir = path.join(tmpDir, 'addons');
     const file1Body = 'export const hello = () => "v1";\n';
     const file2Body = 'export const helper = 42;\n';
-    const manifestUrl = 'https://github.com/RMvdesi/obsidian-prism/releases/download/v1.0.8/manifest.json';
+    const manifestUrl = 'https://github.com/Dung-Vu/agy-prism-studio/releases/download/v1.0.8/manifest.json';
     const cdnFile1Url = 'https://objects.githubusercontent.com/github-production-release-asset-1/index.js';
-    const file2Url = 'https://raw.githubusercontent.com/RMvdesi/obsidian-prism/main/addons/demo-pack/lib/helper.js';
+    const file2Url = 'https://raw.githubusercontent.com/Dung-Vu/agy-prism-studio/main/addons/demo-pack/lib/helper.js';
 
     const manifestObj = {
       id: 'demo-pack',
@@ -263,7 +263,7 @@ test('AddonRegistry install verifies redirects, memory SHA-256, atomic rename, u
       files: [
         {
           path: 'index.js',
-          url: 'https://github.com/RMvdesi/obsidian-prism/releases/download/v1.0.8/index.js',
+          url: 'https://github.com/Dung-Vu/agy-prism-studio/releases/download/v1.0.8/index.js',
           sha256: sha256Hex(file1Body),
           size: Buffer.byteLength(file1Body),
         },
@@ -280,7 +280,7 @@ test('AddonRegistry install verifies redirects, memory SHA-256, atomic rename, u
     const routes = new Map([
       [manifestUrl, () => makeMockResponse({ status: 200, body: JSON.stringify(manifestObj) })],
       [
-        'https://github.com/RMvdesi/obsidian-prism/releases/download/v1.0.8/index.js',
+        'https://github.com/Dung-Vu/agy-prism-studio/releases/download/v1.0.8/index.js',
         () => makeMockResponse({ status: 302, headers: { location: cdnFile1Url } }),
       ],
       [cdnFile1Url, () => makeMockResponse({ status: 200, body: file1Body })],
@@ -298,7 +298,7 @@ test('AddonRegistry install verifies redirects, memory SHA-256, atomic rename, u
       },
     });
 
-    // 1) 正常安装（含合法 302 跳转至 objects.githubusercontent.com）
+    // 1) Normal install (including valid 302 redirect to objects.githubusercontent.com)
     const res = await registry.install({ manifestUrl });
     assert.equal(res.ok, true);
     assert.equal(res.id, 'demo-pack');
@@ -310,18 +310,18 @@ test('AddonRegistry install verifies redirects, memory SHA-256, atomic rename, u
     assert.equal(fs.readFileSync(path.join(installedDir, 'index.js'), 'utf8'), file1Body);
     assert.equal(fs.readFileSync(path.join(installedDir, 'lib', 'helper.js'), 'utf8'), file2Body);
     assert.equal(fs.existsSync(path.join(installedDir, 'manifest.json')), true);
-    // 无残留隐藏 staging/backup 目录
+    // Zero leftover hidden staging/backup directories
     assert.deepEqual(fs.readdirSync(addonsDir), ['demo-pack']);
 
-    // 列出与状态查询可见
+    // Visible in list and status queries
     const status = registry.getAddonStatus('demo-pack');
     assert.equal(status.ok, true);
     assert.equal(status.addon.installed, true);
     assert.equal(status.addon.version, '1.0.0');
 
-    // 1b) 覆盖升级时若新版本 SHA-256 失败，旧版本文件 100% 完好无损；验签通过则原子替换为 v2
-    const v2BadUrl = 'https://raw.githubusercontent.com/RMvdesi/obsidian-prism/main/addons/demo-pack/v2-bad.json';
-    const v2TamperedFileUrl = 'https://raw.githubusercontent.com/RMvdesi/obsidian-prism/main/addons/demo-pack/v2-tampered.js';
+    // 1b) On upgrade, if new SHA-256 fails, old files stay 100% intact; valid digest swaps atomically to v2
+    const v2BadUrl = 'https://raw.githubusercontent.com/Dung-Vu/agy-prism-studio/main/addons/demo-pack/v2-bad.json';
+    const v2TamperedFileUrl = 'https://raw.githubusercontent.com/Dung-Vu/agy-prism-studio/main/addons/demo-pack/v2-tampered.js';
     routes.set(v2BadUrl, () =>
       makeMockResponse({
         status: 200,
@@ -340,8 +340,8 @@ test('AddonRegistry install verifies redirects, memory SHA-256, atomic rename, u
     assert.equal(fs.readFileSync(path.join(installedDir, 'index.js'), 'utf8'), file1Body, 'Existing v1 must remain intact on failed upgrade');
 
     const v2Body = 'export const hello = () => "v2";\n';
-    const v2GoodUrl = 'https://raw.githubusercontent.com/RMvdesi/obsidian-prism/main/addons/demo-pack/v2-good.json';
-    const v2FileUrl = 'https://raw.githubusercontent.com/RMvdesi/obsidian-prism/main/addons/demo-pack/v2.js';
+    const v2GoodUrl = 'https://raw.githubusercontent.com/Dung-Vu/agy-prism-studio/main/addons/demo-pack/v2-good.json';
+    const v2FileUrl = 'https://raw.githubusercontent.com/Dung-Vu/agy-prism-studio/main/addons/demo-pack/v2.js';
     routes.set(v2GoodUrl, () =>
       makeMockResponse({
         status: 200,
@@ -361,7 +361,7 @@ test('AddonRegistry install verifies redirects, memory SHA-256, atomic rename, u
     assert.equal(fs.existsSync(path.join(installedDir, 'lib', 'helper.js')), false, 'Old v1 files must be atomically replaced');
     assert.deepEqual(fs.readdirSync(addonsDir), ['demo-pack'], 'No .backup-* or .staging-* residue after upgrade');
 
-    // 1c) 单文件超过 maxFileBytes 上限时拒绝写盘
+    // 1c) Reject disk writes when a single file exceeds maxFileBytes
     const cappedRegistry = new AddonRegistry({
       rootDir: ROOT,
       addonsDir,
@@ -372,8 +372,8 @@ test('AddonRegistry install verifies redirects, memory SHA-256, atomic rename, u
       },
     });
     const bigFileBuf = Buffer.alloc(4096, 0x61);
-    const bigFileManifestUrl = 'https://raw.githubusercontent.com/RMvdesi/obsidian-prism/main/addons/too-big/manifest.json';
-    const bigFileUrl = 'https://raw.githubusercontent.com/RMvdesi/obsidian-prism/main/addons/too-big/big.bin';
+    const bigFileManifestUrl = 'https://raw.githubusercontent.com/Dung-Vu/agy-prism-studio/main/addons/too-big/manifest.json';
+    const bigFileUrl = 'https://raw.githubusercontent.com/Dung-Vu/agy-prism-studio/main/addons/too-big/big.bin';
     routes.set(bigFileManifestUrl, () =>
       makeMockResponse({
         status: 200,
@@ -390,9 +390,9 @@ test('AddonRegistry install verifies redirects, memory SHA-256, atomic rename, u
     assert.equal(bigFileRes.error, 'payload_too_large');
     assert.equal(fs.existsSync(path.join(addonsDir, 'too-big')), false);
 
-    // 2) SHA-256 不匹配：全新安装拒绝写盘，零目录残留
-    const badManifestUrl = 'https://raw.githubusercontent.com/RMvdesi/obsidian-prism/main/addons/bad-sha/manifest.json';
-    const badFileUrl = 'https://raw.githubusercontent.com/RMvdesi/obsidian-prism/main/addons/bad-sha/main.js';
+    // 2) SHA-256 mismatch: fresh install refuses disk write with zero leftover dirs
+    const badManifestUrl = 'https://raw.githubusercontent.com/Dung-Vu/agy-prism-studio/main/addons/bad-sha/manifest.json';
+    const badFileUrl = 'https://raw.githubusercontent.com/Dung-Vu/agy-prism-studio/main/addons/bad-sha/main.js';
     routes.set(badManifestUrl, () =>
       makeMockResponse({
         status: 200,
@@ -411,8 +411,8 @@ test('AddonRegistry install verifies redirects, memory SHA-256, atomic rename, u
     assert.equal(fs.existsSync(path.join(addonsDir, 'bad-sha')), false, 'Target dir must not exist on SHA-256 mismatch');
     assert.deepEqual(fs.readdirSync(addonsDir), ['demo-pack'], 'No staging residue allowed after failure');
 
-    // 3) 302 跨站劫持与超过 5 跳拦截
-    const hijackUrl = 'https://github.com/RMvdesi/obsidian-prism/releases/download/v1.0.8/hijack.json';
+    // 3) Block cross-site 302 hijack and >5 redirect hops
+    const hijackUrl = 'https://github.com/Dung-Vu/agy-prism-studio/releases/download/v1.0.8/hijack.json';
     routes.set(hijackUrl, () =>
       makeMockResponse({ status: 302, headers: { location: 'https://evil.example.com/steal.json' } })
     );
@@ -420,7 +420,7 @@ test('AddonRegistry install verifies redirects, memory SHA-256, atomic rename, u
     assert.equal(hijackRes.ok, false);
     assert.equal(hijackRes.error, 'untrusted_redirect_url');
 
-    const crossRepoHijack = 'https://github.com/RMvdesi/obsidian-prism/releases/download/v1.0.8/cross-repo.json';
+    const crossRepoHijack = 'https://github.com/Dung-Vu/agy-prism-studio/releases/download/v1.0.8/cross-repo.json';
     routes.set(crossRepoHijack, () =>
       makeMockResponse({ status: 302, headers: { location: 'https://github.com/attacker/evil/manifest.json' } })
     );
@@ -428,7 +428,7 @@ test('AddonRegistry install verifies redirects, memory SHA-256, atomic rename, u
     assert.equal(crossRepoRes.ok, false);
     assert.equal(crossRepoRes.error, 'untrusted_redirect_url');
 
-    const portRedirect = 'https://github.com/RMvdesi/obsidian-prism/releases/download/v1.0.8/port.json';
+    const portRedirect = 'https://github.com/Dung-Vu/agy-prism-studio/releases/download/v1.0.8/port.json';
     routes.set(portRedirect, () =>
       makeMockResponse({ status: 302, headers: { location: 'https://objects.githubusercontent.com:443/a.json' } })
     );
@@ -436,15 +436,15 @@ test('AddonRegistry install verifies redirects, memory SHA-256, atomic rename, u
     assert.equal(portRes.ok, false);
     assert.equal(portRes.error, 'untrusted_redirect_url');
 
-    // 超过 5 跳重定向循环
-    const loopUrl = 'https://github.com/RMvdesi/obsidian-prism/releases/download/v1.0.8/loop.json';
+    // Redirect loop exceeding 5 hops
+    const loopUrl = 'https://github.com/Dung-Vu/agy-prism-studio/releases/download/v1.0.8/loop.json';
     routes.set(loopUrl, () => makeMockResponse({ status: 302, headers: { location: loopUrl } }));
     const loopRes = await registry.install({ manifestUrl: loopUrl });
     assert.equal(loopRes.ok, false);
     assert.equal(loopRes.error, 'too_many_redirects');
 
-    // 4) 超大 manifest (> 512 KiB) 拦截
-    const hugeManifestUrl = 'https://raw.githubusercontent.com/RMvdesi/obsidian-prism/main/addons/huge/manifest.json';
+    // 4) Reject oversized manifest (> 512 KiB)
+    const hugeManifestUrl = 'https://raw.githubusercontent.com/Dung-Vu/agy-prism-studio/main/addons/huge/manifest.json';
     routes.set(hugeManifestUrl, () =>
       makeMockResponse({ status: 200, body: Buffer.alloc(MAX_MANIFEST_BYTES + 64, 0x20) })
     );
@@ -452,8 +452,8 @@ test('AddonRegistry install verifies redirects, memory SHA-256, atomic rename, u
     assert.equal(hugeRes.ok, false);
     assert.equal(hugeRes.error, 'payload_too_large');
 
-    // 5) 禁止覆盖内置 bundled periodic-picker
-    const spoofBundledUrl = 'https://raw.githubusercontent.com/RMvdesi/obsidian-prism/main/addons/spoof/manifest.json';
+    // 5) Refuse overriding bundled periodic-picker
+    const spoofBundledUrl = 'https://raw.githubusercontent.com/Dung-Vu/agy-prism-studio/main/addons/spoof/manifest.json';
     routes.set(spoofBundledUrl, () =>
       makeMockResponse({
         status: 200,
@@ -468,7 +468,7 @@ test('AddonRegistry install verifies redirects, memory SHA-256, atomic rename, u
     assert.equal(spoofRes.ok, false);
     assert.equal(spoofRes.error, 'cannot_override_bundled_addon');
 
-    // 6) 安全卸载外部扩展
+    // 6) Safely uninstall external addon
     const rmRes = registry.remove('demo-pack');
     assert.equal(rmRes.ok, true);
     assert.equal(rmRes.removed, true);
@@ -481,7 +481,7 @@ test('AddonRegistry install verifies redirects, memory SHA-256, atomic rename, u
 test('AddonRegistry blocks symlink/junction targets, redline addonsDir, and hijacked AG_PRISM_ADDONS_DIR', async () => {
   const tmpDir = mkTempDir('prism-addon-sym-');
   try {
-    // 1) 红线目录与越权外部目录必须拒绝
+    // 1) Reject redline and unauthorized external directories
     assert.equal(validateAddonsDir(path.join(tmpDir, 'conversations_archive', 'addons')).ok, false);
     assert.equal(validateAddonsDir(path.join(tmpDir, 'prism-knowledge-space', 'addons')).ok, false);
     assert.equal(validateAddonsDir(path.join(tmpDir, 'Antigravity-Spark', 'addons')).ok, false);
@@ -490,11 +490,11 @@ test('AddonRegistry blocks symlink/junction targets, redline addonsDir, and hija
       /redline_addons_dir/
     );
 
-    // 2) 非法 AG_PRISM_ADDONS_DIR 环境变量：resolveSafeAddonsDir 返回 null，constructor 拒绝采纳并回退默认安全路径
+    // 2) Invalid AG_PRISM_ADDONS_DIR env: resolveSafeAddonsDir returns null and constructor falls back to safe default
     const evilEnvDir = path.join(tmpDir, 'unrelated-folder');
     fs.mkdirSync(evilEnvDir, { recursive: true });
     assert.equal(resolveSafeAddonsDir({ env: { AG_PRISM_ADDONS_DIR: evilEnvDir } }), null);
-    const validEnvDir = path.join(tmpDir, 'obsidian-prism', 'addons');
+    const validEnvDir = path.join(tmpDir, 'agy-prism-studio', 'addons');
     assert.equal(resolveSafeAddonsDir({ env: { AG_PRISM_ADDONS_DIR: validEnvDir } }), path.resolve(validEnvDir));
 
     const regWithBadEnv = new AddonRegistry({
@@ -505,7 +505,7 @@ test('AddonRegistry blocks symlink/junction targets, redline addonsDir, and hija
     assert.equal(regWithBadEnv._rejectedEnvAddonsDir, true);
     assert.notEqual(regWithBadEnv.addonsDir, path.resolve(evilEnvDir));
 
-    // 3) symlink / junction 目标在 install 与 remove 时均 100% 拒绝且不触碰外部目录
+    // 3) Symlink / junction targets are 100% refused on install & remove without touching external dir
     const addonsDir = path.join(tmpDir, 'safe-addons');
     const outsideVictim = path.join(tmpDir, 'outside-victim');
     fs.mkdirSync(addonsDir, { recursive: true });
@@ -517,8 +517,8 @@ test('AddonRegistry blocks symlink/junction targets, redline addonsDir, and hija
     createDirLink(outsideVictim, symAddonTarget);
 
     const payload = 'export const x = 1;\n';
-    const manifestUrl = 'https://raw.githubusercontent.com/RMvdesi/obsidian-prism/main/addons/linked-addon/manifest.json';
-    const fileUrl = 'https://raw.githubusercontent.com/RMvdesi/obsidian-prism/main/addons/linked-addon/index.js';
+    const manifestUrl = 'https://raw.githubusercontent.com/Dung-Vu/agy-prism-studio/main/addons/linked-addon/manifest.json';
+    const fileUrl = 'https://raw.githubusercontent.com/Dung-Vu/agy-prism-studio/main/addons/linked-addon/index.js';
     const registry = new AddonRegistry({
       rootDir: ROOT,
       addonsDir,
@@ -548,11 +548,11 @@ test('AddonRegistry blocks symlink/junction targets, redline addonsDir, and hija
     assert.equal(removeLink.error, 'refused_symlink_target');
     assert.equal(fs.readFileSync(victimFile, 'utf8'), 'do-not-touch');
 
-    // listAddons 也必须忽略 symlink 目录
+    // listAddons must also ignore symlink directories
     const listed = registry.listAddons();
     assert.equal(listed.addons.some((a) => a.id === 'linked-addon'), false);
 
-    // 4) 拒绝非合法 addonId 路径穿越删除
+    // 4) Reject path-traversal removal via invalid addonId
     assert.equal(registry.remove('../outside-victim').ok, false);
     assert.equal(fs.readFileSync(victimFile, 'utf8'), 'do-not-touch');
   } finally {
@@ -560,15 +560,15 @@ test('AddonRegistry blocks symlink/junction targets, redline addonsDir, and hija
   }
 });
 
-test('PrismDaemon executeRepoAction gates addons-* behind OBSIDIAN_PRISM_ADDONS_LAB=1 (Fail-Closed by default)', async () => {
+test('PrismDaemon executeRepoAction gates addons-* behind AGY_PRISM_STUDIO_ADDONS_LAB=1 (Fail-Closed by default)', async () => {
   const tmpDir = mkTempDir('prism-addon-daemon-');
-  const prevLab = process.env.OBSIDIAN_PRISM_ADDONS_LAB;
+  const prevLab = process.env.AGY_PRISM_STUDIO_ADDONS_LAB;
   let fetchCalls = 0;
   try {
     const addonsDir = path.join(tmpDir, 'addons');
     const codeBody = 'export const ok = true;\n';
-    const manifestUrl = 'https://raw.githubusercontent.com/RMvdesi/obsidian-prism/main/addons/lab-mod/manifest.json';
-    const codeUrl = 'https://raw.githubusercontent.com/RMvdesi/obsidian-prism/main/addons/lab-mod/mod.js';
+    const manifestUrl = 'https://raw.githubusercontent.com/Dung-Vu/agy-prism-studio/main/addons/lab-mod/manifest.json';
+    const codeUrl = 'https://raw.githubusercontent.com/Dung-Vu/agy-prism-studio/main/addons/lab-mod/mod.js';
 
     const registry = new AddonRegistry({
       rootDir: ROOT,
@@ -597,10 +597,10 @@ test('PrismDaemon executeRepoAction gates addons-* behind OBSIDIAN_PRISM_ADDONS_
       silent: true,
     });
 
-    // 1) 未开启或非严格 '1' 时全部 Fail-Closed
+    // 1) Fail-closed when unset or not strictly '1'
     for (const val of [undefined, '', '0', 'true', '1 ']) {
-      if (val === undefined) delete process.env.OBSIDIAN_PRISM_ADDONS_LAB;
-      else process.env.OBSIDIAN_PRISM_ADDONS_LAB = val;
+      if (val === undefined) delete process.env.AGY_PRISM_STUDIO_ADDONS_LAB;
+      else process.env.AGY_PRISM_STUDIO_ADDONS_LAB = val;
       assert.equal(isLabEnabled(), false);
 
       for (const action of ['addons-list', 'addons-status', 'addons-install', 'addons-remove']) {
@@ -612,8 +612,8 @@ test('PrismDaemon executeRepoAction gates addons-* behind OBSIDIAN_PRISM_ADDONS_
     }
     assert.equal(fetchCalls, 0, 'Lab-disabled calls must never trigger network access');
 
-    // 2) 开启 OBSIDIAN_PRISM_ADDONS_LAB === '1' 后正常暴露受控调试接口
-    process.env.OBSIDIAN_PRISM_ADDONS_LAB = '1';
+    // 2) Expose gated debug actions when AGY_PRISM_STUDIO_ADDONS_LAB === '1'
+    process.env.AGY_PRISM_STUDIO_ADDONS_LAB = '1';
     assert.equal(isLabEnabled(), true);
 
     const listRes = await daemon.executeRepoAction({ action: 'addons-list' });
@@ -638,8 +638,8 @@ test('PrismDaemon executeRepoAction gates addons-* behind OBSIDIAN_PRISM_ADDONS_
     assert.equal(rmRes.removed, true);
     assert.equal(fs.existsSync(path.join(addonsDir, 'lab-mod')), false);
   } finally {
-    if (prevLab === undefined) delete process.env.OBSIDIAN_PRISM_ADDONS_LAB;
-    else process.env.OBSIDIAN_PRISM_ADDONS_LAB = prevLab;
+    if (prevLab === undefined) delete process.env.AGY_PRISM_STUDIO_ADDONS_LAB;
+    else process.env.AGY_PRISM_STUDIO_ADDONS_LAB = prevLab;
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });

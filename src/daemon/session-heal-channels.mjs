@@ -1,4 +1,4 @@
-// Obsidian Prism 窗口健康探针（由 CHANNEL_REGISTRY 自动派生）与全表驱动次级通道自愈引擎（无原型 Mixin）
+// AGY Prism Studio page health probe (derived from CHANNEL_REGISTRY) and table-driven secondary channel self-healing engine
 import { createRequire } from 'node:module';
 import {
   isChannelInCooldown,
@@ -12,7 +12,7 @@ import { CHANNEL_STATIC_SPECS, extractTargetCodeHash } from './channel-coordinat
 const require = createRequire(import.meta.url);
 const { buildPageHealthProbeExpression } = require('../channels/registry.cjs');
 
-// 整页健康探针完全从唯一真相源 CHANNEL_REGISTRY 自动拼装生成（零手工平行字段）
+// Full-page health probe auto-assembled from SSOT CHANNEL_REGISTRY (zero parallel manual fields)
 export const PAGE_HEALTH_PROBE_EXPRESSION = buildPageHealthProbeExpression();
 
 function isProbeChannelHealthy(spec, probe) {
@@ -48,7 +48,7 @@ export function planChannelsForHeal(orch, entry, cfg, probe, now) {
     const f = spec.fields;
     const id = spec.id;
 
-    // On-demand RPC 通道（Ch9 settings）
+    // On-demand RPC channel (Ch9 settings)
     if (spec.injectMode === 'on-demand-rpc') {
       const shouldCheck = Boolean(probe.needsSettingsChannel || probe.hasSettingsPanel || probe.settingsCodeHash);
       const expectedHash = shouldCheck ? orch.getChannelExprHash(spec, orch.ensureSettingsExpr()) : '';
@@ -64,7 +64,7 @@ export function planChannelsForHeal(orch, entry, cfg, probe, now) {
       continue;
     }
 
-    // Ch2 Omni（结合实时页面 omniMode）
+    // Ch2 Omni (paired with live page omniMode)
     if (id === 'omni') {
       const enabled = orch.isChannelEnabled(spec, cfg) && probe.omniMode !== 'off';
       const hasClientOnDisk = enabled && orch.hasChannelFile(spec);
@@ -77,7 +77,7 @@ export function planChannelsForHeal(orch, entry, cfg, probe, now) {
       continue;
     }
 
-    // Ch3 Sidebar Studio（结合 v2 安全校验）
+    // Ch3 Sidebar Studio (paired with v2 security check)
     if (id === 'sidebar') {
       const enabled = orch.isChannelEnabled(spec, cfg);
       const hasSafeOnDisk = enabled && orch.hasChannelFile(spec);
@@ -91,7 +91,7 @@ export function planChannelsForHeal(orch, entry, cfg, probe, now) {
       continue;
     }
 
-    // Ch4 Host I18n（含隔离世界扩展静音协同）
+    // Ch4 Host I18n (with isolated-world external-plugin mute coordination)
     if (id === 'hostI18n') {
       const enabled = orch.isChannelEnabled(spec, cfg);
       const expectedMode = cfg?.hostLocalization === 'on' ? 'on' : cfg?.hostLocalization === 'off' ? 'off' : 'auto';
@@ -119,7 +119,7 @@ export function planChannelsForHeal(orch, entry, cfg, probe, now) {
       continue;
     }
 
-    // 通用表驱动通道：Ch5 thought / Ch6 inlineDiff / Ch7 wallpaper / Ch8 periodicPicker /
+    // Generic table-driven channels: Ch5 thought / Ch6 inlineDiff / Ch7 wallpaper / Ch8 periodicPicker /
     // Ch10 mascot / Ch11 suggester / Ch12 homeStudio / Ch13~Ch17 runtime & addons
     const cfgEnabled = orch.isChannelEnabled(spec, cfg);
     const hasFile = orch.hasChannelFile(spec);
@@ -182,7 +182,7 @@ export async function healSecondaryChannels(orch, entry, cfg, probe, plan, { aft
     const id = spec.id;
     const f = spec.fields;
 
-    // 1) On-demand RPC 通道（Ch9 settings）
+    // 1) On-demand RPC channel (Ch9 settings)
     if (spec.injectMode === 'on-demand-rpc') {
       if (item.needsHeal && !isChannelInCooldown(entry, id, now)) {
         if (!afterCh1Heal) healed = true;
@@ -191,7 +191,7 @@ export async function healSecondaryChannels(orch, entry, cfg, probe, plan, { aft
       continue;
     }
 
-    // 2) Ch4 Host I18n（含隔离世界扩展协同钩子）
+    // 2) Ch4 Host I18n (with isolated-world external-plugin coordination hooks)
     if (id === 'hostI18n') {
       const hm = item.hostI18nMeta || {};
       const runHeal = afterCh1Heal ? item.enabled && !hm.skippedSameSig : item.needsHeal || hm.needsIsoSync;
@@ -250,7 +250,7 @@ export async function healSecondaryChannels(orch, entry, cfg, probe, plan, { aft
       continue;
     }
 
-    // 3) 全部其余 13 条标准持久通道（Ch2/3/5/6/7/8/10/11/12/13/14/15/16）统一表驱动自愈与卸载！
+    // 3) All remaining 13 standard persistent channels (Ch2/3/5/6/7/8/10/11/12/13/14/15/16) table-driven heal and teardown
     const shouldMount = afterCh1Heal
       ? item.enabled && item.hasOnDisk && (spec.tier === 'runtime' || id === 'omni' || id === 'sidebar' || id === 'thought' || spec.tracksSkippedNonHost || item.needsHeal)
       : item.enabled && item.needsHeal;

@@ -1,5 +1,5 @@
-// Obsidian Prism - Standard 2D Periodic Picker DOM, Hold-Ring & Live-Badge Sync Helpers
-// Adapted from RMvdesi/prism-periodic-console (GPL-3.0)
+// AGY Prism Studio - Standard 2D Periodic Picker DOM, Hold-Ring & Live-Badge Sync Helpers
+// AGY Prism Studio periodic model picker (GPL-3.0)
 (function (root, factory) {
   var api = factory();
   if (typeof module === 'object' && module && typeof module.exports === 'object') module.exports = api;

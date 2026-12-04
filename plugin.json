@@ -1,7 +1,7 @@
 {
-  "name": "obsidian-prism",
-  "displayName": "Obsidian Prism",
-  "description": "Optical UI & Motion Suite for Antigravity — unified 4-tier spring choreography, daylight crystal themes, 512K telemetry vial, and effort slider.",
+  "name": "agy-prism-studio",
+  "displayName": "AGY Prism Studio",
+  "description": "AGY Prism Studio — Optical UI & Motion Suite for Antigravity.",
   "version": "1.0.9-beta.2",
   "logo": "assets/logo.svg"
 }

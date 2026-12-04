@@ -1,4 +1,4 @@
-// Obsidian Prism 窗口会话注册表子系统（SessionRegistry：窗口会话 Map、主帧/上下文追踪、Per-Window Entry FSM、事件订阅与目标发现）
+// AGY Prism Studio window session registry subsystem
 import { METRICS_BINDING, REPO_BINDING, THOUGHT_BINDING, USAGE_BINDING, isEligibleTarget } from './constants.mjs';
 import {
   HOST_FSM_STATES,
@@ -483,7 +483,7 @@ export class SessionRegistry {
         void this._deps.onBindingCall(entry, params || {});
       });
 
-      // 仅执行非特权 CDP 域握手；全部特权 Runtime.addBinding 延后至 Ch1 验证宿主通过（sidebarHostVerified === true）后再注册
+      // Perform only unprivileged CDP domain handshake here; defer privileged Runtime.addBinding until Ch1 confirms sidebarHostVerified === true
       await Promise.all([
         session.send('Page.enable'),
         this.ensureMainFrameId(entry, 4500, 1),
@@ -525,7 +525,7 @@ export class SessionRegistry {
         return null;
       }
       this._deps.log(
-        `[✓] Attached & injected Obsidian Prism v${this._deps.getCdp().PLUGIN_VERSION}: ${this._deps.redact(entry.title)} (${res?.status || 'ok'})`
+        `[✓] Attached & injected AGY Prism Studio v${this._deps.getCdp().PLUGIN_VERSION}: ${this._deps.redact(entry.title)} (${res?.status || 'ok'})`
       );
       return entry;
     } catch (err) {

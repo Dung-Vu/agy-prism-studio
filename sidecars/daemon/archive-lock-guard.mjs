@@ -1,4 +1,4 @@
-// 归档锁（.archive-task-active.json / .archive.lock）TTL 过期判定与 Windows PID 复用死锁清理守卫
+// Archive lock (.archive-task-active.json / .archive.lock) TTL expiration and Windows PID-reuse deadlock guard
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
@@ -10,7 +10,7 @@ export const WIN_ARCHIVE_OWNER_PROCESS_RE = /^(?:node|nodejs|antigravity|agy)(?:
 const POSIX_ARCHIVE_OWNER_PROCESS_RE = /(?:^|\/)(?:node|nodejs|antigravity|agy|electron)(?:\s|$)/i;
 
 /**
- * 校验归档锁持有者 PID 是否存活且确为合法的归档宿主/Node 进程，防止 Windows PID 复用导致永久死锁。
+ * Verify that the lock-holder PID is alive and is an expected archive host/Node process, preventing permanent deadlocks from Windows PID reuse.
  */
 export function isArchiveOwnerProcessAlive(pid, opts = {}) {
   const n = Number(pid);
@@ -33,7 +33,7 @@ export function isArchiveOwnerProcessAlive(pid, opts = {}) {
 }
 
 /**
- * 检查锁文件是否有效；若已损坏、超过 TTL 或进程已退出/被无关进程复用 PID，则自动清理死锁文件。
+ * Check whether a lock file is still valid; auto-clean stale locks if corrupted, past TTL, exited, or reused by an unrelated process.
  */
 export function tryCleanupStaleLockFile(filePath, opts = {}, isHandoffCapable = false, assertSafeChainFn = null) {
   let st = null;
@@ -97,7 +97,7 @@ export function tryCleanupStaleLockFile(filePath, opts = {}, isHandoffCapable = 
 }
 
 /**
- * 检查 `.archive-task-active.json` 是否处于真实有效归档中（过期或 PID 复用自动清理）。
+ * Check whether `.archive-task-active.json` represents an active archive run (auto-cleans expired or PID-reused markers).
  */
 export function inspectActiveArchiveTaskFile(archiveDir, opts = {}, assertSafeChainFn = null) {
   const filePath = path.join(path.resolve(archiveDir), '.archive-task-active.json');
@@ -105,7 +105,7 @@ export function inspectActiveArchiveTaskFile(archiveDir, opts = {}, assertSafeCh
 }
 
 /**
- * 排他获取 `.archive.lock` 并执行回调；若旧锁已过期或持有者 PID 已退出/被无关进程复用则自动清理后重取。
+ * Exclusively acquire `.archive.lock` and execute callback; auto-cleans expired, exited, or PID-reused locks before retrying.
  */
 export function withArchiveLockGuard(archiveDir, fn, opts = {}, deps = {}) {
   const { ensureSafeDirFn, assertSafeChainFn, formatLockedError } = deps;

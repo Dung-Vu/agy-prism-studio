@@ -92,7 +92,7 @@
     A_NAV = 'data-ag-cs-settings-nav',
     A_ACT = 'data-ag-cs-nav-active';
   const S_NAV_KW =
-    /\b(?:general|appearance|shortcuts?|keybindings?|account|models?|agent|browser|mcp|notifications?|about|theme|editor|privacy|extensions?|plugins?|rules|workflows?|customiz|keyboard|billing|usage|terminal|voice|audio|skills?)\b|通用|常规|常規|一般|外观|外觀|外観|快捷键|快捷鍵|ショートカット|账户|帳戶|模型|智能体|浏览器|瀏覽器|通知|关于|關於|主题|主題|编辑器|編輯器|隐私|隱私|扩展|擴展|插件|规则|規則|工作流|键盘|鍵盤|用量|终端|終端|语音|語音|技能/i;
+    /\b(?:general|appearance|shortcuts?|keybindings?|account|models?|agent|browser|mcp|notifications?|about|theme|editor|privacy|extensions?|plugins?|rules|workflows?|customiz|keyboard|billing|usage|terminal|voice|audio|skills?)\b|chung|giao diện|phím tắt|tài khoản|mô hình|trình duyệt|thông báo|giới thiệu|chủ đề|trình soạn thảo|quyền riêng tư|tiện ích|quy tắc|quy trình|bàn phím|mức dùng|kỹ năng/i;
   const S_ACT_BG = /^(?:(?:dark|light):)?(?:bg-secondary|bg-sidebar-secondary|bg-sidebar-accent|bg-accent|bg-muted)(?:\/\d+)?$/;
   const S_ACT_BG2 = /^(?:(?:dark|light):)?(?:bg-secondary|bg-sidebar-secondary|bg-sidebar-accent)(?:\/\d+)?$/;
   const normLbl = (s) => String(s || '').replace(/\s+/g, ' ').trim().toLowerCase();
@@ -110,7 +110,7 @@
       const out = [];
       for (const b of qa(c, 'button, [role="tab"], [role="menuitem"]')) {
         if (!b || b.hidden || ga(b, 'aria-hidden') === 'true' || ga(b, 'role') === 'switch' || b.classList?.contains?.('agy-select-trigger') || cl(b, '[data-slot="toggle-group"], .agy-card, #ag-cs-settings-sec')) continue;
-        if (/\b(?:close|dismiss)\b|关闭|關閉|閉じる/i.test(`${ga(b, 'aria-label') || ''} ${ga(b, 'data-testid') || ''}`)) continue;
+        if (/\b(?:close|dismiss)\b|đóng|bỏ qua/i.test(`${ga(b, 'aria-label') || ''} ${ga(b, 'data-testid') || ''}`)) continue;
         const t = normLbl(b.textContent);
         if (t.length >= 1 && t.length <= 48) out.push(b);
       }
@@ -1352,7 +1352,7 @@ return fb && fb !== card && !qs(fb, '[data-testid="queued-messages-expand-button
 function triggerQueuedRowActionFeedback(btn, card) {
 if (isDead() || !btn || !card || ga(btn, 'data-testid') === 'queued-messages-expand-button') return false;
       const meta = `${ga(btn, 'data-testid') || ''} ${ga(btn, 'aria-label') || ''} ${ga(btn, 'title') || ''}`;
-if (!/send|delete|remove|trash|发送|發送|删除|刪除|送信|削除|전송|삭제/i.test(meta) && /\bedit\b|编辑|編輯|編集|수정/i.test(meta)) {
+if (!/send|delete|remove|trash|gửi|xóa|gỡ/i.test(meta) && /\bedit\b|chỉnh sửa|sửa/i.test(meta)) {
 return false;
 }
 if (isReducedMotionNow()) {

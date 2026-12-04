@@ -1,6 +1,6 @@
-// 零外部依赖的 Node 编译期文本级 CSS Nesting 扁平化引擎（L1 src/compiler/）
-// 100% 语义等价：逐字节保留声明（含 var() 简写），保序输出 CSSNestedDeclarations，
-// 仅在特异性与匹配集合严格一致时展开父选择器列表和顶层 :is()，完整保护 @media/@supports/@container/@keyframes/@font-face/字符串/属性选择器/url(...)。
+// Zero-dependency compile-time text CSS Nesting flattener (L1 src/compiler/)
+// 100% semantically equivalent: preserves declarations byte-for-byte (incl. var()), keeps CSSNestedDeclarations order,
+// expands parent selector lists & top-level :is() only when specificity/matching is identical, protects at-rules/strings/attrs/url(...).
 'use strict';
 
 const GROUP_AT_RULE_RE = /^@(?:media|supports|container|layer|starting-style|scope)\b/i;
@@ -69,7 +69,7 @@ function skipUrlToken(s, i) {
   return n - 1;
 }
 
-// 词法安全地剥离裸 /* ... */ 注释，严格跳过引号字符串与 url(...)
+// Lexer-safe removal of bare /* ... */ comments while skipping quoted strings and url(...)
 function stripCssCommentsSafe(css) {
   if (!css.includes('/*')) return css;
   const n = css.length;
@@ -93,7 +93,7 @@ function stripCssCommentsSafe(css) {
       out += css.slice(last, i) + ' ';
       i += 2;
       while (i < n && !(css[i] === '*' && css[i + 1] === '/')) i++;
-      if (i < n) i++; // 跳过 '/'
+      if (i < n) i++; // skip '/'
       last = i + 1;
     }
   }
@@ -101,7 +101,7 @@ function stripCssCommentsSafe(css) {
   return out + css.slice(last);
 }
 
-// 在引号外扫描字符串，fn(char, index, bracketDepth) 返回 false 即提前中止
+// Scan string outside quotes; stop early if fn(char, index, bracketDepth) returns false
 function scanSelector(s, fn) {
   for (let i = 0, d = 0, c; i < s.length; i++) {
     c = s[i];
@@ -133,13 +133,13 @@ function isCompoundSelector(s) {
   return scanSelector(s, (c, _i, d) => d || !/[\s>+~]/.test(c));
 }
 
-// 计算 CSS Selectors Level 4 特异性（a*1e6 + b*1e3 + c）；遇到未知复杂语法保守返回 NaN
+// Compute CSS Selectors Level 4 specificity (a*1e6 + b*1e3 + c); conservatively return NaN on complex/unknown syntax
 function computeSelectorSpecificity(sel) {
   if (typeof sel !== 'string' || !sel.trim()) return NaN;
   let n = 0;
   let s = sel.replace(/\\.|"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'/g, (m) => (m[0] === '\\' ? '_' : '""'));
 
-  // 先由内向外解析多层嵌套的 :is()/:not()/:has()/:where()，再统计顶层属性选择器 [...]，避免双重计数或错算 :where([a])
+  // Resolve nested :is()/:not()/:has()/:where() inside-out first, then count top-level [...] attrs to avoid double-counting or mis-scoring :where([a])
   const fnRe = /:(is|not|has|where)\(([^()]*)\)/g;
   for (let guard = 0; guard < 16 && fnRe.test(s); guard++) {
     fnRe.lastIndex = 0;
@@ -172,7 +172,7 @@ function computeSelectorSpecificity(sel) {
   });
   if (/["'\\[\]]/.test(s)) return NaN;
 
-  // :nth-*(An+B) / :lang(...) / :dir(...) 仅在不含 ` of ` 复杂子句时按单个伪类计算
+  // Score :nth-*(An+B) / :lang(...) / :dir(...) as a single pseudo-class only when free of complex ` of ` clauses
   const stripped = s.replace(/:nth-[\w-]+\((?:[^()](?!\bof\b))*\)|:(?:lang|dir)\([\w-]+\)/gi, ':x');
   if (/[()]/.test(stripped)) return NaN;
 
@@ -198,7 +198,7 @@ function isSafeExpandableSelector(sel, supportsSelector) {
     }
   }
   if (UNSAFE_VENDOR_SEL_RE.test(t)) return false;
-  // 验证括号与引号平衡
+  // Verify balanced parentheses and quotes
   let p = 0;
   let b = 0;
   let q = '';
@@ -277,7 +277,7 @@ function hasBalancedBraces(css) {
   return depth === 0;
 }
 
-// 提取选择器最右侧复合选择器起始偏移（跳过引号、括号与属性选择器内部）
+// Find start offset of rightmost compound selector (skipping quotes, parens, and attr brackets)
 function findRightmostCompoundStart(sel) {
   let lastComb = -1;
   scanSelector(sel, (c, i, d) => {
@@ -287,7 +287,7 @@ function findRightmostCompoundStart(sel) {
   return lastComb + 1;
 }
 
-// 按 Blink RuleSet 分桶规则归类选择器 subject：id / class / attr / tag / universal-via-:is / universal-other
+// Classify selector subject per Blink RuleSet buckets: id / class / attr / tag / universal-via-:is / universal-other
 function classifySelectorSubject(sel) {
   if (typeof sel !== 'string' || !sel.trim()) return 'universal-other';
   const start = findRightmostCompoundStart(sel);
@@ -382,7 +382,7 @@ function flattenNestedCss(rawCss, options = null) {
     return v;
   };
 
-  // 将子选择器中的 & 替换为父选择器 P（或在纯文本替换会改变匹配语义时保守包裹为 :is(P)）
+  // Substitute & in child selector with parent P (or conservatively wrap as :is(P) if raw substitution alters semantics)
   const substParent = (child, parentText, plainMode) => {
     let out = '';
     let last = 0;
@@ -406,7 +406,7 @@ function flattenNestedCss(rawCss, options = null) {
     return out + child.slice(last);
   };
 
-  // 展开顶层 :is(...)：跳过 :not()/:where()/:has()/属性/字符串，保护 vendor 伪元素、伪元素后置及祖先语义
+  // Expand top-level :is(...): skip :not()/:where()/:has()/attrs/strings; preserve vendor & trailing pseudo-elements and ancestor semantics
   const expandTopLevelIs = (sel, from = 0, depth = 0) => {
     if (depth >= maxDepth || sel.indexOf(':is(', from) < 0) return [sel];
     if (expandSubjectOnly) {
@@ -622,7 +622,7 @@ function flattenNestedCss(rawCss, options = null) {
   return flat;
 }
 
-// 对已扁平化 CSS 执行有上限、fail-open 的顶层 :is(...) 展开（与运行期加载展开保持一致语义，Ref: #151）
+// Bounded, fail-open top-level :is(...) expansion on flattened CSS (matches runtime load-time expansion, Ref: #151)
 function expandTopLevelIsCss(flatCss, options = null) {
   if (typeof flatCss !== 'string' || !flatCss || flatCss.indexOf(':is(') < 0) return flatCss || '';
   try {

@@ -1,4 +1,4 @@
-// 零依赖 JS 词法扫描器、保护字集合与短标识符生成器
+// Zero-dependency JS lexer, reserved-word set, and short identifier generator
 'use strict';
 
 const { minifyGlsl } = require('./glsl-minifier.cjs');

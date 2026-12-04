@@ -1,4 +1,5 @@
-// Obsidian Prism 守护进程基础常量、路径解析与端口/配置探测（Tier 0）
+// AGY Prism Studio daemon core constants, path resolution, and port/config probes (Tier 0)
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -62,6 +63,118 @@ export const USAGE_CACHE_MAX_TOTAL_RECORDS = 2400;
 export const LOCAL_COLD_WAKEUP_CAP = 12;
 export const FORBIDDEN_SCOPE_SEGMENTS = new Set(['__proto__', 'constructor', 'prototype']);
 
+const LEGACY_MIGRATE_REDLINES = new Set(['conversations_archive', 'prism-knowledge-space', 'antigravity-spark']);
+
+function hasSymlinkInChainUpTo(targetPath, stopRoot) {
+  let cur = path.resolve(targetPath);
+  const norm = (p) => (process.platform === 'win32' ? path.resolve(p).toLowerCase() : path.resolve(p));
+  const stop = stopRoot ? norm(stopRoot) : '';
+  for (let depth = 0; depth < 64; depth += 1) {
+    try {
+      const st = fs.lstatSync(cur);
+      if (st.isSymbolicLink()) return true;
+    } catch (err) {
+      if (err && err.code !== 'ENOENT') return true;
+    }
+    if (stop && norm(cur) === stop) return false;
+    const parent = path.dirname(cur);
+    if (!parent || parent === cur) break;
+    cur = parent;
+  }
+  return Boolean(stop);
+}
+
+function hasRedlineDirSeg(targetPath) {
+  return path.resolve(targetPath).split(/[\\/]+/).some((seg) => LEGACY_MIGRATE_REDLINES.has(seg.toLowerCase()));
+}
+
+export function migrateLegacyFileIfMissing(legacyPath, targetPath, stopRoot = '') {
+  try {
+    if (!legacyPath || !targetPath || path.resolve(legacyPath) === path.resolve(targetPath)) return false;
+    if (hasRedlineDirSeg(legacyPath) || hasRedlineDirSeg(targetPath)) return false;
+    if (fs.existsSync(targetPath)) return false;
+    const legStat = fs.lstatSync(legacyPath);
+    if (legStat.isSymbolicLink() || !legStat.isFile()) return false;
+    if (stopRoot && (hasSymlinkInChainUpTo(legacyPath, stopRoot) || hasSymlinkInChainUpTo(targetPath, stopRoot))) {
+      return false;
+    }
+    const dir = path.dirname(targetPath);
+    fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+    const dirStat = fs.lstatSync(dir);
+    if (dirStat.isSymbolicLink() || !dirStat.isDirectory()) return false;
+    const tmp = `${targetPath}.mig.${process.pid}.${crypto.randomBytes(6).toString('hex')}`;
+    let fd = null;
+    try {
+      fd = fs.openSync(tmp, 'wx', 0o600);
+      fs.writeFileSync(fd, fs.readFileSync(legacyPath));
+      fs.closeSync(fd);
+      fd = null;
+      fs.renameSync(tmp, targetPath);
+      return true;
+    } catch {
+      if (fd !== null) {
+        try { fs.closeSync(fd); } catch {}
+      }
+      try { fs.unlinkSync(tmp); } catch {}
+      return false;
+    }
+  } catch {
+    return false;
+  }
+}
+
+export function migrateLegacyDirIfMissing(legacyDir, targetDir, stopRoot = '') {
+  try {
+    if (!legacyDir || !targetDir || path.resolve(legacyDir) === path.resolve(targetDir)) return false;
+    if (hasRedlineDirSeg(legacyDir) || hasRedlineDirSeg(targetDir)) return false;
+    const legStat = fs.lstatSync(legacyDir);
+    if (legStat.isSymbolicLink() || !legStat.isDirectory()) return false;
+    if (stopRoot && (hasSymlinkInChainUpTo(legacyDir, stopRoot) || hasSymlinkInChainUpTo(targetDir, stopRoot))) {
+      return false;
+    }
+    if (fs.existsSync(targetDir)) {
+      const dstStat = fs.lstatSync(targetDir);
+      if (dstStat.isSymbolicLink() || !dstStat.isDirectory()) return false;
+      if (fs.readdirSync(targetDir).length > 0) return false;
+    }
+    const copyTree = (src, dst) => {
+      let copied = false;
+      fs.mkdirSync(dst, { recursive: true, mode: 0o700 });
+      for (const ent of fs.readdirSync(src, { withFileTypes: true })) {
+        if (ent.isSymbolicLink()) continue;
+        const s = path.join(src, ent.name);
+        const d = path.join(dst, ent.name);
+        if (hasRedlineDirSeg(s) || hasRedlineDirSeg(d)) continue;
+        const st = fs.lstatSync(s);
+        if (st.isSymbolicLink()) continue;
+        if (st.isDirectory()) {
+          if (copyTree(s, d)) copied = true;
+        } else if (st.isFile() && !fs.existsSync(d)) {
+          const tmp = `${d}.mig.${process.pid}.${crypto.randomBytes(6).toString('hex')}`;
+          let fd = null;
+          try {
+            fd = fs.openSync(tmp, 'wx', 0o600);
+            fs.writeFileSync(fd, fs.readFileSync(s));
+            fs.closeSync(fd);
+            fd = null;
+            fs.renameSync(tmp, d);
+            copied = true;
+          } catch {
+            if (fd !== null) {
+              try { fs.closeSync(fd); } catch {}
+            }
+            try { fs.unlinkSync(tmp); } catch {}
+          }
+        }
+      }
+      return copied;
+    };
+    return copyTree(legacyDir, targetDir);
+  } catch {
+    return false;
+  }
+}
+
 export function resolveStorageGuardStatePath(customPath = null) {
   if (typeof customPath === 'string' && customPath.trim()) {
     return path.resolve(customPath.trim());
@@ -73,7 +186,15 @@ export function resolveStorageGuardStatePath(customPath = null) {
   if (envPath) {
     return path.resolve(envPath);
   }
-  return path.join(os.homedir(), '.gemini', 'config', 'obsidian-prism-storage-guard-state.json');
+  const home = os.homedir();
+  const cfgDir = path.join(home, '.gemini', 'config');
+  const target = path.join(cfgDir, 'agy-prism-studio-storage-guard-state.json');
+  migrateLegacyFileIfMissing(
+    path.join(cfgDir, 'obsidian-prism-storage-guard-state.json'),
+    target,
+    path.join(home, '.gemini')
+  );
+  return target;
 }
 
 export function resolveUsageCachePath(customPath = null) {
@@ -87,7 +208,15 @@ export function resolveUsageCachePath(customPath = null) {
   if (envPath) {
     return path.resolve(envPath);
   }
-  return path.join(os.homedir(), '.gemini', 'config', 'obsidian-prism-usage-rollup-cache.json');
+  const home = os.homedir();
+  const cfgDir = path.join(home, '.gemini', 'config');
+  const target = path.join(cfgDir, 'agy-prism-studio-usage-rollup-cache.json');
+  migrateLegacyFileIfMissing(
+    path.join(cfgDir, 'obsidian-prism-usage-rollup-cache.json'),
+    target,
+    path.join(home, '.gemini')
+  );
+  return target;
 }
 
 export function resolvePortFileCandidates() {
@@ -188,8 +317,9 @@ export function isPluginEnabledInHostConfig(customConfigPath = null) {
     }
     const raw = JSON.parse(fs.readFileSync(cfgPath, 'utf8').replace(/^\uFEFF/, ''));
     let enabled = true;
-    if (raw?.plugins?.['obsidian-prism']?.enabled === false) enabled = false;
-    else if (raw?.plugins?.['antigravity-prism']?.enabled === false && !raw?.plugins?.['obsidian-prism']) enabled = false;
+    if (raw?.plugins?.['agy-prism-studio']?.enabled === false) enabled = false;
+    else if (raw?.plugins?.['obsidian-prism']?.enabled === false && !raw?.plugins?.['agy-prism-studio']) enabled = false;
+    else if (raw?.plugins?.['antigravity-prism']?.enabled === false && !raw?.plugins?.['agy-prism-studio']) enabled = false;
     _setBoundedFileCache(_hostCfgEnabledCache, key, { sig, enabled });
     return enabled;
   } catch {

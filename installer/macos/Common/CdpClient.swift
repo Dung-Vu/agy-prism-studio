@@ -152,7 +152,7 @@ final class CdpSession: NSObject, URLSessionWebSocketDelegate {
     private var urlSession: URLSession!
     private var wsTask: URLSessionWebSocketTask!
     private let lock = NSLock()
-    private let sendQueue = DispatchQueue(label: "io.github.rmvdesi.obsidian-prism.cdp.send")
+    private let sendQueue = DispatchQueue(label: "io.github.dung-vu.agy-prism-studio.cdp.send")
     private var nextId: Int = 0
     private var pending: [Int: (Result<[String: JsonValue], Error>) -> Void] = [:]
     private var listeners: [String: [([String: JsonValue]) -> Void]] = [:]
@@ -190,7 +190,7 @@ final class CdpSession: NSObject, URLSessionWebSocketDelegate {
         cfg.timeoutIntervalForRequest = max(1.0, Double(timeoutMs) / 1000.0)
         let delegateQueue = OperationQueue()
         delegateQueue.maxConcurrentOperationCount = 1
-        delegateQueue.name = "io.github.rmvdesi.obsidian-prism.cdp.ws"
+        delegateQueue.name = "io.github.dung-vu.agy-prism-studio.cdp.ws"
 
         let sem = DispatchSemaphore(value: 0)
         var connectErr: Error?
@@ -874,7 +874,7 @@ enum CdpHelper {
         }
         let home = FileManager.default.homeDirectoryForCurrentUser.path
         return (((home as NSString).appendingPathComponent(".gemini/config/plugins")) as NSString)
-            .appendingPathComponent("obsidian-prism")
+            .appendingPathComponent("agy-prism-studio")
     }
 
     static func readNativeDaemonPid(pluginDir: String) -> Int32? {
@@ -930,7 +930,9 @@ enum CdpHelper {
         let comm = runPsQuery(pid: pid, format: "comm=").trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         if comm.isEmpty { return false }
         let commBase = (comm as NSString).lastPathComponent
-        if commBase == "obsidian-prism-watcher" ||
+        if commBase == "agy-prism-studio-watcher" ||
+           commBase == "obsidian-prism-watcher" ||
+           comm.contains("agy-prism-studio") ||
            comm.contains("obsidian-prism") ||
            comm.contains("agy-claude-style") {
             return true
@@ -941,12 +943,7 @@ enum CdpHelper {
                 .replacingOccurrences(of: "\\", with: "/")
                 .lowercased()
             if cmd.isEmpty { return false }
-            if cmd.contains("obsidian-prism") ||
-               cmd.contains("antigravity-prism") ||
-               cmd.contains("agy-claude-style") ||
-               cmd.contains("sidecars/daemon/main.mjs") ||
-               cmd.contains("daemon/main.mjs") ||
-               cmd.contains("watch.js") {
+            if ["agy-prism-studio", "obsidian-prism", "antigravity-prism", "agy-claude-style", "sidecars/daemon/main.mjs", "daemon/main.mjs", "watch.js"].contains(where: { cmd.contains($0) }) {
                 return true
             }
             if !pluginDir.isEmpty {
@@ -963,7 +960,7 @@ enum CdpHelper {
         if comm.contains("antigravity") || comm.contains("electron") || comm.hasSuffix("/agy") || comm == "agy" {
             let args = runPsQuery(pid: pid, format: "args=").replacingOccurrences(of: "\\", with: "/").lowercased()
             if args.isEmpty || args.contains("--type=") { return false }
-            var hasPrismOwner = args.contains("obsidian-prism") || args.contains("antigravity-prism") || args.contains("agy-claude-style")
+            var hasPrismOwner = args.contains("agy-prism-studio") || args.contains("obsidian-prism") || args.contains("antigravity-prism") || args.contains("agy-claude-style")
             if !hasPrismOwner && !pluginDir.isEmpty {
                 let normPlugin = pluginDir.replacingOccurrences(of: "\\", with: "/").lowercased()
                 if !normPlugin.isEmpty && args.contains(normPlugin) {
@@ -1207,11 +1204,16 @@ enum CdpHelper {
                     }
                 }
                 var pluginsObj = rootObj["plugins"]?.objectValue ?? [:]
-                var entryObj = pluginsObj["obsidian-prism"]?.objectValue ?? [:]
+                var entryObj = pluginsObj["agy-prism-studio"]?.objectValue ?? [:]
                 entryObj["enabled"] = .bool(true)
-                pluginsObj["obsidian-prism"] = .object(entryObj)
+                pluginsObj["agy-prism-studio"] = .object(entryObj)
+                pluginsObj.removeValue(forKey: "obsidian-prism")
                 pluginsObj.removeValue(forKey: "antigravity-prism")
                 rootObj["plugins"] = .object(pluginsObj)
+                if var sidecarsObj = rootObj["sidecars"]?.objectValue {
+                    sidecarsObj.removeValue(forKey: "obsidian-prism/daemon")
+                    rootObj["sidecars"] = .object(sidecarsObj)
+                }
                 try atomicWriteJsonObject(rootObj, toFile: cfgPath)
                 return true
             }
@@ -1223,12 +1225,15 @@ enum CdpHelper {
                 if !raw.isEmpty, var rootObj = try? MiniJson.parseObject(raw) {
                     var changed = false
                     if var pluginsObj = rootObj["plugins"]?.objectValue {
-                        if pluginsObj.removeValue(forKey: "obsidian-prism") != nil { changed = true }
-                        if pluginsObj.removeValue(forKey: "antigravity-prism") != nil { changed = true }
+                        for k in ["agy-prism-studio", "obsidian-prism", "antigravity-prism"] {
+                            if pluginsObj.removeValue(forKey: k) != nil { changed = true }
+                        }
                         rootObj["plugins"] = .object(pluginsObj)
                     }
                     if var sidecarsObj = rootObj["sidecars"]?.objectValue {
-                        if sidecarsObj.removeValue(forKey: "obsidian-prism/daemon") != nil { changed = true }
+                        for k in ["agy-prism-studio/daemon", "obsidian-prism/daemon"] {
+                            if sidecarsObj.removeValue(forKey: k) != nil { changed = true }
+                        }
                         rootObj["sidecars"] = .object(sidecarsObj)
                     }
                     if changed {
@@ -1236,7 +1241,7 @@ enum CdpHelper {
                     }
                 }
             }
-            let cacheFile = (cfgDir as NSString).appendingPathComponent("obsidian-prism-thought-cache.json")
+            let cacheFile = (cfgDir as NSString).appendingPathComponent("agy-prism-studio-thought-cache.json")
             if !isSymbolicLinkOrUnsafePath(cacheFile) && fm.fileExists(atPath: cacheFile) {
                 try? fm.removeItem(atPath: cacheFile)
             }
@@ -1558,14 +1563,7 @@ enum CdpHelper {
     }
 
     private static func isSidecarOrWatcherCommand(_ lowerCmd: String) -> Bool {
-        return lowerCmd.contains("sidecars/daemon/main.mjs") ||
-            lowerCmd.contains("/daemon/main.mjs") ||
-            lowerCmd.contains("sidecar_sdk") ||
-            lowerCmd.contains("obsidian-prism-watcher") ||
-            lowerCmd.contains("obsidian-prism") ||
-            lowerCmd.contains("antigravity-prism") ||
-            lowerCmd.contains("agy-claude-style") ||
-            lowerCmd.contains("/watch.js")
+        return ["sidecars/daemon/main.mjs", "/daemon/main.mjs", "sidecar_sdk", "agy-prism-studio", "obsidian-prism", "antigravity-prism", "agy-claude-style", "/watch.js"].contains { lowerCmd.contains($0) }
     }
 
     static func listRunningAppFamilyPids(appPath: String, mainPid: Int32 = 0) -> [Int32] {
@@ -1650,11 +1648,11 @@ enum CdpHelper {
         let laterBtn = InstallerI18n.tr("Để sau", "Later")
         let relaunchBtn = InstallerI18n.tr("Mở lại ngay", "Relaunch Now")
         let dialogTitle = InstallerI18n.tr(
-            "Obsidian Prism · Khôi phục kết nối giao diện",
-            "Obsidian Prism · Restore UI Connection")
+            "AGY Prism Studio · Khôi phục kết nối giao diện",
+            "AGY Prism Studio · Restore UI Connection")
         let dialogMessage = InstallerI18n.tr(
-            "Antigravity có vẻ vừa cập nhật hoặc khởi chạy chưa có cờ cổng cầu nối CDP cục bộ (--remote-debugging-port=0).\n\nMở lại Antigravity ngay để khôi phục giao diện Obsidian Prism?",
-            "Antigravity appears to have updated or launched without the local optical bridge flag (--remote-debugging-port=0).\n\nRelaunch Antigravity now to restore the Obsidian Prism interface?")
+            "Antigravity có vẻ vừa cập nhật hoặc khởi chạy chưa có cờ cổng cầu nối CDP cục bộ (--remote-debugging-port=0).\n\nMở lại Antigravity ngay để khôi phục giao diện AGY Prism Studio?",
+            "Antigravity appears to have updated or launched without the local optical bridge flag (--remote-debugging-port=0).\n\nRelaunch Antigravity now to restore the AGY Prism Studio interface?")
         let escMsg = escapeAppleScriptString(dialogMessage)
         let escTitle = escapeAppleScriptString(dialogTitle)
         let escLater = escapeAppleScriptString(laterBtn)
@@ -1839,22 +1837,25 @@ enum CdpHelper {
         sb.append("(() => {\n    const nextCfg = \(cfgJson);\n    const api = window.__agPrism || window.__agClaudeStyle;\n    if (!api || api.version !== \(verJson) || typeof api.refreshConfig !== 'function') return { ok: false, refreshed: false };\n    if (\(hashJson) && api.codeHash && api.codeHash !== \(hashJson)) return { ok: false, refreshed: false };\n" +
             "    if (nextCfg.__pmAuto) try { (window.__agDomBus || globalThis.__agDomBus)?.resolveAutoBootPerfMode?.(nextCfg, window); } catch {}\n" +
             "    api.refreshConfig(nextCfg);\n    const liveState = typeof api.getState === 'function' ? api.getState() : null;\n" +
-            "    const effectiveCfg = (liveState && liveState.cfg) || nextCfg;\n" +
-            "    try { window.__agPrismTelemetry?.sync?.(effectiveCfg); } catch {}\n" +
-            "    try { window.__agPrismEffortSlider?.sync?.(effectiveCfg); } catch {}\n" +
-            "    try { window.__agPrismThought?.sync?.(effectiveCfg); } catch {}\n" +
-            "    try { window.__agPrismInlineDiff?.sync?.(effectiveCfg); } catch {}\n" +
-            "    try { if (effectiveCfg.omniModule === 'off') window.__agPrismOmni?.destroy?.(); else window.__agPrismOmni?.sync?.(effectiveCfg, window.__agPrismOmniServerMeta || null); } catch {}\n" +
+            "    const effectiveCfg = (liveState && liveState.cfg) || nextCfg, w = window, de = document.documentElement;\n" +
+            "    try { w.__agPrismTelemetry?.sync?.(effectiveCfg); } catch {}\n" +
+            "    try { w.__agPrismEffortSlider?.sync?.(effectiveCfg); } catch {}\n" +
+            "    try { w.__agPrismThought?.sync?.(effectiveCfg); } catch {}\n" +
+            "    try { w.__agPrismInlineDiff?.sync?.(effectiveCfg); } catch {}\n" +
+            "    try { if (effectiveCfg.omniModule === 'off') w.__agPrismOmni?.destroy?.(); else w.__agPrismOmni?.sync?.(effectiveCfg, w.__agPrismOmniServerMeta || null); } catch {}\n" +
             "    if (effectiveCfg && effectiveCfg.sidebarStudio !== 'on') {\n" +
-            "      try { window.__agPrismSidebar?.sync?.(effectiveCfg, window.__agPrismSidebarMeta || null); } catch {}\n" +
-            "      try { window.__agPrismSidebar?.destroy?.(); } catch {}\n      try { delete window.__agPrismSidebar; } catch {}\n" +
-            "      try { if (document.documentElement) ['data-ag-prism-mode', 'data-ag-prism-chat-kind', 'data-ag-prism-chat-telemetry', 'data-ag-cs-space', 'data-ag-cs-space-palette', 'data-ag-cs-space-accent'].forEach((a) => document.documentElement.removeAttribute(a)); } catch {}\n" +
-            "    } else { try { window.__agPrismSidebar?.sync?.(effectiveCfg, window.__agPrismSidebarMeta || null); } catch {} }\n" +
-            "    try { const hiMode = effectiveCfg.hostLocalization; const hiLang = effectiveCfg.language; const navL = String((typeof navigator !== 'undefined' && ((navigator.languages && navigator.languages[0]) || navigator.language)) || '').trim(); if (hiMode === 'off') window.__agPrismHostI18n?.setMode?.('off'); else if (hiMode === 'on') window.__agPrismHostI18n?.setMode?.('on'); else if ((hiLang && hiLang !== 'vi' && hiLang !== 'auto') || ((!hiLang || hiLang === 'auto') && navL && !/^vi(?:$|-)/i.test(navL))) window.__agPrismHostI18n?.destroy?.(); else window.__agPrismHostI18n?.setMode?.('auto'); } catch {}\n" +
-            "    if (document.documentElement) {\n" +
-            "      if (effectiveCfg && effectiveCfg.thoughtTranslate && effectiveCfg.thoughtTranslate !== 'off') document.documentElement.setAttribute('data-ag-prism-thought-view', effectiveCfg.thoughtView === 'bilingual' ? 'bilingual' : 'immersive');\n" +
-            "      else document.documentElement.removeAttribute('data-ag-prism-thought-view');\n" +
-            "      document.documentElement.setAttribute('data-ag-prism-sidebar-studio', effectiveCfg && effectiveCfg.sidebarStudio === 'on' ? 'on' : 'off');\n" +
+            "      try { w.__agPrismSidebar?.sync?.(effectiveCfg, w.__agPrismSidebarMeta || null); } catch {}\n" +
+            "      try { w.__agPrismSidebar?.destroy?.(); } catch {}\n      try { delete w.__agPrismSidebar; } catch {}\n" +
+            "      try { if (de) ['data-ag-prism-mode', 'data-ag-prism-chat-kind', 'data-ag-prism-chat-telemetry', 'data-ag-cs-space', 'data-ag-cs-space-palette', 'data-ag-cs-space-accent'].forEach((a) => de.removeAttribute(a)); } catch {}\n" +
+            "    } else { try { w.__agPrismSidebar?.sync?.(effectiveCfg, w.__agPrismSidebarMeta || null); } catch {} }\n" +
+            "    try { const hiMode = effectiveCfg.hostLocalization; const hiLang = effectiveCfg.language; const navL = String((typeof navigator !== 'undefined' && ((navigator.languages && navigator.languages[0]) || navigator.language)) || '').trim(); if (hiMode === 'off') window.__agPrismHostI18n?.setMode?.('off'); else if (hiMode === 'on') w.__agPrismHostI18n?.setMode?.('on'); else if ((hiLang && hiLang !== 'vi' && hiLang !== 'auto') || ((!hiLang || hiLang === 'auto') && navL && !/^vi(?:$|-)/i.test(navL))) w.__agPrismHostI18n?.destroy?.(); else w.__agPrismHostI18n?.setMode?.('auto'); } catch {}\n" +
+            "    if (de) {\n" +
+            "      if (effectiveCfg && effectiveCfg.thoughtTranslate && effectiveCfg.thoughtTranslate !== 'off') de.setAttribute('data-ag-prism-thought-view', effectiveCfg.thoughtView === 'bilingual' ? 'bilingual' : 'immersive');\n" +
+            "      else de.removeAttribute('data-ag-prism-thought-view');\n" +
+            "      de.setAttribute('data-ag-prism-sidebar-studio', effectiveCfg && effectiveCfg.sidebarStudio === 'on' ? 'on' : 'off');\n" +
+            "      const pm = effectiveCfg && effectiveCfg.performanceMode, bus = w.__agPrismDomBus || w.__agDomBus || globalThis.__agDomBus;\n" +
+            "      if (bus?.applyPerformanceMode) { try { bus.applyPerformanceMode(pm, document, w); } catch {} }\n" +
+            "      else if (pm) de.setAttribute('data-ag-cs-perf-mode', pm === 'eco' ? 'performance' : pm === 'auto' ? 'balanced' : pm);\n" +
             "    }\n    return { ok: true, refreshed: true, state: liveState };\n  })()"
         )
         return sb
@@ -2218,7 +2219,7 @@ enum CdpHelper {
         sb.append(");\n      if (!style) { style = document.createElement('style'); style.id = ")
         sb.append(styleIdJson)
         sb.append(
-            "; }\n      if (style.textContent !== css) style.textContent = css;\n" +
+            "; }\n      if (style.textContent !== css) { style.textContent = css; style.removeAttribute?.('data-ag-cs-flat'); }\n" +
             "      if (style.parentNode !== targetParent || targetParent.lastElementChild !== style) targetParent.appendChild(style);\n" +
             "    };\n\n    let status = 'ok';\n    let mounted = false;\n    let hostGateTimer = null;\n    let hostGateAttempts = 0;\n" +
             "    const mount = () => {\n      if (mounted || !document.documentElement) return;\n" +
@@ -2274,7 +2275,7 @@ enum CdpHelper {
         sb.append(verJson)
         sb.append(
             ");\n      } catch (e) {\n        status = 'error: ' + (e && e.message ? e.message : String(e));\n" +
-            "        if (typeof console !== 'undefined' && console.error) console.error('[obsidian-prism] init error:', e);\n" +
+            "        if (typeof console !== 'undefined' && console.error) console.error('[agy-prism-studio] init error:', e);\n" +
             "      }\n    };\n\n    if (document.documentElement) mount();\n    else {\n      status = 'deferred';\n" +
             "      const onReady = () => { if (document.documentElement) { document.removeEventListener('readystatechange', onReady); document.removeEventListener('DOMContentLoaded', onReady); mount(); } };\n" +
             "      document.addEventListener('readystatechange', onReady);\n      document.addEventListener('DOMContentLoaded', onReady);\n    }\n" +

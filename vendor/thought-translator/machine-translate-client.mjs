@@ -1,4 +1,4 @@
-// Obsidian Prism — Multi-Route Free Machine Translate Client (Google GTX + Microsoft Edge/Bing)
+// AGY Prism Studio — Multi-Route Free Machine Translate Client (Google GTX + Microsoft Edge/Bing)
 // Zero external dependencies; strict HTTPS allowlist (anti-SSRF); per-route cooldowns & throttling.
 
 import crypto from 'node:crypto';
@@ -57,7 +57,7 @@ function splitLong(piece, max) {
       end = nl >= cut ? nl + 1 : sp >= cut ? sp + 1 : end;
       const hi = piece.charCodeAt(end - 1), lo = piece.charCodeAt(end);
       if (hi >= 0xd800 && hi <= 0xdbff && lo >= 0xdc00 && lo <= 0xdfff) {
-        // 预算仅为 1 个代码单元时让完整 UTF-16 代理对独占一段，避免死循环
+        // When budget is 1 code unit, keep a full UTF-16 surrogate pair in its own segment to prevent infinite loops
         end += end === i + 1 ? 1 : -1;
       }
     }

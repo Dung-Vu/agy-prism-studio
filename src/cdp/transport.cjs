@@ -1,4 +1,4 @@
-// Chrome DevTools Protocol (CDP) WebSocket 会话与目标过滤传输层（零内部依赖）
+// Chrome DevTools Protocol (CDP) WebSocket session and target filter transport layer (0 internal deps)
 'use strict';
 
 function isEligibleTarget(target) {

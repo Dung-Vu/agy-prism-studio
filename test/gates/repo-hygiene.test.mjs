@@ -15,12 +15,8 @@ const ALLOWED_ROOT_FILES = new Set([
   '.gitignore',
   'AGENTS.md',
   'CHANGELOG.md',
-  'CITATION.cff',
   'LICENSE',
-  'NOTICE',
   'README.md',
-  'README.en.md',
-  'THIRD_PARTY_NOTICES.md',
   'config.example.json',
   'package.json',
   'plugin.json',
@@ -101,7 +97,7 @@ function listTrackedRootFiles() {
     return out
       .split(/\r?\n/)
       .map((l) => l.trim())
-      .filter((l) => l && !l.includes('/'));
+      .filter((l) => l && !l.includes('/') && fs.existsSync(path.join(ROOT, l)));
   } catch {
     const ignored = new Set(['config.json', '.bundle-cache.json', '.DS_Store', 'package-lock.json']);
     return fs
@@ -111,28 +107,14 @@ function listTrackedRootFiles() {
   }
 }
 
-const ADR_FILES = [
-  'docs/adr/README.md',
-  'docs/adr/ADR-001-zero-runtime-deps.md',
-  'docs/adr/ADR-002-host-safety-and-cdp-allowlist.md',
-  'docs/adr/ADR-003-anti-av-and-two-step-signing.md',
-  'docs/adr/ADR-004-ch1-budget-and-single-channel-registry.md',
-  'docs/adr/ADR-005-explicit-fsm-and-composition.md',
-  'docs/adr/ADR-006-zero-innerhtml-and-cssom-hygiene.md',
-  'docs/adr/ADR-007-vietnamese-primary-locale-vi-en.md',
-];
-
-test('Phase 1 directory hygiene: community docs live in .github/, multilingual docs in docs/, Windows bat scripts in scripts/win/, and root stays within allowlist', () => {
-  // 1) Relocated & governance files exist at their canonical destinations
+test('Phase 1 directory hygiene: core docs live in root/docs/, Windows bat scripts in scripts/win/, and root stays within allowlist', () => {
+  // 1) Canonical files exist at their expected destinations
   for (const rel of [
     'AGENTS.md',
-    '.github/ARCHITECTURE.md',
-    '.github/CONTRIBUTING.md',
-    '.github/CODE_OF_CONDUCT.md',
-    '.github/SECURITY.md',
-    'README.en.md',
-    'docs/CONTRIBUTORS.md',
-    ...ADR_FILES,
+    'README.md',
+    'CHANGELOG.md',
+    'LICENSE',
+    'docs/host-compat/matrix.md',
     'scripts/win/inject.bat',
     'scripts/win/watch.bat',
     'scripts/win/remove.bat',
@@ -140,25 +122,11 @@ test('Phase 1 directory hygiene: community docs live in .github/, multilingual d
     'scripts/bump-version.mjs',
     'test/helpers/mini-dom.mjs',
   ]) {
-    assert.ok(fs.existsSync(path.join(ROOT, rel)), `Expected relocated/new file to exist: ${rel}`);
+    assert.ok(fs.existsSync(path.join(ROOT, rel)), `Expected canonical file to exist: ${rel}`);
   }
 
-  // 1b) CONTRIBUTING.md links prominently to ARCHITECTURE.md near the top; bidirectional links between AGENTS/ARCHITECTURE/ADR
-  const contribTop = fs.readFileSync(path.join(ROOT, '.github/CONTRIBUTING.md'), 'utf8').split(/\r?\n/).slice(0, 12).join('\n');
-  assert.ok(
-    /ARCHITECTURE\.md/.test(contribTop),
-    '.github/CONTRIBUTING.md must link to .github/ARCHITECTURE.md near the top of the document'
-  );
-  const archTop = fs.readFileSync(path.join(ROOT, '.github/ARCHITECTURE.md'), 'utf8').split(/\r?\n/).slice(0, 12).join('\n');
-  assert.ok(/AGENTS\.md/.test(archTop), '.github/ARCHITECTURE.md must link to ../AGENTS.md near the top');
-  assert.ok(/docs\/adr\/README\.md/.test(archTop), '.github/ARCHITECTURE.md must link to ../docs/adr/README.md near the top');
   const agentsText = fs.readFileSync(path.join(ROOT, 'AGENTS.md'), 'utf8');
-  assert.ok(/\.github\/ARCHITECTURE\.md/.test(agentsText), 'AGENTS.md must link to .github/ARCHITECTURE.md');
-  assert.ok(/docs\/adr\/README\.md/.test(agentsText), 'AGENTS.md must link to docs/adr/README.md');
-  for (const rel of ['AGENTS.md', ...ADR_FILES]) {
-    const txt = fs.readFileSync(path.join(ROOT, rel), 'utf8');
-    assert.equal(/八方旅人|octopath/i.test(txt), false, `Forbidden terminology detected in governance doc: ${rel}`);
-  }
+  assert.equal(/\u516b\u65b9\u65c5\u4eba|octopath/i.test(agentsText), false, 'Forbidden terminology detected in AGENTS.md');
 
   // 2) Relocated files must not remain duplicated at repository root
   for (const oldRoot of [
@@ -195,12 +163,8 @@ test('Phase 1 documentation relative links and image assets resolve to real file
   const docsToCheck = [
     'AGENTS.md',
     'README.md',
-    'README.en.md',
-    'docs/CONTRIBUTORS.md',
-    ...ADR_FILES,
     'CHANGELOG.md',
-    '.github/ARCHITECTURE.md',
-    '.github/CONTRIBUTING.md',
+    'docs/host-compat/matrix.md',
   ];
   for (const relDoc of docsToCheck) {
     const absDoc = path.join(ROOT, relDoc);

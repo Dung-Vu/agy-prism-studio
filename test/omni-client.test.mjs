@@ -887,7 +887,7 @@ test('right-clicking file pills & thought code chips opens native workbench tab,
   composerBox.setAttribute('data-testid', 'agent-input-box');
   const ce = document.createElement('div');
   ce.setAttribute('contenteditable', 'true');
-  ce.textContent = '请检查这个视频';
+  ce.textContent = 'Kiểm tra video này';
   composerBox.appendChild(ce);
   document.body.appendChild(composerBox);
 
@@ -927,7 +927,7 @@ test('right-clicking file pills & thought code chips opens native workbench tab,
   // Right-click `.inline-pill` -> insert @mention -> reveal -> copy-rel-path -> open-preview (in native host tab!)
   pill.dispatchEvent(new FakeEvent('contextmenu', { bubbles: true, cancelable: true }));
   document.querySelector('[data-omni-action="insert-mention"]').click();
-  assert.match(ce.textContent, /^请检查这个视频 @[A-Za-z0-9_./-]*intro\.mp4 $/);
+  assert.match(ce.textContent, /^Kiểm tra video này @[A-Za-z0-9_./-]*intro\.mp4 $/);
 
   pill.dispatchEvent(new FakeEvent('contextmenu', { bubbles: true, cancelable: true }));
   document.querySelector('[data-omni-action="reveal-folder"]').click();
@@ -959,7 +959,7 @@ test('right-clicking file pills & thought code chips opens native workbench tab,
   assert.equal(binLeaf.hasAttribute('data-omni-aux-mounted'), false);
   const switcher = auxLayer.querySelector('[data-testid="ag-omni-aux-switcher"]');
   assert.ok(switcher);
-  switcher.children[0].click(); // Click `检视台视图`
+  switcher.children[0].click(); // Click Workbench View tab
   await flushMicrotasks();
 
   const auxIframe = auxLayer.querySelector('[data-testid="ag-omni-aux-iframe"]');
@@ -1004,7 +1004,7 @@ test('CSS.highlights engine highlights bare URLs & paths with ZERO TextNode spli
 
   const para = document.createElement('p');
   const origTextNode = document.createTextNode(
-    'Check https://docs.example.com/api(v2)。 Also src/core/engine.ts#L15-L30!'
+    'Check https://docs.example.com/api(v2). Also src/core/engine.ts#L15-L30!'
   );
   para.appendChild(origTextNode);
   resp.appendChild(para);
@@ -1055,7 +1055,7 @@ test('fallback span linkifier works when CSS.highlights is unavailable and stric
 
   const para = document.createElement('p');
   para.textContent =
-    '(See https://docs.example.com/api(v2))。 Also check localhost:5173/health and src/core/engine.ts#L15-L30!';
+    '(See https://docs.example.com/api(v2)). Also check localhost:5173/health and src/core/engine.ts#L15-L30!';
 
   const pre = document.createElement('pre');
   const code = document.createElement('code');
@@ -1088,7 +1088,7 @@ test('fallback span linkifier works when CSS.highlights is unavailable and stric
   assert.equal(document.querySelectorAll('.ag-omni-autolink').length, 0);
   assert.equal(
     para.textContent,
-    '(See https://docs.example.com/api(v2))。 Also check localhost:5173/health and src/core/engine.ts#L15-L30!'
+    '(See https://docs.example.com/api(v2)). Also check localhost:5173/health and src/core/engine.ts#L15-L30!'
   );
   client.destroy();
 });

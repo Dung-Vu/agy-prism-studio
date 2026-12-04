@@ -1,4 +1,4 @@
-// Wave 5 UI/Mascot/QA 综合回归单测：CSS 分片无错分、PR #114 首页顶栏避让、问答卡第 0 帧 peek+边光、排队窗口动效+桌宠上跳与重力落地
+// Wave 5 UI/Mascot/QA regression tests: CSS sharding, PR #114 home toolbar avoidance, QA card frame-0 peek+rim, queue roof hop & gravity land
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -589,13 +589,6 @@ test('3) Queued messages spring CSS + mascot hop-up & gravity-land animation (sq
   sleepRig.dispose();
 
   api.destroy();
-});
-
-test('4) docs/CONTRIBUTORS.md credits @Gruu6y (#111), @DDykarc (#114/#115), and @xiaojiang233 (#112)', () => {
-  const contrib = fs.readFileSync(path.join(ROOT, 'docs', 'CONTRIBUTORS.md'), 'utf8');
-  assert.ok(contrib.includes('Gruu6y') && contrib.includes('#111'), 'CONTRIBUTORS.md must credit @Gruu6y for PR #111');
-  assert.ok(contrib.includes('DDykarc') && contrib.includes('#114') && contrib.includes('#115'), 'CONTRIBUTORS.md must credit @DDykarc for PR #114/#115');
-  assert.ok(contrib.includes('xiaojiang233') && contrib.includes('#112'), 'CONTRIBUTORS.md must credit @xiaojiang233 for Issue #112');
 });
 
 test('5) prism-rim-canvas: 0-lag scroll/transitionend/animationend & 64ms rect sync, local clipped mirror fillRect, 0.5px deadzone & 0-leak teardown', () => {

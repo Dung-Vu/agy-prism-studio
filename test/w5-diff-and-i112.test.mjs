@@ -1,4 +1,4 @@
-// Wave 5 B 专项回归单测：Issue #112 Diff 视图误翻隔离 + 非 Git 安全快照 + v2.35.2 Fiber 补丁提取 + Agent 审阅卡片
+// Wave 5 B regression tests: Issue #112 Diff view translation isolation + non-Git safe snapshot + v2.35.2 Fiber patch extraction + Agent review cards
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -614,7 +614,7 @@ test('W5-3: non-Git files fail closed (outside_git_repo) while sensitive files &
     const sensitiveFiles = [
       path.join(skillDir, 'config.json'),
       path.join(skillDir, '.env'),
-      path.join(tmpDir, '.gemini', 'config', 'obsidian-prism-thought.json'),
+      path.join(tmpDir, '.gemini', 'config', 'agy-prism-studio-thought.json'),
     ];
     for (const sf of sensitiveFiles) {
       fs.writeFileSync(sf, 'SECRET=1\n', 'utf8');

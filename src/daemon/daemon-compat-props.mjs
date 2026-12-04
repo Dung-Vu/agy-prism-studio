@@ -1,4 +1,4 @@
-// Obsidian Prism 历史兼容属性访问器基类（纯薄转发至 4 大真组合子系统，零原型 Mixin）
+// AGY Prism Studio legacy compatibility property accessors base class (thin forwarding to the 4 composed subsystems, zero prototype mixins)
 export class PrismDaemonCompatBase {
   _s() {
     if (!this._subsystemsReady) this._initSubsystems({});
@@ -9,7 +9,7 @@ export class PrismDaemonCompatBase {
     this._s();
   }
 
-  // ---- 基础配置与路径属性 ----
+  // ---- Core config and path properties ----
   get rootDir() { return this._s()._rootDir; }
   set rootDir(v) {
     this._s();
@@ -154,7 +154,7 @@ export class PrismDaemonCompatBase {
   get _suggesterStopped() { return this._s().channelOrchestrator.services._suggesterStopped; }
   set _suggesterStopped(v) { this._s().channelOrchestrator.services._suggesterStopped = v; }
 
-  // ---- 16 通道表达式与哈希槽位 ----
+  // ---- 16-channel expression and hash slots ----
   get omniExpr() { return this._s().channelOrchestrator.getChannelExpr('omni'); }
   set omniExpr(v) { this._s().channelOrchestrator.setChannelExpr('omni', v); }
   get sidebarExpr() { return this._s().channelOrchestrator.getChannelExpr('sidebar'); }

@@ -1,4 +1,4 @@
-// 模块级高频字符串/成员属性池化、安全全局别名与单文件压缩入口
+// Module-level frequent string/member-property pooling, safe global aliasing, and single-file minifier entrypoint
 'use strict';
 
 const {

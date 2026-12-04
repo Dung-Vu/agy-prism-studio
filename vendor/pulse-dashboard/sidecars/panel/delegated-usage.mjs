@@ -1,5 +1,5 @@
 // Upstream: ATtacK030130/antigrative-dashboard v0.9.1 (MIT License — Copyright (c) 2026 AG Pulse contributors)
-// Integrated & adapted for Obsidian Prism under GPL-3.0-only compatibility terms.
+// Integrated for AGY Prism Studio (GPL-3.0-only).
 // Background task accounting. Every source remains an independent conversation;
 // only numeric request projections are combined, never timing or context windows.
 import {setImmediate as yieldLoop} from 'node:timers/promises';
@@ -112,7 +112,7 @@ export class DelegatedUsage {
         const summaries=this.client.reader?.summaries||{};
         const summary=summaries[id]||Object.entries(summaries).find(([key])=>key.toLowerCase()===id)?.[1]||{};
         const curStamp=delegatedSummaryStamp(summary);
-        // 已拉取且确认结束的子代理：仅当未重新激活且 summary stamp 未变时跳过，绝不反复唤醒沉睡 .db
+        // Settled subagents already fetched: skip unless reactivated or summary stamp changed; never wake dormant .db
         if(!force&&task.sources.has(id)&&task.settledChildren.has(id)){
           const summaryReopened=summary.status!==undefined&&summary.status!==''&&!isSettledDelegatedStatus(summary.status);
           const prevStamp=task.childStamps.get(id)||'';

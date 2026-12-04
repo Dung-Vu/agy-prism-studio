@@ -1,11 +1,11 @@
 /**
- * Obsidian Prism — Channel 4 On-Demand Host UI Localization Runtime (UMD, WeakMap reversible, 0fps idle)
+ * AGY Prism Studio — Channel 4 On-Demand Host UI Localization Runtime (UMD, WeakMap reversible, 0fps idle)
  *
  * Upstream Credit:
  *   Dictionary & DOM localization approach inspired by yiheng8023/antigravity-chinese (v3.3.63)
  *   (MIT License, Copyright (c) 2026 Antigravity Chinese Localization Contributors,
  *    https://github.com/yiheng8023/antigravity-chinese).
- *   Re-architected for Obsidian Prism (GPL-3.0-only) as a Zero-ASAR pure CDP on-demand channel.
+ *   Re-architected for AGY Prism Studio (GPL-3.0-only) as a Zero-ASAR pure CDP on-demand channel.
  */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) {
@@ -18,6 +18,7 @@
  'use strict';
  var hasOwn = Object.prototype.hasOwnProperty;
  var ZH_CHAR_RE = /[\u4e00-\u9fa5]/;
+ var REVERSE_SOURCE_RE = /[\u4e00-\u9fa5\u00C0-\u024F\u1E00-\u1EFF]/;
  var EN_ALPHA_RE = /[a-zA-Z]/;
  var IGNORED_TAGS = { SCRIPT: 1, STYLE: 1, NOSCRIPT: 1, CODE: 1, PRE: 1, SVG: 1, PATH: 1, CANVAS: 1, INPUT: 1, TEXTAREA: 1, SELECT: 1, OPTION: 1, KBD: 1, IFRAME: 1, VIDEO: 1, AUDIO: 1, TITLE: 1 };
  var IGNORED_CLASSES = ['monaco-editor', 'monaco-diff-editor', 'diffOverview', 'view-lines', 'view-line', 'cdr', 'line-insert', 'line-delete', 'monaco-mouse-cursor-text', 'xterm', 'terminal', 'token', 'hljs', 'shiki', 'cm-editor', 'code-block', 'editor-instance', 'ag-cs-inline-diff-box', 'ag-cs-inline-diff-card', 'diff-editor', 'diff-view', 'diff-line', 'diff-hunk'];
@@ -63,7 +64,7 @@
  { provider: 'generic-external', keys: ['__ANTIGRAVITY_CN__', '__ANTIGRAVITY_I18N__', '__AG_I18N__', '__AG_CN_PATCH__', '__AGY_CN__', '__I18N_PATCHED__'] },
  ];
  var KNOWN_EXTERNAL_ATTRS = ['data-agy-i18n', 'data-ag-cn', 'data-i18n-patched', 'data-translated'];
- var CHROME_ZH_ANCHORS = { 设置: 1, 偏好设置: 1, 新建对话: 1, 扩展: 1, 终端: 1, 源代码管理: 1, 工作区: 1, 视图: 1, 窗口: 1, 自动化: 1, 项目列表: 1 };
+ var CHROME_ZH_ANCHORS = {};
  function getAttr(el, name) {
  if (!el || typeof el.getAttribute !== 'function') return null;
  return el.getAttribute(name);
@@ -188,7 +189,7 @@
  }
  var STEP_ARG_CLASS_MAP = toLookupMap(['font-mono', 'monospace', 'file-path', 'file-name', 'cmd-arg', 'command-text']);
  var STEP_ARG_ATTRS = ['data-path', 'data-filename', 'data-command', 'data-symbol', 'data-arg'];
- var STEP_VERB_SET = toLookupMap(['Read', 'Edited', 'Analyzed', 'Searched', 'Ran', 'Running', 'Viewed', 'Explored', 'Created', 'Updated', 'Deleted', 'Listed', 'Checked', 'Posted', 'Killed', '已读取', '已编辑', '已分析', '已搜索', '已运行', '正在运行', '已查看', '已探索', '已创建', '创建于', '已更新', '更新于', '已删除', '已列出', '已检查', '已发布', '已终止', 'Đã đọc', 'Đã chỉnh sửa', 'Đã sửa', 'Đã phân tích', 'Đang phân tích', 'Đã tìm kiếm', 'Đang tìm kiếm', 'Đã chạy', 'Đang chạy', 'Đã xem', 'Đã khám phá', 'Đã tạo', 'Đang tạo', 'Đã cập nhật', 'Đã xóa', 'Đã liệt kê', 'Đã kiểm tra', 'Đã đăng', 'Đã ngắt', 'Đã xử lý']);
+ var STEP_VERB_SET = toLookupMap(['Read', 'Edited', 'Analyzed', 'Searched', 'Ran', 'Running', 'Viewed', 'Explored', 'Created', 'Updated', 'Deleted', 'Listed', 'Checked', 'Posted', 'Killed', 'Đã đọc', 'Đã chỉnh sửa', 'Đã sửa', 'Đã phân tích', 'Đang phân tích', 'Đã tìm kiếm', 'Đang tìm kiếm', 'Đã chạy', 'Đang chạy', 'Đã xem', 'Đã khám phá', 'Đã tạo', 'Đang tạo', 'Đã cập nhật', 'Đã xóa', 'Đã liệt kê', 'Đã kiểm tra', 'Đã đăng', 'Đã ngắt', 'Đã xử lý']);
  function isStepPathSegChar(c) {
  return (c >= 97 && c <= 122) || (c >= 65 && c <= 90) || (c >= 48 && c <= 57) || c === 95 || c === 46 || c === 45;
  }
@@ -218,7 +219,7 @@
  }
  return false;
  }
- var STEP_SAFE_SUFFIX_RE = /^(?:Task Log|任务日志|Log tác vụ|finished|Finished|đã hoàn tất)$|(?:^|\s)(?:finished|đã hoàn tất)$|(?:^|\s|·\s*)Exited\s+with\s+code\s+-?\d+$|:\s*Notification\s+timeout\s+reached$|^Notification\s+timeout\s+reached$/;
+ var STEP_SAFE_SUFFIX_RE = /^(?:Task Log|Log tác vụ|finished|Finished|đã hoàn tất)$|(?:^|\s)(?:finished|đã hoàn tất)$|(?:^|\s|·\s*)Exited\s+with\s+code\s+-?\d+$|:\s*Notification\s+timeout\s+reached$|^Notification\s+timeout\s+reached$/;
  var STEP_PLAIN_TEXT_PREFIX_RE = /^(?:(?:Thought|Worked)\s+for\b|Thinking(?:\.\.\.|…)?$|Thought\s+process$|Asking(?:\s|$)|Waiting(?:\s|$)|Explored(?:\s|,|$)|Ran(?:\s|$)|Running(?:\s|$)|Edited(?:\s|$)|Read(?:\s|$)|Analyzed(?:\s|$)|Searched(?:\s|$)|Viewed(?:\s|$)|Listed(?:\s|$)|Checked(?:\s|$)|Deleted(?:\s|$)|Posted(?:\s|$)|Killed(?:\s|$)|Worked$|Timed\s+\d+|Timer\s+has\s+expired$|\d+(?:\s*\/\s*\d+)?\s+steps?$|\d+\s+tasks?\s+running$|(?:Outside|Inside)\s+of\s+Project$|Task\s+Logs?$|Agent\s+finished|Process\s+exited|Exited\s+with\s+code\s+-?\d+$|Notification\s+timeout\s+reached$|finished$|Finished$)/;
  var STEP_TAIL_EXITED_RE = /^\s*Exited\s+with\s+code\s+-?\d+$/;
  var STEP_TAIL_TIMEOUT_RE = /^\s*Notification\s+timeout\s+reached$/;
@@ -265,7 +266,7 @@
  if (tag !== 'BUTTON' && tag !== 'SPAN' && role !== 'button') return false;
  if (getChildElementCount(el) > 2) return false;
  var txt = String(el.textContent || '').trim();
- return txt === 'Task Log' || txt === '任务日志' || txt === 'Log tác vụ';
+ return txt === 'Task Log' || txt === 'Log tác vụ';
  }
  function isUserContentBoundarySelf(el, preTokens, preTid) {
  if (!el || el.nodeType !== 1) return false;
@@ -1037,11 +1038,7 @@
  var out = '';
  for (var i = 0; i < punc.length; i++) {
  var ch = punc.charAt(i);
- if (ch === '：') out += ':';
- else if (ch === '。') out += '.';
- else if (ch === '？') out += '?';
- else if (ch === '！') out += '!';
- else if (ch === '…') out += '...';
+ if (ch === '…') out += '...';
  else out += ch;
  }
  return out;
@@ -1155,7 +1152,7 @@
  var zhVal = exactDict[enKey];
  if (typeof enKey !== 'string' || typeof zhVal !== 'string') continue;
  var normZh = normalizeWhitespace(zhVal), normEn = normalizeWhitespace(enKey);
- if (!normZh || !normEn || !ZH_CHAR_RE.test(normZh)) continue;
+ if (!normZh || !normEn || !REVERSE_SOURCE_RE.test(normZh)) continue;
  var candScore = scoreReverseEnCandidate(normEn);
  if (!(normZh in exactLookup) || candScore < reverseScores[normZh]) { exactLookup[normZh] = normEn; reverseScores[normZh] = candScore; }
  }
@@ -1211,8 +1208,8 @@
  if (direction === 'reverse') {
  function lookupReverseExactOrVariant(norm) {
  if (norm in exactLookup) return exactLookup[norm];
- if (':：….。？?!！'.indexOf(norm.charAt(norm.length - 1)) !== -1) {
- var pm = norm.match(/^(.+?)([:：…\.。？\?!！]+)$/);
+ if (':….?!'.indexOf(norm.charAt(norm.length - 1)) !== -1) {
+ var pm = norm.match(/^(.+?)([:…\.\?!]+)$/);
  if (pm) {
  var base = pm[1].trim(), punc = pm[2];
  if (base in exactLookup) {
@@ -1230,22 +1227,22 @@
  return null;
  }
  function translateReverseUnit(rawUnit) {
- if (!rawUnit || typeof rawUnit !== 'string' || rawUnit.length > 512 || !ZH_CHAR_RE.test(rawUnit)) return null;
+ if (!rawUnit || typeof rawUnit !== 'string' || rawUnit.length > 512 || !REVERSE_SOURCE_RE.test(rawUnit)) return null;
  var norm = normalizeWhitespace(rawUnit);
- if (!norm || !ZH_CHAR_RE.test(norm)) return null;
+ if (!norm || !REVERSE_SOURCE_RE.test(norm)) return null;
  if (unitCache.has(norm)) return unitCache.get(norm);
  var ex = lookupReverseExactOrVariant(norm);
  if (ex !== null && ex !== norm) return cacheAndReturn(norm, ex);
  var ph = applyPatterns(norm);
  if (ph !== null && ph !== norm) return cacheAndReturn(norm, ph);
- if (norm.indexOf('。') !== -1 || norm.indexOf('！') !== -1 || norm.indexOf('？') !== -1) {
- var zp = norm.split(/([。！？]\s*)/);
+ if (norm.indexOf('. ') !== -1 || norm.indexOf('! ') !== -1 || norm.indexOf('? ') !== -1) {
+ var zp = norm.split(/([.!?]\s+)/);
  if (zp.length >= 3) {
  var anyR = false, allR = true, out = [];
  for (var z = 0; z < zp.length; z++) {
  var seg = zp[z], ts = seg.trim();
  if (!ts) continue;
- if (/^[。！？\s]+$/.test(seg)) { out.push(mapZhTrailingPuncToEn(ts) + ' '); continue; }
+ if (/^[.!?\s]+$/.test(seg)) { out.push(mapZhTrailingPuncToEn(ts) + ' '); continue; }
  var sr = lookupReverseExactOrVariant(ts) || applyPatterns(ts);
  if (sr && sr !== ts) { anyR = true; out.push(sr.replace(/[.!?]+$/, '')); } else { allR = false; break; }
  }
@@ -1255,7 +1252,7 @@
  return cacheAndReturn(norm, null);
  }
  function translateReverseText(rawStr) {
- if (!rawStr || typeof rawStr !== 'string' || rawStr.length > 512 || !ZH_CHAR_RE.test(rawStr)) return null;
+ if (!rawStr || typeof rawStr !== 'string' || rawStr.length > 512 || !REVERSE_SOURCE_RE.test(rawStr)) return null;
  var parts = splitOuterWhitespace(rawStr);
  if (!parts.core) return null;
  var cr = translateReverseUnit(parts.core);
@@ -1273,8 +1270,8 @@
  if (!EN_ALPHA_RE.test(normalized) || translatedValues[normalized] || (ZH_CHAR_RE.test(normalized) && !/[a-zA-Z]{2,}/.test(normalized))) return cacheAndReturn(normalized, null);
  var patRes = applyPatterns(normalized);
  if (patRes !== null) return cacheAndReturn(normalized, patRes);
- if (':：….？?!！'.indexOf(normalized.charAt(normalized.length - 1)) !== -1) {
- var pm = normalized.match(/^([\w\s\-\/]+)([:：…\.？\?!！]+)$/);
+ if (':….?!'.indexOf(normalized.charAt(normalized.length - 1)) !== -1) {
+ var pm = normalized.match(/^([\w\s\-\/]+)([:…\.\?!]+)$/);
  if (pm && pm[1].trim() in exactLookup) return cacheAndReturn(normalized, exactLookup[pm[1].trim()] + pm[2]);
  }
  if (normalized.indexOf('+') !== -1) {
@@ -1284,14 +1281,14 @@
  if (cb && /^[\w\s\-\/]+$/.test(cb) && cb in exactLookup) return cacheAndReturn(normalized, exactLookup[cb] + ' ' + hm[1].trim());
  }
  }
- if (normalized.indexOf('. ') !== -1 || normalized.indexOf('! ') !== -1 || normalized.indexOf('? ') !== -1 || normalized.indexOf('。') !== -1) {
- var ss = normalized.split(/([.!?]\s+|[。！？]\s*)/), anyT = false, allT = true, tps = [];
+ if (normalized.indexOf('. ') !== -1 || normalized.indexOf('! ') !== -1 || normalized.indexOf('? ') !== -1) {
+ var ss = normalized.split(/([.!?]\s+)/), anyT = false, allT = true, tps = [];
  for (var sIdx = 0; sIdx < ss.length; sIdx++) {
  var part = ss[sIdx], tp = part.trim();
- if (!tp || /^[.!?。！？\s]+$/.test(part)) { tps.push(part); continue; }
+ if (!tp || /^[.!?\s]+$/.test(part)) { tps.push(part); continue; }
  var tr = (tp in exactLookup ? exactLookup[tp] : null) || (tp + '.' in exactLookup ? exactLookup[tp + '.'] : null) || applyPatterns(tp);
- if (!tr && ':：….？?!！'.indexOf(tp.charAt(tp.length - 1)) !== -1) {
- var pMatch = tp.match(/^([\w\s\-\/]+)([:：…\.？\?!！]+)$/);
+ if (!tr && ':….?!'.indexOf(tp.charAt(tp.length - 1)) !== -1) {
+ var pMatch = tp.match(/^([\w\s\-\/]+)([:…\.\?!]+)$/);
  if (pMatch && pMatch[1].trim() in exactLookup) tr = exactLookup[pMatch[1].trim()] + pMatch[2];
  }
  if (tr) { anyT = true; tps.push(tr); } else { allT = false; break; }
@@ -1489,7 +1486,7 @@
  extObs.disconnect(); tier1State.patchObserverPaused = true;
  } catch (e) {}
  }
- // 兼容 Main World 注入版 yiheng8023/antigravity-chinese：仅对单实例 __AGY_CACHE__ 做可逆自有属性静音，绝不碰 Map.prototype
+ // Compat with Main-World yiheng8023/antigravity-chinese: reversible own-property mute on __AGY_CACHE__, never touch Map.prototype
  if (win && win.__AGY_CACHE__ && isFn(win.__AGY_CACHE__.has) && isFn(win.__AGY_CACHE__.get) && (win.__AGY_I18N_INITIALIZED__ || win.__AGY_I18N_DATA__)) {
  try {
  var agyCache = win.__AGY_CACHE__;
@@ -1897,10 +1894,6 @@
  if (isScopedChrome && !isSafeModelPanelChromeText(trimmed)) { textUntranslatedCache.set(node, original); return; }
  var mpr = isScopedChrome ? getModelPanelRules() : null;
  if (state.mode === 'off') {
- if (trimmed === '。' && node.previousSibling) {
- var prevSibText = (node.previousSibling.textContent || '').trim();
- if (prevSibText && EN_ALPHA_RE.test(prevSibText) && !ZH_CHAR_RE.test(prevSibText)) { applyTextWrite(node, original, original.replace('。', '.')); return; }
- }
  var restored = mpr && mpr.resolveUnit ? mpr.resolveUnit(trimmed, true, true, activeEngine, translateSingleUnit) : translateSingleUnit(trimmed);
  if (restored !== null && restored !== trimmed) {
  var revEdges = sliceEdgeWhitespace(original);
@@ -2011,7 +2004,7 @@
  }
  }
  }
- // 仅穿透翻译安全输入框的 placeholder（严守 value 保护与祖先 Prism/外部插件/data-uri 边界豁免）
+ // Translate placeholder only on safe inputs (respect value protection and Prism/plugin/data-uri boundaries)
  function maybeTranslateInputAttrs(node, parentCtx) {
  if (!node || node.nodeType !== 1 || node.isConnected === false) return false;
  if (!parentCtx || parentCtx.blocked || parentCtx.state === 3 || parentCtx.state === -1) return false;
@@ -2107,7 +2100,7 @@
  }
  }
  }
- // 侧栏固定 UI 骨架选择器（on/auto 正向汉化 + off 反向还原共享，严格豁免会话标题行、项目名与工作区切换器）
+ // Static sidebar UI chrome selectors (shared by on/auto and off restore; exempts session titles, project names, workspace switcher)
  var SIDEBAR_LIST_SEL = '[data-testid="conversation-list-sidebar"]';
  var SIDEBAR_CTRL_SEL = 'button, [role="button"], h1, h2, h3';
  var SIDEBAR_HEADER_SEL = '[data-testid="pinned-section-header"], [data-testid="section-header"], [data-testid="coordinator-section-header"]';
@@ -2756,13 +2749,13 @@ doc.addEventListener('contentvisibilityautostatechange', cvRevealHandler, { capt
 if (!isPaused()) {
 safeBudgetedScan();
  } else if (state.mode === 'off' && !isDocHidden()) {
-// 窗口可见但暂时失焦（如热切换配置/外部改 config.json）时，off 模式先同步执行一次全量还原，随后保持 0fps 休眠
+// When visible but unfocused (e.g. live config reload), off mode runs one full sync restore then sleeps at 0fps
  safeFullScan();
  disconnectObserver();
 hibernating = true;
  missedWhilePaused = true;
  } else if (state.mode !== 'off' && canDrainVisibleBlur()) {
-// 默认 balanced/quality 档下，可见但失焦的主窗热注入/冷启动需先完成一次性首扫与 pendingNodes 排空，再进入 0fps 休眠
+// Under balanced/quality, visible unfocused windows finish one initial scan & flush pendingNodes before 0fps sleep
 hibernating = false;
 safeBudgetedScan();
 if (pendingNodes.length === 0 && isPaused()) {

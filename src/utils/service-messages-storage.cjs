@@ -1,4 +1,4 @@
-// 存储守卫、遥测与离线无损归档 9 语面向用户消息词典（L0 纯 CJS，合并 CLI 词典，单文件严格 <= 40 KB）
+// Storage guard, telemetry & offline lossless archive user-facing message catalog (L0 pure CJS, merged with CLI catalog, <= 40 KB)
 'use strict';
 
 const { SUPPORTED_SERVICE_LOCALES, createMessageResolver } = require('./service-locale.cjs');
@@ -27,7 +27,7 @@ const STORAGE_CORE_MESSAGES = Object.freeze({
     hostExitTimeout: 'Timed out waiting for Antigravity and language_server to exit. Aborted safely; no files were moved.',
     restartedDuringSettle: 'Detected Antigravity restarting during the settle wait. Aborted safely.',
     restartedDuringRecheck: 'Detected Antigravity restarting during the second safety check. Aborted safely.',
-    watcherRequiredWin32Sidecar: 'Windows sidecar runs inside Antigravity\'s non-breakaway Job Object; install Obsidian Prism Watcher or run the offline archive helper after quitting Antigravity.',
+    watcherRequiredWin32Sidecar: 'Windows sidecar runs inside Antigravity\'s non-breakaway Job Object; install AGY Prism Studio Watcher or run the offline archive helper after quitting Antigravity.',
   },
   vi: {
     archiveInProgress: "Đã có tác vụ lưu trữ hoặc khôi phục đang chạy. Không kích hoạt lại.",
@@ -51,7 +51,7 @@ const STORAGE_CORE_MESSAGES = Object.freeze({
     hostExitTimeout: "Hết thời gian chờ Antigravity và language_server thoát. Đã hủy bỏ an toàn; chưa có tệp nào bị di chuyển.",
     restartedDuringSettle: "Phát hiện Antigravity khởi động lại trong lúc chờ ổn định. Đã hủy bỏ an toàn.",
     restartedDuringRecheck: "Phát hiện Antigravity khởi động lại trong lần kiểm tra an toàn thứ hai. Đã hủy bỏ an toàn.",
-    watcherRequiredWin32Sidecar: "Windows Sidecar chạy bên trong Job Object không thể tách rời của Antigravity; hãy cài đặt Obsidian Prism Watcher hoặc chạy công cụ lưu trữ ngoại tuyến sau khi thoát Antigravity.",
+    watcherRequiredWin32Sidecar: "Windows Sidecar chạy bên trong Job Object không thể tách rời của Antigravity; hãy cài đặt AGY Prism Studio Watcher hoặc chạy công cụ lưu trữ ngoại tuyến sau khi thoát Antigravity.",
   },
 });
 

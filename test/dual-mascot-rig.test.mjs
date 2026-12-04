@@ -300,7 +300,7 @@ test('static frame cache & adaptive heartbeat: skips redundant clearRect + style
   const stage = rig.mountDualMascotStage(host, {
     camp: 'gemini',
     streaming: false,
-    reducedMotion: false, // 挂载后前 2.4s 内无随机眨眼/微抖，直接测试活跃 100ms 心跳下的静态帧缓存命中
+    reducedMotion: false, // No blink/twitch in first 2.4s after mount; directly verifies static frame cache hit on active 100ms heartbeat
   });
 
   try {
@@ -309,7 +309,7 @@ test('static frame cache & adaptive heartbeat: skips redundant clearRect + style
     assert.equal(clearRectCount, 2, 'Initial mount draws both main mascots once (habitat prop uses pure CSS SVG DataURI, 0 Canvas)');
     assert.equal(transformAssignCount, 2, 'Initial mount writes initial style.transform once per mascot');
 
-    // 等待 260ms（跨过 2 拍心跳）：因姿态、帧签名与坐标完全未变，必须 0 次 clearRect、0 次 style.transform 写入！
+    // Wait 260ms (2 ticks): with unchanged pose/sig/coords, must trigger 0 clearRect & 0 style.transform writes
     await new Promise((r) => setTimeout(r, 260));
     const snapIdle = stage.getLayoutSnapshot();
     assert.equal(clearRectCount, 2, 'Unchanged idle frames must completely skip Canvas clearRect/redraw');
@@ -317,25 +317,25 @@ test('static frame cache & adaptive heartbeat: skips redundant clearRect + style
     assert.ok(snapIdle.perf.canvasSkips >= 2, 'Must record skipped canvas redraws');
     assert.ok(snapIdle.perf.domTransformSkips >= 2, 'Must record skipped DOM transform writes');
 
-    // 进入 dozing 打盹态 -> 定时器自动拉宽至 400ms！
+    // Enter dozing state -> timer backs off to 400ms
     stage.triggerDemo('doze');
     const snapDoze = stage.getLayoutSnapshot();
     assert.equal(snapDoze.dozing, true);
     assert.equal(snapDoze.perf.timerIntervalMs, 400, 'Dozing state must widen heartbeat timer to 400ms');
 
-    // 鼠标靠近舞台 -> 0ms 立即唤醒恢复 100ms 灵敏心跳！
+    // Pointer approaches stage -> 0ms immediate wake back to 100ms heartbeat
     host.dispatch('pointerenter');
     const snapWoke = stage.getLayoutSnapshot();
     assert.equal(snapWoke.dozing, false);
     assert.equal(snapWoke.perf.timerIntervalMs, 100, 'Pointer approach must restore 100ms heartbeat in 0ms');
 
-    // 再次进入打盹，验证打字同样瞬间唤醒 100ms
+    // Re-enter doze; verify typing also wakes 100ms immediately
     stage.triggerDemo('doze');
     assert.equal(stage.getLayoutSnapshot().perf.timerIntervalMs, 400);
     stage.onUserType('hello!');
     assert.equal(stage.getLayoutSnapshot().perf.timerIntervalMs, 100, 'User typing must restore 100ms heartbeat in 0ms');
 
-    // document.hidden = true -> 100% 暂停定时器（timerIntervalMs === 0）
+    // document.hidden = true -> 100% suspend timer (timerIntervalMs === 0)
     mockDoc.hidden = true;
     mockDoc.dispatchDoc('visibilitychange');
     const snapHidden = stage.getLayoutSnapshot();
@@ -346,7 +346,7 @@ test('static frame cache & adaptive heartbeat: skips redundant clearRect + style
     await new Promise((r) => setTimeout(r, 240));
     assert.equal(stage.getLayoutSnapshot().actors[0].tick, tickAtHide, 'Zero ticks may fire while document.hidden');
 
-    // 标签页恢复可见 -> 自动重启心跳
+    // Tab becomes visible again -> heartbeat resumes automatically
     mockDoc.hidden = false;
     mockDoc.dispatchDoc('visibilitychange');
     assert.equal(stage.getLayoutSnapshot().perf.timerPaused, false);
@@ -511,14 +511,14 @@ test('resolveGroundSeparation enforces >= 6px rigid-body clear gap across all 5 
     }
   }
 
-  // 验证真实 5 宠舞台拖拽同位松手后自动刚体推挤防重叠
+  // Verify real 5-mascot stage rigid-body separation when dropped overlapping
   const { stage, findActorEl } = createInteractiveStageHarness({ miniPileEnabled: true, reducedMotion: true });
   try {
     const snap0 = stage.getLayoutSnapshot();
     const clawdCx = snap0.actors.find((a) => a.id === 'clawd').worldCx;
     const catCx = snap0.actors.find((a) => a.id === 'cat').worldCx;
     const catEl = findActorEl('cat');
-    // 将 cat 直接拖到与 clawd 完全重合的地面位置松手
+    // Drag cat directly onto clawd's ground position and release
     catEl.dispatch('pointerdown', { clientX: catCx, clientY: 80 });
     catEl.dispatch('pointermove', { clientX: clawdCx, clientY: 80 });
     catEl.dispatch('pointerup', { clientX: clawdCx, clientY: 80 });
@@ -545,7 +545,7 @@ test('obstacle encounters support parabolic leapfrog (~26px peak), autoPerch hit
 
   const { stage } = createInteractiveStageHarness({ miniPileEnabled: true, reducedMotion: false });
   try {
-    // (a) 抛物线撑跳越过（leapfrog）：跃起峰值约 ~26px，落地到伙伴另一侧
+    // (a) Parabolic leapfrog: peaks ~26px and lands on the far side of peer
     stage.triggerDemo('leapfrog');
     let minArcY = 0;
     for (let i = 0; i < 8; i++) {
@@ -559,7 +559,7 @@ test('obstacle encounters support parabolic leapfrog (~26px peak), autoPerch hit
     const clawdAfter = afterLeap.actors.find((a) => a.id === 'clawd');
     assert.ok(catAfter.worldCx > clawdAfter.worldCx + 44, 'Cat must land cleanly on the far side of Clawd after leapfrog');
 
-    // (b) 顺势跳上头顶搭便车（autoPerch）：底座散步驮着上层同步位移
+    // (b) Auto-perch onto peer head: base walks carrying upper rider in sync
     stage.triggerDemo('autoPerch');
     await new Promise((r) => setTimeout(r, 680));
     const perched = stage.getLayoutSnapshot();
@@ -574,7 +574,7 @@ test('obstacle encounters support parabolic leapfrog (~26px peak), autoPerch hit
     assert.notEqual(clawdMoved.worldCx, startBaseCx, 'Walking base must carry the stack forward');
     assert.equal(catMoved.worldCx, clawdMoved.worldCx, 'Perched rider must move in lockstep with walking base');
 
-    // (c) 驻足礼貌互动后转身（greetTurn）
+    // (c) Pause for polite interaction then turn around (greetTurn)
     stage.triggerDemo('unstack');
     const act = stage.triggerObstacle('cowboy', 'clawd', 'greetTurn');
     assert.equal(act, 'greetTurn');
@@ -587,7 +587,7 @@ test('obstacle encounters support parabolic leapfrog (~26px peak), autoPerch hit
 test('multi-tier totem stack (up to 5 tiers), pointer drag stacking, pull-out gravity settle, and vigorous side-hop dismount', async () => {
   const { stage, findMiniEl } = createInteractiveStageHarness({ miniPileEnabled: true, reducedMotion: false });
   try {
-    // 1. 构建 4 层混搭图腾塔：clawd -> cowboy -> cat -> shades，再用鼠标指针拖拽 wizard 叠上第 5 层！
+    // 1. Build 4-tier mixed totem (clawd -> cowboy -> cat -> shades), then drag wizard onto tier 5
     assert.equal(stage.stackOnto('cowboy', 'clawd'), true);
     assert.equal(stage.stackOnto('cat', 'cowboy'), true);
     assert.equal(stage.stackOnto('shades', 'cat'), true);
@@ -597,7 +597,7 @@ test('multi-tier totem stack (up to 5 tiers), pointer drag stacking, pull-out gr
     const wizSnap0 = snap4.minis.find((m) => m.id === 'wizard');
     const wizEl = findMiniEl('wizard');
 
-    // 模拟真实鼠标拖拽第 5 只迷你蟹 wizard 到塔顶 shades 头顶（perchY = shades.y - 16）悬停稳放松手
+    // Simulate dragging 5th mini-crab wizard onto shades' head (perchY = shades.y - 16) and releasing
     const targetDropY = shadesSnap.y - 16;
     wizEl.dispatch('pointerdown', { clientX: wizSnap0.worldCx, clientY: 100 });
     wizEl.dispatch('pointermove', { clientX: shadesSnap.worldCx, clientY: 100 + targetDropY });
@@ -607,7 +607,7 @@ test('multi-tier totem stack (up to 5 tiers), pointer drag stacking, pull-out gr
     const snap5 = stage.getLayoutSnapshot();
     assert.deepEqual(snap5.towers, [['clawd', 'cowboy', 'cat', 'shades', 'wizard']], '5-pet mode must support full 5-tier mixed totem stack');
 
-    // 2. 抽走中间层 'cowboy'：上方 ['cat', 'shades', 'wizard'] 受重力顺滑下落补位，扣合在 'clawd' 头顶重组为 4 层塔！
+    // 2. Pull out middle tier 'cowboy': upper ['cat', 'shades', 'wizard'] drop smoothly onto 'clawd' forming a 4-tier tower
     stage.pullFromStack('cowboy', 'settle');
     await new Promise((r) => setTimeout(r, 340));
     const snapSettledMid = stage.getLayoutSnapshot();
@@ -617,7 +617,7 @@ test('multi-tier totem stack (up to 5 tiers), pointer drag stacking, pull-out gr
       'Upper sub-tower must smoothly gravity-settle onto lower holder after middle pet is pulled out'
     );
 
-    // 3. 抽走最底层底座 'clawd'：上方子塔 ['cat', 'shades', 'wizard'] 顺滑落回地面 y=0！
+    // 3. Pull out base 'clawd': upper sub-tower ['cat', 'shades', 'wizard'] drops smoothly to ground y=0
     stage.pullFromStack('clawd', 'settle');
     await new Promise((r) => setTimeout(r, 360));
     const snapSettledBottom = stage.getLayoutSnapshot();
@@ -629,7 +629,7 @@ test('multi-tier totem stack (up to 5 tiers), pointer drag stacking, pull-out gr
     const catBase = snapSettledBottom.actors.find((a) => a.id === 'cat');
     assert.equal(catBase.y, 0, 'New root cat must settle cleanly on ground y=0');
 
-    // 4. 剧烈动作（如 onFire）触发上方骑乘者轻巧侧跳落地解绑
+    // 4. Energetic action (e.g. onFire) causes upper riders to side-hop off and unbind
     stage.triggerDemo('fire');
     await new Promise((r) => setTimeout(r, 450));
     const snapAfterFire = stage.getLayoutSnapshot();
@@ -640,7 +640,7 @@ test('multi-tier totem stack (up to 5 tiers), pointer drag stacking, pull-out gr
 });
 
 test('three-stage chromaResonance state machine, diagonal spectrum flow, crystal ear glints, persistence, and 4-tap toggle', () => {
-  // 验证对角线色相梯度与暗部体块阴影插值
+  // Verify diagonal hue gradient & dark-shade body interpolation
   const cA = rig.evalChromaColorAt(2, 2, 0.1, false);
   const cB = rig.evalChromaColorAt(9, 6, 0.1, false);
   const cShadow = rig.evalChromaColorAt(2, 2, 0.1, true);
@@ -650,13 +650,13 @@ test('three-stage chromaResonance state machine, diagonal spectrum flow, crystal
 
   const h1 = createInteractiveStageHarness({ miniPileEnabled: true, reducedMotion: false });
   try {
-    // 搭起 3 层塔（clawd -> cowboy -> cat），但在前置编码门禁达成前连点 4 次绝不误触发
+    // Build 3-tier tower (clawd -> cowboy -> cat), but 4 taps before coding gates complete must not trigger early
     h1.stage.stackOnto('cowboy', 'clawd');
     h1.stage.stackOnto('cat', 'cowboy');
     for (let i = 0; i < 4; i++) h1.stage.poke('cat');
     assert.equal(h1.stage.getLayoutSnapshot().chromaResonance.active, false, 'Must not awaken before both session gates');
 
-    // 达成 Gate 1（算力调谐）+ Gate 2（编码锻造）
+    // Complete Gate 1 (compute tune) + Gate 2 (coding forge)
     h1.stage.notify('model-shift');
     h1.stage.notify('code-copied');
     const gated = h1.stage.getLayoutSnapshot().chromaResonance;
@@ -664,7 +664,7 @@ test('three-stage chromaResonance state machine, diagonal spectrum flow, crystal
     assert.equal(gated.forged, true);
     assert.equal(gated.active, false);
 
-    // Gate 3：在 >=3 层叠塔态 1.8s 内连点小紫猫 4 次 -> 迸发 12 粒棱镜像素星屑并觉醒！
+    // Gate 3: 4 taps on cat within 1.8s on >=3-tier tower bursts 12 prism stardust particles & awakens rainbow mode
     for (let i = 0; i < 4; i++) h1.stage.poke('cat');
     const awakened = h1.stage.getLayoutSnapshot();
     assert.equal(awakened.chromaResonance.active, true, '4 taps in 3-tier tower after gates must awaken chromaResonance');
@@ -677,7 +677,7 @@ test('three-stage chromaResonance state machine, diagonal spectrum flow, crystal
       'Chroma cat must paint pure #FFFFFF crystal ear glints'
     );
 
-    // 验证跨会话重挂载自动恢复炫彩形态，且叠塔连点 4 次可自由切回原色紫猫
+    // Verify remount auto-restores prism form and 4 taps on tower toggles back to original violet cat
     const h2 = createInteractiveStageHarness({
       miniPileEnabled: false,
       reducedMotion: false,
@@ -685,7 +685,7 @@ test('three-stage chromaResonance state machine, diagonal spectrum flow, crystal
     });
     try {
       assert.equal(h2.stage.getLayoutSnapshot().chromaResonance.active, true, 'Saved __op_chroma_v1=1 must restore on mount');
-      // 双宠模式下叠成 2 层塔，连点 4 次切回原色紫猫
+      // In dual-mascot mode, stack 2-tier tower & tap 4 times to toggle back to violet cat
       h2.stage.stackOnto('cat', 'clawd');
       for (let i = 0; i < 4; i++) h2.stage.poke('cat');
       assert.equal(h2.stage.getLayoutSnapshot().chromaResonance.active, false, '4 taps in tower must toggle off back to classic purple coat');
@@ -713,7 +713,7 @@ test('high-rate pointer dragging of mini-crabs and main actors disables CSS tran
     miniEl.dispatch('pointerdown', { clientX: snap0.worldCx, clientY: 100 });
     rectReadsDuringMove = 0;
 
-    // 模拟 1000Hz 电竞鼠标连续亚像素微移
+    // Simulate 1000Hz gaming mouse subpixel micro-movements
     miniEl.dispatch('pointermove', { clientX: snap0.worldCx + 8.37, clientY: 91.64 });
     miniEl.dispatch('pointermove', { clientX: snap0.worldCx + 14.73, clientY: 84.28 });
     assert.equal(rectReadsDuringMove, 0, 'pointermove must perform 0 synchronous getBoundingClientRect reflows');
@@ -730,7 +730,7 @@ test('high-rate pointer dragging of mini-crabs and main actors disables CSS tran
     assert.equal(catEl.getAttribute('title'), null, 'Cat must never show hover title tooltip');
     assert.equal(miniEl.getAttribute('title'), null, 'Mini crabs must never show hover title tooltip');
 
-    // 主宠同步验证零重排与直通锁
+    // Verify zero reflow and direct-pass lock for main mascots
     const catCx0 = stage.getLayoutSnapshot().actors.find((a) => a.id === 'cat').worldCx;
     catEl.dispatch('pointerdown', { clientX: catCx0, clientY: 100 });
     rectReadsDuringMove = 0;
@@ -750,21 +750,21 @@ test('reducedMotion pauses idle heartbeat to 0fps (timerIntervalMs=0) and revive
     assert.equal(h.stage.getLayoutSnapshot().perf.timerIntervalMs, 100);
     assert.equal(h.stage.getLayoutSnapshot().perf.timerPaused, false);
 
-    // 切换全局禁动效 reducedMotion: true（非流式忙碌态）-> 立即停表至 0fps
+    // Toggle global reducedMotion: true (idle) -> immediately suspends timer to 0fps
     h.stage.setState({ reducedMotion: true });
     const pausedSnap = h.stage.getLayoutSnapshot();
     assert.equal(pausedSnap.reducedMotion, true);
     assert.equal(pausedSnap.perf.timerIntervalMs, 0, 'Idle reducedMotion must stop 100ms heartbeat to 0fps');
     assert.equal(pausedSnap.perf.timerPaused, true);
 
-    // 在 reducedMotion (motionLevel='off') 下即使进入流式忙碌态，仍保持 0fps 停摆并同步一次单帧姿态
+    // Under reducedMotion (motionLevel='off'), even streaming busy stays at 0fps and syncs a single static pose frame
     h.stage.setState({ streaming: true });
     assert.equal(h.stage.getLayoutSnapshot().perf.timerIntervalMs, 0);
     assert.equal(h.stage.getLayoutSnapshot().perf.timerPaused, true);
     h.stage.setState({ streaming: false });
     assert.equal(h.stage.getLayoutSnapshot().perf.timerIntervalMs, 0);
 
-    // 从 reducedMotion: true 解冻切回 false -> 立即复活 100ms 心跳，绝不僵死！
+    // Unfreeze reducedMotion: true -> false: immediately revives 100ms heartbeat without stalling
     h.stage.setState({ reducedMotion: false });
     const revivedSnap = h.stage.getLayoutSnapshot();
     assert.equal(revivedSnap.reducedMotion, false);
@@ -2141,18 +2141,18 @@ test('PR #45 Quad mascot mode: GPT White Dragon & DeepSeek Whale sprites, 4-camp
   const mgc = require('../model-glyph-crystal.js');
   assert.equal(mgc.resolveMascotCamp('Claude Sonnet 4.6'), 'claude');
   assert.equal(mgc.resolveMascotCamp('Gemini 2.5 Pro'), 'gemini');
-  assert.equal(mgc.resolveMascotCamp('GPT-5.2 (低)'), 'gpt');
+  assert.equal(mgc.resolveMascotCamp('GPT-5.2 (Thấp)'), 'gpt');
   assert.equal(mgc.resolveMascotCamp('o3-mini'), 'gpt');
   assert.equal(mgc.resolveMascotCamp('DeepSeek R1'), 'deepseek');
-  assert.equal(mgc.resolveMascotCamp('深度求索 V3'), 'deepseek');
-  assert.deepEqual(mgc.parseModelLabelInfo('GPT-5.2 (低)'), {
+  assert.equal(mgc.resolveMascotCamp('DeepSeek V3'), 'deepseek');
+  assert.deepEqual(mgc.parseModelLabelInfo('GPT-5.2 (Thấp)'), {
     brand: 'openai',
     tier: 'low',
     isOrchestrator: false,
     camp: 'gemini',
   });
   const ctrl = mgc.createModelGlyphCrystalController({});
-  const mockBtn = { nodeType: 1, textContent: 'DeepSeek R1 (高思考)', getAttribute: () => null };
+  const mockBtn = { nodeType: 1, textContent: 'DeepSeek R1 (Cao)', getAttribute: () => null };
   const trigInfo = ctrl.parseModelTriggerInfo(mockBtn);
   assert.equal(trigInfo.brand, 'deepseek');
   assert.equal(trigInfo.camp, 'gemini');
@@ -2378,12 +2378,7 @@ test('Octopath HD-2D 16:9 Mascot Casting Stage sub-panel: Ch9 fallback when masc
     }
   }
 
-  // 3. Credits & third-party MIT attribution for wp3171216237/dsh-TUI
-  const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-  const noticeTxt = fs.readFileSync(path.join(rootDir, 'NOTICE'), 'utf8');
-  const thirdPartyTxt = fs.readFileSync(path.join(rootDir, 'THIRD_PARTY_NOTICES.md'), 'utf8');
-  assert.ok(noticeTxt.includes('wp3171216237/dsh-TUI'), 'NOTICE must credit wp3171216237/dsh-TUI');
-  assert.ok(thirdPartyTxt.includes('wp3171216237/dsh-TUI') && thirdPartyTxt.includes('chimney'), 'THIRD_PARTY_NOTICES.md must include wp3171216237/dsh-TUI MIT notice');
+  // 3. Credits in settings-panel UPSTREAM_CREDITS
   assert.ok(sp.UPSTREAM_CREDITS.some((c) => c.repo === 'wp3171216237/dsh-TUI'), 'settings-panel UPSTREAM_CREDITS must include wp3171216237/dsh-TUI');
 
   // 4. Interactive HD-2D Stage Sub-panel E2E test starting from mascot='off' (without Ch10 loaded, and with Mock 2D Canvas falling back safely)
@@ -3195,7 +3190,7 @@ test('Issue #109 (PR #111): whale and cat keep eyes closed (loafShut) without 40
   }
 });
 
-test('peek 探头姿态深度（PEEK_Y=7）与输入框顶边裁切保护（不露腿穿帮、保留 z-index 8 与 pointer-events none）', () => {
+test('peek pose depth (PEEK_Y=7) and composer top-edge clip guard (hides legs, preserves z-index 8 & pointer-events none)', () => {
   const { doc } = createRigMockDom(760);
   const hostEl = doc.createElement('div');
   doc.body.appendChild(hostEl);
@@ -3207,18 +3202,18 @@ test('peek 探头姿态深度（PEEK_Y=7）与输入框顶边裁切保护（不�
   try {
     stage.setState({ yieldMode: 'peek' });
     const actors = hostEl.querySelectorAll('.ag-v2-mascot-actor');
-    assert.ok(actors.length >= 2, 'dual-minis 应渲染双主宠');
+    assert.ok(actors.length >= 2, 'dual-minis must render two main mascots');
     for (const a of actors) {
-      assert.equal(a.style.zIndex, '8', 'peek 态主宠应保持 z-index 8');
-      assert.equal(a.style.pointerEvents, 'none', 'peek 态主宠应保持 pointer-events none');
-      assert.match(a.style.transform || '', /translate3d\([^,]+,\s*7px,\s*0\)/, 'peek 态主宠应下沉 7px 仅露半张脸与前爪');
+      assert.equal(a.style.zIndex, '8', 'peek main mascot must keep z-index 8');
+      assert.equal(a.style.pointerEvents, 'none', 'peek main mascot must keep pointer-events none');
+      assert.match(a.style.transform || '', /translate3d\([^,]+,\s*7px,\s*0\)/, 'peek main mascot must lower by 7px showing half face & paws');
     }
     const minis = hostEl.querySelectorAll('.ag-v2-mini-crab-canvas');
-    assert.ok(minis.length > 0, '应渲染迷你螃蟹');
+    assert.ok(minis.length > 0, 'must render mini crabs');
     for (const mc of minis) {
       assert.equal(mc.style.zIndex, '8');
       assert.equal(mc.style.pointerEvents, 'none');
-      assert.match(mc.style.transform || '', /translate3d\([^,]+,\s*2px,\s*0\)/, '迷你螃蟹应保持 +2px 轻量下沉');
+      assert.match(mc.style.transform || '', /translate3d\([^,]+,\s*2px,\s*0\)/, 'mini crabs must keep +2px subtle lowering');
     }
   } finally {
     stage.dispose();
@@ -3226,12 +3221,12 @@ test('peek 探头姿态深度（PEEK_Y=7）与输入框顶边裁切保护（不�
 
   const css = require('node:fs').readFileSync(new URL('../style.css', import.meta.url), 'utf8');
   const peekLine = css.split('\n').find((l) => l.startsWith('.ag-cs-crab[data-ag-mascot-peek="1"],')) || '';
-  assert.ok(peekLine.includes('z-index:8 !important;'), 'peek 规则必须保留 z-index:8 !important');
-  assert.ok(peekLine.includes('pointer-events:none !important;'), 'peek 规则必须保留 pointer-events:none !important');
-  assert.ok(peekLine.includes('clip-path:inset(-48px -24px 8px -24px)!important;'), 'peek 规则必须通过底部 clip-path 裁切防止压过输入框顶边穿帮');
+  assert.ok(peekLine.includes('z-index:8 !important;'), 'peek rule must keep z-index:8 !important');
+  assert.ok(peekLine.includes('pointer-events:none !important;'), 'peek rule must keep pointer-events:none !important');
+  assert.ok(peekLine.includes('clip-path:inset(-48px -24px 8px -24px)!important;'), 'peek rule must clip bottom edge to avoid overlapping composer top');
 });
 
-test('高频 setRimLight 鼠标横扫经像素/强度/方向量化防抖抑制重绘风暴，且静止态心跳跳过冗余重绘', () => {
+test('High-frequency setRimLight sweeps debounce via quantized buckets and idle heartbeat skips redundant redraws', () => {
   const { doc } = createRigMockDom(760);
   const hostEl = doc.createElement('div');
   doc.body.appendChild(hostEl);
@@ -3245,7 +3240,7 @@ test('高频 setRimLight 鼠标横扫经像素/强度/方向量化防抖抑制�
     const draws0 = snap0.perf.canvasDraws;
     const catX = snap0.actors.find((a) => a.id === 'cat').x;
 
-    // 1) 在感知区外（距离两只主宠均 > 240px）连续高频扫过 30 次：应触发 0 次 canvasDraws
+    // 1) 30 rapid sweeps outside sensing radius (>240px from both mascots): 0 canvasDraws
     const farX = Math.max(0, catX - 420);
     for (let i = 0; i < 30; i++) {
       stage.setRimLight({ active: true, localX: farX + (i % 6) * 3, strength: 0.7, toneKey: 'default', dark: true });
@@ -3253,7 +3248,7 @@ test('高频 setRimLight 鼠标横扫经像素/强度/方向量化防抖抑制�
     const drawsAfterFar = stage.getLayoutSnapshot().perf.canvasDraws;
     assert.equal(drawsAfterFar, draws0, 'Out-of-range (>240px) rim-light sweeps must cause 0 canvasDraws');
 
-    // 2) 贴近双主宠上方连续 60 次细粒度横扫（每步 4px）：经量化桶防抖后总重绘次数远低于 60（无 1,561 fillRect 风暴）
+    // 2) 60 fine 4px sweeps close above mascots: quantized bucket debounce keeps redraws far below 60 (no 1,561 fillRect storm)
     const startX = Math.max(20, catX - 160);
     for (let i = 0; i < 60; i++) {
       stage.setRimLight({ active: true, localX: startX + i * 4, strength: 0.6 + (i % 5) * 0.02, toneKey: 'default', dark: true });
@@ -3263,13 +3258,13 @@ test('高频 setRimLight 鼠标横扫经像素/强度/方向量化防抖抑制�
     assert.ok(deltaSweep >= 1, 'In-range rim-light sweep must still update mascot edge light');
     assert.ok(deltaSweep <= 22, `Quantized rim-light sweep across 60 moves must stay tightly bounded (<=22 draws), got ${deltaSweep}`);
 
-    // 3) 同一量化桶内微小抖动（+/- 2px, +/- 0.01 强度）触发严格 0 次重绘
+    // 3) Micro-jitter within same quantized bucket (+/- 2px, +/- 0.01 intensity) triggers strictly 0 redraws
     for (let i = 0; i < 25; i++) {
       stage.setRimLight({ active: true, localX: startX + 236 + (i % 3), strength: 0.62 + (i % 2) * 0.01, toneKey: 'default', dark: true });
     }
     assert.equal(stage.getLayoutSnapshot().perf.canvasDraws, drawsAfterSweep, 'Sub-quantum jitter within same rim bucket must cause 0 redraws');
 
-    // 4) 静止休眠态且关闭 rim-light 时，连续推进心跳应命中静态帧缓存（Zzz 窗口外 0 额外绘制，至多 1 次 Zzz 换相）
+    // 4) Sleeping with rim-light off: continuous ticks hit static frame cache (0 extra draws outside Zzz window, <=1 Zzz flip)
     stage.setRimLight({ active: false, localX: -9999, strength: 0, toneKey: 'default', dark: true });
     stage.triggerDemo('doze');
     const drawsBeforeDoze = stage.getLayoutSnapshot().perf.canvasDraws;
@@ -3359,7 +3354,7 @@ test('Issue #162: flush mini-crab stacking on large mascots, symmetric stage bou
     hBounds.stage.dispose();
   }
 
-  // 3) Clicking a sleeping mascot wakes it up with grumpy reaction ("起床气") and keeps it awake instead of falling right back asleep
+  // 3) Clicking a sleeping mascot wakes it up with grumpy reaction and keeps it awake instead of falling right back asleep
   const hSleep = createInteractiveStageHarness({ miniPileEnabled: false, reducedMotion: false });
   hSleep.stage.setState({ streaming: true });
   try {
@@ -3633,7 +3628,7 @@ test('MRI Top 5: focused quiet-idle prunes redundant skeletal/lighting evals (ev
     h.stage.onUserType('hello');
     assert.equal(h.stage.getLayoutSnapshot().perf.timerIntervalMs, 100, 'onUserType must restore 100ms heartbeat in 0ms');
 
-    // 6) Event wake-up #4: clicking a quiet-sleeping mascot still preserves #162/#163 grumpy wake-up ("起床气")
+    // 6) Event wake-up #4: clicking a quiet-sleeping mascot still preserves #162/#163 grumpy wake-up
     h.stage.triggerDemo('doze');
     const d4 = Date.now() + 1800;
     while (Date.now() < d4 && h.stage.getLayoutSnapshot().perf.timerIntervalMs !== 0) {

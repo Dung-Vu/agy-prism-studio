@@ -1,4 +1,4 @@
-// 出网 SSRF / DNS Rebinding 防护与防符号链接独占原子落盘工具（L3 安全底座）
+// Outbound SSRF / DNS-rebinding guard and symlink-safe exclusive atomic file write utility (L3 security base)
 import crypto from 'node:crypto';
 import dns from 'node:dns';
 import fs from 'node:fs';
@@ -23,21 +23,21 @@ export function parseIpv4Octets(raw) {
 }
 
 export function isBlockedCloudOrUnspecifiedIpv4(a, b, c, d) {
-  if (a === 0) return true; // 0.0.0.0/8 未指定地址
-  if (a === 169 && b === 254) return true; // 169.254.0.0/16 云元数据与链路本地
-  if (a === 100 && b === 100 && c === 100 && d === 200) return true; // 阿里云元数据
-  if (a >= 224) return true; // 组播与保留地址段（224.0.0.0/4、240.0.0.0/4、255.255.255.255）
+  if (a === 0) return true; // 0.0.0.0/8 unspecified
+  if (a === 169 && b === 254) return true; // 169.254.0.0/16 cloud metadata & link-local
+  if (a === 100 && b === 100 && c === 100 && d === 200) return true; // Alibaba Cloud metadata
+  if (a >= 224) return true; // multicast & reserved (224.0.0.0/4, 240.0.0.0/4, 255.255.255.255)
   return false;
 }
 
 export function isPrivateOrLoopbackIpv4(a, b, c, d) {
   if (isBlockedCloudOrUnspecifiedIpv4(a, b, c, d)) return true;
-  if (a === 127) return true; // 127.0.0.0/8 回环
+  if (a === 127) return true; // 127.0.0.0/8 loopback
   if (a === 10) return true; // 10.0.0.0/8
   if (a === 172 && b >= 16 && b <= 31) return true; // 172.16.0.0/12
   if (a === 192 && b === 168) return true; // 192.168.0.0/16
   if (a === 100 && b >= 64 && b <= 127) return true; // 100.64.0.0/10 CGNAT
-  if (a >= 224) return true; // 组播与保留地址段
+  if (a >= 224) return true; // multicast & reserved
   return false;
 }
 
@@ -121,7 +121,7 @@ export function isExplicitLoopbackHost(rawHost) {
 }
 
 /**
- * 静态元数据 / 未指定 / 链路本地 SSRF 主机拦截（永远拒绝，即便允许内网/明文 HTTP）。
+ * Static metadata / unspecified / link-local SSRF host check (always blocked, even if private IP or HTTP is allowed).
  */
 export function isBlockedSsrfHost(rawHost) {
   const host = String(rawHost || '').toLowerCase().replace(/^\[|\]$/g, '').replace(/\.$/, '');
@@ -147,7 +147,7 @@ export function isBlockedSsrfHost(rawHost) {
       return false;
     }
     if ((h[0] & 0xffc0) === 0xfe80) return true; // fe80::/10
-    if ((h[0] & 0xff00) === 0xff00) return true; // ff00::/8 组播地址
+    if ((h[0] & 0xff00) === 0xff00) return true; // ff00::/8 multicast
     if (h[0] === 0xfd00 && h[1] === 0x0ec2) return true; // AWS IMDSv2 IPv6
     const emb = extractEmbeddedIpv4FromIpv6(h);
     if (emb && isBlockedCloudOrUnspecifiedIpv4(emb[0], emb[1], emb[2], emb[3])) return true;
@@ -157,8 +157,8 @@ export function isBlockedSsrfHost(rawHost) {
 }
 
 /**
- * 判断解析出的 IP 是否属于私有内网 / 回环 / 云元数据 / 链路本地 / 未指定地址。
- * 用于封堵非回环域名经 DNS Rebinding 解析到内网或本机回环的 SSRF 攻击。
+ * Determine whether a resolved IP belongs to private / loopback / cloud-metadata / link-local / unspecified space.
+ * Blocks SSRF via DNS rebinding of non-loopback domains onto private or loopback addresses.
  */
 export function isPrivateOrReservedIp(rawIp) {
   const ip = String(rawIp || '').trim().toLowerCase().replace(/^\[|\]$/g, '');
@@ -185,10 +185,10 @@ export function isPrivateOrReservedIp(rawIp) {
 }
 
 /**
- * 对出网目标 URL 执行静态 + DNS 二次解析 SSRF / DNS Rebinding 校验：
- * - 用户显式填写的本机回环（127.0.0.1 / localhost / [::1]）放行（支持本地 Ollama / LM Studio）；
- * - 非回环域名若经 DNS 解析到回环/私有内网/云元数据 IP，立即拦截；
- * - 代理模式下若本地无法解析（ENOTFOUND/EAI_AGAIN），可按 allowUnresolvedForProxy 交由代理处理。
+ * Perform static + DNS-resolution SSRF / DNS-rebinding validation on an outbound URL:
+ * - Explicitly configured loopback hosts (127.0.0.1 / localhost / [::1]) are allowed (for local Ollama / LM Studio);
+ * - Non-loopback domains resolving to loopback/private/metadata IPs are rejected;
+ * - Under proxy mode, local ENOTFOUND/EAI_AGAIN can defer to the proxy when allowUnresolvedForProxy is enabled.
  */
 export async function verifyOutboundUrlSafety(urlStr, opts = {}) {
   let target;
@@ -212,12 +212,12 @@ export async function verifyOutboundUrlSafety(urlStr, opts = {}) {
     throw new Error('Blocked target host (SSRF protection)');
   }
 
-  // 用户显式填写的合法回环端点（如 http://127.0.0.1:11434 / http://localhost:1234 / http://[::1]:8000）放行
+  // Allow explicit local loopback endpoints (e.g. http://127.0.0.1:11434 / http://localhost:1234 / http://[::1]:8000)
   if (isExplicitLoopbackHost(host)) {
     return { ok: true, host, loopback: true };
   }
 
-  // 非回环 IP 字面量：拒绝私有/保留地址段（除非显式配置 allowPrivateIp）
+  // Non-loopback IP literal: block private/reserved ranges unless allowPrivateIp is explicitly set
   if (net.isIP(host) !== 0) {
     if (isPrivateOrReservedIp(host) && !opts.allowPrivateIp) {
       throw new Error('Blocked private or reserved IP address (SSRF protection)');
@@ -277,8 +277,8 @@ export function assertNoSymlink(filePath, { expectDir = false } = {}) {
     try {
       const st = fs.lstatSync(cur);
       if (st.isSymbolicLink()) {
-        // POSIX 系统级祖先软链（macOS /var -> /private/var、/tmp、/etc）由 root 持有，非 root 攻击者无法伪造；
-        // 仅放行非末段且 uid=0 的祖先软链，Windows（lstat uid 恒为 0）与目标本身仍一律拒绝。
+        // POSIX system ancestor symlinks (macOS /var -> /private/var, /tmp, /etc) are root-owned and cannot be forged by non-root users;
+        // allow only non-leaf ancestor symlinks owned by uid=0; Windows (lstat uid===0) and leaf targets are always rejected.
         const trustedRootAncestor = !IS_WIN_PLATFORM && cur !== resolved && st.uid === 0;
         if (!trustedRootAncestor) {
           throw new Error(`Refusing symbolic link path: ${cur}`);

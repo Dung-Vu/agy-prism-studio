@@ -1,5 +1,5 @@
 // Upstream: ATtacK030130/antigrative-dashboard v0.9.1 (MIT License — Copyright (c) 2026 AG Pulse contributors)
-// Integrated & adapted for Obsidian Prism under GPL-3.0-only compatibility terms.
+// Integrated for AGY Prism Studio (GPL-3.0-only).
 // Enhanced with cdpPort multi-instance lineage resolution and backward-compatible _fetchMetadataOnly().
 import { readFile, stat } from 'node:fs/promises';
 import { request, Agent as HttpAgent } from 'node:http';
@@ -13,7 +13,7 @@ import { QuotaForceRefreshGuard, quotaAccountHash, quotaContextKey, withoutQuota
 const SERVICE = '/exa.language_server_pb.LanguageServerService/';
 const MAX_PROXY_BYTES = 8 * 1024 * 1024;
 const PROXY_BYTES_EXACT_MARGIN = 512 * 1024;
-const NON_TRANSPORT_PROXY_ERR_RE = /超过采集上限|Invalid cascadeId|Unsupported renderer RPC|会话暂时没有可用统计|会话统计分页|后台已重新连接/i;
+const NON_TRANSPORT_PROXY_ERR_RE = /exceeded collection limit|Invalid cascadeId|Unsupported renderer RPC|No statistics available for this session|session statistics pag|Backend reconnected/i;
 
 function estimateJsonBytes(root, stopAt) {
   if (root === null || root === undefined) return 4;
@@ -45,7 +45,7 @@ function estimateJsonBytes(root, stopAt) {
 export function serverFromPorts(logPorts, processes) {
   const list = Array.isArray(processes) ? processes : [processes];
   const rows = list.filter(p => p && (/--standalone\b/.test(p.CommandLine || '') || p.HubPort || /--subclient_type(?:=|\s+)["']?ide["']?/i.test(p.CommandLine || '')));
-  if (!rows.length) throw new Error('未找到 Antigravity 桌面后台');
+  if (!rows.length) throw new Error('Antigravity desktop backend not found');
 
   // 1) Explicit --hub-port match (IDE 2.6+ agy --hub)
   for (const row of rows) {
@@ -61,9 +61,9 @@ export function serverFromPorts(logPorts, processes) {
   if (rows.length === 1) {
     const ports = new Set([rows[0].Ports].flat().map(Number));
     const port = logPorts.find(p => ports.has(p));
-    if (!port) throw new Error('等待 Antigravity 本地接口启动');
+    if (!port) throw new Error('Waiting for Antigravity local API to start');
     const csrf = String(rows[0].CommandLine || '').match(/--csrf_token(?:=|\s+)"?([^\s"]+)/)?.[1];
-    if (!csrf) throw new Error('当前版本未提供可用的本地检测凭据');
+    if (!csrf) throw new Error('Local telemetry credentials unavailable in this version');
     return { port, csrf, pid: rows[0].ProcessId };
   }
 
@@ -76,7 +76,7 @@ export function serverFromPorts(logPorts, processes) {
     }
   }
 
-  throw new Error('检测到多个 Antigravity 实例，等待窗口归属解析');
+  throw new Error('Multiple Antigravity instances detected; awaiting window ownership');
 }
 
 export function serverFromDiscovery(log, processes) {
@@ -199,7 +199,7 @@ export class AntigravityClient {
     const prevServer = slot.server;
     slot.server = null;
     const cdpPort = this._resolveCdpPort();
-    // 远程/独立 scope 严禁扫描本机日志或连接本机 HTTP LS，仅通过对应渲染器通道探测
+    // Remote/isolated scopes must never scan local logs or hit local HTTP LS; probe only via renderer channel
     if (scope && scope !== 'local') {
       if (typeof this.rendererRpc === 'function') {
         try {
@@ -211,9 +211,9 @@ export class AntigravityClient {
           }
         } catch {}
       }
-      throw new Error(`远程窗口 ${scope} 渲染器通道暂不可用`);
+      throw new Error(`Renderer channel unavailable for remote window ${scope}`);
     }
-    // 120s TTL 到期后优先用轻量 Probe 复用既有 renderer-proxy，满 15m 再重扫 OS 进程表
+    // After 120s TTL, prefer lightweight probe to reuse renderer-proxy; rescan OS processes after 15m
     const nowTs = this.now();
     if (!force && prevServer?.mode === 'renderer-proxy' && typeof this.rendererRpc === 'function' && (slot._proxyCdpPort ?? null) === (cdpPort ?? null) && slot._lastOsDiscoveryAt > 0 && nowTs - slot._lastOsDiscoveryAt < 900000) {
       try {
@@ -257,7 +257,7 @@ export class AntigravityClient {
           }
         } catch {}
       }
-      throw new Error('请先打开 Antigravity');
+      throw new Error('Please open Antigravity first');
     }
 
     // Allow hub-port resolution even if log files are absent
@@ -281,7 +281,7 @@ export class AntigravityClient {
       }
     }
     if (!slot.server) {
-      const primaryErr = lastError || new Error(foundLog ? '等待 Antigravity 本地接口启动' : '未找到 Antigravity 语言服务日志，请检查日志路径');
+      const primaryErr = lastError || new Error(foundLog ? 'Waiting for Antigravity local API to start' : 'Antigravity language server log not found; check log path');
       if (typeof this.rendererRpc === 'function') {
         try {
           const probe = await this.rendererRpc('Probe', {});
@@ -371,7 +371,7 @@ export class AntigravityClient {
 
   _resolveProxyTrajectoryTtl(cached, sumStamp) {
     if (this._isProxySettled(cached.data)) return sumStamp && cached.sumStamp && sumStamp === cached.sumStamp ? 60000 : 20000;
-    // 运行中对话按轨迹体量动态拉长全量 GetCascadeTrajectory TTL（12s~20s），避免长对话每 4s 触发 LS 整树反序列化
+    // Scale full GetCascadeTrajectory TTL (12s-20s) by trajectory size for active sessions to avoid 4s full-tree deserialization
     const steps = Number(cached.ctxSig?.steps ?? cached.data?.numTotalSteps ?? 0) || 0;
     const bytes = Number(cached.bytes || 0) || 0;
     if (steps >= 200 || bytes >= 768 * 1024) return 20000;
@@ -409,7 +409,7 @@ export class AntigravityClient {
                 const hasPeekSteps = peek.stepCount !== undefined && peek.stepCount !== null;
                 const hasAnySignal = Boolean(hasPeekSteps || pSig.cwu || pSig.compact || peekMod || peek.status !== undefined);
                 if (canSettledPeek) {
-                  // 1) 已结束会话：用零 LS-RPC 内存态探针秒级感知 /compact 变化；freshContext 绕过 3.5s 门禁
+                  // 1) Settled session: detect /compact via zero-LS-RPC memory probe; freshContext bypasses 3.5s gate
                   const stepsChanged = hasPeekSteps && (pSig.steps !== cSig.steps || (cached.peekSteps !== undefined && pSig.steps !== cached.peekSteps));
                   const modAdvanced = Boolean(peekMod && ((cached.peekMod && peekMod !== cached.peekMod) || (!cached.peekMod && cached.lastStepMs > 0 && peekModMs > cached.lastStepMs + 1000)));
                   const becameRunning = peek.status !== undefined && !this._isProxySettled(peek);
@@ -420,7 +420,7 @@ export class AntigravityClient {
                     if (peekMod && !cached.peekMod) cached.peekMod = peekMod;
                   }
                 } else {
-                  // 2) 运行中会话：优先原地刷新水位；遇压缩完成/水位骤降/结束态/freshContext 变化立即击穿 12s~20s TTL
+                  // 2) Active session: refresh watermark in place; bust 12s-20s TTL immediately on compaction/drop/completion/freshContext
                   const becameSettled = peek.status !== undefined && this._isProxySettled(peek);
                   const compactedChanged = Boolean(pSig.compact && pSig.compact !== cSig.compact);
                   const afterCompactHit = Boolean(pSig.afterCompact && pSig.cwu && pSig.cwu !== cSig.cwu);
@@ -465,7 +465,7 @@ export class AntigravityClient {
         bytes = Buffer.byteLength(JSON.stringify(data || {}));
       }
       if (bytes > MAX_PROXY_BYTES) {
-        throw Object.assign(new Error('接口响应超过采集上限'), { nonTransport: true, code: 'PROXY_PAYLOAD_LIMIT' });
+        throw Object.assign(new Error('API response exceeded collection limit'), { nonTransport: true, code: 'PROXY_PAYLOAD_LIMIT' });
       }
       const fetchedAt = this.now();
       const ctxSig = this._proxyContextSig(data);
@@ -483,7 +483,7 @@ export class AntigravityClient {
 
   async _callRendererProxy(method, body = {}) {
     if (typeof this.rendererRpc !== 'function') {
-      throw new Error('当前版本未提供可用的本地检测凭据');
+      throw new Error('Local telemetry credentials unavailable in this version');
     }
     if (method === 'GetCascadeTrajectory') {
       return this._getProxyTrajectory(body?.cascadeId, Boolean(body?.force));
@@ -568,7 +568,7 @@ export class AntigravityClient {
               if (failed) return;
               bytes += Buffer.byteLength(chunk);
               if (!(projected && res.statusCode === 200) && bytes > 32 * 1024 * 1024) {
-                fail(new Error('接口响应超过采集上限'));
+                fail(new Error('API response exceeded collection limit'));
                 return;
               }
               try {
@@ -580,20 +580,20 @@ export class AntigravityClient {
             });
             res.on('end', () => {
               if (failed) return;
-              if (res.statusCode !== 200) return reject(Object.assign(new Error(`Antigravity 接口 ${method} 返回 ${res.statusCode}`), { status: res.statusCode }));
+              if (res.statusCode !== 200) return reject(Object.assign(new Error(`Antigravity API ${method} returned ${res.statusCode}`), { status: res.statusCode }));
               try {
                 const value = projected ? projected.end() : JSON.parse(text);
                 try { this.onRpc?.({ method, bytes, retainedBytes: projected?.retained ?? Buffer.byteLength(text), ms: this.now() - started }); } catch {}
                 resolve(value);
               } catch (error) {
-                reject(projected ? error : new Error('Antigravity 接口返回了无法解析的数据'));
+                reject(projected ? error : new Error('Antigravity API returned unparseable data'));
               }
             });
           }
         );
         req.on('error', reject);
-        req.setTimeout(12000, () => req.destroy(new Error('Antigravity 本地接口超时')));
-        const deadline = setTimeout(() => req.destroy(new Error('Antigravity 本地接口超时')), 30000);
+        req.setTimeout(12000, () => req.destroy(new Error('Antigravity local API timed out')));
+        const deadline = setTimeout(() => req.destroy(new Error('Antigravity local API timed out')), 30000);
         deadline.unref();
         req.once('close', () => clearTimeout(deadline));
         req.end(data);
@@ -638,7 +638,7 @@ export class AntigravityClient {
     });
     const started = this.now();
     let bytes = 0, peakRetained = 0, req, res, deadline, watch;
-    const timeout = () => Error('Antigravity 本地接口超时');
+    const timeout = () => Error('Antigravity local API timed out');
     const abort = error => {
       streamError ||= error;
       rejectAbort(streamError);
@@ -729,8 +729,8 @@ export class AntigravityClient {
         total = Number(page.numTotalGeneratorMetadata);
       }
       if (!items.length) {
-        if (generatorMetadata.length === 0 && total === null) throw new Error('会话暂时没有可用统计');
-        if (total !== null && generatorMetadata.length < total) throw new Error('完整会话统计分页暂不可用');
+        if (generatorMetadata.length === 0 && total === null) throw new Error('No statistics available for this session yet');
+        if (total !== null && generatorMetadata.length < total) throw new Error('Complete session statistics pagination unavailable');
         break;
       }
       generatorMetadata.push(...items);
@@ -762,14 +762,14 @@ export class AntigravityClient {
     const server = await this.discover(false, scope);
     if (server && server.mode === 'renderer-proxy') {
       if (options?.isCurrent && options.isCurrent() !== true) {
-        throw new Error('后台已重新连接，请等待刷新');
+        throw new Error('Backend reconnected, waiting for refresh');
       }
       const data = await this._getProxyTrajectory(id, Boolean(options?.force), {
         summary: options?.summary || null, scopeKey: scope, freshContext: Boolean(options?.freshContext),
         ...(Number.isInteger(options?.lastStepCount) && typeof options?.lastStepSig === 'string' && options.lastStepSig ? { lastStepCount: options.lastStepCount, lastStepSig: options.lastStepSig } : {}),
       });
       if (options?.isCurrent && options.isCurrent() !== true) {
-        throw new Error('后台已重新连接，请等待刷新');
+        throw new Error('Backend reconnected, waiting for refresh');
       }
       return data;
     }

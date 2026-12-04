@@ -1,4 +1,4 @@
-// Obsidian Prism 存储守卫协调引擎（还原、弹窗、退出自动归档、GoMemLimit、Addons 与卸载，Tier 1，无原型 Mixin）
+// AGY Prism Studio storage guard coordinator (restore, archive, GoMemLimit, addons & uninstall, Tier 1)
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -468,9 +468,9 @@ export async function handleUninstallAction(upd, rawInput = {}) {
     installerPath = ov.installerPath || null;
   } else if (platform === 'win32') {
     const localAppData = process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local');
-    installerPath = path.join(localAppData, 'obsidian-prism', 'obsidian-prism-installer.exe');
+    installerPath = path.join(localAppData, 'agy-prism-studio', 'agy-prism-studio-installer.exe');
   } else if (platform === 'darwin') {
-    installerPath = path.join(os.homedir(), 'Library', 'Application Support', 'obsidian-prism', 'obsidian-prism-installer');
+    installerPath = path.join(os.homedir(), 'Library', 'Application Support', 'agy-prism-studio', 'agy-prism-studio-installer');
   }
 
   let engine = null;

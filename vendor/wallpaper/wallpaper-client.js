@@ -1,4 +1,4 @@
-// Obsidian Prism Channel 7 Wallpaper Client Runtime
+// AGY Prism Studio Channel 7 Wallpaper Client Runtime
 (function (root) {
   'use strict';
   const G = root || (typeof globalThis !== 'undefined' ? globalThis : typeof window !== 'undefined' ? window : null);

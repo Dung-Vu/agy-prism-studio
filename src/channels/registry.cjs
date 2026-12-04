@@ -1,10 +1,10 @@
-// 声明式多通道微内核注册表（全仓 17 通道唯一真相源：CHANNEL_REGISTRY / 磁盘缓存格式 / 探针片段 / 打包清单 / 预算报表）
+// Declarative multi-channel microkernel registry (SSOT for all 17 channels: CHANNEL_REGISTRY, cache formats, probes, manifests, budgets)
 'use strict';
 
 const { reconcileConfigAliases } = require('../config/schema.cjs');
 const { CHANNEL_TEARDOWN_MAP } = require('./channel-teardowns.cjs');
 
-// Ch8 3D 元素周期表模块文件清单（唯一声明源，打破 registry <-> builders-studio 环依赖）
+// Ch8 3D periodic table module file list (SSOT; breaks registry <-> builders-studio cycle)
 const PERIODIC_PICKER_MODULE_FILES = Object.freeze([
   'pbr-grain-assets.js',
   'audio-fx.js',
@@ -17,7 +17,7 @@ const PERIODIC_PICKER_MODULE_FILES = Object.freeze([
   'periodic-picker.js',
 ]);
 
-// Ch8 低功耗 2D 标准元素周期表模块文件清单（默认模式，0 WebGL2 / 0 AudioContext）
+// Ch8 lightweight 2D standard periodic table module list (default mode, 0 WebGL2 / 0 AudioContext)
 const PERIODIC_PICKER_2D_MODULE_FILES = Object.freeze([
   'model-catalog.js',
   'host-bridge.js',
@@ -122,7 +122,7 @@ function defineSpec(cfg) {
   });
 }
 
-// 静态元数据清单（全部 17 条延迟/按需通道 Ch2~Ch17 唯一真相源）
+// Static metadata manifest (SSOT for all 16 deferred on-demand channels Ch2-Ch17)
 const CHANNEL_STATIC_SPECS = Object.freeze([
   defineSpec({
     id: 'omni', cacheFormat: 'minCode', channelNumber: 2, order: 20, tier: 'core', topLevelPack: true,
@@ -453,7 +453,7 @@ const CHANNEL_STATIC_SPECS = Object.freeze([
   }),
 ]);
 
-// 从唯一真相源自动派生：磁盘缓存键清单、缓存格式映射、Runtime 下沉通道 ID 清单
+// Derived automatically from SSOT: disk cache keys, format map, and deferred runtime channel IDs
 const CHANNEL_CACHE_NAMES = Object.freeze(CHANNEL_STATIC_SPECS.map((s) => s.cacheKey));
 const CHANNEL_CACHE_FORMAT_MAP = Object.freeze(
   Object.fromEntries(CHANNEL_STATIC_SPECS.map((s) => [s.cacheKey, s.cacheFormat]))
@@ -462,7 +462,7 @@ const RUNTIME_TIER_CHANNEL_IDS = Object.freeze(
   CHANNEL_STATIC_SPECS.filter((s) => s.tier === 'runtime').map((s) => s.id)
 );
 
-// 从 CHANNEL_REGISTRY 声明式 probeExpr 自动拼装整页健康探针表达式（零手工复制粘贴）
+// Auto-assemble full-page health probe expression from declarative CHANNEL_REGISTRY probeExpr entries
 function buildPageHealthProbeExpression(specs = CHANNEL_STATIC_SPECS) {
   const channelProbeSnippets = specs
     .map((s) => (typeof s?.probeExpr === 'string' ? s.probeExpr.trim() : ''))

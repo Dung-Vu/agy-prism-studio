@@ -1,4 +1,4 @@
-// Obsidian Prism 遥测 Scope 归一化、远程环境隔离与 Renderer LS-RPC 路由纯函数（无原型 Mixin，供 TelemetrySubsystem 调用）
+// AGY Prism Studio telemetry scope normalization, remote-environment isolation, and renderer LS-RPC routing pure helpers (used by TelemetrySubsystem)
 import {
   buildRendererRpcExpression,
   buildRendererRpcCallExpression,

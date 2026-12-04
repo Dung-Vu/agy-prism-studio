@@ -1,5 +1,5 @@
 /**
- * Obsidian Prism — Periodic Picker Host Bridge
+ * AGY Prism Studio — Periodic Picker Host Bridge
  * React Fiber / DOM Menu Bridge, Native Tooltip Suppressor, Honest 512K Telemetry & Shared Effort Memory.
  *
  * Contract:
@@ -45,13 +45,13 @@
     };
 
     var MODEL_TRIGGER_TEXT_RE =
-      /(?:gemini|hydrogen|carbon|neon|argon|flash|claude|sonnet|opus|haiku|gpt|openai|o1|o3|o4|codex|orchestrator|编排|调度器)/i;
+      /(?:gemini|hydrogen|carbon|neon|argon|flash|claude|sonnet|opus|haiku|gpt|openai|o1|o3|o4|codex|orchestrator)/i;
 
     var EXCLUDED_FAMILY_RE =
-      /\b(?:orchestrator|claude|anthropic|sonnet|opus|haiku|gpt|openai|codex|deepseek|llama|mistral|qwen)\b|\bo[134](?:-[a-z0-9]+)?\b|编排|调度器/i;
+      /\b(?:orchestrator|claude|anthropic|sonnet|opus|haiku|gpt|openai|codex|deepseek|llama|mistral|qwen)\b|\bo[134](?:-[a-z0-9]+)?\b/i;
 
     var ZH_EFFORT_PAREN_RE =
-      /\s*[（(]\s*(超高|极高|超深|高思考|中思考|低思考|极低|最低|深度思考|思考中?|中等|高|中|低|自动|关闭)\s*[)）]\s*$/;
+      /\s*\(\s*(rất cao|tối đa|cao|trung bình|thấp|tối thiểu|tự động|tắt)\s*\)\s*$/i;
 
     var EN_EFFORT_PAREN_RE =
       /\s*\(\s*(off|minimal|low|medium|med|high|xhigh|extra(?:\s+high)?|max|auto)(?:\s+thinking)?\s*\)\s*$/i;
@@ -78,13 +78,13 @@
 
     function normalizeEffortToken(raw) {
       var w = String(raw || '').trim().toLowerCase();
-      if (w === 'extra' || w === 'extrahigh' || w === 'extra high') return 'xhigh';
-      if (w === 'med') return 'medium';
-      if (w === '超高' || w === '极高' || w === '超深') return 'xhigh';
-      if (w === '中' || w === '中等' || w === '中思考') return 'medium';
-      if (w === '低' || w === '低思考' || w === '极低' || w === '最低') return 'low';
-      if (w === '关闭') return 'off';
-      if (w === '高' || w === '高思考' || w === '深度思考' || w === '思考中' || w === '思考') return 'high';
+      if (w === 'extra' || w === 'extrahigh' || w === 'extra high' || w === 'rất cao') return 'xhigh';
+      if (w === 'med' || w === 'trung bình') return 'medium';
+      if (w === 'thấp' || w === 'tối thiểu') return 'low';
+      if (w === 'tắt') return 'off';
+      if (w === 'tối đa') return 'max';
+      if (w === 'cao') return 'high';
+      if (w === 'tự động') return 'auto';
       return EFFORT_VALID_MAP[w] ? w : '';
     }
 
@@ -1196,11 +1196,11 @@
             var dd = btn.getAttribute('data-disabled');
             if (dd !== null && dd !== undefined && dd !== 'false') return true;
             hint = (btn.getAttribute('aria-label') || '') + ' ' + (btn.getAttribute('title') || '');
-            if (/cannot be changed while.*running|运行中.*无法切换/i.test(hint)) return true;
+            if (/cannot be changed while.*running|không thể thay đổi khi đang chạy/i.test(hint)) return true;
           }
           var cls = typeof btn.className === 'string' ? btn.className : '';
           if (cls && cls.indexOf('cursor-not-allowed') !== -1) return true;
-          if (/\/btw\b|messages sent after this turn|下一轮/i.test(hint)) return false;
+          if (/\/btw\b|messages sent after this turn|lượt tiếp theo/i.test(hint)) return false;
         } catch (eBtn) {}
       }
       var scope = null, hasExplicitPane = false;
@@ -1480,7 +1480,7 @@
       if (activeHostCtx && Array.isArray(activeHostCtx.modelOptions)) {
         for (var j = 0; j < activeHostCtx.modelOptions.length; j += 1) {
           var mo = activeHostCtx.modelOptions[j];
-          if (mo && typeof mo.label === 'string' && /orchestrator|编排|调度器/i.test(mo.label)) {
+          if (mo && typeof mo.label === 'string' && /orchestrator/i.test(mo.label)) {
             return mo;
           }
         }

@@ -1,4 +1,4 @@
-// Shared build helpers for Obsidian Prism (obsidian-prism) Windows and macOS installers.
+// Shared build helpers for AGY Prism Studio (agy-prism-studio) Windows and macOS installers.
 // Zero external npm dependencies: uses built-in Node zlib only.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -19,7 +19,7 @@ const cdp = require(path.join(ROOT_DIR, 'cdp.js'));
 
 const VALIDATORS = { ...cdp.VALIDATORS };
 
-// 全部延迟/按需通道文件与静态预编译清单均从 cdp.CHANNEL_REGISTRY 唯一真相源自动派生（零平行硬编码清单）
+// All deferred/on-demand channel files and static precompile lists derive from cdp.CHANNEL_REGISTRY SSOT.
 const STATIC_RUNTIME_CHANNEL_IDS = cdp.RUNTIME_TIER_CHANNEL_IDS;
 
 function getStaticRuntimeChannels() {
@@ -172,8 +172,8 @@ function collectOptionalInlineDiffTopEntries() { return collectRegistryChannelFi
 function collectOptionalWallpaperTopEntries() { return collectRegistryChannelFiles('wallpaper'); }
 function collectOptionalSuggesterTopEntries() { return collectRegistryChannelFiles('suggester'); }
 
-// 打包期复用 cdp.CHANNEL_REGISTRY 静态预编译 Ch13-Ch16 兜底表达式至顶层 runtime-channels/<id>.js，
-// 供无 Node 原生 Watcher 按 config.json 开关条件直接读取注入（零 C#/Swift 手拼 JS 模板）。
+// Precompile Ch13-Ch16 fallback expressions from cdp.CHANNEL_REGISTRY into top-level runtime-channels/<id>.js
+// so zero-Node native watchers can read and inject them conditionally based on config.json.
 function collectStaticRuntimeChannelEntries() {
   const allEnabledCfg = {
     ...cdp.DEFAULT_CONFIG,

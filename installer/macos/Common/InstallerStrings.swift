@@ -42,15 +42,15 @@ enum InstallerStrings {
 
     static func bareRelaunchPromptTitle() -> String {
         return InstallerI18n.tr(
-            "Kích hoạt Obsidian Prism ngay",
-            "Activate Obsidian Prism Now"
+            "Kích hoạt AGY Prism Studio ngay",
+            "Activate AGY Prism Studio Now"
         )
     }
 
     static func bareRelaunchPromptMessage() -> String {
         return InstallerI18n.tr(
-            "Antigravity (v2.33.0+) đang chạy nhưng chưa có cờ cổng cầu nối CDP cục bộ (--remote-debugging-port=0).\n\nMở lại Antigravity ngay để kích hoạt giao diện Obsidian Prism?",
-            "Antigravity (v2.33.0+) is currently running without the local optical bridge flag (--remote-debugging-port=0).\n\nRelaunch Antigravity now to activate the Obsidian Prism UI immediately?"
+            "Antigravity (v2.33.0+) đang chạy nhưng chưa có cờ cổng cầu nối CDP cục bộ (--remote-debugging-port=0).\n\nMở lại Antigravity ngay để kích hoạt giao diện AGY Prism Studio?",
+            "Antigravity (v2.33.0+) is currently running without the local optical bridge flag (--remote-debugging-port=0).\n\nRelaunch Antigravity now to activate the AGY Prism Studio UI immediately?"
         )
     }
 }

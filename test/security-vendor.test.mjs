@@ -302,45 +302,45 @@ function createSidebarClientHarness({
 test('P1 sidebar-client: off-mode module self-protection mounts 0 listeners/timers/hostOps, lazy-activates on sync("on"), and symmetrically unbinds on sync("off")', async () => {
   const h = createSidebarClientHarness();
 
-  // 1) 加载后未 sync({ sidebarStudio: 'on' }) 前：零监听、零定时器、零订阅、零 __agPrismSidebarHostOps、零 sendGuard
-  assert.equal(h.win.__agPrismSidebarHostOps, undefined, '关闭态绝不得提前暴露 window.__agPrismSidebarHostOps');
-  assert.equal(h.getCounts().docListeners, 0, '关闭态不得提前挂载 8 个 document 监听');
-  assert.equal(h.getCounts().winListeners, 0, '关闭态不得提前挂载 window resize 监听');
-  assert.equal(h.getCounts().activeTimers, 0, '关闭态不得启动 scheduleDiscovery 轮询定时器');
-  assert.equal(h.getCounts().storeSubCount, 0, '关闭态不得订阅 host.store');
-  assert.equal(h.getCounts().routerSubCount, 0, '关闭态不得订阅 host.router');
-  assert.equal(h.fakeLsWrapper.sendUserCascadeMessage, h.origWrapperSend, '关闭态不得 patch sendUserCascadeMessage');
-  assert.equal(h.fakeLsClient.sendUserCascadeMessage, h.origRawSend, '关闭态不得 patch rawLs.sendUserCascadeMessage');
+  // 1) Before sync({ sidebarStudio: 'on' }): 0 listeners, 0 timers, 0 subscriptions, no __agPrismSidebarHostOps, no sendGuard
+  assert.equal(h.win.__agPrismSidebarHostOps, undefined, 'Off mode must not expose window.__agPrismSidebarHostOps early');
+  assert.equal(h.getCounts().docListeners, 0, 'Off mode must not attach 8 document listeners early');
+  assert.equal(h.getCounts().winListeners, 0, 'Off mode must not attach window resize listener early');
+  assert.equal(h.getCounts().activeTimers, 0, 'Off mode must not start scheduleDiscovery polling timer');
+  assert.equal(h.getCounts().storeSubCount, 0, 'Off mode must not subscribe to host.store');
+  assert.equal(h.getCounts().routerSubCount, 0, 'Off mode must not subscribe to host.router');
+  assert.equal(h.fakeLsWrapper.sendUserCascadeMessage, h.origWrapperSend, 'Off mode must not patch sendUserCascadeMessage');
+  assert.equal(h.fakeLsClient.sendUserCascadeMessage, h.origRawSend, 'Off mode must not patch rawLs.sendUserCascadeMessage');
   assert.equal(h.win.__agPrismSidebar.getState().listenersBound, false);
 
-  // 2) sync({ sidebarStudio: 'on' }) 切入开启态 -> 懒挂载全部监听、注册 hostOps、安装 sendGuard、订阅 store/router
+  // 2) sync({ sidebarStudio: 'on' }) -> lazily mounts listeners, registers hostOps, installs sendGuard, subscribes store/router
   h.win.__agPrismSidebar.sync({ sidebarStudio: 'on' });
   await Promise.resolve();
-  assert.ok(h.win.__agPrismSidebarHostOps, '开启态应注册 window.__agPrismSidebarHostOps');
-  assert.equal(h.getCounts().docListeners, 8, '开启态应挂载 8 个 document 监听');
-  assert.equal(h.getCounts().winListeners, 1, '开启态应挂载 1 个 window resize 监听');
-  assert.equal(h.getCounts().storeSubCount, 1, '开启态应订阅 host.store');
-  assert.equal(h.getCounts().routerSubCount, 1, '开启态应订阅 host.router');
-  assert.notEqual(h.fakeLsWrapper.sendUserCascadeMessage, h.origWrapperSend, '开启态应挂载 wrapper sendGuard');
-  assert.notEqual(h.fakeLsClient.sendUserCascadeMessage, h.origRawSend, '开启态应挂载 rawLs sendGuard');
+  assert.ok(h.win.__agPrismSidebarHostOps, 'On mode must register window.__agPrismSidebarHostOps');
+  assert.equal(h.getCounts().docListeners, 8, 'On mode must attach 8 document listeners');
+  assert.equal(h.getCounts().winListeners, 1, 'On mode must attach 1 window resize listener');
+  assert.equal(h.getCounts().storeSubCount, 1, 'On mode must subscribe to host.store');
+  assert.equal(h.getCounts().routerSubCount, 1, 'On mode must subscribe to host.router');
+  assert.notEqual(h.fakeLsWrapper.sendUserCascadeMessage, h.origWrapperSend, 'On mode must install wrapper sendGuard');
+  assert.notEqual(h.fakeLsClient.sendUserCascadeMessage, h.origRawSend, 'On mode must install rawLs sendGuard');
 
-  // 重复 sync('on') 必须幂等，不得重复注册监听或订阅
+  // Repeated sync('on') must be idempotent without duplicating listeners or subscriptions
   h.win.__agPrismSidebar.sync({ sidebarStudio: 'on' });
   assert.equal(h.getCounts().docListeners, 8);
   assert.equal(h.getCounts().winListeners, 1);
   assert.equal(h.getCounts().storeSubCount, 1);
   assert.equal(h.getCounts().routerSubCount, 1);
 
-  // 3) sync({ sidebarStudio: 'off' }) 切出关闭态 -> 对称清理全部监听、定时器、订阅、hostOps 与 sendGuard
+  // 3) sync({ sidebarStudio: 'off' }) -> symmetrically tears down listeners, timers, subscriptions, hostOps, and sendGuard
   h.win.__agPrismSidebar.sync({ sidebarStudio: 'off' });
-  assert.equal(h.win.__agPrismSidebarHostOps, undefined, '切回 off 必须注销 window.__agPrismSidebarHostOps');
-  assert.equal(h.getCounts().docListeners, 0, '切回 off 必须移除全部 8 个 document 监听');
-  assert.equal(h.getCounts().winListeners, 0, '切回 off 必须移除 window resize 监听');
-  assert.equal(h.getCounts().activeTimers, 0, '切回 off 必须清理 probeTimer/syncTimer');
-  assert.equal(h.getCounts().storeUnsubCount, 1, '切回 off 必须执行 host.unsubStore');
-  assert.equal(h.getCounts().routerUnsubCount, 1, '切回 off 必须执行 host.unsubRouter');
-  assert.equal(h.fakeLsWrapper.sendUserCascadeMessage, h.origWrapperSend, '切回 off 必须卸载 wrapper sendGuard');
-  assert.equal(h.fakeLsClient.sendUserCascadeMessage, h.origRawSend, '切回 off 必须卸载 rawLs sendGuard');
+  assert.equal(h.win.__agPrismSidebarHostOps, undefined, 'Switching off must unregister window.__agPrismSidebarHostOps');
+  assert.equal(h.getCounts().docListeners, 0, 'Switching off must remove all 8 document listeners');
+  assert.equal(h.getCounts().winListeners, 0, 'Switching off must remove window resize listener');
+  assert.equal(h.getCounts().activeTimers, 0, 'Switching off must clear probeTimer/syncTimer');
+  assert.equal(h.getCounts().storeUnsubCount, 1, 'Switching off must call host.unsubStore');
+  assert.equal(h.getCounts().routerUnsubCount, 1, 'Switching off must call host.unsubRouter');
+  assert.equal(h.fakeLsWrapper.sendUserCascadeMessage, h.origWrapperSend, 'Switching off must uninstall wrapper sendGuard');
+  assert.equal(h.fakeLsClient.sendUserCascadeMessage, h.origRawSend, 'Switching off must uninstall rawLs sendGuard');
   assert.equal(h.win.__agPrismSidebar.getState().listenersBound, false);
 
   h.win.__agPrismSidebar.destroy();
@@ -361,7 +361,7 @@ test('P1 sidebar-client: Chat send guard & reserveSession enforce strict fail-cl
   h.win.__agPrismSidebar.sync({ sidebarStudio: 'on' });
   await new Promise((r) => setTimeout(r, 10));
 
-  // 1) Chat 会话发送时若 applyChatIsolationToSendArg 内部抛错（如恶意/损坏 getter），必须 fail-closed 抛错拒发，绝不调用原始 orig
+  // 1) If applyChatIsolationToSendArg throws on a Chat send (e.g. broken getter), fail closed and never invoke original send
   const brokenChatReq = { cascadeId: 'chat-iso-1' };
   Object.defineProperty(brokenChatReq, 'cascadeConfig', {
     enumerable: true,
@@ -373,29 +373,29 @@ test('P1 sidebar-client: Chat send guard & reserveSession enforce strict fail-cl
   assert.throws(
     () => h.fakeLsWrapper.sendUserCascadeMessage(brokenChatReq),
     /Chat isolation failed \(fail-closed\)/,
-    'wrapper sendGuard 对 Chat 会话隔离异常必须 fail-closed 抛错'
+    'wrapper sendGuard must fail closed on Chat isolation errors'
   );
-  assert.equal(h.wrapperSendCalls.length, 0, 'fail-closed 拒发绝不得调用原始 lsWrapper.sendUserCascadeMessage');
+  assert.equal(h.wrapperSendCalls.length, 0, 'fail-closed rejection must never call original lsWrapper.sendUserCascadeMessage');
 
   assert.throws(
     () => h.fakeLsClient.sendUserCascadeMessage(brokenChatReq),
     /Chat isolation failed \(fail-closed\)/,
-    'rawLs sendGuard 对 Chat 会话隔离异常必须 fail-closed 抛错'
+    'rawLs sendGuard must fail closed on Chat isolation errors'
   );
-  assert.equal(h.rawSendCalls.length, 0, 'fail-closed 拒发绝不得调用原始 rawLs.sendUserCascadeMessage');
+  assert.equal(h.rawSendCalls.length, 0, 'fail-closed rejection must never call original rawLs.sendUserCascadeMessage');
 
-  // 2) Code 会话不受影响，原样零改动放行（包括未在 assignments 中的普通会话与原型键名）
+  // 2) Code sessions pass through untouched (including unassigned sessions and prototype property names)
   const codeReq = { cascadeId: 'code-session-ok', cascadeConfig: { plannerConfig: { planModel: 1532 } } };
   await h.fakeLsWrapper.sendUserCascadeMessage(codeReq);
   assert.equal(h.wrapperSendCalls.length, 1);
-  assert.equal(h.wrapperSendCalls[0], codeReq, 'Code 会话必须原样引用透传');
+  assert.equal(h.wrapperSendCalls[0], codeReq, 'Code sessions must pass through by original reference');
 
   const protoNameReq = { cascadeId: 'toString', cascadeConfig: {} };
   await h.fakeLsWrapper.sendUserCascadeMessage(protoNameReq);
   assert.equal(h.wrapperSendCalls.length, 2);
   assert.equal(h.wrapperSendCalls[1], protoNameReq);
 
-  // 3) reserveSession：带 customAgentSpec 的 3 种创建变体均失败后必须 fail-closed 报错拒绝，严禁第 4 次以裸 basePayload 创建会话
+  // 3) reserveSession: fail closed when all 3 customAgentSpec variants fail; never fall back to a bare 4th basePayload call
   const resv = await h.win.__agPrismSidebarHostOps.reserveSession({
     idempotencyKey: 'fc-reserve-1',
     scopeRef: 'scope-knowledge-default',
@@ -403,12 +403,12 @@ test('P1 sidebar-client: Chat send guard & reserveSession enforce strict fail-cl
     title: 'Fail Closed Test',
     dirPath: '',
   });
-  assert.equal(resv.ok, false, '全部隔离变体失败后 reserveSession 必须拒绝');
+  assert.equal(resv.ok, false, 'reserveSession must reject when all isolation variants fail');
   assert.match(resv.error, /chat-isolation-spec-rejected/);
-  assert.equal(h.startCalls.length, 3, '严禁降级发起第 4 次无 customAgentSpec 的裸 startCascade');
+  assert.equal(h.startCalls.length, 3, 'Must not fall back to a 4th bare startCascade without customAgentSpec');
   assert.ok(
     h.startCalls.every((payload) => Boolean(payload && payload.customAgentSpec)),
-    '所有尝试发起的 Chat startCascade 请求必须携带 customAgentSpec'
+    'Every Chat startCascade attempt must carry customAgentSpec'
   );
   assert.equal(h.win.__agPrismSidebarLastStartStage, 'rejected-fail-closed');
 
@@ -442,16 +442,16 @@ test('P1 sidebar-client: bounded FIFO cap (<= 256) and off/destroy clear for res
   }
 
   const stPeak = h.win.__agPrismSidebar.getState();
-  assert.equal(stPeak.mapSizes.reserved, 256, 'host.reservedMap 必须严格封顶 256 条');
-  assert.equal(stPeak.mapSizes.delivered, 256, 'host.deliveredMap 必须严格封顶 256 条');
+  assert.equal(stPeak.mapSizes.reserved, 256, 'host.reservedMap must be strictly capped at 256 entries');
+  assert.equal(stPeak.mapSizes.delivered, 256, 'host.deliveredMap must be strictly capped at 256 entries');
 
-  // 最早写入的第 0 条已被 FIFO 淘汰，最新的第 269 条仍命中幂等缓存
+  // Entry 0 was evicted by FIFO while the latest entry (269) remains in the idempotency cache
   const chkOld = await ops.checkDeliveryStatus({ idempotencyKey: 'deliv-key-0', cascadeId: 'any' });
   const chkNew = await ops.checkDeliveryStatus({ idempotencyKey: 'deliv-key-269', cascadeId: 'any' });
-  assert.equal(chkOld.delivered, false, '超出 256 上限的最旧条目应被 FIFO 淘汰');
-  assert.equal(chkNew.delivered, true, '最新条目应保留在容量窗口内');
+  assert.equal(chkOld.delivered, false, 'Oldest entry past the 256 cap must be evicted by FIFO');
+  assert.equal(chkNew.delivered, true, 'Newest entry must remain within the bounded window');
 
-  // 切 off 必须立即清空全部有界 Map
+  // Switching off must immediately clear all bounded maps
   h.win.__agPrismSidebar.sync({ sidebarStudio: 'off' });
   const stOff = h.win.__agPrismSidebar.getState();
   assert.equal(stOff.mapSizes.reserved, 0);
@@ -462,7 +462,7 @@ test('P1 sidebar-client: bounded FIFO cap (<= 256) and off/destroy clear for res
 });
 
 test('P1 translator-service: blocks IPv6/multicast SSRF variants, keeps explicit http/LAN compatibility, preserves baseUrlError, and never leaks 3rd-party API keys to api.openai.com', async () => {
-  // 1) 云元数据 / 未指定 / 链路本地 / 组播保留 / 危险端口 / 非 HTTP(S) 协议永远封杀
+  // 1) Cloud metadata / unspecified / link-local / multicast / dangerous ports / non-HTTP(S) schemes are always blocked
   const blockedUrls = [
     'http://169.254.169.254/latest/meta-data/',
     'http://100.100.100.200/latest/meta-data/',
@@ -498,13 +498,13 @@ test('P1 translator-service: blocks IPv6/multicast SSRF variants, keeps explicit
 
   for (const url of blockedUrls) {
     const check = validateOpenAiBaseUrl(url);
-    assert.equal(check.ok, false, `validateOpenAiBaseUrl 必须拦截危险地址: ${url}`);
-    assert.equal(isKeylessAllowedEndpoint(url), false, `isKeylessAllowedEndpoint 必须拒绝危险地址: ${url}`);
-    // 兼容既有 normalizeOpenAiBaseUrl 单测契约
+    assert.equal(check.ok, false, `validateOpenAiBaseUrl must block dangerous URL: ${url}`);
+    assert.equal(isKeylessAllowedEndpoint(url), false, `isKeylessAllowedEndpoint must reject dangerous URL: ${url}`);
+    // Preserves legacy normalizeOpenAiBaseUrl fallback contract
     assert.equal(normalizeOpenAiBaseUrl(url), 'https://api.openai.com/v1');
   }
 
-  // 2) 显式回环默认允许 http://（insecureHttp: false）；显式公网/局域网 http:// 默认放行（insecureHttp: true），仅显式 allowInsecureHttp: false 时拒绝
+  // 2) Loopback allows http:// (insecureHttp: false); explicit public/LAN http:// is allowed by default (insecureHttp: true) unless allowInsecureHttp: false
   const allowedLoopbackUrls = [
     'http://127.0.0.1:11434/v1',
     'http://[::1]:8000/v1',
@@ -512,9 +512,9 @@ test('P1 translator-service: blocks IPv6/multicast SSRF variants, keeps explicit
   ];
   for (const url of allowedLoopbackUrls) {
     const check = validateOpenAiBaseUrl(url);
-    assert.equal(check.ok, true, `合法本地回环端点应默认放行: ${url}`);
-    assert.equal(check.insecureHttp, false, `本机回环不应标记为 insecureHttp: ${url}`);
-    assert.equal(isKeylessAllowedEndpoint(url), true, `合法本地回环端点应允许免 Key: ${url}`);
+    assert.equal(check.ok, true, `Valid local loopback endpoint should be allowed by default: ${url}`);
+    assert.equal(check.insecureHttp, false, `Local loopback must not be flagged insecureHttp: ${url}`);
+    assert.equal(isKeylessAllowedEndpoint(url), true, `Valid local loopback endpoint should allow keyless access: ${url}`);
   }
   const nonLoopbackHttpUrls = [
     'http://216.36.109.246/v1',
@@ -528,16 +528,16 @@ test('P1 translator-service: blocks IPv6/multicast SSRF variants, keeps explicit
   ];
   for (const url of nonLoopbackHttpUrls) {
     const allowedByDefault = validateOpenAiBaseUrl(url);
-    assert.equal(allowedByDefault.ok, true, `用户显式填写的合法 http:// 应默认放行: ${url}`);
-    assert.equal(allowedByDefault.insecureHttp, true, `非回环 http:// 应附带 insecureHttp: true 标记: ${url}`);
+    assert.equal(allowedByDefault.ok, true, `Explicit user-provided http:// should be allowed by default: ${url}`);
+    assert.equal(allowedByDefault.insecureHttp, true, `Non-loopback http:// must set insecureHttp: true: ${url}`);
     const strictBlocked = validateOpenAiBaseUrl(url, { allowInsecureHttp: false });
-    assert.equal(strictBlocked.ok, false, `显式 allowInsecureHttp: false 时仍必须拦截非回环 http://: ${url}`);
+    assert.equal(strictBlocked.ok, false, `allowInsecureHttp: false must still block non-loopback http://: ${url}`);
     assert.equal(strictBlocked.reason, 'insecure-http');
   }
   for (const url of nonLoopbackHttpUrls.slice(2)) {
-    assert.equal(isKeylessAllowedEndpoint(url), true, `局域网内网端点仍可识别为免 Key: ${url}`);
+    assert.equal(isKeylessAllowedEndpoint(url), true, `Private LAN endpoint should still qualify as keyless: ${url}`);
   }
-  // 无协议头裸地址补全：裸公网域名仍默认补 https://；裸回环与裸 RFC1918 局域网补 http://
+  // Scheme completion for bare addresses: public domains default to https://; loopback and RFC1918 LAN default to http://
   assert.equal(validateOpenAiBaseUrl('api.example.com/v1').url, 'https://api.example.com/v1');
   assert.equal(validateOpenAiBaseUrl('api.example.com/v1').insecureHttp, false);
   assert.equal(validateOpenAiBaseUrl('localhost.evil.com/v1').url, 'https://localhost.evil.com/v1');
@@ -547,13 +547,13 @@ test('P1 translator-service: blocks IPv6/multicast SSRF variants, keeps explicit
   assert.equal(validateOpenAiBaseUrl('172.16.0.5:8000/v1').url, 'http://172.16.0.5:8000/v1');
   assert.equal(validateOpenAiBaseUrl('localhost:11434/v1').url, 'http://localhost:11434/v1');
 
-  // 3) isKeylessAllowedEndpoint 公网 fc/fd 域名前缀禁止误放行
+  // 3) isKeylessAllowedEndpoint must not falsely allow public domains starting with fc/fd
   assert.equal(isKeylessAllowedEndpoint('https://fc2.com/v1'), false);
   assert.equal(isKeylessAllowedEndpoint('https://fd-evil.com/v1'), false);
   assert.equal(isKeylessAllowedEndpoint('https://fc00.example.com/v1'), false);
   assert.equal(isKeylessAllowedEndpoint('https://fd99.example.org/v1'), false);
 
-  // 4) 显式 http:// 公网与局域网渠道 saveConfig 保存不回弹 OpenAI，且防第三方 Key 静默泄漏至 api.openai.com
+  // 4) Explicit http:// public/LAN channels persist without reverting to OpenAI and never leak 3rd-party keys to api.openai.com
   const tmpDir = mkRealTempDir('prism-sec-trans-');
   try {
     const fetchCalls = [];
@@ -573,7 +573,7 @@ test('P1 translator-service: blocks IPv6/multicast SSRF variants, keeps explicit
     });
     const thirdPartyKey = 'sk-thirdparty-secret-99887766';
 
-    // 4-compat) 显式开启 allowInsecureHttp/allowPrivateIp 时，公网 http:// 中转站与局域网 Ollama 均可保存不回弹，并可供思考翻译与提示词建议复用
+    // 4-compat) With allowInsecureHttp/allowPrivateIp enabled, public http:// relays and LAN Ollama persist and are shared with PromptSuggesterService
     const savedCompat = svc.saveConfig({
       activeProfileId: 'relay-http',
       profiles: [
@@ -597,7 +597,7 @@ test('P1 translator-service: blocks IPv6/multicast SSRF variants, keeps explicit
     assert.equal(savedCompat.profiles[0].baseUrl, 'http://216.36.109.246/v1');
     assert.equal(savedCompat.profiles[1].baseUrl, 'http://192.168.1.20:11434/v1');
 
-    // 重启重新加载磁盘配置同样保留原 http:// 与局域网地址，绝不回弹默认 OpenAI
+    // Reloading persisted config from disk keeps original http:// and LAN URLs without reverting to OpenAI
     const svcCompatReload = new ThoughtTranslatorService({
       configDir: tmpDir,
       fetchImpl: spyFetch,
@@ -614,7 +614,7 @@ test('P1 translator-service: blocks IPv6/multicast SSRF variants, keeps explicit
     assert.equal(lanModels.ok, true);
     assert.equal(fetchCalls[1].url, 'http://192.168.1.20:11434/v1/models');
 
-    // PromptSuggesterService 复用同一渠道配置，同样无缝支持公网 http:// 与局域网 Ollama
+    // PromptSuggesterService reuses the same provider config for public http:// and LAN Ollama
     const sgSvc = new PromptSuggesterService({ configDir: tmpDir, translatorService: svcCompatReload });
     const sgState = await sgSvc.getPublicState();
     assert.equal(sgState.ok, true);
@@ -626,11 +626,11 @@ test('P1 translator-service: blocks IPv6/multicast SSRF variants, keeps explicit
       activeProfileId: 'bad-sg',
       profiles: [{ id: 'bad-sg', name: 'Bad SG', baseUrl: 'http://169.254.169.254/v1', model: 'gpt-4o-mini' }],
     });
-    assert.equal(sgBadSave.ok, false, 'PromptSuggesterService 保存非法 SSRF 地址时必须向上透传错误');
+    assert.equal(sgBadSave.ok, false, 'PromptSuggesterService must surface errors when saving blocked SSRF URLs');
     assert.match(sgBadSave.error, /Blocked Base URL/);
     fetchCalls.length = 0;
 
-    // 默认严格模式（未传 allowInsecureHttp/allowPrivateIp）默认 fail-closed：拦截非回环 http:// 与内网 RFC1918，同时放行本机回环 Ollama
+    // Default strict mode (without allowInsecureHttp/allowPrivateIp) fails closed on non-loopback http:// and RFC1918 while allowing loopback Ollama
     const strictSvc = new ThoughtTranslatorService({
       configDir: path.join(tmpDir, 'strict-http'),
       fetchImpl: spyFetch,
@@ -651,7 +651,7 @@ test('P1 translator-service: blocks IPv6/multicast SSRF variants, keeps explicit
     assert.equal(strictLoopbackSave.ok, true);
     assert.equal(strictLoopbackSave.profiles[0].baseUrl, 'http://127.0.0.1:11434/v1');
 
-    // 4a) 直接传被拦截的 baseUrl + 第三方 Key 给 fetchModels / testConnection
+    // 4a) Passing blocked baseUrl + 3rd-party key directly to fetchModels / testConnection
     const fmRes = await svc.fetchModels({ baseUrl: 'http://[::a9fe:a9fe]/v1', apiKey: thirdPartyKey });
     assert.equal(fmRes.ok, false);
     assert.match(fmRes.error, /Blocked Base URL/);
@@ -664,7 +664,7 @@ test('P1 translator-service: blocks IPv6/multicast SSRF variants, keeps explicit
     assert.equal(tcRes.ok, false);
     assert.match(tcRes.error, /Blocked Base URL/);
 
-    // 4b) 通过 saveConfig 保存含被拦截 URL + 第三方 Key 的 profile：既向上返回明确错误不吞 baseUrlError，又保持 fail-closed 落盘绝不发往 api.openai.com
+    // 4b) Saving a profile with a blocked URL + 3rd-party key surfaces baseUrlError and fails closed without contacting api.openai.com
     const blockedSave = svc.saveConfig({
       activeProfileId: 'evil-ssrf',
       profiles: [
@@ -677,7 +677,7 @@ test('P1 translator-service: blocks IPv6/multicast SSRF variants, keeps explicit
         },
       ],
     });
-    assert.equal(blockedSave.ok, false, 'saveConfig 遇到非法 SSRF 地址必须返回 ok: false 而不吞掉错误');
+    assert.equal(blockedSave.ok, false, 'saveConfig must return ok: false for blocked SSRF URLs instead of swallowing errors');
     assert.match(blockedSave.error, /Blocked Base URL/);
     assert.match(blockedSave.profiles[0].baseUrlError || '', /Blocked Base URL/);
 
@@ -688,7 +688,7 @@ test('P1 translator-service: blocks IPv6/multicast SSRF variants, keeps explicit
     assert.equal(trRes.ok, false);
     assert.match(trRes.error, /Blocked Base URL/);
 
-    // 模拟重启重新从磁盘加载该配置，同样必须拒绝而非落盘成 api.openai.com，且 getSanitizedConfig 保留 baseUrlError
+    // Simulating restart reload from disk must also stay blocked instead of reverting to api.openai.com and keep baseUrlError
     const svcReloaded = new ThoughtTranslatorService({ configDir: tmpDir, fetchImpl: spyFetch });
     const reloadedErrCfg = svcReloaded.getSanitizedConfig();
     assert.equal(reloadedErrCfg.profiles[0].baseUrl, '');
@@ -699,9 +699,9 @@ test('P1 translator-service: blocks IPv6/multicast SSRF variants, keeps explicit
     });
     assert.equal(trReloaded.ok, false);
     assert.match(trReloaded.error, /Blocked Base URL/);
-    assert.equal(fetchCalls.length, 0, '任何被拦截 URL 场景下 fetchImpl 必须为 0 次调用，绝不把第三方 Key 发往 api.openai.com');
+    assert.equal(fetchCalls.length, 0, 'fetchImpl must have 0 calls on blocked URLs and never send 3rd-party keys to api.openai.com');
 
-    // 4c) 留空 baseUrl 时明确使用默认 OpenAI 端点（回归兼容）
+    // 4c) Empty baseUrl explicitly uses the default OpenAI endpoint (regression compatibility)
     const defaultSave = svcReloaded.saveConfig({
       activeProfileId: 'default-openai',
       profiles: [{ id: 'default-openai', name: 'Default OpenAI', baseUrl: '', apiKey: thirdPartyKey, model: 'gpt-4o-mini' }],
@@ -741,7 +741,7 @@ test('P2 live-host-adapter: rejects __proto__/constructor/prototype cascadeId an
 test('P2 pulse-dashboard: store LRU preserves processing background sessions & bounds cachedSession; trajectory-reader drops stale 0-byte zombies; usage & background-statistics cap caches and surface diagnostics', async () => {
   const tmpDir = mkRealTempDir('prism-sec-pulse-');
   try {
-    // 1) MetricsStore: LRU 淘汰跳过活跃后台处理态会话，且 cachedSession 复用 32 条上限淘汰
+    // 1) MetricsStore: LRU eviction skips actively processing background sessions and bounds cachedSession at 32 entries
     const mkGuid = (n) => `10000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
     const bgId = mkGuid(0);
     const fakeClient = {
@@ -780,29 +780,29 @@ test('P2 pulse-dashboard: store LRU preserves processing background sessions & b
       background: fakeBackground,
       transcripts: null,
     });
-    // 放入一个活跃后台处理态会话
+    // Insert an actively processing background session
     store.sessions.set(bgId, { data: null, backgroundOnly: true, pending: null, updatedAt: 0 });
     for (let i = 1; i <= 40; i++) {
       await store.session(mkGuid(i), true);
     }
-    assert.equal(store.sessions.has(bgId), true, 'LRU 淘汰必须跳过活跃后台处理态会话');
-    assert.ok(store.sessions.size <= 32, `session() 后 sessions.size 必须 <= 32，实测 ${store.sessions.size}`);
+    assert.equal(store.sessions.has(bgId), true, 'LRU eviction must skip actively processing background sessions');
+    assert.ok(store.sessions.size <= 32, `sessions.size after session() must be <= 32, got ${store.sessions.size}`);
 
-    // cachedSession() 同样复用上限淘汰（非后台会话不突破 32 上限）
+    // cachedSession() also enforces the 32-entry cap for non-background sessions
     store.sessions.clear();
     for (let i = 100; i < 145; i++) {
       await store.cachedSession(mkGuid(i));
     }
-    assert.ok(store.sessions.size <= 32, `cachedSession() 后 sessions.size 必须 <= 32，实测 ${store.sessions.size}`);
+    assert.ok(store.sessions.size <= 32, `sessions.size after cachedSession() must be <= 32, got ${store.sessions.size}`);
 
-    // 2) TrajectoryReader.read(): 调用方 isCurrent() 变 false 中止时清理 0 字节僵尸条目
+    // 2) TrajectoryReader.read(): cleans up 0-byte zombie entries when caller isCurrent() turns false mid-read
     let stillCurrent = true;
     const reader = new TrajectoryReader({
       now: () => Date.now(),
       discover: async () => ({ pid: 1, port: 4321, csrf: 'tok' }),
       call: async (method) => {
         if (method === 'GetAllCascadeTrajectories') {
-          stillCurrent = false; // 模拟中途调用方失活（未触发 reset）
+          stillCurrent = false; // Simulate caller becoming stale mid-flight without calling reset
           return { trajectorySummaries: { [bgId]: { stepCount: 1, status: 'IDLE', lastModifiedTime: '2026-11-20T00:00:00Z' } } };
         }
         return { steps: [], generatorMetadata: [] };
@@ -810,28 +810,28 @@ test('P2 pulse-dashboard: store LRU preserves processing background sessions & b
     });
     await assert.rejects(
       () => reader.read(bgId, { isCurrent: () => stillCurrent }),
-      /后台已重新连接/
+      /Backend reconnected/i
     );
-    assert.equal(reader.entries.has(bgId), false, 'isCurrent() 变 false 中止后不得在 entries 中残留 0 字节僵尸条目');
+    assert.equal(reader.entries.has(bgId), false, 'Aborting when isCurrent() turns false must not leave 0-byte zombie entries');
 
-    // 3) UsageLedger.caches & diskSummaryRetries 容量上限 <= 64 且 DesktopUsage.dispose() 同步置空 ledger._cache
+    // 3) UsageLedger.caches & diskSummaryRetries cap at <= 64 and DesktopUsage.dispose() clears ledger._cache
     const ledger = new UsageLedger(path.join(tmpDir, 'usage-v1'));
     for (let i = 0; i < 80; i++) {
       ledger.cache = { key: `k:${i}`, revision: i, value: { totalTokens: i } };
       ledger.diskSummaryRetry = { key: `r:${i}`, at: Date.now() + 30000 };
     }
-    assert.equal(ledger.caches.size, 64, 'UsageLedger.caches 必须封顶 64 条');
-    assert.equal(ledger.diskSummaryRetries.size, 64, 'UsageLedger.diskSummaryRetries 必须封顶 64 条');
+    assert.equal(ledger.caches.size, 64, 'UsageLedger.caches must cap at 64 entries');
+    assert.equal(ledger.diskSummaryRetries.size, 64, 'UsageLedger.diskSummaryRetries must cap at 64 entries');
     assert.ok(ledger._cache !== null);
 
     const desktopUsage = new DesktopUsage(store, ledger);
     desktopUsage.dispose();
-    assert.equal(ledger._cache, null, 'DesktopUsage.dispose() 必须同步置空 ledger._cache');
-    assert.equal(ledger._diskSummaryRetry, null, 'DesktopUsage.dispose() 必须同步置空 ledger._diskSummaryRetry');
+    assert.equal(ledger._cache, null, 'DesktopUsage.dispose() must clear ledger._cache');
+    assert.equal(ledger._diskSummaryRetry, null, 'DesktopUsage.dispose() must clear ledger._diskSummaryRetry');
     assert.equal(ledger.caches.size, 0);
     assert.equal(ledger.diskSummaryRetries.size, 0);
 
-    // 4) BackgroundStatistics 识别 Worker OOM 并暴露可诊断提示（worker-oom）
+    // 4) BackgroundStatistics detects Worker OOM and surfaces worker-oom diagnostics
     const fakeWorker = new EventEmitter();
     fakeWorker.terminate = async () => {};
     const bg = new BackgroundStatistics({
@@ -875,7 +875,7 @@ test('security-vendor 7: ThoughtTranslatorService _request blocks DNS-rebinding 
       { address: '::ffff:127.0.0.1', family: 6 },
     ];
 
-    // 1) 直连 DNS Rebinding 到内网/云元数据/回环必须全部拦截（即便默认 _allowPrivateIp=true），0 fetch 调用
+    // 1) Direct DNS rebinding to private/metadata/loopback IPs is always blocked (even with _allowPrivateIp=true), 0 fetch calls
     for (const ipEntry of blockedIps) {
       let fetchCalls = 0;
       const svc = new ThoughtTranslatorService({
@@ -889,13 +889,13 @@ test('security-vendor 7: ThoughtTranslatorService _request blocks DNS-rebinding 
       });
       await assert.rejects(
         () => svc._request('https://rebind.evil.example/v1/models', { method: 'GET' }),
-        /SSRF|private|loopback|reserved|internal|DNS|内网|回环|保留/i,
+        /SSRF|private|loopback|reserved|internal|DNS/i,
         `DNS rebinding -> ${ipEntry.address} must be blocked on direct path`
       );
       assert.equal(fetchCalls, 0, `fetchImpl must not execute for rebinding IP ${ipEntry.address}`);
     }
 
-    // 2) HTTP 代理通路同样先做 DNS Rebinding 二次校验，命中内网/云元数据立即拦截
+    // 2) HTTP proxy path also re-validates DNS rebinding and blocks private/metadata IPs immediately
     const proxySvc = new ThoughtTranslatorService({
       configFile: path.join(tmpDir, 'proxy.json'),
       cacheFile: path.join(tmpDir, 'proxy-cache.json'),
@@ -913,12 +913,12 @@ test('security-vendor 7: ThoughtTranslatorService _request blocks DNS-rebinding 
           { method: 'GET' },
           { proxyMode: 'custom', customProxyUrl: 'http://127.0.0.1:7890' }
         ),
-      /SSRF|private|loopback|reserved|internal|DNS|内网|回环|保留/i,
+      /SSRF|private|loopback|reserved|internal|DNS/i,
       'DNS rebinding must also be blocked on HTTP proxy path'
     );
     assert.equal(proxyFetchInvoked, false, '_fetchViaProxy must not run when DNS resolves to blocked metadata IP');
 
-    // 3) 默认严格模式放行本机回环 Ollama 与公网 https://，并拦截非回环 http:// 与内网 RFC1918；显式开启 opt-in 才放行局域网/http 中转，且全部强制 redirect='error'
+    // 3) Default strict mode allows loopback Ollama and public https://, blocks non-loopback http:// and RFC1918; opt-in enables LAN/http relays, all with redirect='error'
     const captured = [];
     const okSvc = new ThoughtTranslatorService({
       configFile: path.join(tmpDir, 'ok.json'),
@@ -962,7 +962,7 @@ test('security-vendor 7: ThoughtTranslatorService _request blocks DNS-rebinding 
     for (const item of captured) {
       assert.equal(item.init.redirect, 'error', `Request ${item.url} must enforce redirect=error`);
     }
-    // 危险云元数据 / 组播 IP 字面量即使在显式 opt-in 配置下依然 100% 封杀
+    // Cloud metadata and multicast IP literals remain 100% blocked even with explicit opt-in
     for (const badDirect of [
       'http://169.254.169.254/latest/meta-data/',
       'http://100.100.100.200/latest/meta-data/',
@@ -983,7 +983,7 @@ test('security-vendor 7: ThoughtTranslatorService _request blocks DNS-rebinding 
 test('security-vendor 8: ThoughtTranslatorService _persistStore and _flushCacheToDisk reject symlink/junction paths and write atomically', () => {
   const tmpDir = mkRealTempDir('prism-tt-atomic-');
   try {
-    // 1) 正常原子落盘校验
+    // 1) Normal atomic disk persistence verification
     const cleanDir = path.join(tmpDir, 'clean');
     const configFile = path.join(cleanDir, 'thought-translator.json');
     const cacheFile = path.join(cleanDir, 'thought-translator-cache.json');
@@ -993,12 +993,12 @@ test('security-vendor 8: ThoughtTranslatorService _persistStore and _flushCacheT
     assert.equal(fs.existsSync(configFile), true);
     assert.equal(JSON.parse(fs.readFileSync(configFile, 'utf8')).model, 'gpt-4o-mini');
 
-    svc.memCache.set('k-atomic', '原子写入测试');
+    svc.memCache.set('k-atomic', 'Kiểm tra ghi nguyên tử');
     svc._flushCacheToDisk();
     assert.equal(fs.existsSync(cacheFile), true);
-    assert.match(fs.readFileSync(cacheFile, 'utf8'), /原子写入测试/);
+    assert.match(fs.readFileSync(cacheFile, 'utf8'), /Kiểm tra ghi nguyên tử/);
 
-    // 2) 父目录存在 symlink/junction 时必须拒绝写入，不污染真实目录中的诱饵文件
+    // 2) Must reject writes when parent directory is a symlink/junction without touching decoy files in target dir
     const victimDir = path.join(tmpDir, 'victim-real');
     fs.mkdirSync(victimDir, { recursive: true });
     const victimStore = path.join(victimDir, 'store.json');
@@ -1162,7 +1162,7 @@ test('security-vendor 10: effort-slider upstream-client dumpTrace redacts Window
   assert.ok(panel, 'Settings panel must be mounted');
   const findBtn = (node) => {
     if (!node) return null;
-    if (node.tagName === 'BUTTON' && /Copy Debug|复制诊断/.test(node.textContent)) return node;
+    if (node.tagName === 'BUTTON' && /Copy Debug|Sao chép chẩn đoán/.test(node.textContent)) return node;
     for (const ch of node.children || []) {
       const hit = findBtn(ch);
       if (hit) return hit;
@@ -1218,7 +1218,7 @@ test('security-vendor 11: Static test-hygiene gate forbids unsafe ThoughtTransla
         violations.push(`${file}:${lineNo} passes invalid option storePath (must use configFile/configDir/homeDir)`);
       }
       if (!/\b(?:configFile|configDir|homeDir)\b/.test(argText)) {
-        violations.push(`${file}:${lineNo} omits configFile/configDir/homeDir isolation (risk of overwriting ~/.gemini/config/obsidian-prism-thought.json)`);
+        violations.push(`${file}:${lineNo} omits configFile/configDir/homeDir isolation (risk of overwriting ~/.gemini/config/agy-prism-studio-thought.json)`);
       }
     }
   }
@@ -1400,7 +1400,7 @@ test('security-vendor 12: thought-settings-ui preserves explicit http:// URLs an
     const statusEl = handle.box.querySelector('[data-testid="thought-status-badge"]');
     assert.ok(urlInput && saveBtn && statusEl, 'Expected URL input, save button, and status element');
 
-    // 1) 保存合法公网 http:// 中转站：保留原地址不回弹 api.openai.com
+    // 1) Saving a valid public http:// relay preserves the original URL instead of reverting to api.openai.com
     urlInput.value = 'http://216.36.109.246/v1';
     listeners.get(urlInput).get('input')({});
     listeners.get(saveBtn).get('click')({});
@@ -1408,7 +1408,7 @@ test('security-vendor 12: thought-settings-ui preserves explicit http:// URLs an
     assert.equal(urlInput.value, 'http://216.36.109.246/v1');
     assert.equal(statusEl.getAttribute('data-state'), 'ok');
 
-    // 2) 保存真正被拒的 SSRF 地址：显示真实错误且绝不回弹 api.openai.com
+    // 2) Saving a blocked SSRF URL displays the real error and never reverts to api.openai.com
     urlInput.value = 'http://169.254.169.254/latest/meta-data/';
     listeners.get(urlInput).get('input')({});
     listeners.get(saveBtn).get('click')({});
@@ -1417,7 +1417,7 @@ test('security-vendor 12: thought-settings-ui preserves explicit http:// URLs an
     assert.match(statusEl.textContent, /Blocked Base URL/);
     assert.notEqual(urlInput.value, 'https://api.openai.com/v1');
 
-    // 3) 重新冷加载被拒状态配置：不回退显示 api.openai.com，且立刻呈现 baseUrlError
+    // 3) Cold-reloading blocked config does not revert to api.openai.com and immediately surfaces baseUrlError
     await handle.reloadConfig();
     assert.equal(urlInput.value, '', 'Reloaded profile with baseUrlError must not silently revert to api.openai.com');
     assert.equal(statusEl.getAttribute('data-state'), 'err');

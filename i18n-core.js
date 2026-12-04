@@ -14,7 +14,7 @@
   });
 
   /**
-   * 规范化界面语言标识至插件支持的本地化语言（vi / en）。
+   * Normalize UI language code to supported plugin locales (vi / en).
    */
   function normalizeLanguage(lang, fallback = 'en') {
     if (lang === true) return 'vi';
@@ -78,8 +78,8 @@
   }
 
   /**
-   * 为避免与宿主原生语言包或独立本地化层冲突并消除额外 MutationObserver 开销，
-   * 已禁用全局宿主 DOM 词典覆盖引擎（始终返回 null）。
+   * Global host DOM dictionary override is disabled (always returns null) to avoid conflicting
+   * with host language packs or external localization layers and eliminate extra MutationObserver overhead.
    */
   function createDomTranslator() {
     return null;

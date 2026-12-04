@@ -223,7 +223,7 @@ test('v107 A2-3: config changes miss cache cleanly, cap retained variants at BUN
 test('v107 A2-4: SHA-256 source hash detects 1-byte source edits even when file length and mtime stay unchanged, and uninstall cleans cache', async () => {
   const tmpRoot = mkTempDir('prism-v107-cache-src-');
   const hostCfgDir = path.join(tmpRoot, '.gemini', 'config');
-  const pluginDir = path.join(hostCfgDir, 'plugins', 'obsidian-prism');
+  const pluginDir = path.join(hostCfgDir, 'plugins', 'agy-prism-studio');
   try {
     fs.mkdirSync(hostCfgDir, { recursive: true });
     const installRes = await installTool.installPlugin({

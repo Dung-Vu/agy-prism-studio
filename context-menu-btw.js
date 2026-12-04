@@ -1,4 +1,4 @@
-// Obsidian Prism — /btw Side Chat & Curated Context Menu (context-menu-btw.js)
+// AGY Prism Studio — /btw Side Chat & Curated Context Menu (context-menu-btw.js)
 (function (root) {
   'use strict';
   const G = root || (typeof globalThis !== 'undefined' ? globalThis : typeof window !== 'undefined' ? window : null);
@@ -141,7 +141,7 @@
       toastTid = defer(() => { toastTid = null; if (toastEl === el) { safe(() => el.remove()); toastEl = null; } }, toastMs);
     };
 
-    // 两阶段 Fiber 探测：Phase 1 沿 .return 向上直达根节点 O(depth)，Phase 2 从根向下 BFS 兜底
+    // Two-phase Fiber probe: Phase 1 walks .return to root in O(depth); Phase 2 BFS fallback from root
     const findStore = () => safe(() => {
       if (!doc) return null;
       const pick = (f) => [f?.memoizedProps?.value?.store, f?.pendingProps?.value?.store, f?.memoizedProps?.store].find((s) => s?.dispatch && s?.getState);
@@ -283,7 +283,7 @@
         const quote = norm === '/compact' ? '' : clip(selectedText, 1200, 1);
         insertText(ed, norm);
 
-        // 最多 10 轮短探测原生斜杠菜单（兼容 v2.34 typeahead-item-* 无前导 / 的 label 与旧版 listbox，命中即停）
+        // Up to 10 short probes for native slash menu (supports v2.34 typeahead-item-* without leading / and legacy listbox)
         const bare = norm.slice(1);
         const re = new RegExp('(?:^|\\s)/?' + bare.replace('-', '\\-') + '(?:\\s|$)', 'i');
         let opt = null, pickEl = null;

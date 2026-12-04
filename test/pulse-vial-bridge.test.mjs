@@ -310,7 +310,7 @@ function createPulseMockEnv({ cascadeId = '11111111-2222-4333-8444-555555555555'
     cacheChip.appendChild(createNode('svg'));
     cacheChip.appendChild(createNode('span', { class: 'cache-total', id: 'cache-total', text: '181.3M tok' }));
     cacheChip.appendChild(createNode('span', { class: 'dim', text: '·' }));
-    cacheChip.appendChild(createNode('span', { 'data-i18n': 'cache', text: '缓存命中' }));
+    cacheChip.appendChild(createNode('span', { 'data-i18n': 'cache', text: 'Cache Hit' }));
     cacheChip.appendChild(createNode('strong', { id: 'cache-rate', text: '86.9%' }));
     const ctxChip = createNode('button', { class: 'chip', 'data-card': 'context' });
     ctxChip.appendChild(createNode('span', { class: 'context-ring', id: 'context-ring' }));
@@ -574,7 +574,7 @@ test('peaceful coexistence: preserves #ag-pulse-status-bar, __agPulseRuntimeVers
 
 test('true 0fps sleep & 0ms wake: pauses requestAnimationFrame when vial.isSettled() === true and wakes immediately on pointer/data/poll activity', async () => {
   const env = createPulseMockEnv();
-  // 静态非流式快照（sampledAt 为旧时间戳，latestTps = 0 => streaming = false）
+  // Static non-streaming snapshot (stale sampledAt, latestTps = 0 => streaming = false)
   env.win.agPulseHost = {
     getMetrics: async () => ({
       connection: 'live',
@@ -609,10 +609,10 @@ test('true 0fps sleep & 0ms wake: pauses requestAnimationFrame when vial.isSettl
     });
     await bridge.sync();
 
-    // 初始入场未满 1.1s，rAF 活跃运行
+    // Before 1.1s entrance completes, rAF remains active
     assert.equal(bridge.getDebugState().rafActive, true, 'rAF must run during initial entry convergence');
 
-    // 推进帧跨过 1.1s 静止收敛窗口（每次 +45ms，跑 35 帧 = 1.57s）
+    // Advance past 1.1s settle window (+45ms x 35 frames = 1.57s)
     let tNow = 1000;
     for (let i = 0; i < 40 && env.win.getPendingRafCount() > 0; i++) {
       tNow += 45;
@@ -624,12 +624,12 @@ test('true 0fps sleep & 0ms wake: pauses requestAnimationFrame when vial.isSettl
     assert.equal(slept.rafActive, false, 'tickR must stop scheduling rAF (0fps true sleep!)');
     assert.equal(env.win.getPendingRafCount(), 0, 'Pending rAF queue must be completely empty (0fps)');
 
-    // 鼠标划入卡片 -> 0ms 立即唤醒 tickR！
+    // Pointer enters card -> immediate 0ms tickR wake
     const card = env.getPulseHost().shadowRoot.getElementById('context-card');
     card.dispatchEvent({ type: 'pointerenter' });
     assert.equal(bridge.getDebugState().rafActive, true, 'Pointer enter on card must wake tickR in 0ms');
 
-    // 验证卡片关闭且无活动时轮询自动拉长至 3000ms，且 document.hidden / telemetry="off" 时 100% 挂起
+    // When card is closed & idle, polling backs off to 3000ms; suspends 100% on document.hidden / telemetry="off"
     card.hidden = true;
     env.win.__agPulseExternalBridge({ event: 'card' });
     assert.equal(bridge.getDebugState().rafActive, false, 'Closing card must immediately stop rAF');
@@ -684,7 +684,7 @@ test('dual daylight presets: syncs data-ag-cs-light-preset="crystal|alabaster" t
     assert.equal(css.includes('undefined'), false, 'Macro expansion must not emit undefined');
     assert.equal(css.includes('$'), false, 'All $ macros must be fully expanded');
 
-    // 默认浅色预设为 crystal，纯白 #FFFFFF 底色 + 微凹冷瓷底衬 #EEF3FA + 暖白亚麻底衬 #F2EFE7 + 刻度 rgba(30,41,59,.62)
+    // Default light preset is crystal (#FFFFFF surface, cool porcelain #EEF3FA, warm linen #F2EFE7, ruler rgba(30,41,59,.62))
     assert.equal(host.getAttribute('data-pv-light'), '1');
     assert.equal(host.getAttribute('data-pv-preset'), 'crystal');
     assert.ok(css.includes('--c:#FFFFFF'), 'Light mode card must use crisp pure white #FFFFFF background');
@@ -692,13 +692,13 @@ test('dual daylight presets: syncs data-ag-cs-light-preset="crystal|alabaster" t
     assert.ok(css.includes('#F2EFE7'), 'Warm Alabaster well must feature #F2EFE7 warm linen recess');
     assert.ok(css.includes('rgba(30,41,59,.62)'), 'Light mode telemetry/scale text must use crisp slate rgba(30,41,59,.62)');
 
-    // 切换至 alabaster 暖白画册
+    // Switch to alabaster warm preset
     env.doc.documentElement.setAttribute('data-ag-cs-light-preset', 'alabaster');
     for (const rec of observerRecords) rec.cb([]);
     assert.equal(host.getAttribute('data-pv-preset'), 'alabaster');
     assert.equal(bridge.getDebugState().lightPreset, 'alabaster');
 
-    // 切回 crystal
+    // Switch back to crystal
     env.doc.documentElement.setAttribute('data-ag-cs-light-preset', 'crystal');
     for (const rec of observerRecords) rec.cb([]);
     assert.equal(host.getAttribute('data-pv-preset'), 'crystal');
@@ -798,7 +798,7 @@ test('cross-closure hot re-injection idempotence: purges legacy legacy-style orp
   const card = sr.getElementById('context-card');
   const heading = card.querySelector('.heading');
 
-  // 1. 模拟旧版 legacy-style 遗留在 shadowRoot 里的孤儿 style、.pv-btn 与 .pv-rail（无当前闭包句柄）
+  // 1. Simulate legacy orphaned style, .pv-btn & .pv-rail left in shadowRoot (without live closure handles)
   const legacyStyle = env.doc.createElement('style');
   legacyStyle.setAttribute('data-ag-cs-pulse-style', '1');
   sr.appendChild(legacyStyle);
@@ -827,7 +827,7 @@ test('cross-closure hot re-injection idempotence: purges legacy legacy-style orp
   delete globalThis.document;
   let lastInst = null;
   try {
-    // 2. 连续 3 次在全新 IIFE 闭包中重跑脚本并挂载单例（模拟真机热更新 / 多次注入）
+    // 2. Re-run script 3 consecutive times in fresh IIFE closures to simulate live hot-reload / re-injection
     for (let run = 0; run < 3; run++) {
       vm.runInNewContext(src, sandbox);
       lastInst = env.win.__agCsPulseVialBridge.mountPulseVialBridge({
@@ -1029,7 +1029,7 @@ test('v0.9.1 live compatibility: [data-ag-pulse-bar="true"][data-scope="main"] h
   hero.className = 'heading context-hero';
   const heroLabel = env.doc.createElement('span');
   heroLabel.className = 'hero-label';
-  heroLabel.textContent = '上下文窗口';
+  heroLabel.textContent = 'Context Window';
   const heroModel = env.doc.createElement('span');
   heroModel.id = 'context-model';
   heroModel.textContent = 'Gemini 4 Carbon (High)';
@@ -1530,7 +1530,7 @@ test('inline-fallback mounts isolated #ag-prism-pulse-bar invisible to external 
       'Fallback .card must anchor right:0 inward above the trigger bar instead of viewport right:18px'
     );
     assert.equal(prismBar.shadowRoot.getElementById('context-card')?.querySelector('[data-fb-i18n="ctxHeading"]')?.textContent, 'Cửa sổ Context');
-    assert.equal(prismBar.shadowRoot.getElementById('context-note')?.hidden, true, '#256: meaningless "Prism 实时遥测同步" footnote must stay hidden');
+    assert.equal(prismBar.shadowRoot.getElementById('context-note')?.hidden, true, '#256: redundant telemetry sync footnote must stay hidden');
 
     // Switch route to New Conversation ('/' + .agy-home) -> must unmount #ag-prism-pulse-bar & suppress external bar
     const homeEl = env.doc.createElement('div');
@@ -1622,8 +1622,8 @@ test('WO-MAIN-001B: pulse-vial-bridge writes data-pv-warn="1" at >=80% and clear
 });
 
 test('Issue #94 regression: narrow sidebar (Tier 4 <450px & ultra-narrow <396px) converges without MutationObserver microtask loop and clamps card safely', async () => {
-  // 场景 A：Tier 4 窄侧边栏（footer < 450px，right: -84px，空行内 left/right）
-  // 同时验证真实 attributeFilter（不含 style）与强制 style 同步+微任务触发下的双重收敛性
+  // Scenario A: Tier 4 narrow sidebar (footer < 450px, right: -84px, empty inline left/right)
+  // Verifies convergence under both real attributeFilter (no style) and forced sync/microtask style re-entry
   async function runNarrowScenario({ viewportW, composerRight, cardWidth, baseLx, forceSyncOnStyle }) {
     const env = createPulseMockEnv();
     env.win.innerWidth = viewportW;
@@ -1638,13 +1638,13 @@ test('Issue #94 regression: narrow sidebar (Tier 4 <450px & ultra-narrow <396px)
 
     const sr = host.shadowRoot;
     const card = sr.getElementById('context-card');
-    // 初始关闭且空行内 left/right（真实 inline-fallback / 窄侧边栏中位置由 <style> 决定）
+    // Initially hidden with empty inline left/right (positioning comes from <style> in real inline-fallback / narrow sidebar)
     card.hidden = true;
     card.style.left = '';
     card.style.right = '';
     card.style.removeProperty('--pv-cx');
 
-    // 真实模拟 Chromium MutationObserver（支持按 attributeFilter 过滤与可选同步/微任务自激压力模式）
+    // Emulate Chromium MutationObserver (supports attributeFilter + optional sync/microtask self-trigger stress mode)
     const observers = [];
     env.win.MutationObserver = class {
       constructor(cb) {
@@ -1687,7 +1687,7 @@ test('Issue #94 regression: narrow sidebar (Tier 4 <450px & ultra-narrow <396px)
     let curComposerRight = composerRight;
     composer.getBoundingClientRect = () => ({ left: 12, top: 480, width: curComposerRight - 12, height: 120, right: curComposerRight });
 
-    // getBoundingClientRect() 动态叠加当前 --pv-cx 平移值（还原真实渲染坐标）
+    // getBoundingClientRect() dynamically applies current --pv-cx translate offset to mirror real layout coords
     card.getBoundingClientRect = () => {
       rectCalls++;
       const cur = parseFloat(card.style.getPropertyValue('--pv-cx')) || 0;
@@ -1695,7 +1695,7 @@ test('Issue #94 regression: narrow sidebar (Tier 4 <450px & ultra-narrow <396px)
       return { left, top: 220, width: curCardWidth, height: 284, right: left + curCardWidth };
     };
 
-    // 拦截 style.setProperty / removeProperty（注意 createStyleObj 是 Proxy，需在外层包 Proxy 才能真正拦截方法调用）
+    // Intercept style.setProperty / removeProperty (wrap createStyleObj Proxy with outer Proxy to intercept method calls)
     const origStyle = card.style;
     card.style = new Proxy(origStyle, {
       get(target, prop) {
@@ -1752,7 +1752,7 @@ test('Issue #94 regression: narrow sidebar (Tier 4 <450px & ultra-narrow <396px)
     try {
       await bridge.sync();
 
-      // 校验 ob 注册在 #context-card 上只监听 hidden，彻底移除 style
+      // Verify observer on #context-card watches hidden only (style completely removed)
       const cardObsRec = observers
         .flatMap((o) => o.targets)
         .find((rec) => rec.target === card && rec.opts.attributes);
@@ -1760,12 +1760,12 @@ test('Issue #94 regression: narrow sidebar (Tier 4 <450px & ultra-narrow <396px)
       assert.ok(cardObsRec.opts.attributeFilter?.includes('hidden'), '#context-card filter must include hidden');
       assert.equal(cardObsRec.opts.attributeFilter?.includes('style'), false, '#context-card filter must exclude style to prevent self-triggering');
 
-      // 清零计数器，模拟用户点击展开 #context-card
+      // Reset counters and simulate user clicking to expand #context-card
       rectCalls = 0;
       pvCxWrites = 0;
       card.hidden = false;
       notifyAttr(card, 'hidden');
-      // 排空多轮微任务队列，验证绝无微任务乒乓死循环
+      // Drain multiple microtask rounds to verify zero microtask ping-pong loop
       for (let i = 0; i < 6; i++) await Promise.resolve();
 
       const callsAfterOpen = rectCalls;
@@ -1775,13 +1775,13 @@ test('Issue #94 regression: narrow sidebar (Tier 4 <450px & ultra-narrow <396px)
       const finalLeft = curBaseLx + curOffset;
       const finalRight = finalLeft + curCardWidth;
 
-      // 再次触发一次外部通知，验证幂等且无额外 style 写入
+      // Fire another external notification to verify idempotence with 0 extra style writes
       notifyAttr(card, 'hidden');
       for (let i = 0; i < 3; i++) await Promise.resolve();
       const writesAfterReentry = pvCxWrites;
 
-      // 额外验证：即使模拟旧版 Chromium 异步微任务自激（忽略 attributeFilter，setProperty 后微任务唤醒 ob），
-      // cX() 依靠 baseLx = rc.left - cur 与 |dx - cur| > 1 也在 <=2 次内彻底收敛、0 乒乓！
+      // Even under legacy Chromium async microtask self-trigger (ignoring attributeFilter),
+      // cX() converges in <=2 passes with 0 ping-pong via baseLx = rc.left - cur and |dx - cur| > 1
       origStyle.removeProperty('--pv-cx');
       rectCalls = 0;
       pvCxWrites = 0;
@@ -1792,7 +1792,7 @@ test('Issue #94 regression: narrow sidebar (Tier 4 <450px & ultra-narrow <396px)
       const writesUnderForcedMicrotaskLoop = pvCxWrites;
       microtaskFeedbackOnStyle = false;
 
-      // 测试拉宽回宽屏且未越界时，targetCx === 0 自动清除 --pv-cx
+      // Widening back into bounds (targetCx === 0) automatically clears --pv-cx
       env.win.innerWidth = 1280;
       curComposerRight = 1268;
       curBaseLx = 400;
@@ -1818,7 +1818,7 @@ test('Issue #94 regression: narrow sidebar (Tier 4 <450px & ultra-narrow <396px)
     }
   }
 
-  // 1) Tier 4 窄侧边栏（footer = 420px < 450px，right: -84px -> baseLx = 108，width = 396，右缘 504 溢出 mxR = 418 共 86px）
+  // 1) Tier 4 narrow sidebar (footer = 420px < 450px, right: -84px -> baseLx = 108, width = 396, right 504 overflows mxR = 418 by 86px)
   const tier4 = await runNarrowScenario({
     viewportW: 430,
     composerRight: 420,
@@ -1834,8 +1834,8 @@ test('Issue #94 regression: narrow sidebar (Tier 4 <450px & ultra-narrow <396px)
   assert.ok(tier4.finalLeft >= 12 && tier4.finalRight <= 418, `Tier 4 card [${tier4.finalLeft}, ${tier4.finalRight}] must sit inside [12, 418]`);
   assert.equal(tier4.pvCxAfterWiden, '', 'Widening back into safe bounds must clear --pv-cx via cx0()');
 
-  // 2) 极窄侧边栏（< 396px，vw = 360，composerRight = 340，cardWidth = 336 => mxR - tw = 4 < 12）
-  //    并开启 style.setProperty 同步强制回调 MutationObserver：验证防重入锁 + baseLx 还原在 <= 2 次内收敛且优先保左缘 >= 12
+  // 2) Ultra-narrow sidebar (< 396px, vw = 360, composerRight = 340, cardWidth = 336 => mxR - tw = 4 < 12)
+  //    with sync style.setProperty MutationObserver callback: re-entry guard + baseLx converges in <=2 passes preserving left >= 12
   const ultraNarrow = await runNarrowScenario({
     viewportW: 360,
     composerRight: 340,
@@ -1962,7 +1962,7 @@ test('inline-fallback renders 5h and weekly quota chips in composer bar, hides u
 
 test('Vietnamese (vi / vi-VN) & English (en) 2-locale table in pulse-vial-bridge: full 19-row coverage, auto navigator fallback, 0 CJK & 0 forbidden terms', async () => {
   const CJK_RE = /[\u3400-\u9FFF\uF900-\uFAFF]/;
-  const FORBIDDEN_RE = /八方旅人|octopath/i;
+  const FORBIDDEN_RE = /\u516b\u65b9\u65c5\u4eba|octopath/i;
   const src = fs.readFileSync(BRIDGE_PATH, 'utf8');
   const mL0 = src.match(/,L0=Z\('([^']+)'\.replace/);
   assert.ok(mL0, 'L0 dictionary must exist in pulse-vial-bridge.js');

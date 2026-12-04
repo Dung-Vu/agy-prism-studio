@@ -1,5 +1,5 @@
 // Upstream: ATtacK030130/antigrative-dashboard v0.9.1 (MIT License — Copyright (c) 2026 AG Pulse contributors)
-// Integrated & adapted for Obsidian Prism under GPL-3.0-only compatibility terms.
+// Integrated for AGY Prism Studio (GPL-3.0-only).
 // Supports isolated dataDir & cdpPort options and enriches listConversations with subagent/workspace metadata.
 import { BackgroundStatistics } from './background-statistics.mjs';
 import { dirname, join } from 'node:path';
@@ -167,7 +167,7 @@ export class MetricsStore {
           const saved = await this.history.save(scope, id, entry.data, { isCurrent: current });
           if (saved && current()) entry.savedAt = saved.savedAt;
         } catch {
-          if (current()) this.persistenceError = '统计暂时无法保存到本地';
+          if (current()) this.persistenceError = 'Statistics cannot be saved locally right now';
         }
       },
     });
@@ -238,13 +238,13 @@ export class MetricsStore {
   }
 
   async refreshQuota(force = false) {
-    if (!this.owned()) throw new Error('后台已重新连接，请等待刷新');
+    if (!this.owned()) throw new Error('Backend reconnected, waiting for refresh');
     if (!force && this.quota && Date.now() - this.quotaAt < 60000) return;
     if (this.quotaPending) return this.quotaPending;
     let epoch = this.epoch;
     this.quotaPending = (async () => {
       const user = await this.client.call('GetUserStatus');
-      if (!this.owned() || epoch !== this.epoch) throw new Error('后台已重新连接，请等待刷新');
+      if (!this.owned() || epoch !== this.epoch) throw new Error('Backend reconnected, waiting for refresh');
       const identity = quotaAccountHash(user.userStatus?.email);
       if (identity !== this.identity) {
         epoch = ++this.epoch;
@@ -265,11 +265,11 @@ export class MetricsStore {
       let quotaErr = null;
       try {
         const response = await this.client.call('RetrieveUserQuotaSummary', force ? { forceRefresh: true } : {});
-        if (!this.owned() || epoch !== this.epoch || identity !== this.identity) throw new Error('后台已重新连接，请等待刷新');
+        if (!this.owned() || epoch !== this.epoch || identity !== this.identity) throw new Error('Backend reconnected, waiting for refresh');
         fetchedAt = response?.fetchedAt ?? Date.now();
         primaryQuota = quotaMetrics(response);
       } catch (err) {
-        if (!this.owned() || epoch !== this.epoch || identity !== this.identity) throw new Error('后台已重新连接，请等待刷新');
+        if (!this.owned() || epoch !== this.epoch || identity !== this.identity) throw new Error('Backend reconnected, waiting for refresh');
         quotaErr = err;
       }
       const hasUsablePool = (groups) =>
@@ -291,11 +291,11 @@ export class MetricsStore {
   }
 
   async listConversations(force = false) {
-    if (!this.owned()) throw new Error('后台已重新连接，请等待刷新');
+    if (!this.owned()) throw new Error('Backend reconnected, waiting for refresh');
     if (!force && Date.now() - this.summariesAt < 12000) return this.summaries;
     const scope = this.identity, epoch = this.epoch;
     const response = await this.client.call('GetAllCascadeTrajectories', { excludeSubtrajectories: false });
-    if (!this.owned() || scope !== this.identity || epoch !== this.epoch) throw new Error('后台已重新连接，请等待刷新');
+    if (!this.owned() || scope !== this.identity || epoch !== this.epoch) throw new Error('Backend reconnected, waiting for refresh');
     const toEpochMs = (t) => {
       if (t === undefined || t === null || t === '') return 0;
       if (typeof t === 'bigint' || typeof t === 'number') {
@@ -320,7 +320,7 @@ export class MetricsStore {
           : (modMs > 0 ? new Date(modMs).toISOString() : null);
         return {
           id,
-          title: value?.summary || '未命名会话',
+          title: value?.summary || 'Untitled session',
           modifiedAt: modIso || value?.lastModifiedTime,
           lastModifiedTime: value?.lastModifiedTime,
           createdTime: value?.createdTime,
@@ -389,7 +389,7 @@ export class MetricsStore {
       const saved = await this.history.save(scope, id, entry.data, { isCurrent: current });
       if (saved && current()) entry.savedAt = saved.savedAt;
     } catch {
-      if (current()) this.persistenceError = '统计暂时无法保存到本地';
+      if (current()) this.persistenceError = 'Statistics cannot be saved locally right now';
     }
   }
 
@@ -405,8 +405,8 @@ export class MetricsStore {
   }
 
   async session(id, force = false, opts = null) {
-    if (!GUID.test(id)) throw new Error('会话标识无效');
-    if (!this.owned()) throw new Error('后台已重新连接，请等待刷新');
+    if (!GUID.test(id)) throw new Error('Invalid session ID');
+    if (!this.owned()) throw new Error('Backend reconnected, waiting for refresh');
     id = id.toLowerCase();
     const freshContext = Boolean(opts?.freshContext);
     const identity = this.identity, scope = this.storageScope(identity), epoch = this.epoch;
@@ -414,7 +414,7 @@ export class MetricsStore {
     if (entry?.pending) {
       if (!freshContext || entry.pendingFreshContext) return entry.pending;
       try { await entry.pending; } catch {}
-      if (!this.owned() || identity !== this.identity || epoch !== this.epoch) throw new Error('后台已重新连接，请等待刷新');
+      if (!this.owned() || identity !== this.identity || epoch !== this.epoch) throw new Error('Backend reconnected, waiting for refresh');
       entry = this.sessions.get(id);
       if (entry?.pending) return entry.pending;
     }
@@ -428,7 +428,7 @@ export class MetricsStore {
     entry.pending = (async () => {
       if (!entry.data) {
         const saved = await this.history.load(scope, id);
-        if (!current()) throw new Error('后台已重新连接，请等待刷新');
+        if (!current()) throw new Error('Backend reconnected, waiting for refresh');
         if (saved) {
           entry.data = saved.metrics;
           entry.savedAt = saved.savedAt;
@@ -443,7 +443,7 @@ export class MetricsStore {
           if (force && !freshContext && age < BACKGROUND_MANUAL_COOLDOWN_MS) return entry.data;
           if (!force && !freshContext && Date.now() - entry.backgroundCheckedAt < 30000) return entry.data;
           const summary = await this.client.reader.summary(id, null, force, freshContext);
-          if (!current()) throw Error('后台已重新连接，请等待刷新');
+          if (!current()) throw Error('Backend reconnected, waiting for refresh');
           entry.backgroundCheckedAt = Date.now();
           const revision = JSON.stringify([summary.stepCount ?? null, summary.lastModifiedTime ?? null, summary.status ?? null, summary.lastUserInputStepIndex ?? null]);
           if (revision === entry.backgroundRevision && age < (force || freshContext ? BACKGROUND_MANUAL_COOLDOWN_MS : BACKGROUND_RECHECK_MS)) return entry.data;
@@ -458,7 +458,7 @@ export class MetricsStore {
         isCurrent: current,
         ...(useIncremental ? { lastStepCount: entry.lastStepCount, lastStepSig: entry.lastStepSig } : {}),
       });
-      if (!current()) throw new Error('后台已重新连接，请等待刷新');
+      if (!current()) throw new Error('Backend reconnected, waiting for refresh');
       if (raw && raw.unchanged === true && entry.data) {
         entry.collection = null;
         entry.updatedAt = Date.now();
@@ -475,7 +475,7 @@ export class MetricsStore {
           if (current()) this.setUsagePersistenceError('foreground:' + id, true);
         }
       }
-      if (!current()) throw new Error('后台已重新连接，请等待刷新');
+      if (!current()) throw new Error('Backend reconnected, waiting for refresh');
       entry.collection = null;
       entry.lastSuccessAt = new Date().toISOString();
       const rawStepsCount = Number(raw?.numTotalSteps ?? raw?.trajectory?.steps?.length);
@@ -494,9 +494,9 @@ export class MetricsStore {
         if (saved && current()) entry.savedAt = saved.savedAt;
         if (current()) this.persistenceError = null;
       } catch {
-        if (current()) this.persistenceError = '统计暂时无法保存到本地';
+        if (current()) this.persistenceError = 'Statistics cannot be saved locally right now';
       }
-      if (!current()) throw new Error('后台已重新连接，请等待刷新');
+      if (!current()) throw new Error('Backend reconnected, waiting for refresh');
       return entry.data;
     })()
       .catch(error => {
@@ -519,9 +519,9 @@ export class MetricsStore {
     if (cdpPort) this.setCdpPort(cdpPort);
     let connection = 'live', error = null, speed = null, sessionError = null, collection = null;
     try {
-      if (!this.owned()) throw new Error('后台已重新连接，请等待刷新');
+      if (!this.owned()) throw new Error('Backend reconnected, waiting for refresh');
       const server = await this.client.discover();
-      if (!this.owned()) throw new Error('后台已重新连接，请等待刷新');
+      if (!this.owned()) throw new Error('Backend reconnected, waiting for refresh');
       if (server.pid !== this.serverPid) {
         this.epoch++;
         this.background?.reset();

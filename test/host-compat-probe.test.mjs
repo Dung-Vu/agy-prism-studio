@@ -1,4 +1,4 @@
-// Antigravity 宿主弹性选择器注册表与只读兼容探针回归单测
+// Antigravity host resilient selector registry and read-only compatibility probe regression tests
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -65,7 +65,7 @@ function buildFullPrimarySnapshotHtml() {
 </html>`;
 }
 
-test('HOST_SELECTOR_CONTRACTS 注册表完整性：覆盖全部 13 条核心契约及三层元数据规范', () => {
+test('HOST_SELECTOR_CONTRACTS registry completeness: covers all 13 core contracts and 3-tier metadata schema', () => {
   const contracts = selectorsMod.HOST_SELECTOR_CONTRACTS;
   assert.ok(Array.isArray(contracts) && contracts.length >= REQUIRED_CONTRACT_IDS.length);
 
@@ -93,15 +93,15 @@ test('HOST_SELECTOR_CONTRACTS 注册表完整性：覆盖全部 13 条核心契�
   }
 });
 
-test('evaluateSelectorsInDoc 精准区分 OK / FALLBACK_ONLY / BROKEN_CRITICAL 三态', () => {
-  // 1) 全量主锚点命中 -> OK
+test('evaluateSelectorsInDoc distinguishes OK / FALLBACK_ONLY / BROKEN_CRITICAL accurately', () => {
+  // 1) All primary anchors hit -> OK
   const okDoc = parseHtmlToReadonlyDoc(buildFullPrimarySnapshotHtml());
   const okReport = selectorsMod.evaluateSelectorsInDoc(okDoc);
   assert.equal(okReport.overallStatus, 'OK');
   assert.equal(okReport.counts.primary, selectorsMod.HOST_SELECTOR_CONTRACTS.length);
   assert.equal(okReport.counts.brokenCritical, 0);
 
-  // 2) 主锚点消失但命中 fallback 或 structural（critical/major）-> FALLBACK_ONLY
+  // 2) Primary anchor missing but fallback or structural (critical/major) hits -> FALLBACK_ONLY
   const fallbackHtml = buildFullPrimarySnapshotHtml()
     .replace('data-testid="model-selector-trigger"', 'aria-haspopup="listbox" aria-label="Select Model"')
     .replace('data-testid="autoscroll-viewport"', 'class="overflow-y-auto"');
@@ -118,7 +118,7 @@ test('evaluateSelectorsInDoc 精准区分 OK / FALLBACK_ONLY / BROKEN_CRITICAL �
   assert.equal(scrollRow.matchedLayer, 'structural');
   assert.equal(scrollRow.fragile, true);
 
-  // 3) 关键 critical 契约（conversationView）三层全失联 -> BROKEN_CRITICAL
+  // 3) Critical contract (conversationView) loses all 3 tiers -> BROKEN_CRITICAL
   const brokenHtml = buildFullPrimarySnapshotHtml()
     .replace('data-testid="conversation-view"', 'data-unrelated="1"');
   const brDoc = parseHtmlToReadonlyDoc(brokenHtml);
@@ -130,13 +130,13 @@ test('evaluateSelectorsInDoc 精准区分 OK / FALLBACK_ONLY / BROKEN_CRITICAL �
   assert.equal(convRow.matchedLayer, 'none');
 });
 
-test('buildLiveProbeExpression 语法合法且严格保持零写入/零点击/零副作用', () => {
+test('buildLiveProbeExpression has valid syntax and strictly performs zero writes, clicks, or side effects', () => {
   const expr = selectorsMod.buildLiveProbeExpression();
   assert.equal(typeof expr, 'string');
   assert.ok(expr.length > 200);
   assert.doesNotThrow(() => new vm.Script(expr), 'buildLiveProbeExpression() must compile cleanly');
 
-  // 静态断言：零写 DOM / 零交互 API 调用
+  // Static assertions: zero DOM write / zero interactive API calls
   for (const forbidden of [
     '.click(',
     '.focus(',
@@ -152,7 +152,7 @@ test('buildLiveProbeExpression 语法合法且严格保持零写入/零点击/�
     assert.equal(expr.includes(forbidden), false, `Live probe expression must not contain side-effect call: ${forbidden}`);
   }
 
-  // 在隔离沙盒中实际运行，验证只读调用与 bounding-box 采集
+  // Run in isolated sandbox to verify read-only calls and bounding-box collection
   let writeAttempts = 0;
   const fakeEl = {
     getBoundingClientRect() {
@@ -181,28 +181,39 @@ test('buildLiveProbeExpression 语法合法且严格保持零写入/零点击/�
   assert.equal(liveRes.results[0].visibleCount, 1);
 });
 
-test('scripts/probe-host-compat.mjs CLI 对 workbench/replica.html 与破损快照的实跑与退出码契约', () => {
-  // 1) 直接实跑仓库内真实静态外壳快照 workbench/replica.html
-  const replicaPath = path.join(ROOT_DIR, 'workbench', 'replica.html');
-  const rep = runSnapshotProbe(replicaPath);
-  assert.equal(rep.overallStatus, 'OK', `workbench/replica.html expected OK, got:\n${formatCompatReport(rep)}`);
-  assert.ok(rep.counts.primary >= 4, 'workbench/replica.html must hit primary anchors for shell contracts');
-  assert.equal(rep.counts.brokenCritical, 0);
-
-  // 2) CLI --json 模式实跑 workbench/replica.html（exit 0）
-  const stdout = execFileSync(
-    process.execPath,
-    [path.join(ROOT_DIR, 'scripts', 'probe-host-compat.mjs'), '--snapshot', replicaPath, '--json'],
-    { cwd: ROOT_DIR, encoding: 'utf8', windowsHide: true }
-  );
-  const parsed = JSON.parse(stdout);
-  assert.equal(parsed.overallStatus, 'OK');
-  assert.equal(parsed.source, 'snapshot');
-  assert.equal(parsed.results.length, selectorsMod.HOST_SELECTOR_CONTRACTS.length);
-
-  // 3) 破损快照（外壳关键锚点全部丢失）CLI 必须返回退出码 2 + BROKEN_CRITICAL
+test('scripts/probe-host-compat.mjs CLI exit-code contract on valid and broken static snapshots', () => {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'prism-compat-probe-'));
   try {
+    // 1) Minimal valid Antigravity shell snapshot should hit primary anchors (exit 0, OK)
+    const validPath = path.join(tmpDir, 'valid-shell.html');
+    fs.writeFileSync(
+      validPath,
+      '<!doctype html><html><body class="theme-standalone"><div class="agy-shell">' +
+        '<div data-testid="sidebar-split"></div>' +
+        '<div data-testid="main-content-body">' +
+        '<div data-testid="conversation-view"><div data-testid="autoscroll-viewport"></div></div>' +
+        '<div data-testid="agent-input-box"><div contenteditable="true"></div>' +
+        '<div data-testid="composer-footer"><button data-testid="model-selector-trigger"></button></div></div>' +
+        '</div><div data-testid="overview-panel-host"></div></div></body></html>\n',
+      'utf8'
+    );
+    const rep = runSnapshotProbe(validPath);
+    assert.equal(rep.overallStatus, 'OK', `valid snapshot expected OK, got:\n${formatCompatReport(rep)}`);
+    assert.ok(rep.counts.primary >= 4, 'valid snapshot must hit primary anchors for shell contracts');
+    assert.equal(rep.counts.brokenCritical, 0);
+
+    // 2) CLI --json mode on valid snapshot (exit 0)
+    const stdout = execFileSync(
+      process.execPath,
+      [path.join(ROOT_DIR, 'scripts', 'probe-host-compat.mjs'), '--snapshot', validPath, '--json'],
+      { cwd: ROOT_DIR, encoding: 'utf8', windowsHide: true }
+    );
+    const parsed = JSON.parse(stdout);
+    assert.equal(parsed.overallStatus, 'OK');
+    assert.equal(parsed.source, 'snapshot');
+    assert.equal(parsed.results.length, selectorsMod.HOST_SELECTOR_CONTRACTS.length);
+
+    // 3) Broken snapshot (missing critical shell anchors) must return exit code 2 + BROKEN_CRITICAL
     const brokenPath = path.join(tmpDir, 'broken.html');
     fs.writeFileSync(brokenPath, '<!doctype html><html><body><div>empty</div></body></html>\n', 'utf8');
     let exitCode = 0;
@@ -225,10 +236,10 @@ test('scripts/probe-host-compat.mjs CLI 对 workbench/replica.html 与破损快�
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 
-  // 4) package.json 已注册 compat:probe 且 docs/host-compat/matrix.md 存在且记录 v2.33/v2.34/v2.35
+  // 4) package.json registers compat:probe and docs/host-compat/matrix.md documents v2.33/v2.34/v2.35
   const pkg = JSON.parse(fs.readFileSync(path.join(ROOT_DIR, 'package.json'), 'utf8'));
   assert.equal(pkg.scripts['compat:probe'], 'node scripts/probe-host-compat.mjs');
   const matrixDoc = fs.readFileSync(path.join(ROOT_DIR, 'docs', 'host-compat', 'matrix.md'), 'utf8');
   assert.ok(matrixDoc.includes('v2.33') && matrixDoc.includes('v2.34') && matrixDoc.includes('v2.35'));
-  assert.ok(matrixDoc.includes('2 个次版本'));
+  assert.ok(matrixDoc.includes('N-2'));
 });

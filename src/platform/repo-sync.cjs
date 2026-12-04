@@ -1,5 +1,5 @@
-// Obsidian Prism 仓库运行时热同步与插件原子同步模块（纯 CJS，兼容 Node 22.0+）
-// 统一经由 install-manifest.cjs 的 applyManifestAtomicUpgrade 执行同卷 staging + SHA-256 校验 + 回滚保护与用户数据隔离。
+// AGY Prism Studio runtime hot-sync and atomic plugin sync module (pure CJS, Node 22.0+)
+// Delegates to install-manifest.cjs applyManifestAtomicUpgrade for same-volume staging, SHA-256 verification, rollback protection, and user data isolation.
 'use strict';
 
 const fs = require('node:fs');
@@ -50,8 +50,8 @@ function hasSymlinkSegment(rootDir, targetPath) {
 }
 
 /**
- * 递归清理指定根目录下 cdp.js 及 src/**\/*.cjs 全部 CommonJS 模块的 require.cache，
- * 确保拆分后的 src/ 子模块在热重载或仓库热更新后均能真正重新加载。
+ * Recursively clear require.cache for cdp.js and all src/**\/*.cjs CommonJS modules under rootDir,
+ * ensuring split src/ submodules truly reload after hot reload or repository hot update.
  */
 function clearCdpRequireCache(rootDir) {
   if (!rootDir || typeof rootDir !== 'string') return 0;
@@ -161,7 +161,7 @@ function collectSafeFileIntoStage({
     }
   }
 
-  // 验证已有父目录未指向目标根目录外部
+  // Verify existing parent directory does not resolve outside target root
   let existingParent = path.dirname(dst);
   while (existingParent && isPathWithinRoot(targetRoot, existingParent, true)) {
     if (fs.existsSync(existingParent)) {
@@ -336,7 +336,7 @@ function copyUpdatedRuntimeFromRepo(repoDir, pluginDir, syncFilesList, opts = nu
   const baseFiles =
     Array.isArray(syncFilesList) && syncFilesList.length > 0
       ? syncFilesList
-      : ['cdp.js', 'style.css', 'ui-runtime.js', 'tools/install-plugin.cjs', 'README.en.md', 'CHANGELOG.md', 'workbench/app.js'];
+      : ['cdp.js', 'style.css', 'ui-runtime.js', 'tools/install-plugin.cjs', 'README.md', 'CHANGELOG.md'];
   const files = manifestFiles.length > 0 ? [...new Set([...baseFiles, ...manifestFiles])] : baseFiles;
   for (const rel of files) {
     collectSafeFileIntoStage({
@@ -351,7 +351,7 @@ function copyUpdatedRuntimeFromRepo(repoDir, pluginDir, syncFilesList, opts = nu
     });
   }
 
-  // 严禁在 staging/SHA-256 校验前动态 require 未受信任仓内 JS；仅消费静态 JSON 清单 / 调用方清单 / 默认目录表
+  // Never dynamically require untrusted repo JS before staging/SHA-256 verification; consume only static JSON manifest, caller list, or default subdirs
   let rawSubdirs = null;
   if (Array.isArray(repoManifest?.syncSubdirs) && repoManifest.syncSubdirs.length > 0) {
     rawSubdirs = repoManifest.syncSubdirs;

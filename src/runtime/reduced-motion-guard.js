@@ -1,4 +1,4 @@
-// 纯页内减弱动效守卫（Issue #101）：零 CDP 域依赖，支持实时热切换且保持 motionLevel="off" 最高优先级
+// In-page reduced-motion guard (Issue #101): zero CDP domain deps, hot-toggleable, motionLevel="off" always takes precedence
 (function (root, factory) {
   const api = factory(root);
   if (root) {

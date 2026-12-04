@@ -571,10 +571,10 @@ test('v1.0.7-beta.4: host-i18n rollbackAllSnapshots restores detached-then-reatt
     root: win,
     doc,
     mode: 'on',
-    dict: { exact: { Settings: '设置' } },
+    dict: { exact: { Settings: 'Cài đặt' } },
   });
-  assert.equal(txt.nodeValue, '设置');
-  assert.equal(btn.getAttribute('aria-label'), '设置');
+  assert.equal(txt.nodeValue, 'Cài đặt');
+  assert.equal(btn.getAttribute('aria-label'), 'Cài đặt');
 
   // Simulate React temporarily detaching node while tracker prunes, then reattaching same node
   doc.body.removeChild(btn);
@@ -850,7 +850,7 @@ test('v1.0.7: thought-client auto-translates asynchronously updated & newly adde
   const nav = doc.createElement('nav');
   const bc1 = doc.createElement('a');
   bc1.setAttribute('data-testid', 'breadcrumb-segment');
-  bc1.appendChild(doc.createTextNode('obsidian-prism'));
+  bc1.appendChild(doc.createTextNode('agy-prism-studio'));
   const bc2 = doc.createElement('a');
   bc2.setAttribute('data-testid', 'breadcrumb-segment');
   const bc2Span = doc.createElement('span');
@@ -871,9 +871,9 @@ test('v1.0.7: thought-client auto-translates asynchronously updated & newly adde
   doc.body.appendChild(convView);
 
   const dict = {
-    'New Conversation': '新会话',
-    'Optimize Async Title Sync': '优化异步标题同步',
-    'Debug WebGL Rim Layer': '调试 WebGL 棱镜层',
+    'New Conversation': 'Hội thoại mới',
+    'Optimize Async Title Sync': 'Tối ưu đồng bộ tiêu đề bất đồng bộ',
+    'Debug WebGL Rim Layer': 'Gỡ lỗi lớp viền WebGL',
   };
   const batchCalls = [];
   const bridge = {
@@ -918,8 +918,8 @@ test('v1.0.7: thought-client auto-translates asynchronously updated & newly adde
     th.scanImmediate();
     await new Promise((r) => setTimeout(r, 30));
 
-    assert.equal(row1Text.nodeValue, '新会话');
-    assert.equal(bc2Text.nodeValue, '新会话');
+    assert.equal(row1Text.nodeValue, 'Hội thoại mới');
+    assert.equal(bc2Text.nodeValue, 'Hội thoại mới');
     assert.ok(th.__observedTitleRoots.has(listEl), 'titleObserver must observe conversation-list-sidebar');
     assert.ok(th.__observedTitleRoots.has(nav), 'titleObserver must observe breadcrumb nav');
     assert.equal(th.__observedTitleRoots.has(doc.body), false, 'titleObserver must NEVER observe document.body');
@@ -942,8 +942,8 @@ test('v1.0.7: thought-client auto-translates asynchronously updated & newly adde
       { type: 'characterData', target: bc2Text },
     ]);
     await new Promise((r) => setTimeout(r, 200));
-    assert.equal(row1Text.nodeValue, '优化异步标题同步', 'sidebar new conversation title must auto-translate on async characterData update');
-    assert.equal(bc2Text.nodeValue, '优化异步标题同步', 'breadcrumb new conversation title must auto-translate on async characterData update');
+    assert.equal(row1Text.nodeValue, 'Tối ưu đồng bộ tiêu đề bất đồng bộ', 'sidebar new conversation title must auto-translate on async characterData update');
+    assert.equal(bc2Text.nodeValue, 'Tối ưu đồng bộ tiêu đề bất đồng bộ', 'breadcrumb new conversation title must auto-translate on async characterData update');
     assert.equal(batchCalls.length, callsAfterInit + 1, 'simultaneous sidebar+breadcrumb updates must coalesce into 1 batch RPC');
 
     // Simulate a brand new sidebar row inserted dynamically (childList)
@@ -957,7 +957,7 @@ test('v1.0.7: thought-client auto-translates asynchronously updated & newly adde
     listEl.appendChild(row2);
     titleObs.trigger([{ type: 'childList', target: listEl, addedNodes: [row2] }]);
     await new Promise((r) => setTimeout(r, 200));
-    assert.equal(row2Text.nodeValue, '调试 WebGL 棱镜层', 'newly inserted sidebar row must auto-translate');
+    assert.equal(row2Text.nodeValue, 'Gỡ lỗi lớp viền WebGL', 'newly inserted sidebar row must auto-translate');
 
     // Disabling translateTitles disconnects titleObserver and restores latest English originals (NOT stale placeholder)
     th.setTranslateTitles(false);

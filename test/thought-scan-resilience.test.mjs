@@ -305,7 +305,7 @@ test('1) P0 deadlock fix: cancelGroup("conv:") mid-flight never locks scanTimer 
     call: async () => ({ ok: true, entries: {} }),
     translateStream: async (payload) => {
       translatedReqs.push(payload.text);
-      return { ok: true, text: `译文:${payload.text}` };
+      return { ok: true, text: `[TR]:${payload.text}` };
     },
   };
 
@@ -394,7 +394,7 @@ test('2) scanNow 4ms time-slicing yields via single-source rAF across batches, d
       requestedTexts.push(payload.text);
       // Simulate heavy DOM/extract cost per trigger so each slice exceeds 4ms after 2 triggers
       fakeClock += 2.5;
-      return { ok: true, text: `译文:${payload.text}` };
+      return { ok: true, text: `[TR]:${payload.text}` };
     },
   };
 

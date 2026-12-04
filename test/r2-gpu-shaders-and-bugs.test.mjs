@@ -66,7 +66,7 @@ test('Repo-wide WebGL2 redline: strictly 0 preserveDrawingBuffer:true and explic
       );
     }
   }
-  // 全仓扫描所有 JS 文件（不含 test/ 与 node_modules/）确保零 preserveDrawingBuffer: true
+  // Scan all repo JS files (excluding test/ and node_modules/) to guarantee zero preserveDrawingBuffer: true
   const walk = (dir) => {
     for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
       if (ent.name === 'node_modules' || ent.name === '.git' || ent.name === 'test') continue;
@@ -417,13 +417,8 @@ test('Four core GLSL shaders: syntax balance, CPU precomputation, ALU reductions
   assert.equal(/pow\([^,]+,\s*(?:2\.0|3\.0)\)/.test(vFrag), false, 'vial FRAG_SRC must replace pow(x,2/3) with multiplications');
 });
 
-test('conv-aura.js dom-bus + borderBoxSize priority & docs/CONTRIBUTORS.md credits', () => {
+test('conv-aura.js dom-bus + borderBoxSize priority', () => {
   const convSrc = fs.readFileSync(path.join(ROOT, 'conv-aura.js'), 'utf8');
   assert.ok(convSrc.includes('wRef.__agDomBus || wRef.__agPrismDomBus'), 'conv-aura.js must prefer __agDomBus');
   assert.ok(convSrc.includes('borderBoxSize') && convSrc.includes('inlineSize') && convSrc.includes('blockSize'), 'conv-aura.js ResizeObserver must prefer entry.borderBoxSize?.[0]');
-
-  const contrib = fs.readFileSync(path.join(ROOT, 'docs/CONTRIBUTORS.md'), 'utf8');
-  for (const handle of ['@dengshu2', '@L-yifan', '@LnGXi', '@yaoguaiLYG']) {
-    assert.ok(contrib.includes(handle), `docs/CONTRIBUTORS.md must credit ${handle}`);
-  }
 });

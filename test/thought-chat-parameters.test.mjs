@@ -29,7 +29,7 @@ function completion(content, finishReason = 'stop') {
 
 test('GPT-5 connection, stream and batch use compatible chat completion parameters', async (t) => {
   const requests = [];
-  let reply = '连通正常';
+  let reply = 'Kết nối bình thường';
   const service = createService(t, 'gpt-5-mini', (body) => {
     requests.push(body);
     if ('max_tokens' in body || 'temperature' in body) {
@@ -41,13 +41,13 @@ test('GPT-5 connection, stream and batch use compatible chat completion paramete
   const connection = await service.testConnection();
   assert.equal(connection.ok, true, connection.error);
   assert.equal(connection.reply, reply);
-  reply = '正在核对设置。';
+  reply = 'Đang kiểm tra cài đặt hiện tại.';
   const stream = await service.translateAiStream('Checking the current settings.');
   assert.equal(stream.engine, 'ai');
   assert.equal(stream.text, reply);
-  reply = '[0] 正在检查设置';
+  reply = '[0] Đang kiểm tra cài đặt';
   const batch = await service.translateToolSummariesBatch({ items: ['Checking the settings'], bypassCache: true });
-  assert.deepEqual(batch.items, ['正在检查设置']);
+  assert.deepEqual(batch.items, ['Đang kiểm tra cài đặt']);
 
   assert.deepEqual(requests.map((r) => r.stream), [false, true, false]);
   assert.equal(requests[0].max_completion_tokens, 160);
@@ -60,7 +60,7 @@ test('provider-prefixed o-series retries without reasoning_effort and legacy mod
   const service = createService(t, 'openai/o3-mini', (body) => {
     requests.push(body);
     if ('reasoning_effort' in body) return new Response('Unsupported reasoning_effort', { status: 422 });
-    return completion('连通正常');
+    return completion('Kết nối bình thường');
   });
 
   assert.equal((await service.testConnection()).ok, true);

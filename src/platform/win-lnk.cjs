@@ -1,4 +1,4 @@
-// 纯 Node MS-SHLLINK (.lnk) 二进制编解码与 Windows 快捷方式无损读写器（仅缓存只读 reg.exe 解析重定向桌面）
+// Pure-Node MS-SHLLINK (.lnk) binary codec and lossless Windows shortcut editor (uses cached read-only reg.exe only for redirected Desktop)
 'use strict';
 
 const { execFile, execFileSync } = require('child_process');
@@ -7,8 +7,8 @@ const os = require('os');
 const path = require('path');
 const { IS_WIN, assertSafeRegularFileSync, writeFileAtomicNoSymlinkSync } = require('../utils/fs-safe.cjs');
 
-const WIN_SHELL_DESKTOP_CACHE_SYM = Symbol.for('obsidianPrism.winShellDesktopCache');
-const WIN_SHELL_DESKTOP_INFLIGHT_SYM = Symbol.for('obsidianPrism.winShellDesktopInflight');
+const WIN_SHELL_DESKTOP_CACHE_SYM = Symbol.for('agyPrismStudio.winShellDesktopCache');
+const WIN_SHELL_DESKTOP_INFLIGHT_SYM = Symbol.for('agyPrismStudio.winShellDesktopInflight');
 const WIN_SHELL_DESKTOP_REG_TIMEOUT_MS = 1500;
 const WIN_SHELL_DESKTOP_REG_MAX_BUFFER = 64 * 1024;
 const WIN_DESKTOP_REG_QUERIES = Object.freeze([
@@ -299,7 +299,7 @@ function parseWindowsLnkBuffer(buf, lnkPath = '') {
   const extraDataStart = offset;
   const extraDataBuf = buf.subarray(extraDataStart);
 
-  // 4 级目标路径解析：LinkInfo -> ExtraData(EnvironmentVariableDataBlock) -> RELATIVE_PATH -> LinkTargetIDList
+  // 4-tier target path resolution: LinkInfo -> ExtraData(EnvironmentVariableDataBlock) -> RELATIVE_PATH -> LinkTargetIDList
   let targetPath = linkInfoBuf ? extractTargetFromLinkInfo(linkInfoBuf) : '';
   if (!targetPath) {
     targetPath = extractTargetFromExtraData(extraDataBuf);
@@ -314,7 +314,7 @@ function parseWindowsLnkBuffer(buf, lnkPath = '') {
   if (!targetPath && idListPayload) {
     targetPath = extractTargetFromIdList(idListPayload);
   }
-  // 当 LinkInfo 仅含 ANSI 且含高位字节（非纯 ASCII 本地代码页）时，优先用 UTF-16LE 的 RELATIVE_PATH / IDList 还原准确 Unicode 路径
+  // When LinkInfo has only ANSI with high bytes (non-ASCII local codepage), prefer UTF-16LE RELATIVE_PATH / IDList for accurate Unicode paths
   if (targetPath && /[^\x00-\x7f]/.test(targetPath) && linkInfoBuf && linkInfoBuf.readUInt32LE(4) < 0x24) {
     const unicodeFallback =
       extractTargetFromExtraData(extraDataBuf) ||
@@ -368,7 +368,7 @@ function encodeLnkStringDataField(text, isUnicode) {
   return Buffer.concat([header, payload]);
 }
 
-// 严格遵守 MS-SHLLINK 规范更新 COMMAND_LINE_ARGUMENTS，100% 原样保留其余 Header/IDList/LinkInfo/StringData/ExtraData 字节
+// Update COMMAND_LINE_ARGUMENTS per MS-SHLLINK spec while preserving all other Header/IDList/LinkInfo/StringData/ExtraData bytes intact
 function updateWindowsLnkArguments(buf, nextArguments) {
   const parsed = parseWindowsLnkBuffer(buf);
   const nextStr = String(nextArguments || '');
@@ -386,7 +386,7 @@ function updateWindowsLnkArguments(buf, nextArguments) {
     return Buffer.concat([prefix, argChunk, suffix]);
   }
 
-  // ANSI .lnk 写入非 ASCII 参数时，升格 IsUnicode 并无损转码现有 StringData 字段，保留 Header/IDList/LinkInfo/ExtraData 原样
+  // When writing non-ASCII args to an ANSI .lnk, upgrade IsUnicode and transcode existing StringData losslessly while keeping Header/IDList/LinkInfo/ExtraData intact
   const nextFlags = (parsed.flags | LNK_FLAG_IS_UNICODE | LNK_FLAG_HAS_ARGUMENTS) >>> 0;
   const beforeStrings = Buffer.from(buf.subarray(0, parsed.offsets.stringDataStart));
   beforeStrings.writeUInt32LE(nextFlags, 20);
@@ -416,7 +416,7 @@ function writeWindowsLnkArgumentsSync(lnkPath, nextArguments) {
   const { resolved } = assertSafeRegularFileSync(lnkPath, LNK_MAX_FILE_BYTES);
   const origBuf = fs.readFileSync(resolved);
   const nextBuf = updateWindowsLnkArguments(origBuf, nextArguments);
-  // 写盘前自检：确保新二进制可被严格回读且参数 100% 匹配
+  // Pre-write self-check: verify the rebuilt binary round-trips cleanly with exact matching arguments
   const verify = parseWindowsLnkBuffer(nextBuf, resolved);
   if (verify.arguments !== String(nextArguments || '')) {
     throw new Error('Updated .lnk verification mismatch');

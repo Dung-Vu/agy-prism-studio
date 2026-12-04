@@ -1,4 +1,4 @@
-// 模块域单测：Wave P3-C 运行时总线零放大、PR #120 同步回流清除、alert.css RTL :has 剥离、thought-client 切页零同步批测与 Worker 零 MSAA 守护
+// Module tests: Wave P3-C runtime bus zero-amplification, PR #120 sync-reflow removal, alert.css RTL :has stripping, thought-client zero sync batch measure & Worker zero-MSAA guard
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -402,7 +402,7 @@ function createRichMockDom() {
   return { win, doc, html, head, body, makeEl, makeText, mos, ios, flushRafs, advance, getNow: () => now, setNow: (v) => { now = v; } };
 }
 
-// ── 1) ui-runtime: isConvRunning(true) 透传 + onRootMutations 批量上限保护 (bS >= 40) + 编辑器光标保护 ──
+// ── 1) ui-runtime: isConvRunning(true) forwarding + onRootMutations batch cap (bS >= 40) + editor caret guard ──
 test('1) ui-runtime: forwards skipSyncVis=true to convAuraMod.isConvRunning on hot paths & caps bulk mutation classification at 40 while preserving inEditor caretDirty', () => {
   const env = createRichMockDom();
   const uiSrc = fs.readFileSync(path.join(ROOT, 'ui-runtime.js'), 'utf8');
@@ -445,11 +445,11 @@ test('1) ui-runtime: forwards skipSyncVis=true to convAuraMod.isConvRunning on h
   env.flushRafs(16);
   env.advance(50);
 
-  // 校验所有增量热路径（scheduleSync / runSync / scheduleHostEnhancerSync）调用 isConvRunning 均传递 skipSyncVis === true（0 同步 checkVisibility 风险）
+  // Verify incremental hot paths (scheduleSync / runSync / scheduleHostEnhancerSync) pass skipSyncVis === true to isConvRunning (0 sync checkVisibility risk)
   const rootMo = env.mos.find((m) => m.active && m.target === env.html);
   assert.ok(rootMo, 'ui-runtime root MutationObserver must be active');
 
-  // 触发非 full 的 low-pri 变更（flags.l）以及主题属性变更（flags.t），覆盖 scheduleSync + runSync + scheduleHostEnhancerSync 三处热路径
+  // Trigger non-full low-pri mutation (flags.l) and theme attr mutation (flags.t) covering scheduleSync + runSync + scheduleHostEnhancerSync
   const preBlock = env.makeEl('pre', { text: 'console.log(1)' });
   msgList.appendChild(preBlock);
   rootMo.emit([{ type: 'childList', target: msgList, addedNodes: [preBlock], removedNodes: [] }]);
@@ -462,7 +462,7 @@ test('1) ui-runtime: forwards skipSyncVis=true to convAuraMod.isConvRunning on h
   assert.ok(convRunCalls.length >= 2, `ui-runtime must invoke convAuraMod.isConvRunning on incremental scheduleSync/runSync/enhancer paths (got ${convRunCalls.length})`);
   assert.ok(convRunCalls.every((c) => c.skipSyncVis === true), `Every hot-path isConvRunning call must pass skipSyncVis=true, got ${JSON.stringify(convRunCalls)}`);
 
-  // 校验 onRootMutations 批量上限保护：一次切页挂入 80 个复杂子树时，bS >= 40 后短路不再逐节点跑 classifyDirtySubtree
+  // Verify onRootMutations batch cap: mounting 80 complex subtrees short-circuits at bS >= 40 without running classifyDirtySubtree on every node
   let qsCount = 0;
   const bulkNodes = [];
   for (let i = 0; i < 80; i += 1) {
@@ -483,7 +483,7 @@ test('1) ui-runtime: forwards skipSyncVis=true to convAuraMod.isConvRunning on h
   assert.ok(env.win.__agPrism.getState().perf.syncCount > syncBefore, 'Bulk mutation short-circuit must still schedule a sync');
   assert.ok(convRunCalls.every((c) => c.skipSyncVis === true), 'Post-mutation scheduleSync/runSync must still pass skipSyncVis=true');
 
-  // 校验编辑器内打字增删节点保持 caretDirty（平滑光标正常排队），且绝不误置 dirtyFlags.c 导致全量 sync
+  // Verify typing inside editor keeps caretDirty (smooth caret queues) without falsely setting dirtyFlags.c for full sync
   caretQueueCalls.length = 0;
   const syncBeforeType = env.win.__agPrism.getState().perf.syncCount;
   const typedSpan = env.makeEl('span', { text: 'a' });
@@ -498,7 +498,7 @@ test('1) ui-runtime: forwards skipSyncVis=true to convAuraMod.isConvRunning on h
   env.win.__agPrism.destroy();
 });
 
-// ── 2) stream-choreography: veil & sidebar glide pill 迁入 #ag-prism-overlay-portal + isConvRunning(true) ──
+// ── 2) stream-choreography: veil & sidebar glide pill moved to #ag-prism-overlay-portal + isConvRunning(true) ──
 test('2) stream-choreography: mounts liftoff veil & sidebar glide pill inside #ag-prism-overlay-portal (0 body direct append) and calls isConvRunning(true)', () => {
   const env = createRichMockDom();
   const prevDoc = globalThis.document;
@@ -533,7 +533,7 @@ test('2) stream-choreography: mounts liftoff veil & sidebar glide pill inside #a
       notifyMascot: () => {},
     });
 
-    // 1. Home -> FormalConv 触发 liftoff veil
+    // 1. Home -> FormalConv triggers liftoff veil
     const home = env.makeEl('div', { className: 'agy-home' });
     const homeIb = env.makeEl('div', { 'data-testid': 'agent-input-box' });
     home.appendChild(homeIb);
@@ -554,7 +554,7 @@ test('2) stream-choreography: mounts liftoff veil & sidebar glide pill inside #a
     const veil = env.doc.querySelector('.ag-cs-liftoff-veil');
     assert.ok(veil && veil.parentElement === portal, 'Liftoff veil must mount inside #ag-prism-overlay-portal, NOT document.body');
 
-    // 2. 侧边栏切换触发 sidebar glide pill
+    // 2. Sidebar switch triggers sidebar glide pill
     const list = env.makeEl('div', { 'data-testid': 'conversation-list-sidebar' });
     const row1 = env.makeEl('div', { 'data-testid': 'conversation-row-sidebar', 'data-cascade-id': 'c1', 'data-selected': 'true' });
     const row2 = env.makeEl('div', { 'data-testid': 'conversation-row-sidebar', 'data-cascade-id': 'c2', 'data-selected': 'false' });
@@ -573,7 +573,7 @@ test('2) stream-choreography: mounts liftoff veil & sidebar glide pill inside #a
     assert.ok(pill && pill.parentElement === portal, 'Sidebar glide pill must mount inside #ag-prism-overlay-portal, NOT document.body');
     assert.equal(env.body.children.filter((c) => c.classList.contains('ag-cs-liftoff-veil') || c.classList.contains('ag-cs-sidebar-glide-pill')).length, 0, '0 direct veil/pill children on document.body');
 
-    // 3. syncHeroCCaustics + syncDualStreamEngine 均传 isConvRunning(true)
+    // 3. syncHeroCCaustics and syncDualStreamEngine both call isConvRunning(true)
     runningArgs.length = 0;
     ctl.syncHeroCCaustics([]);
     ctl.syncDualStreamEngine();
@@ -591,7 +591,7 @@ test('2) stream-choreography: mounts liftoff veil & sidebar glide pill inside #a
   }
 });
 
-// ── 3) home-ripple-host: isCB() 250ms 缓存 + isConvRunning(true) + conv DPR<=1.25 + conv minGap>=16ms + noRen() ──
+// ── 3) home-ripple-host: isCB() 250ms cache + isConvRunning(true) + conv DPR<=1.25 + conv minGap>=16ms + noRen() ──
 test('3) home-ripple-host: caches isCB() within 250ms, passes isConvRunning(true), caps conv DPR<=1.25 & cadence>=16ms while keeping home crisp, and preserves noRen()', () => {
   const env = createRichMockDom();
   const prevDoc = globalThis.document;
@@ -661,19 +661,19 @@ test('3) home-ripple-host: caches isCB() within 250ms, passes isConvRunning(true
     assert.ok(mount && mount.mode === 'conv', 'Should mount in conv mode');
     assert.ok(mount.dpr <= 1.25, `conv mode DPR must be capped <= 1.25 even on DPR=2 quality mode (got ${mount.dpr})`);
 
-    // 多次热帧和 pointermove（在 250ms 窗口内）应命中 isCB() 缓存（0 次额外 browser-hole querySelector）
+    // Repeated hot frames and pointermove within 250ms window must hit isCB() cache (0 extra browser-hole querySelector calls)
     const holeAfterMount = holeQsCount;
     for (let i = 0; i < 6; i += 1) {
-      env.flushRafs(4); // 仅前进 4ms（< 16ms conv 封顶，同时 < 250ms 缓存窗口）
+      env.flushRafs(4); // advance 4ms (< 16ms conv cap and < 250ms cache window)
       mount.onMove({ clientX: 50 + i * 5, clientY: 60 });
     }
     assert.equal(holeQsCount, holeAfterMount, `isCB() must stay cached within 250ms window (extra queries: ${holeQsCount - holeAfterMount})`);
     assert.ok(runArgs.length > 0 && runArgs.every((a) => a === true), `home-ripple-host must always pass skipSyncVis=true to isConvRunning, got ${JSON.stringify(runArgs)}`);
 
-    // 在 24ms 窗口内（6x 4ms），由于 conv minGap >= 16ms，实际重绘次数必须受限（不会每 4ms 重绘一次）
+    // Over a 24ms window (6x 4ms), conv minGap >= 16ms caps actual repaints (never redraws every 4ms)
     assert.ok(drawCalls <= 3, `conv active frame cadence must be capped >= 16ms (got ${drawCalls} draws in 24ms)`);
 
-    // 切回 home 模式时恢复完整 DPR (2.0 in quality)
+    // Switching back to home mode restores full DPR (2.0 in quality)
     mainBody.remove();
     const home = env.makeEl('div', { className: 'agy-home' });
     env.body.appendChild(home);
@@ -683,7 +683,7 @@ test('3) home-ripple-host: caches isCB() within 250ms, passes isConvRunning(true
     assert.equal(ctl.getMount().dpr, 2, 'home mode must keep full quality DPR=2.0 without degradation');
     ctl.unmount();
 
-    // 验证 noRen() 完整保留：当 WebGL2/2D 都返回 mode:'none' 时立刻进入 sleeping
+    // Verify noRen() remains intact: enters sleeping immediately when both WebGL2 and 2D return mode:'none'
     const noneCtl = homeRippleMod.createHomeRippleController({
       rippleCore: {
         ...mockRc,
@@ -715,7 +715,7 @@ test('3) home-ripple-host: caches isCB() within 250ms, passes isConvRunning(true
   }
 });
 
-// ── 4) ui-runtime: #ag-prism-host-alert-css 在 LTR 默认页彻底剥离 6 条 RTL-has 规则，插入 RTL 时按需恢复，destroy 完整复原 ──
+// ── 4) ui-runtime: #ag-prism-host-alert-css strips 6 RTL-has rules on LTR pages, restores on RTL insert, restores fully on destroy ──
 test('4) ui-runtime: strips all 6 RTL-has rules from #ag-prism-host-alert-css on LTR pages, lazily restores on RTL insertion/attr, and restores original CSS on destroy', () => {
   const env = createRichMockDom();
   const uiSrc = fs.readFileSync(path.join(ROOT, 'ui-runtime.js'), 'utf8');
@@ -746,7 +746,7 @@ test('4) ui-runtime: strips all 6 RTL-has rules from #ag-prism-host-alert-css on
   assert.ok(singleton.textContent.includes('.keep-ltr{color:orange}'), 'Mixed selector rule must retain its non-RTL selector .keep-ltr');
   assert.equal(/^\s*\//.test(singleton.textContent.replace(/\/\*[\s\S]*?\*\//g, '')), false, 'Leading CSS comment must NOT leave dangling "/" corruption');
 
-  // 动态插入带 dir="rtl" 的内容后，按需恢复完整 RTL alert.css
+  // Dynamically inserting dir="rtl" content restores full RTL alert.css on demand
   const rootMo = env.mos.find((m) => m.active && m.target === env.html);
   const rtlDiv = env.makeEl('div', { dir: 'rtl', text: 'مرحبا' });
   env.body.appendChild(rtlDiv);
@@ -756,13 +756,13 @@ test('4) ui-runtime: strips all 6 RTL-has rules from #ag-prism-host-alert-css on
   env.flushRafs(16);
   assert.equal(singleton.textContent, alertCssWith6Rtl, 'Singleton must lazily restore full alert.css once an RTL element enters DOM');
 
-  // destroy() 必须把原始完整 CSS 复原回全部被去重的宿主 <style>
+  // destroy() must restore original full CSS to all deduplicated host <style> elements
   env.win.__agPrism.destroy();
   assert.equal(env.doc.getElementById('ag-prism-host-alert-css'), null);
   assert.equal(hostSt1.textContent, alertCssWith6Rtl);
   assert.equal(hostSt2.textContent, alertCssWith6Rtl);
 
-  // 初始 LTR -> 属性变更 dir="rtl" 也必须触发恢复
+  // Initial LTR -> attribute mutation dir="rtl" must also trigger restoration
   const env2 = createRichMockDom();
   const stOnly = env2.makeEl('style', { text: alertCssWith6Rtl });
   env2.body.appendChild(stOnly);
@@ -780,7 +780,7 @@ test('4) ui-runtime: strips all 6 RTL-has rules from #ag-prism-host-alert-css on
   env2.win.__agPrism.destroy();
 });
 
-// ── 5) dom-bus: 全局 characterData 变更零广播放大（非 characterData 订阅者 0 回调、0 filter 扫描、混合批次剔除 characterData） ──
+// ── 5) dom-bus: zero broadcast amplification for characterData (0 callbacks / 0 filter scans for non-characterData subscribers; mixed batches filtered) ──
 test('5) dom-bus: prevents characterData broadcast amplification to non-characterData subscribers on pure & mixed batches', () => {
   const env = createRichMockDom();
   const bus = domBusMod.createInstance(env.doc, env.win);
@@ -807,7 +807,7 @@ test('5) dom-bus: prevents characterData broadcast amplification to non-characte
   const rootMo = env.mos.find((m) => m.active && m.target === env.html);
   assert.ok(rootMo && rootMo.opts.characterData === true, 'rootMo must enable characterData for host-i18n-dom');
 
-  // 1. 纯流式吐字 characterData 洪峰（50 条）：ui-runtime 与 enhancer 必须 0 回调、0 filter 调用
+  // 1. Streaming characterData flood (50 records): ui-runtime and enhancer must see 0 callbacks and 0 filter invocations
   const cdBurst = Array.from({ length: 50 }, (_, i) => ({ type: 'characterData', target: env.makeText(`tok-${i}`) }));
   rootMo.emit(cdBurst);
   assert.equal(i18nBatches.length, 1);
@@ -816,7 +816,7 @@ test('5) dom-bus: prevents characterData broadcast amplification to non-characte
   assert.equal(enhBatches.length, 0, 'host-workbench-enhancer must NOT be woken by pure characterData streaming burst');
   assert.equal(enhFilterCalls, 0, 'Non-characterData subscriber filter must NOT be evaluated on pure characterData burst');
 
-  // 2. 混合批次（characterData + childList + attributes）：非 characterData 订阅者严禁收到任何 characterData 记录
+  // 2. Mixed batch (characterData + childList + attributes): non-characterData subscribers must never receive characterData records
   const dummyDiv = env.makeEl('div');
   rootMo.emit([
     { type: 'characterData', target: env.makeText('stream-1') },
@@ -835,7 +835,7 @@ test('5) dom-bus: prevents characterData broadcast amplification to non-characte
   bus.dispose(env.doc, env.win);
 });
 
-// ── 6) thought-client: 切页首帧 hasVisIo() 下 0 同步 getBoundingClientRect / checkVisibility 批测 + 无 IO 回退单批上限 32 ──
+// ── 6) thought-client: 0 sync getBoundingClientRect/checkVisibility on first frame under hasVisIo() + <= 32 batch cap without IO ──
 test('6) thought-client: defers unobserved page-switch targets to shared IO (0 sync getBoundingClientRect/checkVisibility) and caps sync probe fallback at 32', async () => {
   const env = createRichMockDom();
   const bus = domBusMod.createInstance(env.doc, env.win);
@@ -857,7 +857,7 @@ test('6) thought-client: defers unobserved page-switch targets to shared IO (0 s
     return el;
   };
 
-  // 构造 10 个历史展开思考块 + 1 个最新思考块（仅最新块允许即时处理，历史块须交给 IO 零同步回流）
+  // Build 10 historical expanded thought blocks + 1 latest block (only latest may run immediately; history defers to IO)
   const histPanels = [];
   for (let i = 0; i < 10; i += 1) {
     const wrap = env.makeEl('div');
@@ -868,13 +868,13 @@ test('6) thought-client: defers unobserved page-switch targets to shared IO (0 s
     conv.appendChild(wrap);
     histPanels.push(body);
   }
-  // 1 个最新块（未展开不阻塞）
+  // 1 latest block (collapsed, non-blocking)
   const latestWrap = env.makeEl('div');
   latestWrap.appendChild(env.makeEl('button', { 'data-testid': 'thinking-collapsible-trigger', 'aria-expanded': 'false', text: 'Thought for 2s' }));
   latestWrap.appendChild(env.makeEl('div', { text: 'Latest thought body.' }));
   conv.appendChild(latestWrap);
 
-  // 构造 8 个展开工具组（内含嵌套 tool-call-row）
+  // Build 8 expanded tool groups (with nested tool-call-row)
   const toolBodies = [];
   const nestedRows = [];
   for (let i = 0; i < 8; i += 1) {
@@ -890,7 +890,7 @@ test('6) thought-client: defers unobserved page-switch targets to shared IO (0 s
     nestedRows.push(row);
   }
 
-  // 构造 8 条侧边栏标题
+  // Build 8 sidebar titles
   const titleRows = [];
   for (let i = 0; i < 8; i += 1) {
     const r = instrument(env.makeEl('div', { 'data-testid': 'conversation-row-sidebar', text: `Refactor runtime bus ${i}` }));
@@ -898,13 +898,13 @@ test('6) thought-client: defers unobserved page-switch targets to shared IO (0 s
     titleRows.push(r);
   }
 
-  // mock fetch 拦截翻译请求（本地零外网）
+  // Mock fetch to intercept translation requests (zero network)
   const fetchedTexts = [];
   env.win.fetch = async (_url, init) => {
     const bodyObj = JSON.parse(String(init?.body || '{}'));
     const arr = Array.isArray(bodyObj.texts) ? bodyObj.texts : [bodyObj.text || ''];
     fetchedTexts.push(...arr);
-    return { ok: true, json: async () => ({ ok: true, translations: arr.map((t) => `[译]${t}`), text: `[译]${arr[0] || ''}` }) };
+    return { ok: true, json: async () => ({ ok: true, translations: arr.map((t) => `[vi]${t}`), text: `[vi]${arr[0] || ''}` }) };
   };
 
   vm.runInNewContext(thoughtSrc, env.win);
@@ -924,18 +924,18 @@ test('6) thought-client: defers unobserved page-switch targets to shared IO (0 s
   env.advance(100);
   env.flushRafs(16);
 
-  // 首帧扫描：所有未观测的历史思考块/工具容器/嵌套工具行/侧边栏标题均 0 同步 getBoundingClientRect & 0 checkVisibility
+  // First-frame scan: 0 sync getBoundingClientRect & 0 checkVisibility across unobserved historical blocks/tools/sidebar titles
   assert.equal(rectCount, 0, `First-frame page-switch scan with hasVisIo() must execute 0 sync getBoundingClientRect on unobserved targets (got ${rectCount})`);
   assert.equal(visCount, 0, `First-frame page-switch scan with hasVisIo() must execute 0 sync checkVisibility on unobserved targets (got ${visCount})`);
 
-  // 校验 IO 已注册历史思考块与工具容器，且未重复观测工具容器内部的嵌套 tool-call-row
+  // Verify IO registered historical thought blocks and tool containers without double-observing nested tool-call-row elements
   const io = env.ios.find((x) => x.active);
   assert.ok(io, 'Shared IntersectionObserver must be active');
   assert.ok(io.observed.has(histPanels[0]), 'Historical thought panel must be registered on shared IO');
   assert.ok(io.observed.has(toolBodies[0]), 'Tool group container must be registered on shared IO');
   assert.equal(io.observed.has(nestedRows[0]), false, 'Nested tool-call-row inside observed tool container must NOT be double-observed');
 
-  // 触发 IO 首回调：仅目标进入视口后按需处理，且仍为 0 同步 getBoundingClientRect
+  // Trigger first IO callback: only targets entering viewport are processed, still with 0 sync getBoundingClientRect
   io.emit([
     { target: histPanels[0], isIntersecting: true },
     { target: toolBodies[0], isIntersecting: true },
@@ -948,7 +948,7 @@ test('6) thought-client: defers unobserved page-switch targets to shared IO (0 s
   env.win.__agPrismThought.destroy();
   bus.dispose(env.doc, env.win);
 
-  // 无 IO 环境降级校验：单批同步 rect 探测上限严格 <= 32
+  // Fallback check without IO: single-batch sync rect probes strictly <= 32
   const envNoIo = createRichMockDom();
   delete envNoIo.win.IntersectionObserver;
   const conv2 = envNoIo.makeEl('div', { 'data-testid': 'conversation-view', 'data-cascade-id': 'no-io-conv' });
@@ -970,7 +970,7 @@ test('6) thought-client: defers unobserved page-switch targets to shared IO (0 s
   envNoIo.win.__agPrismThought.destroy();
 });
 
-// ── 7) ripple-worker: Worker WebGL2 显式禁 MSAA/depth/stencil + quality 模式下柔和光晕 DPR<=1.5（同时保留主页点阵 2.0 锐利度） ──
+// ── 7) ripple-worker: Worker WebGL2 disables MSAA/depth/stencil + soft glow DPR<=1.5 in quality mode (keeping home dot-grid 2.0 crispness) ──
 test('7) ripple-worker: disables MSAA/depth/stencil on Worker WebGL2 contexts and caps quality glow DPR <= 1.5 while preserving crisp home ripple DPR 2.0', () => {
   const expectedGlOpts = 'antialias:false,depth:false,stencil:false,preserveDrawingBuffer:false';
   assert.ok(rippleWorkerMod.PROBE_WORKER_SRC.includes(expectedGlOpts), 'PROBE_WORKER_SRC must explicitly disable MSAA/depth/stencil');

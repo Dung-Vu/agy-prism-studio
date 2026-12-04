@@ -1,4 +1,4 @@
-// JS Token 序列化、字面量解码、文本压缩与嵌入 CSS/静态表压缩工具
+// JS token serializer, literal decoder, text minifier, and embedded CSS/table compressor
 'use strict';
 
 const {

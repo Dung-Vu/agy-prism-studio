@@ -1,20 +1,20 @@
-// 全量卸载清理表达式（REMOVE_EXPRESSION）与磁盘数据清理白名单（与 install-manifest.cjs 严格对齐）
+// Full-uninstall cleanup expression (REMOVE_EXPRESSION) & disk data purge allowlist (synced with install-manifest.cjs)
 'use strict';
 
 const { STYLE_ID, LEGACY_STYLE_ID } = require('../config/schema.cjs');
 const channelTeardowns = require('./channel-teardowns.cjs');
 
-// 与 src/platform/install-manifest.cjs 中 PURGE_DATA_FILES 保持完全一致
+// Kept 100% in sync with PURGE_DATA_FILES in src/platform/install-manifest.cjs
 const PURGE_DATA_FILES = Object.freeze([
-  'obsidian-prism-config.backup.json',
-  'obsidian-prism-thought.json',
-  'obsidian-prism-thought-cache.json',
-  'obsidian-prism-usage-rollup-cache.json',
-  'obsidian-prism-storage-guard-state.json',
-  'obsidian-prism-sidebar.json',
-  'obsidian-prism-sidebar.json.lock',
-  'obsidian-prism-wallpaper.json',
-  'obsidian-prism-suggester.json',
+  'agy-prism-studio-config.backup.json',
+  'agy-prism-studio-thought.json',
+  'agy-prism-studio-thought-cache.json',
+  'agy-prism-studio-usage-rollup-cache.json',
+  'agy-prism-studio-storage-guard-state.json',
+  'agy-prism-studio-sidebar.json',
+  'agy-prism-studio-sidebar.json.lock',
+  'agy-prism-studio-wallpaper.json',
+  'agy-prism-studio-suggester.json',
 ]);
 
 const REMOVE_EXPRESSION = `(() => {

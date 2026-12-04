@@ -1,4 +1,4 @@
-// Obsidian Prism Daemon / CDP / React Fiber / Telemetry 周期性微卡治理专项单测
+// AGY Prism Studio Daemon / CDP / React Fiber / Telemetry periodic anti-microstutter regression tests
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

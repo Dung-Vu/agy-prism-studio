@@ -100,7 +100,6 @@ const LEGACY_SIZE_RATCHET = Object.freeze({
   'stream-choreography.js': { maxLines: 1775, maxBytes: 67500 },
   'style.css': { maxLines: 860, maxBytes: 209554 },
   'tools/install-plugin.cjs': { maxLines: 2395, maxBytes: 91058 },
-  'tools/patch-asar.cjs': { maxLines: 1402, maxBytes: 44329 },
   'ui-runtime.js': { maxLines: 3125, maxBytes: 151637 },
   'usage-core.js': { maxLines: 832, maxBytes: 38862 },
   'vendor/clawd-mascot/octopath-stage-webgl.js': { maxLines: 1920, maxBytes: 83926 },
@@ -136,13 +135,6 @@ const LEGACY_SIZE_RATCHET = Object.freeze({
   'vendor/wallpaper/wallpaper-client.js': { maxLines: 855, maxBytes: 36850 },
   'vendor/wallpaper/wallpaper-service.mjs': { maxLines: 1791, maxBytes: 58950 },
   'vial-core.js': { maxLines: 1776, maxBytes: 74852 },
-  'workbench/app.js': { maxLines: 4832, maxBytes: 224677 },
-  'workbench/replica.js': { maxLines: 1803, maxBytes: 95421 },
-  'workbench/server.cjs': { maxLines: 924, maxBytes: 32965 },
-  'workbench/studio.js': { maxLines: 3175, maxBytes: 136197 },
-  'workbench/styles/studio-preview.css': { maxLines: 2555, maxBytes: 67388 },
-  'workbench/styles/v2-components.css': { maxLines: 4319, maxBytes: 111849 },
-  'workbench/styles/workbench-shell.css': { maxLines: 940, maxBytes: 21186 },
 });
 
 // Legacy CSS --_* and <=4-char short variables in style.css (Constitution Law 6: strictly non-growing).
@@ -229,11 +221,8 @@ test('Law 1: Zero external runtime node_modules dependencies, 0 static/Worker cy
           if (browserOnly && target.startsWith('sidecars/')) {
             layerViolations.push(`${f} (browser) -> ${target} (sidecars/)`);
           }
-          if (f.startsWith('sidecars/') && /^(?:scripts|workbench|installer)\//.test(target)) {
+          if (f.startsWith('sidecars/') && /^(?:scripts|installer)\//.test(target)) {
             layerViolations.push(`${f} (L3 sidecar) -> ${target} (L4)`);
-          }
-          if (f.startsWith('tools/') && target.startsWith('workbench/')) {
-            layerViolations.push(`${f} (tools) -> ${target} (workbench)`);
           }
           const tSrcLayer = getSrcInternalLayer(target);
           if (fSrcLayer >= 0 && tSrcLayer >= 0 && fSrcLayer < tSrcLayer) {
@@ -247,10 +236,6 @@ test('Law 1: Zero external runtime node_modules dependencies, 0 static/Worker cy
         if (browserOnly) {
           layerViolations.push(`${f} (browser) imports Node builtin "${spec}"`);
         }
-      } else if (spec.startsWith('/') && f.startsWith('workbench/')) {
-        // Browser HTTP ESM route served by workbench/server.cjs (e.g. /shared/sidebar-state-machine.mjs)
-      } else if (spec === 'electron' && f === 'tools/patch-asar.cjs') {
-        // Legacy Electron host-internal snippet string inside tools/patch-asar.cjs --clean-legacy
       } else if (!spec.includes('${') && !spec.startsWith('http://') && !spec.startsWith('https://')) {
         // Guard against real third-party npm imports
         const barePkg = spec.split('/')[0];
@@ -352,7 +337,7 @@ test('Law 6b: Runtime innerHTML / outerHTML / insertAdjacentHTML write ratchet p
 
   for (const f of ALL_FILES) {
     if (!/\.(?:mjs|cjs|js)$/.test(f)) continue;
-    if (f.startsWith('test/') || f.startsWith('workbench/')) continue;
+    if (f.startsWith('test/')) continue;
     const clean = stripJsComments(fs.readFileSync(path.join(ROOT, f), 'utf8'));
     let nonEmptyCount = 0;
     let emptyCount = 0;

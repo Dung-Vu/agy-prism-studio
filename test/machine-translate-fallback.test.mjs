@@ -442,8 +442,8 @@ test('2) google:proxy 429 cools down only google:proxy, seamlessly falls back to
     // Request 2 within 60s cooldown: must skip google:proxy completely AND reuse cached Bing token
     now += 15_000;
     const prevGoogleProxyCalls = routeCalls.filter((c) => c.routeId === 'google:proxy').length;
-    const out2 = await svc.translateMachine('请通过 Bing 回退验证英文映射。', null, 'en');
-    assert.equal(out2, '[BING:en] 请通过 Bing 回退验证英文映射。');
+    const out2 = await svc.translateMachine('\u8bf7\u901a\u8fc7 Bing \u56de\u9000\u9a8c\u8bc1\u82f1\u6587\u6620\u5c04\u3002', null, 'en');
+    assert.equal(out2, '[BING:en] \u8bf7\u901a\u8fc7 Bing \u56de\u9000\u9a8c\u8bc1\u82f1\u6587\u6620\u5c04\u3002');
     assert.equal(
       routeCalls.filter((c) => c.routeId === 'google:proxy').length,
       prevGoogleProxyCalls,
@@ -588,12 +588,12 @@ test('4) Throttle queue caps concurrency and spacing; machine cooldowns have 0 i
         await new Promise((r) => setTimeout(r, 45));
         activeMt -= 1;
         const q = new URL(url).searchParams.get('q') || '';
-        return new Response(JSON.stringify([[[`译:${q}`, q]]]), { status: 200 });
+        return new Response(JSON.stringify([[[`TR:${q}`, q]]]), { status: 200 });
       },
       fetchImpl: async (url) => {
         if (String(url).includes('/chat/completions')) {
           aiHits += 1;
-          return new Response(JSON.stringify({ choices: [{ message: { content: 'AI 润色结果 unaffected' } }] }), {
+          return new Response(JSON.stringify({ choices: [{ message: { content: 'AI refined output unaffected' } }] }), {
             status: 200,
             headers: { 'Content-Type': 'application/json' },
           });
@@ -625,7 +625,7 @@ test('4) Throttle queue caps concurrency and spacing; machine cooldowns have 0 i
     await assert.rejects(() => svc.translateMachine('Machine routes are cooling down now.', null, 'zh-CN'), /HTTP 429/);
 
     const aiRes = await svc.translateAiStream('AI translation must stay completely independent of machine cooldown.', null, null, 'zh-CN');
-    assert.equal(aiRes.text, 'AI 润色结果 unaffected');
+    assert.equal(aiRes.text, 'AI refined output unaffected');
     assert.equal(aiHits, 1);
 
     svc.dispose();
@@ -647,11 +647,11 @@ test('5) diagnose({ mode: "machine" }) reports winning route and clear 429 prefi
           if (routeId === 'google:proxy') return new Response('429 via SuperSecretProxy99', { status: 429 });
           if (routeId === 'bing:proxy') {
             if (url === 'https://www.bing.com/translator') return new Response(makeMockBingPageHtml(), { status: 200 });
-            return new Response('[{"translations":[{"text":"好"}]}]', { status: 200 });
+            return new Response('[{"translations":[{"text":"Được"}]}]', { status: 200 });
           }
         } else if (scenario === 'google_direct_ok') {
           if (routeId.endsWith(':proxy')) return new Response('429 proxy', { status: 429 });
-          if (routeId === 'google:direct') return new Response('[[["好","ok"]]]', { status: 200 });
+          if (routeId === 'google:direct') return new Response('[[["Được","ok"]]]', { status: 200 });
         } else if (scenario === 'all_429') {
           return new Response('429 SuperSecretProxy99', { status: 429 });
         }
@@ -705,7 +705,7 @@ test('6) thought-client.js sync(cfg) clears stale failure cooldowns on mode/lang
   btn.textContent = 'Thought for 4s';
   const panel = doc.createElement('div');
   const p = doc.createElement('p');
-  p.textContent = 'Evaluating fallback error classification and cooldown reset across modes with 多语种测试.';
+  p.textContent = 'Evaluating fallback error classification and cooldown reset across modes with \u591a\u8bed\u79cd\u6d4b\u8bd5.';
   panel.appendChild(p);
   doc.body.appendChild(btn);
   doc.body.appendChild(panel);

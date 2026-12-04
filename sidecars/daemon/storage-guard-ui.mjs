@@ -1,6 +1,6 @@
-// Obsidian Prism — On-demand Idle Storage & Memory Guard Banner (0 B in Channel 1)
-// 仅在检测到对话库/子代理/language_server 内存超限且页面空闲时由 Daemon 按需注入，
-// 平时零字节占用、零定时器；纯 DOM 构造杜绝 XSS，支持深浅双主题与 5+1 防翻译属性。
+// AGY Prism Studio — On-demand Idle Storage & Memory Guard Banner (0 B in Channel 1)
+// Injected on-demand by the daemon only when storage/subagent/language_server thresholds trigger on an idle page;
+// 0 bytes and 0 timers otherwise; pure DOM construction (no XSS), dark/light themes, and translate-guard attributes.
 
 export const STORAGE_GUARD_ROOT_ID = 'ag-prism-storage-guard';
 export const STORAGE_GUARD_STYLE_ID = 'ag-prism-storage-guard-css';
@@ -47,7 +47,7 @@ export function buildStorageGuardDismissExpression() {
 }
 
 /**
- * 构建按需注入页面的温和超限提醒浮条表达式（纯 DOM API，0 innerHTML，9 语文案由调用方传入）。
+ * Build the on-demand gentle storage-threshold toast expression (pure DOM API, 0 innerHTML, localized strings passed by caller).
  */
 export function buildStorageGuardBannerExpression(payload = {}) {
   const safeData = serializeSafeJson({

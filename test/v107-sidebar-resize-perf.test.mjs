@@ -249,7 +249,7 @@ test('P0-1 stream-choreography: running row recognition (spinner + stop button +
     'data-selected': 'true',
   }, { left: 8, top: 40, width: 240, height: 32 });
   // Add non-stop buttons (Unpin / More menu / Pin) to verify zero false positives
-  const unpinBtn = makeMiniNode('button', { 'aria-label': '取消置顶' });
+  const unpinBtn = makeMiniNode('button', { 'aria-label': 'Bỏ ghim' });
   const moreBtn = makeMiniNode('button', { 'aria-label': 'More options', 'aria-haspopup': 'menu', 'data-testid': 'row-more-menu' });
   const deskBtn = makeMiniNode('button', { 'data-testid': 'desktop-row-action' });
   rowIdle.appendChild(unpinBtn);
@@ -273,7 +273,7 @@ test('P0-1 stream-choreography: running row recognition (spinner + stop button +
     'data-cascade-id': 'cid-stop',
     'data-selected': 'false',
   }, { left: 8, top: 120, width: 240, height: 32 });
-  const stopBtn = makeMiniNode('button', { 'data-testid': 'sidebar-stop-button', 'aria-label': '停止生成' });
+  const stopBtn = makeMiniNode('button', { 'data-testid': 'sidebar-stop-button', 'aria-label': 'Dừng tạo' });
   stopBtn.appendChild(makeMiniNode('svg', { class: 'lucide-square' }));
   rowStop.appendChild(stopBtn);
   list.appendChild(rowStop);

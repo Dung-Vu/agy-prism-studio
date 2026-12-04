@@ -1,4 +1,4 @@
-// 跨平台 CDP 启动参数词法操作、主进程目标签名判别与快捷方式修补记录（供 win-lnk / host-relaunch 共用）
+// Cross-platform CDP launch-flag lexical helpers, main-process signature detection, and shortcut patch tracking (shared by win-lnk / host-relaunch)
 'use strict';
 
 const fs = require('fs');
@@ -8,7 +8,7 @@ const CDP_OPT_IN_SWITCH = '--remote-debugging-port=0';
 const RELAUNCH_STATE_FILENAME = '.relaunch-prompt-state.json';
 const PATCHED_SHORTCUTS_FILENAME = '.patched-shortcuts.json';
 
-// 纯线性扫描检测命令行是否已显式携带 --remote-debugging-port（零嵌套正则，杜绝 ReDoS）
+// Linear scan to detect whether a command line already specifies --remote-debugging-port (zero nested regexes, ReDoS-proof)
 function hasRemoteDebuggingPortSwitch(commandLine) {
   const raw = String(commandLine || '');
   if (!raw) return false;
@@ -29,7 +29,7 @@ function hasRemoteDebuggingPortSwitch(commandLine) {
   return false;
 }
 
-// 无损追加 --remote-debugging-port=0（若已含任意 --remote-debugging-port 则原样保留）
+// Losslessly append --remote-debugging-port=0 (leaves any existing --remote-debugging-port untouched)
 function appendCdpFlagToArguments(rawArgs) {
   const orig = String(rawArgs || '');
   if (hasRemoteDebuggingPortSwitch(orig)) {
@@ -42,7 +42,7 @@ function appendCdpFlagToArguments(rawArgs) {
   return { args: `${trimmed} ${CDP_OPT_IN_SWITCH}`, changed: true };
 }
 
-// 纯线性词法扫描剥离 --remote-debugging-port=0，100% 保留引号内空白与用户其余参数
+// Linear lexical scan to strip --remote-debugging-port=0 while preserving quoted whitespace and all other user flags
 function stripCdpFlagFromArguments(rawArgs) {
   const s = String(rawArgs || '');
   if (!s) return { args: '', changed: false };
@@ -85,7 +85,7 @@ function stripCdpFlagFromArguments(rawArgs) {
   return { args: tokens.join(' '), changed: true };
 }
 
-// 严格按可执行文件名精确匹配 Antigravity.exe（自动排除 antigravity-tools.exe 与 Uninstall Antigravity.exe）
+// Match exact Antigravity.exe executable basename (automatically excludes antigravity-tools.exe and Uninstall Antigravity.exe)
 function isAntigravityShortcutTarget(targetPath) {
   const cleaned = String(targetPath || '').trim().replace(/^"+|"+$/g, '');
   if (!cleaned) return false;
@@ -94,7 +94,7 @@ function isAntigravityShortcutTarget(targetPath) {
   return base === 'antigravity.exe';
 }
 
-// 精准识别真正的 Antigravity 主进程（过滤 --type= 渲染/GPU 子进程、crashpad、language_server、sidecar_sdk 守护进程与第三方 antigravity-tools）
+// Identify the true Antigravity main process (filters out --type= renderer/GPU children, crashpad, language_server, sidecar_sdk daemons, and third-party antigravity-tools)
 function isMainAntigravityProcessSignature(imageName, commandLine = '') {
   const rawImg = String(imageName || '').trim().replace(/^["']+|["']+$/g, '');
   const normImg = rawImg.replace(/\\/g, '/').toLowerCase();

@@ -1,4 +1,4 @@
-// Obsidian Prism - Project Partitions UI primitives, 9-locale i18n, icons & compact CSS
+// AGY Prism Studio - Project Partitions UI primitives, 9-locale i18n, icons & compact CSS
 (function (root) {
   'use strict';
   const G = root || (typeof globalThis !== 'undefined' ? globalThis : typeof window !== 'undefined' ? window : null);

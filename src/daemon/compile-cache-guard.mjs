@@ -1,4 +1,4 @@
-// Obsidian Prism Node compile-cache 启用门禁与延迟异步有界治理（严守四防红线：严格路径边界、防 symlink 逃逸、分批让出事件循环）
+// AGY Prism Studio Node compile-cache guard (strict path boundary, anti-symlink)
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -27,12 +27,12 @@ const SHORT_LIVED_CLI_FLAGS = new Set([
 ]);
 
 export function resolveDefaultCompileCacheDir(homeDir = os.homedir()) {
-  return path.join(homeDir, '.gemini', 'antigravity', 'sidecar_data', 'obsidian-prism', 'compile-cache');
+  return path.join(homeDir, '.gemini', 'antigravity', 'sidecar_data', 'agy-prism-studio', 'compile-cache');
 }
 
 /**
- * 仅允许长期驻留的守护进程主入口启用 Node compile-cache，
- * 避免短命一次性 CLI（--once/--help 等）及单测子进程不断制造海量一次性碎片缓存文件。
+ * Enable Node compile-cache only for the long-lived daemon main entry,
+ * avoiding fragmented cache files from short-lived CLI invocations (--once/--help) and test subprocesses.
  */
 export function shouldEnableDaemonCompileCache({
   argv = process.argv,
@@ -67,7 +67,7 @@ function isPathInsideDir(baseDir, candidatePath) {
 }
 
 /**
- * 严格校验目标目录为自管的非符号链接 compile-cache 目录，绝不越界触碰用户配置或外部路径。
+ * Strictly verify targetDir is a self-owned non-symlink compile-cache directory without touching user configs or external paths.
  */
 export async function validateCompileCacheDir(dirPath, { allowedBaseDir = '' } = {}) {
   if (typeof dirPath !== 'string' || !dirPath.trim()) {
@@ -80,7 +80,7 @@ export async function validateCompileCacheDir(dirPath, { allowedBaseDir = '' } =
   }
   const parentName = path.basename(path.dirname(absDir)).toLowerCase();
   if (!allowedBaseDir) {
-    if (parentName !== 'obsidian-prism') {
+    if (parentName !== 'agy-prism-studio') {
       return { ok: false, reason: 'invalid-parent' };
     }
   } else if (!isPathInsideDir(allowedBaseDir, absDir)) {
@@ -107,7 +107,7 @@ export async function validateCompileCacheDir(dirPath, { allowedBaseDir = '' } =
   if (path.basename(realDir).toLowerCase() !== 'compile-cache') {
     return { ok: false, reason: 'realpath-escape' };
   }
-  if (path.basename(path.dirname(realDir)).toLowerCase() !== 'obsidian-prism') {
+  if (path.basename(path.dirname(realDir)).toLowerCase() !== 'agy-prism-studio') {
     return { ok: false, reason: 'realpath-invalid-parent' };
   }
   if (allowedBaseDir) {
@@ -154,10 +154,10 @@ function yieldTick(ms) {
 }
 
 /**
- * 延迟异步有界清理 compile-cache：
- * - 逐级 lstat 防 symlink 逃逸；
- * - 有界扫描（maxScanEntries）与有界分批删除（maxDeletePerPass / batchSize + yield）；
- * - 按 mtime 升序优先淘汰最老过期缓存文件，保护近期热缓存并顺手清理空子目录。
+ * Deferred async bounded compile-cache cleanup:
+ * - per-entry lstat to prevent symlink escapes;
+ * - bounded scan (maxScanEntries) and bounded batched deletion (maxDeletePerPass / batchSize + yield);
+ * - evicts oldest expired cache files by ascending mtime while protecting recent warm entries and pruning empty subdirs.
  */
 export async function cleanupCompileCacheAsync(
   dirPath = resolveDefaultCompileCacheDir(),
@@ -329,7 +329,7 @@ export async function cleanupCompileCacheAsync(
 }
 
 /**
- * 调度守护进程后台低优先级 compile-cache 维护任务（冷启后延迟启动，绝不阻塞冷启，支持取消防泄漏）。
+ * Schedule low-priority background compile-cache maintenance (delayed after cold boot, non-blocking, cancellable).
  */
 export function scheduleCompileCacheMaintenance({
   dirPath = resolveDefaultCompileCacheDir(),

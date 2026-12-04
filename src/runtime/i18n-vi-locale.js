@@ -1,4 +1,4 @@
-// Obsidian Prism — Vietnamese (vi) UI locale table for i18n-locales.js (index 9)
+// AGY Prism Studio — Vietnamese (vi) UI locale table for i18n-locales.js
 // Extracted into src/runtime/ to keep legacy monolith i18n-locales.js within Law 2 size ratchet.
 (function (root, factory) {
   const data = factory();
@@ -8,7 +8,7 @@
 })(typeof globalThis !== 'undefined' ? globalThis : window, function () {
   'use strict';
   return Object.freeze({
-    sectionTitle: "Obsidian Prism",
+    sectionTitle: "AGY Prism Studio",
     sectionSubtitle: "Giao diện tinh gọn & bộ công cụ năng suất cho Antigravity",
     foldExpandHint: "Nhấp để mở rộng cài đặt giao diện & tính năng",
     foldCollapseHint: "Nhấp để thu gọn bảng cài đặt",
@@ -72,7 +72,7 @@
     goMemLimitCleared: "Đã xóa GOMEMLIMIT; khởi động lại Antigravity để khôi phục mặc định",
     aboutCreditsTitle: "Ghi nhận nguồn mở & cảm hứng",
     aboutLicenseTitle: "Giấy phép GPL-3.0 & thông báo ghi nhận",
-    aboutDisclaimer: "Obsidian Prism là dự án mã nguồn mở độc lập, không trực thuộc và không được Google LLC bảo trợ.",
+    aboutDisclaimer: "AGY Prism Studio là dự án độc lập, không trực thuộc và không được Google LLC bảo trợ.",
     uninstallBtn: "Gỡ cài đặt Prism",
     uninstallPurge: "Xóa cấu hình, API key & cache",
     uninstallKeepNote: "Giữ lại hội thoại, conversations_archive, Spark & knowledge",
@@ -115,7 +115,7 @@
     offLabel: "Tắt",
     optAutoCoexist: "Tự động",
     setLanguageTitle: "Ngôn ngữ giao diện",
-    setLanguageDesc: "Chuyển ngôn ngữ cho bảng điều khiển và giao diện cài đặt Obsidian Prism.",
+    setLanguageDesc: "Chuyển ngôn ngữ cho bảng điều khiển và giao diện cài đặt AGY Prism Studio.",
     setHostI18nTitle: "Việt hóa giao diện Host",
     setHostI18nDesc: "Tự động: chỉ bật khi dùng tiếng Việt & tự nhường plugin ngoài; Bật: ép dùng bản tiếng Việt tích hợp; Tắt: khôi phục giao diện tiếng Anh gốc & tạm ẩn nhẹ lớp phủ bản địa hóa ngoài mà không sửa gói cài đặt Host.",
     optHostI18nAuto: "Tự động",

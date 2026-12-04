@@ -237,11 +237,11 @@ test('v0.9.1 chatModel parsing, Swarm subagent token split, cacheHitRate, and wo
     {
       stepCount: 1,
       lastModifiedTime: isoDay,
-      workspaces: [{ workspaceFolderAbsoluteUri: 'file:///c%3A/projects/obsidian-prism/' }],
+      workspaces: [{ workspaceFolderAbsoluteUri: 'file:///c%3A/projects/agy-prism-studio/' }],
     },
     'conv-main'
   );
-  assert.equal(mainRec.workspace, 'obsidian-prism');
+  assert.equal(mainRec.workspace, 'agy-prism-studio');
   assert.equal(mainRec.subagent, false);
   assert.equal(mainRec.calls, 1);
 
@@ -305,12 +305,12 @@ test('v0.9.1 chatModel parsing, Swarm subagent token split, cacheHitRate, and wo
   // Total input = (2000+18000) + (5000+15000) + 4000 = 44000, cacheRead = 33000 -> 0.75
   assert.ok(Math.abs(fullRollup.cacheHitRate - 0.75) < 1e-6);
   assert.equal(fullRollup.workspaces.length, 2);
-  assert.equal(fullRollup.workspaces[0].id, 'obsidian-prism');
+  assert.equal(fullRollup.workspaces[0].id, 'agy-prism-studio');
   assert.equal(fullRollup.workspaces[0].tokens, 43000); // includes inherited subagent!
 
-  // Filtered by obsidian-prism workspace
+  // Filtered by agy-prism-studio workspace
   const wsRollup = usageCore.aggregateUsageRollup([mainRec, subRec, otherWsRec], 'all', 0, 'zh-CN', now, {
-    workspace: 'obsidian-prism',
+    workspace: 'agy-prism-studio',
   });
   assert.equal(wsRollup.sessions, 1);
   assert.equal(wsRollup.subagentSessions, 1);
@@ -382,8 +382,8 @@ test('v0.9.1 telemetry sidecar isolation & selectServerByCdpLineage multi-instan
 
   const defaultPaths = platformPaths();
   assert.ok(
-    defaultPaths.data.includes('obsidian-prism'),
-    `Default telemetry data dir must be isolated under obsidian-prism, got ${defaultPaths.data}`
+    defaultPaths.data.includes('agy-prism-studio'),
+    `Default telemetry data dir must be isolated under agy-prism-studio, got ${defaultPaths.data}`
   );
   assert.equal(
     defaultPaths.data.includes('antigravity-pulse'),
@@ -432,7 +432,7 @@ test('home-studio-panel backfills Swarm subagent summaries via usageBridge.listS
     setItem: (k, v) => storeMem.set(k, String(v)),
   };
   globalThis.document = {
-    title: 'obsidian-prism - Antigravity',
+    title: 'agy-prism-studio - Antigravity',
     body: {},
     querySelector: () => null,
   };
@@ -509,7 +509,7 @@ test('home-studio-panel backfills Swarm subagent summaries via usageBridge.listS
                 'main-conv-1': {
                   stepCount: 8,
                   lastModifiedTime: { seconds: 1763400060 },
-                  workspaces: [{ workspaceFolderAbsoluteUri: 'file:///c:/projects/obsidian-prism' }],
+                  workspaces: [{ workspaceFolderAbsoluteUri: 'file:///c:/projects/agy-prism-studio' }],
                 },
               },
             },
@@ -539,7 +539,7 @@ test('home-studio-panel backfills Swarm subagent summaries via usageBridge.listS
     ctl.flushUsageCacheNow();
     const persisted = JSON.parse(storeMem.get('test:rollup:v101') || '{}');
     const wsRollup = usageCore.aggregateUsageRollup(Object.values(persisted), 'all', 0, 'zh-CN', new Date(1763400100 * 1000), {
-      workspace: 'obsidian-prism',
+      workspace: 'agy-prism-studio',
     });
     assert.equal(wsRollup.tokens, 22000, 'Subagent tokens must inherit parent workspace during workspace filtering');
     assert.equal(wsRollup.subagentTokens, 11000);
@@ -948,7 +948,7 @@ test('#209 inline-fallback.js: telemetryModule="on" overrides external Pulse & "
 
 // ==================== PR #19 / PR #22 / Todo 3 (Remote-SSH Isolation) Regressions ====================
 
-function createMockStudioDom(initialTitle = 'obsidian-prism — Antigravity') {
+function createMockStudioDom(initialTitle = 'agy-prism-studio — Antigravity') {
   class MockNode {
     constructor(tag) {
       this.tagName = String(tag || 'DIV').toUpperCase();
@@ -1179,10 +1179,10 @@ test('PR #22: usage rollup disk cache uses ~/.gemini/config, enforces non-symlin
   const symRecId = '11111111-1111-4111-8111-111111111103';
 
   try {
-    // 1. Default path points to ~/.gemini/config/obsidian-prism-usage-rollup-cache.json, overridable via env / param
+    // 1. Default path points to ~/.gemini/config/agy-prism-studio-usage-rollup-cache.json, overridable via env / param
     delete process.env.PRISM_USAGE_CACHE_PATH;
     const defaultPath = resolveUsageCachePath().replace(/\\/g, '/');
-    assert.ok(defaultPath.endsWith('/.gemini/config/obsidian-prism-usage-rollup-cache.json'), `Unexpected default cache path: ${defaultPath}`);
+    assert.ok(defaultPath.endsWith('/.gemini/config/agy-prism-studio-usage-rollup-cache.json'), `Unexpected default cache path: ${defaultPath}`);
 
     const envPath = path.join(tmpCfg, 'env-cache.json');
     process.env.PRISM_USAGE_CACHE_PATH = envPath;
@@ -1371,7 +1371,7 @@ test('PR #22 edge fixes: offline/0-session exits skeleton within bounded wait an
     setItem: (k, v) => { storeMem.set(k, String(v)); },
     removeItem: (k) => { storeMem.delete(k); },
   };
-  const { doc } = createMockStudioDom('obsidian-prism — Antigravity');
+  const { doc } = createMockStudioDom('agy-prism-studio — Antigravity');
   globalThis.document = doc;
 
   let online = false;
@@ -1386,7 +1386,7 @@ test('PR #22 edge fixes: offline/0-session exits skeleton within bounded wait an
     lastModifiedSec,
     gmCount: 5,
     subagent: false,
-    workspace: 'obsidian-prism',
+    workspace: 'agy-prism-studio',
     parentId: '',
     calls: 12,
     days: {
@@ -1469,7 +1469,7 @@ test('PR #22 edge fixes: offline/0-session exits skeleton within bounded wait an
       'big-conv-1': realRecord('big-conv-1', 250, 1763400100, 98000),
     }));
     reduxSummaries = {
-      'big-conv-1': { stepCount: 265, lastModifiedTime: { seconds: 1763400200 }, workspaces: [{ workspaceFolderAbsoluteUri: 'file:///c:/proj/obsidian-prism' }] },
+      'big-conv-1': { stepCount: 265, lastModifiedTime: { seconds: 1763400200 }, workspaces: [{ workspaceFolderAbsoluteUri: 'file:///c:/proj/agy-prism-studio' }] },
     };
     const ctlB = homeStudioPanel.createHomeStudioPanelController({
       usageCore,
@@ -1632,7 +1632,7 @@ test('Todo 3: Daemon isolates Local vs Remote-SSH targeted RPC, summary cache bu
 
     const localEntry = makeMockEntry(
       'page-local-1',
-      'obsidian-prism — Antigravity',
+      'agy-prism-studio — Antigravity',
       'vscode-file://vscode-app/workbench.html',
       async (method, body) => {
         localRpcLog.push({ method, cascadeId: body.cascadeId || '' });
@@ -1644,7 +1644,7 @@ test('Todo 3: Daemon isolates Local vs Remote-SSH targeted RPC, summary cache bu
                 [localCid]: {
                   stepCount: 5,
                   lastModifiedTime: { seconds: String(dSec) },
-                  workspaces: [{ workspaceFolderAbsoluteUri: 'file:///c:/proj/obsidian-prism' }],
+                  workspaces: [{ workspaceFolderAbsoluteUri: 'file:///c:/proj/agy-prism-studio' }],
                 },
               },
             },
@@ -1862,7 +1862,7 @@ test('Todo 3: Frontend home-studio-panel namespaces localStorage by scopeKey and
 
   try {
     // 1. Local window: default storage key, NO scope badge rendered
-    const localDom = createMockStudioDom('obsidian-prism — Antigravity');
+    const localDom = createMockStudioDom('agy-prism-studio — Antigravity');
     globalThis.document = localDom.doc;
     globalThis.window = {
       document: localDom.doc,
@@ -2027,7 +2027,7 @@ test('Redteam #192 [P0-1 & P2-4]: unverified SSH window bypasses local HTTP LS, 
 
     const localEntry = makeEntry(
       'page-local',
-      'obsidian-prism — Antigravity',
+      'agy-prism-studio — Antigravity',
       'vscode-file://vscode-app/workbench.html',
       async (method) => {
         localEntryRpcCalls += 1;
@@ -2296,7 +2296,7 @@ test('Redteam #193 [P0-2, P1-3, P2-1]: style hot-upgrade overwrite, data-ag-pris
 
   try {
     // 1) Hot-upgrade: existing stale <style id="ag-prism-studio-v101-css"> must be overwritten in-place
-    const dom1 = createMockStudioDom('obsidian-prism — Antigravity');
+    const dom1 = createMockStudioDom('agy-prism-studio — Antigravity');
     const staleStyle = dom1.doc.createElement('style');
     staleStyle.id = 'ag-prism-studio-v101-css';
     staleStyle.textContent = '.legacy-v100{color:red}';
@@ -2437,7 +2437,7 @@ test('Redteam #193 [P0-2, P1-3, P2-1]: style hot-upgrade overwrite, data-ag-pris
     assert.equal(persistedTitleless['mystery-ssh-1'], undefined, 'Title-less offline window with no explicit scope must NEVER pollute default local cache key');
 
     // 6) [P1-3] fetchBatch throwing must exit skeleton cleanly (never deadlock) & [P2-1] null doc.body guard
-    const domErr = createMockStudioDom('obsidian-prism — Antigravity');
+    const domErr = createMockStudioDom('agy-prism-studio — Antigravity');
     globalThis.document = domErr.doc;
     globalThis.window = {
       document: domErr.doc,
@@ -3539,7 +3539,7 @@ test('Boundary: stepCount: 0 live conversation coexists with archived: true dele
       body: null,
     };
     const activeSummaries = {
-      // 模拟宿主摘要暂报 stepCount: 0 但 lastModifiedTime 未变的在线会话
+      // Simulate live session where host summary transiently reports stepCount: 0 while lastModifiedTime stays unchanged
       [zeroStepId]: { stepCount: 0, lastModifiedTime: { seconds: nowSec }, workspaces: [{ workspaceFolderAbsoluteUri: 'file:///c:/proj/busy-bohr' }] },
     };
     let fetchBatchCalls = 0;
@@ -3606,7 +3606,7 @@ test('Boundary: slow fetchBatch triggers saveUsageCache and renderHomePanel imme
   try {
     const storeMem = new Map();
     const key = 'test:boundary:slow:autopersist';
-    // 预置 liveId 让 usageHasData 在初始化时即为 true，确保能直接验证 !usageHasData || seededCache 分支
+    // Pre-seed liveId so usageHasData is true on init, directly exercising the !usageHasData || seededCache branch
     storeMem.set(key, JSON.stringify({ [liveId]: makeRec(liveId, 5000, 1, 2) }));
     globalThis.localStorage = {
       getItem: (k) => (storeMem.has(k) ? storeMem.get(k) : null),
@@ -3651,7 +3651,7 @@ test('Boundary: slow fetchBatch triggers saveUsageCache and renderHomePanel imme
       runGuardedMut: (fn) => fn(),
     });
     const prom = ctl.refreshUsageRollup(true);
-    // 等待 saveUsageCache() 的 1200ms 延迟存盘自然触发，全程不调用 flushUsageCacheNow()，且 fetchBatch 仍处于 pending
+    // Wait for saveUsageCache()'s 1200ms deferred flush to fire naturally without calling flushUsageCacheNow(), while fetchBatch stays pending
     await new Promise((r) => setTimeout(r, 1350));
     assert.ok(renderLayoutChecks >= 1, 'renderHomePanel must run immediately before slow fetchBatch finishes even when usageHasData is already true');
     const savedBeforeBatchDone = JSON.parse(storeMem.get(key) || '{}');
@@ -4415,7 +4415,7 @@ test('PR #49: Home Studio clarifies local-sessions-only scope across vi + en wit
       const ui = i18nLocales.getUiStrings(lang);
       assert.equal(ui.homeLocalOnlyTag, expTag, `i18n homeLocalOnlyTag mismatch for ${lang}`);
       assert.equal(ui.homeLocalScopeNote, expNote, `i18n homeLocalScopeNote mismatch for ${lang}`);
-      const dom = createMockStudioDom('obsidian-prism — Antigravity');
+      const dom = createMockStudioDom('agy-prism-studio — Antigravity');
       globalThis.document = dom.doc;
       globalThis.window = {
         document: dom.doc,
@@ -4560,7 +4560,7 @@ test('PR #49: Home Studio clarifies local-sessions-only scope across vi + en wit
     await runScenario('vi', true, true);
 
     // Empty Models tab also displays local-scope note
-    const emptyDom = createMockStudioDom('obsidian-prism — Antigravity');
+    const emptyDom = createMockStudioDom('agy-prism-studio — Antigravity');
     globalThis.document = emptyDom.doc;
     globalThis.window = { document: emptyDom.doc, location: { href: 'vscode-file://vscode-app/workbench.html' } };
     const emptyCtl = homeStudioPanel.createHomeStudioPanelController({

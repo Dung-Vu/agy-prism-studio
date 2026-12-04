@@ -13,10 +13,10 @@
   'use strict';
 
   /**
-   * 双宠像素骨架与物理引擎（Aligned to Official Claude Clawd Pixel Grammar）
-   * - 主宠栅格 PX = 3 (每格 3 CSS px), 离散动画节拍 TICK = 100ms
-   * - 主体与腿爪耳尾零黑描边、零眼高光噪点、纯方块几何、暗部色 's'、1x2 竖瞳 'o'
-   * - 动作道具采用同色系柔和中间调渲染
+   * Dual-mascot pixel skeleton & physics engine (Aligned to Official Claude Clawd Pixel Grammar)
+   * - Main mascot grid PX = 3 (3 CSS px/cell), discrete tick TICK = 100ms
+   * - Clean block geometry (0 black outlines, 0 eye-specular noise), shade 's', 1x2 vertical eye 'o'
+   * - Action props rendered in soft tonal mid-shades
    */
   const PX = 3;
   const TICK = 100;
@@ -455,8 +455,8 @@
   }
 
   /**
-   * 对弹性部件做整数格挤压，返回 { layer, shiftX(x), shiftY(y) }。
-   * sqW / sqH 为整数格增量（正=拉宽/拉高，负=压窄/压扁）。
+   * Integer-grid squash/stretch for elastic parts; returns { layer, shiftX(x), shiftY(y) }.
+   * sqW / sqH are integer grid deltas (+ = widen/tall, - = narrow/flat).
    */
   function squashLayersToGrid(layers, sqW, sqH) {
     const comp = compositeGrid(layers);
@@ -472,8 +472,8 @@
     const rowMap = buildSeamMap(H, dh < 0 ? rowPick : new Set(), dh > 0 ? rowPick : new Set());
     const newW = colMap.length;
     const newH = rowMap.length;
-    const left = minX + round((W - newW) / 2); // 水平中心锚定
-    const top = minY + (H - newH); // 底边锚定
+    const left = minX + round((W - newW) / 2); // horizontal center anchor
+    const top = minY + (H - newH); // bottom edge anchor
     const rows = rowMap.map((ry) => colMap.map((cx) => g[ry][cx]).join(''));
     const targetOf = (map, src, n) => {
       for (let s = src; s < n; s++) {
@@ -919,7 +919,7 @@
 
   const BLINK_SINGLE = ['half', 'closed', 'half'];
   const BLINK_DOUBLE = ['half', 'closed', 'half', 'closed', 'half'];
-  // 迷你蟹眨眼帧缓存：把竖瞳 o 替换为暗面色 s
+  // Mini-crab blink frame cache: replaces eye 'o' with shade 's'
   const MINI_BLINK_CACHE = new WeakMap();
   function miniBlinkFrame(fr) {
     let out = MINI_BLINK_CACHE.get(fr);
@@ -930,7 +930,7 @@
     return out;
   }
 
-  // ── 纯几何碰撞与擦肩经过判定（供主宠自主散步 / 拖拽 / 单元契约共测） ──
+  // -- Pure geometry bump & pass-by detection (shared by patrol / drag / tests) --
   const CRAB_ENCOUNTER_SEQ = new WeakMap();
 
   function classifyPairEncounter(opts = {}) {
@@ -954,18 +954,18 @@
     const dA = dirA >= 0 ? 1 : -1;
     const dB = dirB >= 0 ? 1 : -1;
 
-    // 1. 双向相向逼近 → 迎面轻撞 (bump)
+    // 1. Head-on mutual approach -> bump
     if (walkingA && walkingB && dA * sign > 0 && dB * sign < 0) {
       return { kind: 'bump', sign };
     }
-    // 2. 单方朝静止伙伴靠近且尚未完全跨过 → 擦肩经过 (passBy)
+    // 2. Single actor approaching idle peer before crossing -> passBy
     if (walkingA && !walkingB && dA * sign > 0 && abs(dx) >= 10) {
       return { kind: 'passBy', mover: 'A', stationary: 'B', dir: dA };
     }
     if (walkingB && !walkingA && dB * sign < 0 && abs(dx) >= 10) {
       return { kind: 'passBy', mover: 'B', stationary: 'A', dir: dB };
     }
-    // 3. 同向行走且后方追上前车 → 超车擦肩经过 (passBy)
+    // 3. Same-direction walk overtaking ahead peer -> passBy
     if (walkingA && walkingB && dA === dB && abs(dx) >= 8) {
       const rearIsA = dA > 0 ? xA < xB : xA > xB;
       return {
@@ -978,7 +978,7 @@
     return null;
   }
 
-  // ── 迷你三蟹舞台走廊漫步与碰钳/翻越经过逻辑 ─────────────────────────────
+  // -- Mini 3-crab corridor stroll, claw-bump & vault-over logic --
   function stepMiniCrabCorridor(crabs, opts = {}) {
     const minX = isFin(opts.minX) ? opts.minX : 2;
     const maxX = max(minX + 16, isFin(opts.maxX) ? opts.maxX : 220);
@@ -993,7 +993,7 @@
       CRAB_ENCOUNTER_SEQ.set(crabs, pairCounts);
     }
 
-    // 1. 自由状态下的迷你蟹匀速漫步 + 走廊边界折返
+    // 1. Free mini-crabs cruise at constant speed and turn at corridor bounds
     for (const mc of crabs) {
       if (!mc || mc.act) continue;
       if (!isFin(mc.px)) mc.px = isFin(mc.x) ? mc.x : minX;
@@ -1014,7 +1014,7 @@
       mc.px = next;
     }
 
-    // 2. 两两检测接触：迎面交替触发 crabBump / crabPass；同向追及触发 crabPass
+    // 2. Pairwise contact: head-on alternates crabBump/crabPass; same-dir overtake -> crabPass
     for (let i = 0; i < crabs.length; i++) {
       const a = crabs[i];
       if (!a || a.act || (a.cooldownTick || -99) > nowTick) continue;
@@ -1062,7 +1062,7 @@
     return events;
   }
 
-  // ── Google 四色全息棱镜虹彩光谱插值 & 5 宠一维刚体防重叠 & 遇障决策纯函数 ──────
+  // -- Google 4-color prism spectrum interp, 1D rigid-body separation & obstacle decision --
   const CHROMA_STOPS = [
     [0x42, 0x85, 0xf4], // #4285F4 Cobalt Blue
     [0x9b, 0x72, 0xcb], // #9B72CB Amethyst Iris
@@ -1108,9 +1108,9 @@
   }
 
   /**
-   * 一维地面刚体防重叠与向空旷侧推挤分离求解器
-   * 输入 bodies: Array<{ id: string, cx: number, halfW: number, locked?: boolean }>
-   * 原地更新每个非 locked 角色的 cx，保证净间距 >= minGap（默认 6px）
+   * 1D ground rigid-body anti-overlap & open-space separation solver.
+   * Input bodies: Array<{ id: string, cx: number, halfW: number, locked?: boolean }>
+   * Updates non-locked cx in place to enforce net gap >= minGap (default 6px).
    */
   function resolveGroundSeparation(bodies, stageMinX = 12, stageMaxX = 708, minGap = 6) {
     const clampB = (b) => { if (!b.locked) b.cx = clamp(b.cx, stageMinX + b.halfW, stageMaxX - b.halfW); };
@@ -1150,7 +1150,7 @@
         }
         clampB(left); clampB(right);
       }
-      // 二次单向扫掠消除靠墙挤压残余
+      // Second unidirectional sweep resolves residual wall compression
       for (let i = 0; i < ordered.length - 1; i++) {
         const l = ordered[i];
         const r = ordered[i + 1];
@@ -1173,10 +1173,10 @@
   }
 
   /**
-   * 散步遇障三种灵动越障决策器：
-   * - 'leapfrog': 抛物线撑跳越过对方头顶（峰值 ~26px）落到另一侧继续走
-   * - 'autoPerch': 顺势轻跳坐上对方（或塔顶）头顶搭便车
-   * - 'greetTurn': 驻足眨眼/拉墨镜偷瞄/挥魔杖闪星后礼貌转身
+   * Patrol obstacle-handling decision (3 behaviors):
+   * - 'leapfrog': parabolic vault over peer (~26px peak) and keep walking
+   * - 'autoPerch': hop onto peer/tower head for a ride
+   * - 'greetTurn': pause to blink/peek/wave, then politely turn around
    */
   function chooseObstacleAction(opts = {}) {
     const canLeap = opts.canLeap !== false;
@@ -1192,7 +1192,7 @@
     return 'greetTurn';
   }
 
-  // ── 自由点选桌宠阵容编解码（向后兼容 5 预设 + dual 别名，单物种纯开关 0/1，主宠总数 <= 4，旧多数量自动夹紧）──
+  // -- Free-pick mascot roster codec (compat with 5 presets + dual alias; per-species 0/1, max 4 main) --
   const MASCOT_SPECIES_ORDER = ['c', 'k', 'd', 'w'];
   const MASCOT_MAX_PER_SPECIES = 1;
   const MASCOT_MAX_TOTAL = 4;
@@ -1311,7 +1311,7 @@
       return el;
     };
 
-    // prefers-reduced-motion（协同 data-ag-cs-ignore-rm 契约；无 matchMedia 安全降级 false）
+    // prefers-reduced-motion (paired with data-ag-cs-ignore-rm; safe false fallback without matchMedia)
     const IGN_RM = 'data-ag-cs-ignore-rm', MOT_A = 'data-ag-cs-motion';
     const getHopApi = () => win?.__agPrismMascotHop || G?.__agPrismMascotHop || null;
     const resolveRm = (v) => {
@@ -1334,7 +1334,7 @@
     } catch { reducedMotion = false; reducedMq = null; }
     if (options.reducedMotion !== undefined) reducedMotion = resolveRm(options.reducedMotion);
 
-    // 统一托管的延时器（剧目分镜 / 起跳预备），dispose 时全部清理
+    // Managed timers (skits / hop prep), all cleared on dispose
     const pendingTimers = new Set();
     const later = (ms, fn) => {
       const id = setTimeout(() => {
@@ -1366,7 +1366,7 @@
       return a;
     };
 
-    // 物种挂载顺序保持 k(cat) -> c(clawd) -> d(dragon) -> w(whale)，100% 兼容原有 ['cat','clawd'] / ['cat','clawd','dragon','whale'] 断言
+    // Keep mount order k(cat)->c(clawd)->d(dragon)->w(whale) for legacy roster assertions
     const SPECIES_DEF = [
       { key: 'k', kind: 'cat', label: "Gemini Cat", basePhase: 14 },
       { key: 'c', kind: 'clawd', label: "Claude Clawd", basePhase: 0 },
@@ -1451,7 +1451,7 @@
         else if (isFn(st.removeItem)) st.removeItem(CHROMA_STORE_KEY);
         else st.setItem(CHROMA_STORE_KEY, '0');
       } catch {
-        /* 忽略存储受限环境 */
+        /* ignore restricted storage */
       }
     };
 
@@ -1502,7 +1502,7 @@
     const chromaSparks = [];
     let fxCanvasCleared = true;
 
-    // 打盹生态：45s（深夜 30s）无用户操作 → 哈欠 → 打盹；安稳入睡超静默阈值后 0Hz 停表转事件唤醒
+    // Nap cycle: 45s (30s late night) idle -> yawn -> nap; deep sleep stops timer at 0Hz until wake event
     const DOZE_AFTER_MS = 45000;
     const DOZE_AFTER_NIGHT_MS = 30000;
     const qMs = isFin(options.quietAfterMs) ? max(0, Number(options.quietAfterMs)) : 12000;
@@ -1628,7 +1628,7 @@
     releaseFxCanvas();
     hostEl.appendChild(fxCanvas);
 
-    // 右侧角落微缩像素栖息地摆件（11 款 crispEdges SVG + 纯 GPU 三层氛围光，0 Canvas 0 innerHTML）
+    // Right-corner mini pixel habitat props (11 crispEdges SVGs + 3-layer GPU glow, 0 Canvas 0 innerHTML)
     const habStyleTok = {};
     ensureHabitatStyle(doc, habStyleTok);
     const habitatEl = markNoTrOwned(doc.createElement('div'));
@@ -1712,7 +1712,7 @@
       }
     };
 
-    // ── A1 VRAM 0x0 回收与唤醒恢复（document.hidden / park / hostSleep / detached） ──
+    // -- A1 VRAM 0x0 reclaim & restore (document.hidden / park / hostSleep / detached) --
     const reclaimStageVram = () => {
       if (vramReclaimed) return;
       vramReclaimed = true;
@@ -1736,7 +1736,7 @@
       return true;
     };
 
-    // ── 多宠统一图腾塔拓扑、抽底重力补位与地面刚体防重叠核心 ─────────────────
+    // -- Multi-mascot totem stack topology, bottom-pull gravity & 1D separation core --
     const miniById = new Map(miniCrabs.map((m) => [m.id, m]));
     const getEnt = (id) => (hasOwn(actors, id) ? actors[id] : miniById.get(id) || null);
     const isMiniEnt = (ent) => Boolean(ent?.kind === 'mini');
@@ -1957,7 +1957,7 @@
           if (disposed) return;
           const lastEntry = entries?.length ? entries[entries.length - 1] : null;
           const cr = lastEntry?.contentRect;
-          // 仅读取 contentRect.width，杜绝折叠/空帧回退读 hostEl.clientWidth 触发同步回流
+          // Read contentRect.width only; never fall back to hostEl.clientWidth (prevents forced reflow)
           const nw = cr && typeof cr.width === 'number' ? round(cr.width) : 0;
           const dprChanged = syncStageDpr();
           if (nw > 0) {
@@ -2285,9 +2285,9 @@
       }
     };
 
-    // ── 待机微动作：随机眨眼 / 呼吸下沉 / 耳尖抖动 / 单钳开合 / 左顾右盼 ──
+    // -- Idle micro-actions: blink / breathe / ear twitch / claw snap / look-around --
     const updateIdleFx = (a, pose, now) => {
-      // 眨眼计时在任何姿态下推进，仅在可眨眼姿态生效；减少动态时依旧保留
+      // Blink timer advances in all poses, applies when blinkable; kept under reduced-motion
       if (tickIdx >= a.nextBlinkTick) {
         a.blinkTick = tickIdx;
         a.blinkDouble = random() < 0.15;
@@ -2304,7 +2304,7 @@
       };
       const idleNow = pose === 'idle' && !a.seq && !a.dragging;
       if (reducedMotion || !idleNow) {
-        // 非待机期间把到期的微动作顺延，避免回到待机瞬间扎堆触发
+        // Defer due micro-actions while non-idle to avoid burst firing on return to idle
         if (tickIdx >= a.nextBreathTick) a.nextBreathTick = tickIdx + ticksIn(800, 1800);
         if (tickIdx >= a.nextTwitchTick) a.nextTwitchTick = tickIdx + ticksIn(1500, 4000);
         if (tickIdx >= a.nextSnapTick) a.nextSnapTick = tickIdx + ticksIn(1500, 4000);
@@ -2312,7 +2312,7 @@
         if (now >= a.nextGlanceAt) a.nextGlanceAt = now + rand(1500, 4000);
         return fx;
       }
-      // 呼吸：每 2.8~4.2s 下沉 1 格持续 2 拍
+      // Breathe: drop 1 cell for 2 ticks every 2.8-4.2s
       if (tickIdx >= a.nextBreathTick) {
         a.breathTick = tickIdx;
         a.nextBreathTick = tickIdx + ticksIn(2800, 4200);
@@ -2320,7 +2320,7 @@
       const brk = tickIdx - a.breathTick;
       fx.breath = brk >= 0 && brk < 2;
       if (a.kind === 'cat' || a.kind === 'dragon' || a.kind === 'whale') {
-        // 耳尖抖动 / 龙角闪光 / 鲸尾拍浪：6~10s 一次，1~2 拍
+        // Ear twitch / horn glint / tail flap: every 6-10s for 1-2 ticks
         if (tickIdx >= a.nextTwitchTick) {
           a.twitchTick = tickIdx;
           a.twitchLen = random() < 0.5 ? 1 : 2;
@@ -2331,7 +2331,7 @@
         if (tk >= 0 && tk < a.twitchLen) fx.earTwitch = a.twitchSide;
       }
       if (a.kind === 'clawd' || a.kind === 'dragon' || a.kind === 'whale') {
-        // 单钳开合 / 龙翼微振 / 鲸鳍轻摆：8~12s 一次，开-合-开-合 共 4 拍
+        // Claw snap / wing flutter / fin sway: every 8-12s, open-close-open-close (4 ticks)
         if (tickIdx >= a.nextSnapTick) {
           a.snapTick = tickIdx;
           a.snapSide = random() < 0.5 ? 'L' : 'R';
@@ -2340,7 +2340,7 @@
         const sk = tickIdx - a.snapTick;
         if (sk >= 0 && sk < 4 && sk % 2 === 0) fx.clawSnap = a.snapSide;
       }
-      // 左顾右盼：随机方向 + 随机驻留，30% 概率回看另一侧
+      // Look-around: random direction + dwell, 30% chance to glance opposite side
       if (!a.glanceDir && now >= a.nextGlanceAt) {
         a.glanceDir = random() < 0.5 ? -1 : 1;
         a.glanceUntil = now + rand(600, 1800);
@@ -2463,7 +2463,7 @@
       return true;
     };
 
-    // 迷你蟹骑头：走到 Clawd（或任意在场主宠）脚边 → 整格弧线跳上头顶坐一会儿（中途挥手）→ 跳下走回
+    // Mini-crab head-ride: walk to Clawd/main mascot -> arc-hop onto head & wave -> hop back
     const runCrabRide = (force) => {
       const now = nowMs();
       const clawd = actors.clawd || activeMainActors().find((a) => a.kind === 'clawd') || activeMainActors()[0];
@@ -2474,7 +2474,7 @@
       if (!mc) return false;
       const x0 = crabSafeX(mc.lastX);
       const clawdX0 = clawd.x;
-      // 宿主头顶（Clawd 33px，cat/dragon/whale 30px）减去迷你蟹脚底距宿主底 11px → -22px / -19px
+      // Host head (Clawd 33px, cat/dragon/whale 30px) minus crab feet offset 11px -> -22px / -19px
       const headX = crabSafeX(round(clawd.x + 16));
       const headY = clawd.kind === 'clawd' ? -22 : -19;
       const side = x0 + 32 < clawd.x + 48 ? -1 : 1;
@@ -2491,7 +2491,7 @@
           mkSeg(4, headX, sideX, 'trick', { y0: headY, arc: 8 }),
           mkSeg(max(2, approach), sideX, x0, 'walk'),
         ],
-        // 宿主被拖走 / 移除 / 起飞 / 位移 / 叠叠乐时，蟹立即放弃骑头回到原位
+        // Cancel head-ride immediately if host is dragged/removed/flying/moved/stacked
         abort: (segIdx) =>
           segIdx >= 1 &&
           segIdx <= 3 &&
@@ -2522,7 +2522,7 @@
       return true;
     };
 
-    // 舞台棱镜像素星屑渲染器（无粒子时自动缩回 0×0 释放 GPU 显存纹理，0 常驻开销）
+    // Stage prism pixel stardust renderer (shrinks to 0x0 when idle to free GPU VRAM)
     const stepAndPaintChromaFx = () => {
       if (!chromaSparks.length) {
         if (!fxCanvasCleared || fxCanvas.width || fxCanvas.height) releaseFxCanvas();
@@ -2594,7 +2594,7 @@
         let pose = resolvePoseFor(a, now);
         const st = seqStep(a);
 
-        // 待机巡逻位移（每拍定步推进，底下散步时稳稳驮着头顶整串伙伴同步移动）
+        // Idle patrol step (carries stacked riders in sync while walking)
         if (pose === 'walk' && !a.dragging && !a.stackedOn && !a.leap && now < a.overrideUntil && !reducedMotion && a.walkStepTick !== tickIdx) {
           a.walkStepTick = tickIdx; movedAny = true;
           const { minAx, maxAx } = actorBoundsX();
@@ -2604,7 +2604,7 @@
           if (hasStack) syncStack();
         }
 
-        // 自动搭便车超时后轻巧侧跳落地
+        // Side-hop down cleanly when auto-perch times out
         if (a.stackedOn && a.perchUntil > 0 && now >= a.perchUntil && !a.dragging) {
           a.perchUntil = 0;
           const prevY = footYOf(a);
@@ -2615,7 +2615,7 @@
           startBallistic(a, jumpDir * 2.8, -3.6, { noSnap: true });
         }
 
-        // 主动抛物线撑跳越过 / 搭便车跃上（Leapfrog / AutoPerch，峰值 ~26px）
+        // Active parabolic leapfrog / auto-perch (~26px peak)
         if (a.leap && !a.dragging) {
           const lp = a.leap;
           const k = min(1, (tickIdx - lp.startTick + 1) / max(1, lp.ticks));
@@ -2647,7 +2647,7 @@
           syncStack();
         }
 
-        // 叠叠乐上层失衡：张钳/张爪
+        // Stacked upper-rider imbalance: spread claws/paws
         if (a.stackedOn && pose === 'idle' && abs(a.balRot) > 1.5) pose = 'balance';
 
         const sym =
@@ -2907,7 +2907,7 @@
       if (opts.patrolDir) actor.patrolDir = opts.patrolDir;
     };
 
-    // 统一清理角色瞬态姿态/物理状态，根治交叉打断导致的残余旋转/镜像/序列卡死
+    // Reset transient pose/physics state to prevent stuck rotation/flip/sequence on interrupts
     const rstEnt = (ent, opts = {}) => {
       if (!ent) return;
       if (!opts.keepFly) ent.flying += 1;
@@ -2924,7 +2924,7 @@
       if (!opts.keepSeq) ent.seq = ent.seqThen = null;
     };
 
-    // 减少动态开启：中止抛掷/巡逻/序列与星屑，回到静态待机
+    // Reduced-motion: abort toss/patrol/skits/stardust and return to static idle
     function freezeMotion() {
       chromaSparks.length = 0;
       releaseFxCanvas();
@@ -3028,7 +3028,7 @@
         startClip(actor, firstPose, firstPose === 'dragonFlame' || firstPose === 'whaleSpout' ? 1400 : 750, { sym: 'spark' });
         if (fromPointer && !inTower) startBallistic(actor, 0, -4.4, { anticipate: true });
       } else if (actor.pokeCount === 2) {
-        // 作废第 1 击可能挂起的 200ms 延迟弹射，防止 jiggle 被滞后弹飞打断
+        // Cancel pending 200ms toss from 1st tap so jiggle is not interrupted by delayed launch
         actor.flying += 1;
         actor.seq = null;
         startClip(actor, 'jiggle', 950, { sym: 'note' });
@@ -3046,7 +3046,7 @@
       renderAllFrames(now);
     };
 
-    // ── 紧凑时间轴剧本表驱动：日常剧场 + 彩蛋 + 合演（Batch 2 Slash 剧场复用此执行器）──
+    // -- Compact timeline skit runner: daily skits, easter eggs & co-ops (shared by Batch 2 Slash skits) --
     const DAILY_BASE = 'letter,plant,butterfly,walk'.split(',');
     const DAILY_POOL = {
       clawd: [...'polish,eat,stretch,spinHop,wave,yawn'.split(','), ...DAILY_BASE],
@@ -3344,7 +3344,7 @@
       return action;
     };
 
-    // 统一主宠 + 迷你蟹弹道物理循环
+    // Unified ballistic physics loop for main mascots & mini crabs
     const launchEntity = (ent, vx0, vy0, bopts = {}) => {
       const mini = isMiniEnt(ent), flightId = (ent.flying += 1);
       const hasReboundTarget = !mini && typeof bopts.reboundTargetX === 'number' && isFin(bopts.reboundTargetX);
@@ -3477,7 +3477,7 @@
       });
     };
 
-    // ── 投喂彩蛋（右键=甜甜圈 / Alt+左键=热咖啡）：立即消气清 pokeCount 并解除 sulk ──
+    // -- Feed easter eggs (right-click=donut / Alt+left-click=hot coffee): clears pokeCount & sulk --
     const feedActor = (actor, item = 'donut') => {
       if (!actor || isMiniEnt(actor) || disposed) return false;
       const now = nowMs();
@@ -3494,7 +3494,7 @@
       return true;
     };
 
-    // 统一主宠 + 迷你蟹指针拖拽绑定（主宠附带右键甜甜圈 & Alt+左键热咖啡投喂）
+    // Unified pointer-drag binding for main mascots & mini crabs (incl. donut/coffee feeds)
     const bindEntityPointer = (ent) => {
       const mini = isMiniEnt(ent), domNode = mini ? ent.canvas : ent.el, dragThreshold = mini ? 2.5 : 7;
       let downX = 0, downY = 0, startX = 0, startY = 0, cachedA = 720, cachedB = 680;
@@ -3745,7 +3745,7 @@
       }
     }
 
-    // ── 生态联动：活动唤醒 / 打盹 / 领衔交接 / 外部事件 notify ───────────────
+    // -- Ecosystem hooks: activity wake / nap / lead handoff / external notify --
     const faceToward = (from, to) => (!from || !to || to.x >= from.x ? 'right' : 'left');
 
     const isQS = (now = nowMs()) => dozing && !stageBusy() && !hasDozeTransition(now) && dAt > 0 && now - dAt >= qMs;
@@ -3797,7 +3797,7 @@
 
     const bumpSeq = (p) => [['squash', 1, 2, -1, 0], [p, 2, -1, 1, -2], ['idle', 1, 1, -1, 0]];
 
-    // 每拍生态检查：忙碌视为活动；空闲超时则打盹；检测自主散步遇障（撑跳越过 / 搭便车 / 礼貌转身）与伙伴碰撞
+    // Per-tick ecosystem check: busy=active, idle->nap, patrol obstacles (leapfrog/autoPerch/greetTurn) & bumps
     const ecoTick = (now) => {
       if (stageBusy()) {
         lastActivityAt = now;
@@ -3851,7 +3851,7 @@
         }
       }
 
-      // 场景 4 · 散步遇障（主宠与自由迷你蟹相遇时触发撑跳越过 / 自动搭便车 / 驻足眨眼转身）
+      // Case 4: patrol obstacle (main mascot meets free mini-crab -> leapfrog / autoPerch / greetTurn)
       if (miniPileEnabled) {
         for (const a of mains) {
           if (!freeG(a)) continue;
@@ -3868,7 +3868,7 @@
       }
     };
 
-    // 原地整格小跳（减少动态 / 拖拽 / 叠叠乐 / 腾空时跳过，直接回调）
+    // In-place pixel hop (skips straight to callback if reduced-motion/drag/stacked/airborne)
     const hop = (a, airPose, then) => {
       const now = nowMs();
       const partnerOnTop = Boolean(findDirectRider(a.id));
@@ -3879,14 +3879,14 @@
       playSeq(a, hopSteps(airPose), then);
     };
 
-    // 扫视：转身 + 竖瞳偏向；up=true 时抬头
+    // Glance: turn + eye bias; looks up when up=true
     const gaze = (a, dir, ms, up = false, sym = null) => {
       const now = nowMs();
       if (a.dragging || (a.overridePose === 'dangle' && now < a.overrideUntil)) return;
       startClip(a, 'gaze', ms, { face: dir === 'left' ? 'left' : 'right', param: up ? 1 : 0, sym: sym || undefined });
     };
 
-    // 领衔位交接：新阵营下蹲小跳交换站位；落地后新阵营全员冒 spark、旧阵营点头，三蟹迎宾挥手
+    // Lead handoff: new camp hops into lead slot, sparks on landing; old camp nods & mini crabs wave
     const campHandoff = (prevCamp = null) => {
       const now = nowMs();
       if (now - lastHandoffAt < 700) return;
@@ -3951,7 +3951,7 @@
       mains.forEach((a) => hop(a, 'jiggle'));
     };
 
-    // ── 9 大 Slash 指令专属微剧场（2.4~2.8s，演完归零 0fps）──────────────────
+    // -- 9 dedicated Slash command micro-skits (2.4-2.8s, settles back to 0fps) --
     let lastVialWarnAt = 0;
     const SLASH_HANDLERS = {
       plan(workers, partners, fP) {
@@ -4382,8 +4382,8 @@
         const workers = workingActors(); if (!workers.length) return;
         const mains = activeMainActors();
         const s = typeof text === 'string' ? text : '', tail = (s.length > 16 ? s.slice(-16) : s).trimEnd().slice(-4);
-        const isQ = /[?？]$/.test(tail);
-        if (isQ || /[!！]$/.test(tail)) {
+        const isQ = /[?]$/.test(tail);
+        if (isQ || /[!]$/.test(tail)) {
           for (const a of mains) a.typeWriteUntil = 0;
           for (const w of workers) { startClip(w, isQ ? 'tilt' : 'wow', isQ ? 750 : 700, isQ ? { rot: -9, sym: 'q' } : { sym: 'bang' }); applyActorTransform(w, now); }
         } else {

@@ -269,17 +269,17 @@ test('perf guard 5: thought-client CRLF + inner ```foo code lines keep O(1) incr
   vm.runInNewContext(patchedSrc, sb);
 
   const crlfMd = [
-    '第一段分析上下文。',
+    'Đoạn phân tích ngữ cảnh đầu tiên.',
     '',
     '```js',
     'const sample = "```foo should NOT close fence";',
     'console.log(sample);',
     '```',
     '',
-    '- 列表项一',
-    '- 列表项二',
+    '- Mục danh sách một',
+    '- Mục danh sách hai',
     '',
-    '最后一段结论收尾。',
+    'Đoạn kết luận cuối cùng.',
   ].join('\r\n');
 
   const blocks = sb.__agPrismThought.__benchSplit(crlfMd, false);
@@ -293,9 +293,9 @@ test('perf guard 5: thought-client CRLF + inner ```foo code lines keep O(1) incr
     sb.__agPrismThought.__benchRender(panel, body, crlfMd.slice(0, n), 1000 + n, false);
   }
   sb.__agPrismThought.__benchRender(panel, body, crlfMd, 2000, false);
-  assert.ok(body.textContent.includes('第一段分析上下文。'));
+  assert.ok(body.textContent.includes('Đoạn phân tích ngữ cảnh đầu tiên.'));
   assert.ok(body.textContent.includes('console.log(sample);'));
-  assert.ok(body.textContent.includes('最后一段结论收尾。'));
+  assert.ok(body.textContent.includes('Đoạn kết luận cuối cùng.'));
 });
 
 test('perf guard 6: upstream-client unbind clears __cesAgBound so reused panel rebinds cleanly', () => {
@@ -1695,10 +1695,10 @@ test('perf guard 21: Issues #2/#3/#5/#7/#8 + PR #6 + #35 queued-message 3-gears 
   }
 
   // 3) #36 External zh effort suffix normalization in model-glyph-crystal
-  assert.deepEqual(mgc.parseModelLabelInfo('Claude Opus 4.6 (高思考)'), { brand: 'claude', tier: 'high', isOrchestrator: false, camp: 'claude' });
-  assert.deepEqual(mgc.parseModelLabelInfo('Gemini 3.1 Pro（中等）'), { brand: 'gemini', tier: 'medium', isOrchestrator: false, camp: 'gemini' });
-  assert.deepEqual(mgc.parseModelLabelInfo('GPT-5.2 (低)'), { brand: 'openai', tier: 'low', isOrchestrator: false, camp: 'gemini' });
-  assert.equal(mgc.parseModelLabelInfo('Orchestrator (自动)').isOrchestrator, true);
+  assert.deepEqual(mgc.parseModelLabelInfo('Claude Opus 4.6 (High)'), { brand: 'claude', tier: 'high', isOrchestrator: false, camp: 'claude' });
+  assert.deepEqual(mgc.parseModelLabelInfo('Gemini 3.1 Pro (Medium)'), { brand: 'gemini', tier: 'medium', isOrchestrator: false, camp: 'gemini' });
+  assert.deepEqual(mgc.parseModelLabelInfo('GPT-5.2 (Low)'), { brand: 'openai', tier: 'low', isOrchestrator: false, camp: 'gemini' });
+  assert.equal(mgc.parseModelLabelInfo('Orchestrator (Auto)').isOrchestrator, true);
 
   // 4) Live VM check for Issue #5 aux-pane-split guard, #35 queued-message 3-gears fix, #36 external zh UI skip, and Issue #7 zero 600-btn rescan & Read-then-Write settings click
   let moCb = null;
@@ -1865,10 +1865,10 @@ test('perf guard 21: Issues #2/#3/#5/#7/#8 + PR #6 + #35 queued-message 3-gears 
     b.appendChild(makeDomNode('svg', { class: svgCls, width: '15' }));
     return b;
   };
-  const qEdit = makeIconBtn({ 'aria-label': 'Edit queued message: 在设置里可选择模型与动效配置' }, 'lucide lucide-pencil');
+  const qEdit = makeIconBtn({ 'aria-label': 'Edit queued message: Trong phần Cài đặt có thể chọn mô hình và hiệu ứng' }, 'lucide lucide-pencil');
   const qDel = makeIconBtn({ 'aria-label': 'Delete queued message: Check settings panel' }, 'lucide lucide-trash-2');
   const qSend = makeIconBtn({ 'aria-label': 'Send now: copy settings json' }, 'lucide lucide-send');
-  const extZhBtn = makeIconBtn({ id: 'agy-theme-switcher', 'aria-label': '设置' }, '');
+  const extZhBtn = makeIconBtn({ id: 'agy-theme-switcher', 'aria-label': 'Cài đặt' }, '');
   const realSetBtn = makeIconBtn({ 'data-testid': 'settings-button', 'aria-label': 'Settings' }, 'lucide lucide-settings');
   for (const b of [qEdit, qDel, qSend, extZhBtn, realSetBtn]) bodyEl.appendChild(b);
 

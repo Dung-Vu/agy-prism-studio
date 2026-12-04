@@ -318,8 +318,8 @@ test('buildIcns generates a valid Apple ICNS container with PNG icon chunks', ()
 test('generateInfoPlist generates valid bundle metadata and escapes special XML characters', () => {
   const plist = generateInfoPlist('1.2.3-beta&1<test>');
   assert.ok(plist.includes('<key>CFBundleExecutable</key>'));
-  assert.ok(plist.includes('<string>Obsidian Prism</string>'));
-  assert.ok(plist.includes('<string>io.github.rmvdesi.obsidian-prism</string>'));
+  assert.ok(plist.includes('<string>AGY Prism Studio</string>'));
+  assert.ok(plist.includes('<string>io.github.dung-vu.agy-prism-studio</string>'));
   assert.ok(plist.includes('<key>NSAllowsLocalNetworking</key>'));
   assert.ok(plist.includes('<string>1.2.3-beta&amp;1&lt;test&gt;</string>'));
 });
@@ -337,11 +337,11 @@ test('macOS Swift installer & LaunchAgent contracts enforce KeepAlive <true/>, n
   assert.ok(cdpSwift.includes('ensureNativeDaemonRunning'), 'macOS CdpClient implements zero-Node ensureNativeDaemonRunning');
   assert.ok(setupSwift.includes('ensureNativeDaemonRunning'), 'macOS Setup launches native Sidecar daemon immediately on install');
   assert.ok(watcherSwift.includes('ensureNativeDaemonRunning'), 'macOS Watcher auto-respawns native Sidecar daemon when host CDP is active');
-  assert.ok(cdpSwift.includes('syncHostPluginRegistry'), 'macOS CdpClient enables/cleans plugins[\"obsidian-prism\"] in config.json');
-  assert.ok(cdpSwift.includes('obsidian-prism-thought-cache.json'), 'macOS CdpClient cleans thought cache on uninstall while preserving secret file');
-  assert.equal(cdpSwift.includes('obsidian-prism-usage-rollup-cache.json'), false, 'macOS CdpClient default uninstall must preserve usage rollup cache');
-  assert.ok(setupSwift.includes('"obsidian-prism-usage-rollup-cache.json"'), 'macOS Setup purgeUserPluginData must clean usage rollup cache on --purge-data');
-  assert.ok(setupSwift.includes('"obsidian-prism-wallpaper.json"'), 'macOS Setup purgeUserPluginData must clean obsidian-prism-wallpaper.json on --purge-data');
+  assert.ok(cdpSwift.includes('syncHostPluginRegistry'), 'macOS CdpClient enables/cleans plugins[\"agy-prism-studio\"] in config.json');
+  assert.ok(cdpSwift.includes('agy-prism-studio-thought-cache.json'), 'macOS CdpClient cleans thought cache on uninstall while preserving secret file');
+  assert.equal(cdpSwift.includes('agy-prism-studio-usage-rollup-cache.json'), false, 'macOS CdpClient default uninstall must preserve usage rollup cache');
+  assert.ok(setupSwift.includes('"agy-prism-studio-usage-rollup-cache.json"'), 'macOS Setup purgeUserPluginData must clean usage rollup cache on --purge-data');
+  assert.ok(setupSwift.includes('"agy-prism-studio-wallpaper.json"'), 'macOS Setup purgeUserPluginData must clean agy-prism-studio-wallpaper.json on --purge-data');
   assert.ok(setupSwift.includes('PRISM_USAGE_CACHE_PATH'), 'macOS Setup purgeUserPluginData must safely handle PRISM_USAGE_CACHE_PATH override');
   assert.ok(cdpSwift.includes('isBareAuxiliaryTarget'), 'macOS CdpClient narrows Untitled/launchpad filtering to bare auxiliary targets');
   assert.ok(cdpSwift.includes('checkHostIdentity'), 'macOS CdpClient enforces in-page checkHostIdentity gate');
@@ -403,7 +403,7 @@ test('macOS Swift installer & LaunchAgent contracts enforce KeepAlive <true/>, n
   const buildMacosSrc = fs.readFileSync(path.join(ROOT_DIR, 'scripts', 'build-macos.mjs'), 'utf8');
   assert.ok(buildMacosSrc.includes('collectNativePluginEntries'), 'macOS app payload must bundle native-plugin Sidecar directory');
   assert.ok(buildMacosSrc.includes('collectOptionalOmniTopEntries'), 'macOS app payload must bundle top-level omni-client.js');
-  assert.ok(buildMacosSrc.includes("'-volname', 'Obsidian Prism'"), 'macOS DMG volume name must be Obsidian Prism');
+  assert.ok(buildMacosSrc.includes("'-volname', 'AGY Prism Studio'"), 'macOS DMG volume name must be AGY Prism Studio');
 
   // SetFix #5 & #7b: Swift reconcileConfigAliases parity & buildConfigRefreshExpression thoughtView off removal
   const reconcileMatch = cdpSwift.match(/static func reconcileConfigAliases\([\s\S]*?\n    \}/);
@@ -529,7 +529,7 @@ test('macOS main.swift P1-4: normalizes /tmp & /var system symlink prefixes and 
     return !reachedStop;
   };
 
-  // Normal /tmp/sub/obsidian-prism-usage-rollup-cache.json -> /private/tmp/sub -> allowed (false = no symlink)
+  // Normal /tmp/sub/agy-prism-studio-usage-rollup-cache.json -> /private/tmp/sub -> allowed (false = no symlink)
   const fsState = new Map([
     ['/tmp', 'SYMLINK'],
     ['/private', 'DIR'],
@@ -538,7 +538,7 @@ test('macOS main.swift P1-4: normalizes /tmp & /var system symlink prefixes and 
     ['/private/tmp/evil-link', 'SYMLINK'],
     ['/private/tmp/locked', 'EACCES'],
   ]);
-  assert.equal(normalizeSystemRootPrefix('/tmp/sub/obsidian-prism-usage-rollup-cache.json'), '/private/tmp/sub/obsidian-prism-usage-rollup-cache.json');
+  assert.equal(normalizeSystemRootPrefix('/tmp/sub/agy-prism-studio-usage-rollup-cache.json'), '/private/tmp/sub/agy-prism-studio-usage-rollup-cache.json');
   assert.equal(evalChain('/tmp/sub', '/tmp', fsState), false, '/tmp/sub must pass after /private/tmp normalization');
   assert.equal(evalChain('/tmp/evil-link', '/tmp', fsState), true, 'user symlink /tmp/evil-link under /private/tmp must still be blocked');
   assert.equal(evalChain('/tmp/locked', '/tmp', fsState), true, 'EACCES during chain check must fail-closed');
@@ -550,7 +550,7 @@ test(
   { skip: process.platform !== 'darwin' ? 'macOS-only .app E2E test' : false },
   async () => {
     const workDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-prism-macos-e2e-'));
-    const appPath = path.join(workDir, 'Obsidian Prism.app');
+    const appPath = path.join(workDir, 'AGY Prism Studio.app');
     const installDir = path.join(workDir, 'installed');
     const outInstall = path.join(workDir, 'install.json');
     const outUpgrade = path.join(workDir, 'upgrade.json');
@@ -563,8 +563,8 @@ test(
       assert.ok(fs.existsSync(appPath));
       assert.ok(buildRes.appSizeBytes > 100 * 1024);
 
-      const installerBin = path.join(appPath, 'Contents', 'MacOS', 'Obsidian Prism');
-      const watcherBundleBin = path.join(appPath, 'Contents', 'MacOS', 'obsidian-prism-watcher');
+      const installerBin = path.join(appPath, 'Contents', 'MacOS', 'AGY Prism Studio');
+      const watcherBundleBin = path.join(appPath, 'Contents', 'MacOS', 'agy-prism-studio-watcher');
       assert.ok(fs.existsSync(installerBin));
       assert.ok(fs.existsSync(watcherBundleBin));
 
@@ -617,8 +617,8 @@ test(
       assert.equal(installResult.ok, true);
       assert.equal(installResult.preservedExistingConfig, false);
       assert.deepEqual(installResult.injectedPages, ['Antigravity']);
-      assert.ok(fs.existsSync(path.join(installDir, 'obsidian-prism-watcher')));
-      assert.ok(fs.existsSync(path.join(installDir, 'obsidian-prism-installer')));
+      assert.ok(fs.existsSync(path.join(installDir, 'agy-prism-studio-watcher')));
+      assert.ok(fs.existsSync(path.join(installDir, 'agy-prism-studio-installer')));
       assert.ok(fs.existsSync(path.join(installDir, 'manifest.json')));
       assert.ok(fs.existsSync(path.join(installDir, '.watch.pid')));
 
@@ -653,7 +653,7 @@ test(
       assert.ok(injectedExpr.includes(`"omniModule":"${expectedCfgObj.omniModule}"`));
 
       // Verify watcher --once CLI mode works standalone against CDP
-      const watcherBin = path.join(installDir, 'obsidian-prism-watcher');
+      const watcherBin = path.join(installDir, 'agy-prism-studio-watcher');
       const onceOut = path.join(workDir, 'once.json');
       await runBin(
         watcherBin,
@@ -708,7 +708,7 @@ test(
       assert.equal(cfgAfterUpgrade.mascot, 'crab');
 
       // 5. Test --uninstall from installed copy inside installDir
-      const installedSelf = path.join(installDir, 'obsidian-prism-installer');
+      const installedSelf = path.join(installDir, 'agy-prism-studio-installer');
       await runBin(
         installedSelf,
         [
@@ -848,7 +848,7 @@ test('macOS lossless wrapper launcher: sandbox creation, Info.plist/marker/scrip
     // Verify Info.plist metadata
     const plist = fs.readFileSync(created.plistPath, 'utf8');
     assert.ok(plist.includes('<key>CFBundleIdentifier</key>'));
-    assert.ok(plist.includes('<string>io.github.rmvdesi.obsidian-prism.launcher</string>'));
+    assert.ok(plist.includes('<string>io.github.dung-vu.agy-prism-studio.launcher</string>'));
     assert.ok(plist.includes('<key>CFBundleName</key>'));
     assert.ok(plist.includes('<string>Antigravity Prism</string>'));
     assert.ok(plist.includes('<key>CFBundleExecutable</key>'));
@@ -860,8 +860,8 @@ test('macOS lossless wrapper launcher: sandbox creation, Info.plist/marker/scrip
 
     // Verify marker JSON
     const marker = JSON.parse(fs.readFileSync(created.markerPath, 'utf8'));
-    assert.equal(marker.managedBy, 'obsidian-prism');
-    assert.equal(marker.bundleIdentifier, 'io.github.rmvdesi.obsidian-prism.launcher');
+    assert.equal(marker.managedBy, 'agy-prism-studio');
+    assert.equal(marker.bundleIdentifier, 'io.github.dung-vu.agy-prism-studio.launcher');
     assert.equal(marker.version, cdp.PLUGIN_VERSION);
     assert.equal(marker.targetApp, "/Users/O'Brien/My Apps/Antigravity.app");
 
@@ -1056,8 +1056,8 @@ test('macOS Swift Setup lossless launcher & Issue #37 100% bilingual i18n contra
   assert.ok(setupSwift.includes('Tạo trình khởi chạy bảo toàn gốc (~/Applications/Antigravity Prism.app, ghim Dock)'), 'Setup GUI checkbox has Vietnamese label');
   assert.ok(setupSwift.includes('Create lossless launcher (~/Applications/Antigravity Prism.app, pin to Dock)'), 'Setup GUI checkbox has English label');
   assert.ok(setupSwift.includes('O_NOFOLLOW'), 'Swift launcher uses O_NOFOLLOW atomic writes');
-  assert.ok(setupSwift.includes('io.github.rmvdesi.obsidian-prism.launcher'), 'Swift launcher uses canonical CFBundleIdentifier');
-  assert.ok(setupSwift.includes('Contents/Resources/.obsidian-prism-launcher'), 'Swift launcher writes ownership marker file');
+  assert.ok(setupSwift.includes('io.github.dung-vu.agy-prism-studio.launcher'), 'Swift launcher uses canonical CFBundleIdentifier');
+  assert.ok(setupSwift.includes('Contents/Resources/.agy-prism-studio-launcher'), 'Swift launcher writes ownership marker file');
   assert.ok(setupSwift.includes('isManagedLauncherBundle(at:'), 'Swift uninstall verifies ownership marker/BundleID Fail-Closed');
   assert.ok(setupSwift.includes('removeLosslessLauncherIfManaged('), 'Swift runUninstall invokes safe launcher cleanup');
 
@@ -1085,8 +1085,8 @@ test('macOS Swift Setup lossless launcher & Issue #37 100% bilingual i18n contra
 
   // Verify Setup verify-cdp recognizes both Vietnamese and English watcher injection log lines
   assert.ok(
-    setupSwift.includes('logContent.contains("[✓] Đã nạp obsidian-prism:")') &&
-      setupSwift.includes('logContent.contains("[✓] Injected obsidian-prism:")'),
+    setupSwift.includes('logContent.contains("[✓] Đã nạp agy-prism-studio:")') &&
+      setupSwift.includes('logContent.contains("[✓] Injected agy-prism-studio:")'),
     'Setup verify-cdp must recognize both Vietnamese and English watcher injection log entries'
   );
 
@@ -1308,4 +1308,74 @@ print(before, try pipeCount())
   const counts = execFileSync(binary, { encoding: 'utf8', timeout: 15000 }).trim();
   const [before, after] = counts.split(/\s+/).map(Number);
   assert.equal(after, before, 'open pipe descriptors before and after repeated queries: ' + counts);
+});
+
+test('macOS Swift P0/P1/P2 audit regressions: legacy obsidian-prism launcher/cleanup, CdpClient perf/flat parity, compile-cache purge, InstallManifest parity & release tag guard', () => {
+  const setupSwift = fs.readFileSync(path.join(ROOT_DIR, 'installer', 'macos', 'Setup', 'main.swift'), 'utf8');
+  const manifestSwift = fs.readFileSync(path.join(ROOT_DIR, 'installer', 'macos', 'Common', 'InstallManifest.swift'), 'utf8');
+  const cdpSwift = fs.readFileSync(path.join(ROOT_DIR, 'installer', 'macos', 'Common', 'CdpClient.swift'), 'utf8');
+  const releaseYml = fs.readFileSync(path.join(ROOT_DIR, '.github', 'workflows', 'release.yml'), 'utf8');
+
+  // P0 #1: Swift launcher recognizes both current and legacy obsidian-prism marker/bundleId and cleans stale marker on upgrade
+  assert.ok(setupSwift.includes('legacyLauncherBundleId = "io.github.rmvdesi.obsidian-prism.launcher"'));
+  assert.ok(setupSwift.includes('legacyLauncherMarkerRelPath = "Contents/Resources/.obsidian-prism-launcher"'));
+  assert.ok(setupSwift.includes('markerRelPaths: [launcherMarkerRelPath, legacyLauncherMarkerRelPath]'));
+  assert.ok(setupSwift.includes('bundleIds: [launcherBundleId, legacyLauncherBundleId]'));
+  assert.ok(setupSwift.includes('let legacyMarkerPath = (normAppPath as NSString).appendingPathComponent(legacyLauncherMarkerRelPath)'));
+  assert.ok(manifestSwift.includes('owner == "agy-prism-studio" || owner == "obsidian-prism"'));
+  assert.ok(manifestSwift.includes('bundleIds.contains(bundleId)'));
+
+  // P1 #2: Legacy obsidian-prism LaunchAgent, sibling plugin dir, watcher/daemon detection, and host registry cleanup
+  assert.ok(setupSwift.includes('legacyLaunchAgentLabel = "io.github.rmvdesi.obsidian-prism"'));
+  assert.ok(setupSwift.includes('legacyLaunchAgentFileName = "io.github.rmvdesi.obsidian-prism.plist"'));
+  assert.ok(setupSwift.includes('legacyWatcherExeName = "obsidian-prism-watcher"'));
+  assert.ok(setupSwift.includes('cmd.contains("obsidian-prism")'), 'stopLegacyNodeWatchers must match obsidian-prism');
+  assert.ok(setupSwift.includes('index(low, \\"obsidian-prism\\") > 0'), 'launcher list_family_pids must exclude obsidian-prism');
+  assert.ok(manifestSwift.includes('["obsidian-prism", "antigravity-prism"]'), 'cleanupLegacySiblingPluginDirs covers obsidian-prism');
+  assert.ok(manifestSwift.includes('cleanupLegacyObsidianInstall('), 'InstallManifestHelper handles legacy obsidian-prism install cleanup');
+  assert.ok(cdpSwift.includes('commBase == "obsidian-prism-watcher"'));
+  assert.ok(cdpSwift.includes('"obsidian-prism"'), 'CdpClient.swift must cover obsidian-prism in process detection & registry');
+  assert.ok(cdpSwift.includes('"obsidian-prism/daemon"'), 'CdpClient.swift must remove obsidian-prism/daemon sidecar entry');
+
+  // P1 #5: --purge-data cleans compile-cache and legacy obsidian-prism sidecar_data/host files
+  assert.ok(setupSwift.includes('InstallManifestHelper.purgeLegacyAndCompileCache('));
+  assert.ok(manifestSwift.includes('"sidecar_data/agy-prism-studio/compile-cache"'));
+  assert.ok(manifestSwift.includes('"sidecar_data/obsidian-prism"'));
+  assert.ok(manifestSwift.includes('"obsidian-prism-sidebar.json.v1"'));
+
+  // P1 #8: CdpClient.swift buildConfigRefreshExpression perf-mode sync & applyStyle data-ag-cs-flat cleanup
+  const refreshMatch = cdpSwift.match(/static func buildConfigRefreshExpression\([\s\S]*?\n    \}/);
+  assert.ok(refreshMatch, 'CdpClient.swift defines buildConfigRefreshExpression');
+  assert.ok(refreshMatch[0].includes('bus?.applyPerformanceMode'), 'Swift config refresh invokes bus.applyPerformanceMode');
+  assert.ok(refreshMatch[0].includes("data-ag-cs-perf-mode"), 'Swift config refresh sets data-ag-cs-perf-mode fallback');
+  assert.ok(cdpSwift.includes("style.removeAttribute?.('data-ag-cs-flat')"), 'Swift applyStyle clears stale data-ag-cs-flat');
+
+  // Verify the perf-mode fallback logic in VM
+  const attrs = new Map();
+  const perfFn = vm.runInNewContext(
+    `((pm, de) => { if (pm) de.setAttribute('data-ag-cs-perf-mode', pm === 'eco' ? 'performance' : pm === 'auto' ? 'balanced' : pm); })`
+  );
+  const fakeDe = { setAttribute: (k, v) => attrs.set(k, v) };
+  perfFn('eco', fakeDe);
+  assert.equal(attrs.get('data-ag-cs-perf-mode'), 'performance');
+  perfFn('auto', fakeDe);
+  assert.equal(attrs.get('data-ag-cs-perf-mode'), 'balanced');
+  perfFn('quality', fakeDe);
+  assert.equal(attrs.get('data-ag-cs-perf-mode'), 'quality');
+
+  // P2: InstallManifest.swift protected paths & skippedNativeNames parity
+  assert.ok(manifestSwift.includes('"project-partitions.json"'));
+  assert.ok(manifestSwift.includes('".bundle-cache/"'));
+  for (const binName of [
+    '"agy-prism-studio-installer.exe"',
+    '"agy-prism-studio-watcher.exe"',
+    '"agy-prism-studio-installer"',
+    '"agy-prism-studio-watcher"',
+  ]) {
+    assert.ok(manifestSwift.includes(binName), `InstallManifest.swift skippedNativeNames must include ${binName}`);
+  }
+
+  // P1 #10: release.yml verifies tag matches package.json version
+  assert.ok(releaseYml.includes('Verify release tag matches package.json version'));
+  assert.ok(releaseYml.includes('v${PKG_VER}') && releaseYml.includes('${TAG_NAME}'));
 });

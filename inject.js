@@ -1,4 +1,4 @@
-// Inject Obsidian Prism into Antigravity windows over CDP (--watch for daemon hot-reload).
+// Inject AGY Prism Studio into Antigravity windows over CDP (--watch for daemon hot-reload).
 const fs = require('fs'), path = require('path');
 const cdpMod = require('./cdp');
 const ensurePartBind = (...a) => (typeof cdpMod.ensurePartitionsBinding === 'function' ? cdpMod.ensurePartitionsBinding(...a) : Promise.resolve(false));
@@ -56,7 +56,7 @@ const FALLBACK_INLINE_DIFF_REMOVE_EXPRESSION =
 const INLINE_DIFF_MAX_PAYLOAD_BYTES = 16384;
 const INLINE_DIFF_MAX_URI_LENGTH = 2048;
 
-// 全部运行期下沉通道（Ch13~Ch16）与清理句柄均直接从 cdp.CHANNEL_REGISTRY 唯一真相源派生
+// All runtime deferred channels (Ch13-Ch16) and teardowns are derived from cdp.CHANNEL_REGISTRY SSOT
 function getRuntimeRegistryChannels(mod) {
   return Array.isArray(mod?.CHANNEL_REGISTRY)
     ? mod.CHANNEL_REGISTRY.filter((ch) => ch && (ch.tier === 'runtime' || ch.id === 'projectPartitions'))
@@ -144,7 +144,7 @@ function log(...a) {
 
 const shortTitle = (p) => { const t = sanitizeSecretText(p.title || p.url || ''); return t.length > 60 ? t.slice(0, 57) + '...' : t; };
 const serializeJsonForEval = (v) => String(JSON.stringify(v === undefined ? null : v)).replace(/[<>/\u2028\u2029]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`);
-// 大载荷（>4 KiB）改走 V8 C++ JSON.parse 快速路径，避免渲染器主线程编译巨型对象字面量
+// Route large payloads (>4 KiB) via V8 C++ JSON.parse fast path to avoid parsing huge object literals on renderer main thread
 const formatJsonArgForEval = (v) => {
   const safeJson = serializeJsonForEval(v);
   return safeJson.length > 4096 ? `JSON.parse(${serializeJsonForEval(safeJson)})` : safeJson;
@@ -551,7 +551,7 @@ async function injectOnce() {
       } else if (!periodicPickerEnabled && PERIODIC_PICKER_REMOVE_EXPRESSION) {
         await session.evaluate(PERIODIC_PICKER_REMOVE_EXPRESSION).catch(() => {});
       }
-      log(`[✓] ${shortTitle(page)} (obsidian-prism ${res.version} · Trạng thái: ${res.status})`);
+      log(`[✓] ${shortTitle(page)} (agy-prism-studio ${res.version} · Trạng thái: ${res.status})`);
     } catch (err) {
       log(`[!] Bỏ qua cửa sổ lỗi ${shortTitle(page)}: ${err.message}`);
     } finally {
@@ -602,7 +602,7 @@ async function watch() {
   try {
     fs.writeFileSync(LOG_FILE, '');
   } catch {}
-  log(`[*] Đã khởi động chế độ daemon Obsidian Prism (PID ${process.pid}), kiểm tra cửa sổ mỗi 2 giây`);
+  log(`[*] Đã khởi động chế độ daemon AGY Prism Studio (PID ${process.pid}), kiểm tra cửa sổ mỗi 2 giây`);
 
   const attached = new Map();
   let omniServer = null;
@@ -1174,7 +1174,7 @@ async function watch() {
       }
       await ensureSidebarBinding(session, entry, readConfig());
       const res = await apply(entry);
-      log(`[✓] Đã nạp obsidian-prism: ${shortTitle(page)} (${res.status})`);
+      log(`[✓] Đã nạp agy-prism-studio: ${shortTitle(page)} (${res.status})`);
     } catch (err) {
       const entry = attached.get(page.id);
       if (entry) {

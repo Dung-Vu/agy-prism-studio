@@ -1,10 +1,10 @@
 /**
- * 思考转译流式同步 OpenAI 兼容 SSE 增量扫描器。
+ * Synchronous OpenAI-compatible SSE delta scanner for Thought Translator streaming.
  *
- * - 零逐块 Promise / 微任务开销（纯同步 `push`）。
- * - 零正则拆行：使用 `indexOf('\n')` 遍历与字符码扫描 `data:` 前缀。
- * - 无损 EOF：`push(null, true)` 排空 TextDecoder 残余字节（跨块 UTF-8）及无尾换行的末行 `data:`。
- * - 追踪 `sawAngleTag`，在常见无标签路径跳过 `<think>` 剥离正则。
+ * - Zero per-chunk Promise/microtask overhead (purely synchronous `push`).
+ * - Zero regex line splitting: uses `indexOf('\n')` traversal and charCode `data:` prefix check.
+ * - Lossless EOF: `push(null, true)` flushes trailing TextDecoder bytes (split UTF-8) and final unterminated `data:` lines.
+ * - Tracks `sawAngleTag` to skip `<think>` strip regex on the common tag-free path.
  */
 export function createSseDeltaScanner({ maxBytes, maxChars }) {
   const decoder = new TextDecoder();
@@ -12,7 +12,7 @@ export function createSseDeltaScanner({ maxBytes, maxChars }) {
   let totalBytes = 0;
   const s = { acc: '', sawAngleTag: false };
 
-  // 0 = 忽略，1 = 追加增量，2 = [DONE]
+  // 0 = ignore, 1 = append delta, 2 = [DONE]
   const parseLine = (raw) => {
     let start = 0;
     let end = raw.length;

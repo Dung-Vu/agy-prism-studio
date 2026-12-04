@@ -265,7 +265,7 @@ test('bindMicroInteractions explicitly skips .ag-prism-thought-raw-toggle and .a
   const iconSvg = createTestElement('svg', { 'data-anim-icon': 'plus-spin', class: 'ag-anim-icon' });
   iconBtn.appendChild(iconSvg);
 
-  // 中文思考转译组件「原文」按钮与浮层树
+  // Thought Translator "Raw" toggle button and overlay tree
   const thoughtOverlay = createTestElement('div', { class: 'ag-prism-thought-overlay' });
   const thoughtRawBtn = createTestElement('button', { class: 'ag-prism-thought-raw-toggle' });
   const thoughtInnerSvg = createTestElement('svg', { 'data-anim-icon': 'sparkles-pen' });
@@ -311,7 +311,7 @@ test('bindMicroInteractions explicitly skips .ag-prism-thought-raw-toggle and .a
     assert.equal(iconSvg.animateCalls.length, 1);
     assert.equal(iconBtn.animateCalls.length, 1);
 
-    // 验证 .ag-prism-thought-raw-toggle 及其子节点在所有事件与显式调用下 0 动画、0 属性改写
+    // Verify .ag-prism-thought-raw-toggle and children receive 0 animations and 0 attribute writes across all events/calls
     for (const thoughtTarget of [thoughtRawBtn, thoughtInnerSvg, thoughtOverlay, standaloneRawBtn]) {
       root.dispatch('pointerover', { target: thoughtTarget, relatedTarget: root });
       root.dispatch('focusin', { target: thoughtTarget });
@@ -1230,7 +1230,7 @@ test('#257: Velvet stream feathering — Layer A block reveal, Layer B 5-bucket 
     assert.equal(rafMap.size, 0);
 
     // 4. Exclusions: .ag-prism-thought-overlay and agent-input-box mutations never trigger Highlight ranges
-    const ovTxt = mkText('翻译中');
+    const ovTxt = mkText('Đang dịch');
     thoughtOverlay.appendChild(ovTxt);
     const inTxt = mkText('typing');
     inputBox.appendChild(inTxt);

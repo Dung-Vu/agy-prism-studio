@@ -8,11 +8,11 @@ namespace AgyClaudeStyle
         public static string SetupHelpText()
         {
             return InstallerI18n.Tr(
-                "Trình cài đặt Obsidian Prism cho Windows\r\n" +
-                "Cách dùng: obsidian-prism-installer.exe [tùy chọn]\r\n\r\n" +
+                "Trình cài đặt AGY Prism Studio cho Windows\r\n" +
+                "Cách dùng: agy-prism-studio-installer.exe [tùy chọn]\r\n\r\n" +
                 "Tùy chọn:\r\n" +
                 "  --silent, -s, /S      Chạy ẩn không mở cửa sổ giao diện\r\n" +
-                "  --uninstall           Gỡ cài đặt Obsidian Prism và khôi phục giao diện gốc\r\n" +
+                "  --uninstall           Gỡ cài đặt AGY Prism Studio và khôi phục giao diện gốc\r\n" +
                 "  --purge-data          Xóa luôn cấu hình, cài đặt dịch suy nghĩ & cache telemetry khi gỡ\r\n" +
                 "  --status              In trạng thái cài đặt và chạy hiện tại dạng JSON\r\n" +
                 "  --popup               Hiện hộp thoại kết quả sau khi chạy ẩn\r\n" +
@@ -26,11 +26,11 @@ namespace AgyClaudeStyle
                 "  --lang <vi|en>        Đặt ngôn ngữ giao diện/log (ghi đè AG_PRISM_LANG và hệ thống)\r\n" +
                 "  --out <file>          Ghi kết quả đầu ra vào tệp chỉ định\r\n" +
                 "  --help, -h, /?        Hiển thị thông báo trợ giúp này",
-                "Obsidian Prism Installer for Windows\r\n" +
-                "Usage: obsidian-prism-installer.exe [options]\r\n\r\n" +
+                "AGY Prism Studio Installer for Windows\r\n" +
+                "Usage: agy-prism-studio-installer.exe [options]\r\n\r\n" +
                 "Options:\r\n" +
                 "  --silent, -s, /S      Run silently without the GUI window\r\n" +
-                "  --uninstall           Uninstall Obsidian Prism and restore the native UI\r\n" +
+                "  --uninstall           Uninstall AGY Prism Studio and restore the native UI\r\n" +
                 "  --purge-data          Also purge saved configs, thought settings & telemetry cache on uninstall\r\n" +
                 "  --status              Print current installation and runtime status as JSON\r\n" +
                 "  --popup               Show a result dialog after silent execution\r\n" +
@@ -77,8 +77,8 @@ namespace AgyClaudeStyle
             if (string.Equals(stepCode, "start-watcher", StringComparison.Ordinal))
             {
                 return InstallerI18n.Tr(
-                    "Watcher nền obsidian-prism-watcher.exe bị chặn khởi chạy. Kiểm tra vùng cách ly diệt virus hoặc thêm %LOCALAPPDATA%\\obsidian-prism vào danh sách loại trừ.",
-                    "Background watcher obsidian-prism-watcher.exe was blocked from starting. Check antivirus quarantine or add %LOCALAPPDATA%\\obsidian-prism to exclusions.");
+                    "Watcher nền agy-prism-studio-watcher.exe bị chặn khởi chạy. Kiểm tra vùng cách ly diệt virus hoặc thêm %LOCALAPPDATA%\\agy-prism-studio vào danh sách loại trừ.",
+                    "Background watcher agy-prism-studio-watcher.exe was blocked from starting. Check antivirus quarantine or add %LOCALAPPDATA%\\agy-prism-studio to exclusions.");
             }
             return InstallerI18n.Tr(
                 "Hãy chia sẻ ảnh chụp màn hình log này và thử lại sau khi đóng hoàn toàn Antigravity.",

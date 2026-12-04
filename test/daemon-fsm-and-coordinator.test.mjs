@@ -1,4 +1,4 @@
-// Obsidian Prism Phase 3A 守护进程分层 FSM、熔断器、SHA-256 配置指纹、25Hz 抖动防护与兼容 Facade 专项回归单测
+// AGY Prism Studio Phase 3A daemon layered FSM, circuit breaker, SHA-256 config fingerprint, 25Hz jitter guard, and facade compat regression tests
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -216,7 +216,7 @@ test('FSM 1: Per-Window Entry FSM caps deferred AWAITING_DOM retries <= 3, halts
         ch1InjectCount += 1;
         return ch1Reply;
       }
-      // 健康探针：页面尚未出现 Prism，但属于宿主 DOM
+      // Health probe: Prism not yet mounted, but DOM belongs to host
       return {
         ready: true,
         isHostDom: true,
@@ -231,7 +231,7 @@ test('FSM 1: Per-Window Entry FSM caps deferred AWAITING_DOM retries <= 3, halts
     },
   });
 
-  // 第 1 次注入返回 deferred -> 进入 AWAITING_DOM（attempts=1, healthyStreak>=1）
+  // 1st injection returns deferred -> enters AWAITING_DOM (attempts=1, healthyStreak>=1)
   const r1 = await daemon.verifyAndHealEntry(entry, true);
   assert.equal(ch1InjectCount, 1);
   assert.equal(r1.awaitingDom, true);
@@ -239,7 +239,7 @@ test('FSM 1: Per-Window Entry FSM caps deferred AWAITING_DOM retries <= 3, halts
   assert.equal(entry.awaitingDomAttempts, 1);
   assert.ok(entry.healthyStreak >= 1, 'deferred must NEVER reset healthyStreak to 0');
 
-  // 连续 5 次无 domContentLoaded/load 信号的周期探针：必须 0 次重注 Ch1，且 healthyStreak 递增
+  // 5 consecutive periodic probes without domContentLoaded/load: must trigger 0 Ch1 re-injections while incrementing healthyStreak
   const streakBefore = entry.healthyStreak;
   for (let i = 0; i < 5; i += 1) {
     const res = await daemon.verifyAndHealEntry(entry, true);
@@ -248,7 +248,7 @@ test('FSM 1: Per-Window Entry FSM caps deferred AWAITING_DOM retries <= 3, halts
   assert.equal(ch1InjectCount, 1, 'Periodic verify ticks while AWAITING_DOM must NOT reinject 546KB Ch1');
   assert.ok(entry.healthyStreak > streakBefore, 'healthyStreak must grow during AWAITING_DOM backoff');
 
-  // 模拟连续 5 次 domContentLoaded/load 信号：仅允许推进至上限 AWAITING_DOM_MAX_ATTEMPTS (3)，第 4/5 次彻底拦截
+  // Simulate 5 domContentLoaded/load events: advance up to AWAITING_DOM_MAX_ATTEMPTS (3), strictly blocking 4th/5th
   let allowedSignals = 0;
   for (let i = 0; i < 5; i += 1) {
     if (onEntryDomReadySignal(entry)) {
@@ -262,7 +262,7 @@ test('FSM 1: Per-Window Entry FSM caps deferred AWAITING_DOM retries <= 3, halts
   assert.equal(shouldHoldAwaitingDomReinject(entry), true);
   assert.equal(onEntryDomReadySignal(entry), false, 'Further DOM signals after 3 retries must be rejected');
 
-  // 新文档导航发生 -> 复位计数与 FSM，后续返回 ok 时进入 HEALTHY_BACKOFF 且 verified=true
+  // New document navigation -> resets attempt counter and FSM; subsequent ok enters HEALTHY_BACKOFF with verified=true
   entry.sidebarDocument += 1;
   resetEntryForNewDocument(entry);
   assert.equal(entry.awaitingDomAttempts, 0);
@@ -320,7 +320,7 @@ test('FSM 2: Per-Channel circuit breaker trips to cooldown after 3 consecutive f
   entry.fsmState = ENTRY_FSM_STATES.HEALTHY_BACKOFF;
   entry.thoughtScriptId = 'th-script-1';
 
-  // 连续 3 次失败后自动触发熔断 cooldown
+  // 3 consecutive failures automatically trip circuit-breaker cooldown
   for (let i = 1; i <= CHANNEL_CIRCUIT_FAIL_THRESHOLD; i += 1) {
     await daemon.verifyAndHealEntry(entry, true);
     const st = getChannelState(entry, 'thought');
@@ -332,19 +332,19 @@ test('FSM 2: Per-Channel circuit breaker trips to cooldown after 3 consecutive f
   assert.ok(trippedState.cooldownUntil > Date.now());
   assert.equal(isChannelInCooldown(entry, 'thought'), true);
 
-  // 熔断期间多次 verifyAndHealEntry：跳过失败通道（0 次新增 evaluate），且整窗 healthyStreak 正常递增
+  // Repeated verifyAndHealEntry during cooldown: skips tripped channel (0 new evaluates) while healthyStreak advances normally
   await daemon.verifyAndHealEntry(entry, true);
   await daemon.verifyAndHealEntry(entry, true);
   assert.equal(thoughtEvalCount, 3, 'Circuit-broken channel must be skipped during cooldown');
   assert.ok(entry.healthyStreak >= 2, 'Single tripped channel must NOT stall whole-window healthyStreak backoff');
 
-  // 验证配置变更或文档导航后立即复位熔断器
+  // Verify config change or document navigation resets the circuit breaker immediately
   resetAllChannelCircuits(entry);
   assert.equal(isChannelInCooldown(entry, 'thought'), false);
   assert.equal(getChannelState(entry, 'thought').failCount, 0);
   assert.equal(getChannelState(entry, 'thought').status, CHANNEL_FSM_STATES.OFF);
 
-  // 再次打入熔断态，验证文档导航同样复位
+  // Trip circuit breaker again and verify document navigation also resets it
   recordChannelFailure(entry, 'thought');
   recordChannelFailure(entry, 'thought');
   recordChannelFailure(entry, 'thought');
@@ -355,7 +355,7 @@ test('FSM 2: Per-Channel circuit breaker trips to cooldown after 3 consecutive f
 });
 
 test('FSM 3: SHA-256 config fingerprint suppresses delayed self-write echoes (100ms & 3000ms) while catching fast external edits (<50ms)', async () => {
-  // 静态断言彻底清除墙钟窗口 _selfConfigWriteUntil
+  // Static assertion that wall-clock window _selfConfigWriteUntil is completely gone
   const srcFiles = [
     path.join(ROOT_DIR, 'sidecars', 'daemon', 'main.mjs'),
     ...fs
@@ -387,12 +387,12 @@ test('FSM 3: SHA-256 config fingerprint suppresses delayed self-write echoes (10
     };
     daemon._syncConfigFingerprintFromDisk(cfgPath);
 
-    // 1) 内部 updateConfigBatch 写盘
+    // 1) Internal updateConfigBatch writes disk config
     const ok = daemon.updateConfigBatch({ language: 'vi' });
     assert.equal(ok, true);
     const seqAfterSelfWrite = daemon._configSeq;
 
-    // 2) 模拟杀软/慢盘延迟 100ms 与 3000ms 后 fs.watch 到达（即使字段顺序重排但内容等价）
+    // 2) Simulate AV/slow-disk fs.watch echo arriving after 100ms and 3000ms (even with reordered keys of identical semantics)
     const diskObj = JSON.parse(fs.readFileSync(cfgPath, 'utf8'));
     const reordered = {};
     for (const k of Object.keys(diskObj).reverse()) reordered[k] = diskObj[k];
@@ -408,7 +408,7 @@ test('FSM 3: SHA-256 config fingerprint suppresses delayed self-write echoes (10
     assert.equal(broadcastCalls, 0, 'Self-write echo must never trigger broadcastConfigRefresh');
     assert.equal(daemon._configSeq, seqAfterSelfWrite);
 
-    // 3) 仅过 0~50ms 外部修改磁盘配置：旧 650ms 墙钟会吞掉，SHA-256 指纹必须立刻响应！
+    // 3) External edit arriving 0-50ms later: old 650ms wall-clock window would drop it; SHA-256 fingerprint reacts immediately
     const externalCfg = { ...diskObj, language: 'en' };
     fs.writeFileSync(cfgPath, JSON.stringify(externalCfg, null, 2) + '\n', 'utf8');
     assert.equal(daemon._isWatchedConfigUnchangedPeek(cfgPath), false);
@@ -417,7 +417,7 @@ test('FSM 3: SHA-256 config fingerprint suppresses delayed self-write echoes (10
     assert.equal(broadcastCalls, 1, 'Immediate external config write must NEVER be silently dropped');
     assert.equal(daemon._configSeq, seqAfterSelfWrite + 1);
 
-    // 4) 纯 tracker 归一化一致性校验
+    // 4) Pure tracker normalization consistency check
     const tracker = new ConfigFingerprintTracker({ b: 2, a: 1 });
     assert.equal(computeConfigFingerprint({ a: 1, b: 2 }), computeConfigFingerprint({ b: 2, a: 1 }));
     assert.equal(tracker.checkExternalChange('{"a":1,"b":2}').changed, false);
@@ -443,7 +443,7 @@ test('FSM 4: Target.targetInfoChanged ignores high-frequency hash/title jitter (
   entry.verifyDirty = false;
   daemon.sessions.set(entry.wsUrl, entry);
 
-  // 连续 30 次纯 #hash 与 title 抖动：0 次标脏、0 次重置退避、0 次触发立即 tick
+  // 30 consecutive pure #hash and title churn events: 0 dirty marks, 0 backoff resets, 0 immediate ticks
   for (let i = 0; i < 30; i += 1) {
     const res = daemon._handleBrowserTargetEvent({
       targetInfo: {
@@ -460,7 +460,7 @@ test('FSM 4: Target.targetInfoChanged ignores high-frequency hash/title jitter (
   assert.equal(entry.verifyDirty, false);
   assert.equal(entry.healthyStreak, 5, 'Hash/title jitter must preserve healthyStreak backoff');
 
-  // 实质 pathname 改变 -> 立即标脏并调度 1 次 tick
+  // Substantive pathname change -> marks dirty and schedules 1 tick immediately
   const navRes = daemon._handleBrowserTargetEvent({
     targetInfo: {
       targetId: 'win-42',
@@ -475,7 +475,7 @@ test('FSM 4: Target.targetInfoChanged ignores high-frequency hash/title jitter (
   assert.equal(entry.healthyStreak, 0);
   assert.equal(immediateTickCalls, 1);
 
-  // attached 状态跃迁 -> 同样标脏
+  // attached state transition -> also marks dirty
   entry.verifyDirty = false;
   entry.healthyStreak = 3;
   const attRes = daemon._handleBrowserTargetEvent({
@@ -490,7 +490,7 @@ test('FSM 4: Target.targetInfoChanged ignores high-frequency hash/title jitter (
   assert.equal(attRes.dirty, true);
   assert.equal(immediateTickCalls, 2);
 
-  // 验证 extractSignificantTargetUrl 与 evaluateTargetInfoChange 纯函数
+  // Verify pure extractSignificantTargetUrl and evaluateTargetInfoChange helpers
   assert.equal(
     extractSignificantTargetUrl('https://Host.Local/app/index.html?v=1#frag-a'),
     extractSignificantTargetUrl('https://host.local/app/index.html?v=1#frag-b')
@@ -503,7 +503,7 @@ test('FSM 4: Target.targetInfoChanged ignores high-frequency hash/title jitter (
     false
   );
 
-  // 验证重入 tick 指数退避合并防 40ms 死循环空转
+  // Verify re-entrant tick exponential backoff coalescing prevents 40ms spin loops
   daemon.scheduleImmediateTick = PrismDaemon.prototype.scheduleImmediateTick;
   daemon._lastTickFinishedAt = Date.now();
   const d1 = daemon._computeCoalescedTickDelay(45);
@@ -567,22 +567,22 @@ test('FSM 5: broadcastConfigRefresh converges all windows cleanly without half-t
   daemon.sessions.set(entryA.wsUrl, entryA);
   daemon.sessions.set(entryB.wsUrl, entryB);
 
-  // 启动第 1 轮广播（language='zh-CN', seq=1），卡在 entryA 执行中途
+  // Start broadcast round 1 (language='vi', seq=1), paused mid-flight on entryA
   const p1 = daemon.broadcastConfigRefresh();
   while (!entryAStarted) {
     await new Promise((r) => setTimeout(r, 5));
   }
 
-  // 在第 1 轮尚未完成时，配置切换为 language='en' (seq=2) 并并发请求第 2 轮广播
+  // While round 1 is still in flight, switch language='en' (seq=2) and concurrently request round 2
   liveCfg = { ...liveCfg, language: 'en' };
   daemon._configSeq = 2;
   const p2 = daemon.broadcastConfigRefresh();
 
-  // 放行 entryA，等待两轮收敛完毕
+  // Release entryA and wait for both rounds to converge
   releaseEntryA();
   await Promise.all([p1, p2]);
 
-  // 两个窗口必须全部收敛到最新 seq=2 且最终收到 'en'，无半撕裂残留
+  // Both windows must converge to latest seq=2 and receive 'en' with no torn state
   assert.equal(entryA.appliedConfigSeq, 2);
   assert.equal(entryB.appliedConfigSeq, 2);
   assert.equal(seenLangsA[seenLangsA.length - 1], 'en');
@@ -616,7 +616,7 @@ test('Security & Facade: isTrustedHostContext enforces fail-closed host boundari
   entry.sidebarHostVerified = false;
   assert.equal(isTrustedHostContext(entry, 10, 3), false, 'unverified host must fail-closed');
 
-  // 核对 sidecars/daemon/main.mjs 薄 Facade 100% 透传原全部 36 个 named exports
+  // Verify thin sidecars/daemon/main.mjs facade re-exports all 36 named exports 100%
   const expectedLegacyExports = [
     'DAEMON_SHUTDOWN_SIGNALS',
     'INLINE_DIFF_BINDING',
@@ -637,7 +637,7 @@ test('Security & Facade: isTrustedHostContext enforces fail-closed host boundari
     'hasRealUsageRecord',
     'isEligibleTarget',
     'isMainEntry',
-    'isObsidianPrismDaemonCommandLine',
+    'isPrismDaemonCommandLine',
     'isPluginEnabledInHostConfig',
     'isSensitiveInlineDiffPath',
     'normalizeUsageScopeKey',
@@ -660,7 +660,7 @@ test('Security & Facade: isTrustedHostContext enforces fail-closed host boundari
     assert.notEqual(daemonFacade[name], undefined, `main.mjs facade export ${name} must not be undefined`);
   }
 
-  // 核对 channel-coordinator 消费 cdp.CHANNEL_REGISTRY 通道清单
+  // Verify channel-coordinator consumes cdp.CHANNEL_REGISTRY channel list
   const daemon = makeMinimalDaemon();
   for (const ch of cdp.CHANNEL_REGISTRY) {
     const found = daemon.getRegisteredChannel(ch.id);

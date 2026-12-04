@@ -667,8 +667,8 @@ test('1) cdp.js: merges PR #20 nav-outline-trigger cleanup, excludes thought fro
   // Streaming chunk on req #1 must refresh timer (clear old timer & arm fresh 60s timer)
   const req1Id = bindingPayloads[0].id;
   const beforeChunkCount = scheduledTimeouts.length;
-  bridge.onChunk(req1Id, '正在流式翻译…');
-  assert.equal(partials[0], '正在流式翻译…');
+  bridge.onChunk(req1Id, 'Đang dịch trực tuyến...');
+  assert.equal(partials[0], 'Đang dịch trực tuyến...');
   assert.ok(scheduledTimeouts.length > beforeChunkCount, 'onChunk progress must re-arm timeout timer');
   assert.equal(scheduledTimeouts[scheduledTimeouts.length - 1].ms, 60000, 'onChunk refresh timer should be 60000ms');
 
@@ -693,7 +693,7 @@ test('2) Native Node SOCKS5/SOCKS5H tunnel: RFC 1928 no-auth, RFC 1929 auth + re
       res.write('data: {"choices":[{"delta":{"content":"SOCKS5 "}}]}\n\n');
       setTimeout(() => {
         if (!res.writableEnded) {
-          res.write('data: {"choices":[{"delta":{"content":"流式成功"}}]}\n\n');
+          res.write('data: {"choices":[{"delta":{"content":"trực tuyến thành công"}}]}\n\n');
           res.write('data: [DONE]\n\n');
           res.end();
         }
@@ -784,7 +784,7 @@ test('2) Native Node SOCKS5/SOCKS5H tunnel: RFC 1928 no-auth, RFC 1929 auth + re
       onPartial: (p) => streamChunks.push(p),
     });
     assert.equal(trRes.ok, true, `Expected SOCKS5H SSE translation ok, got ${trRes.error}`);
-    assert.equal(trRes.text, 'SOCKS5 流式成功');
+    assert.equal(trRes.text, 'SOCKS5 trực tuyến thành công');
     assert.equal(authConnects[0].authUser, secretUser);
 
     // C) TLS-over-SOCKS5H: verify real TLS ClientHello + SNI arrives inside authenticated SOCKS5 tunnel
@@ -869,7 +869,7 @@ test('3) Custom proxy priority, proxyMode (auto/custom/direct), OS SOCKS5 detect
   const tmpDir = mkRealTempDir('prism-proxy-prio-');
   try {
     // Legacy config without new fields loads cleanly with safe defaults
-    const cfgPath = path.join(tmpDir, 'obsidian-prism-thought.json');
+    const cfgPath = path.join(tmpDir, 'agy-prism-studio-thought.json');
     fs.writeFileSync(
       cfgPath,
       JSON.stringify({
@@ -999,7 +999,7 @@ test('4) Issue #27 five root-cause regressions: streaming wakeup without flags.l
     fetchImpl: async (url) => {
       gtxBatches++;
       const q = new URL(String(url)).searchParams.get('q') || '';
-      return new Response(JSON.stringify([[[`译:${q.slice(0, 24)}`, q]]]), {
+      return new Response(JSON.stringify([[[`TR:${q.slice(0, 24)}`, q]]]), {
         status: 200,
         headers: { 'Content-Type': 'application/json' },
       });
@@ -1009,7 +1009,7 @@ test('4) Issue #27 five root-cause regressions: streaming wakeup without flags.l
   assert.equal(bigRes.ok, true);
   assert.equal(bigRes.skipped, undefined, 'Oversized thought must NOT be silently skipped');
   assert.ok(gtxBatches >= 1);
-  assert.ok(bigRes.text.includes('译:'));
+  assert.ok(bigRes.text.includes('TR:'));
   mockSvc.dispose();
   fs.rmSync(tmpDir, { recursive: true, force: true });
 
@@ -1027,7 +1027,7 @@ test('4) Issue #27 five root-cause regressions: streaming wakeup without flags.l
           forceNextFail = null;
           return errObj;
         }
-        const out = `已译(${opts.text.length}): ${opts.text.slice(0, 32)}`;
+        const out = `TR(${opts.text.length}): ${opts.text.slice(0, 32)}`;
         if (onPartial) onPartial(out);
         return { ok: true, text: out, engine: opts.mode === 'machine' ? 'machine' : 'ai' };
       },
@@ -1185,7 +1185,7 @@ test('5) Issue #27 tool execution summaries: default OFF, merged single batch re
   assert.ok(p1.tokens.includes('Exited with code 0'));
   assert.equal(p1.masked.includes('A1_R1.log'), false);
   const r1 = restoreToolSummaryIdentifiers(
-    p1.masked.replace('Read', '读取').replace('with', '使用'),
+    p1.masked.replace('Read', 'Đọc').replace('with', 'với'),
     p1.tokens
   );
   assert.equal(r1.ok, true);
@@ -1198,14 +1198,14 @@ test('5) Issue #27 tool execution summaries: default OFF, merged single batch re
   assert.ok(p2.tokens.includes('vendor/thought-translator/thought-client.js#L1-38'));
 
   // Fail-closed check: corrupted/missing placeholder must fail restoration instead of mangling filename
-  const corrupted = restoreToolSummaryIdentifiers('读取 被损坏的文本', p1.tokens);
+  const corrupted = restoreToolSummaryIdentifiers('Đọc văn bản bị hỏng', p1.tokens);
   assert.equal(corrupted.ok, false);
   assert.ok(corrupted.missing.length > 0);
 
   // Pure identifier/exit-code lines are NOT translatable
   assert.equal(isToolSummaryTranslatable('A1_R1.log #L1-38', 'zh-CN'), false);
   assert.equal(isToolSummaryTranslatable('Exited with code 0', 'zh-CN'), false);
-  assert.equal(isToolSummaryTranslatable('已运行 list workspace root directory', 'zh-CN'), true);
+  assert.equal(isToolSummaryTranslatable('Đã chạy list workspace root directory', 'zh-CN'), true);
   assert.equal(isToolSummaryTranslatable('List key project directories finished', 'zh-CN'), true);
 
   // B) Backend + Frontend E2E merged batch translation + default OFF + lossless restore
@@ -1219,11 +1219,11 @@ test('5) Issue #27 tool execution summaries: default OFF, merged single batch re
       gtxCalls++;
       const q = new URL(String(url)).searchParams.get('q') || '';
       const out = q
-        .replace(/list workspace root directory/gi, '列出工作区根目录')
-        .replace(/List key project directories finished/gi, '列出关键项目目录 已完成')
-        .replace(/\bRead\b/g, '读取')
-        .replace(/\bwith\b/g, '使用')
-        .replace(/Inspect experiment plan/gi, '检查实验计划');
+        .replace(/list workspace root directory/gi, 'liệt kê thư mục gốc workspace')
+        .replace(/List key project directories finished/gi, 'Liệt kê thư mục dự án chính hoàn tất')
+        .replace(/\bRead\b/g, 'Đọc')
+        .replace(/\bwith\b/g, 'với')
+        .replace(/Inspect experiment plan/gi, 'Kiểm tra kế hoạch thử nghiệm');
       return new Response(JSON.stringify([[[out, q]]]), {
         status: 200,
         headers: { 'Content-Type': 'application/json' },
@@ -1237,7 +1237,7 @@ test('5) Issue #27 tool execution summaries: default OFF, merged single batch re
     proxyEnv: {},
     proxyExecFileAsync: async () => '',
     fetchImpl: async () =>
-      new Response(JSON.stringify([[['[0] 读取 被破坏的占位符', '']]]), {
+      new Response(JSON.stringify([[['[0] Đọc trình giữ chỗ bị hỏng', '']]]), {
         status: 200,
         headers: { 'Content-Type': 'application/json' },
       }),
@@ -1278,7 +1278,7 @@ test('5) Issue #27 tool execution summaries: default OFF, merged single batch re
     toolTrig.textContent = 'Exploring';
     const toolPanel = doc.createElement('div');
     const origRows = [
-      '已运行 list workspace root directory',
+      'Đã chạy list workspace root directory',
       'List key project directories finished',
       'Read A1_R1.log #L1-38 with --tail (Exited with code 0)',
       'Inspect experiment plan xlsx',
@@ -1313,19 +1313,19 @@ test('5) Issue #27 tool execution summaries: default OFF, merged single batch re
     await waitFor(
       () =>
         gtxCalls >= 1 &&
-        rowSpans[0].textContent === '已运行 列出工作区根目录' &&
-        rowSpans[1].textContent === '列出关键项目目录 已完成' &&
-        rowSpans[3].textContent.includes('检查实验计划'),
+        rowSpans[0].textContent === 'Đã chạy liệt kê thư mục gốc workspace' &&
+        rowSpans[1].textContent === 'Liệt kê thư mục dự án chính hoàn tất' &&
+        rowSpans[3].textContent.includes('Kiểm tra kế hoạch thử nghiệm'),
       3000,
       15
     );
     await new Promise((r) => setTimeout(r, 30));
     assert.equal(batchRpcCalls.length, 1, 'All 4 tool summary rows in one container must merge into 1 single batch request');
     assert.equal(gtxCalls, 1, 'Single merged batch must perform only 1 upstream GTX request');
-    assert.equal(rowSpans[0].textContent, '已运行 列出工作区根目录');
-    assert.equal(rowSpans[1].textContent, '列出关键项目目录 已完成');
+    assert.equal(rowSpans[0].textContent, 'Đã chạy liệt kê thư mục gốc workspace');
+    assert.equal(rowSpans[1].textContent, 'Liệt kê thư mục dự án chính hoàn tất');
     assert.ok(
-      rowSpans[2].textContent.includes('读取') &&
+      rowSpans[2].textContent.includes('Đọc') &&
         rowSpans[2].textContent.includes('A1_R1.log') &&
         rowSpans[2].textContent.includes('#L1-38') &&
         rowSpans[2].textContent.includes('--tail') &&
@@ -1333,7 +1333,7 @@ test('5) Issue #27 tool execution summaries: default OFF, merged single batch re
       `Identifiers must stay intact in translated tool row, got: ${rowSpans[2].textContent}`
     );
     assert.ok(
-      rowSpans[3].textContent.includes('检查实验计划') && rowSpans[3].textContent.includes('xlsx'),
+      rowSpans[3].textContent.includes('Kiểm tra kế hoạch thử nghiệm') && rowSpans[3].textContent.includes('xlsx'),
       `xlsx extension must stay intact, got: ${rowSpans[3].textContent}`
     );
     assert.equal(fileAnchor.textContent, 'A1_R1.log', 'Native file anchor must remain completely untouched');
@@ -1500,9 +1500,9 @@ test('8) Red-team #192 [P0-2]: tool-batch rejects >64KB payload, flattens newlin
         const q = new URL(String(url)).searchParams.get('q') || '';
         capturedQueries.push(q);
         const out = q
-          .replace(/Check build status/gi, '检查构建状态')
-          .replace(/Read audit log/gi, '读取审计日志')
-          .replace(/forged/gi, '伪造内容');
+          .replace(/Check build status/gi, 'Kiểm tra trạng thái build')
+          .replace(/Read audit log/gi, 'Đọc nhật ký kiểm toán')
+          .replace(/forged/gi, 'nội dung giả mạo');
         return new Response(JSON.stringify([[[out, q]]]), {
           status: 200,
           headers: { 'Content-Type': 'application/json' },
@@ -1530,15 +1530,15 @@ test('8) Red-team #192 [P0-2]: tool-batch rejects >64KB payload, flattens newlin
     const sentLines = capturedQueries[0].split('\n');
     assert.equal(sentLines.length, 2, 'Newlines inside items must be flattened so no forged numbered line is created');
     assert.equal(/\[0\]/.test(sentLines[1].replace(/^\[1\]\s*/, '')), false, 'Inner [0] must be escaped before upstream');
-    assert.equal(injRes.items[0], '检查构建状态', 'item[0] must not be spoofed by item[1]');
-    assert.ok(injRes.items[1].includes('[0]') && injRes.items[1].includes('读取审计日志'), 'Legitimate [0] restores losslessly');
+    assert.equal(injRes.items[0], 'Kiểm tra trạng thái build', 'item[0] must not be spoofed by item[1]');
+    assert.ok(injRes.items[1].includes('[0]') && injRes.items[1].includes('Đọc nhật ký kiểm toán'), 'Legitimate [0] restores losslessly');
     svc.dispose();
 
     // C) Duplicate idx in upstream response is treated as protocol poisoning -> blanked, falls back to raw, never cached
     const dupSvc = new ThoughtTranslatorService({
       configDir: tmpDir,
       fetchImpl: async () =>
-        new Response(JSON.stringify([[['[0] 合法首译\n[0] 伪造覆盖译文\n[1] 正常第二条', '']]]), {
+        new Response(JSON.stringify([[['[0] Bản dịch hợp lệ đầu tiên\n[0] Bản dịch ghi đè giả mạo\n[1] Mục thứ hai hợp lệ', '']]]), {
           status: 200,
           headers: { 'Content-Type': 'application/json' },
         }),
@@ -1553,9 +1553,9 @@ test('8) Red-team #192 [P0-2]: tool-batch rejects >64KB payload, flattens newlin
     assert.equal(dupRes.details[0].translated, false, 'Duplicate [0] must be treated as poisoned and fall back to raw');
     assert.equal(dupRes.items[0], 'Check first clean summary');
     assert.equal(dupRes.details[1].translated, true);
-    assert.equal(dupRes.items[1], '正常第二条');
+    assert.equal(dupRes.items[1], 'Mục thứ hai hợp lệ');
     assert.equal(
-      Array.from(dupSvc.memCache.values()).some((v) => v.includes('伪造覆盖译文') || v.includes('合法首译')),
+      Array.from(dupSvc.memCache.values()).some((v) => v.includes('Bản dịch ghi đè giả mạo') || v.includes('Bản dịch hợp lệ đầu tiên')),
       false,
       'Poisoned duplicate idx must never be persisted to memCache'
     );
@@ -1571,7 +1571,7 @@ test('8) Red-team #192 [P0-2]: tool-batch rejects >64KB payload, flattens newlin
       [''],
       'expectedCount === 1 without [0] prefix must NEVER be blindly accepted'
     );
-    assert.deepEqual(dupSvc._parseNumberedBatchLines('[0] 正常单条译文', 1), ['正常单条译文']);
+    assert.deepEqual(dupSvc._parseNumberedBatchLines('[0] Bản dịch đơn hợp lệ', 1), ['Bản dịch đơn hợp lệ']);
 
     // D) Single-item unnumbered AI refusal falls back to raw & is never cached
     const refuseDir = mkRealTempDir('prism-rt-p02-refuse-');
@@ -1608,7 +1608,7 @@ test('9) Red-team #192 [P1-1 & P2-3 UI]: proxyMode=auto ignores customProxyUrl, 
   const tmpDir = mkRealTempDir('prism-rt-p11-');
   try {
     // A) Legacy config with non-empty customProxyUrl and missing proxyMode normalizes to 'custom'
-    const cfgFile = path.join(tmpDir, 'obsidian-prism-thought.json');
+    const cfgFile = path.join(tmpDir, 'agy-prism-studio-thought.json');
     fs.writeFileSync(
       cfgFile,
       JSON.stringify({
@@ -1702,7 +1702,7 @@ test('9) Red-team #192 [P1-1 & P2-3 UI]: proxyMode=auto ignores customProxyUrl, 
             profiles: payload.profiles || [],
           };
         },
-        testConnection: async () => ({ ok: true, latencyMs: 12, model: 'm1', reply: '连通正常' }),
+        testConnection: async () => ({ ok: true, latencyMs: 12, model: 'm1', reply: 'Kết nối bình thường' }),
         scan: () => {},
       },
     });
@@ -1790,7 +1790,7 @@ test('10) Red-team #192 [P1-2, P1-3 & P2-4]: detached DOM pruning, React TextNod
   assert.equal(isToolSummaryTranslatable('Inspect __ OPID_1 __ value in config', 'zh-CN'), false);
   const directProt = protectToolSummaryIdentifiers('Check `__OPID_0__` in `foo.js`');
   assert.ok(directProt.masked.includes('__OPID_0__') === false || directProt.tokens.includes('`__OPID_0__`'));
-  const directRest = restoreToolSummaryIdentifiers(directProt.masked.replace('Check', '检查'), directProt.tokens);
+  const directRest = restoreToolSummaryIdentifiers(directProt.masked.replace('Check', 'Kiểm tra'), directProt.tokens);
   assert.equal(directRest.ok, true);
   assert.ok(directRest.text.includes('`__OPID_0__`') && directRest.text.includes('`foo.js`'));
 
@@ -1804,7 +1804,7 @@ test('10) Red-team #192 [P1-2, P1-3 & P2-4]: detached DOM pruning, React TextNod
       proxyExecFileAsync: async () => '',
       fetchImpl: async (url) => {
         seenGtxQuery = new URL(String(url)).searchParams.get('q') || '';
-        const out = seenGtxQuery.replace(/Verify literal/gi, '验证字面量').replace(/\band\b/gi, '与');
+        const out = seenGtxQuery.replace(/Verify literal/gi, 'Xác minh chuỗi gốc').replace(/\band\b/gi, 'và');
         return new Response(JSON.stringify([[[out, seenGtxQuery]]]), {
           status: 200,
           headers: { 'Content-Type': 'application/json' },
@@ -1835,7 +1835,7 @@ test('10) Red-team #192 [P1-2, P1-3 & P2-4]: detached DOM pruning, React TextNod
           if (failBatchNext) return { ok: false, error: 'upstream fail' };
           return {
             ok: true,
-            items: parsed.items.map((s) => `译:${s}`),
+            items: parsed.items.map((s) => `TR:${s}`),
           };
         }
         return { ok: true, text: 'ok' };
@@ -1867,15 +1867,15 @@ test('10) Red-team #192 [P1-2, P1-3 & P2-4]: detached DOM pruning, React TextNod
     api.setTranslateToolSummaries(true);
     api.scanImmediate();
     await waitFor(
-      () => row1.textContent === '译:Running integration tests' && row2.textContent === '译:Inspect temporary build output',
+      () => row1.textContent === 'TR:Running integration tests' && row2.textContent === 'TR:Inspect temporary build output',
       3000,
       15
     );
 
     // P1-3 client check: __OPID_0__ row skipped and untouched
     assert.equal(opidRow.textContent, 'Check __OPID_0__ placeholder handling');
-    assert.equal(row1.textContent, '译:Running integration tests');
-    assert.equal(row2.textContent, '译:Inspect temporary build output');
+    assert.equal(row1.textContent, 'TR:Running integration tests');
+    assert.equal(row2.textContent, 'TR:Inspect temporary build output');
     assert.equal(api.__toolSummaryRecords.size, 2);
 
     // P1-2a: Detaching row2 and rescanning must immediately prune detached DOM from toolSummaryRecords
@@ -1887,8 +1887,8 @@ test('10) Red-team #192 [P1-2, P1-3 & P2-4]: detached DOM pruning, React TextNod
     const reusedTn = row1.firstChild;
     reusedTn.nodeValue = 'Finished compiling workspace bundle';
     api.scanImmediate();
-    await waitFor(() => reusedTn.nodeValue === '译:Finished compiling workspace bundle', 3000, 15);
-    assert.equal(reusedTn.nodeValue, '译:Finished compiling workspace bundle');
+    await waitFor(() => reusedTn.nodeValue === 'TR:Finished compiling workspace bundle', 3000, 15);
+    assert.equal(reusedTn.nodeValue, 'TR:Finished compiling workspace bundle');
 
     // Turning OFF tool summaries must restore the NEW original text, NOT the stale "Running integration tests"
     api.setTranslateToolSummaries(false);
@@ -2195,7 +2195,7 @@ test('14) Conversation titles auto-translation: config persistence, safe filteri
   const tmpDir = mkRealTempDir('prism-titles-');
   try {
     // A) Legacy config backward compat: missing translateTitles defaults to false
-    const legacyFile = path.join(tmpDir, 'obsidian-prism-thought.json');
+    const legacyFile = path.join(tmpDir, 'agy-prism-studio-thought.json');
     fs.writeFileSync(
       legacyFile,
       JSON.stringify({
@@ -2216,11 +2216,11 @@ test('14) Conversation titles auto-translation: config persistence, safe filteri
         const q = new URL(String(url)).searchParams.get('q') || '';
         gtxBatchCalls.push(q);
         const translated = q
-          .replace(/Optimize project performance/g, '优化项目性能')
-          .replace(/Refactor /g, '重构 ')
-          .replace(/ proxy timeout/g, ' 代理超时')
-          .replace(/Fix login redirect flow/g, '修复登录重定向流程')
-          .replace(/Debug memory leak in daemon/g, '调试守护进程内存泄漏');
+          .replace(/Optimize project performance/g, 'Tối ưu hiệu năng dự án')
+          .replace(/Refactor /g, 'Tái cấu trúc ')
+          .replace(/ proxy timeout/g, ' quá thời gian proxy')
+          .replace(/Fix login redirect flow/g, 'Sửa luồng chuyển hướng đăng nhập')
+          .replace(/Debug memory leak in daemon/g, 'Gỡ lỗi rò rỉ bộ nhớ trong daemon');
         return new Response(JSON.stringify([[[translated, q]]]), {
           status: 200,
           headers: { 'Content-Type': 'application/json' },
@@ -2238,7 +2238,7 @@ test('14) Conversation titles auto-translation: config persistence, safe filteri
     assert.equal(svc.getSanitizedConfig().translateTitles, true);
     assert.equal(svc.getWarmCacheSnapshot().translateTitles, true);
     const persistedJson = JSON.parse(fs.readFileSync(legacyFile, 'utf8'));
-    assert.equal(persistedJson.translateTitles, true, 'translateTitles must persist to obsidian-prism-thought.json');
+    assert.equal(persistedJson.translateTitles, true, 'translateTitles must persist to agy-prism-studio-thought.json');
 
     // Reset back to false to verify default-off runtime gating before enabling
     svc.saveConfig({ translateTitles: false });
@@ -2295,7 +2295,7 @@ test('14) Conversation titles auto-translation: config persistence, safe filteri
     const row2Short = doc.createElement('span');
     row2Short.textContent = 'Hi';
     const row2Zh = doc.createElement('span');
-    row2Zh.textContent = '已经中文的会话标题';
+    row2Zh.textContent = '\u5df2\u7ecf\u4e2d\u6587\u7684\u4f1a\u8bdd\u6807\u9898';
     row2.appendChild(row2Title);
     row2.appendChild(row2File);
     row2.appendChild(row2Short);
@@ -2314,7 +2314,7 @@ test('14) Conversation titles auto-translation: config persistence, safe filteri
 
     // Breadcrumb segments: workspace slug (skip) + active title (translate)
     const bcWorkspace = doc.createElement('span', { 'data-testid': 'breadcrumb-segment' });
-    bcWorkspace.textContent = 'obsidian-prism-dev';
+    bcWorkspace.textContent = 'agy-prism-studio-dev';
     const bcTitle = doc.createElement('span', { 'data-testid': 'breadcrumb-segment' });
     bcTitle.textContent = 'Optimize project performance';
     rootBody.appendChild(bcWorkspace);
@@ -2342,20 +2342,20 @@ test('14) Conversation titles auto-translation: config persistence, safe filteri
     await waitFor(
       () =>
         batchRpcCalls.length >= 1 &&
-        row1Title.textContent === '优化项目性能' &&
-        bcTitle.textContent === '优化项目性能' &&
-        row2Title.textContent === '重构 ThoughtTranslatorService 代理超时' &&
-        row3Title.textContent === '修复登录重定向流程',
+        row1Title.textContent === 'Tối ưu hiệu năng dự án' &&
+        bcTitle.textContent === 'Tối ưu hiệu năng dự án' &&
+        row2Title.textContent === 'Tái cấu trúc ThoughtTranslatorService quá thời gian proxy' &&
+        row3Title.textContent === 'Sửa luồng chuyển hướng đăng nhập',
       3000,
       15
     );
     await new Promise((r) => setTimeout(r, 30));
 
     assert.equal(batchRpcCalls.length, 1, 'All eligible titles must be merged into 1 tool-batch request');
-    assert.equal(row1Title.textContent, '优化项目性能');
-    assert.equal(bcTitle.textContent, '优化项目性能');
-    assert.equal(row2Title.textContent, '重构 ThoughtTranslatorService 代理超时', 'Code identifier must be preserved verbatim');
-    assert.equal(row3Title.textContent, '修复登录重定向流程');
+    assert.equal(row1Title.textContent, 'Tối ưu hiệu năng dự án');
+    assert.equal(bcTitle.textContent, 'Tối ưu hiệu năng dự án');
+    assert.equal(row2Title.textContent, 'Tái cấu trúc ThoughtTranslatorService quá thời gian proxy', 'Code identifier must be preserved verbatim');
+    assert.equal(row3Title.textContent, 'Sửa luồng chuyển hướng đăng nhập');
 
     // Strictly skipped nodes remain 100% untouched
     assert.equal(row1Time.textContent, '2m');
@@ -2364,9 +2364,9 @@ test('14) Conversation titles auto-translation: config persistence, safe filteri
     assert.equal(row1SubBtn.textContent, 'Delete conversation');
     assert.equal(row2File.textContent, 'package.json');
     assert.equal(row2Short.textContent, 'Hi');
-    assert.equal(row2Zh.textContent, '已经中文的会话标题');
+    assert.equal(row2Zh.textContent, '\u5df2\u7ecf\u4e2d\u6587\u7684\u4f1a\u8bdd\u6807\u9898');
     assert.equal(row3Opid.textContent, 'Check __OPID_0__ title safety');
-    assert.equal(bcWorkspace.textContent, 'obsidian-prism-dev');
+    assert.equal(bcWorkspace.textContent, 'agy-prism-studio-dev');
     assert.equal(dupTitle.textContent, 'Optimize project performance', 'Prism Sidebar Studio owned duplicate row must be skipped');
     assert.equal(api.__titleRecords.size, 4, 'Exactly 4 connected title TextNodes tracked');
 
@@ -2374,8 +2374,8 @@ test('14) Conversation titles auto-translation: config persistence, safe filteri
     const reusedTn = row3Title.childNodes[0];
     reusedTn.nodeValue = 'Debug memory leak in daemon';
     api.scanImmediate();
-    await waitFor(() => row3Title.textContent === '调试守护进程内存泄漏', 3000, 15);
-    assert.equal(row3Title.textContent, '调试守护进程内存泄漏');
+    await waitFor(() => row3Title.textContent === 'Gỡ lỗi rò rỉ bộ nhớ trong daemon', 3000, 15);
+    assert.equal(row3Title.textContent, 'Gỡ lỗi rò rỉ bộ nhớ trong daemon');
 
     // Detached DOM pruning: remove row2 and rescan -> detached record pruned immediately
     row2.remove();
@@ -2393,8 +2393,8 @@ test('14) Conversation titles auto-translation: config persistence, safe filteri
     // Re-enable then destroy() -> also 100% lossless restore
     api.setTranslateTitles(true);
     api.scanImmediate();
-    await waitFor(() => row1Title.textContent === '优化项目性能', 3000, 15);
-    assert.equal(row1Title.textContent, '优化项目性能');
+    await waitFor(() => row1Title.textContent === 'Tối ưu hiệu năng dự án', 3000, 15);
+    assert.equal(row1Title.textContent, 'Tối ưu hiệu năng dự án');
     api.destroy();
     assert.equal(row1Title.textContent, 'Optimize project performance');
     assert.equal(bcTitle.textContent, 'Optimize project performance');
@@ -2533,7 +2533,7 @@ test('15) One-click Thought Diagnostics: all states, 5s bounded timeout, strict 
           });
         }
         if (hasUrlHostname(u, 'translate.googleapis.com')) {
-          return new Response(JSON.stringify([[['好的', 'ok']]]), { status: 200 });
+          return new Response(JSON.stringify([[['Được', 'ok']]]), { status: 200 });
         }
         return new Response('{}', { status: 200 });
       },
@@ -2784,7 +2784,7 @@ test('16) Red-team #229 regressions: full secret redaction (URL-encoded/Base64/e
           return makeTrackableResponse(405, 'method not allowed giant body');
         }
         if (hasUrlHostname(u, 'translate.googleapis.com')) {
-          return makeTrackableResponse(200, JSON.stringify([[['好的', 'ok']]]));
+          return makeTrackableResponse(200, JSON.stringify([[['Được', 'ok']]]));
         }
         return makeTrackableResponse(200, '{}');
       },
@@ -2893,7 +2893,7 @@ test('16) Red-team #229 regressions: full secret redaction (URL-encoded/Base64/e
         translateStream: async (opts) => {
           if (String(opts.mode || '').startsWith('tool-batch:')) {
             const items = JSON.parse(opts.text).items;
-            return { ok: true, items: items.map((s) => s.replace('Optimize project performance', '优化项目性能')) };
+            return { ok: true, items: items.map((s) => s.replace('Optimize project performance', 'Tối ưu hiệu năng dự án')) };
           }
           return { ok: false, error: 'proxy socks4://bob:ClientSocks4Pass@127.0.0.1:1080 refused' };
         },
@@ -2930,15 +2930,15 @@ test('16) Red-team #229 regressions: full secret redaction (URL-encoded/Base64/e
     cApi.scanImmediate();
     await waitFor(
       () =>
-        paddedTitle.textContent === '  优化项目性能  ' &&
+        paddedTitle.textContent === '  Tối ưu hiệu năng dự án  ' &&
         Boolean(panel.querySelector('.ag-prism-thought-error-text')),
       3000,
       15
     );
     const elapsed = Date.now() - t0;
     assert.ok(elapsed < 1000, `Zero-ReDoS title scan must stay linear & fast (got ${elapsed}ms)`);
-    assert.equal(paddedTitle.textContent, '  优化项目性能  ', 'Zero-regex slicing must preserve leading & trailing whitespace');
-    assert.equal(hugeSpan.textContent.includes('优化项目性能'), false, 'Oversized (>1024) title TextNode must be skipped');
+    assert.equal(paddedTitle.textContent, '  Tối ưu hiệu năng dự án  ', 'Zero-regex slicing must preserve leading & trailing whitespace');
+    assert.equal(hugeSpan.textContent.includes('Tối ưu hiệu năng dự án'), false, 'Oversized (>1024) title TextNode must be skipped');
     const errTextEl = panel.querySelector('.ag-prism-thought-error-text');
     assert.ok(errTextEl, 'Failed thought panel should render error bar');
     assert.equal(errTextEl.textContent.includes('ClientSocks4Pass'), false, 'thought-client error UI must never leak socks4 password');
@@ -2962,7 +2962,7 @@ test('17) Red-team #230 regressions: sidebarStudio attr, breadcrumb last-segment
         translateStream: async (opts) => {
           const items = JSON.parse(opts.text).items;
           translatedInputs.push(...items);
-          return { ok: true, items: items.map((s) => `[译] ${s}`) };
+          return { ok: true, items: items.map((s) => `[TR] ${s}`) };
         },
         cancelTranslate: async () => ({ ok: true }),
       },
@@ -3023,7 +3023,8 @@ test('17) Red-team #230 regressions: sidebarStudio attr, breadcrumb last-segment
     // 5) Sidebar row whose primary title is already Chinese + English subtitle -> MUST NOT fall through to translate subtitle
     const sbRowZh = doc.createElement('div', { 'data-testid': 'conversation-row-sidebar' });
     const sbZhPrimary = doc.createElement('span');
-    sbZhPrimary.textContent = '优化登录重定向流程';
+    const zhPrimaryTitle = '\u4f18\u5316\u767b\u5f55\u91cd\u5b9a\u5411\u6d41\u7a0b';
+    sbZhPrimary.textContent = zhPrimaryTitle;
     const sbZhSubtitle = doc.createElement('span');
     sbZhSubtitle.textContent = 'Working on payment gateway webhook';
     sbRowZh.appendChild(sbZhPrimary);
@@ -3048,9 +3049,9 @@ test('17) Red-team #230 regressions: sidebarStudio attr, breadcrumb last-segment
     api.scanImmediate();
     await waitFor(
       () =>
-        bcSeg3.textContent === '[译] Fix login redirect flow' &&
-        sbPrimary.textContent === '[译] Optimize project performance' &&
-        histTitle.textContent === '[译] Debug memory leak in daemon',
+        bcSeg3.textContent === '[TR] Fix login redirect flow' &&
+        sbPrimary.textContent === '[TR] Optimize project performance' &&
+        histTitle.textContent === '[TR] Debug memory leak in daemon',
       3000,
       15
     );
@@ -3059,14 +3060,14 @@ test('17) Red-team #230 regressions: sidebarStudio attr, breadcrumb last-segment
     assert.equal(singleBcSeg.textContent, 'Client Portal', 'Single-segment breadcrumb workspace name must never be translated');
     assert.equal(bcSeg1.textContent, 'Client Portal', 'First breadcrumb segment workspace folder name must never be translated');
     assert.equal(bcSeg2.textContent, 'Build Tools', 'Middle breadcrumb segment must never be translated');
-    assert.equal(bcSeg3.textContent, '[译] Fix login redirect flow', 'Last segment of multi-segment breadcrumb must be translated');
+    assert.equal(bcSeg3.textContent, '[TR] Fix login redirect flow', 'Last segment of multi-segment breadcrumb must be translated');
     assert.equal(sbStatus.textContent, 'Active');
-    assert.equal(sbPrimary.textContent, '[译] Optimize project performance', 'Sidebar primary title must be translated');
+    assert.equal(sbPrimary.textContent, '[TR] Optimize project performance', 'Sidebar primary title must be translated');
     assert.equal(sbSubtitle.textContent, 'Updated auth middleware in Client Portal', 'Sidebar subtitle line must never be translated');
-    assert.equal(sbZhPrimary.textContent, '[译] 优化登录重定向流程', 'Chinese primary title must be translated when UI language is vi');
+    assert.equal(sbZhPrimary.textContent, `[TR] ${zhPrimaryTitle}`, 'Chinese primary title must be translated when UI language is vi');
     assert.equal(sbZhSubtitle.textContent, 'Working on payment gateway webhook', 'English subtitle under Chinese primary title must never be translated');
     assert.equal(histWs.textContent, 'Client Portal');
-    assert.equal(histTitle.textContent, '[译] Debug memory leak in daemon');
+    assert.equal(histTitle.textContent, '[TR] Debug memory leak in daemon');
     assert.equal(histSub.textContent, 'Modified five files yesterday');
     assert.equal(translatedInputs.includes('Client Portal'), false);
     assert.equal(translatedInputs.includes('Build Tools'), false);
@@ -3087,7 +3088,7 @@ test('17) Red-team #230 regressions: sidebarStudio attr, breadcrumb last-segment
         },
         translateStream: async (opts) => {
           const items = JSON.parse(opts.text).items;
-          return { ok: true, items: items.map((s) => `[译] ${s}`) };
+          return { ok: true, items: items.map((s) => `[TR] ${s}`) };
         },
         cancelTranslate: async () => ({ ok: true }),
       },
@@ -3106,15 +3107,15 @@ test('17) Red-team #230 regressions: sidebarStudio attr, breadcrumb last-segment
     raceApi.setTranslateTitles(true);
     raceApi.setTranslateToolSummaries(true);
     raceApi.scanImmediate();
-    await waitFor(() => raceTitle.textContent === '[译] Refactor proxy timeout handling', 3000, 15);
-    assert.equal(raceTitle.textContent, '[译] Refactor proxy timeout handling');
+    await waitFor(() => raceTitle.textContent === '[TR] Refactor proxy timeout handling', 3000, 15);
+    assert.equal(raceTitle.textContent, '[TR] Refactor proxy timeout handling');
 
     // Now stale get-cache response arrives with old false values
     resolveLateCache({ ok: true, entries: {}, translateTitles: false, translateToolSummaries: false });
     await new Promise((r) => setTimeout(r, 30));
     assert.equal(raceApi.getTranslateTitles(), true, 'Late stale get-cache must not overwrite explicit translateTitles=true');
     assert.equal(raceApi.getTranslateToolSummaries(), true, 'Late stale get-cache must not overwrite explicit translateToolSummaries=true');
-    assert.equal(raceTitle.textContent, '[译] Refactor proxy timeout handling', 'Late stale get-cache must not trigger restoreAllTitles()');
+    assert.equal(raceTitle.textContent, '[TR] Refactor proxy timeout handling', 'Late stale get-cache must not trigger restoreAllTitles()');
     raceApi.destroy();
 
     // C) #230 [P1-6] Part 2: thought-settings-ui.js runDiagnostics before state.loaded waits for real config and never sends OpenAI placeholders
@@ -3254,7 +3255,7 @@ test('18) Red-team #256 [P1 #7]: composeAbortSignal uses managed ref-d timeout a
       fetchImpl: async (url, init = {}) => {
         const u = String(url);
         if (hasUrlHostname(u, 'translate.googleapis.com')) {
-          return new Response(JSON.stringify([[['你好世界', 'Hello world']]]), { status: 200 });
+          return new Response(JSON.stringify([[['Xin chào thế giới', 'Hello world']]]), { status: 200 });
         }
         if (u.includes('/hang-external')) {
           return new Promise((_resolve, reject) => {
@@ -3273,7 +3274,7 @@ test('18) Red-team #256 [P1 #7]: composeAbortSignal uses managed ref-d timeout a
             if (batchAttempts === 1) {
               return new Response('Bad Request: unsupported enable_thinking', { status: 400 });
             }
-            return new Response(JSON.stringify({ choices: [{ message: { content: '[0] 读取配置文件' } }] }), {
+            return new Response(JSON.stringify({ choices: [{ message: { content: '[0] Đọc tệp cấu hình' } }] }), {
               status: 200,
               headers: { 'content-type': 'application/json' },
             });
@@ -3283,7 +3284,7 @@ test('18) Red-team #256 [P1 #7]: composeAbortSignal uses managed ref-d timeout a
             return new Response('Bad Request: unsupported enable_thinking', { status: 400 });
           }
           if (aiAttempts === 2) {
-            return new Response(JSON.stringify({ choices: [{ message: { content: '非流式译文' } }] }), {
+            return new Response(JSON.stringify({ choices: [{ message: { content: 'Bản dịch không phát trực tuyến' } }] }), {
               status: 200,
               headers: { 'content-type': 'application/json' },
             });
@@ -3291,8 +3292,8 @@ test('18) Red-team #256 [P1 #7]: composeAbortSignal uses managed ref-d timeout a
           const enc = new TextEncoder();
           const stream = new ReadableStream({
             start(controller) {
-              controller.enqueue(enc.encode('data: {"choices":[{"delta":{"content":"流式"}}]}\n\n'));
-              controller.enqueue(enc.encode('data: {"choices":[{"delta":{"content":"译文"}}]}\n\n'));
+              controller.enqueue(enc.encode('data: {"choices":[{"delta":{"content":"Bản dịch "}}]}\n\n'));
+              controller.enqueue(enc.encode('data: {"choices":[{"delta":{"content":"phát trực tuyến"}}]}\n\n'));
               controller.enqueue(enc.encode('data: [DONE]\n\n'));
               controller.close();
             },
@@ -3316,19 +3317,19 @@ test('18) Red-team #256 [P1 #7]: composeAbortSignal uses managed ref-d timeout a
 
     // 1) GTX machine translate cleans up 9s managed timeout
     const gtxOut = await svc.translateMachine('Analyze the performance bottleneck carefully', null, 'zh-CN');
-    assert.equal(gtxOut, '你好世界');
+    assert.equal(gtxOut, 'Xin chào thế giới');
     assert.equal(countReqTimeouts(), 0, 'GTX translateMachine must leave 0 active timeout timers');
 
     // 2) AI non-streaming (including 400 noThink retry) cleans up BOTH 45s managed timeouts
     const aiNonStream = await svc.translateAiStream('Thinking step one carefully', null, null, 'zh-CN');
-    assert.equal(aiNonStream.text, '非流式译文');
+    assert.equal(aiNonStream.text, 'Bản dịch không phát trực tuyến');
     assert.equal(aiAttempts, 2, 'AI non-stream must exercise 400 retry branch');
     assert.equal(countReqTimeouts(), 0, 'AI non-stream + retry must leave 0 active timeout timers');
 
     // 3) AI streaming cleans up 45s managed timeout after stream drains
     const partials = [];
     const aiStream = await svc.translateAiStream('Thinking step two carefully', (s) => partials.push(s), null, 'zh-CN');
-    assert.equal(aiStream.text, '流式译文');
+    assert.equal(aiStream.text, 'Bản dịch phát trực tuyến');
     assert.equal(countReqTimeouts(), 0, 'AI streaming must leave 0 active timeout timers');
 
     // 4) AI tool-summary batch (including 400 noThink retry) cleans up BOTH 30s managed timeouts
@@ -3338,7 +3339,7 @@ test('18) Red-team #256 [P1 #7]: composeAbortSignal uses managed ref-d timeout a
       targetLang: 'zh-CN',
     });
     assert.equal(batchRes.ok, true);
-    assert.equal(batchRes.items[0], '读取配置文件');
+    assert.equal(batchRes.items[0], 'Đọc tệp cấu hình');
     assert.equal(batchAttempts, 2, 'AI batch must exercise 400 retry branch');
     assert.equal(countReqTimeouts(), 0, 'AI batch + retry must leave 0 active timeout timers');
 

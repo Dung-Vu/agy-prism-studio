@@ -15,7 +15,6 @@ concurrency:
 jobs:
   verify:
     name: Pre-Release Gates & Tests
-    if: github.event.repository.private == false
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -28,85 +27,37 @@ jobs:
         run: npm run test:gates
       - name: Verify single version SSOT sync
         run: npm run version:check
+      - name: Verify release tag matches package.json version
+        shell: bash
+        env:
+          TAG_NAME: ${{ github.ref_name }}
+        run: |
+          PKG_VER="$(node -p 'require("./package.json").version')"
+          if [ "v${PKG_VER}" != "${TAG_NAME}" ]; then
+            echo "ERROR: Tag ${TAG_NAME} does not match package.json version v${PKG_VER}"
+            exit 1
+          fi
       - name: Run full test suite
         run: node scripts/run-tests.mjs --no-gates
 
   build-windows:
-    if: github.event.repository.private == false
     needs: [verify]
     runs-on: windows-latest
     permissions:
       contents: read
-      actions: read
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
           node-version: 22
-      # Default unsigned build path (active whenever SignPath Foundation repo variable is not enabled)
-      - name: Build standalone Windows installer (unsigned default)
-        if: ${{ vars.SIGNPATH_ENABLED != 'true' }}
+      - name: Build standalone Windows installer
         run: npm run build:installer
-
-      # Optional SignPath Foundation two-step code signing pipeline:
-      # Enable by setting repository variable SIGNPATH_ENABLED=true plus:
-      #   secrets.SIGNPATH_API_TOKEN, vars.SIGNPATH_ORGANIZATION_ID,
-      #   vars.SIGNPATH_PROJECT_SLUG, vars.SIGNPATH_SIGNING_POLICY_SLUG
-      # Critical order: sign watcher.exe FIRST -> embed signed watcher.exe into AGY_PAYLOAD.zip -> build & sign installer.exe.
-      - name: "[SignPath Step 1/4] Build unsigned watcher.exe"
-        if: ${{ vars.SIGNPATH_ENABLED == 'true' }}
-        run: node scripts/build-installer.mjs --watcher-only --out dist/unsigned/obsidian-prism-watcher.exe
-      - name: "[SignPath Step 1.5/4] Upload unsigned watcher.exe artifact"
-        id: upload-unsigned-watcher
-        if: ${{ vars.SIGNPATH_ENABLED == 'true' }}
-        uses: actions/upload-artifact@v7
-        with:
-          name: unsigned-watcher
-          path: dist/unsigned/obsidian-prism-watcher.exe
-          retention-days: 1
-      - name: "[SignPath Step 2/4] Sign watcher.exe via SignPath Foundation"
-        if: ${{ vars.SIGNPATH_ENABLED == 'true' }}
-        uses: signpath/github-action-submit-signing-request@a2c5b60d9c75f073142b653c354b632eedce097b # v3.2
-        with:
-          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
-          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
-          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG || 'obsidian-prism' }}
-          artifact-configuration-slug: ${{ vars.SIGNPATH_ARTIFACT_CONFIGURATION_SLUG || 'initial' }}
-          signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG || 'test-signing' }}
-          github-artifact-id: ${{ steps.upload-unsigned-watcher.outputs.artifact-id }}
-          wait-for-completion: true
-          output-artifact-directory: dist/signed-watcher
-      - name: "[SignPath Step 3/4] Build installer.exe embedding signed watcher.exe"
-        if: ${{ vars.SIGNPATH_ENABLED == 'true' }}
-        run: node scripts/build-installer.mjs --prebuilt-watcher dist/signed-watcher/obsidian-prism-watcher.exe --out dist/unsigned/obsidian-prism-installer.exe
-      - name: "[SignPath Step 3.5/4] Upload unsigned installer.exe artifact"
-        id: upload-unsigned-installer
-        if: ${{ vars.SIGNPATH_ENABLED == 'true' }}
-        uses: actions/upload-artifact@v7
-        with:
-          name: unsigned-installer
-          path: dist/unsigned/obsidian-prism-installer.exe
-          retention-days: 1
-      - name: "[SignPath Step 4/4] Sign installer.exe via SignPath Foundation"
-        if: ${{ vars.SIGNPATH_ENABLED == 'true' }}
-        uses: signpath/github-action-submit-signing-request@a2c5b60d9c75f073142b653c354b632eedce097b # v3.2
-        with:
-          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
-          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
-          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG || 'obsidian-prism' }}
-          artifact-configuration-slug: ${{ vars.SIGNPATH_ARTIFACT_CONFIGURATION_SLUG || 'initial' }}
-          signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG || 'test-signing' }}
-          github-artifact-id: ${{ steps.upload-unsigned-installer.outputs.artifact-id }}
-          wait-for-completion: true
-          output-artifact-directory: dist
-
       - uses: actions/upload-artifact@v7
         with:
           name: windows-installer
-          path: dist/obsidian-prism-installer.exe
+          path: dist/agy-prism-studio-installer.exe
 
   build-macos:
-    if: github.event.repository.private == false
     needs: [verify]
     runs-on: macos-26-intel
     steps:
@@ -115,14 +66,13 @@ jobs:
         with:
           node-version: 22
       - name: Build Universal macOS App & DMG
-        run: node scripts/build-macos.mjs --out dist/Obsidian-Prism-macOS-universal.dmg
+        run: node scripts/build-macos.mjs --out dist/AGY-Prism-Studio-macOS-universal.dmg
       - uses: actions/upload-artifact@v7
         with:
           name: macos-dmg
           path: dist/*.dmg
 
   publish-release:
-    if: github.event.repository.private == false
     needs: [build-windows, build-macos]
     runs-on: ubuntu-24.04
     permissions:
@@ -161,19 +111,19 @@ jobs:
           ' CHANGELOG.md)"
 
           {
-            printf '## Obsidian Prism %s\n\n' "${TAG_NAME}"
+            printf '## AGY Prism Studio %s\n\n' "${TAG_NAME}"
             if [ -n "${SECTION_BODY}" ]; then
               printf '%s\n\n' "${SECTION_BODY}"
             else
-              printf 'Release %s of Obsidian Prism. See CHANGELOG.md for details.\n\n' "${TAG_NAME}"
+              printf 'Release %s of AGY Prism Studio. See CHANGELOG.md for details.\n\n' "${TAG_NAME}"
             fi
             cat <<'EOF'
-          ### Standalone Installers / 独立安装包
-          - **Windows (`x64`)**: `obsidian-prism-installer.exe`
-          - **macOS (`Universal: Apple Silicon + Intel`)**: `Obsidian-Prism-macOS-universal.dmg`
+          ### Standalone Installers
+          - **Windows (`x64`)**: `agy-prism-studio-installer.exe`
+          - **macOS (`Universal: Apple Silicon + Intel`)**: `AGY-Prism-Studio-macOS-universal.dmg`
           EOF
             if [[ "${VERSION}" != *-* ]]; then
-              printf -- '- **Plugin Package (`.zip`)**: `rmvdesi.obsidian-prism-v%s.zip`\n' "${VERSION}"
+              printf -- '- **Plugin Package (`.zip`)**: `dung-vu.agy-prism-studio-v%s.zip`\n' "${VERSION}"
             fi
             printf '\n**Full Changelog**: [CHANGELOG.md](https://github.com/%s/blob/%s/CHANGELOG.md) · [Commits (%s)](https://github.com/%s/commits/%s)\n' \
               "${REPO_SLUG}" "${TAG_NAME}" "${TAG_NAME}" "${REPO_SLUG}" "${TAG_NAME}"
@@ -210,15 +160,15 @@ jobs:
             gh release edit "${TAG_NAME}" \
               --repo "${REPO_SLUG}" \
               --target "${COMMIT_SHA}" \
-              --title "Obsidian Prism ${TAG_NAME}" \
+              --title "AGY Prism Studio ${TAG_NAME}" \
               --notes-file release-notes.md \
               "${PRERELEASE_EDIT_ARGS[@]}"
           else
             gh release create "${TAG_NAME}" \
               --repo "${REPO_SLUG}" \
               --target "${COMMIT_SHA}" \
-              "${ASSETS[@]}" \
-              --title "Obsidian Prism ${TAG_NAME}" \
+              --title "AGY Prism Studio ${TAG_NAME}" \
               --notes-file release-notes.md \
-              "${PRERELEASE_CREATE_ARGS[@]}"
+              "${PRERELEASE_CREATE_ARGS[@]}" \
+              "${ASSETS[@]}"
           fi

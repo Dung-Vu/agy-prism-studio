@@ -1,4 +1,4 @@
-// 专项单测：侧边栏/多分屏桌宠注意力聚焦限定至输入框 + 跨窗格「翻身潜入 -> 弹性蹦出」物理跃迁动画
+// Unit tests: sidebar/split-pane mascot focus scoping to composer + cross-pane dive-flip/hop-pop transition animation
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -894,7 +894,7 @@ test('7) Real Antigravity Split View DOM ([data-main-content-body] > [data-split
   assert.equal(env.timers.size, 0);
 });
 
-test('8) ask_question 问答卡与 side-question-panel 点击焦点转移 + 多 conversation-view 下 peek 与底边棱镜反射', () => {
+test('8) ask_question takeover card & side-question-panel focus transfer + multi-conversation-view peek and bottom prism reflection', () => {
   const env = createMockEnv({ reducedMatches: false });
   const mainBody = env.mkEl('div', { 'data-main-content-body': 'true' });
   const splitPanes = env.mkEl('div', { 'data-split-panes': 'true' });
@@ -912,7 +912,7 @@ test('8) ask_question 问答卡与 side-question-panel 点击焦点转移 + 多 
     rect: { left: 620, top: 520, width: 540, height: 96, right: 1160, bottom: 616 },
   });
 
-  // 在 pane2 中挂载 interaction-takeover-card 与 side-question-panel
+  // Mount interaction-takeover-card and side-question-panel inside pane2
   const tkCard = env.mkEl('div', { class: 'agy-takeover-frame', 'data-testid': 'interaction-takeover-card' }, { left: 620, top: 360, width: 540, height: 140, right: 1160, bottom: 500 });
   const tkOpt = env.mkEl('button', { 'data-testid': 'ask-question-option' }, { left: 632, top: 380, width: 500, height: 32, right: 1132, bottom: 412 });
   tkCard.appendChild(tkOpt);
@@ -925,23 +925,23 @@ test('8) ask_question 问答卡与 side-question-panel 点击焦点转移 + 多 
 
   const cards = [pane1.card, pane2.card];
 
-  // 1) 同窗格问答卡与 side-question-panel 应纳入可转移焦点的 composer 关联区
-  assert.equal(hopMod.isComposerInputTarget(tkOpt, pane2.card), true, '同窗格 interaction-takeover-card 选项应视为 composer 关联区');
-  assert.equal(hopMod.isComposerInputTarget(sideQBtn, pane2.card), true, '同窗格 side-question-panel 按钮应视为 composer 关联区');
-  assert.equal(hopMod.isComposerInputTarget(tkOpt, pane1.card), false, '跨窗格问答卡不得误匹配其他窗格卡片');
-  assert.equal(hopMod.isComposerInputTarget(sideQBtn, pane1.card), false, '跨窗格 side-question-panel 不得误匹配其他窗格卡片');
+  // 1) Same-pane takeover card and side-question-panel count as focus-transferable composer zones
+  assert.equal(hopMod.isComposerInputTarget(tkOpt, pane2.card), true, 'same-pane interaction-takeover-card option must be treated as composer zone');
+  assert.equal(hopMod.isComposerInputTarget(sideQBtn, pane2.card), true, 'same-pane side-question-panel button must be treated as composer zone');
+  assert.equal(hopMod.isComposerInputTarget(tkOpt, pane1.card), false, 'cross-pane takeover card must not match another pane card');
+  assert.equal(hopMod.isComposerInputTarget(sideQBtn, pane1.card), false, 'cross-pane side-question-panel must not match another pane card');
 
   const decTk = hopMod.shouldTransferMascotFocus({ target: tkOpt, targetCard: pane2.card, currentCard: pane1.card, cards, doc: env.doc });
-  assert.equal(decTk.allow, true, '点击次分屏问答选项卡必须允许转移桌宠焦点');
+  assert.equal(decTk.allow, true, 'clicking takeover option in secondary pane must allow mascot focus transfer');
   assert.equal(decTk.transfer, true);
   assert.equal(decTk.reason, 'split-composer-input');
 
   const decSq = hopMod.shouldTransferMascotFocus({ target: sideQBtn, targetCard: pane2.card, currentCard: pane1.card, cards, doc: env.doc });
-  assert.equal(decSq.allow, true, '点击次分屏 side-question-panel 必须允许转移桌宠焦点');
+  assert.equal(decSq.allow, true, 'clicking side-question-panel in secondary pane must allow mascot focus transfer');
   assert.equal(decSq.transfer, true);
   assert.equal(decSq.reason, 'split-composer-input');
 
-  // 2) 端到端 ui-runtime 验证：多 conversation-view 场景点击 pane2 问答卡可切焦点并立刻 peek，且全局无归属 takeover 卡也不被多 CV 误跳过
+  // 2) End-to-end ui-runtime check: clicking pane2 takeover switches focus & peeks immediately; global unowned takeover still triggers peek in multi-CV
   const uiMainFactory = require(path.join(ROOT, 'ui-runtime.js'));
   const i18nCore = require(path.join(ROOT, 'i18n-core.js'));
   const i18nLocales = require(path.join(ROOT, 'i18n-locales.js'));
@@ -972,19 +972,19 @@ test('8) ask_question 问答卡与 side-question-panel 点击焦点转移 + 多 
   );
   const api = sb.__agPrism;
 
-  // 初始焦点在 pane1，不因 pane2 的 takeover 误 peek
-  assert.ok(pane1.card.querySelector('.ag-cs-crab'), '初始主宠挂载在 pane1');
-  assert.equal(lastYieldMode, 'none', '非活跃 pane2 的 takeover 不应干扰 pane1');
+  // Initial focus stays on pane1 without spurious peek from pane2 takeover
+  assert.ok(pane1.card.querySelector('.ag-cs-crab'), 'initial mascot should mount on pane1');
+  assert.equal(lastYieldMode, 'none', 'inactive pane2 takeover must not interfere with pane1');
 
-  // 点击 pane2 问答选项 -> 切换焦点到 pane2 并立即进入 peek，且问答卡挂 prism-box 与底边 reflect
+  // Clicking pane2 takeover option transfers focus to pane2, enters peek, and attaches prism-box + bottom reflect
   env.doc.dispatch('pointerdown', { target: tkOpt });
   api.sync();
-  assert.ok(pane2.card.querySelector('.ag-cs-crab'), '点击 pane2 问答卡后主宠应转移到 pane2');
-  assert.equal(lastYieldMode, 'peek', 'pane2 问答卡可见时主宠必须进入 peek');
-  assert.equal(tkCard.getAttribute('data-ag-cs-prism-box'), '1', '问答卡必须启用 prism-box');
-  assert.equal(tkCard.getAttribute('data-ag-cs-prism-reflect'), 'bottom', '问答卡必须启用底边环境棱镜反射');
+  assert.ok(pane2.card.querySelector('.ag-cs-crab'), 'mascot must transfer to pane2 after clicking pane2 takeover');
+  assert.equal(lastYieldMode, 'peek', 'mascot must enter peek while pane2 takeover is visible');
+  assert.equal(tkCard.getAttribute('data-ag-cs-prism-box'), '1', 'takeover card must enable prism-box');
+  assert.equal(tkCard.getAttribute('data-ag-cs-prism-reflect'), 'bottom', 'takeover card must enable bottom prism reflection');
 
-  // 切回 pane1 且移除 pane2 局部 takeover，挂载全局无 CV 归属的可见 takeover 卡 -> 多 conversation-view 下仍应触发 peek
+  // Return to pane1, remove local pane2 takeover, mount global unowned takeover -> must still trigger peek under multi-CV
   tkCard.remove();
   sideQ.remove();
   env.doc.dispatch('pointerdown', { target: pane1.editor });
@@ -994,7 +994,7 @@ test('8) ask_question 问答卡与 side-question-panel 点击焦点转移 + 多 
   const globalTk = env.mkEl('div', { class: 'agy-takeover-frame', 'data-testid': 'interaction-takeover-card' }, { left: 100, top: 320, width: 520, height: 120, right: 620, bottom: 440 });
   env.body.appendChild(globalTk);
   api.sync();
-  assert.equal(lastYieldMode, 'peek', '多 conversation-view 场景下全局可见非 subagent takeover 卡仍必须触发 peek');
+  assert.equal(lastYieldMode, 'peek', 'global visible non-subagent takeover card must still trigger peek in multi-conversation-view');
 
   vm.runInNewContext(cdp.REMOVE_EXPRESSION, sb);
   assert.equal(env.timers.size, 0);

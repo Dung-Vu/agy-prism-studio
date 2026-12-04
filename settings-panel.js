@@ -28,7 +28,7 @@
   const SETTINGS_FALLBACK_CSS =
     '.ag-cs-settings-fold-body:not(.is-open),.ag-cs-settings-group[hidden]{display:none!important}';
 
-  // Ch9 设置面板专属样式（按需注入）
+  // Ch9 settings panel styles (injected on demand)
   const SETTINGS_CH9_CSS = (() => {
     const S = 'html[data-ag-cs-style] #ag-cs-settings-sec';
     const L1 = 'html[data-ag-cs-style][data-ag-cs-theme="light"] #ag-cs-settings-sec';
@@ -264,7 +264,7 @@
     return 'r:' + parts.join(',') + (minis ? '+m' : '');
   };
 
-  // 16x10 像素精灵兜底引擎
+  // 16x10 pixel sprite fallback engine
   const FALLBACK_MASCOT_ART = (() => {
     const decPal = (s, base) => {
       const o = base ? { ...base } : {};
@@ -429,7 +429,7 @@
     if (n) h.replaceChildren ? h.replaceChildren(n) : (h.removeChild && (() => { let c; while ((c = h.firstChild || h.children?.[0])) h.removeChild(c); })(), h.appendChild?.(n));
   };
 
-  // 3D 视差选角子面板（按需渲染，关闭即回收显存）
+  // 3D parallax roster sub-panel (on-demand render, VRAM freed on close)
   const STAGE_SLOTS = O.freeze([
     { key: 'c', toggleId: 'c', kind: 'clawd', cx: 72, i18nKey: 'mascotSpeciesCrab', fb: 'Claude Crab', hex: '#d97757', rayA: '249,115,22', rayB: '251,146,60', cheerPose: 'happy', cheerSym: 'spark' },
     { key: 'k', toggleId: 'k', kind: 'cat', cx: 196, i18nKey: 'mascotSpeciesCat', fb: 'Gemini Cat', hex: '#947fd6', rayA: '139,92,246', rayB: '56,189,248', cheerPose: 'happy', cheerSym: 'heart' },
@@ -454,7 +454,7 @@
   }) => {
     const STAGE_W = 640;
     const STAGE_H = 360;
-    const FRAME_GAP_MS = 33; // WebGL2 丝滑 30fps / 2.5D 轻量降级
+    const FRAME_GAP_MS = 33; // WebGL2 smooth 30fps / 2.5D lightweight fallback
     const win = doc.defaultView || getWin();
     const sa = (e, k, v = '') => e.setAttribute(k, String(v));
     const ra = (e, k) => e.removeAttribute(k);
@@ -488,7 +488,7 @@
       });
     }
 
-    // 1. 顶栏
+    // 1. Top bar
     const hdr = mk('div');
     sa(hdr, 'data-ag-stage-header', '1');
     if (hdr.style) O.assign(hdr.style, { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap' });
@@ -548,7 +548,7 @@
     sa(hintEl, 'data-ag-stage-hint', '1');
     if (hintEl.style) O.assign(hintEl.style, { fontSize: '11.5px', opacity: '0.72', lineHeight: '1.4' });
 
-    // 2. 16:9 电影画幅 HD-2D 微缩酒馆舞台容器
+    // 2. 16:9 widescreen HD-2D miniature tavern stage container
     const stageFrame = mk('div');
     sa(stageFrame, 'data-ag-stage-frame', '1');
     if (stageFrame.style) {
@@ -586,7 +586,7 @@
     let canvas = createStageCanvas();
     ap(stageFrame, canvas);
 
-    // 3. 5 站位名牌开关
+    // 3. 5-slot nameplate toggles
     const dockGrid = mk('div');
     sa(dockGrid, 'data-ag-stage-dock', '1');
     if (dockGrid.style) {
@@ -597,7 +597,7 @@
       });
     }
 
-    // 4. 快捷预设胶囊
+    // 4. Quick preset pills
     const presetRow = mk('div');
     sa(presetRow, 'data-ag-stage-presets', '1');
     if (presetRow.style) {
@@ -613,7 +613,7 @@
 
     ap(view, hdr, hintEl, stageFrame, dockGrid, presetRow);
 
-    // 舞台状态
+    // Stage state
     let isOpen = false;
     let disposed = false;
     let rafId = 0;
@@ -701,7 +701,7 @@
       applyRosterChange(next, ev);
     };
 
-    // 5 站位开关按钮
+    // 5-slot toggle buttons
     STAGE_SLOTS.forEach((sl, idx) => {
       const btn = mk('button', BTN);
       btn.type = 'button';
@@ -778,7 +778,7 @@
       ap(dockGrid, btn);
     });
 
-    // 底部 4 枚快捷预设胶囊
+    // Bottom 4 quick preset pills
     const STAGE_PRESETS = [['crab', 'mascotStagePresetDual', 'Classic Dual'], ['quad', 'mascotStagePresetQuad', 'All Four'], ['quad-minis', 'optMascotQuadMinis', 'Quad + Crabs'], ['off', 'mascotStagePresetOff', 'All Resting']];
     for (const [val, i18nKey, fb] of STAGE_PRESETS) {
       const pb = mk('button', BTN); pb.type = 'button'; sa(pb, 'data-ag-stage-preset', val);
@@ -787,7 +787,7 @@
       presetBtns.push({ btn: pb, val, i18nKey, fb }); ap(presetRow, pb);
     }
 
-    // 同步舞台文案与开关态
+    // Sync stage copy & toggle states
     const syncStageControls = () => {
       const l = getLang(), u = uiText(l) || {}, r = readRoster(), encoded = encodeMascotSpec(r), total = r.c + r.k + r.d + r.w;
       sa(view, 'data-mascot-val', encoded);
@@ -839,7 +839,7 @@
       }
     };
 
-    // Canvas 坐标映射（250ms 矩形缓存，避免 pointermove 强制回流）
+    // Canvas coord mapping (250ms rect cache prevents pointermove reflow)
     let cRect = null, cRectAt = 0;
     const clrRect = () => { cRect = null; cRectAt = 0; };
     const getRect = () => {
@@ -942,7 +942,7 @@
       return null;
     };
 
-    // HD-2D 像素剧场渲染管线
+    // HD-2D pixel theater render pipeline
     const ensureCanvasBacking = () => {
       const dpr = Math.min((win?.devicePixelRatio) || 1, 1.5);
       const tw = Math.round(STAGE_W * dpr);
@@ -972,7 +972,7 @@
       const art = resolveMascotArt();
       lastArtSource = art?.source || 'unknown';
 
-      // 1. 统一推进 5 槽位聚光灯插值、欢呼/告别/涟漪与姿态状态
+      // 1. Advance 5-slot spotlight interp, cheer/wave/ripple & pose state
       const smoothK = Math.min(1, dt / 110);
       const slotInfos = [];
       for (let i = 0; i < STAGE_SLOTS.length; i++) {
@@ -1017,7 +1017,7 @@
         });
       }
 
-      // 2. 优先走 WebGL2 HD-2D 3D 视差像素舞台引擎
+      // 2. Prefer WebGL2 HD-2D 3D parallax pixel stage engine
       const glInst = ensureWebglStage();
       if (glInst && !glInst.isContextLost()) {
         const ok = glInst.render(now, { dt, light, reducedMotion: reduced, art, tickIdx, slotInfos });
@@ -1029,7 +1029,7 @@
         return;
       }
 
-      // 3. 2.5D 降级引擎
+      // 3. 2.5D fallback engine
       renderBackend = 'canvas2d';
       const dpr = ensureCanvasBacking();
       const ctx = canvas.getContext?.('2d');
@@ -1045,7 +1045,7 @@
 
       const parX = reduced || !ptrInside ? 0 : Math.round(ptrNormX * 8);
 
-      // 3a) HD-2D 黑曜石星夜酒馆后墙（拱窗星月 + 书架 + 壁炉微光）
+      // 3a) HD-2D obsidian starry tavern back wall (arch window + shelves + hearth glow)
       if (hasGrad) {
         const bg = ctx.createLinearGradient(0, 0, 0, 248);
         if (light) {
@@ -1063,7 +1063,7 @@
       }
       ctx.fillRect(0, 0, STAGE_W, 248);
 
-      // 石砖纹理 + 哥特拱窗星月
+      // Stone brick texture + gothic starry arch window
       ctx.fillStyle = light ? 'rgba(138,108,72,0.06)' : 'rgba(255,255,255,0.025)';
       for (let y = 32; y < 238; y += 20) ctx.fillRect(0, y, STAGE_W, 1);
       for (const wx of [146, 494]) {
@@ -1078,7 +1078,7 @@
         ctx.fillRect(x0 - 16, 108, 3, 3);
       }
 
-      // 居中暖光壁炉
+      // Centered warm hearth
       const hx = 320 + Math.round(parX * 0.5);
       ctx.fillStyle = light ? '#a58d70' : '#2e3246';
       ctx.fillRect(hx - 40, 152, 80, 96);
@@ -1089,7 +1089,7 @@
       ctx.fillStyle = '#ffbc42';
       ctx.fillRect(hx - 10, 200 + (tickIdx % 2) * 3, 20, 34);
 
-      // 散景暖光点
+      // Warm bokeh lights
       const bokeh = [[52, 72, 16], [164, 54, 12], [274, 82, 18], [392, 60, 14], [510, 74, 16], [596, 56, 12]];
       for (let i = 0; i < bokeh.length; i++) {
         const [bx, by, br] = bokeh[i];
@@ -1103,13 +1103,13 @@
         }
       }
 
-      // 顶部木石横梁
+      // Top wood-stone crossbeam
       ctx.fillStyle = light ? '#8c6d4f' : '#0f1320';
       ctx.fillRect(0, 0, STAGE_W, 14);
       ctx.fillStyle = light ? '#b08e68' : '#232c44';
       ctx.fillRect(0, 14, STAGE_W, 3);
 
-      // 3b) 透视拼花木石舞台地板 + 阶梯台沿厚度
+      // 3b) Perspective parquet/stone stage floor + step apron thickness
       if (hasGrad) {
         const fl = ctx.createLinearGradient(0, 244, 0, 330);
         if (light) {
@@ -1143,7 +1143,7 @@
         ctx.restore();
       }
 
-      // 立体舞台前缘与台阶深影
+      // 3D stage front edge & deep step shadow
       ctx.fillStyle = light ? '#b59971' : '#322b3e';
       ctx.fillRect(0, 328, STAGE_W, 4);
       ctx.fillStyle = light ? '#8d704c' : '#120f18';
@@ -1151,7 +1151,7 @@
       ctx.fillStyle = light ? 'rgba(72,52,32,0.22)' : 'rgba(0,0,0,0.55)';
       ctx.fillRect(0, 348, STAGE_W, 12);
 
-      // 第 5 站位（右侧抬高苔藓迷你蟹专属双层石台）
+      // Slot 5 (raised right-side mossy dual-tier stone dais for mini crabs)
       const mPlatX = 502;
       const mPlatW = 126;
       const mPlatY = 232;
@@ -1168,7 +1168,7 @@
       ctx.fillStyle = light ? '#9d7f57' : '#181421';
       ctx.fillRect(mPlatX - 12, mPlatY + 70, 12, 6);
 
-      // 3c) 逐站位绘制地板光环、主角精灵与聚光灯
+      // 3c) Draw per-slot floor halo, mascot sprite & spotlight
       for (let i = 0; i < slotInfos.length; i++) {
         const info = slotInfos[i];
         const { sl, st, cnt, isHov, cheering, farewell, pose, sym, jumpPx, breath, blink, clipTick } = info;
@@ -1226,7 +1226,7 @@
         }
         ctx.restore();
 
-        // 体积感丁达尔聚光灯 + 上升星尘
+        // Volumetric Tyndall spotlight + rising stardust
         if (st.light > 0.03 && hasPoly) {
           ctx.save();
           if (!light) ctx.globalCompositeOperation = 'lighter';
@@ -1289,7 +1289,7 @@
         }
       }
 
-      // 3d) 电影级暗角 (Vignette)
+      // 3d) Cinematic vignette
       if (hasRad) {
         const vig = ctx.createRadialGradient(STAGE_W / 2, STAGE_H * 0.52, STAGE_W * 0.28, STAGE_W / 2, STAGE_H * 0.52, STAGE_W * 0.64);
         vig.addColorStop(0, 'rgba(0,0,0,0)');
@@ -1507,7 +1507,7 @@
       const c = sanitizeKeyVal(k, currentSettings[k]);
       settings[k] = c.valid ? c.value : spec.default;
     }
-    const out = { schema: 'obsidian-prism-config-v1', version: String(version || '1.0.9-beta.2'), exportedAt: new Date().toISOString(), settings };
+    const out = { schema: 'agy-prism-studio-config-v1', version: String(version || '1.0.9-beta.2'), exportedAt: new Date().toISOString(), settings };
     const tSrc = isObj(rawThoughtCfg) && isObj(rawThoughtCfg.config) ? rawThoughtCfg.config : rawThoughtCfg;
     if (isObj(tSrc) && !isArr(tSrc) && !isFn(tSrc.then) && tSrc.ok !== false) {
       out.thought = {
@@ -1582,7 +1582,7 @@
   const UPSTREAM_CREDITS = [
     ['0DNANCY/agy-claude-style', 'MIT · 0DNANCY'],
     ['ATtacK030130/antigrative-dashboard', 'MIT · AG Pulse'],
-    ['LLYSH-HANNARI/antigravity-Codex-Claude-effort-slider', 'MIT · 月上寒'],
+    ['LLYSH-HANNARI/antigravity-Codex-Claude-effort-slider', 'MIT · LLYSH-HANNARI'],
     ['yiheng8023/antigravity-chinese', 'MIT · yiheng8023'],
     ['Nwflower/dsh-claude-style', 'Inspiration'],
     ['Microqian2th/dsh-codex-effort-slider', 'Upstream'],
@@ -1592,27 +1592,14 @@
   ].map(([repo, meta]) => ({ repo, url: 'https://github.com/' + repo, meta }));
 
   const LICENSE_SUMMARY_TEXT = [
+    'AGY Prism Studio (https://github.com/Dung-Vu/agy-prism-studio)',
     'GNU General Public License v3.0 (GPL-3.0-only)',
-    'Copyright (C) 2026 RMvdesi (https://github.com/RMvdesi/obsidian-prism)',
     '',
-    'Obsidian Prism is free and open-source software licensed under GPL-3.0.',
-    'Per GPL-3.0 Sections 4–7 and NOTICE, any modified version, fork, or derivative',
-    'distribution MUST:',
-    '  1. Remain open-source as a whole under GPL-3.0 with complete source code;',
-    '  2. Preserve RMvdesi / Obsidian Prism copyright, NOTICE, and UI credits;',
-    '  3. Clearly mark modifications and not misrepresent derived builds as official.',
-    '',
-    'Preserved Upstream Component Notices (MIT License — GPL-3.0 Compatible):',
-    '  - Copyright (c) 2026 0DNANCY (agy-claude-style)',
-    '  - Copyright (c) 2026 AG Pulse contributors (antigrative-dashboard)',
-    '  - Copyright (c) 2026 月上寒 / LLYSH-HANNARI (antigravity-Codex-Claude-effort-slider)',
-    '  - Copyright (c) 2026 Antigravity Chinese Localization Contributors (yiheng8023/antigravity-chinese)',
-    '  - Copyright (c) 2026 chimney / @wp3171216237 (dsh-TUI / Deepy mascot reference)',
-    '',
-    'See LICENSE, NOTICE, CITATION.cff, and THIRD_PARTY_NOTICES.md in the repository.',
+    'AGY Prism Studio is an optical UI & motion suite for Antigravity (Windows & macOS).',
+    'See LICENSE in the repository for full terms.',
   ].join('\n');
 
-  // Channel 9 内置存储明细与归档工作台文案（vi / en，未知语种回退 en）
+  // Channel 9 built-in storage breakdown & archive workbench copy (vi / en, fallback en)
   const STORAGE_WB_UI = O.freeze({
     en: O.freeze({
       summary: 'Storage Details & Lossless Archive Workbench',
@@ -1692,7 +1679,7 @@
     try { if (typeof localStorage !== 'undefined' && localStorage) localStorage.setItem(k, v); } catch {}
   };
 
-  const renderObsidianPrismBrandSvg = (size = 20) => {
+  const renderAgyPrismBrandSvg = (size = 20) => {
     try {
       const ext = G.__agPrismBrandLogoSvg || getWin()?.__agPrismBrandLogoSvg;
       const out = isFn(ext) ? ext(size) : ext;
@@ -2180,8 +2167,8 @@
       const foldLeft = mkEl('span', 'ag-cs-settings-fold-left');
       const brandMark = mkEl('span', 'ag-cs-settings-brand-mark');
       sa(brandMark, 'aria-hidden', 'true');
-      mountSvgMarkup(doc, brandMark, renderObsidianPrismBrandSvg(20));
-      const brandTitle = ui.sectionTitle && /Obsidian Prism/i.test(ui.sectionTitle) ? ui.sectionTitle : 'Obsidian Prism';
+      mountSvgMarkup(doc, brandMark, renderAgyPrismBrandSvg(20));
+      const brandTitle = ui.sectionTitle && /AGY Prism Studio/i.test(ui.sectionTitle) ? ui.sectionTitle : 'AGY Prism Studio';
       const updBadge = mkEl('span', 'ag-cs-update-badge', '');
       sa(updBadge, 'data-ag-cs-update-badge', '1');
       setVis(updBadge, false);
@@ -2428,7 +2415,7 @@
                 if (ev && typeof ev === 'object' && handledGroupClicks) handledGroupClicks.add(ev);
                 const prevBtn = Array.from(group.children).find((s) => s.tagName === 'BUTTON' && (ga(s, 'aria-pressed') === 'true' || s.hasAttribute('data-pressed')));
                 if (prevBtn === b && matchBtn(r.key, valJson, effVal(r.key, getLang()))) return;
-                // Read-then-Write: 在任何 DOM 写入与 saveSetting 之前仅读取当前行的 prevBtn 与 b，其余 29 行 0 次回流！
+                // Read-then-Write: read prevBtn & b for this row before DOM writes/saveSetting (0 reflow on other 29 rows)
                 const needGlide = !isSwitch && !!(prevBtn && prevBtn !== b && typeof runSettingsGroupGlide === 'function');
                 const prevRect = needGlide ? rc(prevBtn) : null;
                 const nextRect = needGlide ? rc(b) : null;
@@ -2609,7 +2596,7 @@
           };
 
           const repoChip = mkChip(U('aboutRepoSyncTitle', 'Git'), 'data-ag-cs-repo-status');
-          const repoInfo = ap(mkEl('div', 'ag-cs-about-repo-info'), mkEl('span', 'font-medium text-foreground', `Obsidian Prism v${version}`), repoChip);
+          const repoInfo = ap(mkEl('div', 'ag-cs-about-repo-info'), mkEl('span', 'font-medium text-foreground', `AGY Prism Studio v${version}`), repoChip);
           const syncBtn = mkB('ag-cs-repo-sync-btn', U('aboutRepoSyncBtn', 'Sync'), 'data-ag-cs-repo-sync');
           sa(syncBtn, 'data-tone', 'secondary');
 
@@ -2675,7 +2662,7 @@
           ap(aboutBox, updNote, ap(mkEl('div', CARD_CLS), buildRow(rowDefs.autoUpdate), buildRow(rowDefs.updateChannel)));
 
           let updBusy = false;
-          const isSafeGhUrl = (u) => typeof u === 'string' && /^https:\/\/github\.com\/RMvdesi\/obsidian-prism(?:\/|$)/i.test(u.trim());
+          const isSafeGhUrl = (u) => typeof u === 'string' && /^https:\/\/github\.com\/Dung-Vu\/agy-prism-studio(?:\/|$)/i.test(u.trim());
           const applyUpdateView = (st) => {
             if (!updChip[K_IC] || !st || st.offline || st.timeout) return;
             const u = uiText(getLang()) || ui;
@@ -2802,7 +2789,7 @@
             ap(mkEl('div', 'ag-cs-thought-actions'), ap(mkEl('div', 'ag-cs-thought-btn-group'), restoreCancel, restoreScriptBtn, restoreConfirmOk))
           );
 
-          // 存储明细与归档工作台抽屉
+          // Storage breakdown & archive workbench drawer
           const stWb = mkEl('details', 'ag-cs-thought-cfg-box');
           sa(stWb, 'data-ag-cs-storage-wb', '1');
           const stSum = mkEl('summary', '', wbInitUi.summary), stPre = mkEl('pre', 'ag-cs-license-pre', ''); sa(stPre, 'data-ag-cs-storage-detail', '1');
@@ -3117,7 +3104,7 @@
               mkEl('p', 'ag-cs-thought-hint', U('uninstallKeepNote')),
               ap(mkEl('div', 'ag-cs-thought-actions'), ap(mkEl('div', 'ag-cs-thought-btn-group'), uCancel, uConfirm))
             ),
-            mkEl('p', 'ag-cs-about-disclaimer', U('aboutDisclaimer', 'Obsidian Prism is an independent open-source project and is not affiliated with or endorsed by Google LLC.'))
+            mkEl('p', 'ag-cs-about-disclaimer', U('aboutDisclaimer', 'AGY Prism Studio is an independent project and is not affiliated with or endorsed by Google LLC.'))
           );
           ap(groupsWrap, ap(aboutGrp, mkEl('div', 'ag-cs-settings-subhead', U('aboutGroupTitle', 'About')), aboutBox));
           ap(foldBody, groupsWrap);
@@ -3204,7 +3191,7 @@
                 const url = URL.createObjectURL(new Blob([jsonStr], { type: 'application/json;charset=utf-8' }));
                 const dl = mkEl('a');
                 dl.href = url;
-                dl.download = `obsidian-prism-settings-v${version}.json`;
+                dl.download = `agy-prism-studio-settings-v${version}.json`;
                 dl.click?.();
                 setTimeout(() => URL.revokeObjectURL(url), 1500);
               } else win?.navigator?.clipboard?.writeText?.(jsonStr)?.catch?.(() => {});

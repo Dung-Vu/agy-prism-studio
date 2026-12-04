@@ -1,4 +1,4 @@
-// Obsidian Prism — Ch11 Ghost Suggester Client (按 cascadeId 隔离，关闭态 0 MO/0 监听/0 样式)
+// AGY Prism Studio — Ch11 Ghost Suggester Client (isolated by cascadeId; 0 MO/listeners/styles when disabled)
 
 (function (root) {
   'use strict';
@@ -17,14 +17,14 @@
   const AUTO_SETTLE_MS = 750;
   const MAX_SESSION_ENTRIES = 24;
 
-  // 严格排除 /btw 侧边问答面板与子智能体对话页签
+  // Strictly exclude /btw side Q&A panel and subagent conversation tabs
   const EXCLUDED_PANE_SEL =
     '[data-side-panel-focus-scope="true"], [data-testid="side-question-panel"], [data-testid="subagent-tab-conversation"]';
 
   const RUNNING_SEL =
     '[data-testid="input-cancel-button"], [data-testid="stop-button"], [data-testid="cancel-button"], [data-testid="agent-loading"], [data-testid="thinking-collapsible-trigger"][data-op-thought-state="streaming"]';
 
-  // 浮层与阻断式交互面板选择器（严格排除周期表、模型菜单、全能菜单、右键菜单、侧栏弹窗、对话框与设置面板）
+  // Overlay & blocking panel selectors (exclude picker, model menu, omni menu, context menu, sidebar popovers, dialogs, settings)
   const BLOCKING_UI_SEL = [
     '[data-testid="interaction-takeover-card"]',
     '[data-testid="slash-command-menu"]',
@@ -67,7 +67,7 @@
     vi: { accept: "Dùng prompt gợi ý" },
   };
 
-  // 运行时高频幽灵建议样式：严格纯 ASCII、0 :has()、行高对齐主输入框 22px，仅在 enabled === true 时注入
+  // Runtime ghost suggestion CSS: pure ASCII, 0 :has(), 22px line-height aligned to composer; injected only when enabled === true
   const SUGGESTER_CSS = [
     '[data-ag-prism-ghost-active="1"]{position:relative !important;min-height:var(--ag-prism-ghost-min-h,40px);}',
     '[data-ag-prism-ghost-active="1"]>p,[data-ag-prism-ghost-active="1"]>[data-ag-cs-placeholder]{opacity:0 !important;visibility:hidden !important;}',
@@ -183,7 +183,7 @@
     return Boolean(el && typeof el.closest === 'function' && el.closest(BLOCKING_CONTAINER_SEL));
   }
 
-  // 解析当前可见的主对话容器及其唯一 cascadeId
+  // Resolve currently visible main conversation container and its unique cascadeId
   function getActiveMainCascade(doc) {
     if (!doc || typeof doc.querySelectorAll !== 'function') {
       return { view: null, composerRoot: null, cascadeId: '', editor: null };
@@ -300,7 +300,7 @@
     return false;
   }
 
-  // 检测周期表（Ch8）、模型菜单、全能菜单、右键菜单、弹窗、设置面板等阻断式浮层是否处于打开状态
+  // Detect whether any blocking overlay (Ch8 picker, model/omni/context menus, dialogs, settings) is open
   function hasBlockingUiOpen(doc) {
     if (!doc) return false;
     const de = doc.documentElement;
@@ -414,7 +414,7 @@
     let mountRaf = 0;
     let mountRafUsesTimeout = false;
 
-    // 按 cascadeId 隔离的内存态存储
+    // In-memory store isolated by cascadeId
     const sessionStore = new Map();
     const runningByCascade = new Map();
     const sidebarRunningByCascade = new Map();
@@ -444,7 +444,7 @@
         const b = btns[i];
         const tid = String(b.getAttribute?.('data-testid') || '');
         const lbl = String(b.getAttribute?.('aria-label') || b.getAttribute?.('title') || '');
-        if (/(?:stop|cancel)/i.test(tid) || /(?:stop|cancel|停止|取消)/i.test(lbl)) return true;
+        if (/(?:stop|cancel)/i.test(tid) || /(?:stop|cancel|dừng|hủy)/i.test(lbl)) return true;
       }
       return false;
     };
@@ -492,10 +492,10 @@
         if (!isVisibleNode(b)) continue;
         const tid = String(b.getAttribute?.('data-testid') || '').trim();
         const lbl = String(b.getAttribute?.('aria-label') || b.getAttribute?.('title') || '').trim();
-        if (/取消置顶|取消固定|unpin|\b(?:pin|menu|more|options|delete|archive|rename|close|dismiss|voice|context)\b/i.test(`${tid} ${lbl}`)) {
+        if (/bỏ ghim|unpin|\b(?:pin|menu|more|options|delete|archive|rename|close|dismiss|voice|context)\b|ghim|xóa|đóng/i.test(`${tid} ${lbl}`)) {
           continue;
         }
-        if (/(?:^|[^a-z])(?:stop|cancel|abort)(?:[^a-z]|$)/i.test(tid) || /(?:^|\b)(?:stop|cancel|abort)(?:\b|$)|停止|取消|中止/i.test(lbl)) {
+        if (/(?:^|[^a-z])(?:stop|cancel|abort)(?:[^a-z]|$)/i.test(tid) || /(?:^|\b)(?:stop|cancel|abort)(?:\b|$)|dừng|hủy/i.test(lbl)) {
           return true;
         }
       }
@@ -639,7 +639,7 @@
       drainMutObserver();
     };
 
-    // 仅解析严格属于当前可见 cascadeId 且对应最新轮次的建议
+    // Resolve only suggestions strictly belonging to the active visible cascadeId and latest turn
     const getOfferedSuggestionForActiveCascade = () => {
       if (destroyed || !config.enabled || isComposing) return null;
       if (suppressUntilMs > 0 && nowMs() < suppressUntilMs) return null;
@@ -754,7 +754,7 @@
       }
       acceptingNow = true;
       try {
-        // 保留在有效 TTL 内的缓存建议，用户若清空未发送草稿可无损恢复
+        // Keep cached suggestion within TTL so clearing an unsent draft restores it cleanly
         suppressUntilMs = nowMs() + 80;
         removeOverlayDom();
         return insertTextIntoComposer(doc, offered.editor, offered.suggestion);
@@ -825,7 +825,7 @@
         return { ok: false, error: res?.error || res?.reason || 'suggest-failed' };
       }
 
-      // 严格落盘在目标 targetCascadeId + sigNow 下，切走后绝不串写到其他会话
+      // Store strictly under targetCascadeId + sigNow so switching conversations never cross-contaminates
       const originTs = Number(opts.completedAt) > 0 ? Number(opts.completedAt) : nowMs();
       touchSessionEntry(targetCascadeId, {
         turnSig: sigNow,
@@ -988,7 +988,7 @@
 
       const runningNow = isSnapRunning(snap);
 
-      // 会话切换检测
+      // Detect conversation switch
       if (cid !== currentCascadeId) {
         currentCascadeId = cid;
         clearSettleTimer();
@@ -1027,14 +1027,14 @@
         return;
       }
 
-      // 同一会话从运行态（true）过渡至完成态（false）
+      // Same conversation transitioned from running (true) to settled (false)
       if (wasRunning && !runningNow && config.enabled) {
         bgCompletedAtByCascade.delete(cid);
         scheduleSettleForCascade(cid, AUTO_SETTLE_MS, nowMs(), 4);
         return;
       }
 
-      // 切回后台已完成会话后异步 DOM 水合补偿
+      // Async DOM hydration catch-up after switching back to a settled background conversation
       const pendingBgDoneAt = bgCompletedAtByCascade.get(cid) || 0;
       if (pendingBgDoneAt > 0 && config.enabled && !settleTimer && !inflightByCascade.has(cid)) {
         const ageMs = nowMs() - pendingBgDoneAt;
@@ -1045,7 +1045,7 @@
         bgCompletedAtByCascade.delete(cid);
       }
 
-      // 历史静止对话异步水合时补登 sampledSig
+      // Record sampledSig when async hydration completes on an idle historical conversation
       if (!sessionStore.has(cid) && !settleTimer && !inflightByCascade.has(cid)) {
         const existingSig = computeTurnSig(extractTurnsFromView(snap.view));
         if (existingSig) {
@@ -1283,7 +1283,7 @@ cancelMountRaf();
       };
     };
 
-    // 默认关闭态：严禁注入运行时样式、严禁启动 MutationObserver、严禁绑定捕获监听，仅拉取配置
+    // Default disabled state: inject no styles, start no MutationObserver, bind no capture listeners; only fetch config
     removeLegacyButtons();
     void refresh();
 

@@ -1,5 +1,5 @@
-// Wave 3A 综合单测：编译期 CSS 扁平化 (#102) + 共享 DOM 总线 dom-bus.js + 无损 performanceMode (8 语种)
-// + Blink CSS 降载 / Issue #97 模型名弹性宽度 + PR #103 微优化 + 完整 Teardown
+// Wave 3A tests: build-time CSS flattening (#102) + shared DOM bus dom-bus.js + lossless performanceMode (vi/en)
+// + Blink CSS load reduction / Issue #97 flexible model name width + PR #103 micro-optimizations + full Teardown
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -24,7 +24,7 @@ const i18nCore = require(path.join(ROOT, 'i18n-core.js'));
 const CANONICAL_8_LOCALES = ['zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'es', 'fr', 'de'];
 const NON_CJK_LOCALES = ['en', 'ko', 'es', 'fr', 'de'];
 const CJK_RE = /[\u3400-\u9FFF\uF900-\uFAFF]/;
-const FORBIDDEN_TERM_RE = /八方旅人|octopath/i;
+const FORBIDDEN_TERM_RE = /\u516b\u65b9\u65c5\u4eba|octopath/i;
 
 function createMockHostEnv() {
   const attrs = new Map();
@@ -639,7 +639,7 @@ test('Conversation viewport stability: bottom-16 content-visibility exemption & 
 test('Wave P3-B (Refs #151): two-tier top-level :is() expansion eliminates runtime universal-via-:is (230+ -> 0) with 0 static Ch1 bloat', () => {
   const { flattenNestedCss, expandTopLevelIsCss, classifySelectorSubject } = cssFlatten;
 
-  // 1) classifySelectorSubject准确按 Blink RuleSet 桶归类
+  // 1) classifySelectorSubject accurately maps selectors to Blink RuleSet buckets
   assert.equal(classifySelectorSubject('html[x] #main'), 'id');
   assert.equal(classifySelectorSubject('html[x] .card:hover'), 'class');
   assert.equal(classifySelectorSubject('html[x] [data-testid="a"]::before'), 'attr');
@@ -647,7 +647,7 @@ test('Wave P3-B (Refs #151): two-tier top-level :is() expansion eliminates runti
   assert.equal(classifySelectorSubject('html[x] :is(.a,.b)'), 'universal-via-:is');
   assert.equal(classifySelectorSubject('html[x] .divide-y>:not([hidden])'), 'universal-other');
 
-  // 2) css-flatten.cjs 升级能力：根前缀复杂分支、伪元素后置、嵌套 :is()、混合特异性、边界与安全保护
+  // 2) css-flatten.cjs capabilities: root prefix branches, trailing pseudo-elements, nested :is(), mixed specificity, bounds & safety guards
   assert.equal(
     flattenNestedCss('html[data-ag-cs-style]{& :is(.a .b,.c>.d){color:red}}', { expandTopLevelIs: true }),
     'html[data-ag-cs-style] .a .b,html[data-ag-cs-style] .c>.d{color:red;}'
@@ -656,7 +656,7 @@ test('Wave P3-B (Refs #151): two-tier top-level :is() expansion eliminates runti
     flattenNestedCss('html[x]{& :is(.a,.b)::before{content:""}}', { expandTopLevelIs: true }),
     'html[x] .a::before,html[x] .b::before{content:"";}'
   );
-  // 同权重保护（默认 expandMixedSpecificity=false 时不拆混杂权重，显式开启或 expandTopLevelIs:'all' 时展开）
+  // Specificity guard (do not split mixed specificity unless expandMixedSpecificity or expandTopLevelIs:'all' is enabled)
   assert.equal(
     flattenNestedCss('html[x]{& :is(.a,div){color:red}}', { expandTopLevelIs: true }),
     'html[x] :is(.a,div){color:red;}'
@@ -665,7 +665,7 @@ test('Wave P3-B (Refs #151): two-tier top-level :is() expansion eliminates runti
     flattenNestedCss('html[x]{& :is(.a,div){color:red}}', { expandTopLevelIs: true, expandMixedSpecificity: true }),
     'html[x] .a,html[x] div{color:red;}'
   );
-  // 严格保护 :not(:is(...))、:where(...)、vendor 伪元素、祖先语义反转、引号/url/@keyframes 及上限 fail-open
+  // Strictly protect :not(:is(...)), :where(...), vendor pseudo-elements, ancestor semantics, quotes/url/@keyframes & fail-open caps
   const guardedCss =
     'html[x] :not(:is(.a,.b)){opacity:1}' +
     'html[x] :where(.a,.b){opacity:1}' +
@@ -685,7 +685,7 @@ test('Wave P3-B (Refs #151): two-tier top-level :is() expansion eliminates runti
   assert.ok(expandedGuarded.includes('@keyframes k{0%{opacity:0}to{opacity:1}}'), '@keyframes must survive verbatim');
   assert.ok(expandedGuarded.includes('@media (prefers-reduced-motion:reduce){html[x] .p,html[x] .q{animation:none}}'), '@media nested subject :is() must expand');
 
-  // 上限保护：超过 maxPerRule 安全回退原选择器，且 subjectOnly 下二次展开若已归入 class 桶则自动止步
+  // Limit guard: fall back safely when exceeding maxPerRule, and stop secondary expansion under subjectOnly once bucketed by class
   const overLimitRule = 'html[x] :is(.a,.b,.c){color:red}';
   assert.equal(expandTopLevelIsCss(overLimitRule, { maxPerRule: 2 }), overLimitRule, 'exceeding maxPerRule must fail-open to original prelude');
   const dualIsRule = 'html[x] :is(.a,.b):is(.c,.d){color:red}';
@@ -695,7 +695,7 @@ test('Wave P3-B (Refs #151): two-tier top-level :is() expansion eliminates runti
     'subjectOnly stops once each expanded branch has a class subject key'
   );
 
-  // 3) 真实 Ch1 VM 沙盒验证：加载期一次性展开进 adoptedStyleSheets，universal-via-:is 降至 0，总 universal 降幅 >= 85%
+  // 3) Real Ch1 VM sandbox check: flatten once into adoptedStyleSheets, universal-via-:is -> 0, total universal reduction >= 85%
   const rawStyleCss = fs.readFileSync(path.join(ROOT, 'style.css'), 'utf8');
   const flatMin = cssPack.minifyCss(flattenNestedCss(cssPack.minifyCss(rawStyleCss)));
   const countBuckets = (css) => {

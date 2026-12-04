@@ -1,4 +1,4 @@
-// Obsidian Prism — Model Glyph & Orchestrator Crystal Bar (model-glyph-crystal.js)
+// AGY Prism Studio — Model Glyph & Orchestrator Crystal Bar (model-glyph-crystal.js)
 
 (function (root) {
   'use strict';
@@ -18,14 +18,15 @@
       'M22 5c0 0-1 1-1 1-1 0-2 1-2 1 0-1-1-1-1-1-1 0-1-1-2-2 0 0-1 1-1 2 0 1 1 2 2 3 0 0-1 0-2 0-1-1-1-2-2-2 0 0-1-2-1-2 1 0-2 0-3 0 0 0-2 0-3 0-1 0-3 1-4 2 0 2-1 4 0 6 0 2 1 3 3 5 1 1 3 2 5 2 2-1 3-1 5-2 0 0 1 0 1 0 1 0 1 0 2 0 0 0-1-1-2-1 1-2 3-3 3-7 0 0 1-1 2-1 1-1 2-2 2-3 0 0 0 0 0-1zM12 17c-2-1-3-2-3-2-1 0 0 2 0 2 0 0-2 0-2 0-1 0-2-1-3-3-1-1-1-2-1-4 0 0 1 0 2 0 1 0 3 1 4 2 1 1 2 2 2 3 1 1 2 2 2 2 1 1-1 1-1 1zM12.5 11.6a.3.3 0 1 1 .6 0 .3.3 0 1 1-.6 0z',
   };
 
-  const PANEL_MODEL_ROW_RE = /orchestrator|编排|调度|gemini|claude|sonnet|opus|haiku|gpt|openai|\bo[134]\b|deepseek|深度求索|zcode|chatglm|zhipu|\bglm\d*|z\.ai|智谱/i;
-  const ZH_EFFORT_PAREN_RE = /\s*[（(]\s*(超高|极高|超深|高思考|中思考|低思考|极低|最低|深度思考|思考中?|中等|高|中|低|自动)\s*[)）]/g;
+  const PANEL_MODEL_ROW_RE = /orchestrator|gemini|claude|sonnet|opus|haiku|gpt|openai|\bo[134]\b|deepseek|zcode|chatglm|zhipu|\bglm\d*|z\.ai/i;
+  const ZH_EFFORT_PAREN_RE = /\s*\(\s*(rất cao|tối đa|cao|trung bình|thấp|tối thiểu|tự động|tắt|cố định)\s*\)/gi;
 
   const stripTranslatedEffortSuffix = (s) => String(s || '').replace(ZH_EFFORT_PAREN_RE, '').trim();
   const normalizeModelEffortLabel = (s) =>
-    String(s || '').replace(ZH_EFFORT_PAREN_RE, (_, t) =>
-      /超高|极高|超深/.test(t) ? ' (xhigh)' : t[0] === '中' ? ' (medium)' : t.includes('低') ? ' (low)' : t === '自动' ? ' (auto)' : ' (high)'
-    );
+    String(s || '').replace(ZH_EFFORT_PAREN_RE, (_, t) => {
+      const k = String(t || '').toLowerCase();
+      return k === 'rất cao' ? ' (xhigh)' : k === 'tối đa' ? ' (max)' : k === 'trung bình' ? ' (medium)' : k === 'thấp' || k === 'tối thiểu' ? ' (low)' : k === 'tự động' ? ' (auto)' : k === 'cố định' ? ' (fixed)' : k === 'tắt' ? ' (off)' : ' (high)';
+    });
 
   const readButtonLabelWithoutGlyph = (e) => {
     if (!e) return '';
@@ -49,38 +50,38 @@
   const RE_CL = /\b(claude|anthropic|sonnet|opus|haiku)\b/;
   const RE_GPT = /\b(gpt|openai|o[134]|codex)\b/;
   const RE_DS = /\bdeepseek\b/;
-  const RE_ZC = /\b(zcode|chatglm|zhipu|glm\d*)\b|z\.ai|智谱/;
+  const RE_ZC = /\b(zcode|chatglm|zhipu|glm\d*)\b|z\.ai/;
 
   const parseModelLabelInfo = (rawText) => {
     const norm = normalizeModelEffortLabel(rawText).toLowerCase();
     const base = stripTranslatedEffortSuffix(rawText).toLowerCase();
-    const isOrchestrator = /\borchestrator\b|编排|调度器/.test(base);
+    const isOrchestrator = /\borchestrator\b/.test(base);
     let brand = 'gemini';
     if (RE_CL.test(base)) brand = 'claude';
     else if (RE_ZC.test(base)) brand = 'zcode';
-    else if (RE_DS.test(base) || base.includes('深度求索')) brand = 'deepseek';
+    else if (RE_DS.test(base)) brand = 'deepseek';
     else if (RE_GPT.test(base)) brand = 'openai';
     else if (isOrchestrator || (/\bantigravity\b/.test(base) && !/\b(gemini|neon|argon|carbon|hydrogen|flash)\b/.test(base))) brand = 'antigravity';
 
-    const tier = /\b(gpt-oss|fixed)\b|固定/.test(norm) ? 'fixed'
-      : /\b(xhigh|extra)\b|超高|极高|超深/.test(norm) ? 'xhigh'
-      : /\b(high|max|thinking)\b|深度思考|高思考|思考|高/.test(norm) ? 'high'
-      : /\b(low|lite|minimal)\b|低思考|极低|最低|低/.test(norm) ? 'low'
-      : /\b(medium|med)\b|中思考|中等|中/.test(norm) ? 'medium'
+    const tier = /\b(gpt-oss|fixed)\b|cố định/.test(norm) ? 'fixed'
+      : /\b(xhigh|extra)\b|rất cao/.test(norm) ? 'xhigh'
+      : /\b(high|max|thinking)\b|tối đa|\bcao\b/.test(norm) ? 'high'
+      : /\b(low|lite|minimal)\b|thấp|tối thiểu/.test(norm) ? 'low'
+      : /\b(medium|med)\b|trung bình/.test(norm) ? 'medium'
       : isOrchestrator ? 'auto' : 'medium';
     return { brand, tier, isOrchestrator, camp: brand === 'claude' ? 'claude' : 'gemini' };
   };
 
   const resolveMascotCamp = (rawText) => {
     const b = stripTranslatedEffortSuffix(rawText).toLowerCase();
-    return RE_CL.test(b) ? 'claude' : RE_DS.test(b) || b.includes('深度求索') ? 'deepseek' : RE_GPT.test(b) ? 'gpt' : 'gemini';
+    return RE_CL.test(b) ? 'claude' : RE_DS.test(b) ? 'deepseek' : RE_GPT.test(b) ? 'gpt' : 'gemini';
   };
 
   const createModelGlyphCrystalController = ({
     animatedIcons, crystalPrismCore, getCrystalPrismCore, isDestroyed, isComposerRestyleEnabled, isZh, getLang, isDarkTheme,
     motionReduced, getMinFrameGapMs, canMountRealCanvas, getLastPointerPos, setAttrIfChanged, getCfg,
   }) => {
-    // 优先通过动态 getter 读取由 Ch14（effortSlider）按需加载的 __agCrystalPrismCore，同时兼容旧单测直接传 crystalPrismCore 入参
+    // Prefer dynamic getter for Ch14 (effortSlider) lazy-loaded __agCrystalPrismCore; keep crystalPrismCore param compat for tests
     const resolveCrystalPrismCore = () =>
       (typeof getCrystalPrismCore === 'function' ? getCrystalPrismCore() : null) || crystalPrismCore || null;
     let mPanel = null, mOv = null, mBar = null, mTrk = null, mCv = null, mInst = null,
@@ -325,7 +326,7 @@
       mPanel = mBar = mTrk = mCv = mInst = null; mRaf = mMountRaf = mLastMs = mMountedAt = 0; resetKnobCache(); mWasOrch = mHideLock = false;
     };
     const teardownCrystalMount = () => { const p = mPanel?.[K_IC] ? mPanel : null; if (p) clearPanelRowGlyphs(p); stopCrystalOnPanel(p); clearPanelRowGlyphs(); syncModelMenuAttrs(null); mOv = null; };
-    const ORCH_LBL_RE = /\borchestrator\b|编排|调度器/i;
+    const ORCH_LBL_RE = /\borchestrator\b/i;
     const isOrchRowLbl = (e) => ORCH_LBL_RE.test(stripTranslatedEffortSuffix(readButtonLabelWithoutGlyph(e)));
     const detectPanelIsOrchestrator = (p, fb) => {
       const cs = p && qs(p, `[${A_MS}="true"]`);

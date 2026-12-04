@@ -1,4 +1,4 @@
-// Obsidian Prism 受限只读行内 Diff 服务（Git 子进程安全隔离、LRU 缓存与信号量并发控制，Tier 1）
+// AGY Prism Studio restricted read-only inline diff service (isolated Git subprocess, LRU cache, and semaphore concurrency control, Tier 1)
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -282,7 +282,7 @@ function findGitRootFast(startDir, { noCache = false } = {}) {
       return { status: 'invalid' };
     }
 
-    // 严格 Fail-Closed：.git 为符号链接或非常规文件/目录时一律立即拒绝
+    // Strict fail-closed: reject immediately if .git is a symlink or non-regular file/directory
     if (gst.isSymbolicLink()) return { status: 'invalid' };
 
     let realCur;
@@ -564,7 +564,7 @@ function projectInlineDiffEntry(rawEntry, { maxDiffLines, maxSnapshotLines, maxL
   };
 }
 
-// 受限只读行内 Diff 读取器：严防 UNC/NT 设备路径/路径穿越/符号链接逃逸/敏感凭据读取、非 Git 越界读取与 Shell 注入
+// Restricted read-only inline diff reader: blocks UNC/NT device paths, traversal, symlink escapes, sensitive credentials, non-Git reads, and shell injection
 export async function readSafeInlineDiff(rawUri, opts = {}) {
   const expand = opts?.expand === true;
   const defaultDiffLines = expand ? INLINE_DIFF_EXPAND_MAX_DIFF_LINES : INLINE_DIFF_MAX_DIFF_LINES;

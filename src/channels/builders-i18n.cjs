@@ -1,4 +1,4 @@
-// 宿主本地化独立通道构建器：通道 4（Host UI 按语种动态本地化 / 反向英文还原）与层 B（Swarm 侧栏按语种本地化）
+// Host localization channel builders: Ch4 (Host UI dynamic localization / reverse EN restore) & Layer B (Swarm sidebar)
 'use strict';
 
 const fs = require('fs');
@@ -47,7 +47,7 @@ function createI18nChannelBuilders({ rootDir, readConfig, detectSystemUiLocale, 
     const cfg = config && typeof config === 'object' ? reconcileConfigAliases(config) : readConfig();
     const mode = cfg.hostLocalization || 'auto';
     const lang = cfg.language || cfg.lang || 'auto';
-    // off 模式挂载第四通道进入反向英文还原（温和压制外部运行时 DOM 汉化，零 app.asar 修改）
+    // Off mode mounts Ch4 in reverse-EN restore mode (gently suppresses external DOM localization without touching app.asar)
     if (mode === 'off') return true;
     const viExists = fs.existsSync(getHostI18nDictionaryPath());
     if (mode === 'on') return viExists;
@@ -113,7 +113,7 @@ function createI18nChannelBuilders({ rootDir, readConfig, detectSystemUiLocale, 
     });
   }
 
-  // 第四通道独立注入（Host UI 按语种动态本地化 + off 态反向英文还原）：绝不打入静态主包，仅加载当前激活语种单份词库
+  // Ch4 standalone injection (Host UI dynamic localization + reverse-EN restore): kept outside Ch1, loads only active locale dict
   function buildHostI18nExpression(config = null, hostLocaleHint = null, opts = null) {
     let resolvedLocaleHint = hostLocaleHint;
     let resolvedOpts = opts;
@@ -236,7 +236,7 @@ ${CHANNEL_MAIN_FRAME_HOST_GUARD}
   function shouldEnableSwarmI18n(config, hostLocaleHint = null) {
     const cfg = config && typeof config === 'object' ? reconcileConfigAliases(config) : readConfig();
     const mode = cfg.hostLocalization || 'auto';
-    // 原生 Swarm 面板本身为英文：off 模式或无词库语种严格 0 附着 / 立即卸载还原英文
+    // Native Swarm panel is English: off mode or missing locale strictly 0-attach / immediate teardown to EN
     if (mode === 'off') return false;
     if (!shouldEnableHostI18n(cfg, hostLocaleHint)) return false;
     return fs.existsSync(getSwarmI18nDictionaryPath(cfg, hostLocaleHint));
@@ -290,8 +290,8 @@ ${CHANNEL_MAIN_FRAME_HOST_GUARD}
     });
   }
 
-  // Issue #18 层 B：Swarm 独立侧栏 Webview (plugin://swarm--swarm_board-*) 按需纯 CDP 本地化表达式
-  // 零 app.asar 修改、0 B Channel 1 增量、仅按需加载当前语种词库并支持 100% 无损英文还原
+  // Issue #18 Layer B: Swarm sidebar webview (plugin://swarm--swarm_board-*) on-demand CDP localization expression
+  // Zero app.asar edits, 0 B Ch1 overhead, loads only active locale dict with 100% lossless EN restore
   function buildSwarmI18nExpression(config = null, hostLocaleHint = null, opts = null) {
     let resolvedLocaleHint = hostLocaleHint;
     let resolvedOpts = opts;

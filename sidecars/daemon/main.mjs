@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Obsidian Prism 守护进程兼容入口壳（薄 Facade：保持 plugin.json 启动路径、CLI 行为与全部 named exports 100% 兼容）
+// AGY Prism Studio Daemon Entrypoint (thin facade preserving plugin.json CLI and exports)
 import module from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
@@ -41,7 +41,7 @@ import {
   parseTasklistCsvImageName,
   queryWindowsProcessImageNameSync,
   verifyDaemonPidLockToken,
-  isObsidianPrismDaemonCommandLine,
+  isPrismDaemonCommandLine,
   PrismDaemon,
   isMainEntry as isMainEntryBase,
   DAEMON_SHUTDOWN_SIGNALS,
@@ -62,7 +62,7 @@ import {
 
 const __filename = fileURLToPath(import.meta.url);
 
-// 仅在长期驻留守护进程主入口启用 compile-cache，避免短命 CLI 与单测进程不断制造碎片文件
+// Enable Node compile-cache only for the long-lived daemon main entry to avoid fragment churn from short-lived CLI/test runs
 try {
   if (
     typeof module.enableCompileCache === 'function' &&
@@ -75,13 +75,13 @@ try {
   ) {
     const compileCacheDir =
       resolveDefaultCompileCacheDir(os.homedir()) ||
-      path.join(os.homedir(), '.gemini', 'antigravity', 'sidecar_data', 'obsidian-prism', 'compile-cache');
+      path.join(os.homedir(), '.gemini', 'antigravity', 'sidecar_data', 'agy-prism-studio', 'compile-cache');
     module.enableCompileCache(compileCacheDir);
   }
 } catch {}
 
 /**
- * 保留默认参数为本入口文件路径，兼容历史 CLI 与单测调用。
+ * Keep default argument pointing to this entry file for CLI and unit-test compatibility.
  */
 export function isMainEntry(argv1, moduleFilename = __filename) {
   return isMainEntryBase(argv1, moduleFilename);
@@ -119,7 +119,7 @@ export {
   parseTasklistCsvImageName,
   queryWindowsProcessImageNameSync,
   verifyDaemonPidLockToken,
-  isObsidianPrismDaemonCommandLine,
+  isPrismDaemonCommandLine,
   PrismDaemon,
   DAEMON_SHUTDOWN_SIGNALS,
   registerDaemonShutdownSignals,

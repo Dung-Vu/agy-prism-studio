@@ -1,4 +1,4 @@
-// Obsidian Prism — 3D Periodic Picker Detail Dictionary (UMD, vi + en, sliceable per target locale)
+// AGY Prism Studio — 3D Periodic Picker Detail Dictionary (UMD, vi + en, sliceable per target locale)
 (function (root, factory) {
   var api = factory();
   if (typeof module === 'object' && module && typeof module.exports === 'object') module.exports = api;

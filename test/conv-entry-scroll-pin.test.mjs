@@ -1,4 +1,4 @@
-// 领域回归测试：会话进入贴底锚定（PR #172 清晰移植）与 Ch14 归位 crystal-prism-core.js
+// Domain regression tests: conversation entry bottom-pin anchoring (PR #172) & Ch14 crystal-prism-core.js migration
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -185,7 +185,7 @@ test('stream-choreography: entry bottom pin across ResizeObserver + multi-frame 
   assert.equal(h.roInstances.length, 1);
   assert.equal(h.roInstances[0].observed[0], h.vp.firstElementChild);
 
-  // 验证 3 类用户打断监听均采用 { passive: true, once: true }
+  // Verify all 3 user-interrupt listeners use { passive: true, once: true }
   assert.deepEqual(
     h.listenerOptsLog.map((x) => x.type).sort(),
     ['pointerdown', 'touchstart', 'wheel']
@@ -195,12 +195,12 @@ test('stream-choreography: entry bottom pin across ResizeObserver + multi-frame 
     assert.equal(item.opts?.once, true);
   }
 
-  // ResizeObserver 撑高后自动保持贴底
+  // Auto-stay pinned to bottom after ResizeObserver height growth
   h.vp.scrollHeight += 350;
   h.roInstances[0].cb?.();
   assert.equal(h.vp.scrollTop, h.vp.scrollHeight - h.vp.clientHeight);
 
-  // 多帧自动展开保持贴底、批量内严格先读后写、且新获焦触发器立即 blur 防抢滚
+  // Multi-frame auto-expand keeps bottom pin, strict read-before-write batching, and immediate blur on newly focused trigger
   h.orderLog.length = 0;
   h.ctl.syncWorkedForAutoUnfold();
   const firstBatchReadsDoneBeforeClick = (() => {
@@ -215,7 +215,7 @@ test('stream-choreography: entry bottom pin across ResizeObserver + multi-frame 
   assert.equal(innerBtns[2].blurred, 1, 'Focus-stealing auto-unfold trigger must be blurred immediately');
   assert.equal(h.fakeDoc.activeElement, null);
 
-  // 静默窗口超时后自动释放 ResizeObserver 与全部事件监听
+  // Auto-release ResizeObserver and all event listeners after idle window timeout
   h.advanceTime(1500);
   assert.equal(h.ctl.isConvEntryPinActive(h.vp), false);
   assert.equal(h.roInstances[0].disconnected, true);
@@ -258,12 +258,12 @@ test('stream-choreography: mid-history open never jumps to bottom, above-fold un
   h.ctl.syncWorkedForAutoUnfold();
   assert.equal(h.vp.scrollTop, 2600, 'Above-viewport (<0.45) unfold must compensate scrollTop by exact delta');
 
-  // 下一帧无新增高度时，即使期间用户滚走也绝不覆写
+  // With no new height on the next frame, never overwrite scrollTop if user scrolled away
   h.vp.scrollTop = 2450;
   h.flushRafs();
   assert.equal(h.vp.scrollTop, 2450);
 
-  // 视口下半区 (>=0.45) 展开不应移动当前阅读位置
+  // Expansion in the lower viewport half (>=0.45) must not shift current reading position
   const scope2 = { nodeType: 1, isConnected: true, querySelectorAll: () => [belowFold] };
   const outer2 = h.mkBtn('outer2', 'worked-for-collapsible', 'true', 0, 400);
   outer2.nextElementSibling = scope2;
@@ -435,12 +435,12 @@ test('ui-runtime integration: route jump arms bottom pin, syncBleedTables compen
   vm.runInNewContext(scSrc, sb);
   vm.runInNewContext(uiSrc, sb);
 
-  // 初次进入正式会话 -> actualRouteJump 自动开启贴底锚定
+  // Entering a real conversation -> actualRouteJump arms bottom-pin anchor automatically
   sb.__agCsUiMain({ motionLevel: 'standard', homeLayout: 'off', telemetryModule: 'off' });
   assert.equal(roList.length, 1, 'Entering formal conversation via ui-runtime must arm entry bottom pin');
   assert.equal(roList[0].disconnected, false);
 
-  // 新宽表格写入 data-ag-cs-bleed="1" 时模拟撑高 -> 贴底态自动贴至新底部
+  // Simulate height growth when a new wide table sets data-ag-cs-bleed="1" -> bottom pin tracks new bottom
   const bleedWrap = new FakeEl('div', 'flex items-start');
   const origSetAttr = bleedWrap.setAttribute.bind(bleedWrap);
   bleedWrap.setAttribute = (k, v) => {
@@ -456,12 +456,12 @@ test('ui-runtime integration: route jump arms bottom pin, syncBleedTables compen
   assert.equal(bleedWrap.getAttribute('data-ag-cs-bleed'), '1');
   assert.equal(vp.scrollTop, vpScrollHeight - vp.clientHeight, 'New bleed table while pinned must keep viewport at bottom');
 
-  // 无新宽表格再次 sync -> syncBleedTables 热路径 0 次 scrollHeight 读取
+  // Re-syncing without new wide tables -> syncBleedTables hot path performs 0 scrollHeight reads
   scrollHeightReads = 0;
   sb.window.__agPrism.sync();
   assert.equal(scrollHeightReads, 0, 'syncBleedTables must perform 0 scrollHeight reads when no new wide tables exist');
 
-  // 历史中段态出现新宽表格 -> 精准补偿 prevTop + delta
+  // New wide table while scrolled in history -> accurately compensates prevTop + delta
   for (const fn of [...(vp.listeners.get('wheel') || [])]) fn({});
   vpScrollHeight = 5000;
   vp.scrollTop = 1800;
@@ -477,8 +477,8 @@ test('ui-runtime integration: route jump arms bottom pin, syncBleedTables compen
   sb.window.__agPrism.sync();
   assert.equal(vp.scrollTop, 2100, 'New bleed table in mid-history view must compensate scrollTop by delta');
 
-  // 重新武装贴底后调用 destroy() -> teardownCore 彻底释放 ResizeObserver 与全部监听
-  // 模拟切回主页再切进会话重新武装 RO
+  // Re-arming bottom pin then calling destroy() -> teardownCore releases ResizeObserver and all listeners
+  // Simulate returning home and re-entering conversation to re-arm RO
   conv.remove();
   const home = new FakeEl('div', 'agy-home');
   body.appendChild(home);
@@ -500,12 +500,12 @@ test('ui-runtime integration: route jump arms bottom pin, syncBleedTables compen
 });
 
 test('Ch14 (effortSlider) hosts crystal-prism-core.js with late-arrival syncMP, off=0B, clean teardown, and Ch1/Ch14 budgets', () => {
-  // 1) 清单归位校验：移出 Ch1 RUNTIME_PARTS，保留在 DEFERRED_ROOT_MODULES 与 SYNC_ROOT_FILES
+  // 1) Manifest check: moved out of Ch1 RUNTIME_PARTS, kept in DEFERRED_ROOT_MODULES & SYNC_ROOT_FILES
   assert.equal(cdp.RUNTIME_PARTS.includes('crystal-prism-core.js'), false);
   assert.equal(cdp.DEFERRED_ROOT_MODULES.includes('crystal-prism-core.js'), true);
   assert.equal(cdp.SYNC_ROOT_FILES.includes('crystal-prism-core.js'), true);
 
-  // 2) Ch14 注册表与关闭态 0 B
+  // 2) Ch14 registry entry and 0 B when disabled
   const ch14 = cdp.findChannel('effortSlider');
   assert.ok(ch14);
   assert.equal(ch14.files[0], 'crystal-prism-core.js');
@@ -515,7 +515,7 @@ test('Ch14 (effortSlider) hosts crystal-prism-core.js with late-arrival syncMP, 
   assert.equal(ch14.shouldEnable(offCfg), false);
   assert.equal(ch14.build(offCfg, { noDiskCache: true }), '');
 
-  // 3) 开启态编译体积 <= 128 KiB 且静态预编译通道包含 __agCrystalPrismCore
+  // 3) Compiled size <= 128 KiB when enabled and static runtime channel contains __agCrystalPrismCore
   const onCfg = { ...cdp.DEFAULT_CONFIG, effortSliderModule: 'on' };
   const ch14Expr = ch14.build(onCfg, { noDiskCache: true });
   const ch14Bytes = Buffer.byteLength(ch14Expr, 'utf8');
@@ -526,7 +526,7 @@ test('Ch14 (effortSlider) hosts crystal-prism-core.js with late-arrival syncMP, 
   const effortStatic = staticEntries.find((e) => e.name === 'runtime-channels/effortSlider.js');
   assert.ok(effortStatic && effortStatic.data.toString('utf8').includes('__agCrystalPrismCore'));
 
-  // 4) 沙盒验证 Ch14 晚到挂载 __agCrystalPrismCore -> 触发 syncAbsorbed -> model-glyph-crystal 动态挂载水晶条 & 卸载清理
+  // 4) Sandbox check: late-arriving Ch14 mounts __agCrystalPrismCore -> triggers syncAbsorbed -> dynamic mount & teardown
   const mgSrc = fs.readFileSync(path.join(ROOT, 'model-glyph-crystal.js'), 'utf8');
   const sb = {
     document: {
@@ -604,11 +604,11 @@ test('Ch14 (effortSlider) hosts crystal-prism-core.js with late-arrival syncMP, 
     getCfg: () => onCfg,
   });
 
-  // Ch14 尚未到达时打开面板：不崩溃且尚未挂载
+  // Opening panel before Ch14 arrives: no crash and not yet mounted
   ctl.syncModelSelectorPanel({ isOrchestrator: true });
   assert.equal(sb.globalThis.__agCrystalPrismCore, undefined);
 
-  // Ch14 到达时通过 syncAbsorbed 回调补刷 syncModelSelectorPanel
+  // When Ch14 arrives, syncAbsorbed callback refreshes syncModelSelectorPanel
   sb.window.__agPrism = {
     getState: () => ({ cfg: onCfg }),
     syncAbsorbed: () => {
@@ -632,14 +632,14 @@ test('Ch14 (effortSlider) hosts crystal-prism-core.js with late-arrival syncMP, 
   assert.ok(syncAbsorbedCalls >= 1, 'Ch14 mount must notify ui-runtime syncAbsorbed');
   assert.equal(mountedCount, 1, 'Late-arriving Ch14 must mount crystal prism bar on open Orchestrator panel');
 
-  // 卸载表达式必须彻底清理 __agCrystalPrismCore 与 __agPrismEffortSlider
+  // Teardown expression must cleanly remove __agCrystalPrismCore and __agPrismEffortSlider
   const rmRes = vm.runInNewContext(ch14.teardown, sb);
   assert.equal(rmRes.ok, true);
   assert.equal(sb.globalThis.__agCrystalPrismCore, undefined);
   assert.equal(sb.window.__agCrystalPrismCore, undefined);
   assert.equal(sb.globalThis.__agPrismEffortSlider, undefined);
 
-  // 5) Ch1 全 9 语 + auto 体积远低于 W6 目标 (389,200 B) 与 Law 4 硬上限 (390,000 B)
+  // 5) Ch1 bundle size across auto/vi/en stays well below W6 target (389,200 B) and Law 4 hard cap (390,000 B)
   for (const locale of ['auto', 'zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'es', 'fr', 'de', 'tr']) {
     const ch1Expr = cdp.buildInjectExpression({ ...cdp.DEFAULT_CONFIG, language: locale }, { noDiskCache: true });
     const bytes = Buffer.byteLength(ch1Expr, 'utf8');

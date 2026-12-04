@@ -1,4 +1,4 @@
-// Obsidian Prism — Vietnamese (vi) locale column for Omni Workbench (vendor/omni-viewer/workbench-page.mjs)
+// AGY Prism Studio — Vietnamese (vi) locale column for Omni Workbench (vendor/omni-viewer/workbench-page.mjs)
 export const WORKBENCH_I18N_VI = Object.freeze({
   viewCanvas: "Canvas",
   viewSource: "Mã nguồn",

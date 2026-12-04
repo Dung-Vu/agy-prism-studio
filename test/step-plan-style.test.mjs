@@ -11,7 +11,7 @@ const cdp = require('../cdp.js');
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
-test('step-plan checklist card and home-panel align with Obsidian Prism floating overview-shell optics across light and dark themes', () => {
+test('step-plan checklist card and home-panel align with AGY Prism Studio floating overview-shell optics across light and dark themes', () => {
   const rawBuf = fs.readFileSync(path.join(ROOT, 'style.css'));
   assert.equal(rawBuf[0] === 0xef && rawBuf[1] === 0xbb && rawBuf[2] === 0xbf, false, 'style.css must have 0 UTF-8 BOM');
   const css = rawBuf.toString('utf8');
@@ -344,12 +344,12 @@ test('prism-rim-canvas caps step-plan rims to newest 2 visible expanded cards, m
 
 test('model-selector trigger uses flexible 100% container cap (Issue #97) and excludes .ag-pp-mini-keycap badge from truncation/collapse', () => {
   const css = fs.readFileSync(path.join(ROOT, 'style.css'), 'utf8');
-  // 1) Issue #97: 外层容器放宽至 100% 弹性可用空间，空间充裕时完整展示长模型名与键帽，窄窗按 flex:0 1 auto 收缩
+  // 1) Issue #97: outer container allows 100% flexible width for long model names + keycaps, shrinking via flex:0 1 auto in narrow panes
   assert.ok(
     css.includes('div.no-focus-agent-input{flex:0 1 auto !important;min-width:0 !important;max-width:100% !important;overflow:hidden !important;}'),
     'no-focus-agent-input must use flex:0 1 auto and flexible max-width:100% (Issue #97)',
   );
-  // 2) 常规与窄窗 data-t~="1" 折叠规则均排除 .ag-pp-mini-keycap，防止迷你快捷键徽章被截断或隐藏
+  // 2) Both standard and narrow-pane data-t~="1" collapse rules exclude .ag-pp-mini-keycap so mini badges are never clipped or hidden
   assert.ok(
     css.includes('& [data-testid="model-selector-trigger"]>span:not(.ag-cs-model-glyph):not(.ag-pp-mini-keycap){'),
     'normal model-selector label span rule must exclude .ag-pp-mini-keycap',
@@ -587,25 +587,25 @@ test('stream-choreography decouples triggerHeroALiftoff / triggerHeroBHomeReturn
   }
 });
 
-test('PR #153 安全拆拣：两段切页 GPU 动效、双分屏滑入、发送发射动效、model-overlay 防冲突、Wave P3-B 毛玻璃保留及 performance/motion=off 降级', () => {
+test('PR #153 cherry-pick: 2-stage conv-switch GPU motion, split-pane slide, send launch, model-overlay guard, Wave P3-B frosted glass & performance/motion=off fallback', () => {
   const scMod = require('../stream-choreography.js');
   const styleCss = fs.readFileSync(path.join(ROOT, 'style.css'), 'utf8');
   const scSrc = fs.readFileSync(path.join(ROOT, 'stream-choreography.js'), 'utf8');
   const uiSrc = fs.readFileSync(path.join(ROOT, 'ui-runtime.js'), 'utf8');
 
-  // 1) 已根治孤儿锁（style.css 不含 data-ag-cs-swapping/vp-live 硬隐藏），且 100% 保留 Wave P3-B overview-shell 静态 ::before 毛玻璃（绝无画质降级）
-  assert.equal(styleCss.includes('data-ag-cs-swapping'), false, 'style.css 不应残留 data-ag-cs-swapping 孤儿锁规则');
-  assert.equal(styleCss.includes('data-ag-cs-vp-live'), false, 'style.css 不应残留 data-ag-cs-vp-live 孤儿锁规则');
-  assert.match(styleCss, /:is\(\[data-ag-cs-overview-shell="1"\],\.animate-overview-panel\)\{[^}]*&::before\{[^}]*contain:layout style paint;[^}]*backdrop-filter:blur\(16px\)/, 'Wave P3-B overview-shell 静态 ::before 毛玻璃必须完整保留');
-  assert.ok(scSrc.includes("setAttrIfChanged(p, 'data-ag-cs-prism-box', '1')") && scSrc.includes("setAttrIfChanged(p, 'data-ag-cs-prism-mirror', '1')"), 'overview-panel prism 边框与镜面必须保留');
-  assert.ok(scSrc.includes('if (idx >= 12) break;'), '弹窗交错入场必须保持 12 条上限');
-  assert.ok(uiSrc.includes("ga(ov, 'data-ag-cs-model-overlay') === '1'"), 'syncPopupOverlayMirrors 必须跳过模型面板 overlay 避免双重镜像');
-  assert.ok(uiSrc.includes('const maybeBumpAuxResize ='), 'ui-runtime 必须使用 maybeBumpAuxResize 避免单击分屏误触发 resizing 脉冲');
+  // 1) Orphan locks eliminated (no data-ag-cs-swapping/vp-live hard hiding in style.css), while preserving Wave P3-B overview-shell static ::before frosted glass
+  assert.equal(styleCss.includes('data-ag-cs-swapping'), false, 'style.css must not keep data-ag-cs-swapping orphan lock rules');
+  assert.equal(styleCss.includes('data-ag-cs-vp-live'), false, 'style.css must not keep data-ag-cs-vp-live orphan lock rules');
+  assert.match(styleCss, /:is\(\[data-ag-cs-overview-shell="1"\],\.animate-overview-panel\)\{[^}]*&::before\{[^}]*contain:layout style paint;[^}]*backdrop-filter:blur\(16px\)/, 'Wave P3-B overview-shell static ::before frosted glass must be preserved');
+  assert.ok(scSrc.includes("setAttrIfChanged(p, 'data-ag-cs-prism-box', '1')") && scSrc.includes("setAttrIfChanged(p, 'data-ag-cs-prism-mirror', '1')"), 'overview-panel prism border and mirror must be preserved');
+  assert.ok(scSrc.includes('if (idx >= 12) break;'), 'popup stagger entry must preserve 12-item cap');
+  assert.ok(uiSrc.includes("ga(ov, 'data-ag-cs-model-overlay') === '1'"), 'syncPopupOverlayMirrors must skip model-panel overlay to prevent double mirroring');
+  assert.ok(uiSrc.includes('const maybeBumpAuxResize ='), 'ui-runtime must use maybeBumpAuxResize to avoid false resizing pulse on single split click');
   const auraSrc = fs.readFileSync(path.join(ROOT, 'conv-aura.js'), 'utf8');
-  assert.equal(auraSrc.includes('!switchedPane'), false, 'conv-aura 切入第 2 分屏必须避免 !switchedPane 同步回流强制阻断');
-  assert.ok(scSrc.includes('const [t, br, s, il, sg] = sparkQueue.pop()') && scSrc.includes("if (s === 'done' && !il) doneSparkCache.set(t, sg)"), 'stepHydration 消费 sparkQueue 必须解构 5 元组并回写 doneSparkCache');
+  assert.equal(auraSrc.includes('!switchedPane'), false, 'conv-aura entering split pane 2 must avoid !switchedPane sync-reflow block');
+  assert.ok(scSrc.includes('const [t, br, s, il, sg] = sparkQueue.pop()') && scSrc.includes("if (s === 'done' && !il) doneSparkCache.set(t, sg)"), 'stepHydration consuming sparkQueue must unpack 5-tuple and write back doneSparkCache');
 
-  // 2) 构建轻量 DOM + 可观测 WAAPI（含 cancel()） + 单 rAF 队列
+  // 2) Build lightweight DOM + observable WAAPI (with cancel()) + single rAF queue
   const anims = [];
   const makeEl = (tag = 'DIV', attrs = {}, cls = '', rect = { left: 0, top: 0, width: 300, height: 40 }) => {
     const m = new Map(Object.entries(attrs));
@@ -723,54 +723,54 @@ test('PR #153 安全拆拣：两段切页 GPU 动效、双分屏滑入、发送�
   });
 
   try {
-    // 2a) 初始化侧栏基线后测试单行 90ms press-dip -> 取消(必 cancel forwards) -> exit(无 scale/无孤儿锁) -> React 复用视口切页必 cancel 退场 forwards
+    // 2a) After sidebar baseline: single-row 90ms press-dip -> cancel (must cancel forwards) -> exit (no scale / no orphan lock) -> React reused viewport switch cancels exit forwards
     ctl.syncSidebarSelectionGlide(ctl.measureSidebarSelectionSnapshot());
     anims.length = 0;
 
     ctl.prepareConvPressDip(rowB);
-    assert.equal(anims.length, 1, '按下未选中侧栏行应仅对单个 row 启动 90ms 轻按反馈');
-    assert.equal(anims[0].el, rowB, 'prepareConvPressDip 不得按压整页视口，只能作用于目标侧栏行');
+    assert.equal(anims.length, 1, 'Pressing unselected sidebar row should start 90ms dip feedback on single row only');
+    assert.equal(anims[0].el, rowB, 'prepareConvPressDip must target sidebar row only, not full viewport');
     assert.equal(anims[0].opts.duration, 90);
     assert.equal(anims[0].opts.fill, 'forwards');
     const dipAnim = anims[0];
 
     ctl.prepareConvPressDip(null);
-    assert.equal(dipAnim.canceled, true, '指针取消/抬起时必须显式 cancel() 悬挂的 fill:forwards dip 动画');
-    assert.equal(anims.length, 2, '指针取消/抬起时应回弹恢复原位');
+    assert.equal(dipAnim.canceled, true, 'Pointer cancel/up must explicitly cancel() pending fill:forwards dip animation');
+    assert.equal(anims.length, 2, 'Pointer cancel/up should spring back to rest');
     assert.equal(anims[1].el, rowB);
 
     ctl.prepareConvSwitchExit(rowB);
-    assert.equal(seat.getAttribute('data-ag-cs-swapping'), null, '切页退场不再写入 data-ag-cs-swapping 孤儿锁');
-    assert.equal(vp.getAttribute('data-ag-cs-vp-live'), null, '切页退场不再写入 data-ag-cs-vp-live 孤儿锁');
-    assert.equal(anims.length, 3, '切页退场应启动纯 translate3d+opacity WAAPI exit 动画');
+    assert.equal(seat.getAttribute('data-ag-cs-swapping'), null, 'Conv-switch exit must not set data-ag-cs-swapping orphan lock');
+    assert.equal(vp.getAttribute('data-ag-cs-vp-live'), null, 'Conv-switch exit must not set data-ag-cs-vp-live orphan lock');
+    assert.equal(anims.length, 3, 'Conv-switch exit should launch pure translate3d+opacity WAAPI exit animation');
     const exitAnim = anims[2];
     assert.equal(exitAnim.el, vpWrap);
     assert.equal(exitAnim.opts.fill, 'forwards');
-    assert.ok(exitAnim.kfs.every((k) => !String(k.transform || '').includes('scale(')), '巨型视口退场严禁使用 scale() 触发重光栅化');
+    assert.ok(exitAnim.kfs.every((k) => !String(k.transform || '').includes('scale(')), 'Large viewport exit must never use scale() to trigger re-rasterization');
 
-    // 模拟切换完成至 cid-b（React 复用同一 vpWrap/vp DOM）
+    // Simulate switch completion to cid-b (React reuses same vpWrap/vp DOM)
     rowA.setAttribute('data-selected', 'false');
     rowB.setAttribute('data-selected', 'true');
     conv.setAttribute('data-cascade-id', 'cid-b');
     anims.length = 0;
     ctl.syncSidebarSelectionGlide(ctl.measureSidebarSelectionSnapshot());
 
-    assert.equal(exitAnim.canceled, true, 'P0 回归门禁：切页入场前必须显式 cancel() 退场 fill:forwards 句柄，绝不卡死 opacity: 0.04');
+    assert.equal(exitAnim.canceled, true, 'P0 gate: must explicitly cancel() exit fill:forwards handle before entry so opacity never sticks at 0.04');
     const portal = body.querySelector('#ag-prism-overlay-portal');
-    assert.ok(portal && portal.querySelector('.ag-cs-sidebar-glide-pill'), '侧栏滑轨胶囊必须仍挂载在 #ag-prism-overlay-portal 内');
-    assert.equal(vp.getAttribute('data-ag-cs-stage-glide'), 'up', 'Hero B2 data-ag-cs-stage-glide 必须保持完整');
-    assert.equal(oldBubble.getAttribute('data-ag-cs-glide-item'), null, '冗余 data-ag-cs-glide-item 必须已清理');
-    assert.equal(anims.length, 1, '新对话入场应创建单条 Frame 0 backwards translate3d+opacity WAAPI');
+    assert.ok(portal && portal.querySelector('.ag-cs-sidebar-glide-pill'), 'Sidebar glide pill must stay mounted inside #ag-prism-overlay-portal');
+    assert.equal(vp.getAttribute('data-ag-cs-stage-glide'), 'up', 'Hero B2 data-ag-cs-stage-glide must remain intact');
+    assert.equal(oldBubble.getAttribute('data-ag-cs-glide-item'), null, 'Stale data-ag-cs-glide-item must be cleaned');
+    assert.equal(anims.length, 1, 'New conversation entry should create a single Frame 0 backwards translate3d+opacity WAAPI');
     assert.equal(anims[0].opts.duration, 240);
     assert.equal(anims[0].opts.fill, 'backwards');
     assert.equal(anims[0].kfs[0].opacity, 0);
-    assert.ok(anims[0].kfs.every((k) => !String(k.transform || '').includes('scale(')), '巨型视口入场严禁使用 scale()');
-    assert.ok(anims[0].paused && !anims[0].played, '单 rAF 同步点到达前，入场动画必须处于 paused 状态');
+    assert.ok(anims[0].kfs.every((k) => !String(k.transform || '').includes('scale(')), 'Large viewport entry must never use scale()');
+    assert.ok(anims[0].paused && !anims[0].played, 'Entry animation must remain paused until single rAF sync point');
 
     flushRafFrame();
-    assert.equal(anims[0].played, true, '单 rAF 后必须立即 play() 入场动画');
+    assert.equal(anims[0].played, true, 'Entry animation must play() immediately after single rAF');
 
-    // 2a-2) P0 回归：React 复用同一视口切回原对话 cid-a，以及切回 .agy-home / 无 sidebarSnap 的 sw 必清理全部 forwards 句柄
+    // 2a-2) P0 regression: React reusing viewport back to cid-a, returning to .agy-home, or sw without sidebarSnap must clear all forwards handles
     anims.length = 0;
     ctl.prepareConvSwitchExit(rowA);
     assert.equal(anims.length, 1);
@@ -781,66 +781,66 @@ test('PR #153 安全拆拣：两段切页 GPU 动效、双分屏滑入、发送�
     conv.setAttribute('data-cascade-id', 'cid-a');
     anims.length = 0;
     ctl.syncSidebarSelectionGlide(ctl.measureSidebarSelectionSnapshot());
-    assert.equal(exitBackAnim.canceled, true, 'React 复用同一视口切回原对话后，退场 fill:forwards 必须被 cancel()');
+    assert.equal(exitBackAnim.canceled, true, 'Exit fill:forwards must be canceled after React reuses viewport back to original conversation');
     const entryBackAnim = anims[0];
     assert.ok(entryBackAnim && entryBackAnim.paused && !entryBackAnim.played);
-    // 模拟在 rAF 触发前切回 .agy-home：不仅取消退场，也取消尚未播出的入场，且后续 rAF 绝不复活它
+    // Simulate returning to .agy-home before rAF fires: cancels both exit and unplayed entry, and later rAF must not revive it
     ctl.syncHeroRouteChoreography({ inHome: true, formalConv: null, checkCaustics: false });
-    assert.equal(entryBackAnim.canceled, true, '切回 .agy-home 必须立即 cancel() 残留 swap 句柄');
+    assert.equal(entryBackAnim.canceled, true, 'Returning to .agy-home must immediately cancel() lingering swap handles');
     flushRafFrame();
-    assert.equal(entryBackAnim.played, false, '已 cancel 的 deferred 句柄绝不能被滞后 rAF 复活 play()');
-    assert.equal(seat.getAttribute('data-ag-cs-swapping'), null, '切回 .agy-home 无残留 swapping 锁');
-    assert.equal(vp.getAttribute('data-ag-cs-vp-live'), null, '切回 .agy-home 无残留 vp-live 锁');
+    assert.equal(entryBackAnim.played, false, 'Canceled deferred handle must never be revived by a delayed rAF play()');
+    assert.equal(seat.getAttribute('data-ag-cs-swapping'), null, 'No leftover swapping lock after returning to .agy-home');
+    assert.equal(vp.getAttribute('data-ag-cs-vp-live'), null, 'No leftover vp-live lock after returning to .agy-home');
 
-    // 再测：exit 启动后立刻切回 .agy-home，或发生无 sidebarSnap 的 sw 路由跳转，均必 cancel 退场 forwards 句柄
+    // Also test: returning to .agy-home right after exit starts, or sw route jump without sidebarSnap, must cancel exit forwards handle
     anims.length = 0;
     ctl.prepareConvSwitchExit(rowB);
     const exitToHomeAnim = anims[0];
     assert.equal(exitToHomeAnim.opts.fill, 'forwards');
     ctl.syncHeroRouteChoreography({ inHome: true, formalConv: null, checkCaustics: false });
-    assert.equal(exitToHomeAnim.canceled, true, '退场期间切回 .agy-home 必须显式 cancel() 0.04 forwards 句柄');
+    assert.equal(exitToHomeAnim.canceled, true, 'Returning to .agy-home during exit must explicitly cancel() 0.04 forwards handle');
 
     anims.length = 0;
     ctl.prepareConvSwitchExit(rowB);
     const exitNoSnapAnim = anims[0];
     ctl.syncHeroRouteChoreography({ inHome: false, formalConv: conv, sw: true, sidebarSnap: null, checkCaustics: false });
-    assert.equal(exitNoSnapAnim.canceled, true, '无 sidebarSnap 的 sw 路由跳转必须显式 cancel() 0.04 forwards 句柄');
+    assert.equal(exitNoSnapAnim.canceled, true, 'Route jump without sidebarSnap must explicitly cancel() 0.04 forwards handle');
 
-    // 2b) 双分屏 GPU 滑入 / 收回（零 paneL 重光栅化 + 单 rAF + splitAnims 追踪取消）
+    // 2b) Split-pane GPU slide-in / close (zero paneL re-rasterization + single rAF + splitAnims cancel tracking)
     anims.length = 0;
     ctl.triggerSplitTransition(split, true);
-    assert.equal(anims.length, 2, '开启双分屏应仅创建右栏位(240ms 纯位移淡入)与分隔线(180ms 淡入)共 2 条 GPU WAAPI，不碰 3000-el 左主栏');
+    assert.equal(anims.length, 2, 'Opening split pane should create only 2 GPU WAAPIs (right pane + divider) without touching 3000-el left pane');
     assert.equal(anims[0].el, paneR);
     assert.equal(anims[0].opts.duration, 240);
     assert.equal(anims[0].opts.delay, 0);
-    assert.ok(anims[0].kfs.every((k) => !String(k.transform || '').includes('scale(')), '分屏右栏位严禁使用 scale()');
+    assert.ok(anims[0].kfs.every((k) => !String(k.transform || '').includes('scale(')), 'Split right pane must never use scale()');
     assert.equal(anims[1].el, paneSep);
     assert.equal(anims[1].opts.duration, 180);
-    assert.ok(anims.every((a) => a.el !== paneL), '严禁对左主栏 paneL 执行动画');
+    assert.ok(anims.every((a) => a.el !== paneL), 'Must never animate left main pane paneL');
     assert.ok(anims.every((a) => a.paused && !a.played));
     flushRafFrame();
-    assert.ok(anims.every((a) => a.played), '单 rAF 后必须统一 play() 分屏动画');
+    assert.ok(anims.every((a) => a.played), 'Split-pane animations must all play() after single rAF');
     const prevSplitAnims = [...anims];
 
     anims.length = 0;
     ctl.triggerSplitTransition(split, false);
-    assert.equal(anims.length, 0, '关闭双分屏不动画 3000-el 左主栏 paneL，0 WAAPI 创建');
-    assert.ok(prevSplitAnims.every((a) => a.canceled), '关闭双分屏必须取消并清空 splitAnims');
+    assert.equal(anims.length, 0, 'Closing split pane must not animate 3000-el left paneL (0 WAAPIs created)');
+    assert.ok(prevSplitAnims.every((a) => a.canceled), 'Closing split pane must cancel and clear splitAnims');
 
-    // 2c) 发送发射动效 + 新发送气泡浮入
+    // 2c) Send launch animation + fresh sent bubble float-in
     anims.length = 0;
     ctl.triggerSendLaunch(sendBtn, sendBtn);
-    assert.equal(anims.length, 2, 'triggerSendLaunch 应驱动输入框卡片微沉与按钮上扬 2 条 GPU WAAPI');
+    assert.equal(anims.length, 2, 'triggerSendLaunch should drive 2 GPU WAAPIs (composer card dip + button lift)');
     const freshBubble = makeEl('DIV', { 'data-testid': 'user-message-bubble' });
     vp.appendChild(freshBubble);
     ctl.syncHeroRouteChoreography({ inHome: false, formalConv: conv, checkCaustics: false });
-    assert.equal(anims.length, 3, '新发送用户气泡应通过 markFreshSentBubble 触发 1 条浮入 WAAPI');
+    assert.equal(anims.length, 3, 'Fresh sent user bubble should trigger 1 float-in WAAPI via markFreshSentBubble');
     assert.equal(anims[2].el, freshBubble);
-    // 再次 sync 不重复播放
+    // Re-sync must not replay
     ctl.syncHeroRouteChoreography({ inHome: false, formalConv: conv, checkCaustics: false });
-    assert.equal(anims.length, 3, '同一已播气泡绝不重复触发发射动画');
+    assert.equal(anims.length, 3, 'Already-animated bubble must never replay send-launch animation');
 
-    // 2d) performance 模式与 motion="off" 优雅降级：0 WAAPI、0 残留锁
+    // 2d) Graceful degradation in performance mode and motion="off": 0 WAAPIs, 0 leftover locks
     for (const [attr, val] of [['data-ag-cs-perf-mode', 'performance'], ['data-ag-cs-motion', 'off']]) {
       html.setAttribute('data-ag-cs-perf-mode', 'balanced');
       html.setAttribute('data-ag-cs-motion', 'ultra');
@@ -850,11 +850,11 @@ test('PR #153 安全拆拣：两段切页 GPU 动效、双分屏滑入、发送�
       ctl.prepareConvSwitchExit(rowB);
       ctl.triggerSplitTransition(split, true);
       ctl.triggerSendLaunch(sendBtn, sendBtn);
-      assert.equal(anims.length, 0, `${attr}="${val}" 下必须完全降级：0 WAAPI 创建`);
-      assert.equal(seat.getAttribute('data-ag-cs-swapping'), null, `${attr}="${val}" 下严禁残留 data-ag-cs-swapping`);
+      assert.equal(anims.length, 0, `Must degrade completely under ${attr}="${val}": 0 WAAPIs created`);
+      assert.equal(seat.getAttribute('data-ag-cs-swapping'), null, `Must not leave data-ag-cs-swapping under ${attr}="${val}"`);
     }
 
-    // 2e) 380ms 兜底定时触发时必先 cancel() 退场 fill:forwards 句柄再恢复，且 clearTransientTimers / destroy 必清空全部悬挂动画
+    // 2e) 380ms fallback timer must cancel() exit fill:forwards before restoring, and clearTransientTimers / destroy must clear all pending animations
     html.setAttribute('data-ag-cs-perf-mode', 'balanced');
     html.setAttribute('data-ag-cs-motion', 'ultra');
     const prevSetTimeout = globalThis.setTimeout;
@@ -869,10 +869,10 @@ test('PR #153 安全拆拣：两段切页 GPU 动效、双分屏滑入、发送�
       const fallbackExitAnim = anims[0];
       assert.equal(fallbackExitAnim.opts.fill, 'forwards');
       const fallbackTimer = capturedTimers.find((t) => !t.cleared && t.ms === 380);
-      assert.ok(fallbackTimer, 'prepareConvSwitchExit 必须设置 380ms 兜底恢复定时器');
+      assert.ok(fallbackTimer, 'prepareConvSwitchExit must schedule 380ms fallback restore timer');
       fallbackTimer.fn();
-      assert.equal(fallbackExitAnim.canceled, true, '380ms 兜底触发前必须显式 cancel() 0.04 forwards 退场句柄');
-      assert.equal(anims.length, 2, '380ms 兜底取消退场句柄后应播恢复动画回到 opacity:1');
+      assert.equal(fallbackExitAnim.canceled, true, '380ms fallback must explicitly cancel() 0.04 forwards exit handle first');
+      assert.equal(anims.length, 2, '380ms fallback should play restore animation back to opacity:1 after canceling exit handle');
       assert.equal(anims[1].el, vpWrap);
     } finally {
       globalThis.setTimeout = prevSetTimeout;
@@ -884,7 +884,7 @@ test('PR #153 安全拆拣：两段切页 GPU 动效、双分屏滑入、发送�
     ctl.triggerSplitTransition(split, true);
     assert.equal(anims.length, 3);
     ctl.clearTransientTimers();
-    assert.ok(anims.every((a) => a.canceled), 'clearTransientTimers 必须显式 cancel() 全部悬挂 swapAnims 与 splitAnims');
+    assert.ok(anims.every((a) => a.canceled), 'clearTransientTimers must explicitly cancel() all pending swapAnims and splitAnims');
     ctl.flushAllStreamArtifacts(true);
   } finally {
     if (prevDoc === undefined) delete globalThis.document;

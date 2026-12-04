@@ -1,4 +1,4 @@
-// tools/install-plugin.cjs 自检摘要 9 语格式化器（L0 纯 CJS，支持单语切换与向后兼容双语输出）
+// Bilingual (vi / en) self-check summary formatter for tools/install-plugin.cjs (L0 pure CJS; supports single-locale & legacy bilingual output)
 'use strict';
 
 const {
@@ -9,7 +9,7 @@ const {
 
 const INSTALL_SUMMARY_I18N = Object.freeze({
   en: {
-    header: '================ Obsidian Prism Self-Check Summary ================',
+    header: '================ AGY Prism Studio Self-Check Summary ================',
     prefix: '[EN] ',
     pluginDir: 'Plugin Dir: {dir}',
     statusLine: 'Daemon: {daemon} | Attached Windows: {attached} | ThoughtTranslator: {thought} | Wallpaper(Ch7): {wallpaper} | Watcher: {watcher}',
@@ -21,17 +21,17 @@ const INSTALL_SUMMARY_I18N = Object.freeze({
     watcherNotInstalled: 'not-installed',
     shortcuts: 'Shortcuts --remote-debugging-port=0: patched {patched}, already ready {already}{skippedPart}.',
     skippedPart: ', skipped {count} due to permissions (system directory or security policy)',
-    registryWarn: 'Note: Could not update ~/.gemini/config/config.json automatically (symlink or read-only). Ensure plugins["obsidian-prism"].enabled is true.',
+    registryWarn: 'Note: Could not update ~/.gemini/config/config.json automatically (symlink or read-only). Ensure plugins["agy-prism-studio"].enabled is true.',
     shortcutsErr: 'Shortcut maintenance note (non-fatal): {error}',
     launcherMac: 'macOS lossless launcher ready: {path} (pin to Dock for 1-click launch without modifying Antigravity.app).',
     launcherErr: '{os} launcher note (non-fatal): {error}',
-    thoughtOff: 'Note: Thought Translator is OFF by default (0 B injected). Enable Machine or AI streaming mode in Settings -> Appearance -> Obsidian Prism.',
+    thoughtOff: 'Note: Thought Translator is OFF by default (0 B injected). Enable Machine or AI streaming mode in Settings -> Appearance -> AGY Prism Studio.',
     thoughtOn: 'Thought Translator mode: {mode} (use the 1-click Diagnose bar in Settings if translation fails).',
     bareWarn: 'Action Required: Antigravity is currently running bare without --remote-debugging-port=0 (common after an in-app update). Close and relaunch Antigravity once via a patched shortcut or launcher to activate.',
     healthy: 'Status healthy. Run `node tools/install-plugin.cjs --status` anytime to verify.',
   },
   vi: {
-    header: "================ Tóm tắt tự kiểm tra Obsidian Prism ================",
+    header: "================ Tóm tắt tự kiểm tra AGY Prism Studio ================",
     prefix: "[VI] ",
     pluginDir: "Thư mục plugin: {dir}",
     statusLine: "Daemon: {daemon} | Cửa sổ đã kết nối: {attached} | Dịch suy nghĩ: {thought} | Hình nền (Ch7): {wallpaper} | Watcher: {watcher}",
@@ -43,11 +43,11 @@ const INSTALL_SUMMARY_I18N = Object.freeze({
     watcherNotInstalled: "chưa cài đặt",
     shortcuts: "Lối tắt --remote-debugging-port=0: đã vá {patched}, đã sẵn sàng {already}{skippedPart}.",
     skippedPart: ", đã bỏ qua {count} mục do thiếu quyền (thư mục hệ thống hoặc chính sách bảo mật)",
-    registryWarn: "Lưu ý: Không thể tự động cập nhật ~/.gemini/config/config.json (symlink hoặc chỉ đọc). Hãy bảo đảm plugins[\"obsidian-prism\"].enabled là true.",
+    registryWarn: "Lưu ý: Không thể tự động cập nhật ~/.gemini/config/config.json (symlink hoặc chỉ đọc). Hãy bảo đảm plugins[\"agy-prism-studio\"].enabled là true.",
     shortcutsErr: "Lưu ý bảo trì lối tắt (không nghiêm trọng): {error}",
     launcherMac: "Trình khởi chạy bảo toàn gốc macOS đã sẵn sàng: {path} (ghim vào Dock để mở bằng 1 nhấp mà không chỉnh sửa Antigravity.app).",
     launcherErr: "Lưu ý trình khởi chạy {os} (không nghiêm trọng): {error}",
-    thoughtOff: "Lưu ý: Dịch suy nghĩ mặc định đang TẮT (nạp 0 B). Bật chế độ Dịch máy hoặc AI theo luồng tại Cài đặt -> Giao diện -> Obsidian Prism.",
+    thoughtOff: "Lưu ý: Dịch suy nghĩ mặc định đang TẮT (nạp 0 B). Bật chế độ Dịch máy hoặc AI theo luồng tại Cài đặt -> Giao diện -> AGY Prism Studio.",
     thoughtOn: "Chế độ Dịch suy nghĩ: {mode} (dùng thanh Chẩn đoán 1 nhấp trong Cài đặt nếu dịch lỗi).",
     bareWarn: "Cần thao tác: Antigravity hiện đang chạy không kèm --remote-debugging-port=0 (thường gặp sau khi cập nhật trong ứng dụng). Hãy đóng và mở lại Antigravity một lần qua lối tắt đã vá hoặc trình khởi chạy để kích hoạt.",
     healthy: "Trạng thái ổn định. Có thể chạy `node tools/install-plugin.cjs --status` bất cứ lúc nào để kiểm tra.",
@@ -138,10 +138,10 @@ function formatInstallSelfCheckSummaryLocalized(res, opts = {}) {
     ].join('\n');
   }
 
-  // 无参数兼容模式：同时输出完整的越南语与英文自检摘要
+  // Zero-arg compatibility mode: output full Vietnamese and English self-check summaries together
   return [
     '',
-    '================ Tóm tắt tự kiểm tra Obsidian Prism / Self-Check Summary ================',
+    '================ Tóm tắt tự kiểm tra AGY Prism Studio / Self-Check Summary ================',
     ...buildLocaleSummaryLines('vi', ctx, true),
     ...buildLocaleSummaryLines('en', ctx, true),
     '==================================================================================',

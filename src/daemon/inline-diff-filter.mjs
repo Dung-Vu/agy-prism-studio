@@ -1,4 +1,4 @@
-// Obsidian Prism 行内 Diff 敏感路径过滤、URI 解析与安全 Unified Diff 解析器（Tier 1）
+// AGY Prism Studio inline diff sensitive-path filter and URI/unified-diff parser (Tier 1)
 import fs from 'node:fs';
 import path from 'node:path';
 import { isBlockedUncPath } from '../../vendor/omni-viewer/omni-server.mjs';
@@ -41,9 +41,9 @@ export function hasBlockedInlineDiffUnc(rawInput) {
   const s = rawInput.trim();
   if (!s) return false;
   if (isBlockedUncPath(s)) return true;
-  // 拦截一切双斜杠/混合斜杠前导（\\、//、\/、/\、\\?\、\\.\），防止 SMB/NetNTLMv2 凭据泄露与 NT 设备路径绕过
+  // Block all leading double/mixed slashes (\\, //, \/, /\, \\?\, \\.\) to prevent SMB/NetNTLMv2 leaks and NT device bypasses
   if (/^[\\/]{2}/.test(s)) return true;
-  // 拦截单斜杠变体 NT 设备/对象管理器前缀（/?/、/./、\??\、/GLOBAL/UNC/、/GLOBALROOT/Device/Mup|LanmanRedirector|WebDavRedirector）
+  // Block single-slash NT device/object-manager prefixes (/?/, /./, \??\, /GLOBAL/UNC/, /GLOBALROOT/Device/Mup|LanmanRedirector|WebDavRedirector)
   if (/^[\\/](?:[?.]+[\\/])+/.test(s)) return true;
   if (/^[\\/]globalroot[\\/]/i.test(s)) return true;
   if (
@@ -86,13 +86,13 @@ export function isSensitiveInlineDiffPath(filePath) {
   const lower = normalized.toLowerCase();
   const base = path.posix.basename(lower);
   if (!base) return true;
-  // 防 Windows 末尾点/空格归一化绕过（例如 config.json. / .env ）
+  // Guard against Windows trailing dot/space normalization bypasses (e.g. config.json. / .env )
   const cleanBase = base.replace(/[. ]+$/, '');
   const basesToCheck = cleanBase && cleanBase !== base ? [base, cleanBase] : [base];
   for (const b of basesToCheck) {
     if (b.startsWith('.env')) return true;
     if (b.endsWith('_history')) return true;
-    if (/^obsidian-prism-(?:thought|suggester|wallpaper|sidebar|storage-guard|usage-rollup)/.test(b) && (b.endsWith('.json') || b.endsWith('.json.tmp'))) {
+    if (/^(?:agy-prism-studio|obsidian-prism)-(?:thought|suggester|wallpaper|sidebar|storage-guard|usage-rollup|config\.backup)/.test(b) && (b.endsWith('.json') || b.endsWith('.json.tmp'))) {
       return true;
     }
     if (/^config\.backup(?:\.|$)/.test(b)) return true;
@@ -157,7 +157,7 @@ export function resolveInlineDiffCandidatePath(rawUri) {
     }
     const afterScheme = raw.slice(7);
     const rawPathPart = afterScheme.split(/[?#]/, 1)[0];
-    // 仅允许本机空主机 file:///...，拒绝 file://host/... 远程共享与 SMB 访问
+    // Allow only local empty-host file:///... URIs; reject remote file://host/... shares and SMB paths
     if (!rawPathPart.startsWith('/')) {
       return { ok: false, error: 'blocked_unc' };
     }
@@ -225,7 +225,7 @@ export function resolveInlineDiffCandidatePath(rawUri) {
     if (!/^[A-Za-z]:[\\/]/.test(candidatePath)) {
       return { ok: false, error: 'invalid_uri' };
     }
-    // 拦截 Windows NTFS 备用数据流（ADS，如 file.txt::$DATA）
+    // Block Windows NTFS Alternate Data Streams (ADS, e.g. file.txt::$DATA)
     if (candidatePath.slice(2).includes(':')) {
       return { ok: false, error: 'invalid_uri' };
     }
@@ -319,7 +319,7 @@ export function parseDiffGitHeaderPaths(line) {
     if (p1) candidates.push(p1);
     if (p2) candidates.push(p2);
   }
-  // 兜底：无引号且文件名含空格时枚举所有 " b/" 切分点，宁严勿漏
+  // Fallback: for unquoted paths containing spaces, enumerate every " b/" split point (fail-closed)
   let splitPos = rest.indexOf(' b/');
   while (splitPos !== -1) {
     const left = stripGitDiffPrefix(rest.slice(0, splitPos));
@@ -532,7 +532,7 @@ export function parseInlineUnifiedDiff(
   scored.sort((a, b) => b.score - a.score);
   const best = scored[0].h;
 
-  // 未截断时严格保持文件内自然行号从小到大顺序，仅通过 focusHunk 标记匹配本步块供前端高亮与自动滚动聚焦
+  // When not truncated, preserve natural ascending line order and pass focusHunk for UI highlighting/scroll focus
   if (totalRowCount <= maxLines) {
     const lines = [];
     for (let i = 0; i < hunks.length && lines.length < maxLines; i += 1) {
@@ -567,7 +567,7 @@ export function parseInlineUnifiedDiff(
     picked.push({ idx: h.idx, slice: h.rows.slice(0, take) });
     used += take;
   }
-  // 截断窗口选块后同样严格按自然行号升序输出，禁止倒置重排
+  // Sort selected truncated hunks back into natural ascending line order (never invert order)
   picked.sort((a, b) => a.idx - b.idx);
 
   const lines = [];

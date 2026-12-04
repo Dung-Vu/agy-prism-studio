@@ -1,4 +1,4 @@
-// Obsidian Prism — Home & Conv Ripple Host
+// AGY Prism Studio — Home & Conv Ripple Host
 (function (root) {
   'use strict';
   const M = Math, { max, min, floor, round, ceil, abs, hypot, pow } = M, G = root || (typeof globalThis !== 'undefined' ? globalThis : window);

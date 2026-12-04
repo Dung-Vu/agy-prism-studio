@@ -603,7 +603,7 @@ test('UX-A2 Effort Slider full Prism integration: data-ag-cs-motion="off", data-
     rootAttrs['data-ag-cs-accent'] = 'cobalt';
     assert.equal(upstream.valueColorFor('High', 2, 3, true, false, false), '#38bdf8');
 
-    // 3. Single-level model resolves "Fixed" in English instead of hardcoded Chinese "固定"
+    // 3. Single-level model resolves "Fixed" in English instead of hardcoded non-English text
     const singleProf = upstream.resolveModelEffortProfile(
       { selectedModel: { label: 'Gemini 4 Flash' }, effortIndex: new Map(), modelOptions: [{ label: 'Gemini 4 Flash' }] },
       { label: 'Gemini 4 Flash' },

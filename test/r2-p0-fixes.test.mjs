@@ -1,4 +1,4 @@
-// R2 收口 P0 Bug A（元素周期表 v2.35.2 运行态不误锁 + 漂移阈值 12px）与 P0 Bug B（.gemini 精准放行 + 敏感行内提示）回归单测
+// R2 P0 Bug A (periodic picker v2.35.2 running unlock + 12px drift) and P0 Bug B (.gemini allowlist + sensitive inline hint) regression tests
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -57,13 +57,13 @@ function makeMockBox({ ariaLabel = '', disabled = false, attrs = {}, className =
 }
 
 test('P0 Bug A: v2.35.2 running trigger with /btw or next-turn aria-label is NOT falsely locked, while true disabled signals & v2.35.1 cancel-only state stay locked', () => {
-  // 1) v2.35.2 运行态：同卡片存在可见 input-cancel-button，但按钮未禁用且 aria-label 提示 Applies to /btw / next turn -> 解锁 (false)
+  // 1) v2.35.2 running state: visible input-cancel-button in card, button not disabled, aria-label hints Applies to /btw / next turn -> unlocked (false)
   const v2352Labels = [
     'Gemini 4 Carbon (High) — Applies to /btw and messages sent after this turn',
     'Claude Opus 4.6 (Applies to   /btw)',
     'Gemini 4 Neon, messages sent after this turn',
-    'Gemini 4 Carbon（应用于 /btw 与后续消息）',
-    'Gemini 4 Carbon · 下一轮消息生效',
+    'Gemini 4 Carbon (Áp dụng cho /btw và tin nhắn sau lượt này)',
+    'Gemini 4 Carbon · Áp dụng cho lượt tiếp theo',
   ];
   for (const label of v2352Labels) {
     const { doc, triggerBtn } = makeMockBox({ ariaLabel: label, withCancelBtn: true });
@@ -74,7 +74,7 @@ test('P0 Bug A: v2.35.2 running trigger with /btw or next-turn aria-label is NOT
     );
   }
 
-  // 2) 即使 aria-label 含 Applies to /btw，只要按钮自身带任何真禁用信号，仍必须严格返回 true
+  // 2) Even if aria-label includes Applies to /btw, any true disabled signal on the button must still return true
   const trueDisabledCases = [
     { name: 'btn.disabled=true', opts: { ariaLabel: 'Applies to /btw', disabled: true } },
     { name: 'disabled attr', opts: { ariaLabel: 'Applies to /btw', attrs: { disabled: '' } } },
@@ -83,7 +83,7 @@ test('P0 Bug A: v2.35.2 running trigger with /btw or next-turn aria-label is NOT
     { name: 'data-disabled="true"', opts: { ariaLabel: 'Applies to /btw', attrs: { 'data-disabled': 'true' } } },
     { name: 'cursor-not-allowed class', opts: { ariaLabel: 'Applies to /btw', className: 'btn cursor-not-allowed opacity-50' } },
     { name: 'cannot be changed while running', opts: { ariaLabel: 'Model cannot be changed while agent is running' } },
-    { name: '运行中无法切换', opts: { ariaLabel: '运行中暂无法切换模型' } },
+    { name: 'cannot be changed while running (vi)', opts: { ariaLabel: 'Không thể thay đổi khi đang chạy' } },
   ];
   for (const tc of trueDisabledCases) {
     const { doc, triggerBtn } = makeMockBox({ ...tc.opts, withCancelBtn: true });
@@ -94,7 +94,7 @@ test('P0 Bug A: v2.35.2 running trigger with /btw or next-turn aria-label is NOT
     );
   }
 
-  // 3) 老版本 v2.35.1：无解锁 aria-label 且存在可见 input-cancel-button -> 仍锁定 (true)；隐藏 cancel 按钮 -> 解锁 (false)
+  // 3) Legacy v2.35.1: no unlock aria-label + visible input-cancel-button -> locked (true); hidden cancel -> unlocked (false)
   {
     const { doc, triggerBtn } = makeMockBox({ ariaLabel: 'Gemini 4 Carbon (High)', withCancelBtn: true, cancelHidden: false });
     assert.equal(hostBridge.isModelTriggerLocked(triggerBtn, doc), true, 'Legacy v2.35.1 visible cancel button without /btw hint must stay locked');
@@ -104,18 +104,18 @@ test('P0 Bug A: v2.35.2 running trigger with /btw or next-turn aria-label is NOT
     assert.equal(hostBridge.isModelTriggerLocked(triggerBtn, doc), false, 'Hidden cancel button must not lock trigger');
   }
 
-  // 4) HOLD_MAX_DRIFT_PX 放宽至 12px，减少高 DPI 触控板/鼠标 420ms 长按抖动误取消
+  // 4) HOLD_MAX_DRIFT_PX widened to 12px to reduce false cancel from high-DPI trackpad/mouse jitter during 420ms hold
   const pickerSrc = fs.readFileSync(path.join(ROOT, 'vendor', 'periodic-picker', 'periodic-picker.js'), 'utf8');
   assert.ok(/\bHOLD_MAX_DRIFT_PX\s*=\s*12\b/.test(pickerSrc), 'HOLD_MAX_DRIFT_PX must be tuned to 12');
 });
 
 test('P0 Bug B (Filter & RPC): .gemini code/doc subtrees are allowed while all credential/config/db/transcript/conversation paths remain 100% blocked_sensitive', async () => {
-  // 1) 精准放行的 .gemini 普通代码与文档路径
+  // 1) Non-sensitive .gemini code and doc paths are explicitly allowed
   const allowedPaths = [
     'C:\\Users\\Administrator\\.gemini\\config\\skills\\t3code-dispatcher\\SKILL.md',
     'C:\\Users\\Administrator\\.gemini\\config\\rules\\AGENTS.md',
-    'C:\\Users\\Administrator\\.gemini\\config\\plugins\\obsidian-prism\\ui-runtime.js',
-    'C:\\Users\\Administrator\\.gemini\\antigravity\\worktrees\\obsidian-prism\\feat\\src\\app.js',
+    'C:\\Users\\Administrator\\.gemini\\config\\plugins\\agy-prism-studio\\ui-runtime.js',
+    'C:\\Users\\Administrator\\.gemini\\antigravity\\worktrees\\agy-prism-studio\\feat\\src\\app.js',
     'C:\\Users\\Administrator\\.gemini\\antigravity\\brain\\46c42ea7\\plan.md',
     'C:\\Users\\Administrator\\.gemini\\antigravity\\conversations_archive\\_manual-archive-runner.mjs',
     'C:\\Users\\Administrator\\.gemini\\antigravity\\conversations_archive\\helper.js',
@@ -129,17 +129,17 @@ test('P0 Bug B (Filter & RPC): .gemini code/doc subtrees are allowed while all c
     assert.equal(isSensitiveInlineDiffPath(p), false, `Expected .gemini code/doc path allowed: ${p}`);
   }
 
-  // 2) 依然 100% 拦截的敏感路径（返回 blocked_sensitive）
+  // 2) Sensitive paths remain 100% blocked (blocked_sensitive)
   const blockedPaths = [
     'C:\\Users\\Administrator\\.gemini\\config.json',
     'C:\\Users\\Administrator\\.gemini\\oauth_creds.json',
     'C:\\Users\\Administrator\\.gemini\\google_accounts.json',
-    'C:\\Users\\Administrator\\.gemini\\config\\obsidian-prism-thought.json',
-    'C:\\Users\\Administrator\\.gemini\\config\\obsidian-prism-thought.json.tmp',
-    'C:\\Users\\Administrator\\.gemini\\config\\obsidian-prism-suggester.json',
-    'C:\\Users\\Administrator\\.gemini\\config\\obsidian-prism-wallpaper.json',
-    'C:\\Users\\Administrator\\.gemini\\config\\plugins\\obsidian-prism\\config.json',
-    'C:\\Users\\Administrator\\.gemini\\config\\plugins\\obsidian-prism\\daemon.log',
+    'C:\\Users\\Administrator\\.gemini\\config\\agy-prism-studio-thought.json',
+    'C:\\Users\\Administrator\\.gemini\\config\\agy-prism-studio-thought.json.tmp',
+    'C:\\Users\\Administrator\\.gemini\\config\\agy-prism-studio-suggester.json',
+    'C:\\Users\\Administrator\\.gemini\\config\\agy-prism-studio-wallpaper.json',
+    'C:\\Users\\Administrator\\.gemini\\config\\plugins\\agy-prism-studio\\config.json',
+    'C:\\Users\\Administrator\\.gemini\\config\\plugins\\agy-prism-studio\\daemon.log',
     'C:\\Users\\Administrator\\.gemini\\antigravity\\brain\\conv-1\\transcript.jsonl',
     'C:\\Users\\Administrator\\.gemini\\antigravity\\brain\\conv-1\\.system_generated\\logs\\transcript_full.jsonl',
     'C:\\Users\\Administrator\\.gemini\\antigravity\\conversations\\1234.db',
@@ -153,7 +153,7 @@ test('P0 Bug B (Filter & RPC): .gemini code/doc subtrees are allowed while all c
     'C:\\Users\\Administrator\\.gemini\\antigravity\\conversations_archive\\.env',
     'C:\\Users\\Administrator\\.gemini\\antigravity\\conversations_archive\\sub\\a.db',
     'C:\\Users\\Administrator\\.gemini\\antigravity\\conversations_archive\\sub\\nested.mjs',
-    'C:\\Users\\Administrator\\.gemini\\antigravity\\sidecar_data\\obsidian-prism\\state.json',
+    'C:\\Users\\Administrator\\.gemini\\antigravity\\sidecar_data\\agy-prism-studio\\state.json',
     'C:\\Users\\Administrator\\.gemini\\config\\skills\\demo\\.env',
     'C:\\Users\\Administrator\\.gemini\\config\\skills\\demo\\.env.local',
     'C:\\Users\\Administrator\\.gemini\\antigravity\\worktrees\\proj\\state.vscdb',
@@ -163,8 +163,8 @@ test('P0 Bug B (Filter & RPC): .gemini code/doc subtrees are allowed while all c
     '/home/alice/.gemini/antigravity/conversations/a.pb',
     '/repo/oauth_creds.json',
     '/repo/google_accounts.json',
-    '/repo/obsidian-prism-suggester.json',
-    '/repo/obsidian-prism-wallpaper.json',
+    '/repo/agy-prism-studio-suggester.json',
+    '/repo/agy-prism-studio-wallpaper.json',
     '/repo/daemon.log',
   ];
   for (const p of blockedPaths) {
@@ -176,7 +176,7 @@ test('P0 Bug B (Filter & RPC): .gemini code/doc subtrees are allowed while all c
     }
   }
 
-  // 3) 真实磁盘 Git 仓库模拟 .gemini/config/skills/t3code-dispatcher/SKILL.md 可成功返回 git-diff，而同仓 config.json 仍 blocked_sensitive
+  // 3) Real disk Git repo: .gemini/config/skills/t3code-dispatcher/SKILL.md returns git-diff while config.json stays blocked_sensitive
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-prism-gemini-diff-'));
   try {
     const skillRepo = path.join(tmpDir, '.gemini', 'config', 'skills', 't3code-dispatcher');
@@ -423,7 +423,7 @@ test('Redteam P0 #2: periodic-picker-stub stays <2KB, renders first-frame [10Ne]
   const win = { document: doc, __agPrismSetting() {}, Date, JSON, String, Number, Boolean, Object, Array, Math, setTimeout, clearTimeout };
   win.window = win; win.globalThis = win; win.self = win; win.top = win;
 
-  // 1) 首帧 stub 挂载即刻渲染 [10Ne] 与 [6C] 迷你键帽徽章
+  // 1) First-frame stub mount immediately renders [10Ne] and [6C] mini keycap badges
   const stub = stubMod.mountPeriodicPickerStub({ root: win, doc });
   const neBadge = neonBtn.querySelector('.ag-pp-mini-keycap');
   const cBadge = carbonBtn.querySelector('.ag-pp-mini-keycap');
@@ -434,14 +434,14 @@ test('Redteam P0 #2: periodic-picker-stub stays <2KB, renders first-frame [10Ne]
   assert.equal(neBadge.children[1].textContent, 'Ne');
   assert.ok(cBadge && cBadge.getAttribute('data-z') === '6' && cBadge.getAttribute('data-symbol') === 'C');
 
-  // 2) 短按 (<260ms): pointerdown -> 立刻 pointerup -> 置 autoOpen=false, releasedEarly=true，绝不弹 3D 键盘
+  // 2) Short tap (<260ms): pointerdown -> immediate pointerup -> sets autoOpen=false, releasedEarly=true, never opens 3D keyboard
   for (const fn of listeners.get('pointerdown') || []) fn({ target: neonBtn, button: 0 });
   assert.equal(win.__agPeriodicPendingOpen.autoOpen, true);
   for (const fn of listeners.get('pointerup') || []) fn({ target: neonBtn });
   assert.equal(win.__agPeriodicPendingOpen.autoOpen, false, 'Short click <260ms must clear autoOpen');
   assert.equal(win.__agPeriodicPendingOpen.releasedEarly, true, 'Short click <260ms must mark releasedEarly=true');
 
-  // 通过真实 buildPeriodicPickerExpression 的 consumePendingOpen 复用路径验证短按绝不 open、长按 >=260ms 正确 open
+  // Verify via buildPeriodicPickerExpression consumePendingOpen that short tap never opens and long press >=260ms opens
   const fullExpr = cdp.buildPeriodicPickerExpression(cdp.DEFAULT_CONFIG, { noDiskCache: true });
   const hashMatch = /const targetHash = ("[^"]+")/.exec(fullExpr);
   assert.ok(hashMatch, 'targetHash must exist in buildPeriodicPickerExpression');
@@ -458,7 +458,7 @@ test('Redteam P0 #2: periodic-picker-stub stays <2KB, renders first-frame [10Ne]
   assert.equal(openCalls.length, 0, 'Short click (<260ms) must NEVER open 3D keyboard when full bundle loads');
   assert.equal(win.__agPrismPeriodicStub, undefined, 'Upgrade must destroy stub cleanly');
 
-  // 3) 长按 (>=260ms): pointerDownAt 距今 320ms 且未提前松手 -> 完整包接管时正确打开 3D 键盘
+  // 3) Long press (>=260ms): pointerDownAt 320ms ago without early release -> opens 3D keyboard when full bundle takes over
   win.__agPeriodicPendingOpen = { trigger: neonBtn, pointerDownAt: Date.now() - 320, autoOpen: true, releasedAt: 0, releasedEarly: false };
   vm.runInNewContext(fullExpr, win);
   assert.equal(openCalls.length, 1, 'Hold >=260ms must smoothly open 3D keyboard on full bundle handoff');
@@ -467,25 +467,25 @@ test('Redteam P0 #2: periodic-picker-stub stays <2KB, renders first-frame [10Ne]
 });
 
 test('Redteam P1 #4 & #5: sidebar/storage/usage/config.backup & worktree .git are blocked_sensitive, and multi-locale /btw + title unlock works', () => {
-  // P1 #4: 新增敏感路径 100% 拦截
+  // P1 #4: extra sensitive paths are 100% blocked
   const extraBlocked = [
-    'C:\\Users\\Administrator\\.gemini\\config\\obsidian-prism-sidebar.json',
-    'C:\\Users\\Administrator\\.gemini\\config\\obsidian-prism-storage-guard.json',
-    'C:\\Users\\Administrator\\.gemini\\config\\obsidian-prism-usage-rollup.json',
-    'C:\\Users\\Administrator\\.gemini\\config\\obsidian-prism-usage-rollup-cache.json',
+    'C:\\Users\\Administrator\\.gemini\\config\\agy-prism-studio-sidebar.json',
+    'C:\\Users\\Administrator\\.gemini\\config\\agy-prism-studio-storage-guard.json',
+    'C:\\Users\\Administrator\\.gemini\\config\\agy-prism-studio-usage-rollup.json',
+    'C:\\Users\\Administrator\\.gemini\\config\\agy-prism-studio-usage-rollup-cache.json',
     'C:\\Users\\Administrator\\.gemini\\config\\config.backup.json',
     'C:\\Users\\Administrator\\.gemini\\config\\skills\\demo\\config.backup.2026',
-    'C:\\Users\\Administrator\\.gemini\\antigravity\\worktrees\\obsidian-prism\\feat\\.git',
+    'C:\\Users\\Administrator\\.gemini\\antigravity\\worktrees\\agy-prism-studio\\feat\\.git',
     '/home/alice/.gemini/antigravity/worktrees/proj/.git',
   ];
   for (const p of extraBlocked) {
     assert.equal(isSensitiveInlineDiffPath(p), true, `Expected sensitive path blocked: ${p}`);
   }
 
-  // P1 #5: 日/韩/法/德/西/繁中 /btw 以及 title 属性解锁，同时 title 真禁用仍锁
+  // P1 #5: multi-locale /btw and title attribute unlock, while title true-disabled still locks
   const multiLocaleUnlock = [
-    { attrs: { 'aria-label': 'Gemini 4 Carbon（/btw に適用）' } },
-    { attrs: { 'aria-label': 'Gemini 4 Carbon (/btw 에 적용)' } },
+    { attrs: { 'aria-label': 'Gemini 4 Carbon (Áp dụng cho /btw)' } },
+    { attrs: { 'aria-label': 'Gemini 4 Carbon (Se aplica a /btw)' } },
     { attrs: { 'aria-label': 'Gemini 4 Carbon (S’applique à /btw)' } },
     { attrs: { 'aria-label': 'Gemini 4 Carbon (Gilt für /btw)' } },
     { attrs: { 'aria-label': 'Gemini 4 Carbon', title: 'Applies to /btw and subsequent turns' } },
@@ -558,7 +558,7 @@ test('Redteam P1 #6: vial-core swaps canvas on webglcontextlost so 2D fallback d
     addEventListener(k, fn) { glListeners.set(k, fn); },
     removeEventListener(k) { glListeners.delete(k); },
     getBoundingClientRect: () => ({ left: 0, top: 0, width: 68, height: 212 }),
-    // 严格模拟 HTML5 Canvas 规范：已绑定 webgl2 的节点调用 getContext('2d') 恒返回 null！
+    // Strictly emulate HTML5 Canvas spec: calling getContext('2d') on a webgl2 canvas always returns null!
     getContext: (kind) => (kind === 'webgl2' ? mockGl : null),
   };
   parent.children.push(glCanvas);
@@ -566,7 +566,7 @@ test('Redteam P1 #6: vial-core swaps canvas on webglcontextlost so 2D fallback d
   const vial = vialCore.mountPhysicalWaterVial(glCanvas, { cssWidth: 68, cssHeight: 212, fill: 0.45 });
   assert.equal(vial.getDebugState().rendererMode, 'webgl2');
 
-  // 触发 webglcontextlost -> 必须换入新 2D canvas 并绘制非空画面！
+  // Fire webglcontextlost -> must swap in a fresh 2D canvas and draw a non-empty frame!
   glLost = true;
   glListeners.get('webglcontextlost')?.({ preventDefault() {} });
   assert.equal(vial.getDebugState().rendererMode, '2d');
@@ -575,7 +575,7 @@ test('Redteam P1 #6: vial-core swaps canvas on webglcontextlost so 2D fallback d
   vial.step(0.016);
   assert.ok(draw2dOps > 10, `2D fallback must draw non-empty vial + scale marks after webglcontextlost (got ${draw2dOps} ops)`);
 
-  // 触发 webglcontextrestored -> 还原 WebGL2 节点
+  // Fire webglcontextrestored -> restore WebGL2 canvas node
   glLost = false;
   glListeners.get('webglcontextrestored')?.({});
   assert.equal(vial.getDebugState().rendererMode, 'webgl2');

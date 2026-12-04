@@ -288,15 +288,15 @@ final class WatcherApp {
         }
 
         log(InstallerI18n.tr(
-            "[*] Watcher Obsidian Prism (obsidian-prism) đã khởi chạy (PID \(selfPid)), kiểm tra cửa sổ mỗi 2s",
-            "[*] Obsidian Prism (obsidian-prism) watcher started (PID \(selfPid)), polling windows every 2s"))
+            "[*] Watcher AGY Prism Studio (agy-prism-studio) đã khởi chạy (PID \(selfPid)), kiểm tra cửa sổ mỗi 2s",
+            "[*] AGY Prism Studio (agy-prism-studio) watcher started (PID \(selfPid)), polling windows every 2s"))
 
         let stateLock = NSLock()
         var attached: [String: AttachedEntry] = [:]
         var attaching: Set<String> = []
         var lastDirStamp: [String: String] = [:]
 
-        // 懒加载兜底脚本：仅在确认原生 Daemon 离线、由 Watcher 接管时才读取拼接
+        // Lazy-load fallback scripts only when native daemon is confirmed offline and watcher takes over.
         let ensureFallbackScriptsLoaded: () -> Void = {
             stateLock.lock()
             if fallbackScriptsLoaded { stateLock.unlock(); return }
@@ -339,7 +339,7 @@ final class WatcherApp {
 
         signal(SIGTERM, SIG_IGN)
         signal(SIGINT, SIG_IGN)
-        let sigQueue = DispatchQueue(label: "io.github.rmvdesi.obsidian-prism.signals")
+        let sigQueue = DispatchQueue(label: "io.github.dung-vu.agy-prism-studio.signals")
         let termSource = DispatchSource.makeSignalSource(signal: SIGTERM, queue: sigQueue)
         termSource.setEventHandler(handler: requestExit)
         termSource.resume()
@@ -499,8 +499,8 @@ final class WatcherApp {
                 let evalVal = try applyToEntry(entry, exprSnap, omniSnap, thoughtSnap, inlineDiffSnap, runtimeChannelsSnap)
                 let status = evalVal.objectValue?["status"]?.stringValue ?? "ok"
                 self.log(InstallerI18n.tr(
-                    "[✓] Đã nạp obsidian-prism: \(title) (\(status))",
-                    "[✓] Injected obsidian-prism: \(title) (\(status))"))
+                    "[✓] Đã nạp agy-prism-studio: \(title) (\(status))",
+                    "[✓] Injected agy-prism-studio: \(title) (\(status))"))
             } catch {
                 stateLock.lock()
                 attaching.remove(page.id)
@@ -515,7 +515,7 @@ final class WatcherApp {
             }
         }
 
-        let reloadQueue = DispatchQueue(label: "io.github.rmvdesi.obsidian-prism.reload")
+        let reloadQueue = DispatchQueue(label: "io.github.dung-vu.agy-prism-studio.reload")
         var pendingReloadWork: DispatchWorkItem?
         var pendingChangedHint: String?
 
@@ -658,7 +658,7 @@ final class WatcherApp {
 
         let defaultMacInstallDir = URL(
             fileURLWithPath: (FileManager.default.homeDirectoryForCurrentUser.path as NSString)
-                .appendingPathComponent("Library/Application Support/obsidian-prism")
+                .appendingPathComponent("Library/Application Support/agy-prism-studio")
         ).standardizedFileURL.path
         let isDefaultDir = (self.baseDir == defaultMacInstallDir)
 
@@ -722,7 +722,7 @@ final class WatcherApp {
                         if CdpHelper.ensureNativeDaemonRunning(pluginDir: pluginDir, cdpPort: activeLivePort, log: { msg in
                             self.log("[+] \(msg)")
                         }) {
-                            // 1.5s 避让窗口等待原生 Daemon 落锁接管，防未压缩 codeHash 抢注引发二次全量重注
+                            // 1.5s backoff window for native daemon to take over lock and prevent double injection.
                             for _ in 0..<10 where !isExiting() {
                                 if CdpHelper.isNativeDaemonAlive(pluginDir: pluginDir) { break }
                                 _ = exitSem.wait(timeout: .now() + .milliseconds(150))
@@ -760,7 +760,7 @@ final class WatcherApp {
                     "[+] Native Sidecar Daemon went offline; Watcher taking over live injection"))
             }
 
-            // DispatchSource 已监听目录变更；仅在 dirSource 不可用且进入兜底态时才降级扫描
+            // DispatchSource watches dir changes; fall back to polling only if dirSource is unavailable.
             if dirSource == nil && fallbackScriptsLoaded {
                 reloadQueue.sync { performReload(nil) }
             }
@@ -1001,7 +1001,7 @@ final class WatcherApp {
             }
             return parsedRows == 0
         } catch {
-            // 进程查询失败一律 fail-closed，绝不冒险移动文件
+            // Fail closed on process query errors; never risk moving files unsafely.
             return true
         }
     }
@@ -1219,7 +1219,7 @@ final class WatcherApp {
     }
 
     private func stateObjMatchesCurrentHost(_ obj: [String: JsonValue], pid: Int32, startTimeMs: Int64, hostVersion: String) -> Bool {
-        // 跨版本更新自动复位：若宿主版本发生变化，旧版本的“稍后”决定不再静音新版本
+        // Auto-reset across host upgrades so a prior "Later" choice never silences a newer host version.
         let savedVersion = (obj["hostVersion"]?.stringValue ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         if !hostVersion.isEmpty && !savedVersion.isEmpty && savedVersion != hostVersion {
             return false
@@ -1318,7 +1318,7 @@ final class WatcherApp {
                 matched = true
                 rememberPromptedInMemory(pid: bare.pid, startTimeMs: bare.startTimeMs, hostVersion: hostVersion)
             } else {
-                // 新进程 PID 或新版本出现时自动复位旧的跳过记录，防止旧“稍后”永久静音
+                // Auto-reset stale skip record on new PID or host version to avoid silencing future prompts.
                 try? fm.removeItem(atPath: statePath)
                 if !resetLogged {
                     resetLogged = true
@@ -1334,7 +1334,7 @@ final class WatcherApp {
 
     private func recordPromptedForHostWithVersion(bare: BareHostAppInfo, hostVersion: String, decision: String) {
         guard bare.pid > 0 else { return }
-        // 先记入进程内 Set<String> 兜底，即使磁盘只读/满或写盘失败也绝不每 2s 无限弹窗
+        // Record in memory Set first to avoid repeated 2s prompts on disk error
         rememberPromptedInMemory(pid: bare.pid, startTimeMs: bare.startTimeMs, hostVersion: hostVersion)
         let hostKey = makePromptHostKey(pid: bare.pid, startTimeMs: bare.startTimeMs, hostVersion: hostVersion)
         let nowMs = Int64(Date().timeIntervalSince1970 * 1000.0)
@@ -1356,7 +1356,7 @@ final class WatcherApp {
             do {
                 try fm.createDirectory(atPath: dir, withIntermediateDirectories: true, attributes: nil)
                 try payload.write(toFile: tmpPath, atomically: true, encoding: .utf8)
-                // 写盘前无条件移除旧路径（含 lstat 存在但目标失效的悬空软链，避免 fileExists 为 false 导致 moveItem 报 EEXIST）
+                // Remove stale target/symlink before atomic moveItem
                 removePathIncludingDanglingSymlink(statePath)
                 try? fm.removeItem(atPath: statePath)
                 #if canImport(Darwin)
@@ -1419,7 +1419,7 @@ func runWatcherMain() -> Int32 {
 
     let defaultInstallDir = URL(
         fileURLWithPath: (FileManager.default.homeDirectoryForCurrentUser.path as NSString)
-            .appendingPathComponent("Library/Application Support/obsidian-prism")
+            .appendingPathComponent("Library/Application Support/agy-prism-studio")
     ).standardizedFileURL.path
 
     let pluginDir: String

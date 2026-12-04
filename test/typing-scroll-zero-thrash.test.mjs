@@ -8,7 +8,7 @@ import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname).replace(/^\/([A-Za-z]:)/, '$1'), '..');
 
-// 通用轻量 DOM 模拟器（零外部依赖，严格支持 closest/contains/querySelectorAll/MutationObserver/IntersectionObserver）
+// Lightweight DOM simulator (zero deps; supports closest/contains/querySelectorAll/MutationObserver/IntersectionObserver)
 function createMiniDom() {
   const docListeners = new Map();
   const winListeners = new Map();
@@ -52,7 +52,7 @@ function createMiniDom() {
     if (raw.includes(',')) {
       return raw.split(',').some((branch) => matchSimple(el, branch));
     }
-    // 支持简单后代组合（如 "A B"）
+    // Supports simple descendant combinators (e.g. "A B")
     if (/\s+/.test(raw)) {
       const segs = raw.split(/\s+/);
       if (!matchSimple(el, segs[segs.length - 1])) return false;
@@ -395,7 +395,7 @@ function createMiniDom() {
   };
 }
 
-// ── 1: dual-mascot-rig 打字 0 重绘 GPU 点头 + 单帧 rAF 合并 + 末 4 字符标点识别 ──
+// ── 1: dual-mascot-rig zero-repaint GPU typing nod + single-frame rAF coalescing + trailing-4-char punctuation check ──
 test('1) dual-mascot-rig: typing keeps Canvas rc frame cache 100% hit (0 redraws), coalesces burst keys in 1 rAF, GPU-nods via translate3d, and reads <=4 tail chars for ?/!', () => {
   const env = createMiniDom();
   const rigSrc = fs.readFileSync(path.join(ROOT, 'dual-mascot-rig.js'), 'utf8');
@@ -406,14 +406,14 @@ test('1) dual-mascot-rig: typing keeps Canvas rc frame cache 100% hit (0 redraws
   const stage = env.win.__agDualMascotRig.mountDualMascotStage(host, {
     camp: 'gemini', mascot: 'crab', streaming: false, miniPileEnabled: false, reducedMotion: false,
   });
-  // 首帧建立 Canvas 帧缓存
+  // Establish Canvas frame cache on first frame
   env.flushRafs(16);
   env.flushRafs(16);
   const snap0 = stage.getLayoutSnapshot();
   const drawsBefore = snap0.perf.canvasDraws;
   const skipsBefore = snap0.perf.canvasSkips;
 
-  // 同帧连敲 5 键普通字符：必须合并为单帧 rAF，且 GPU translate3d 点头，绝不击穿 Canvas 帧缓存
+  // 5 rapid normal keystrokes in same frame: must coalesce into 1 rAF with GPU translate3d nod and 0 Canvas cache misses
   const rafsBefore = env.rafs.size;
   stage.onUserType('h');
   stage.onUserType('e');
@@ -425,21 +425,21 @@ test('1) dual-mascot-rig: typing keeps Canvas rc frame cache 100% hit (0 redraws
   const actorEl = host.querySelector('.ag-v2-mascot-actor');
   assert.ok(actorEl, 'Primary actor wrapper must exist');
 
-  // 执行合并 rAF 后：GPU translate3d 下沉点头且 Canvas 帧缓存 0 击穿（canvasDraws 增量 === 0，canvasSkips 递增）
+  // After coalesced rAF: GPU translate3d nod applied with 0 Canvas frame-cache misses (canvasDraws delta === 0, canvasSkips++)
   env.flushRafs(16);
   assert.match(actorEl.style.transform, /translate3d\([^,]+,\s*[1-9]\d*(?:\.\d+)?px,\s*0\)/, `Typing nod must drive GPU translate3d Y offset, got: ${actorEl.style.transform}`);
   const snap1 = stage.getLayoutSnapshot();
   assert.equal(snap1.perf.canvasDraws, drawsBefore, `Typing nod must NOT break Canvas rc cache (draws ${drawsBefore} -> ${snap1.perf.canvasDraws})`);
   assert.ok(snap1.perf.canvasSkips > skipsBefore, `Typing frame must hit rc cache (skips ${skipsBefore} -> ${snap1.perf.canvasSkips})`);
 
-  // 超长字符串末尾 ? / ! 仅看末尾 <=4 字符即可触发同步倾斜 / 惊讶
+  // Trailing ? / ! on very long text inspects only the last <=4 chars to trigger tilt / surprise
   stage.onUserType('a'.repeat(5000) + '?');
   const cv = host.querySelector('.ag-v2-mascot-canvas');
   assert.equal(cv.style.transform, 'rotate(-9deg)', 'Tail "?" must synchronously tilt actor canvas');
   stage.dispose();
 });
 
-// ── 2: ui-runtime 打字 0 读整段 ed.textContent + 输入框内纯打字 0 触发 measureCrabClearanceAll + 切页整棵挂载 0 微任务回流 ──
+// ── 2: ui-runtime typing 0 full ed.textContent read + 0 measureCrabClearanceAll on editor edits + 0 microtask reflow on conv mount ──
 test('2) ui-runtime: typing reads <=4 tail chars with 0 full ed.textContent reads, pure editor mutations skip measureCrabClearanceAll, and conv-view mount skips microtask syncTakeoverNow', async () => {
   const env = createMiniDom();
   const cdp = require(path.join(ROOT, 'cdp.js'));
@@ -490,12 +490,12 @@ test('2) ui-runtime: typing reads <=4 tail chars with 0 full ed.textContent read
   env.win.__agCsUiMain({ ...cdp.DEFAULT_CONFIG, mascot: 'crab', smoothCaret: true });
   env.flushRafs(16);
 
-  // 初始 sync 完成后清零计数器
+  // Reset counters after initial sync
   fullTextReads = 0;
   checkVisCalls = 0;
   offsetHCalls = 0;
 
-  // 2a) input 事件：带 ev.data 或 Selection 锚点，严禁读取 ed.textContent
+  // 2a) input event: with ev.data or Selection anchor, must never read ed.textContent
   env.doc.activeElement = ed;
   env.setSelection({ rangeCount: 1, getRangeAt: () => ({ endContainer: txtNode, endOffset: txtNode.nodeValue.length }), focusNode: txtNode, focusOffset: txtNode.nodeValue.length });
   env.doc.dispatch('input', { target: ed, data: '?' });
@@ -503,7 +503,7 @@ test('2) ui-runtime: typing reads <=4 tail chars with 0 full ed.textContent read
   assert.equal(fullTextReads, 0, 'ui-runtime onDocCaretEvent must NEVER read full ed.textContent on input');
   assert.deepEqual(typedPayloads, ['?', 'rld?'], 'ui-runtime must pass <=4 tail chars to mascot.onUserType');
 
-  // 2b) 输入框内纯打字节点变化（换行插入 <p>/<span>）：0 触发 measureCrabClearanceAll
+  // 2b) Pure typing node changes inside editor (<p>/<span> on newline): 0 measureCrabClearanceAll calls
   const rootMo = env.mos.find((m) => m.active && m.target === env.html);
   assert.ok(rootMo, 'ui-runtime root MO must be active');
   const newPara = env.makeEl('p');
@@ -515,7 +515,7 @@ test('2) ui-runtime: typing reads <=4 tail chars with 0 full ed.textContent read
   assert.equal(checkVisCalls, 0, 'Pure typing inside [contenteditable="true"] must NOT invoke checkVisibility via measureCrabClearanceAll');
   assert.equal(offsetHCalls, 0, 'Pure typing inside [contenteditable="true"] must NOT read card.offsetHeight via measureCrabClearanceAll');
 
-  // 2c) 输入区外部插入排队卡：必须正常触发 measureCrabClearanceAll
+  // 2c) Inserting queued-messages-card outside editor: must trigger measureCrabClearanceAll
   const qCard = env.makeEl('div', { attrs: { 'data-testid': 'queued-messages-card' }, text: 'Queued prompt' });
   sibSlot.appendChild(qCard);
   rootMo.emit([{ type: 'childList', target: sibSlot, addedNodes: [qCard], removedNodes: [] }]);
@@ -523,7 +523,7 @@ test('2) ui-runtime: typing reads <=4 tail chars with 0 full ed.textContent read
   env.flushRafs(16);
   assert.ok(offsetHCalls > 0 || checkVisCalls > 0, 'External queued-messages-card insertion must still trigger clearance measurement');
 
-  // 2d) 对话切换挂载整棵 conversation-view（内含 queued-messages-card）：convMount 必须抑制微任务 syncTakeoverNow() 提前回流
+  // 2d) Mounting full conversation-view (with queued-messages-card): convMount suppresses premature microtask syncTakeoverNow() reflow
   const conv2 = env.makeEl('div', { attrs: { 'data-testid': 'conversation-view', 'data-cascade-id': '22222222-3333-4444-5555-666666666666' } });
   const vp2 = env.makeEl('div', { attrs: { 'data-testid': 'autoscroll-viewport' } });
   const ib2 = env.makeEl('div', { attrs: { 'data-testid': 'agent-input-box' } });
@@ -546,7 +546,7 @@ test('2) ui-runtime: typing reads <=4 tail chars with 0 full ed.textContent read
   env.win.__agPrism.destroy();
 });
 
-// ── 3: smooth-caret 0 qsa('p, div') + 0 全框 textContent + 0 caret.getAnimations() ──
+// ── 3: smooth-caret 0 qsa('p, div') + 0 full-box textContent + 0 caret.getAnimations() ──
 test('3) smooth-caret: 0 querySelectorAll(p,div), 0 full ed.textContent reads, and 0 caret.getAnimations() during rapid typing', () => {
   const env = createMiniDom();
   const scSrc = fs.readFileSync(path.join(ROOT, 'smooth-caret.js'), 'utf8');
@@ -623,7 +623,7 @@ test('3) smooth-caret: 0 querySelectorAll(p,div), 0 full ed.textContent reads, a
   ctl.teardown();
 });
 
-// ── 4: prism-rim-canvas 滚聊天/侧栏容器 0 唤醒底部输入框测距，无关动画 0 唤醒 ──
+// ── 4: prism-rim-canvas scrolling chat/sidebar causes 0 composer measurements; unrelated animations cause 0 wakeups ──
 test('4) prism-rim-canvas: scrolling unrelated chat/sidebar containers and unrelated transitionend/animationend trigger 0 rect resets or rAF wakeups', () => {
   const env = createMiniDom();
   const rimSrc = fs.readFileSync(path.join(ROOT, 'prism-rim-canvas.js'), 'utf8');
@@ -667,35 +667,35 @@ test('4) prism-rim-canvas: scrolling unrelated chat/sidebar containers and unrel
   env.flushRafs(16);
   env.flushRafs(16);
 
-  // 稳定后清零计数器
+  // Reset counters once settled
   busMeasureCalls = 0;
   rectReads = 0;
   env.rafs.clear();
 
-  // 滚聊天记录与侧栏列表：不包含 box -> 0 唤醒、0 测距
+  // Scrolling chat log & sidebar list (do not contain box) -> 0 wakeups, 0 measurements
   env.win.dispatch('scroll', { target: chatVp });
   env.win.dispatch('scroll', { target: sidebar });
   assert.equal(busMeasureCalls, 0, 'Scrolling chat viewport or sidebar must NOT trigger prism-rim-canvas bus.measure');
   assert.equal(env.rafs.size, 0, 'Scrolling unrelated container must NOT schedule prism-rim-canvas rAF');
   assert.equal(rectReads, 0, 'Scrolling unrelated container must NOT re-read composer bounding rect');
 
-  // 无关消息节点 transitionend / animationend：0 唤醒
+  // Unrelated message node transitionend / animationend -> 0 wakeups
   env.doc.dispatch('transitionend', { target: msgNode });
   env.doc.dispatch('animationend', { target: msgNode });
   assert.equal(env.rafs.size, 0, 'Unrelated transitionend/animationend must NOT wake prism-rim-canvas');
 
-  // 包含 box 的祖先容器滚动 -> 正常唤醒测距
+  // Scrolling an ancestor containing box -> wakes up measurement normally
   env.win.dispatch('scroll', { target: composerWrap });
   assert.ok(busMeasureCalls > 0 || env.rafs.size > 0, 'Scrolling ancestor of registered prism box must refresh metrics');
 
-  // 正常消费上一次 scroll 的 rAF，使 prismRaf 归零后再验证 box 自身 transitionend 唤醒
+  // Consume previous scroll rAF so prismRaf returns to 0 before verifying box transitionend wakeup
   env.flushRafs(16);
   env.doc.dispatch('transitionend', { target: box });
   assert.ok(env.rafs.size > 0, 'transitionend on registered box must wake rim canvas');
   ctl.teardown();
 });
 
-// ── 5: 静默 discardMutations + 共享 IO 离屏暂停 + streamMutating 真置位 + 侧栏批量扫描 ──
+// ── 5: silent discardMutations + shared IO offscreen pause + streamMutating flag + sidebar batch scan ──
 test('5) ui-runtime & stream-choreography: runGuardedMut prefers discardMutations(), shared IO toggles data-ag-offscreen="1", streamMutating sets true, and sidebar snapshot avoids per-row qsa(button)', () => {
   const env = createMiniDom();
   const cdp = require(path.join(ROOT, 'cdp.js'));
@@ -714,7 +714,7 @@ test('5) ui-runtime & stream-choreography: runGuardedMut prefers discardMutation
     dispose() {},
   };
 
-  // 3 类运行指示器
+  // 3 types of running indicators
   const rowRunning = env.makeEl('div', { attrs: { 'data-testid': 'conversation-row-sidebar', 'data-ag-cs-row-running': '1' } });
   const subRunning = env.makeEl('div', { attrs: { 'data-ag-sub-running': '1' } });
   const spinner = env.makeEl('span', { attrs: { 'data-testid': 'status-loading-spinner' } });
@@ -725,11 +725,11 @@ test('5) ui-runtime & stream-choreography: runGuardedMut prefers discardMutation
   vm.runInNewContext(uiSrc, env.win);
   env.win.__agCsUiMain({ ...cdp.DEFAULT_CONFIG, mascot: 'off', smoothCaret: false });
 
-  // 5a) runGuardedMut 优先调用 discardMutations，绝不误调 drainMutations
+  // 5a) runGuardedMut prefers discardMutations and never calls drainMutations by mistake
   assert.ok(discardCalls > 0, 'ui-runtime runGuardedMut must call domBus.discardMutations()');
   assert.equal(drainCalls, 0, 'ui-runtime must NOT fall back to domBus.drainMutations() when discardMutations() exists');
 
-  // 5b) 单一共享 IntersectionObserver 监控 3 类运行指示器并切换 data-ag-offscreen="1"
+  // 5b) Single shared IntersectionObserver tracks all 3 running indicators and toggles data-ag-offscreen="1"
   assert.equal(env.ios.length, 1, 'ui-runtime must use 1 shared IntersectionObserver for offscreen running indicators');
   const io = env.ios[0];
   assert.equal(io.targets.has(rowRunning), true);
@@ -753,7 +753,7 @@ test('5) ui-runtime & stream-choreography: runGuardedMut prefers discardMutation
   assert.equal(subRunning.getAttribute('data-ag-offscreen'), null, 'destroy() must clean up all data-ag-offscreen attributes');
   assert.equal(subUnsubCalls, 1);
 
-  // 5c) stream-choreography: streamMutating 真实置位 + 侧栏批量扫描避免逐行 qsa('button')
+  // 5c) stream-choreography: streamMutating actually set + sidebar batch scan avoids per-row qsa('button')
   const env2 = createMiniDom();
   vm.runInNewContext(scSrc, env2.win);
   let sawStreamMutatingTrue = false;
@@ -793,7 +793,7 @@ test('5) ui-runtime & stream-choreography: runGuardedMut prefers discardMutation
   assert.equal(sawStreamMutatingTrue, true, 'streamMutating must be true during stream-choreography guarded mutations');
   assert.equal(scCtl.isStreamMutating(), false, 'streamMutating must reset to false after mutation completes');
 
-  // 20 个共享 listP 的侧栏行：逐行 row.querySelectorAll('button') 必须为 0
+  // 20 sidebar rows sharing listP: per-row row.querySelectorAll('button') must be 0
   const listP = env2.makeEl('div', { attrs: { 'data-testid': 'conversation-list-sidebar' } });
   let perRowBtnQsa = 0;
   for (let i = 0; i < 20; i += 1) {
@@ -818,7 +818,7 @@ test('5) ui-runtime & stream-choreography: runGuardedMut prefers discardMutation
   scCtl.clearTransientTimers();
 });
 
-// ── 6: host-workbench-enhancer + inline-diff-client: 被动滚屏 0 写 scope[data-ag-scrolling]，增量作用域跳过已封存代码块并透传给 inline-diff ──
+// ── 6: host-workbench-enhancer + inline-diff-client: passive scroll writes 0 scope[data-ag-scrolling]; incremental scope skips sealed code blocks ──
 test('6) host-workbench-enhancer & inline-diff-client: passive scroll never sets scope[data-ag-scrolling], and incremental sync scopes code blocks & inline-diff chips', () => {
   const env = createMiniDom();
   const enhSrc = fs.readFileSync(path.join(ROOT, 'host-workbench-enhancer.js'), 'utf8');
@@ -829,7 +829,7 @@ test('6) host-workbench-enhancer & inline-diff-client: passive scroll never sets
   const conv = env.makeEl('div', { attrs: { 'data-testid': 'conversation-view', 'data-cascade-id': 'cid-1' } });
   const vp = env.makeEl('div', { attrs: { 'data-testid': 'autoscroll-viewport' } });
 
-  // 构造标准宿主代码卡 (<pre><div class="code-card"><div class="header"><button>Copy</button></div><div class="body"><code>...</code></div></div></pre>)
+  // Build standard host code card (<pre><div class="code-card"><div class="header"><button>Copy</button></div><div class="body"><code>...</code></div></div></pre>)
   const makeCodePre = (lineText) => {
     const pre = env.makeEl('pre');
     const card = env.makeEl('div', { className: 'code-card' });
@@ -845,14 +845,14 @@ test('6) host-workbench-enhancer & inline-diff-client: passive scroll never sets
     return { pre, hdr };
   };
 
-  // 历史响应代码块 + 历史 diff chip
+  // Historical response code block + historical diff chip
   const oldTurn = env.makeEl('div', { attrs: { 'data-testid': 'planner-response-text' }, className: 'turn-old' });
   const { pre: oldPre, hdr: oldHdr } = makeCodePre('const oldLine = 1;');
   const oldChip = env.makeEl('span', { attrs: { 'data-testid': 'diff-line-count' }, text: '+2 -1' });
   oldTurn.appendChild(oldPre);
   oldTurn.appendChild(oldChip);
 
-  // 新增响应代码块 + 新增 diff chip
+  // New response code block + new diff chip
   const newTurn = env.makeEl('div', { attrs: { 'data-testid': 'planner-response-text' }, className: 'turn-new' });
   const { pre: newPre, hdr: newHdr } = makeCodePre('const newLine = 2;');
   const newChip = env.makeEl('span', { attrs: { 'data-testid': 'diff-line-count' }, text: '+5 -0' });
@@ -875,18 +875,18 @@ test('6) host-workbench-enhancer & inline-diff-client: passive scroll never sets
     getConfig: () => ({ sidebarNavFold: 'off', scrollBottomMotion: 'smooth' }),
   });
 
-  // 首轮同步让历史代码块完成增强，随后追加新回合
+  // First sync enhances historical code block, then append a new turn
   enh.sync();
   assert.equal(oldHdr.getAttribute('data-ag-cs-code-sticky'), '1', 'Historical code block should be enhanced first');
   vp.appendChild(newTurn);
 
-  // 6a) 被动滚动绝不向 viewport/conv 写 data-ag-scrolling="1"
+  // 6a) Passive scroll must never write data-ag-scrolling="1" onto viewport/conv
   env.win.dispatch('scroll', { target: vp });
   env.doc.dispatch('scroll', { target: vp });
   assert.equal(vp.hasAttribute('data-ag-scrolling'), false, 'Passive scroll must NEVER set data-ag-scrolling on viewport');
   assert.equal(conv.hasAttribute('data-ag-scrolling'), false, 'Passive scroll must NEVER set data-ag-scrolling on conversation');
 
-  // 6b) 监控全文档 doc.querySelectorAll('[data-testid="diff-line-count"]') 与 oldTurn.querySelectorAll
+  // 6b) Monitor full-doc doc.querySelectorAll('[data-testid="diff-line-count"]') and oldTurn.querySelectorAll
   let docFullDiffQsa = 0;
   let oldTurnQsa = 0;
   const origDocQsa = env.doc.querySelectorAll.bind(env.doc);
@@ -897,7 +897,7 @@ test('6) host-workbench-enhancer & inline-diff-client: passive scroll never sets
   const origOldQsa = oldTurn.querySelectorAll.bind(oldTurn);
   oldTurn.querySelectorAll = (sel) => { oldTurnQsa += 1; return origOldQsa(sel); };
 
-  // 记录传给 inlineDiff.sync 的 scope 参数
+  // Record scope argument passed to inlineDiff.sync
   const origDiffSync = env.win.__agPrismInlineDiff.sync.bind(env.win.__agPrismInlineDiff);
   let receivedScopes = null;
   env.win.__agPrismInlineDiff.sync = (nextCfg, hooks) => {
@@ -905,7 +905,7 @@ test('6) host-workbench-enhancer & inline-diff-client: passive scroll never sets
     return origDiffSync(nextCfg, hooks);
   };
 
-  // 增量作用域同步仅传 newTurn
+  // Incremental scope sync passes only newTurn
   enh.sync({ l: true, dirtyAddedRoots: [newTurn], activeConv: conv });
   assert.ok(Array.isArray(receivedScopes) && receivedScopes.includes(newTurn), 'host-workbench-enhancer must forward incremental scope to inline-diff-client');
   assert.equal(docFullDiffQsa, 0, 'Incremental inline-diff syncChips(scope) must perform 0 full-document diff-line-count queries');
@@ -916,7 +916,7 @@ test('6) host-workbench-enhancer & inline-diff-client: passive scroll never sets
   enh.destroy();
 });
 
-// ── 7: ui-runtime 彻底静音 7 份重复 alert.css <style> 且不破坏 React 协调，destroy 100% 复原 ──
+// ── 7: ui-runtime silences 7 duplicate alert.css <style> tags without breaking React reconciliation; destroy restores 100% ──
 test('7) ui-runtime: silences 7 duplicate alert.css <style> tags (empty textContent + media=not all + disabled=true) in place without DOM removal and restores 100% on destroy', () => {
   const env = createMiniDom();
   const cdp = require(path.join(ROOT, 'cdp.js'));
@@ -948,7 +948,7 @@ test('7) ui-runtime: silences 7 duplicate alert.css <style> tags (empty textCont
     assert.equal(st.sheet.disabled, true);
   }
 
-  // 模拟 React 重渲染重新向第 3 份 <style> 写入文本并触发 childList mutation
+  // Simulate React re-render writing text back into 3rd <style> and emitting childList mutation
   const rootMo = env.mos.find((m) => m.active && m.target === env.html);
   dupStyles[2].textContent = alertCss;
   rootMo.emit([{ type: 'childList', target: dupStyles[2], addedNodes: [env.makeText(alertCss)], removedNodes: [] }]);
@@ -957,7 +957,7 @@ test('7) ui-runtime: silences 7 duplicate alert.css <style> tags (empty textCont
   env.flushRafs(16);
   assert.equal(dupStyles[2].textContent, '', 'Re-hydrated duplicate alert.css <style> must be re-silenced automatically');
 
-  // destroy() 完整复原全部 7 份
+  // destroy() restores all 7 completely
   env.win.__agPrism.destroy();
   assert.equal(env.doc.getElementById('ag-prism-host-alert-css'), null);
   for (let i = 0; i < 7; i += 1) {
@@ -970,7 +970,7 @@ test('7) ui-runtime: silences 7 duplicate alert.css <style> tags (empty textCont
   }
 });
 
-// ── 8: periodic-picker-stub 接 dom-bus（精确 filter），0 游离 doc.body MO，<2048 B ──
+// ── 8: periodic-picker-stub uses dom-bus (exact filter), 0 stray doc.body MO, <2048 B ──
 test('8) periodic-picker-stub: stays <2048 B, subscribes via dom-bus with precise filter (0 stray doc.body MO & 0 streaming qsa), and paints badge when trigger arrives', () => {
   const stubPath = path.join(ROOT, 'vendor', 'periodic-picker', 'periodic-picker-stub.js');
   const stubSrc = fs.readFileSync(stubPath, 'utf8');
@@ -987,13 +987,13 @@ test('8) periodic-picker-stub: stays <2048 B, subscribes via dom-bus with precis
   const stubMod = require(stubPath);
   const stub = stubMod.mountPeriodicPickerStub({ root: env.win, doc: env.doc });
 
-  // 绝不能额外挂游离 MO 到 doc.body（仅有 dom-bus 统一挂在 html 上的 1 个根 MO）
+  // Must never attach a stray MO to doc.body (only the 1 root MO on html via dom-bus)
   const bodyMos = env.mos.filter((m) => m.active && m.target === env.body);
   assert.equal(bodyMos.length, 0, 'periodic-picker-stub must NOT attach any stray MutationObserver to doc.body when dom-bus exists');
   const busMo = env.mos.find((m) => m.active && m.target === env.html);
   assert.ok(busMo, 'dom-bus unified root MO must be active');
 
-  // 流式爆发 30 条无关正文字段 mutation：精确 filter 拦截，0 qsa、0 timer
+  // Streaming burst of 30 unrelated prose mutations: exact filter rejects, 0 qsa, 0 timers
   let qsaCount = 0;
   const origQsa = env.doc.querySelectorAll.bind(env.doc);
   env.doc.querySelectorAll = (sel) => { qsaCount += 1; return origQsa(sel); };
@@ -1005,7 +1005,7 @@ test('8) periodic-picker-stub: stays <2048 B, subscribes via dom-bus with precis
   assert.equal(env.timers.size, 0, 'Streaming non-trigger mutations must schedule 0 stub timers');
   assert.equal(qsaCount, 0, 'Streaming non-trigger mutations must execute 0 querySelectorAll scans');
 
-  // 插入包含 model-selector-trigger 的新 composer -> filter 放行并绘制 [6C] 键帽
+  // Inserting a new composer containing model-selector-trigger -> filter allows and renders [6C] keycap
   const composer = env.makeEl('div', { className: 'surface-composer-card' });
   const trig = env.makeEl('button', { attrs: { 'data-testid': 'model-selector-trigger' }, text: 'Gemini 4 Carbon (High)' });
   composer.appendChild(trig);
@@ -1023,9 +1023,9 @@ test('8) periodic-picker-stub: stays <2048 B, subscribes via dom-bus with precis
   assert.equal(env.mos.filter((m) => m.active).length, 0, 'Unsubscribing last dom-bus consumer must disconnect root MO cleanly');
 });
 
-// ── 9: 纯绘制 transitionend 0 强制重排（prism-rim-canvas + ui-runtime）& 非滚动光标 sync 0 读 scrollLeft/Top ──
+// ── 9: paint-only transitionend 0 forced reflow (prism-rim-canvas + ui-runtime) & non-scroll caret sync 0 scrollLeft/Top reads ──
 test('9) prism-rim-canvas & ui-runtime: paint-only transitionend triggers 0 forced layout/rAF, geometric transform/width refreshes via rAF, and non-scroll caret sync skips scrollLeft/Top reads', () => {
-  // 9a) prism-rim-canvas: 纯绘制属性过滤 + 几何属性保留 pDirty 刷新
+  // 9a) prism-rim-canvas: filter paint-only properties while keeping pDirty refresh for geometry properties
   const rimEnv = createMiniDom();
   const rimSrc = fs.readFileSync(path.join(ROOT, 'prism-rim-canvas.js'), 'utf8');
   vm.runInNewContext(rimSrc, rimEnv.win);
@@ -1077,7 +1077,7 @@ test('9) prism-rim-canvas & ui-runtime: paint-only transitionend triggers 0 forc
   }
   rimCtl.teardown();
 
-  // 9b) ui-runtime + smooth-caret: 纯绘制 transitionend 0 布局/rAF，transform/width 走 rAF 异步刷新，非滚动 sync 0 读 scrollLeft/Top
+  // 9b) ui-runtime + smooth-caret: paint-only transitionend 0 layout/rAF; transform/width uses async rAF; non-scroll sync 0 scrollLeft/Top reads
   const env = createMiniDom();
   const cdp = require(path.join(ROOT, 'cdp.js'));
   const scSrc = fs.readFileSync(path.join(ROOT, 'smooth-caret.js'), 'utf8');
@@ -1154,7 +1154,7 @@ test('9) prism-rim-canvas & ui-runtime: paint-only transitionend triggers 0 forc
   env.win.__agCsUiMain({ ...cdp.DEFAULT_CONFIG, mascot: 'off', smoothCaret: true, language: 'vi' });
   env.flushRafs(16);
 
-  // 语言切换走 refreshOpenUiForLanguage() -> syncComposers(null) -> smoothCaretCtl.sync(false, false, false)
+  // Language switch calls refreshOpenUiForLanguage() -> syncComposers(null) -> smoothCaretCtl.sync(false, false, false)
   syncCalls.length = 0;
   scrollReads = 0;
   env.win.__agPrism.refreshConfig({ language: 'en' });
@@ -1164,12 +1164,12 @@ test('9) prism-rim-canvas & ui-runtime: paint-only transitionend triggers 0 forc
     'ui-runtime non-scroll syncComposers fallback must call smoothCaretCtl.sync(false, false, false)'
   );
 
-  // 建立 sigCache 后清零计数器
+  // Reset counters after sigCache warms up
   caretRectReads = 0;
   scrollReads = 0;
   env.rafs.clear();
 
-  // 纯绘制 transitionend（color/opacity/box-shadow/filter/outline-color）：0 同步布局、0 rAF
+  // Paint-only transitionend (color/opacity/box-shadow/filter/outline-color): 0 sync layout, 0 rAF
   for (const prop of ['color', 'background-color', 'opacity', 'box-shadow', 'filter', 'outline-color', 'fill', 'stroke']) {
     env.doc.dispatch('transitionend', { target: hoverBtn, propertyName: prop });
   }
@@ -1177,7 +1177,7 @@ test('9) prism-rim-canvas & ui-runtime: paint-only transitionend triggers 0 forc
   assert.equal(scrollReads, 0, 'Paint-only transitionend inside agent-input-box must trigger 0 scrollLeft/Top reads');
   assert.equal(env.rafs.size, 0, 'Paint-only transitionend inside agent-input-box must schedule 0 rAFs');
 
-  // 几何 transitionend（transform / width）：不触发同步强制布局，改为走 rAF 异步刷新
+  // Geometry transitionend (transform / width): no sync forced layout, schedules async rAF refresh instead
   for (const prop of ['transform', 'width']) {
     caretRectReads = 0;
     scrollReads = 0;
@@ -1191,7 +1191,7 @@ test('9) prism-rim-canvas & ui-runtime: paint-only transitionend triggers 0 forc
     assert.ok(caretRectReads > 0, `Geometric transitionend (${prop}) must refresh caret layout on rAF`);
   }
 
-  // 非滚动 sync(false, false, false) 在签名未变时 0 读 scrollLeft/scrollTop
+  // Non-scroll sync(false, false, false) performs 0 scrollLeft/scrollTop reads when signature is unchanged
   caretRectReads = 0;
   scrollReads = 0;
   const directCaretCtl = origCreateCaret({

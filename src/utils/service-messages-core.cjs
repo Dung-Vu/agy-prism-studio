@@ -1,4 +1,4 @@
-// 思考翻译服务与侧栏工作室服务 9 语面向用户消息词典（L0 纯 CJS，非 CJK 零汉字）
+// Thought Translator & Sidebar Studio user-facing message catalog (L0 pure CJS, 0 CJK)
 'use strict';
 
 const { createMessageResolver } = require('./service-locale.cjs');

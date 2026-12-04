@@ -1,4 +1,4 @@
-// 核心独立通道构建器：通道 2（Omni Viewer）、通道 3（Sidebar Studio）、通道 6（Inline Diff）
+// Core standalone channel builders: Ch2 (Omni Viewer), Ch3 (Sidebar Studio), Ch6 (Inline Diff)
 'use strict';
 
 const fs = require('fs');
@@ -47,7 +47,7 @@ function normalizeSidebarLocale(raw, detectSystemUiLocale) {
 function isSafeV2SidebarClientSource(src) {
   if (typeof src !== 'string' || !src.trim()) return false;
   if (!src.includes('SIDEBAR_STUDIO_CLIENT_V2')) return false;
-  // 任何出现 setPrefValue / setPrefValues 标识符或字符串字面量的客户端源码一律拒载（含括号属性访问）
+  // Reject any client source referencing setPrefValue / setPrefValues (identifier, string literal, or bracket access)
   if (/setPrefValues?/i.test(src)) return false;
   return true;
 }
@@ -88,7 +88,7 @@ function createCoreChannelBuilders({ rootDir, pluginVersion, readConfig, bundleC
     });
   }
 
-  // 第二通道独立注入：绝不挤占静态主包 680KiB 配额，支持服务端 serverMeta 热同步与 codeHash 快速跳过重挂载
+  // Ch2 standalone injection: kept outside main bundle budget; supports serverMeta hot-sync & codeHash fast skip
   function buildOmniClientExpression(serverMeta = null, customClientSource = null, opts = null) {
     const resolvedOpts = opts || (customClientSource && typeof customClientSource === 'object' ? customClientSource : null);
     let minCode = '';
@@ -280,7 +280,7 @@ ${CHANNEL_OMNI_SIDEBAR_HOST_GUARD}
     });
   }
 
-  // 第三通道独立注入（Sidebar Studio）：绝不挤占静态主包 670KiB 配额，支持服务端 meta 热同步、codeHash 快速跳过与热启停卸载
+  // Ch3 standalone injection (Sidebar Studio): kept outside main bundle; supports meta hot-sync, codeHash skip & hot teardown
   function buildSidebarStudioExpression(serverMeta = null, customClientSource = null, opts = null) {
     const resolvedOpts = opts || (customClientSource && typeof customClientSource === 'object' ? customClientSource : null);
     const cfg = resolvedOpts && resolvedOpts.config && typeof resolvedOpts.config === 'object'
@@ -470,7 +470,7 @@ ${CHANNEL_OMNI_SIDEBAR_HOST_GUARD}
     });
   }
 
-  // 第六通道独立注入（Inline Diff 展开预览 + 样式与右键菜单）：与 Channel 1 解耦，缺文件时安全返回 ''，支持 codeHash 幂等跳过与热重载
+  // Ch6 standalone injection (Inline Diff preview + styles & context menu): decoupled from Ch1, returns '' if missing, codeHash idempotent
   function buildInlineDiffInjectExpression(config = null, opts = null) {
     const cfg = config && typeof config === 'object' ? reconcileConfigAliases(config) : readConfig();
     let minCode = '';

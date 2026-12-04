@@ -35,7 +35,7 @@ function writeSizedFile(filePath, bytes, mtimeMs) {
 }
 
 function stripAllowedProperNouns(txt) {
-  return String(txt || '').replace(/简体中文|繁體中文|日本語|한국어|月上寒/g, '');
+  return String(txt || '').replace(/\u7b80\u4f53\u4e2d\u6587|\u7e41\u9ad4\u4e2d\u6587|\u65e5\u672c\u8a9e|\ud55c\uad6d\uc5b4|\u6708\u4e0a\u5bd2/g, '');
 }
 
 function createMiniDom() {
@@ -697,7 +697,7 @@ test('settings-panel (Ch9): lazy <details> drawer, 3-way mutually exclusive conf
     'sidecars/daemon/conversation-archive.mjs',
     'sidecars/daemon/main.mjs',
     'settings-panel.js',
-    'docs/CONTRIBUTORS.md',
+    'README.md',
     'test/storage-archive-workbench.test.mjs',
   ]) {
     const buf = fs.readFileSync(path.join(ROOT, rel));
@@ -948,7 +948,7 @@ test('Windows tray graceful quit via loopback CDP Browser.close, Antigravity tar
     {
       id: 'ag-1',
       type: 'page',
-      title: 'obsidian-prism - Antigravity',
+      title: 'agy-prism-studio - Antigravity',
       url: 'vscode-file://vscode-app/workbench.html',
       webSocketDebuggerUrl: 'ws://127.0.0.1:7530/devtools/page/ag-1',
     },

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Single-source-of-truth version validator & synchronizer for Obsidian Prism.
+// Single-source-of-truth version validator & synchronizer for AGY Prism Studio.
 // Zero external dependencies. Reads package.json#version as canonical SSOT.
 //
 // Usage:
@@ -92,7 +92,7 @@ export function checkChangelogHygiene(changelogText, expectedVersion) {
 
 /**
  * Declarative registry of all static version anchors synchronized from package.json#version.
- * Node modules (cdp.js, tools/install-plugin.cjs, update-service.mjs, omni-server.mjs, workbench/server.cjs)
+ * Node modules (cdp.js, tools/install-plugin.cjs, update-service.mjs, omni-server.mjs)
  * read package.json dynamically at runtime; their fallback defaults and compiled C#/Swift/browser anchors live here.
  */
 function buildAnchorSpecs(parsed) {
@@ -112,13 +112,6 @@ function buildAnchorSpecs(parsed) {
       pattern: /^(\s*"version"\s*:\s*")([^"]+)(")/m,
       expected: version,
       replace: (_, pre, _cur, post) => `${pre}${version}${post}`,
-    },
-    {
-      rel: 'CITATION.cff',
-      label: 'CITATION.cff version',
-      pattern: /^(version:\s*)([^\r\n]+)$/m,
-      expected: version,
-      replace: (_, pre) => `${pre}${version}`,
     },
     {
       rel: 'installer/setup/app.manifest',
@@ -200,7 +193,7 @@ function buildAnchorSpecs(parsed) {
     {
       rel: 'settings-panel.js',
       label: 'settings-panel.js export fallback version',
-      pattern: /(schema: 'obsidian-prism-config-v1', version: String\(version \|\| ')([^']+)('\))/,
+      pattern: /(schema: 'agy-prism-studio-config-v1', version: String\(version \|\| ')([^']+)('\))/,
       expected: version,
       replace: (_, pre, _cur, post) => `${pre}${version}${post}`,
     },
@@ -208,20 +201,6 @@ function buildAnchorSpecs(parsed) {
       rel: 'vendor/omni-viewer/omni-client.js',
       label: 'omni-client.js VERSION constant',
       pattern: /(const VERSION = ')([^']+)(';)/,
-      expected: version,
-      replace: (_, pre, _cur, post) => `${pre}${version}${post}`,
-    },
-    {
-      rel: 'workbench/app.js',
-      label: 'workbench/app.js about preview title',
-      pattern: /(Obsidian Prism v)([0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?)/,
-      expected: version,
-      replace: (_, pre) => `${pre}${version}`,
-    },
-    {
-      rel: '.github/ISSUE_TEMPLATE/bug_report.yml',
-      label: 'bug_report.yml version placeholder',
-      pattern: /(id:\s*prism_version[\s\S]*?placeholder:\s*["']v)([^"'\r\n]+)(["'])/,
       expected: version,
       replace: (_, pre, _cur, post) => `${pre}${version}${post}`,
     },
@@ -250,13 +229,6 @@ function buildAnchorSpecs(parsed) {
       rel: 'vendor/omni-viewer/omni-server.mjs',
       label: 'omni-server.mjs readPackageVersion fallback',
       pattern: /(function readPackageVersion\(fallback\s*=\s*')([^']+)('\))/,
-      expected: version,
-      replace: (_, pre, _cur, post) => `${pre}${version}${post}`,
-    },
-    {
-      rel: 'workbench/server.cjs',
-      label: 'workbench/server.cjs PKG_VERSION fallback',
-      pattern: /(PKG_VERSION\s*=\s*\(\(\)\s*=>\s*\{[\s\S]*?return ')([^']+)(';)/,
       expected: version,
       replace: (_, pre, _cur, post) => `${pre}${version}${post}`,
     },
@@ -290,73 +262,10 @@ function buildAnchorSpecs(parsed) {
     },
     {
       rel: 'README.md',
-      label: 'README.md showcase alt',
-      pattern: /(alt="Obsidian Prism v)([^"\s]+)( showcase")/,
-      expected: version,
-      replace: (_, pre, _cur, post) => `${pre}${version}${post}`,
-    },
-    {
-      rel: 'README.md',
-      label: 'README.md technical details heading',
-      pattern: /(\*\*Obsidian Prism \(`v)([^`]+)(`\)\*\*)/,
-      expected: version,
-      replace: (_, pre, _cur, post) => `${pre}${version}${post}`,
-    },
-    {
-      rel: 'README.md',
       label: 'README.md plugin.json layout comment',
-      pattern: /(obsidian-prism@)([0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?)/,
+      pattern: /(agy-prism-studio@)([0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?)/,
       expected: version,
       replace: (_, pre) => `${pre}${version}`,
-    },
-    {
-      rel: 'README.md',
-      label: 'README.md BibTeX citation version',
-      pattern: /(version\s*=\s*\{)([^}]+)(\},)/,
-      expected: version,
-      replace: (_, pre, _cur, post) => `${pre}${version}${post}`,
-    },
-    {
-      rel: 'docs/README.zh-CN.md',
-      label: 'docs/README.zh-CN.md version badge URL',
-      pattern: /(img\.shields\.io\/badge\/Version-)([0-9]+\.[0-9]+\.[0-9]+(?:--[0-9A-Za-z.-]+)?)(-0f172a\?style=flat-square)/,
-      expected: shieldsBadgeVer,
-      replace: (_, pre, _cur, post) => `${pre}${shieldsBadgeVer}${post}`,
-    },
-    {
-      rel: 'docs/README.zh-CN.md',
-      label: 'docs/README.zh-CN.md version badge alt',
-      pattern: /(alt="Version )([^"]+)(")/,
-      expected: version,
-      replace: (_, pre, _cur, post) => `${pre}${version}${post}`,
-    },
-    {
-      rel: 'docs/README.zh-CN.md',
-      label: 'docs/README.zh-CN.md showcase alt',
-      pattern: /(alt="Obsidian Prism v)([^"\s]+)( 界面演示")/,
-      expected: version,
-      replace: (_, pre, _cur, post) => `${pre}${version}${post}`,
-    },
-    {
-      rel: 'docs/README.zh-CN.md',
-      label: 'docs/README.zh-CN.md technical details heading',
-      pattern: /(\*\*Obsidian Prism \(`v)([^`]+)(`\)\*\*)/,
-      expected: version,
-      replace: (_, pre, _cur, post) => `${pre}${version}${post}`,
-    },
-    {
-      rel: 'docs/README.zh-CN.md',
-      label: 'docs/README.zh-CN.md plugin.json layout comment',
-      pattern: /(obsidian-prism@)([0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?)/,
-      expected: version,
-      replace: (_, pre) => `${pre}${version}`,
-    },
-    {
-      rel: 'docs/README.zh-CN.md',
-      label: 'docs/README.zh-CN.md BibTeX citation version',
-      pattern: /(version\s*=\s*\{)([^}]+)(\},)/,
-      expected: version,
-      replace: (_, pre, _cur, post) => `${pre}${version}${post}`,
     },
   ];
 }

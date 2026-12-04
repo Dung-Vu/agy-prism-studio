@@ -1,11 +1,11 @@
 /**
- * Obsidian Prism — Optional Go Native GOMEMLIMIT User Environment Helper
+ * AGY Prism Studio — Optional Go Native GOMEMLIMIT User Environment Helper
  *
- * 设计与风控红线（100% 零 Google 风控）：
- *   1. 仅读写操作系统标准「用户级」环境变量 GOMEMLIMIT（Go 1.19+ 运行时原生支持的软内存上限）；
- *   2. 严禁修改任何 Antigravity 官方二进制、官方资源包或强行向运行中进程注入参数；
- *   3. 严格白名单值校验，绝不接受任意表达式或命令注入；
- *   4. 所有操作显式由用户触发，重启 Antigravity 后生效，随时可一键撤销清理。
+ * Design & safety boundaries:
+ *   1. Reads/writes only the standard OS user-level GOMEMLIMIT env var (Go 1.19+ soft memory limit).
+ *   2. Never modifies Antigravity binaries/resources or injects arguments into running processes.
+ *   3. Enforces strict allowlist validation with zero command injection surface.
+ *   4. Strictly user-triggered, takes effect after Antigravity restart, and cleanly reversible.
  */
 
 import crypto from 'node:crypto';
@@ -17,7 +17,8 @@ import { execFile } from 'node:child_process';
 export const ALLOWED_GOMEMLIMIT_PRESETS = Object.freeze(['2GiB', '2500MiB', '3GiB', '4GiB']);
 export const RECOMMENDED_GOMEMLIMIT = '2GiB';
 const GOMEMLIMIT_VALUE_RE = /^(?:1536MiB|2GiB|2500MiB|3GiB|4GiB)$/;
-const MAC_LAUNCH_AGENT_LABEL = 'com.obsidian-prism.gomemlimit';
+const MAC_LAUNCH_AGENT_LABEL = 'com.agy-prism-studio.gomemlimit';
+const LEGACY_MAC_LAUNCH_AGENT_LABEL = 'com.obsidian-prism.gomemlimit';
 const WIN_ENV_REG_KEY = 'HKCU\\Environment';
 
 export function isValidGoMemLimitValue(raw) {
@@ -36,10 +37,10 @@ export function parseWindowsRegQueryValue(output, valueName = 'GOMEMLIMIT') {
 
 function isWindowsRegNotFoundError(err) {
   const msg = String(err?.message || err || '');
-  if (/access is denied|拒绝访问|permission denied|ENOENT|EACCES|EPERM/i.test(msg)) {
+  if (/access is denied|permission denied|quyền truy cập bị từ chối|ENOENT|EACCES|EPERM/i.test(msg)) {
     return false;
   }
-  if (/unable to find|cannot find|not found|找不到|見つかりません|찾을 수 없|no se encontr|introuvable|nicht gefunden/i.test(msg)) {
+  if (/unable to find|cannot find|not found|không thể tìm thấy/i.test(msg)) {
     return true;
   }
   return Number(err?.code) === 1;
@@ -109,6 +110,24 @@ function getMacLaunchAgentPlistPath(homeDir = os.homedir()) {
   return path.join(homeDir, 'Library', 'LaunchAgents', `${MAC_LAUNCH_AGENT_LABEL}.plist`);
 }
 
+function getLegacyMacLaunchAgentPlistPath(homeDir = os.homedir(), activePlistPath = null) {
+  if (activePlistPath) {
+    return path.join(path.dirname(path.resolve(activePlistPath)), `${LEGACY_MAC_LAUNCH_AGENT_LABEL}.plist`);
+  }
+  return path.join(homeDir, 'Library', 'LaunchAgents', `${LEGACY_MAC_LAUNCH_AGENT_LABEL}.plist`);
+}
+
+function removeLegacyMacLaunchAgentPlist(homeDir, activePlistPath = null) {
+  const legacyPath = getLegacyMacLaunchAgentPlistPath(homeDir, activePlistPath);
+  if (activePlistPath && path.resolve(legacyPath) === path.resolve(activePlistPath)) return false;
+  if (!fs.existsSync(legacyPath)) return false;
+  assertNoSymlinkChain(legacyPath, 'legacy LaunchAgent plist');
+  const st = fs.lstatSync(legacyPath);
+  if (st.isSymbolicLink() || !st.isFile()) return false;
+  fs.unlinkSync(legacyPath);
+  return true;
+}
+
 function buildMacLaunchAgentPlist(value) {
   return [
     '<?xml version="1.0" encoding="UTF-8"?>',
@@ -174,13 +193,17 @@ export async function getGoMemLimitStatus({
       } catch {}
       if (!currentValue) {
         const plistPath = macPlistPath || getMacLaunchAgentPlistPath(homeDir);
-        if (fs.existsSync(plistPath)) {
-          assertNoSymlinkChain(plistPath, 'LaunchAgent plist');
-          const xml = fs.readFileSync(plistPath, 'utf8');
-          const m = /<string>GOMEMLIMIT<\/string>\s*<string>([^<]+)<\/string>/i.exec(xml);
-          if (m && m[1]) {
-            currentValue = m[1].trim();
-            source = 'macos-launchagent';
+        const legacyPlistPath = getLegacyMacLaunchAgentPlistPath(homeDir, macPlistPath);
+        for (const candidate of [plistPath, legacyPlistPath]) {
+          if (fs.existsSync(candidate)) {
+            assertNoSymlinkChain(candidate, 'LaunchAgent plist');
+            const xml = fs.readFileSync(candidate, 'utf8');
+            const m = /<string>GOMEMLIMIT<\/string>\s*<string>([^<]+)<\/string>/i.exec(xml);
+            if (m && m[1]) {
+              currentValue = m[1].trim();
+              source = 'macos-launchagent';
+              break;
+            }
           }
         }
       }
@@ -243,6 +266,7 @@ export async function setGoMemLimit(rawValue, opts = {}) {
       await execAsync('/bin/launchctl', ['setenv', 'GOMEMLIMIT', value], { encoding: 'utf8', timeout: 5000 });
       const plistPath = opts.macPlistPath || getMacLaunchAgentPlistPath(homeDir);
       writeAtomicPrivateFile(plistPath, buildMacLaunchAgentPlist(value), 0o600);
+      removeLegacyMacLaunchAgentPlist(homeDir, opts.macPlistPath || plistPath);
     } else {
       return { ok: false, code: 'UNSUPPORTED_PLATFORM', error: `Unsupported platform: ${platform}` };
     }
@@ -285,6 +309,7 @@ export async function clearGoMemLimit(opts = {}) {
         assertNoSymlinkChain(plistPath, 'LaunchAgent plist');
         fs.unlinkSync(plistPath);
       }
+      removeLegacyMacLaunchAgentPlist(homeDir, opts.macPlistPath || plistPath);
     } else {
       return { ok: false, code: 'UNSUPPORTED_PLATFORM', error: `Unsupported platform: ${platform}` };
     }

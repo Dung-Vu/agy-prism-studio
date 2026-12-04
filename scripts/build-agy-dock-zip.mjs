@@ -1,16 +1,16 @@
 #!/usr/bin/env node
-// Build an AGY Dock external plugin package ZIP (rmvdesi.obsidian-prism-v<version>.zip).
+// Build an AGY Dock external plugin package ZIP (dung-vu.agy-prism-studio-v<version>.zip).
 // Zero external npm dependencies: reuses pure Node zlib ZIP builder from scripts/build-common.mjs
 // and authoritative manifest helpers from src/utils/sync-manifest.cjs.
 // Supports both live working-tree packaging (default, for CI/release) and historical git-tag
 // packaging (--git-ref vX.Y.Z --repo <path>) without mutating working trees.
 //
-// AGY Dock 托管模式专供净化（不修改仓库原文件）：
-// 1. 排除独立版自启/注入入口文件（sidecars/daemon/sidecar.json、inject.js、remove.js、plugin.json、tools/patch-asar.cjs）
-// 2. 替换 sidecars/daemon/update-service.mjs 为零联网受管 Stub，杜绝拉起独立版 .exe 安装器
-// 3. 净化 cdp.js 与 src/platform/{win-lnk,shortcut-guard,host-relaunch,locale-dialog,relaunch-helper}.cjs
-//    副本中的独立版快捷方式改写、宿主探测、弹窗与脱离重启逻辑为安全 No-Op
-// 4. 在 settings-panel.js 与 style.css 副本中隐藏内置更新/自动更新/通道切换与一键卸载入口
+// AGY Dock managed-mode sanitization (applied only to packaged copies; source tree untouched):
+// 1. Exclude standalone autostart/injection entrypoints (sidecars/daemon/sidecar.json, inject.js, remove.js, plugin.json)
+// 2. Replace sidecars/daemon/update-service.mjs with a zero-network managed stub (prevents launching standalone .exe installer)
+// 3. Sanitize cdp.js and src/platform/{win-lnk,shortcut-guard,host-relaunch,locale-dialog,relaunch-helper}.cjs
+//    copies so shortcut patching, host probing, prompts, and detached relaunch are safe no-ops
+// 4. Hide built-in updater, auto-update/channel selector, and one-click uninstall controls in settings-panel.js & style.css copies
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -30,10 +30,10 @@ const {
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-export const AGY_DOCK_PLUGIN_ID = 'rmvdesi.obsidian-prism';
-export const AGY_DOCK_PLUGIN_NAME = 'Obsidian Prism';
-export const AGY_DOCK_AUTHOR = 'RMvdesi';
-export const AGY_DOCK_HOMEPAGE = 'https://github.com/RMvdesi/obsidian-prism';
+export const AGY_DOCK_PLUGIN_ID = 'dung-vu.agy-prism-studio';
+export const AGY_DOCK_PLUGIN_NAME = 'AGY Prism Studio';
+export const AGY_DOCK_AUTHOR = 'Dung-Vu';
+export const AGY_DOCK_HOMEPAGE = 'https://github.com/Dung-Vu/agy-prism-studio';
 export const AGY_DOCK_DESCRIPTION =
   'Optical UI & Motion Suite for Antigravity — themes, 512K context vial, effort slider, thought translator & workbench tools.';
 
@@ -44,7 +44,7 @@ const BANNED_EXTS = new Set([
 
 const NON_RUNTIME_TEST_RE = /\.(?:test|spec)\.(?:cjs|mjs|js)$/i;
 
-// AGY Dock 托管包不需要的独立版入口与原生 Sidecar 自启清单
+// Standalone entrypoints and native Sidecar autostart manifest excluded from AGY Dock bundles
 export const EXCLUDED_STANDALONE_FILES = new Set([
   'sidecars/daemon/sidecar.json',
   'inject.js',
@@ -120,7 +120,7 @@ function findMatchingDelimiter(sourceText, openIdx, openChar, closeChar) {
 }
 
 /**
- * 使用词法感知括号配对定位并替换函数声明（支持顶层与带缩进的工厂内函数）。
+ * Locate and replace a function declaration via lexer-aware delimiter matching (supports top-level and indented factory functions).
  */
 function replaceFunctionDeclaration(sourceText, fnName, replacementSource) {
   const re = new RegExp(`(?:^|\\r?\\n)([ \\t]*)((?:async\\s+)?function\\s+${fnName}\\s*\\()`);
@@ -172,8 +172,8 @@ const AGY_DOCK_CDP_EXPORTS_PATCH = [
 ].join('\n');
 
 /**
- * AGY Dock 托管模式 cdp.js 副本净化：
- * 兼容 v1.0.7 单文件结构与 v1.0.8 src/platform/ 门面结构，确保全部快捷方式、宿主探测、弹窗与脱离重启导出均为安全 No-Op。
+ * Sanitize cdp.js copy for AGY Dock managed mode:
+ * Supports both v1.0.7 monolithic layout and v1.0.8+ src/platform/ facade, turning shortcut/probe/prompt/relaunch exports into safe no-ops.
  */
 export function adaptCdpForAgyDock(sourceText) {
   let text = clearMultilineArrayConst(sourceText, [
@@ -246,7 +246,7 @@ export function adaptCdpForAgyDock(sourceText) {
     text = replaceFunctionDeclaration(text, fnName, body);
   }
 
-  // 剥离独立版 --run-relaunch-task CLI 自启动分支
+  // Strip standalone --run-relaunch-task CLI self-launch branch
   text = text.replace(/\r?\nif\s*\(require\.main\s*===\s*module\)\s*\{[\s\S]*?\r?\n\}\s*$/, '\n');
 
   if (text.includes('module.exports = {') && !text.includes('AGY Dock managed safety overrides')) {
@@ -257,7 +257,7 @@ export function adaptCdpForAgyDock(sourceText) {
 }
 
 /**
- * 净化 v1.0.8 src/platform/*.cjs 独立版快捷方式、宿主探测、弹窗与脱离重启模块副本。
+ * Sanitize src/platform/*.cjs copies to neutralize standalone shortcut, host-probe, prompt, and detached-relaunch logic.
  */
 export function adaptPlatformModuleForAgyDock(normRel, sourceText) {
   let text = String(sourceText || '');
@@ -362,14 +362,14 @@ export function adaptPlatformModuleForAgyDock(normRel, sourceText) {
 }
 
 /**
- * AGY Dock 托管模式下的零外联、零下载 UpdateService Stub（完全替代独立版 update-service.mjs）。
+ * Zero-network, zero-download UpdateService stub for AGY Dock managed mode (replaces standalone update-service.mjs).
  */
-export function createManagedUpdateServiceSource(version = '1.0.8') {
-  const cleanVer = String(version || '1.0.8').replace(/^v/i, '');
+export function createManagedUpdateServiceSource(version = cdp?.PLUGIN_VERSION || '1.0.0') {
+  const cleanVer = String(version || cdp?.PLUGIN_VERSION || '1.0.0').replace(/^v/i, '');
   return [
-    '// Obsidian Prism — Managed No-Op UpdateService for AGY Dock',
+    '// AGY Prism Studio — Managed No-Op UpdateService for AGY Dock',
     '// Updates and lifecycle are managed exclusively by AGY Dock.',
-    "export const RELEASES_PAGE_URL = 'https://github.com/RMvdesi/obsidian-prism/releases';",
+    "export const RELEASES_PAGE_URL = 'https://github.com/Dung-Vu/agy-prism-studio/releases';",
     '',
     'export class UpdateService {',
     `  constructor({ currentVersion = ${JSON.stringify(cleanVer)}, channel = 'stable' } = {}) {`,
@@ -410,20 +410,20 @@ export function createManagedUpdateServiceSource(version = '1.0.8') {
 }
 
 /**
- * AGY Dock 托管模式 settings-panel.js 副本净化：
- * 隐藏关于页中的 Git 同步行、检查/立即更新行、自动更新/更新通道卡片、一键卸载入口，
- * 并在前端桥接调用处短路拦截更新与卸载动作，同时保留对话库体检归档、致谢与协议信息。
+ * Sanitize settings-panel.js copy for AGY Dock managed mode:
+ * Hides Git sync, check/apply update, auto-update/channel cards, and one-click uninstall in About,
+ * and short-circuits blocked repo actions while keeping storage diagnostics, credits, and license info.
  */
 export function adaptSettingsPanelForAgyDock(sourceText) {
   let text = String(sourceText || '');
 
-  // 1. 前端 invokePrismRepoAction 短路拦截托管禁止动作（保留 storage-* / gomemlimit-* 等工具能力）
+  // 1. Short-circuit managed-blocked actions in frontend invokePrismRepoAction (keep storage-* / gomemlimit-* tools)
   text = text.replace(
     /const\s+invokePrismRepoAction\s*=\s*\(([^)]*)\)\s*=>\s*\{/,
     "const invokePrismRepoAction = ($1) => {\n    if (action === 'uninstall' || action === 'check-update' || action === 'apply-update' || action === 'update-status' || action === 'pull' || action === 'sync' || action === 'status') return Promise.resolve({ ok: action === 'update-status' || action === 'status', action, managedBy: 'agy-dock', isGitRepo: false, hasRemote: false, noRemote: true, hasUpdate: false, hasUpdates: false });"
   );
 
-  // 2. 不向 aboutBox 挂载 Git 同步行、检查更新行、自动更新/通道卡片与一键卸载行
+  // 2. Omit Git sync, update check/apply, auto-update/channel card, and one-click uninstall rows from aboutBox
   text = text.replace(
     /ap\(aboutBox,\s*ap\(mkEl\('div',\s*'ag-cs-about-repo-row'\),\s*repoInfo,\s*syncBtn\)\);/g,
     '/* managed by AGY Dock: git sync hidden */'
@@ -445,7 +445,7 @@ export function adaptSettingsPanelForAgyDock(sourceText) {
     'ap(aboutBox, $1);'
   );
 
-  // 3. 静默探测仅保留 storage 体检，不发起 git repo status 探测
+  // 3. Silent startup probe checks storage health only; skip git repo status probe
   text = text.replace(
     /void\s+invokePrismRepoAction\('status',\s*version\)\.then\(\(st\)\s*=>\s*st\s*&&\s*applyRepoStatusView\(st,\s*false\)\);/g,
     '/* managed by AGY Dock: repo status probe skipped */'
@@ -533,7 +533,7 @@ function collectRuntimeFilesFromWorktree(repoDir, cleanVer) {
     entries.push({ name: norm, data: transformArchiveFile(norm, buf, cleanVer) });
   };
 
-  // 复用权威清单（SYNC_ROOT_FILES / part-preprocess.cjs）+ 实时遍历 DEFAULT_SYNC_SUBDIRS（含 src/）
+  // Reuse authoritative manifest (SYNC_ROOT_FILES / part-preprocess.cjs) + walk DEFAULT_SYNC_SUBDIRS (incl. src/)
   const resolvedRepo = path.resolve(repoDir);
   let syncRootFiles = resolvedRepo === path.resolve(ROOT_DIR) ? [...(cdp.SYNC_ROOT_FILES || [])] : [];
   for (const cand of ['src/compiler/part-preprocess.cjs', 'cdp.js']) {
@@ -557,7 +557,7 @@ function collectRuntimeFilesFromWorktree(repoDir, cleanVer) {
     } catch {}
   }
 
-  for (const extraDoc of ['LICENSE', 'NOTICE', 'THIRD_PARTY_NOTICES.md']) {
+  for (const extraDoc of ['LICENSE']) {
     const abs = path.join(resolvedRepo, extraDoc);
     try {
       const st = fs.lstatSync(abs);
@@ -693,7 +693,7 @@ export function buildAgyDockZip({
 
   const cleanVer = String(version || '').trim().replace(/^v/i, '');
   if (!/^\d+\.\d+\.\d+$/.test(cleanVer)) {
-    throw new Error(`AGY Dock ZIP 仅支持正式版 X.Y.Z 版本号，当前为: ${version}`);
+    throw new Error(`AGY Dock ZIP only supports stable X.Y.Z release versions, got: ${version}`);
   }
 
   const entryScriptBuf = fs.readFileSync(path.join(__dirname, 'agy-dock-entry.mjs'));

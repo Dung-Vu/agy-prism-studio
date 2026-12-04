@@ -29,7 +29,7 @@ const LOAD_ORDER_2D = [
 
 const CANONICAL_2_LOCALES = ['vi', 'en'];
 const CJK_RE = /[\u3400-\u9FFF\uF900-\uFAFF]/;
-const FORBIDDEN_TERM_RE = /八方旅人|octopath/i;
+const FORBIDDEN_TERM_RE = /\u516b\u65b9\u65c5\u4eba|octopath/i;
 
 function createDomSandbox({ width = 1024, height = 800, lang = 'en' } = {}) {
   let now = 10000;
@@ -1070,7 +1070,7 @@ test('Cold-start zero-prewarm first click on trigger text: mid-click handoff nev
 });
 
 test('Phase 2 v4: zero low-power badge/copy across vi + en, top prism reflection contract, 0fr<->1fr paired drawer timings, mid-close revive anti-race & 420/560 narrow tiers', () => {
-  const LOW_POWER_RE = /低功耗|low-power|省電力|저전력|bajo consumo|basse conso|energiespar|dusuk guc/i;
+  const LOW_POWER_RE = /\u4f4e\u529f\u8017|low-power|\u7701\u96fb\u529b|\uc800\uc804\ub825|bajo consumo|basse conso|energiespar|dusuk guc/i;
   const sb = createDomSandbox({ lang: 'vi', width: 1024, height: 800 });
   const rimSyncs = [];
   sb.win.__agPrismRimSync = () => rimSyncs.push(sb.getNow());

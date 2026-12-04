@@ -167,7 +167,7 @@ test('av-hygiene 2: externalized sensitive-path-rules.json & redact.mjs preserve
 
   const shouldAllow = [
     '/repo/src/index.ts',
-    'C:\\workspace\\obsidian-prism\\sidecars\\daemon\\main.mjs',
+    'C:\\workspace\\agy-prism-studio\\sidecars\\daemon\\main.mjs',
     'README.md',
     'src/components/panel.tsx',
   ];
@@ -496,12 +496,12 @@ test(
 
       const uniBuf = buildLnk({
         isUnicode: true,
-        localBasePath: 'C:\\Users\\测试用户\\Programs\\antigravity\\Antigravity.exe',
-        name: 'Antigravity 快捷方式',
+        localBasePath: 'C:\\Users\\Người dùng Việt\\Programs\\antigravity\\Antigravity.exe',
+        name: 'Lối tắt Antigravity',
         relativePath: '..\\Programs\\antigravity\\Antigravity.exe',
-        workingDir: 'C:\\Users\\测试用户\\Programs\\antigravity',
-        arguments: '--user-data-dir="C:\\工作空间\\配置"',
-        iconLocation: 'C:\\Users\\测试用户\\Programs\\antigravity\\Antigravity.exe',
+        workingDir: 'C:\\Users\\Người dùng Việt\\Programs\\antigravity',
+        arguments: '--user-data-dir="C:\\Không gian làm việc\\Cấu hình"',
+        iconLocation: 'C:\\Users\\Người dùng Việt\\Programs\\antigravity\\Antigravity.exe',
         extraData,
       });
       const noArgsBuf = buildLnk({
@@ -570,7 +570,7 @@ test(
           '    byte[] origAnsi = File.ReadAllBytes(ansiPath);',
           '    byte[] ansiAscii = WindowsLnkCodec.UpdateArguments(origAnsi, "--remote-debugging-port=0");',
           '    WindowsLnkInfo aa = WindowsLnkCodec.ParseBuffer(ansiAscii, ansiPath);',
-          '    byte[] ansiCn = WindowsLnkCodec.UpdateArguments(origAnsi, "--tag=\\"中文\\" --remote-debugging-port=0");',
+          '    byte[] ansiCn = WindowsLnkCodec.UpdateArguments(origAnsi, "--tag=\\"Tiếng Việt\\" --remote-debugging-port=0");',
           '    WindowsLnkInfo ac = WindowsLnkCodec.ParseBuffer(ansiCn, ansiPath);',
           '',
           '    bool rejectedShort = false;',
@@ -578,8 +578,8 @@ test(
           '    bool rejectedBadHdr = false;',
           '    try { WindowsLnkCodec.ParseBuffer(new byte[80]); } catch (InvalidDataException) { rejectedBadHdr = true; }',
           '',
-          '    // 在 MTA 线程池线程调用 SaveNewShortcut，验证自动 STA 调度 + IShellLinkW/IPersistFile 无 WScript 落盘',
-          '    Task.Run(() => WindowsLnkCodec.SaveNewShortcut(createdPath, fakeExe, "--watch --lang en", workDir, "Obsidian Prism test")).GetAwaiter().GetResult();',
+          '    // Invoke SaveNewShortcut on an MTA threadpool thread to verify automatic STA dispatch + IShellLinkW/IPersistFile without WScript',
+          '    Task.Run(() => WindowsLnkCodec.SaveNewShortcut(createdPath, fakeExe, "--watch --lang en", workDir, "AGY Prism Studio test")).GetAwaiter().GetResult();',
           '    WindowsLnkInfo created1 = WindowsLnkCodec.ReadFile(createdPath);',
           '    byte[] createdOrigBytes = File.ReadAllBytes(createdPath);',
           '    WindowsLnkCodec.WriteArguments(createdPath, "--watch --lang en --remote-debugging-port=0");',
@@ -644,10 +644,10 @@ test(
           encoding: 'utf8',
         })
       );
-      assert.equal(out.u1Target, 'C:\\Users\\测试用户\\Programs\\antigravity\\Antigravity.exe');
-      assert.equal(out.u1Args, '--user-data-dir="C:\\工作空间\\配置"');
-      assert.equal(out.u1Work, 'C:\\Users\\测试用户\\Programs\\antigravity');
-      assert.equal(out.u2Args, '--user-data-dir="C:\\工作空间\\配置" --remote-debugging-port=0');
+      assert.equal(out.u1Target, 'C:\\Users\\Người dùng Việt\\Programs\\antigravity\\Antigravity.exe');
+      assert.equal(out.u1Args, '--user-data-dir="C:\\Không gian làm việc\\Cấu hình"');
+      assert.equal(out.u1Work, 'C:\\Users\\Người dùng Việt\\Programs\\antigravity');
+      assert.equal(out.u2Args, '--user-data-dir="C:\\Không gian làm việc\\Cấu hình" --remote-debugging-port=0');
       assert.equal(out.u2ExtraIntact, true, 'C# MS-SHLLINK must keep ExtraData intact');
       assert.equal(out.uRoundTripExact, true, 'C# MS-SHLLINK add+strip round-trip must be byte-for-byte identical');
 
@@ -658,7 +658,7 @@ test(
       assert.equal(out.ansiAsciiUni, false, 'ANSI .lnk with ASCII args must remain ANSI');
       assert.equal(out.ansiAsciiArgs, '--remote-debugging-port=0');
       assert.equal(out.ansiCnUni, true, 'ANSI .lnk with non-ASCII args must upgrade to Unicode');
-      assert.equal(out.ansiCnArgs, '--tag="中文" --remote-debugging-port=0');
+      assert.equal(out.ansiCnArgs, '--tag="Tiếng Việt" --remote-debugging-port=0');
       assert.equal(out.ansiCnName, 'Antigravity');
       assert.equal(out.ansiCnWork, 'C:\\Apps\\antigravity');
       assert.equal(out.ansiCnExtraIntact, true, 'Unicode-upgraded .lnk must keep ExtraData byte-for-byte intact');
@@ -670,7 +670,7 @@ test(
       assert.equal(out.createdTarget.toLowerCase(), realFakeExePath.toLowerCase());
       assert.equal(out.createdArgs, '--watch --lang en');
       assert.equal(out.createdWork.toLowerCase(), realTmpDir.toLowerCase());
-      assert.equal(out.createdName, 'Obsidian Prism test');
+      assert.equal(out.createdName, 'AGY Prism Studio test');
       assert.equal(out.createdPatchedArgs, '--watch --lang en --remote-debugging-port=0');
       assert.equal(out.createdRoundTripExact, true, 'IShellLinkW-created .lnk must round-trip byte-for-byte via MS-SHLLINK');
 
@@ -698,11 +698,11 @@ test(
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-prism-selfdel-probe-'));
     try {
       const parentDir = path.join(tmpDir, 'parent-vol');
-      const installDir = path.join(parentDir, 'obsidian-prism');
+      const installDir = path.join(parentDir, 'agy-prism-studio');
       const fakeTempSame = path.join(tmpDir, 'temp-same');
       fs.mkdirSync(installDir, { recursive: true });
       fs.mkdirSync(fakeTempSame, { recursive: true });
-      const fakeSelf = path.join(installDir, 'obsidian-prism-installer.exe');
+      const fakeSelf = path.join(installDir, 'agy-prism-studio-installer.exe');
       fs.writeFileSync(fakeSelf, 'stub', 'utf8');
 
       // Find an existing drive letter different from tmpDir root if available, or simulate non-existent cross-drive temp
@@ -771,11 +771,11 @@ test(
       const realFakeTempSame = fs.realpathSync.native(fakeTempSame);
       const realParentDir = fs.realpathSync.native(parentDir);
       assert.equal(fs.realpathSync.native(path.dirname(out.sameTarget)).toLowerCase(), realFakeTempSame.toLowerCase());
-      assert.ok(path.basename(out.sameTarget).startsWith('obsidian-prism-removed-'));
+      assert.ok(path.basename(out.sameTarget).startsWith('agy-prism-studio-removed-'));
       assert.ok(out.sameTarget.endsWith('.tmp'));
 
       assert.equal(fs.realpathSync.native(path.dirname(out.crossTarget)).toLowerCase(), realParentDir.toLowerCase());
-      assert.ok(path.basename(out.crossTarget).startsWith('.obsidian-prism-removed-'));
+      assert.ok(path.basename(out.crossTarget).startsWith('.agy-prism-studio-removed-'));
       assert.ok(out.crossTarget.endsWith('.tmp'));
     } finally {
       fs.rmSync(tmpDir, { recursive: true, force: true });

@@ -95,7 +95,7 @@
         fill += diffFill * Math.min(1, dt * 6.0);
       }
 
-      // 1. 精密水平仪高阻尼重力摆
+      // 1. High-damping level pendulum
       const omegaT = 7.2;
       const zetaT = 0.40;
       let streamTorque = 0;
@@ -118,7 +118,7 @@
       if (tiltAngle < -0.11) wetLeft = Math.max(wetLeft, Math.min(0.42, (-tiltAngle - 0.08) * 1.15));
       if (tiltAngle > 0.11) wetRight = Math.max(wetRight, Math.min(0.42, (tiltAngle - 0.08) * 1.15));
 
-      // 2. 24 节点 1D 阻尼浅水波
+      // 2. 24-node 1D damped shallow-water wave
       const c2 = 380.0;
       const damp = 2.65;
       const restore = 26.0;
@@ -154,7 +154,7 @@
       wetLeft = Math.max(0, wetLeft - dt * 0.14);
       wetRight = Math.max(0, wetRight - dt * 0.14);
 
-      // 3. 流式微粒与下坠液滴/微泡物理
+      // 3. Streaming micro-particles & falling droplets/bubbles physics
       pendantProgress = Math.max(0, pendantProgress - dt * 2.0);
       if (dropCooldown > 0) dropCooldown = Math.max(0, dropCooldown - dt);
       if (streaming && fill > 0.14 && !fallingDrops.length) {
@@ -204,7 +204,7 @@
     };
   }
 
-  // ── WebGL2 Antigravity Prism 512K 光学水试管 Shader（深空电离 + 白昼高硼硅晴空蓝实验室玻璃） ──
+  // -- WebGL2 Antigravity Prism 512K Optical Vial Shader (deep-space plasma + daylight borosilicate glass) --
   const VERT_SRC = `#version 300 es
     precision highp float;
     in vec2 a_pos;
@@ -273,7 +273,7 @@
     const vec3 DAY_VIOLET = vec3(0.486, 0.227, 0.929);
     const vec3 DAY_AMBER_RED = vec3(0.918, 0.345, 0.047);
 
-    // 阵营色偏参考常量 & 深色临界态琥珀熔金色阶
+    // Camp color-bias constants & dark critical amber-gold stops
     const vec3 CLD_CONV = vec3(0.820, 0.490, 0.280);
     const vec3 CAMP_INDIGO = vec3(0.165, 0.275, 0.725);
     const vec3 CAMP_ASTRAL = vec3(0.395, 0.545, 0.980);
@@ -436,7 +436,7 @@
       highp vec2 px = vec2(v_uv.x * 96.0, scaleUv.y * 220.0);
       highp float dx = px.x - CX;
 
-      // 1. 一体封闭式修长圆角高硼硅/暗曜石纯透晶舱精确 SDF
+      // 1. Seamless rounded borosilicate/obsidian crystal capsule SDF
       highp float sdfOut = roundedBoxSdf(vec2(dx, px.y - Y_MID_OUT), vec2(R_OUT, H_BOX_OUT), RC_OUT);
       highp float distOut = -sdfOut;
       if (distOut <= -0.8) {
@@ -453,7 +453,7 @@
       vec3 col = vec3(0.0);
       float alpha = 0.0;
 
-      // 2. 实时 3D 液位与电离激光弯月面坐标
+      // 2. Live 3D liquid level & ionized laser meniscus coords
       highp float topChamber = LIP_Y + 8.0;
       highp float botChamber = HEM_Y + 14.0;
       highp float baseSurfY = botChamber - u_fill * (botChamber - topChamber);
@@ -474,7 +474,7 @@
       vec3 ionBase = evalHorizonSpectrum(hFrac);
       vec3 surfTint = evalHorizonSpectrum(0.96);
 
-      // 3. 玻璃舱空气底衬与白昼高硼硅深蓝折射侧壁
+      // 3. Air-chamber backing & daylight borosilicate refractive sidewalls
       float bodyAA = smoothstep(-0.55, 0.45, distOut);
       float uOut = clamp(dx / max(1.0, rOutAtY), -1.0, 1.0);
       float auOut = abs(uOut), auOut2 = auOut * auOut, auOutS = sqrt(auOut);
@@ -500,7 +500,7 @@
         layerOver(col, alpha, domeCol, domeGlow * mix(0.26, 0.32, u_dark));
       }
 
-      // 4. 连续电离能量柱 + 微米星尘缓升
+      // 4. Continuous ionized column + rising micro-stardust
       if (inInnerBore && px.y >= surfBackY - 0.6) {
         float boreMask = smoothstep(-0.45, 0.55, distIn) * smoothstep(-0.5, 0.5, px.y - surfBackY);
         float depthPx = max(0.0, px.y - surfCenterY);
@@ -535,7 +535,7 @@
 
         layerOver(col, alpha, clamp(ionBody, 0.0, 1.0), boreMask * mix(0.93, 0.91, u_dark));
 
-        // 4b. 失重微米星尘半调点阵（fastAsin 替代 asin）
+        // 4b. Zero-G micro-stardust halftone lattice (fastAsin)
         if (depthPx > 1.8) {
           float arcX = fastAsin(clamp(uIn, -0.96, 0.96)) * R_IN;
           float waveSyncY = slopeTilt * 0.85 + waveDisp * 0.75;
@@ -555,7 +555,7 @@
           layerOver(col, alpha, min(starCol * 1.22, 1.0), stardustVis * mix(0.62, 0.70, u_dark));
         }
 
-        // 4c. 缓升 3D 星尘微粒与晶莹气泡描边（u_tiltTrig 提至循环外，0 cos/sin）
+        // 4c. Rising 3D stardust & crisp bubble rims (u_tiltTrig hoisted, 0 cos/sin)
         if (px.y >= surfCenterY + 1.0) {
           float ca = u_tiltTrig.x, sa = u_tiltTrig.y;
           for (int i = 0; i < 8; i++) {
@@ -580,7 +580,7 @@
         }
       }
 
-      // 5. 3D 折光椭圆液面 + 高对比度弯月面刀锋（复用单次 wL/wR 斜率与曲率差）
+      // 5. 3D refractive meniscus ellipse + high-contrast knife edge (reuses wL/wR slope)
       if (inInnerBore) {
         float boreMask = smoothstep(-0.35, 0.55, distIn);
         float dFront = abs(px.y - surfFrontY);
@@ -634,7 +634,7 @@
         }
       }
 
-      // 6. 空气段内壁残留电离润湿细丝 & 显式下落光滴
+      // 6. Residual ionized wetting filaments & falling droplets in air chamber
       if (inInnerBore && px.y < surfCenterY) {
         float wetSpan = 54.0;
         vec3 wetCol = u_dark > 0.5 ? mix(surfTint, ION_HAZE, 0.48) : mix(DAY_COBALT, DAY_SKY, 0.5);
@@ -656,7 +656,7 @@
         drawIonDroplet(col, alpha, px, vec2(CX + dr.x, dr.y), dr.z, surfTint, u_dark);
       }
 
-      // 7. 垂直玻璃折射丝
+      // 7. Vertical glass refraction threads
       if (px.y > TOP_OUT + 9.0 && px.y < FLOOR_OUT - 9.0) {
         bool submerged = px.y >= surfCenterY;
         float fineAxisX = CX - R_OUT * 0.72 + (submerged ? 1.0 : 0.0);
@@ -687,7 +687,7 @@
       vec3 rimCol = u_dark > 0.5 ? mix(darkRimLeft, vec3(0.20, 0.30, 0.46), smoothstep(-0.6, 0.7, uOut)) : lightRim;
       layerOver(col, alpha, rimCol, rimMask * mix(0.82, 0.84, u_dark));
 
-      // 8. Mono 钛银单色纯化 + 抖动 + 刻度小纹理 premultiplied alpha 混合叠加
+      // 8. Mono titanium-silver desat + dither + tick texture premultiplied alpha composite
       if (u_accent > 2.5 && u_critical < 0.5) {
         float monoLum = dot(col, vec3(0.299, 0.587, 0.114));
         col = mix(col, vec3(monoLum * 0.99, monoLum, monoLum * 1.01), 0.94);
@@ -781,7 +781,7 @@
   }
 
   /**
-   * 挂载 1:1 物理反重力 512K 光学水试管渲染器到指定 <canvas>
+   * Mount 1:1 physical 512K optical vial renderer onto a <canvas>
    */
   function mountPhysicalWaterVial(canvas, options = {}) {
     const cssW = 96;
@@ -970,7 +970,7 @@
           }
         }
       } catch (err) {
-        if (typeof console !== 'undefined') console.warn('[vial-core] WebGL2 不可用，降级 2D：', err && err.message);
+        if (typeof console !== 'undefined') console.warn('[vial-core] WebGL2 unavailable, falling back to 2D:', err && err.message);
         glState = null;
       }
       if (!glState) ensure2dFallback();
@@ -1057,7 +1057,7 @@
     };
     ptrToggle(canvas, true);
 
-    // 右侧 512K 动态激光微刻标尺（浅色加深为清晰石板蓝灰 rgba(30, 41, 59, 0.62)）
+    // Right-side 512K laser-etched scale ruler (light mode slate blue rgba(30, 41, 59, 0.62))
     const drawScaleMarks = (ctx, st, curFill) => {
       const isDark = Boolean(st.isDark);
       const maxTok = Number(st.maxTokens) > 0 ? Number(st.maxTokens) : 512000;
@@ -1130,7 +1130,7 @@
       ctx.restore();
     };
 
-    // 2D 降级保底：与 WebGL2 视觉一致的白昼高硼硅折射侧壁 + 皇家钴蓝至晴空蔚蓝液柱
+    // 2D fallback matching WebGL2 daylight borosilicate sidewalls & cobalt-to-azure liquid column
     const gradCache = new Map();
     const getIonCylGrad = (ctx, isDark, tone = 'cobalt') => {
       const key = `${isDark ? 'd' : 'l'}:${tone}`;
@@ -1192,12 +1192,12 @@
 
       ctx.save();
 
-      // 1. 高硼硅/暗曜石对称胶囊空气腔背衬与折射侧壁
+      // 1. Symmetric borosilicate/obsidian air-chamber backing & sidewalls
       traceClosedCapsule(ctx, TUBE_X, TUBE_OUT_R, TOP_OUT, FLOOR_OUT, RC_OUT, RC_OUT);
       ctx.fillStyle = isDark ? (tone === 'mono' ? 'rgba(24, 24, 27, 0.14)' : 'rgba(11, 16, 30, 0.12)') : getAirGlassGrad2D(ctx, tone);
       ctx.fill();
 
-      // 2. 连续电离能量柱
+      // 2. Continuous ionized energy column
       if (surfY < FLOOR_IN - 0.5) {
         const liqGrad = ctx.createLinearGradient(TUBE_X, FLOOR_IN, TUBE_X, Math.min(FLOOR_IN - 6, surfY));
         const stops = isCrit
@@ -1220,7 +1220,7 @@
         ctx.fillStyle = getIonCylGrad(ctx, isDark, tone); ctx.fill();
       }
 
-      // 3. 失重微米星尘点阵与晶莹气泡描边
+      // 3. Zero-G stardust lattice & bubble outlines
       ctx.fillStyle = isDark
         ? isClaude
           ? 'rgba(182, 198, 255, 0.50)'
@@ -1266,7 +1266,7 @@
         ctx.fill();
       }
 
-      // 4. 3D 弯月面与色调一致的折射刀锋
+      // 4. 3D meniscus & tone-matched refractive rim
       ctx.save();
       ctx.translate(TUBE_X, surfY); ctx.rotate(tilt);
       ctx.fillStyle = isCrit ? 'rgba(234, 88, 12, 0.44)' : tCol(isDark ? 'rgba(212, 212, 216, 0.32)' : 'rgba(82, 82, 91, 0.48)', isDark ? 'rgba(251, 191, 36, 0.36)' : 'rgba(217, 119, 6, 0.50)', isDark ? 'rgba(196, 181, 253, 0.36)' : 'rgba(124, 58, 237, 0.50)', isDark ? 'rgba(92, 198, 252, 0.36)' : 'rgba(2, 132, 199, 0.56)');
@@ -1277,7 +1277,7 @@
       ctx.beginPath(); ctx.ellipse(0, 0, TUBE_IN_R - 0.3, 4.0, 0, 0, Math.PI); ctx.stroke();
       ctx.restore();
 
-      // 4b. 悬停切片图例时的 1px 光学聚焦环（2D 保底与 WebGL2 一致）
+      // 4b. 1px optical focus ring on slice legend hover (matches WebGL2)
       if (typeof st.hoveredSlice === 'number' && st.hoveredSlice >= 0 && surfY < FLOOR_IN - 2) {
         const rt = Array.isArray(st.ratios) ? st.ratios : [0.08, 0.27, 0.12];
         const sumR = Math.max(1e-3, (Number(rt[0]) || 0) + (Number(rt[1]) || 0) + (Number(rt[2]) || 0));
@@ -1298,7 +1298,7 @@
         ctx.restore();
       }
 
-      // 5. 垂直折射丝（浅色空气段冷蓝折射丝 + 水柱段晶白高光丝）与外轮廓描边
+      // 5. Vertical refraction threads (cool-blue air + crystal-white liquid) & outer stroke
       const threadX = TUBE_X - TUBE_OUT_R * 0.72;
       const topThreadY = TOP_OUT + 16;
       const botThreadY = FLOOR_OUT - 16;

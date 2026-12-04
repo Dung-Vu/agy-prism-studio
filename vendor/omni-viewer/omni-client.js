@@ -1,4 +1,4 @@
-// Obsidian Prism — Omni Native Browser Router, Context Menu & Streaming Workbench Client (Ch2)
+// AGY Prism Studio — Omni Native Browser Router, Context Menu & Streaming Workbench Client (Ch2)
 // Guarantees: 0 custom side-dock, right-click menu in #ag-prism-overlay-portal, CSS.highlights zero-DOM-mutation + span fallback, style.css token alignment & zero-residue destroy()/sync().
 
 (function (root, factory) {
@@ -148,7 +148,7 @@
     'g'
   );
 
-  const TRAILING_PUNCT_RE = /[.,;:!?。，；：！？、）】》"'`]+$/;
+  const TRAILING_PUNCT_RE = /[.,;:!?"'`]+$/;
 
   function shortStableHash(input) {
     const str = String(input || '');

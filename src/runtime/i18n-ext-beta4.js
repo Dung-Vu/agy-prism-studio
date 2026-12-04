@@ -1,4 +1,4 @@
-// Beta.4 独立扩展词典（vi / en）
+// Beta.4 standalone extension locale table (vi / en)
 (function (root, factory) {
   const api = factory();
   if (root) root.__agPrismI18nExtBeta4 = api;
@@ -14,7 +14,7 @@
   const LOCALES = Object.freeze(['vi', 'en']);
   const LOCALE_INDEX = Object.freeze(Object.fromEntries(LOCALES.map((l, i) => [l, i])));
 
-  // 列序严格对齐 LOCALES：[vi, en]
+  // Column order strictly matches LOCALES: [vi, en]
   const TABLE = Object.freeze({
     setPerformanceModeTitle: [
       "Chế độ hiệu năng",

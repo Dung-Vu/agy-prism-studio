@@ -1,4 +1,4 @@
-// Obsidian Prism 显式分层有限状态机（Host FSM + Per-Window Entry FSM + Per-Channel 熔断器 + 配置 SHA-256 指纹 + 目标事件过滤）
+// AGY Prism Studio explicit layered FSM (Host FSM + Per-Window Entry FSM + Per-Channel circuit breaker + config SHA-256 fingerprint + target event filter)
 import crypto from 'node:crypto';
 import { sanitizeLogLine } from '../../sidecars/daemon/redact.mjs';
 import { extractScopeKeyFromUri } from './telemetry-scope.mjs';
@@ -84,9 +84,9 @@ export function transitionEntryState(entry, nextState, reason = '') {
 }
 
 /**
- * 处理 Ch1 主包注入结果，维护显式 Per-Window Entry FSM 迁移。
- * 当返回 `{ status: 'deferred' }` 时迁入 `AWAITING_DOM`（单文档周期内重试上限 <= 3），
- * 期间绝不归零 `healthyStreak` 退避，彻底根治 `sidebarHostVerified=false` 触发的高频 546 KB 重注死循环。
+ * Handle Ch1 main-bundle injection results and drive explicit Per-Window Entry FSM transitions.
+ * On `{ status: 'deferred' }`, enters `AWAITING_DOM` (capped at <= 3 retries per document lifecycle)
+ * without resetting `healthyStreak`, preventing high-frequency 546 KB re-injection loops when `sidebarHostVerified=false`.
  */
 export function recordEntryCh1Outcome(entry, res, docGen = null) {
   if (!entry || typeof entry !== 'object') return { state: ENTRY_FSM_STATES.DETACHED, deferred: false, exhausted: false };
@@ -116,7 +116,7 @@ export function recordEntryCh1Outcome(entry, res, docGen = null) {
     }
     entry.awaitingDomAttempts = Math.min(AWAITING_DOM_MAX_ATTEMPTS, (entry.awaitingDomAttempts || 0) + 1);
     entry._domReadySignal = false;
-    // 保持或建立正向退避，绝不因 deferred 归零 healthyStreak 导致高频空转
+    // Keep or establish positive backoff; never reset healthyStreak on deferred to avoid busy loops
     if (!Number.isFinite(entry.healthyStreak) || entry.healthyStreak < 1) {
       entry.healthyStreak = 1;
     }
@@ -133,9 +133,9 @@ export function recordEntryCh1Outcome(entry, res, docGen = null) {
 }
 
 /**
- * 窗口收到 `Page.domContentLoadedEventFired` / `Page.loadEventFired` 时调用。
- * 返回 true 表示允许在 `AWAITING_DOM` 状态下推进下一次有限重试（总上限 <= 3 次）；
- * 若已耗尽 3 次上限，则拦截重复全量重注直至下一次文档导航发生。
+ * Called on `Page.domContentLoadedEventFired` / `Page.loadEventFired`.
+ * Returns true to allow the next bounded retry in `AWAITING_DOM` (max <= 3 total);
+ * once exhausted, blocks further full re-injections until the next document navigation.
  */
 export function onEntryDomReadySignal(entry) {
   if (!entry || typeof entry !== 'object') return false;
@@ -154,7 +154,7 @@ export function onEntryDomReadySignal(entry) {
 }
 
 /**
- * 判断当前是否处于 `AWAITING_DOM` 静默等待期，需拦截全量 546 KB Ch1 重注并保留 `healthyStreak` 退避。
+ * Check whether currently in `AWAITING_DOM` quiet wait to suppress full 546 KB Ch1 re-injection while preserving `healthyStreak` backoff.
  */
 export function shouldHoldAwaitingDomReinject(entry) {
   if (!entry || typeof entry !== 'object') return false;
@@ -169,12 +169,12 @@ export function shouldHoldAwaitingDomReinject(entry) {
   if (entry.awaitingDomAttempts >= AWAITING_DOM_MAX_ATTEMPTS) {
     return true;
   }
-  // 未耗尽 3 次上限时，仅允许由 domContentLoaded/load 显式信号唤醒一次重试，周期 tick 不重注 Ch1
+  // Before exhausting the 3-retry cap, only wake one retry on explicit domContentLoaded/load events; periodic ticks skip Ch1 re-injection
   return !entry._domReadySignal;
 }
 
 /**
- * 主文档导航或上下文清空时重置窗口文档代际 FSM 状态及全部通道熔断器。
+ * Reset document-generation FSM state and all channel circuit breakers on main-document navigation or context clear.
  */
 export function resetEntryForNewDocument(entry) {
   if (!entry || typeof entry !== 'object') return;
@@ -186,7 +186,7 @@ export function resetEntryForNewDocument(entry) {
   resetAllChannelCircuits(entry);
 }
 
-// ── Per-Channel 独立状态与 3 次连续失败熔断器 ───────────────────────────────
+// -- Per-Channel state & 3-consecutive-failure circuit breaker ----------------
 export function getChannelState(entry, channelId) {
   if (!entry || typeof entry !== 'object' || !channelId) return null;
   ensureEntryFsm(entry);
@@ -270,7 +270,7 @@ export function isChannelInCooldown(entry, channelId, now = Date.now()) {
   const st = entry?.channelStates?.[channelId];
   if (!st || st.status !== CHANNEL_FSM_STATES.COOLDOWN) return false;
   if (st.cooldownUntil > now) return true;
-  // 冷却到期：允许下一次探测恢复尝试（保持 failCount 以便连续失败再次快速熔断）
+  // Cooldown elapsed: allow next recovery probe (retain failCount so repeated failures trip quickly)
   return false;
 }
 
@@ -291,7 +291,7 @@ export function resetAllChannelCircuits(entry) {
   }
 }
 
-// ── 配置内容 SHA-256 指纹去重器（彻底替代 650ms 墙钟窗口） ──────────────────
+// -- Config SHA-256 fingerprint deduplicator (replaces 650ms wall-clock window) -
 function _canonicalizeValue(val) {
   if (val === null || typeof val !== 'object') return val;
   if (Array.isArray(val)) return val.map(_canonicalizeValue);
@@ -343,9 +343,9 @@ export class ConfigFingerprintTracker {
   }
 
   /**
-   * 检查磁盘最新配置是否与已应用/自身刚落盘的归一化内容指纹一致。
-   * 一致则幂等返回 `{ changed: false }`（零自激回声，与延迟 100ms 还是 3000ms 无关）；
-   * 不一致则立即返回 `{ changed: true, hash }`（哪怕外部改写发生在内部写盘 50ms 后也绝不静默丢更新）。
+   * Compare the latest normalized on-disk config hash against the last applied/self-written fingerprint.
+   * Returns `{ changed: false }` idempotently when identical (zero self-echo regardless of 100ms vs 3000ms delay),
+   * or `{ changed: true, hash }` immediately when different (even if externally modified 50ms after an internal write).
    */
   checkExternalChange(diskCfgOrRaw) {
     const hash = computeConfigFingerprint(diskCfgOrRaw);
@@ -365,7 +365,7 @@ export class ConfigFingerprintTracker {
   }
 }
 
-// ── Target.targetInfoChanged 实质变化判定器（防 25Hz 忙轮询） ─────────────────
+// -- Target.targetInfoChanged substantive-change detector (prevents 25Hz polling)
 export function extractSignificantTargetUrl(rawUrl) {
   const s = String(rawUrl || '').trim();
   if (!s) return '';
@@ -380,8 +380,8 @@ export function extractSignificantTargetUrl(rawUrl) {
 }
 
 /**
- * 判断两次 URL 变化是否仍属于同一 SPA 文档路由（如纯 `?tab=` 查询参数抖动），
- * 仅在 protocol/host/pathname/hash、remoteAuthority 及解析出的远程 scope 完全一致时返回 true。
+ * Check whether two URLs stay on the same SPA route (e.g. pure `?tab=` query churn):
+ * returns true only when protocol/host/pathname/hash, remoteAuthority, and resolved remote scope all match.
  */
 export function isSameSpaDocumentRoute(prevUrl, nextUrl) {
   if (!prevUrl || !nextUrl || typeof prevUrl !== 'string' || typeof nextUrl !== 'string') return false;
@@ -399,8 +399,8 @@ export function isSameSpaDocumentRoute(prevUrl, nextUrl) {
 }
 
 /**
- * 判断 `Target.targetInfoChanged` 是否包含实质变化（origin/pathname/search 改变或目标类型/附着状态跃迁）。
- * 忽略无意义的 `#hash` 锚点变动或 `title` 高频抖动，根治 25Hz 忙轮询。
+ * Check whether `Target.targetInfoChanged` represents a substantive change (origin/pathname/search or target type/attached transition),
+ * ignoring no-op `#hash` anchor or `title` churn to eliminate 25Hz busy polling.
  */
 export function evaluateTargetInfoChange(existing, nextInfo) {
   if (!existing || !nextInfo || typeof nextInfo !== 'object') {

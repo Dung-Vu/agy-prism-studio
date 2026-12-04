@@ -1,11 +1,9 @@
 #!/usr/bin/env node
-// Build standalone Windows installer.exe & watcher.exe for Obsidian Prism (obsidian-prism).
+// Build standalone Windows installer.exe & watcher.exe for AGY Prism Studio (agy-prism-studio).
 // Zero external npm dependencies: uses built-in Node zlib + Windows .NET Framework csc.exe.
-// Supports SignPath Foundation two-step signing:
-//   Step 1: node scripts/build-installer.mjs --watcher-only --out dist/unsigned/obsidian-prism-watcher.exe
-//   (Sign obsidian-prism-watcher.exe via SignPath)
-//   Step 2: node scripts/build-installer.mjs --prebuilt-watcher dist/signed/obsidian-prism-watcher.exe --out dist/unsigned/obsidian-prism-installer.exe
-//   (Sign obsidian-prism-installer.exe via SignPath)
+// Supports optional two-step watcher/installer packaging:
+//   Step 1: node scripts/build-installer.mjs --watcher-only --out dist/agy-prism-studio-watcher.exe
+//   Step 2: node scripts/build-installer.mjs --prebuilt-watcher dist/agy-prism-studio-watcher.exe --out dist/agy-prism-studio-installer.exe
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -72,9 +70,9 @@ function generateAssemblyInfoCs({ title, description, version, windows4 }) {
     '',
     `[assembly: AssemblyTitle("${escapeCSharpString(title)}")]`,
     `[assembly: AssemblyDescription("${escapeCSharpString(description)}")]`,
-    '[assembly: AssemblyCompany("Obsidian Prism Open Source Contributors")]',
-    '[assembly: AssemblyProduct("Obsidian Prism")]',
-    `[assembly: AssemblyCopyright("Copyright (c) ${year} Obsidian Prism Contributors. Licensed under GPL-3.0-only.")]`,
+    '[assembly: AssemblyCompany("Dung-Vu")]',
+    '[assembly: AssemblyProduct("AGY Prism Studio")]',
+    `[assembly: AssemblyCopyright("Copyright (c) ${year} Dung-Vu. Licensed under GPL-3.0-only.")]`,
     `[assembly: AssemblyVersion("${escapeCSharpString(windows4)}")]`,
     `[assembly: AssemblyFileVersion("${escapeCSharpString(windows4)}")]`,
     `[assembly: AssemblyInformationalVersion("${escapeCSharpString(version)}")]`,
@@ -87,8 +85,8 @@ function compileWatcherBinary({ csc, icoPath, stageDir, watcherOut, verInfo }) {
   fs.writeFileSync(
     watcherAsmInfoPath,
     generateAssemblyInfoCs({
-      title: 'Obsidian Prism Watcher',
-      description: 'Obsidian Prism Background Optical Bridge Watcher for Antigravity',
+      title: 'AGY Prism Studio Watcher',
+      description: 'AGY Prism Studio Background Optical Bridge Watcher for Antigravity',
       version: verInfo.version,
       windows4: verInfo.windows4,
     }),
@@ -143,14 +141,14 @@ function resolveValidatedPrebuiltWatcher(prebuiltWatcherPath) {
   return resolved;
 }
 
-function buildWatcher({ outputPath = path.join(ROOT_DIR, 'dist', 'obsidian-prism-watcher.exe'), version = null } = {}) {
+function buildWatcher({ outputPath = path.join(ROOT_DIR, 'dist', 'agy-prism-studio-watcher.exe'), version = null } = {}) {
   const csc = findCsc();
   const verInfo = resolveBuildVersion(version);
   const stageDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-prism-watcher-build-'));
   try {
     const icoPath = path.join(stageDir, 'app.ico');
     fs.writeFileSync(icoPath, buildMultiResIco());
-    const watcherTemp = path.join(stageDir, 'obsidian-prism-watcher.exe');
+    const watcherTemp = path.join(stageDir, 'agy-prism-studio-watcher.exe');
     compileWatcherBinary({ csc, icoPath, stageDir, watcherOut: watcherTemp, verInfo });
 
     const resolvedOut = path.resolve(outputPath);
@@ -198,7 +196,7 @@ function buildInstaller({
     if (prebuiltWatcherPath) {
       watcherPath = resolveValidatedPrebuiltWatcher(prebuiltWatcherPath);
     } else {
-      watcherPath = path.join(stageDir, 'obsidian-prism-watcher.exe');
+      watcherPath = path.join(stageDir, 'agy-prism-studio-watcher.exe');
       compileWatcherBinary({ csc, icoPath, stageDir, watcherOut: watcherPath, verInfo });
     }
 
@@ -207,7 +205,7 @@ function buildInstaller({
     const watcherBytes = fs.readFileSync(watcherPath);
 
     const topEntries = [
-      { name: 'obsidian-prism-watcher.exe', data: watcherBytes },
+      { name: 'agy-prism-studio-watcher.exe', data: watcherBytes },
       { name: 'manifest.json', data: Buffer.from(manifestJson, 'utf8') },
       { name: 'style.css', data: Buffer.from(cdp.readCss(), 'utf8') },
       { name: 'config.json', data: fs.readFileSync(activeConfigFile) },
@@ -239,8 +237,8 @@ function buildInstaller({
     fs.writeFileSync(
       installerAsmInfoPath,
       generateAssemblyInfoCs({
-        title: 'Obsidian Prism Installer',
-        description: 'Obsidian Prism Standalone Installer & Uninstaller for Antigravity',
+        title: 'AGY Prism Studio Installer',
+        description: 'AGY Prism Studio Standalone Installer & Uninstaller for Antigravity',
         version: verInfo.version,
         windows4: verInfo.windows4,
       }),
@@ -324,7 +322,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === __filename) {
   }
   const finalOut = outputPath || (
     watcherOnly
-      ? path.join(ROOT_DIR, 'dist', 'obsidian-prism-watcher.exe')
+      ? path.join(ROOT_DIR, 'dist', 'agy-prism-studio-watcher.exe')
       : path.join(ROOT_DIR, 'installer.exe')
   );
   const res = buildInstaller({ outputPath: finalOut, watcherOnly, prebuiltWatcherPath, version });

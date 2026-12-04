@@ -1679,7 +1679,7 @@ namespace AgyClaudeStyle
                     home = hd + hp;
                 }
             }
-            return Path.Combine(home ?? "", ".gemini", "config", "plugins", "obsidian-prism");
+            return Path.Combine(home ?? "", ".gemini", "config", "plugins", "agy-prism-studio");
         }
 
         public static int? ReadNativeDaemonPid(string pluginDir)
@@ -1946,7 +1946,9 @@ namespace AgyClaudeStyle
             {
                 string name = (proc.ProcessName ?? "").ToLowerInvariant();
                 if (string.IsNullOrEmpty(name)) return false;
-                if (name == "obsidian-prism-watcher" ||
+                if (name == "agy-prism-studio-watcher" ||
+                    name == "obsidian-prism-watcher" ||
+                    name.Contains("agy-prism-studio") ||
                     name.Contains("obsidian-prism") ||
                     name.Contains("agy-claude-style"))
                 {
@@ -1977,7 +1979,8 @@ namespace AgyClaudeStyle
                         }
                         return false;
                     }
-                    if (cmd.Contains("obsidian-prism") ||
+                    if (cmd.Contains("agy-prism-studio") ||
+                        cmd.Contains("obsidian-prism") ||
                         cmd.Contains("antigravity-prism") ||
                         cmd.Contains("agy-claude-style") ||
                         cmd.Contains("sidecars/daemon/main.mjs") ||
@@ -2023,7 +2026,7 @@ namespace AgyClaudeStyle
                         return false;
                     }
                     if (cmd.Contains("--type=")) return false;
-                    bool hasPrismOwner = cmd.Contains("obsidian-prism") || cmd.Contains("antigravity-prism") || cmd.Contains("agy-claude-style");
+                    bool hasPrismOwner = cmd.Contains("agy-prism-studio") || cmd.Contains("obsidian-prism") || cmd.Contains("antigravity-prism") || cmd.Contains("agy-claude-style");
                     if (!hasPrismOwner && !string.IsNullOrEmpty(pluginDir))
                     {
                         string normPlugin = pluginDir.Replace('\\', '/').TrimEnd('/').ToLowerInvariant();
@@ -2161,7 +2164,7 @@ namespace AgyClaudeStyle
                     }
                     Dictionary<string, object> entryObj = null;
                     object existingEntry;
-                    if (pluginsObj.TryGetValue("obsidian-prism", out existingEntry) && existingEntry is Dictionary<string, object>)
+                    if (pluginsObj.TryGetValue("agy-prism-studio", out existingEntry) && existingEntry is Dictionary<string, object>)
                     {
                         entryObj = (Dictionary<string, object>)existingEntry;
                     }
@@ -2170,11 +2173,12 @@ namespace AgyClaudeStyle
                         entryObj = new Dictionary<string, object>(StringComparer.Ordinal);
                     }
                     entryObj["enabled"] = true;
-                    pluginsObj["obsidian-prism"] = entryObj;
-                    if (pluginsObj.ContainsKey("antigravity-prism"))
-                    {
-                        pluginsObj.Remove("antigravity-prism");
-                    }
+                    pluginsObj["agy-prism-studio"] = entryObj;
+                    pluginsObj.Remove("obsidian-prism");
+                    pluginsObj.Remove("antigravity-prism");
+                    object sc;
+                    if (rootObj.TryGetValue("sidecars", out sc) && sc is Dictionary<string, object>)
+                        ((Dictionary<string, object>)sc).Remove("obsidian-prism/daemon");
                     AtomicWriteJson(cfgPath, rootObj);
                     return true;
                 }
@@ -2188,18 +2192,16 @@ namespace AgyClaudeStyle
                         if (parsed != null)
                         {
                             bool changed = false;
-                            object pVal;
+                            object pVal, sVal;
                             if (parsed.TryGetValue("plugins", out pVal) && pVal is Dictionary<string, object>)
                             {
                                 Dictionary<string, object> pDict = (Dictionary<string, object>)pVal;
-                                if (pDict.Remove("obsidian-prism")) changed = true;
-                                if (pDict.Remove("antigravity-prism")) changed = true;
+                                changed |= pDict.Remove("agy-prism-studio") | pDict.Remove("obsidian-prism") | pDict.Remove("antigravity-prism");
                             }
-                            object sVal;
                             if (parsed.TryGetValue("sidecars", out sVal) && sVal is Dictionary<string, object>)
                             {
                                 Dictionary<string, object> sDict = (Dictionary<string, object>)sVal;
-                                if (sDict.Remove("obsidian-prism/daemon")) changed = true;
+                                changed |= sDict.Remove("agy-prism-studio/daemon") | sDict.Remove("obsidian-prism/daemon");
                             }
                             if (changed)
                             {
@@ -2208,7 +2210,7 @@ namespace AgyClaudeStyle
                         }
                     }
                 }
-                string cacheFile = Path.Combine(cfgDir, "obsidian-prism-thought-cache.json");
+                string cacheFile = Path.Combine(cfgDir, "agy-prism-studio-thought-cache.json");
                 if (!IsUnsafeReparsePoint(cacheFile) && File.Exists(cacheFile))
                 {
                     try
@@ -3342,17 +3344,17 @@ namespace AgyClaudeStyle
         public static string GetCdpRelaunchPromptCaption()
         {
             return InstallerI18n.Tr(
-                "Obsidian Prism · Khôi phục kết nối giao diện",
-                "Obsidian Prism · Restore UI Connection");
+                "AGY Prism Studio · Khôi phục kết nối giao diện",
+                "AGY Prism Studio · Restore UI Connection");
         }
 
         public static string GetCdpRelaunchPromptText()
         {
             return InstallerI18n.Tr(
-                "Antigravity có vẻ đã được cập nhật hoặc khởi chạy mà không có cờ cầu nối CDP cục bộ (--remote-debugging-port=0).\r\nCác lối tắt đã được tự động cập nhật.\r\n\r\nMở lại Antigravity ngay để khôi phục giao diện Obsidian Prism?",
+                "Antigravity có vẻ đã được cập nhật hoặc khởi chạy mà không có cờ cầu nối CDP cục bộ (--remote-debugging-port=0).\r\nCác lối tắt đã được tự động cập nhật.\r\n\r\nMở lại Antigravity ngay để khôi phục giao diện AGY Prism Studio?",
                 "Antigravity appears to have updated or launched without the local optical bridge flag (--remote-debugging-port=0).\r\n" +
                 "Your shortcuts have been automatically updated.\r\n\r\n" +
-                "Reopen Antigravity now to restore the Obsidian Prism interface?");
+                "Reopen Antigravity now to restore the AGY Prism Studio interface?");
         }
 
         public static bool PromptUserForCdpRelaunch()
@@ -3940,7 +3942,7 @@ namespace AgyClaudeStyle
                 "        if (document.documentElement && !document.documentElement.hasAttribute('data-ag-prism')) document.documentElement.setAttribute('data-ag-prism', "
             ).Append(verJson).Append(
                 ");\n      } catch (e) {\n        status = 'error: ' + (e && e.message ? e.message : String(e));\n" +
-                "        if (typeof console !== 'undefined' && console.error) console.error('[obsidian-prism] init error:', e);\n" +
+                "        if (typeof console !== 'undefined' && console.error) console.error('[agy-prism-studio] init error:', e);\n" +
                 "      }\n    };\n\n    if (document.documentElement) mount();\n    else {\n      status = 'deferred';\n" +
                 "      const onReady = () => { if (document.documentElement) { document.removeEventListener('readystatechange', onReady); document.removeEventListener('DOMContentLoaded', onReady); mount(); } };\n" +
                 "      document.addEventListener('readystatechange', onReady);\n      document.addEventListener('DOMContentLoaded', onReady);\n    }\n" +

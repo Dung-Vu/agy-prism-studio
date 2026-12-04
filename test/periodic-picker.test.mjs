@@ -37,7 +37,7 @@ const require = createRequire(import.meta.url);
 const cdp = require(path.join(ROOT_DIR, 'cdp.js'));
 
 /**
- * 构造轻量高保真 DOM + 假时钟 + 事件捕获/冒泡沙盒（零外部依赖，严格对称计数监听与定时器）
+ * Build lightweight high-fidelity DOM + fake timers + capture/bubble event sandbox (0 deps, symmetric listener/timer counting)
  */
 function createMock2DContext() {
   const drawnTexts = [];
@@ -2308,11 +2308,11 @@ test('V6 Dual-mode wallpapers (8 clean WebP data URIs) & oled-cyber-screen.js da
       symbol: 'He',
       elementEn: 'Helium',
       title: '2 He · Helium — Unreleased',
-      chemLabel: '氦',
-      subtitle: '第 18 族 · 惰性气体 · 尚未开放的化学元素席位',
+      chemLabel: 'Heli',
+      subtitle: 'Group 18 · Noble Gas · Unreleased chemical element slot',
       isAvailable: false,
-      unreleasedText: '未发布 · 锁定盲键',
-      effortTitle: '元素状态',
+      unreleasedText: 'Unreleased · Locked Blind Key',
+      effortTitle: 'Element Status',
       levels: [],
     },
     { id: 'obsidian-dark', isLight: false, isMono: false, primaryHex: '#487396' },
@@ -2330,7 +2330,7 @@ test('V6 Dual-mode wallpapers (8 clean WebP data URIs) & oled-cyber-screen.js da
       groupCode: 'G18',
       symbol: 'He',
       title: '2 He · Helium — Unreleased',
-      chemLabel: '氦',
+      chemLabel: 'Heli',
       isAvailable: false,
       levels: [],
     },
@@ -4300,10 +4300,8 @@ test('V11 Drawer<->Fullscreen Stage Mode Auto-Reset, Zero-Reflow Drag, 50ms Mome
 });
 
 test('V11 Hard Gate Audit: Zero 256K Hardcode, Pure LF, Zero Unsafe Sinks, Channel 1 Budget (< 686,080 B) & sidebarStudio === off', () => {
-  const demoHtmlFile = path.join(ROOT_DIR, 'workbench', 'periodic-demo.html');
   const targets = [
     ...ALL_PERIODIC_FILES,
-    demoHtmlFile,
     __filename,
   ];
   for (const fp of targets) {
@@ -5638,7 +5636,6 @@ test('V14 Review Hardening: Mono+Orch Zero Chroma Leak, Generic Aux Isolation, C
   const oledSrc = fs.readFileSync(OLED_SCREEN_FILE, 'utf8');
   const glSrc = fs.readFileSync(KEYBOARD_3D_FILE, 'utf8');
   const bentoSrc = fs.readFileSync(BENTO_UI_FILE, 'utf8');
-  const demoSrc = fs.readFileSync(path.join(ROOT_DIR, 'workbench', 'periodic-demo.html'), 'utf8');
 
   // 1) Zero forced async data-URI delay & zero brightness(1.02) highlight-clipping cliff in light mode
   assert.equal(oledSrc.includes("img.decoding = 'async'"), false, 'Inline base64 WebP banners must not force deferred async decoding');
@@ -5656,10 +5653,6 @@ test('V14 Review Hardening: Mono+Orch Zero Chroma Leak, Generic Aux Isolation, C
       glSrc.includes('vec3 orchRimLin = isMonoKey > 0.5') &&
       bentoSrc.includes('#ag-prism-periodic-picker-root[data-mono="1"]'),
     'Both WebGL2 #0 Orch keycap shader and MOD-02 dual-core topology must honor isMono monochrome contract'
-  );
-  assert.ok(
-    demoSrc.includes('.demo-studio-bar[data-stage="fullscreen"]'),
-    'Workbench demo studio bar must offset cleanly in fullscreen stage mode without touching documentElement'
   );
 
   // 3) Runtime check: isMono=true + #0 Orch latched on oled-cyber-screen emits ZERO violet/gold color stops
@@ -7441,11 +7434,11 @@ test('v1.0.8-beta (l) host-i18n ag-pp- whitelist + #ag-prism-periodic-picker-roo
     root: i18nEnv.window,
     doc: i18nEnv.document,
     mode: 'on',
-    dict: { exact: { Settings: '设置', Carbon: '碳', 'Telemetry Offline': '遥测离线' }, patterns: [] },
+    dict: { exact: { Settings: 'Cài đặt', Carbon: 'Cacbon', 'Telemetry Offline': 'Đo từ xa ngoại tuyến' }, patterns: [] },
   });
   i18nInst.scan();
-  assert.equal(hostBtn.textContent, '设置', 'Host UI outside ag-pp- must still be translated by host-i18n');
-  assert.equal(rootEl.textContent.includes('遥测离线'), false, 'host-i18n must never translate #ag-prism-periodic-picker-root');
+  assert.equal(hostBtn.textContent, 'Cài đặt', 'Host UI outside ag-pp- must still be translated by host-i18n');
+  assert.equal(rootEl.textContent.includes('Đo từ xa ngoại tuyến'), false, 'host-i18n must never translate #ag-prism-periodic-picker-root');
   i18nInst.destroy();
 
   // 2) zh=false across 8 modules emits strictly ZERO CJK characters
@@ -7531,7 +7524,7 @@ test('v1.0.8-beta live-fix (1) 300Hz WebGL2 hot-path: 0 per-frame dynMesh rebuil
   const kb3dSrc = fs.readFileSync(KEYBOARD_3D_FILE, 'utf8');
   assert.ok(kb3dSrc.includes('function pushVertexRawNormal('), 'keyboard-3d-gl.js must define pushVertexRawNormal');
   assert.ok(kb3dSrc.includes('clamp(a_normal.x, 0.005, 0.065)'), 'SOLID_VS must clamp bokeh mSize <= 0.065U');
-  const bokehBlockStart = kb3dSrc.indexOf('/* 4. 柔焦光学散景微星尘');
+  const bokehBlockStart = kb3dSrc.indexOf('/* 4. Soft optical bokeh motes');
   const bokehBlock = kb3dSrc.slice(bokehBlockStart, bokehBlockStart + 1800);
   assert.equal(bokehBlock.includes('mb.pushVertex('), false, 'Bokeh motes must never call normalizing mb.pushVertex()');
   assert.ok(bokehBlock.includes('mb.pushVertexRawNormal('), 'Bokeh motes must call mb.pushVertexRawNormal()');
@@ -7743,7 +7736,7 @@ test('v1.0.8-beta perf-dom-bg: 3D hit-layer pointer isolation, event bubble fire
     ],
   };
 
-  // 1) 追踪宿主冒泡事件与悬停态遥测 DOM 扫描
+  // 1) Track host bubble events and hover telemetry DOM scans
   let hostBubbleHits = 0;
   for (const evType of ['pointerover', 'pointerout', 'mouseover', 'mouseout', 'pointermove']) {
     env.body.addEventListener(evType, () => {
@@ -7762,7 +7755,7 @@ test('v1.0.8-beta perf-dom-bg: 3D hit-layer pointer isolation, event bubble fire
 
   const inst = factory.mountPeriodicPicker({ root: env.window, doc: env.document, mode: 'on' });
   assert.equal(inst.open(triggerBtn), true);
-  // 首帧同步阶段应延后宿主 DOM 遥测扫描（仅在 openRafId 首帧后补扫）
+  // Defer host DOM telemetry scan during sync frame-0 (runs after openRafId first frame)
   assert.equal(telemetryDomQueries, 0, 'Synchronous open() must defer host DOM telemetry scan until post-first-frame rAF');
 
   const rootEl = env.document.getElementById('ag-prism-periodic-picker-root');
@@ -7774,24 +7767,24 @@ test('v1.0.8-beta perf-dom-bg: 3D hit-layer pointer isolation, event bubble fire
     styleEl.textContent.includes('#ag-prism-periodic-picker-root[data-gl-stage="1"] .ag-pp-hit-layer .ag-pp-hit-btn{pointer-events:none !important;}'),
     '3D/Canvas stage must disable pointer-events on 100+ overlay hit buttons'
   );
-  // 验证键盘无障碍焦点属性完好：可用键仍可 Tab 聚焦
+  // Verify keyboard accessibility focus attributes stay intact: available keys remain Tab-focusable
   const carbonKeyBtn = rootEl.querySelector('button[data-z="6"]');
   assert.equal(carbonKeyBtn.getAttribute('tabindex'), null, 'Available keycap button must stay keyboard focusable');
 
-  // 首帧 rAF 后补扫遥测生效
+  // Deferred telemetry scan runs after frame-0 rAF
   env.flushRaf();
   assert.ok(telemetryDomQueries >= 1, 'Post-first-frame rAF must hydrate host DOM telemetry');
   const telePod = rootEl.querySelector('[data-testid="ag-pp-bento-telemetry-pod"]');
   assert.ok(telePod.textContent.includes('159K') || telePod.textContent.includes('31.0%'), 'Deferred telemetry must populate MOD-02');
 
-  // 2) 容器事件冒泡防火墙：pointerover/pointerout/mouseover/mouseout/pointermove 绝不泄漏到宿主
+  // 2) Container event-bubble firewall: pointerover/pointerout/mouseover/mouseout/pointermove never leak to host
   hostBubbleHits = 0;
   for (const evType of ['pointerover', 'pointerout', 'mouseover', 'mouseout', 'pointermove']) {
     canvas1.dispatchEvent(env.createEventObj(evType, { clientX: 500, clientY: 320, relatedTarget: stageEl }));
   }
   assert.equal(hostBubbleHits, 0, 'High-frequency pointer/hover events inside picker root must never bubble to host');
 
-  // 3) 跨键帽 hoverOnly 扫键：0 次宿主 DOM 遥测扫描 + 0 个高频光标变量写到 rootEl
+  // 3) hoverOnly keycap sweep: 0 host DOM telemetry scans + 0 high-freq pointer vars written to rootEl
   const fixedStageRect = { left: 320, top: 240, width: 760, height: 340, right: 1080, bottom: 580 };
   rootEl.getBoundingClientRect = () => ({ left: 0, top: 230, width: 1280, height: 360, right: 1280, bottom: 590 });
   stageEl.getBoundingClientRect = () => fixedStageRect;
@@ -7820,7 +7813,7 @@ test('v1.0.8-beta perf-dom-bg: 3D hit-layer pointer isolation, event bubble fire
     assert.equal(rootEl.style.getPropertyValue(rootVar), '', `Root container must never receive ${rootVar}`);
   }
 
-  // 4) 20s 热待机瞬开（复用离屏 DOM 壳 + 活 WebGL2 <canvas>）+ hidden 2s 延迟回收
+  // 4) 20s hot-standby instant reopen (reuses offscreen DOM shell + live WebGL2 <canvas>) + hidden 2s delayed reclaim
   inst.close();
   assert.equal(env.document.getElementById('ag-prism-periodic-picker-root'), null, 'Closed picker must detach root from DOM');
   assert.equal(inst.open(triggerBtn), true);
@@ -7839,7 +7832,7 @@ test('v1.0.8-beta perf-dom-bg: 3D hit-layer pointer isolation, event bubble fire
   const rootEl3 = env.document.getElementById('ag-prism-periodic-picker-root');
   assert.notEqual(rootEl3, rootEl, 'visibilitychange(hidden) + 2000ms must reclaim warm-standby renderer and evict detached shell cache');
 
-  // 5) 背景模块 data-ag-pp-open="1" 真 0fps 休眠静态/行为核验
+  // 5) Background modules data-ag-pp-open="1" true 0fps sleep static/behavior verification
   const hostI18nMod = require(HOST_I18N_FILE);
   const hoverHostBtn = env.makeElement('button', { text: 'Settings', useChildNodes: true });
   hoverHostBtn.appendChild(env.createTextNode('Settings'));
@@ -7848,9 +7841,9 @@ test('v1.0.8-beta perf-dom-bg: 3D hit-layer pointer isolation, event bubble fire
     root: env.window,
     doc: env.document,
     mode: 'on',
-    dict: { exact: { Settings: '设置' }, patterns: [] },
+    dict: { exact: { Settings: 'Cài đặt' }, patterns: [] },
   });
-  // 打开态（data-ag-pp-open="1"）下 pointerenter 触发 hoverHandler 应直接休眠早退
+  // While open (data-ag-pp-open="1"), pointerenter hoverHandler must sleep-exit immediately
   env.document.dispatchEvent(env.createEventObj('pointerenter', {}, hoverHostBtn));
   assert.equal(hoverHostBtn.textContent, 'Settings', 'host-i18n hoverHandler must short-circuit while data-ag-pp-open="1"');
   i18nInst.destroy();

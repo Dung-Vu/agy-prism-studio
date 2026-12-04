@@ -1,4 +1,4 @@
-// Ch17 项目分区持久化 RPC 处理器（零环依赖：上下文守卫与 eval 辅助函数由 rpc-dispatcher.mjs 注入）
+// Ch17 project-partitions persistence RPC handler (zero circular deps: context guard and eval helper injected by rpc-dispatcher.mjs)
 import { sanitizeSecretText } from '../../sidecars/daemon/redact.mjs';
 import { PARTITIONS_MAX_PAYLOAD_BYTES } from './constants.mjs';
 import { serializeJsonForEval } from './fs-atomic.mjs';

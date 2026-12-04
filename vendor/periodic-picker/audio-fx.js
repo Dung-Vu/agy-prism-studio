@@ -1,5 +1,5 @@
 /**
- * Obsidian Prism — Periodic Picker WebAudio Mechanical Switch Sound Engine
+ * AGY Prism Studio — Periodic Picker WebAudio Mechanical Switch Sound Engine
  *
  * Standalone zero-dependency audio synthesizer for keycap press, lift/levitation,
  * rotary detent ratchet, orchestrator dual-stage latch, standby fidget thock,

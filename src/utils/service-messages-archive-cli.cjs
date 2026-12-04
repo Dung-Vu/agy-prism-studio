@@ -1,12 +1,12 @@
-// 离线归档 CLI 与批处理横幅 9 语消息词典（L0 纯 CJS，非 CJK 零汉字，cmd 横幅零重定向元字符）
+// Offline archive CLI and batch banner bilingual message catalog (L0 pure CJS, 0 CJK, 0 cmd redirection metachars in banners)
 'use strict';
 
 const ARCHIVE_CLI_MESSAGES = Object.freeze({
   en: {
     cmdQuitReminder: 'Please make sure Antigravity is completely closed (wait for language_server.exe to exit)',
-    cmdArchiveOldMainTitle: 'Obsidian Prism - Safe Conversation Archiver (includes main chats older than {days} days, keeps latest {keep}, move-only)',
-    cmdArchiveTitle: 'Obsidian Prism - Antigravity Safe Conversation Archiver (move-only, no deletion)',
-    cmdRestoreTitle: 'Obsidian Prism - Lossless Conversation Archive Restore ({batch})',
+    cmdArchiveOldMainTitle: 'AGY Prism Studio - Safe Conversation Archiver (includes main chats older than {days} days, keeps latest {keep}, move-only)',
+    cmdArchiveTitle: 'AGY Prism Studio - Antigravity Safe Conversation Archiver (move-only, no deletion)',
+    cmdRestoreTitle: 'AGY Prism Studio - Lossless Conversation Archive Restore ({batch})',
     cliWaitLs: '[WAIT] language_server is still running. Quit Antigravity completely; archiving will start automatically once exited...',
     cliNoBatches: 'No archive batches found.',
     cliScanPath: '[SCAN] Conversations directory: {convDir}',
@@ -26,9 +26,9 @@ const ARCHIVE_CLI_MESSAGES = Object.freeze({
   },
   vi: {
     cmdQuitReminder: "Hãy bảo đảm Antigravity đã đóng hoàn toàn (chờ language_server.exe thoát)",
-    cmdArchiveOldMainTitle: "Obsidian Prism - Trình lưu trữ hội thoại an toàn (gồm hội thoại chính cũ hơn {days} ngày, giữ {keep} mục gần nhất, chỉ di chuyển)",
-    cmdArchiveTitle: "Obsidian Prism - Trình lưu trữ hội thoại Antigravity an toàn (chỉ di chuyển, không xóa)",
-    cmdRestoreTitle: "Obsidian Prism - Khôi phục bản lưu trữ hội thoại nguyên vẹn ({batch})",
+    cmdArchiveOldMainTitle: "AGY Prism Studio - Trình lưu trữ hội thoại an toàn (gồm hội thoại chính cũ hơn {days} ngày, giữ {keep} mục gần nhất, chỉ di chuyển)",
+    cmdArchiveTitle: "AGY Prism Studio - Trình lưu trữ hội thoại Antigravity an toàn (chỉ di chuyển, không xóa)",
+    cmdRestoreTitle: "AGY Prism Studio - Khôi phục bản lưu trữ hội thoại nguyên vẹn ({batch})",
     cliWaitLs: "[CHỜ] language_server vẫn đang chạy. Hãy thoát hẳn Antigravity; quá trình lưu trữ sẽ tự động bắt đầu ngay khi tiến trình kết thúc...",
     cliNoBatches: "Không tìm thấy đợt lưu trữ nào.",
     cliScanPath: "[QUÉT] Thư mục hội thoại: {convDir}",

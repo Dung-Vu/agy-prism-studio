@@ -390,7 +390,7 @@ test('Battle 2 CI Guard: 100% vi + en parity in i18n-locales.js and 0 CJK leakag
 test('Battle 2 CI Guard: macOS installer NOT_FOUND_MSG uses InstallerI18n (0 hardcoded bilingual CJK leak)', () => {
   const swiftSrc = fs.readFileSync(path.join(ROOT, 'installer/macos/Setup/main.swift'), 'utf8');
   assert.equal(
-    /NOT_FOUND_MSG=".*未找到/.test(swiftSrc),
+    /NOT_FOUND_MSG=".*\u672a\u627e\u5230/.test(swiftSrc),
     false,
     'main.swift must not hardcode bilingual Chinese text inside NOT_FOUND_MSG'
   );
@@ -461,19 +461,19 @@ test('Battle 2 hostLocalization="off": reverse English restoration, 3-tier gentl
   let extLangCalls = [];
   env.win.__antigravityZhSetLang = (l) => { extLangCalls.push(l); };
 
-  // Build host UI nodes localized by an external plugin + protected Prism vi UI + user prose
+  // Build host UI nodes localized in Vietnamese + protected Prism vi UI + user prose
   const hostBtn1 = env.doc.createElement('button');
-  hostBtn1.textContent = '应用设置';
+  hostBtn1.textContent = 'Cài đặt ứng dụng';
   const hostBtn2 = env.doc.createElement('button');
-  hostBtn2.textContent = '操作';
-  const hostThought = env.doc.createElement('span');
-  hostThought.textContent = '已思考 2 分 15 秒';
-  const hostTime = env.doc.createElement('span');
-  hostTime.textContent = '5 分钟前';
+  hostBtn2.textContent = 'Thao tác';
+  const hostSave = env.doc.createElement('span');
+  hostSave.textContent = 'Lưu';
+  const hostCopy = env.doc.createElement('span');
+  hostCopy.textContent = 'Sao chép';
   env.body.appendChild(hostBtn1);
   env.body.appendChild(hostBtn2);
-  env.body.appendChild(hostThought);
-  env.body.appendChild(hostTime);
+  env.body.appendChild(hostSave);
+  env.body.appendChild(hostCopy);
 
   // Protected Prism UI (in vi!) must remain untouched even when hostLocalization='off'
   const prismSec = env.doc.createElement('section');
@@ -487,7 +487,7 @@ test('Battle 2 hostLocalization="off": reverse English restoration, 3-tier gentl
   const userMsg = env.doc.createElement('div');
   userMsg.setAttribute('data-testid', 'user-message');
   const userText = env.doc.createElement('p');
-  userText.textContent = '应用设置';
+  userText.textContent = 'Cài đặt ứng dụng';
   userMsg.appendChild(userText);
   env.body.appendChild(userMsg);
 
@@ -499,8 +499,10 @@ test('Battle 2 hostLocalization="off": reverse English restoration, 3-tier gentl
     reversePatterns,
   });
 
-  // Allow rAF / initial scan to complete
-  await new Promise((r) => setTimeout(r, 30));
+  // Allow rAF / initial scan to complete deterministically even under parallel load
+  for (let w = 0; w < 20 && hostCopy.textContent !== 'Copy'; w++) {
+    await new Promise((r) => setTimeout(r, 15));
+  }
 
   const st = inst.getStatus();
   assert.equal(st.mode, 'off');
@@ -511,8 +513,8 @@ test('Battle 2 hostLocalization="off": reverse English restoration, 3-tier gentl
   // Verify host UI restored to clean English
   assert.equal(hostBtn1.textContent, 'App Settings');
   assert.equal(hostBtn2.textContent, 'Action');
-  assert.equal(hostThought.textContent, 'Thought for 2m 15s');
-  assert.equal(hostTime.textContent, '5 minutes ago');
+  assert.equal(hostSave.textContent, 'Save');
+  assert.equal(hostCopy.textContent, 'Copy');
 
   // Verify Tier 1 cooperative switch & html[lang] restoration
   assert.ok(extLangCalls.includes('en'), 'Tier 1 must cooperatively request en on __antigravityZhSetLang');
@@ -524,14 +526,14 @@ test('Battle 2 hostLocalization="off": reverse English restoration, 3-tier gentl
 
   // Verify strict Prism UI & User Prose isolation (ZERO damage!)
   assert.equal(prismTitle.textContent, 'Cài đặt', 'Prism vi UI must NEVER be reverse-translated');
-  assert.equal(userText.textContent, '应用设置', 'User chat message must NEVER be reverse-translated');
+  assert.equal(userText.textContent, 'Cài đặt ứng dụng', 'User chat message must NEVER be reverse-translated');
 
   // Verify Tier 3 anti-ping-pong circuit breaker on aggressive external overwrites
   const mo = env.observers.find((o) => o._connected);
   assert.ok(mo, 'Expected active MutationObserver');
   const tNode = hostBtn1.firstChild;
   for (let i = 0; i < 4; i++) {
-    tNode.nodeValue = '应用设置';
+    tNode.nodeValue = 'Cài đặt ứng dụng';
     mo._emit([{ type: 'characterData', target: tNode, addedNodes: [], removedNodes: [] }]);
     await new Promise((r) => setTimeout(r, 28));
   }
@@ -596,7 +598,7 @@ test('Battle 2 Settings Panel: displays off-enforced chip and off-blocked amber 
 
   const stripAllowedProperNouns = (txt) =>
     String(txt || '')
-      .replace(/简体中文|繁體中文|日本語|한국어|月上寒/g, '');
+      .replace(/\u7b80\u4f53\u4e2d\u6587|\u7e41\u9ad4\u4e2d\u6587|\u65e5\u672c\u8a9e|\ud55c\uad6d\uc5b4|\u6708\u4e0a\u5bd2/g, '');
 
   try {
     mountWithStatus('off-enforced');
@@ -631,37 +633,37 @@ test('Battle 2 Settings Panel: displays off-enforced chip and off-blocked amber 
   }
 });
 
-test('Battle 2 Regression: hostLocalization="off" restores under data-ag-cs-win-blur="1" & restores sidebar chrome while protecting Chinese conversation titles', () => {
+test('Battle 2 Regression: hostLocalization="off" restores under data-ag-cs-win-blur="1" & restores sidebar chrome while protecting user conversation titles', () => {
   const env = createMiniDom('en');
   // Simulate visible but unfocused window (data-ag-cs-win-blur="1")
   env.rootEl.setAttribute('data-ag-cs-win-blur', '1');
 
   const topBtn = env.doc.createElement('button');
   topBtn.setAttribute('data-testid', 'title-menu-bar-item');
-  topBtn.textContent = '工作区';
+  topBtn.textContent = 'Cài đặt ứng dụng';
 
   const sidebarList = env.doc.createElement('div');
   sidebarList.setAttribute('data-testid', 'conversation-list-sidebar');
 
   const pinnedHdr = env.doc.createElement('div');
   pinnedHdr.setAttribute('data-testid', 'pinned-section-header');
-  pinnedHdr.textContent = '置顶会话';
+  pinnedHdr.textContent = 'Đã ghim';
 
   const projHdr = env.doc.createElement('div');
   projHdr.setAttribute('data-testid', 'section-header');
-  projHdr.textContent = '所有项目';
+  projHdr.textContent = 'Dự án';
 
   const convRow = env.doc.createElement('button');
   convRow.setAttribute('data-testid', 'conversation-row-sidebar');
-  convRow.textContent = '设置与工作区性能优化会话';
+  convRow.textContent = 'Tối ưu hiệu năng cài đặt và dự án';
 
   const collapseBtn = env.doc.createElement('button');
-  collapseBtn.textContent = '收起';
+  collapseBtn.textContent = 'Thu gọn';
 
-  const seeAllBtn = env.doc.createElement('button');
-  seeAllBtn.textContent = '查看全部 (24)';
+  const copyBtn = env.doc.createElement('button');
+  copyBtn.textContent = 'Sao chép';
 
-  sidebarList.append(pinnedHdr, projHdr, convRow, collapseBtn, seeAllBtn);
+  sidebarList.append(pinnedHdr, projHdr, convRow, collapseBtn, copyBtn);
   env.body.append(topBtn, sidebarList);
 
   const inst = hostI18nRuntime.mountHostI18n({
@@ -675,19 +677,19 @@ test('Battle 2 Regression: hostLocalization="off" restores under data-ag-cs-win-
   const st = inst.getStatus();
   assert.equal(st.status, 'off-enforced');
   assert.ok(st.restoredCount >= 5, `Expected >=5 restored nodes under win-blur, got ${st.restoredCount}`);
-  assert.equal(topBtn.textContent, 'Workspace');
+  assert.equal(topBtn.textContent, 'App Settings');
   assert.equal(pinnedHdr.textContent, 'Pinned');
-  assert.equal(projHdr.textContent, 'All Projects');
+  assert.equal(projHdr.textContent, 'Project');
   assert.equal(collapseBtn.textContent, 'Collapse');
-  assert.equal(seeAllBtn.textContent, 'See all (24)');
-  assert.equal(convRow.textContent, '设置与工作区性能优化会话', 'User Chinese conversation title must NEVER be altered');
+  assert.equal(copyBtn.textContent, 'Copy');
+  assert.equal(convRow.textContent, 'Tối ưu hiệu năng cài đặt và dự án', 'User Vietnamese conversation title must NEVER be altered');
 
   // Switching back to auto / destroy restores everything losslessly
   inst.destroy();
-  assert.equal(topBtn.textContent, '工作区');
-  assert.equal(pinnedHdr.textContent, '置顶会话');
-  assert.equal(collapseBtn.textContent, '收起');
-  assert.equal(seeAllBtn.textContent, '查看全部 (24)');
+  assert.equal(topBtn.textContent, 'Cài đặt ứng dụng');
+  assert.equal(pinnedHdr.textContent, 'Đã ghim');
+  assert.equal(collapseBtn.textContent, 'Thu gọn');
+  assert.equal(copyBtn.textContent, 'Sao chép');
 });
 
 test('Battle 2 Regression: Channel 1 hot-reload never clobbers full UI_TABLE with 43-key lite shim & requests Ch9 if stale settingsPanel has only lite shim', () => {
@@ -759,13 +761,13 @@ test('Battle 2 Regression: Isolated Context pause/resume expressions reversibly 
   assert.equal(typeof cdp.ISOLATED_HOST_I18N_RESUME_EXPRESSION, 'string');
 
   const cache = new Map([
-    ['Workspace', '工作区'],
-    ['View', '视图'],
+    ['App Settings', 'Cài đặt ứng dụng'],
+    ['View', 'Xem'],
   ]);
   let fullScanCalls = 0;
   const isoSandbox = {
     __AGY_I18N_INITIALIZED__: true,
-    __AGY_I18N_DATA__: { exact: { Workspace: '工作区' }, patterns: [] },
+    __AGY_I18N_DATA__: { exact: { 'App Settings': 'Cài đặt ứng dụng' }, patterns: [] },
     __AGY_CACHE__: cache,
     __AGY_RUN_FULL_SCAN__: () => { fullScanCalls += 1; },
   };
@@ -779,13 +781,13 @@ test('Battle 2 Regression: Isolated Context pause/resume expressions reversibly 
   assert.equal(r1.provider, 'yiheng8023');
 
   // External translateSingleUnit checks cache.has(k) -> true, cache.get(k) -> null (O(1) short-circuit!)
-  assert.equal(cache.has('Workspace'), true);
-  assert.equal(cache.get('Workspace'), null);
+  assert.equal(cache.has('App Settings'), true);
+  assert.equal(cache.get('App Settings'), null);
   assert.equal(cache.has('AnyNewString'), true);
   assert.equal(cache.get('AnyNewString'), null);
   // Map.prototype MUST remain untouched!
-  const unrelatedMap = new Map([['Workspace', '工作区']]);
-  assert.equal(unrelatedMap.get('Workspace'), '工作区');
+  const unrelatedMap = new Map([['App Settings', 'Cài đặt ứng dụng']]);
+  assert.equal(unrelatedMap.get('App Settings'), 'Cài đặt ứng dụng');
 
   // Idempotent second pause
   const r2 = vm.runInNewContext(cdp.ISOLATED_HOST_I18N_PAUSE_EXPRESSION, isoSandbox);
@@ -800,8 +802,8 @@ test('Battle 2 Regression: Isolated Context pause/resume expressions reversibly 
   assert.equal(r3.provider, 'yiheng8023');
   assert.equal(Object.prototype.hasOwnProperty.call(cache, 'has'), false);
   assert.equal(Object.prototype.hasOwnProperty.call(cache, 'get'), false);
-  assert.equal(cache.get('Workspace'), '工作区');
-  assert.equal(cache.get('View'), '视图');
+  assert.equal(cache.get('App Settings'), 'Cài đặt ứng dụng');
+  assert.equal(cache.get('View'), 'Xem');
   assert.equal(cache.size, 2);
   assert.equal(fullScanCalls, 1);
 
@@ -818,17 +820,17 @@ test('Battle 2 Regression: Isolated Context pause/resume expressions reversibly 
 test('Battle 2 Regression: Main World Tier 1 pauses yiheng8023 __AGY_CACHE__, forceReboot recovers from off-blocked, off-blocked calls __agPrism.sync(), and <style> never gets Tier 2 skip attrs', () => {
   const env = createMiniDom('en');
   const styleEl = env.doc.createElement('style');
-  styleEl.textContent = '.x { content: "设置"; }';
+  styleEl.textContent = '.x { content: "Cài đặt"; }';
   (env.doc.head || env.body).appendChild(styleEl);
 
   const btn = env.doc.createElement('button');
-  btn.textContent = '工作区';
+  btn.textContent = 'Cài đặt ứng dụng';
   env.body.appendChild(btn);
 
   let syncCalls = 0;
   env.win.__agPrism = { sync: () => { syncCalls += 1; } };
 
-  const mainCache = new Map([['Workspace', '工作区']]);
+  const mainCache = new Map([['App Settings', 'Cài đặt ứng dụng']]);
   let mainRescans = 0;
   env.win.__AGY_I18N_INITIALIZED__ = true;
   env.win.__AGY_CACHE__ = mainCache;
@@ -847,8 +849,8 @@ test('Battle 2 Regression: Main World Tier 1 pauses yiheng8023 __AGY_CACHE__, fo
     clearTimeoutFn: () => {},
   });
 
-  assert.equal(btn.textContent, 'Workspace');
-  assert.equal(mainCache.get('Workspace'), null, 'Main World yiheng8023 cache must be muted in off mode');
+  assert.equal(btn.textContent, 'App Settings');
+  assert.equal(mainCache.get('App Settings'), null, 'Main World yiheng8023 cache must be muted in off mode');
   assert.equal(styleEl.getAttribute('data-ag-localization-skip'), null, '<style> must never get Tier 2 skip attrs');
 
   // Simulate hostile external observer forcing 3 conflicts to trigger off-blocked
@@ -857,7 +859,7 @@ test('Battle 2 Regression: Main World Tier 1 pauses yiheng8023 __AGY_CACHE__, fo
   const tn = btn.firstChild;
   for (let i = 0; i < 3; i++) {
     now += 20;
-    tn.nodeValue = '工作区';
+    tn.nodeValue = 'Cài đặt ứng dụng';
     mo._emit([{ type: 'characterData', target: tn, addedNodes: [], removedNodes: [] }]);
     while (timers.length) timers.shift()();
   }
@@ -865,14 +867,14 @@ test('Battle 2 Regression: Main World Tier 1 pauses yiheng8023 __AGY_CACHE__, fo
   assert.ok(syncCalls >= 1, 'Transition to off-blocked must notify window.__agPrism.sync()');
 
   // setMode('off', true) forceReboot must clear off-blocked & exemptElements and restore English cleanly
-  btn.textContent = '工作区';
+  btn.textContent = 'Cài đặt ứng dụng';
   const rebootSt = inst.setMode('off', true);
   assert.equal(rebootSt.status, 'off-enforced');
-  assert.equal(btn.textContent, 'Workspace');
+  assert.equal(btn.textContent, 'App Settings');
 
   // destroy() must restore Main World __AGY_CACHE__ and trigger __AGY_RUN_FULL_SCAN__
   inst.destroy();
-  assert.equal(mainCache.get('Workspace'), '工作区');
+  assert.equal(mainCache.get('App Settings'), 'Cài đặt ứng dụng');
   assert.ok(mainRescans >= 1);
 });
 

@@ -86,7 +86,7 @@ function buildSyntheticLnk(opts = {}) {
   const header = Buffer.alloc(76);
   header.writeUInt32LE(0x4c, 0);
   LNK_CLSID.copy(header, 4);
-  // 写入一些非零的 ShowCommand / HotKey / FileSize 字节以验证原样保留
+  // Write non-zero ShowCommand / HotKey / FileSize bytes to verify lossless preservation
   header.writeUInt32LE(0x00000020, 24);
   header.writeUInt32LE(0x00abcdef, 52);
   header.writeUInt32LE(0x00000001, 60);
@@ -129,7 +129,7 @@ function buildSyntheticLnk(opts = {}) {
   if (opts.extraData) {
     parts.push(opts.extraData);
   } else {
-    // 自定义未知 ExtraData 块 + TerminalBlock(0x00000000)
+    // Custom unknown ExtraData block + TerminalBlock(0x00000000)
     const customBlock = Buffer.alloc(24);
     customBlock.writeUInt32LE(24, 0);
     customBlock.writeUInt32LE(0xa0000009, 4);
@@ -279,7 +279,7 @@ async function waitFor(fn, timeoutMs = 8000, intervalMs = 80) {
   throw new Error('Timed out waiting for condition');
 }
 
-test('静态红线门禁: cdp.js / src/platform/process-probe.cjs / tools/install-plugin.cjs 零隐藏 PowerShell / 零 WMI / 零 WScript.Shell / 0 BOM / 0 CRLF / Ch1 体积红线', () => {
+test('Static AV redline gate: cdp.js / src/platform/process-probe.cjs / tools/install-plugin.cjs have 0 hidden PowerShell / 0 WMI / 0 WScript.Shell / 0 BOM / 0 CRLF / Ch1 size budget', () => {
   const targetFiles = [
     'cdp.js',
     path.join('src', 'platform', 'process-probe.cjs'),
@@ -315,13 +315,13 @@ test('静态红线门禁: cdp.js / src/platform/process-probe.cjs / tools/instal
     }
   }
 
-  // cdp.js 与 src/platform/process-probe.cjs 额外要求 0 SIGKILL
+  // cdp.js and src/platform/process-probe.cjs additionally require 0 SIGKILL
   for (const rel of ['cdp.js', path.join('src', 'platform', 'process-probe.cjs')]) {
     const text = fs.readFileSync(path.join(ROOT_DIR, rel), 'utf8');
     assert.equal(/\bSIGKILL\b/i.test(text), false, `${rel} must not contain SIGKILL`);
   }
 
-  // Channel 1 auto 字节必须 < 390,000 B（Phase 3B 下沉 4 组大体积模块后的收紧红线）
+  // Channel 1 auto bundle must stay < 390,000 B (tightened budget after Phase 3B module offloading)
   const ch1Bytes = Buffer.byteLength(cdp.buildInjectExpression(), 'utf8');
   assert.ok(ch1Bytes < 390000, `Channel 1 auto bytes must be < 390000, got ${ch1Bytes}`);
   for (const offId of ['telemetry', 'effortSlider', 'workbenchEnhancer', 'contextMenu']) {
@@ -330,8 +330,8 @@ test('静态红线门禁: cdp.js / src/platform/process-probe.cjs / tools/instal
   }
 });
 
-test('纯 Node MS-SHLLINK .lnk 读写器: Unicode/ANSI/中文/带参往返无损保留 Header/IDList/LinkInfo/StringData/ExtraData，拒绝非法与超大文件', () => {
-  // 1) Unicode .lnk 完整结构（含所有 5 个 StringData 与自定义 ExtraData），增删参数逐字节无损
+test('Pure-Node MS-SHLLINK .lnk codec: Unicode/ANSI/Vietnamese/args round-trip preserves Header/IDList/LinkInfo/StringData/ExtraData losslessly and rejects invalid/oversized files', () => {
+  // 1) Full Unicode .lnk structure (all 5 StringData fields + custom ExtraData), byte-exact args add/strip round-trip
   const idList = Buffer.from([0x0a, 0x00, 0x1f, 0x50, 0x01, 0x02, 0x03, 0x04, 0x00, 0x00]);
   const extraData = Buffer.concat([
     Buffer.from([0x18, 0x00, 0x00, 0x00, 0x09, 0x00, 0x00, 0xa0]),
@@ -341,43 +341,43 @@ test('纯 Node MS-SHLLINK .lnk 读写器: Unicode/ANSI/中文/带参往返无损
   const origUnicodeBuf = buildSyntheticLnk({
     isUnicode: true,
     idListPayload: idList,
-    localBasePath: 'C:\\Users\\测试用户\\AppData\\Local\\Programs\\antigravity\\Antigravity.exe',
-    name: 'Antigravity 快捷方式',
+    localBasePath: 'C:\\Users\\Người dùng Việt\\AppData\\Local\\Programs\\antigravity\\Antigravity.exe',
+    name: 'Lối tắt Antigravity',
     relativePath: '..\\Programs\\antigravity\\Antigravity.exe',
-    workingDir: 'C:\\Users\\测试用户\\AppData\\Local\\Programs\\antigravity',
-    arguments: '--user-data-dir="C:\\工作空间\\Antigravity 配置"',
-    iconLocation: 'C:\\Users\\测试用户\\AppData\\Local\\Programs\\antigravity\\Antigravity.exe',
+    workingDir: 'C:\\Users\\Người dùng Việt\\AppData\\Local\\Programs\\antigravity',
+    arguments: '--user-data-dir="C:\\Không gian làm việc\\Cấu hình Antigravity"',
+    iconLocation: 'C:\\Users\\Người dùng Việt\\AppData\\Local\\Programs\\antigravity\\Antigravity.exe',
     extraData,
   });
 
   const parsed1 = cdp.parseWindowsLnkBuffer(origUnicodeBuf);
-  assert.equal(parsed1.targetPath, 'C:\\Users\\测试用户\\AppData\\Local\\Programs\\antigravity\\Antigravity.exe');
-  assert.equal(parsed1.arguments, '--user-data-dir="C:\\工作空间\\Antigravity 配置"');
-  assert.equal(parsed1.name, 'Antigravity 快捷方式');
-  assert.equal(parsed1.workingDir, 'C:\\Users\\测试用户\\AppData\\Local\\Programs\\antigravity');
-  assert.equal(parsed1.iconLocation, 'C:\\Users\\测试用户\\AppData\\Local\\Programs\\antigravity\\Antigravity.exe');
+  assert.equal(parsed1.targetPath, 'C:\\Users\\Người dùng Việt\\AppData\\Local\\Programs\\antigravity\\Antigravity.exe');
+  assert.equal(parsed1.arguments, '--user-data-dir="C:\\Không gian làm việc\\Cấu hình Antigravity"');
+  assert.equal(parsed1.name, 'Lối tắt Antigravity');
+  assert.equal(parsed1.workingDir, 'C:\\Users\\Người dùng Việt\\AppData\\Local\\Programs\\antigravity');
+  assert.equal(parsed1.iconLocation, 'C:\\Users\\Người dùng Việt\\AppData\\Local\\Programs\\antigravity\\Antigravity.exe');
 
   const withCdpArg = cdp.appendCdpFlagToArguments(parsed1.arguments).args;
   const updatedBuf = cdp.updateWindowsLnkArguments(origUnicodeBuf, withCdpArg);
   const parsed2 = cdp.parseWindowsLnkBuffer(updatedBuf);
   assert.equal(parsed2.targetPath, parsed1.targetPath);
-  assert.equal(parsed2.arguments, '--user-data-dir="C:\\工作空间\\Antigravity 配置" --remote-debugging-port=0');
+  assert.equal(parsed2.arguments, '--user-data-dir="C:\\Không gian làm việc\\Cấu hình Antigravity" --remote-debugging-port=0');
   assert.equal(parsed2.name, parsed1.name);
   assert.equal(parsed2.relativePath, parsed1.relativePath);
   assert.equal(parsed2.workingDir, parsed1.workingDir);
   assert.equal(parsed2.iconLocation, parsed1.iconLocation);
-  // 校验 ExtraData 逐字节完全未损
+  // Verify ExtraData is byte-for-byte intact
   assert.equal(
     updatedBuf.subarray(parsed2.offsets.extraDataStart).equals(extraData),
     true,
     'ExtraData bytes must remain byte-for-byte identical'
   );
-  // 剥离参数往返后与原始文件逐字节 100% 相同！
+  // Stripping arguments round-trips byte-for-byte identical to the original file
   const strippedArg = cdp.stripCdpFlagFromArguments(parsed2.arguments).args;
   const restoredBuf = cdp.updateWindowsLnkArguments(updatedBuf, strippedArg);
   assert.equal(restoredBuf.equals(origUnicodeBuf), true, 'Round-trip add+strip must produce byte-for-byte identical .lnk');
 
-  // 2) 无 HasArguments 起始状态 -> 追加 -> 清空还原回 0 HasArguments 且字节完全一致
+  // 2) Starting without HasArguments -> append -> strip returns to 0 HasArguments with exact original bytes
   const noArgsBuf = buildSyntheticLnk({
     isUnicode: true,
     localBasePath: 'C:\\Programs\\antigravity\\Antigravity.exe',
@@ -396,7 +396,7 @@ test('纯 Node MS-SHLLINK .lnk 读写器: Unicode/ANSI/中文/带参往返无损
   const clearedBuf = cdp.updateWindowsLnkArguments(addedArgsBuf, '');
   assert.equal(clearedBuf.equals(noArgsBuf), true, 'Clearing arguments back to empty must restore exact original bytes');
 
-  // 3) ANSI .lnk：纯 ASCII 更新保持 ANSI；写入中文参数自动无损升级为 Unicode
+  // 3) ANSI .lnk: pure ASCII update keeps ANSI; non-ASCII Vietnamese arg upgrades losslessly to Unicode
   const ansiBuf = buildSyntheticLnk({
     isUnicode: false,
     linkInfoUnicode: false,
@@ -412,16 +412,16 @@ test('纯 Node MS-SHLLINK .lnk 读写器: Unicode/ANSI/中文/带参往返无损
   assert.equal(pAnsiAscii.arguments, '--remote-debugging-port=0');
   assert.equal(ansiAsciiUpd.subarray(pAnsiAscii.offsets.extraDataStart).equals(extraData), true);
 
-  const ansiCnUpd = cdp.updateWindowsLnkArguments(ansiBuf, '--label="中文标签" --remote-debugging-port=0');
+  const ansiCnUpd = cdp.updateWindowsLnkArguments(ansiBuf, '--label="Nhãn tiếng Việt" --remote-debugging-port=0');
   const pAnsiCn = cdp.parseWindowsLnkBuffer(ansiCnUpd);
   assert.equal(pAnsiCn.isUnicode, true);
-  assert.equal(pAnsiCn.arguments, '--label="中文标签" --remote-debugging-port=0');
+  assert.equal(pAnsiCn.arguments, '--label="Nhãn tiếng Việt" --remote-debugging-port=0');
   assert.equal(pAnsiCn.name, 'Antigravity');
   assert.equal(pAnsiCn.workingDir, 'C:\\Apps\\antigravity');
   assert.equal(pAnsiCn.iconLocation, 'C:\\Apps\\antigravity\\Antigravity.exe');
   assert.equal(ansiCnUpd.subarray(pAnsiCn.offsets.extraDataStart).equals(extraData), true);
 
-  // 4) 拒绝损坏/截断/超大文件与 symlink
+  // 4) Reject corrupted/truncated/oversized files and symlinks
   assert.throws(() => cdp.parseWindowsLnkBuffer(Buffer.alloc(32)), /shorter than 76-byte/);
   assert.throws(() => cdp.parseWindowsLnkBuffer(Buffer.alloc(80)), /Invalid .lnk HeaderSize/);
   assert.throws(() => cdp.parseWindowsLnkBuffer(Buffer.alloc(cdp.LNK_MAX_FILE_BYTES + 1)), /exceeds/);
@@ -451,7 +451,7 @@ test('纯 Node MS-SHLLINK .lnk 读写器: Unicode/ANSI/中文/带参往返无损
   }
 });
 
-test('真实 Antigravity .lnk 只读复制往返验证（绝不触碰用户原文件）', {
+test('Read-only copy round-trip verification of real Antigravity .lnk (never modifies user original)', {
   skip: process.platform !== 'win32' ? 'Windows-only real .lnk verification' : false,
 }, () => {
   const realCandidates = [
@@ -472,7 +472,7 @@ test('真实 Antigravity .lnk 只读复制往返验证（绝不触碰用户原�
       assert.equal(cdp.isAntigravityShortcutTarget(info.targetPath), true, `Expected Antigravity.exe target from ${src}, got ${info.targetPath}`);
       const origExtra = origBytes.subarray(info.parsed.offsets.extraDataStart);
 
-      // 剥离 -> 追加 -> 验证与纯 Node 读写和原 ExtraData 100% 一致
+      // Strip -> append -> verify 100% parity with pure-Node codec and original ExtraData
       const stripped = cdp.stripCdpFlagFromArguments(info.arguments).args;
       cdp.writeWindowsLnkArgumentsSync(copyPath, stripped);
       const afterStrip = cdp.readWindowsLnkFileSync(copyPath);
@@ -504,7 +504,7 @@ test('真实 Antigravity .lnk 只读复制往返验证（绝不触碰用户原�
   }
 });
 
-test('Windows 进程探测去 PowerShell/WMI: tasklist CSV 解析、自身 PID 探针、回环 CDP /json/version 活端口与死端口判别', async () => {
+test('Windows process probe without PowerShell/WMI: tasklist CSV parsing, self PID probe, and loopback CDP /json/version live vs dead port detection', async () => {
   const csvSample = [
     '"Antigravity.exe","25004","Console","1","503,372 K","Running","PC\\User","1:52:28","N/A"',
     '"Antigravity.exe","19352","Console","1","248,272 K","Running","PC\\User","0:11:00","Workspace - Antigravity"',
@@ -517,7 +517,7 @@ test('Windows 进程探测去 PowerShell/WMI: tasklist CSV 解析、自身 PID �
   assert.equal(parsed[1].pid, 19352);
   assert.equal(parsed[1].windowTitle, 'Workspace - Antigravity');
 
-  // 选主窗口标题进程作为主候选，排除已知 daemon PID
+  // Select process with main window title as primary candidate while excluding known daemon PIDs
   const liveSrv = await createMockBrowserCdpServer();
   try {
     const liveHost = await cdp.detectRunningAntigravityHost({
@@ -535,7 +535,7 @@ test('Windows 进程探测去 PowerShell/WMI: tasklist CSV 解析、自身 PID �
     assert.equal(liveHost.pid, 19352);
     assert.equal(liveHost.hasDebugPortSwitch, true, 'Live loopback /json/version must mark hasDebugPortSwitch=true');
 
-    // 无活端口时为裸启 (hasDebugPortSwitch=false)
+    // No live port -> bare launch (hasDebugPortSwitch=false)
     const bareHost = cdp.detectRunningAntigravityHostSync({
       platformOverride: 'win32',
       cdpPort: 0,
@@ -550,7 +550,7 @@ test('Windows 进程探测去 PowerShell/WMI: tasklist CSV 解析、自身 PID �
     assert.equal(bareHost.pid, 19352);
     assert.equal(bareHost.hasDebugPortSwitch, false);
 
-    // inspectProcessSync 对自身与 mock tasklist 均工作且 0 PowerShell
+    // inspectProcessSync works for self and mock tasklist with 0 PowerShell
     const selfInfo = cdp.inspectProcessSync(process.pid);
     assert.ok(selfInfo && selfInfo.pid === process.pid);
     assert.ok(selfInfo.imageName.length > 0);
@@ -589,7 +589,7 @@ test('Windows 进程探测去 PowerShell/WMI: tasklist CSV 解析、自身 PID �
   }
 });
 
-test('Windows promptUserForHostRelaunch 不再派生隐藏 PowerShell，输出清晰 CLI 提示并返回 false', async () => {
+test('Windows promptUserForHostRelaunch never spawns hidden PowerShell, logs clear CLI hint, and returns false', async () => {
   let execCalled = false;
   let capturedNotice = null;
   const ans = await cdp.promptUserForHostRelaunch({
@@ -608,7 +608,7 @@ test('Windows promptUserForHostRelaunch 不再派生隐藏 PowerShell，输出�
   assert.ok(capturedNotice.body.includes('--remote-debugging-port=0'));
 });
 
-test('app_storage.json runInBackground 托盘陷阱挂起与带 3 次 50ms 重试无损恢复（含并发写入保留、8MB 门禁、symlink 防护）', async () => {
+test('app_storage.json runInBackground tray-hang suspend and lossless restore with 3x50ms retry (preserves concurrent keys, 8MB cap, symlink guard)', async () => {
   const tmpDir = mkTempDir('prism-app-storage-');
   try {
     const storagePath = path.join(tmpDir, 'app_storage.json');
@@ -623,12 +623,12 @@ test('app_storage.json runInBackground 托盘陷阱挂起与带 3 次 50ms 重�
     assert.equal(suspended.originalValue, 'true');
     assert.equal(JSON.parse(fs.readFileSync(storagePath, 'utf8')).runInBackground, 'false');
 
-    // 模拟宿主退出前写入了新键
+    // Simulate host writing a new key before exiting
     const midObj = JSON.parse(fs.readFileSync(storagePath, 'utf8'));
     midObj.lastWindowBounds = '1440x900';
     fs.writeFileSync(storagePath, JSON.stringify(midObj, null, 2), 'utf8');
 
-    // 模拟前 2 次读取遇到瞬态锁错误，第 3 次成功（验证 3 次 50ms 短重试）
+    // Simulate transient lock errors on first 2 reads, succeeding on 3rd (verifies 3x50ms retry)
     let readAttempts = 0;
     const sleepCalls = [];
     const restored = await cdp.restoreAntigravityRunInBackground(storagePath, suspended, {
@@ -656,19 +656,19 @@ test('app_storage.json runInBackground 托盘陷阱挂起与带 3 次 50ms 重�
     assert.equal(finalObj.lastWindowBounds, '1440x900', 'Fresh keys written by host during shutdown must be preserved');
     assert.equal(finalObj.keepMe, 123);
 
-    // 原值为 "false" 时不修改
+    // Do not modify when original value is already "false"
     fs.writeFileSync(storagePath, JSON.stringify({ runInBackground: 'false' }), 'utf8');
     const noopState = cdp.suspendAntigravityRunInBackground(storagePath);
     assert.equal(noopState.modified, false);
 
-    // 超过 8 MB 时 fail-closed 拒绝修改
+    // Fail-closed and refuse modification when file exceeds 8 MB
     const hugePath = path.join(tmpDir, 'huge_app_storage.json');
     fs.writeFileSync(hugePath, Buffer.alloc(cdp.APP_STORAGE_MAX_BYTES + 128, 0x20));
     const hugeRes = cdp.suspendAntigravityRunInBackground(hugePath);
     assert.equal(hugeRes.modified, false);
     assert.match(hugeRes.skippedReason || '', /oversized/i);
 
-    // Symlink 时 fail-closed 拒绝修改
+    // Fail-closed and refuse modification on symlink
     const linkStorage = path.join(tmpDir, 'link_app_storage.json');
     let symlinkCreated = false;
     try {
@@ -685,7 +685,7 @@ test('app_storage.json runInBackground 托盘陷阱挂起与带 3 次 50ms 重�
   }
 });
 
-test('requestLoopbackCdpBrowserClose 双重校验 /json/version + /json/list，放行 Antigravity 并拒绝非宿主页面', async () => {
+test('requestLoopbackCdpBrowserClose double-checks /json/version + /json/list, allowing Antigravity and rejecting non-host pages', async () => {
   const agSrv = await createMockBrowserCdpServer();
   const chromeSrv = await createMockBrowserCdpServer({
     browser: 'Chrome/132.0',
@@ -714,7 +714,7 @@ test('requestLoopbackCdpBrowserClose 双重校验 /json/version + /json/list，�
   }
 });
 
-test('runWindowsDetachedRelaunchTask 事务时序: suspend -> CDP Browser.close -> 等退出 -> 先恢复 app_storage.json -> 再拉起新宿主；超时必恢复', async () => {
+test('runWindowsDetachedRelaunchTask transactional order: suspend -> CDP Browser.close -> wait exit -> restore app_storage.json -> relaunch; always restores on timeout', async () => {
   const tmpDir = mkTempDir('prism-relaunch-seq-');
   try {
     const appStoragePath = path.join(tmpDir, 'app_storage.json');
@@ -754,7 +754,7 @@ test('runWindowsDetachedRelaunchTask 事务时序: suspend -> CDP Browser.close 
           return true;
         },
         spawnFn: (exe, args, opts) => {
-          // 关键断言：拉起宿主前必须已恢复 runInBackground="true" 且清理 ELECTRON_RUN_AS_NODE！
+          // Critical assertion: runInBackground="true" must be restored and ELECTRON_RUN_AS_NODE cleared before spawning host
           const diskBeforeLaunch = JSON.parse(fs.readFileSync(appStoragePath, 'utf8'));
           assert.equal(diskBeforeLaunch.runInBackground, 'true');
           assert.equal(diskBeforeLaunch.flushedOnExit, true);
@@ -776,7 +776,7 @@ test('runWindowsDetachedRelaunchTask 事务时序: suspend -> CDP Browser.close 
       'spawn:Antigravity.exe:--remote-debugging-port=0',
     ]);
 
-    // 宿主未退出超时路径：必须依然恢复 runInBackground="true" 且绝不拉起新进程
+    // Host exit timeout path: must still restore runInBackground="true" and never spawn a new process
     let spawnedOnTimeout = false;
     const timeoutRes = await cdp.runWindowsDetachedRelaunchTask(
       {
@@ -806,7 +806,7 @@ test('runWindowsDetachedRelaunchTask 事务时序: suspend -> CDP Browser.close 
   }
 });
 
-test('端到端纯 Node 脱离重启 Helper (cdp.js --run-relaunch-task) + src/platform/process-probe.cjs spawnBreakawayNodeProcess', async () => {
+test('E2E pure-Node detached relaunch helper (cdp.js --run-relaunch-task) + src/platform/process-probe.cjs spawnBreakawayNodeProcess', async () => {
   const tmpDir = mkTempDir('prism-e2e-relaunch-');
   let dummyHost = null;
   let mockCdp = null;
@@ -838,7 +838,7 @@ test('端到端纯 Node 脱离重启 Helper (cdp.js --run-relaunch-task) + src/p
 
     mockCdp = await createMockBrowserCdpServer({
       onBrowserClose: () => {
-        // 模拟宿主收到 Browser.close 后写入状态并正常退出
+        // Simulate host writing state and exiting cleanly after receiving Browser.close
         const cur = JSON.parse(fs.readFileSync(appStoragePath, 'utf8'));
         cur.exitFlush = true;
         fs.writeFileSync(appStoragePath, JSON.stringify(cur, null, 2), 'utf8');
@@ -877,7 +877,7 @@ test('端到端纯 Node 脱离重启 Helper (cdp.js --run-relaunch-task) + src/p
     assert.equal(markerData.exitFlushPreserved, true);
     assert.equal(fs.existsSync(spawnRes.taskFile), false, 'One-shot relaunch task file must be cleaned up');
 
-    // 验证 src/platform/process-probe.cjs spawnBreakawayNodeProcess 使用纯 Node detached 模式（零 PowerShell / 零 WMI）
+    // Verify src/platform/process-probe.cjs spawnBreakawayNodeProcess uses pure-Node detached mode (0 PowerShell / 0 WMI)
     const breakawayMarker = path.join(tmpDir, 'breakaway-ok.txt');
     const bRes = processProbe.spawnBreakawayNodeProcess(
       ['-e', `require('node:fs').writeFileSync(${JSON.stringify(breakawayMarker)}, 'OK', 'utf8')`],

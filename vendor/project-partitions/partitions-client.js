@@ -1,4 +1,4 @@
-// Obsidian Prism - Project Partitions Channel (vendor/project-partitions/partitions-client.js)
+// AGY Prism Studio - Project Partitions Channel (vendor/project-partitions/partitions-client.js)
 // Opt-in 3-level project partitioning in Antigravity sidebar (Partition -> Project -> Conversations).
 (function (root) {
   'use strict';
@@ -369,7 +369,7 @@
         const lid = menuEl.getAttribute?.('aria-labelledby') || menuEl.querySelector?.('[role="menu"]')?.getAttribute?.('aria-labelledby') || '';
         if (lid && lid === lastProjMenuTrigger.triggerId) return true;
       }
-      const hasOps = /(?:Copy Project Name|Project Settings|Delete Project|Show in File Explorer|Reveal in Finder|复制项目名称|项目配置|删除项目|在文件资源管理器中显示)/i.test(String(menuEl.textContent || ''));
+      const hasOps = /(?:Copy Project Name|Project Settings|Delete Project|Show in File Explorer|Reveal in Finder|Sao chép tên dự án|Cài đặt dự án|Xóa dự án)/i.test(String(menuEl.textContent || ''));
       return hasOps && Boolean(lastProjMenuTrigger && Date.now() - lastProjMenuTrigger.ts < 2000);
     }
 
@@ -386,7 +386,7 @@
         const sep = markOwned(el(doc, 'div', 'ag-prism-part-menu-sep', null, { role: 'separator' }));
         const triggerRow = createPartitionMenuTriggerRow(projectId, true);
         const items = Array.from(container.children || []).filter((ch) => ch.getAttribute?.('role') === 'menuitem' || ch.matches?.('.agy-overlay-item, button'));
-        const delItem = items.find((n) => /(?:Delete Project|Remove Project|删除项目|刪除專案)/i.test(n.textContent || ''));
+        const delItem = items.find((n) => /(?:Delete Project|Remove Project|Xóa dự án)/i.test(n.textContent || ''));
         if (delItem && delItem.parentElement === container) {
           container.insertBefore(triggerRow, delItem);
           container.insertBefore(sep, delItem);

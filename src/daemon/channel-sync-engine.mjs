@@ -1,4 +1,4 @@
-// Obsidian Prism 全 17 通道表驱动挂载、3 级关键路径流水线、按需 Ch8 下发、配置广播收敛与拆卸引擎（消费 CHANNEL_REGISTRY）
+// AGY Prism Studio table-driven 17-channel mount, 3-tier pipeline, on-demand Ch8 dispatch, config sync, and teardown engine
 import { OMNI_BINDING } from '../../vendor/omni-viewer/omni-server.mjs';
 import {
   METRICS_BINDING, REPO_BINDING, THOUGHT_BINDING, USAGE_BINDING,
@@ -272,7 +272,7 @@ async function recordPersistentEvalOutcome(orch, entry, spec, evalRes, { chHash,
   }
 }
 
-// Ch8 按需拉取完整 8 模块包并自动接管轻桩（由 request-periodic-picker 控制信道触发）
+// On-demand Ch8 full 8-module bundle fetch that upgrades the light stub (triggered by request-periodic-picker)
 export async function deliverPeriodicPickerFullToEntry(orch, entry, executionContextId = null) {
   if (!orch || !entry || entry.session?.closed || entry._periodicPickerFullInFlight) return false;
   const cdp = orch.getCdp();
@@ -513,7 +513,7 @@ export async function applyAllChannelsToEntry(orch, entry) {
       if (usedChCache && orch.isRunning()) orch.scheduleBundleCacheFlush();
     }
 
-    // Tier 1：Ch1 样式与运行期主框架优先注入
+    // Tier 1: Ch1 stylesheet and core runtime frame first
     await replaceEntryNewDocScript(entry, 'scriptId', orch.injectExpr);
     const sidebarDocument = entry.sidebarDocument;
     const mainRes = await entry.session.evaluate(orch.injectExpr);
@@ -548,13 +548,13 @@ export async function applyAllChannelsToEntry(orch, entry) {
       else if (pendingBootReq.action === 'request-home-studio-panel') await orch.deliverHomeStudioChannelToEntry(entry, pendingBootReq.ctxId);
     }
 
-    // Tier 2：核心可见交互通道（core / i18n / telemetry / homeStudio）并发注入
+    // Tier 2: core visible interactive channels (core / i18n / telemetry / homeStudio) in parallel
     const tier2Specs = PERSISTENT_SPECS.filter(isTier2PipelineSpec);
     const tier3Specs = PERSISTENT_SPECS.filter((s) => !isTier2PipelineSpec(s));
     if (!entry.session.closed && tier2Specs.length > 0) {
       await Promise.allSettled(tier2Specs.map((spec) => applySinglePersistentChannel(orch, entry, spec, getCurrentCfg)));
     }
-    // Tier 3：次级与轻桩通道分批并发（每批 4 个）
+    // Tier 3: secondary and stub channels in batches of 4
     for (let i = 0; i < tier3Specs.length && !entry.session.closed; i += 4) {
       await Promise.allSettled(tier3Specs.slice(i, i + 4).map((spec) => applySinglePersistentChannel(orch, entry, spec, getCurrentCfg)));
     }
@@ -747,7 +747,7 @@ export async function runBroadcastConfigRefresh(orch) {
                     const prevMode = String(entry.lastPeriodicPickerSig).split(':')[0];
                     const nextMode = String(sig || '').split(':')[0];
                     const modeChanged = Boolean(prevMode && nextMode && prevMode !== nextMode);
-                    // 模式切换或 keyboard3d 已投递单语全量切片后热切语言，均须清理旧实例并重置投递标记，由轻桩按新语言重新懒加载
+                    // Mode switch or hot language switch after keyboard3d single-locale load: tear down and reset stub for lazy reload
                     if (modeChanged || (nextMode === 'keyboard3d' && entry.periodicPickerFullDelivered)) {
                       await evalFireAndForgetSafe(entry.session, buildEffectiveCleanupExpr(orch, spec), 0);
                       entry.periodicPickerFullDelivered = false;

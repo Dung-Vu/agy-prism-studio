@@ -508,7 +508,7 @@ test('hardening-regression 6: wallpaper-service getMediaBlob returns wallpaper-d
       'hex'
     );
     fs.writeFileSync(pngPath, pngBytes);
-    const cfgPath = path.join(tmpDir, 'obsidian-prism-wallpaper.json');
+    const cfgPath = path.join(tmpDir, 'agy-prism-studio-wallpaper.json');
     fs.writeFileSync(
       cfgPath,
       JSON.stringify({ version: 1, enabled: false, mediaPath: pngPath, mediaType: 'image', opacity: 0.3 }, null, 2),

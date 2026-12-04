@@ -83,10 +83,13 @@ namespace AgyClaudeStyle.Installer
 
     internal static class InstallerCore
     {
-        private const string UninstallRegSubKey = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\ObsidianPrism";
-        private const string StartupLnkName = "Obsidian-Prism.lnk";
-        private const string WatcherExeName = "obsidian-prism-watcher.exe";
-        private const string SelfInstalledExeName = "obsidian-prism-installer.exe";
+        private const string UninstallRegSubKey = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\AgyPrismStudio";
+        private const string LegacyUninstallRegSubKey = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\ObsidianPrism";
+        private const string StartupLnkName = "AGY-Prism-Studio.lnk";
+        private const string LegacyStartupLnkName = "Obsidian-Prism.lnk";
+        private const string WatcherExeName = "agy-prism-studio-watcher.exe";
+        private const string LegacyWatcherExeName = "obsidian-prism-watcher.exe";
+        private const string SelfInstalledExeName = "agy-prism-studio-installer.exe";
 
         private static int _fileWriteSeq = 0;
 
@@ -97,11 +100,11 @@ namespace AgyClaudeStyle.Installer
             {
                 localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
             }
-            return Path.Combine(localAppData.Trim(), "obsidian-prism");
+            return Path.Combine(localAppData.Trim(), "agy-prism-studio");
         }
 
         /// <summary>
-        /// 规范化目录路径，保留盘符根路径末尾斜杠（例如 C:\ 不会被截断为 C:）。
+        /// Normalize directory path while preserving drive root trailing slash (e.g. C:\ is not truncated to C:).
         /// </summary>
         public static string NormalizeDirPath(string path)
         {
@@ -251,7 +254,7 @@ namespace AgyClaudeStyle.Installer
         }
 
         /// <summary>
-        /// 判断路径是否为驱动器根目录、用户主目录或系统关键目录等危险根路径。
+        /// Check whether path is a dangerous root (drive root, user home, or critical system directory).
         /// </summary>
         public static bool IsDangerousRootPath(string dirPath)
         {
@@ -379,7 +382,7 @@ namespace AgyClaudeStyle.Installer
             for (int i = 0; i < segs.Length; i++)
             {
                 if (string.Equals(segs[i], "telemetry", StringComparison.OrdinalIgnoreCase) ||
-                    string.Equals(segs[i], "obsidian-prism", StringComparison.OrdinalIgnoreCase))
+                    string.Equals(segs[i], "agy-prism-studio", StringComparison.OrdinalIgnoreCase))
                 {
                     return true;
                 }
@@ -407,7 +410,7 @@ namespace AgyClaudeStyle.Installer
                     return false;
                 }
                 if (string.Equals(segs[i], "addons", StringComparison.OrdinalIgnoreCase) ||
-                    string.Equals(segs[i], "obsidian-prism", StringComparison.OrdinalIgnoreCase))
+                    string.Equals(segs[i], "agy-prism-studio", StringComparison.OrdinalIgnoreCase))
                 {
                     owned = true;
                 }
@@ -452,7 +455,7 @@ namespace AgyClaudeStyle.Installer
             }
             catch { return false; }
             if (string.IsNullOrEmpty(parentDir)) return false;
-            if (!string.Equals(Path.GetFileName(normFile), "obsidian-prism-usage-rollup-cache.json", StringComparison.OrdinalIgnoreCase))
+            if (!string.Equals(Path.GetFileName(normFile), "agy-prism-studio-usage-rollup-cache.json", StringComparison.OrdinalIgnoreCase))
             {
                 return false;
             }
@@ -652,7 +655,7 @@ namespace AgyClaudeStyle.Installer
             {
                 Directory.CreateDirectory(hostCfgDir);
                 if (IsReparsePoint(hostCfgDir)) return;
-                string backupPath = Path.Combine(hostCfgDir, "obsidian-prism-config.backup.json");
+                string backupPath = Path.Combine(hostCfgDir, "agy-prism-studio-config.backup.json");
                 if (IsReparsePoint(backupPath)) return;
                 string tmpPath = backupPath + ".tmp." + Process.GetCurrentProcess().Id;
                 File.Copy(chosen, tmpPath, true);
@@ -673,7 +676,7 @@ namespace AgyClaudeStyle.Installer
             }
             string hostCfgDir = CdpHelper.ResolveHostGeminiConfigDir(pluginDir);
             if (string.IsNullOrEmpty(hostCfgDir) || IsReparsePoint(hostCfgDir)) return false;
-            string backupPath = Path.Combine(hostCfgDir, "obsidian-prism-config.backup.json");
+            string backupPath = Path.Combine(hostCfgDir, "agy-prism-studio-config.backup.json");
             if (!IsValidConfigJsonFile(backupPath) || string.IsNullOrEmpty(installCfg)) return false;
             try
             {
@@ -695,21 +698,21 @@ namespace AgyClaudeStyle.Installer
 
         private static void PurgeUserPluginData(string pluginDir)
         {
-            // 绝对红线：严禁触碰 conversations_archive、Antigravity-Spark、prism-knowledge-space
+            // Hard redline: never touch conversations_archive, Antigravity-Spark, or prism-knowledge-space.
             string hostCfgDir = CdpHelper.ResolveHostGeminiConfigDir(pluginDir);
             if (!string.IsNullOrEmpty(hostCfgDir) && Directory.Exists(hostCfgDir) && !IsReparsePoint(hostCfgDir))
             {
                 string[] exactFiles = new string[]
                 {
-                    "obsidian-prism-config.backup.json",
-                    "obsidian-prism-thought.json",
-                    "obsidian-prism-thought-cache.json",
-                    "obsidian-prism-usage-rollup-cache.json",
-                    "obsidian-prism-storage-guard-state.json",
-                    "obsidian-prism-sidebar.json",
-                    "obsidian-prism-sidebar.json.lock",
-                    "obsidian-prism-wallpaper.json",
-                    "obsidian-prism-suggester.json",
+                    "agy-prism-studio-config.backup.json",
+                    "agy-prism-studio-thought.json",
+                    "agy-prism-studio-thought-cache.json",
+                    "agy-prism-studio-usage-rollup-cache.json",
+                    "agy-prism-studio-storage-guard-state.json",
+                    "agy-prism-studio-sidebar.json",
+                    "agy-prism-studio-sidebar.json.lock",
+                    "agy-prism-studio-wallpaper.json",
+                    "agy-prism-studio-suggester.json",
                 };
                 for (int i = 0; i < exactFiles.Length; i++)
                 {
@@ -717,11 +720,8 @@ namespace AgyClaudeStyle.Installer
                 }
                 try
                 {
-                    string[] bakFiles = Directory.GetFiles(hostCfgDir, "obsidian-prism-sidebar.json.v1*.bak");
-                    for (int i = 0; i < bakFiles.Length; i++)
-                    {
-                        SafeDeleteFileNoReparsePoint(bakFiles[i]);
-                    }
+                    string[] bakFiles = Directory.GetFiles(hostCfgDir, "agy-prism-studio-sidebar.json.v1*.bak");
+                    for (int i = 0; i < bakFiles.Length; i++) SafeDeleteFileNoReparsePoint(bakFiles[i]);
                 }
                 catch { }
 
@@ -737,7 +737,7 @@ namespace AgyClaudeStyle.Installer
                 }
                 else if (!string.IsNullOrEmpty(geminiRoot))
                 {
-                    telemetryDir = Path.Combine(geminiRoot, "antigravity", "sidecar_data", "obsidian-prism", "telemetry");
+                    telemetryDir = Path.Combine(geminiRoot, "antigravity", "sidecar_data", "agy-prism-studio", "telemetry");
                 }
                 if (!string.IsNullOrEmpty(telemetryDir) && Directory.Exists(telemetryDir) && !IsDangerousRootPath(telemetryDir))
                 {
@@ -764,7 +764,7 @@ namespace AgyClaudeStyle.Installer
                 }
                 else if (!string.IsNullOrEmpty(geminiRoot))
                 {
-                    addonsDir = Path.Combine(geminiRoot, "antigravity", "sidecar_data", "obsidian-prism", "addons");
+                    addonsDir = Path.Combine(geminiRoot, "antigravity", "sidecar_data", "agy-prism-studio", "addons");
                 }
                 if (!string.IsNullOrEmpty(addonsDir) && Directory.Exists(addonsDir) && !IsDangerousRootPath(addonsDir))
                 {
@@ -775,6 +775,10 @@ namespace AgyClaudeStyle.Installer
                     }
                     catch { }
                 }
+
+                InstallManifestHelper.PurgeLegacyAndCompileCache(
+                    hostCfgDir, geminiRoot, exactFiles, SafeDeleteFileNoReparsePoint,
+                    IsDangerousRootPath, AssertNoReparsePointChain, SafeDeleteDirectory);
             }
 
             string envUsageCache = Environment.GetEnvironmentVariable("PRISM_USAGE_CACHE_PATH");
@@ -813,7 +817,7 @@ namespace AgyClaudeStyle.Installer
             string normInstall = NormalizeDirPath(resolvedInstallDir);
             string parentDir = Path.GetDirectoryName(normInstall);
             string baseName = Path.GetFileName(normInstall);
-            return Path.Combine(string.IsNullOrEmpty(parentDir) ? normInstall : parentDir, (string.IsNullOrEmpty(baseName) ? "obsidian-prism" : baseName) + "-native-plugin");
+            return Path.Combine(string.IsNullOrEmpty(parentDir) ? normInstall : parentDir, (string.IsNullOrEmpty(baseName) ? "agy-prism-studio" : baseName) + "-native-plugin");
         }
 
         public static bool MatchesExactCommandPath(string normalizedCmd, string exactPath)
@@ -900,7 +904,7 @@ namespace AgyClaudeStyle.Installer
                 catch { }
             }
 
-            // 额外清理命令行精确指向当前 pluginDir 入口脚本的残留孤儿 daemon（组合完整路径匹配 + 宿主主进程强门禁，绝不误杀宿主主窗口或其他插件）
+            // Also stop orphan daemons whose command line targets this pluginDir entry script (exact path + host gate).
             try
             {
                 string normPlugin = NormalizeDirPath(pluginDir).Replace('\\', '/').TrimEnd('/').ToLowerInvariant();
@@ -1136,14 +1140,18 @@ namespace AgyClaudeStyle.Installer
         {
             if (!Directory.Exists(dir)) return;
             string hash = GetDirHash(dir);
-            try
+            string[] stopEventNames = new string[] { "Local\\AgyPrismStudioStop_" + hash, "Local\\ObsidianPrismStop_" + hash };
+            for (int e = 0; e < stopEventNames.Length; e++)
             {
-                using (EventWaitHandle stopEvt = EventWaitHandle.OpenExisting("Local\\ObsidianPrismStop_" + hash))
+                try
                 {
-                    stopEvt.Set();
+                    using (EventWaitHandle stopEvt = EventWaitHandle.OpenExisting(stopEventNames[e]))
+                    {
+                        stopEvt.Set();
+                    }
                 }
+                catch { }
             }
-            catch { }
 
             string pidFile = Path.Combine(dir, ".watch.pid");
             if (File.Exists(pidFile))
@@ -1196,54 +1204,58 @@ namespace AgyClaudeStyle.Installer
             string normalizedDir = NormalizeDirPath(dir).TrimEnd('\\', '/').ToLowerInvariant();
             string normalizedDirPrefix = normalizedDir + "\\";
             string normalizedDirSlash = normalizedDir.Replace('\\', '/');
-            string expectedWatcherExeSlash = (normalizedDirSlash + "/" + WatcherExeName).ToLowerInvariant();
-            try
+            string[] watcherNames = new string[] { WatcherExeName, LegacyWatcherExeName };
+            for (int w = 0; w < watcherNames.Length; w++)
             {
-                Process[] procs = Process.GetProcessesByName(Path.GetFileNameWithoutExtension(WatcherExeName));
-                for (int i = 0; i < procs.Length; i++)
+                string expectedWatcherExeSlash = (normalizedDirSlash + "/" + watcherNames[w]).ToLowerInvariant();
+                try
                 {
-                    try
+                    Process[] procs = Process.GetProcessesByName(Path.GetFileNameWithoutExtension(watcherNames[w]));
+                    for (int i = 0; i < procs.Length; i++)
                     {
-                        int candPid = procs[i].Id;
-                        if (candPid == selfPid) continue;
-                        bool belongsToDir = false;
                         try
                         {
-                            string path = procs[i].MainModule.FileName;
-                            if (!string.IsNullOrEmpty(path) &&
-                                Path.GetFullPath(path).ToLowerInvariant().StartsWith(normalizedDirPrefix, StringComparison.Ordinal))
+                            int candPid = procs[i].Id;
+                            if (candPid == selfPid) continue;
+                            bool belongsToDir = false;
+                            try
                             {
-                                belongsToDir = true;
+                                string path = procs[i].MainModule.FileName;
+                                if (!string.IsNullOrEmpty(path) &&
+                                    Path.GetFullPath(path).ToLowerInvariant().StartsWith(normalizedDirPrefix, StringComparison.Ordinal))
+                                {
+                                    belongsToDir = true;
+                                }
+                            }
+                            catch
+                            {
+                                bool denied;
+                                string cmd = (CdpHelper.QueryProcessCommandLineFast(candPid, out denied) ?? "").Replace('\\', '/').ToLowerInvariant();
+                                if (!string.IsNullOrEmpty(cmd) &&
+                                    (MatchesExactCommandPath(cmd, expectedWatcherExeSlash) ||
+                                     (cmd.Contains("--dir ") && MatchesExactCommandPath(cmd, normalizedDirSlash))))
+                                {
+                                    belongsToDir = true;
+                                }
+                            }
+                            if (belongsToDir)
+                            {
+                                if (!procs[i].WaitForExit(1500))
+                                {
+                                    procs[i].Kill();
+                                    procs[i].WaitForExit(1500);
+                                }
                             }
                         }
-                        catch
+                        catch { }
+                        finally
                         {
-                            bool denied;
-                            string cmd = (CdpHelper.QueryProcessCommandLineFast(candPid, out denied) ?? "").Replace('\\', '/').ToLowerInvariant();
-                            if (!string.IsNullOrEmpty(cmd) &&
-                                (MatchesExactCommandPath(cmd, expectedWatcherExeSlash) ||
-                                 (cmd.Contains("--dir ") && MatchesExactCommandPath(cmd, normalizedDirSlash))))
-                            {
-                                belongsToDir = true;
-                            }
+                            try { procs[i].Dispose(); } catch { }
                         }
-                        if (belongsToDir)
-                        {
-                            if (!procs[i].WaitForExit(1500))
-                            {
-                                procs[i].Kill();
-                                procs[i].WaitForExit(1500);
-                            }
-                        }
-                    }
-                    catch { }
-                    finally
-                    {
-                        try { procs[i].Dispose(); } catch { }
                     }
                 }
+                catch { }
             }
-            catch { }
         }
 
         public static void StopLegacyNodeWatchers(Action<string> log)
@@ -1310,7 +1322,9 @@ namespace AgyClaudeStyle.Installer
                         bool accessDenied;
                         string cmd = CdpHelper.QueryProcessCommandLineFast(pid, out accessDenied);
                         if (accessDenied || string.IsNullOrEmpty(cmd)) continue;
-                        if (cmd.IndexOf("agy-claude-style", StringComparison.OrdinalIgnoreCase) >= 0 &&
+                        if ((cmd.IndexOf("agy-prism-studio", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                             cmd.IndexOf("obsidian-prism", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                             cmd.IndexOf("agy-claude-style", StringComparison.OrdinalIgnoreCase) >= 0) &&
                             cmd.IndexOf("inject.js", StringComparison.OrdinalIgnoreCase) >= 0 &&
                             cmd.IndexOf("--watch", StringComparison.OrdinalIgnoreCase) >= 0)
                         {
@@ -1403,7 +1417,7 @@ namespace AgyClaudeStyle.Installer
                 targetExe,
                 shortcutArgs,
                 NormalizeDirPath(installDir),
-                "Obsidian Prism (obsidian-prism) watcher"
+                "AGY Prism Studio (agy-prism-studio) watcher"
             );
         }
 
@@ -1416,12 +1430,12 @@ namespace AgyClaudeStyle.Installer
                 key.SetValue(
                     "DisplayName",
                     InstallerI18n.Tr(
-                        "Obsidian Prism (Bộ giao diện quang học & chuyển động cho Antigravity)",
-                        "Obsidian Prism (Optical UI & Motion Suite for Antigravity)"),
+                        "AGY Prism Studio (Bộ giao diện quang học & chuyển động cho Antigravity)",
+                        "AGY Prism Studio (Optical UI & Motion Suite for Antigravity)"),
                     RegistryValueKind.String
                 );
                 key.SetValue("DisplayVersion", version ?? "1.0.9-beta.2", RegistryValueKind.String);
-                key.SetValue("Publisher", "Obsidian Prism Contributors", RegistryValueKind.String);
+                key.SetValue("Publisher", "Dung-Vu", RegistryValueKind.String);
                 key.SetValue("InstallLocation", installDir, RegistryValueKind.String);
                 key.SetValue("DisplayIcon", exePath + ",0", RegistryValueKind.String);
                 key.SetValue("UninstallString", QuotePathArgumentStrict(exePath, "UninstallString") + " --uninstall", RegistryValueKind.String);
@@ -1519,7 +1533,7 @@ namespace AgyClaudeStyle.Installer
                         }
                         if (!File.Exists(destPath))
                         {
-                            // 全新文件以 CreateNew 一次原子落盘，避免先写 .tmp 再改名触发实时防护双重扫描与抢锁重试
+                            // Write brand-new files atomically via CreateNew to avoid double AV scan and lock retries.
                             using (FileStream directStream = new FileStream(destPath, FileMode.CreateNew, FileAccess.Write, FileShare.None))
                             {
                                 directStream.Write(payloadBytes, 0, payloadBytes.Length);
@@ -1561,7 +1575,7 @@ namespace AgyClaudeStyle.Installer
                             }
                             if (isExe)
                             {
-                                // Windows 允许对运行中/杀软扫描中的 PE 可执行映像重命名为 .old，再将新版 exe 原子移入；二阶段失败尽力回滚原 PE
+                                // Windows allows renaming a running/AV-scanned PE image to .old before moving the new exe in; rollback on failure.
                                 string staleOld = destPath + ".old." + pid + "." + seq + "." + attempt;
                                 bool movedToOld = false;
                                 try
@@ -1595,7 +1609,7 @@ namespace AgyClaudeStyle.Installer
                             }
                             else
                             {
-                                // 非可执行文件（如 main.mjs/cdp.js）若正被宿主 Sidecar 共享只读打开，回退写入前复检重解析点再使用 FileShare.ReadWrite 覆盖内容
+                                // For non-PE files shared read-only by Sidecar, re-check reparse point before overwriting via FileShare.ReadWrite.
                                 uint fallbackTag;
                                 if (IsReparsePoint(destPath, out fallbackTag))
                                 {
@@ -1735,36 +1749,25 @@ namespace AgyClaudeStyle.Installer
             if (lastErr != null) throw lastErr;
         }
 
+        private static void TryCleanupLegacyObsidianInstall(string installDir, bool cleanAutostart, bool migrateConfig, Action<string> log)
+        {
+            InstallManifestHelper.CleanupLegacyObsidianInstall(
+                installDir, GetDefaultInstallDir(), cleanAutostart, migrateConfig,
+                Path.GetDirectoryName(GetStartupShortcutPath()), LegacyStartupLnkName,
+                (d) => StopWatcherInDir(d, log), IsDangerousRootPath, IsReparsePoint, IsValidConfigJsonFile,
+                (s, d) => CopyFileWithRetry(s, d, false), SafeDeleteFileNoReparsePoint, SafeDeleteDirectory,
+                () => Registry.CurrentUser.DeleteSubKeyTree(LegacyUninstallRegSubKey, false));
+        }
+
         private static void TryCleanupLegacySiblingPluginDir(string pluginDir, Action<string> log)
         {
-            if (string.IsNullOrEmpty(pluginDir)) return;
-            try
-            {
-                string normPlugin = NormalizeDirPath(pluginDir);
-                string parent = Path.GetDirectoryName(normPlugin);
-                if (string.IsNullOrEmpty(parent)) return;
-                string legacyDir = Path.Combine(parent, "antigravity-prism");
-                if (string.Equals(NormalizeDirPath(legacyDir), normPlugin, StringComparison.OrdinalIgnoreCase)) return;
-                if (!Directory.Exists(legacyDir) || IsDangerousRootPath(legacyDir) || IsReparsePoint(legacyDir)) return;
-
-                StopNativeDaemonInDir(legacyDir, log);
-                string legacyCfg = Path.Combine(legacyDir, "config.json");
-                string targetCfg = Path.Combine(normPlugin, "config.json");
-                if (IsValidConfigJsonFile(legacyCfg) && !File.Exists(targetCfg) && !IsReparsePoint(targetCfg))
+            InstallManifestHelper.CleanupLegacySiblingPluginDirs(
+                pluginDir, (d) => StopNativeDaemonInDir(d, log), IsDangerousRootPath, IsReparsePoint,
+                IsValidConfigJsonFile, (s, d) => CopyFileWithRetry(s, d, false), SafeDeleteDirectory,
+                (legacyDir) =>
                 {
-                    try { CopyFileWithRetry(legacyCfg, targetCfg, false); } catch { }
-                }
-                SafeDeleteDirectory(legacyDir);
-                if (log != null)
-                {
-                    log(InstallerI18n.TrFormat(
-                        "Đã dọn dẹp thư mục plugin cũ: {0}",
-                        "Cleaned up legacy plugin directory: {0}",
-                        legacyDir
-                    ));
-                }
-            }
-            catch { }
+                    if (log != null) log(InstallerI18n.TrFormat("Đã dọn dẹp thư mục plugin cũ: {0}", "Cleaned up legacy plugin directory: {0}", legacyDir));
+                });
         }
 
         public static string BuildHelpText()
@@ -1882,6 +1885,7 @@ namespace AgyClaudeStyle.Installer
                 currentTargetPath = installDir;
                 AssertNoReparsePointChain(installDir, ResolveInstallChainStopRoot(installDir));
                 Directory.CreateDirectory(installDir);
+                TryCleanupLegacyObsidianInstall(installDir, !opts.NoAutostart, true, (m) => report(46, m));
                 if (!string.IsNullOrEmpty(pluginDir))
                 {
                     currentTargetPath = pluginDir;
@@ -2149,8 +2153,8 @@ namespace AgyClaudeStyle.Installer
                     if (result.NativeDaemonStarted)
                     {
                         string warn = InstallerI18n.TrFormat(
-                            "[!] Watcher độc lập obsidian-prism-watcher.exe không thể khởi chạy (có thể bị phần mềm diệt virus chặn, nhưng daemon nền cục bộ đang chạy): {0}",
-                            "[!] Standalone watcher obsidian-prism-watcher.exe failed to start (possibly blocked by antivirus, but local background daemon is running): {0}",
+                            "[!] Watcher độc lập agy-prism-studio-watcher.exe không thể khởi chạy (có thể bị phần mềm diệt virus chặn, nhưng daemon nền cục bộ đang chạy): {0}",
+                            "[!] Standalone watcher agy-prism-studio-watcher.exe failed to start (possibly blocked by antivirus, but local background daemon is running): {0}",
                             watcherStartErr != null ? watcherStartErr.Message : InstallerI18n.Tr("Không rõ nguyên nhân", "Unknown reason")
                         );
                         result.Warnings.Add(warn);
@@ -2164,8 +2168,8 @@ namespace AgyClaudeStyle.Installer
                             watcherExe,
                             BuildFailureHint(watcherStartErr, "start-watcher"),
                             InstallerI18n.TrFormat(
-                                "Không thể khởi chạy Watcher nền obsidian-prism-watcher.exe: {0}",
-                                "Failed to start background watcher obsidian-prism-watcher.exe: {0}",
+                                "Không thể khởi chạy Watcher nền agy-prism-studio-watcher.exe: {0}",
+                                "Failed to start background watcher agy-prism-studio-watcher.exe: {0}",
                                 watcherStartErr.Message
                             ),
                             watcherStartErr
@@ -2198,8 +2202,8 @@ namespace AgyClaudeStyle.Installer
                                     logContent = sr.ReadToEnd();
                                 }
                             }
-                            bool watcherInjected = logContent.IndexOf("[✓] Đã nạp obsidian-prism:", StringComparison.Ordinal) >= 0 ||
-                                                   logContent.IndexOf("[✓] Injected obsidian-prism:", StringComparison.Ordinal) >= 0 ||
+                            bool watcherInjected = logContent.IndexOf("[✓] Đã nạp agy-prism-studio:", StringComparison.Ordinal) >= 0 ||
+                                                   logContent.IndexOf("[✓] Injected agy-prism-studio:", StringComparison.Ordinal) >= 0 ||
                                                    (!string.IsNullOrEmpty(pluginDir) && CdpHelper.IsNativeDaemonAlive(pluginDir));
                             if (pages != null && pages.Count > 0 && watcherInjected)
                             {
@@ -2582,6 +2586,10 @@ namespace AgyClaudeStyle.Installer
             }
             catch { }
 
+            if (isDefaultInstall)
+            {
+                TryCleanupLegacyObsidianInstall(installDir, true, false, (m) => report(74, m));
+            }
             if (!opts.PurgeData)
             {
                 BackupUserConfigBeforeUninstall(installDir, pluginDir);
@@ -2649,9 +2657,9 @@ namespace AgyClaudeStyle.Installer
         }
 
         private const uint MOVEFILE_DELAY_UNTIL_REBOOT = 0x00000004;
-        private const string RemovedSelfTempPrefix = "obsidian-prism-removed-";
-        private const string HiddenRemovedSelfTempPrefix = ".obsidian-prism-removed-";
-        private const string PendingCleanupManifestName = "obsidian-prism-pending-cleanup.txt";
+        private const string RemovedSelfTempPrefix = "agy-prism-studio-removed-";
+        private const string HiddenRemovedSelfTempPrefix = ".agy-prism-studio-removed-";
+        private const string PendingCleanupManifestName = "agy-prism-studio-pending-cleanup.txt";
 
         [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
         private static extern bool MoveFileExW(string lpExistingFileName, string lpNewFileName, uint dwFlags);
@@ -2692,7 +2700,7 @@ namespace AgyClaudeStyle.Installer
                 }
             }
 
-            // 跨盘符降级：移至同卷父目录隐藏临时文件，确保普通用户权限下也能立即同步删净安装目录
+            // Cross-volume fallback: move to a hidden temp file in the same-volume parent dir so standard users can delete installDir immediately.
             string parentDir = Path.GetDirectoryName(safeInstallDir.TrimEnd('\\', '/'));
             if (!string.IsNullOrEmpty(parentDir) && Directory.Exists(parentDir) && !IsReparsePoint(parentDir))
             {
@@ -2784,7 +2792,7 @@ namespace AgyClaudeStyle.Installer
             string installPrefix = safeInstallDir.TrimEnd('\\', '/') + "\\";
             if (!selfFull.StartsWith(installPrefix, StringComparison.OrdinalIgnoreCase)) return;
 
-            // 纯原生无子进程清理：先切离安装目录并把运行中的自身同卷移至临时文件，再立即同步删空安装目录（零脚本宿主）
+            // Native child-process-free cleanup: leave installDir, move running self on same volume, then synchronously delete installDir.
             string tempDir = Path.GetTempPath();
             try
             {
@@ -2846,7 +2854,7 @@ namespace AgyClaudeStyle.Installer
                 return;
             }
 
-            // 极端只读跨卷兜底：标记系统重启清理，绝不派生脚本或命令行子进程
+            // Extreme read-only cross-volume fallback: mark for deletion on reboot without spawning any script host.
             try
             {
                 MoveFileExW(selfFull, null, MOVEFILE_DELAY_UNTIL_REBOOT);
@@ -2883,11 +2891,11 @@ namespace AgyClaudeStyle.Installer
             _opts = opts;
             _activeInstallDir = InstallerCore.NormalizeDirPath(string.IsNullOrEmpty(opts.InstallDir) ? InstallerCore.GetDefaultInstallDir() : opts.InstallDir);
             _activePluginDir = InstallerCore.ResolveNativePluginDir(opts, _activeInstallDir);
-            string uiFontFamily = InstallerI18n.IsZhUi ? "Microsoft YaHei UI" : "Segoe UI";
+            string uiFontFamily = "Segoe UI";
 
             SuspendLayout();
 
-            Text = InstallerI18n.Tr("Trình cài đặt Obsidian Prism", "Obsidian Prism Installer");
+            Text = InstallerI18n.Tr("Trình cài đặt AGY Prism Studio", "AGY Prism Studio Installer");
             StartPosition = FormStartPosition.CenterScreen;
             FormBorderStyle = FormBorderStyle.FixedDialog;
             MaximizeBox = false;
@@ -2904,7 +2912,7 @@ namespace AgyClaudeStyle.Installer
 
             _titleLabel = new Label();
             _titleLabel.UseMnemonic = false;
-            _titleLabel.Text = InstallerI18n.Tr("Trình cài đặt Obsidian Prism", "Obsidian Prism Installer");
+            _titleLabel.Text = InstallerI18n.Tr("Trình cài đặt AGY Prism Studio", "AGY Prism Studio Installer");
             _titleLabel.ForeColor = Color.FromArgb(248, 250, 252);
             _titleLabel.Font = new Font(uiFontFamily, 13.5f, FontStyle.Bold);
             _titleLabel.AutoSize = true;
@@ -2944,8 +2952,8 @@ namespace AgyClaudeStyle.Installer
             _statusDetail.UseMnemonic = false;
             _statusDetail.Text = opts.Uninstall
                 ? InstallerI18n.Tr(
-                    "Xác nhận gỡ Obsidian Prism, dừng các Watcher nền và khôi phục giao diện gốc.",
-                    "Confirm to uninstall Obsidian Prism, stop background watchers, and restore the native UI.")
+                    "Xác nhận gỡ AGY Prism Studio, dừng các Watcher nền và khôi phục giao diện gốc.",
+                    "Confirm to uninstall AGY Prism Studio, stop background watchers, and restore the native UI.")
                 : InstallerI18n.Tr(
                     "Đang kiểm tra chỉ đọc Antigravity Desktop và trạng thái cài đặt. Chờ xác nhận...",
                     "Running read-only check on Antigravity Desktop and install state. Waiting for your confirmation...");
@@ -3131,8 +3139,8 @@ namespace AgyClaudeStyle.Installer
                 DialogResult dr = MessageBox.Show(
                     this,
                     InstallerI18n.Tr(
-                        "Xác nhận gỡ cài đặt Obsidian Prism và khôi phục giao diện gốc Antigravity Desktop?",
-                        "Are you sure you want to uninstall Obsidian Prism and restore the native Antigravity Desktop UI?"),
+                        "Xác nhận gỡ cài đặt AGY Prism Studio và khôi phục giao diện gốc Antigravity Desktop?",
+                        "Are you sure you want to uninstall AGY Prism Studio and restore the native Antigravity Desktop UI?"),
                     InstallerI18n.Tr("Xác nhận gỡ cài đặt", "Confirm Uninstall"),
                     MessageBoxButtons.YesNo,
                     MessageBoxIcon.Question
@@ -3167,7 +3175,7 @@ namespace AgyClaudeStyle.Installer
                 {
                     ag = InstallerCore.DetectAntigravityDesktop();
                     bool hasNative = !string.IsNullOrEmpty(pluginDir) && File.Exists(Path.Combine(pluginDir, "plugin.json"));
-                    bool hasWatcher = Directory.Exists(installDir) && File.Exists(Path.Combine(installDir, "obsidian-prism-watcher.exe"));
+                    bool hasWatcher = Directory.Exists(installDir) && File.Exists(Path.Combine(installDir, "agy-prism-studio-watcher.exe"));
                     alreadyInstalled = hasNative || hasWatcher;
                     hasDir = (!string.IsNullOrEmpty(pluginDir) && Directory.Exists(pluginDir)) || Directory.Exists(installDir);
                     port = CdpHelper.ReadPort(_opts.CdpPort);
@@ -3179,8 +3187,8 @@ namespace AgyClaudeStyle.Installer
                 if (alreadyInstalled)
                 {
                     _statusHeadline.Text = InstallerI18n.Tr(
-                        "Đã phát hiện Obsidian Prism · Chọn thao tác",
-                        "Obsidian Prism Detected · Choose an Action");
+                        "Đã phát hiện AGY Prism Studio · Chọn thao tác",
+                        "AGY Prism Studio Detected · Choose an Action");
                     _statusHeadline.ForeColor = Color.FromArgb(28, 25, 23);
                     _statusDetail.Text = InstallerI18n.Tr(
                         "Nhấp 'Cài lại / Cập nhật' để cập nhật mà vẫn giữ cài đặt, hoặc 'Gỡ & Đặt lại' để khôi phục giao diện gốc.",
@@ -3190,8 +3198,8 @@ namespace AgyClaudeStyle.Installer
                 else
                 {
                     _statusHeadline.Text = InstallerI18n.Tr(
-                        "Cài đặt Obsidian Prism?",
-                        "Install Obsidian Prism?");
+                        "Cài đặt AGY Prism Studio?",
+                        "Install AGY Prism Studio?");
                     _statusHeadline.ForeColor = Color.FromArgb(28, 25, 23);
                     _statusDetail.Text = InstallerI18n.Tr(
                         "Triển khai plugin cục bộ, Watcher dự phòng & tự khởi động mà không sửa tệp Antigravity. Nhấp 'Cài đặt ngay' để tiếp tục.",
@@ -3244,7 +3252,7 @@ namespace AgyClaudeStyle.Installer
             catch (Exception ex)
             {
                 if (IsDisposed || Disposing) return;
-                _statusHeadline.Text = InstallerI18n.Tr("Sẵn sàng cài đặt Obsidian Prism", "Ready to Install Obsidian Prism");
+                _statusHeadline.Text = InstallerI18n.Tr("Sẵn sàng cài đặt AGY Prism Studio", "Ready to Install AGY Prism Studio");
                 _statusDetail.Text = InstallerI18n.TrFormat(
                     "Lưu ý kiểm tra: {0}. Vẫn có thể nhấp 'Cài đặt ngay' để tiếp tục hoặc 'Hủy' để thoát.",
                     "Pre-check notice: {0}. You can still click 'Install Now' to continue or 'Cancel' to exit.",
@@ -3310,11 +3318,11 @@ namespace AgyClaudeStyle.Installer
                         DialogResult relaunchDr = MessageBox.Show(
                             this,
                             InstallerI18n.Tr(
-                                "Antigravity đang chạy chưa bật cầu nối CDP cục bộ (mặc định tắt từ v2.33.0+).\r\nCác lối tắt Desktop và Start Menu đã được cập nhật --remote-debugging-port=0.\r\n\r\nMở lại Antigravity ngay để kích hoạt Obsidian Prism tức thì?",
+                                "Antigravity đang chạy chưa bật cầu nối CDP cục bộ (mặc định tắt từ v2.33.0+).\r\nCác lối tắt Desktop và Start Menu đã được cập nhật --remote-debugging-port=0.\r\n\r\nMở lại Antigravity ngay để kích hoạt AGY Prism Studio tức thì?",
                                 "Running Antigravity does not have the local optical bridge enabled (disabled by default in v2.33.0+).\r\n" +
                                 "Desktop and Start Menu shortcuts have been updated with --remote-debugging-port=0.\r\n\r\n" +
-                                "Reopen Antigravity now to activate Obsidian Prism immediately?"),
-                            InstallerI18n.Tr("Kích hoạt Obsidian Prism ngay", "Activate Obsidian Prism Now"),
+                                "Reopen Antigravity now to activate AGY Prism Studio immediately?"),
+                            InstallerI18n.Tr("Kích hoạt AGY Prism Studio ngay", "Activate AGY Prism Studio Now"),
                             MessageBoxButtons.YesNo,
                             MessageBoxIcon.Question
                         );
@@ -3398,8 +3406,8 @@ namespace AgyClaudeStyle.Installer
             DialogResult dr = MessageBox.Show(
                 this,
                 InstallerI18n.Tr(
-                    "Xác nhận gỡ Obsidian Prism, dừng các Watcher nền và khôi phục giao diện gốc Antigravity?",
-                    "Confirm uninstalling Obsidian Prism, stopping background watchers, and restoring the native Antigravity UI?"),
+                    "Xác nhận gỡ AGY Prism Studio, dừng các Watcher nền và khôi phục giao diện gốc Antigravity?",
+                    "Confirm uninstalling AGY Prism Studio, stopping background watchers, and restoring the native Antigravity UI?"),
                 InstallerI18n.Tr("Gỡ & Đặt lại", "Uninstall & Reset"),
                 MessageBoxButtons.YesNo,
                 MessageBoxIcon.Question
@@ -3413,8 +3421,8 @@ namespace AgyClaudeStyle.Installer
             if (_busy) return;
             _busy = true;
             _statusHeadline.Text = InstallerI18n.Tr(
-                "Đang gỡ Obsidian Prism & khôi phục giao diện...",
-                "Uninstalling Obsidian Prism & restoring UI...");
+                "Đang gỡ AGY Prism Studio & khôi phục giao diện...",
+                "Uninstalling AGY Prism Studio & restoring UI...");
             _statusHeadline.ForeColor = Color.FromArgb(28, 25, 23);
             _statusDetail.Text = InstallerI18n.Tr(
                 "Đang dừng các Watcher nền, khôi phục lối tắt và xóa tệp plugin, vui lòng chờ...",
@@ -3504,7 +3512,7 @@ namespace AgyClaudeStyle.Installer
                 {
                     MessageBox.Show(
                         helpText,
-                        InstallerI18n.Tr("Trợ giúp Trình cài đặt Obsidian Prism", "Obsidian Prism Installer Help"),
+                        InstallerI18n.Tr("Trợ giúp Trình cài đặt AGY Prism Studio", "AGY Prism Studio Installer Help"),
                         MessageBoxButtons.OK,
                         MessageBoxIcon.Information
                     );
@@ -3519,7 +3527,7 @@ namespace AgyClaudeStyle.Installer
                 AntigravityDetectResult ag = InstallerCore.DetectAntigravityDesktop();
                 int? port = CdpHelper.ReadPort(opts.CdpPort);
                 Dictionary<string, object> st = new Dictionary<string, object>(StringComparer.Ordinal);
-                st["installed"] = Directory.Exists(dir) && File.Exists(Path.Combine(dir, "obsidian-prism-watcher.exe"));
+                st["installed"] = Directory.Exists(dir) && File.Exists(Path.Combine(dir, "agy-prism-studio-watcher.exe"));
                 st["installDir"] = dir;
                 st["pluginDir"] = pluginDir;
                 st["nativePluginInstalled"] = !string.IsNullOrEmpty(pluginDir) && File.Exists(Path.Combine(pluginDir, "plugin.json"));
@@ -3581,7 +3589,7 @@ namespace AgyClaudeStyle.Installer
                     {
                         MessageBox.Show(
                             diagText,
-                            InstallerI18n.Tr("Thao tác Obsidian Prism thất bại", "Obsidian Prism Operation Failed"),
+                            InstallerI18n.Tr("Thao tác AGY Prism Studio thất bại", "AGY Prism Studio Operation Failed"),
                             MessageBoxButtons.OK,
                             MessageBoxIcon.Error
                         );

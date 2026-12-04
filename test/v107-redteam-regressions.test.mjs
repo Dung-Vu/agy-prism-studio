@@ -151,7 +151,7 @@ test('Redteam P0-1 & P0-2 & P0-4 & P1-1/P1-2: gitfile Fail-Closed, glob pathspec
 
 test('Redteam P0-3 & P1-5: INLINE_DIFF_BINDING requires sidebarHostVerified, removes binding on skipped-non-host, and skips idle tick heal', async () => {
   const workDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-prism-rt-daemon-'));
-  const targetPluginDir = path.join(workDir, 'obsidian-prism');
+  const targetPluginDir = path.join(workDir, 'agy-prism-studio');
   const repoDir = initGitRepo('ag-prism-rt-bind-');
   let daemon = null;
 
@@ -499,7 +499,6 @@ test('Redteam P0-1 & P1-1 & P1-4: zombie singleton prevention, no-RPC native fal
 
 test('Redteam P1-2 & P1-3 & P0-1(ui-runtime): style.css exclusions/contrasts, sidebarNavFold collapsed & parent-gate, and bidirectional hostSleep', () => {
   const styleCss = fs.readFileSync(path.join(ROOT, 'style.css'), 'utf8');
-  const replicaCss = fs.readFileSync(path.join(ROOT, 'workbench', 'replica.css'), 'utf8');
   const uiRuntimeSrc = fs.readFileSync(path.join(ROOT, 'ui-runtime.js'), 'utf8');
 
   // 1) style.css PR #10 & /btw & Issue #15 contrast guards
@@ -507,7 +506,6 @@ test('Redteam P1-2 & P1-3 & P0-1(ui-runtime): style.css exclusions/contrasts, si
   assert.ok(styleCss.includes(':not(.ag-cs-ctx-item):not(.ag-cs-diff-ctx-item):not([data-ces-orch-row="1"])'), 'style.css [role="menuitem*"] must exclude ctx items and PR #10 Orchestrator rows');
   assert.ok(styleCss.includes(':not(.ces-set)'), 'style.css dialog surface must exclude .ces-set to prevent white-on-white light contrast failure');
   assert.equal(styleCss.includes('.ag-cs-hist-search'), false, 'Dead replica CSS .ag-cs-hist-search must be removed from production style.css');
-  assert.ok(replicaCss.includes('.ag-cs-hist-search'), 'workbench/replica.css must hold .ag-cs-hist-search');
 
   // 2) Narrow collapsed sidebarNavFold CSS + sidebarRestyle=false gate in settings-panel & enhancer
   assert.ok(styleCss.includes('[data-ag-cs-sidebar-collapsed="1"]'), 'style.css must handle collapsed sidebar state');

@@ -1,4 +1,4 @@
-// 视觉与工作台独立通道构建器：通道 7（背景壁纸）、通道 8（元素周期表 3D 模型选择器）、通道 12（Studio 首页仪表盘）
+// Visual & studio channel builders: Ch7 (Wallpaper), Ch8 (Periodic Table 3D Picker), Ch12 (Home Studio Panel)
 'use strict';
 
 const fs = require('fs');
@@ -94,7 +94,7 @@ function createStudioChannelBuilders({ rootDir, readConfig, detectSystemUiLocale
     });
   }
 
-  // 第七通道独立注入（本地静态/动态背景壁纸引擎 + 5 语种设置卡片）：完全独立于 Channel 1，缺文件时安全返回 ''，支持 codeHash 幂等复用与零泄漏热卸载
+  // Ch7 standalone injection (local static/animated wallpaper engine + settings card): decoupled from Ch1, codeHash idempotent, leak-free teardown
   function buildWallpaperExpression(config = null, opts = null) {
     let minClient = '';
     let minSettingsUi = '';
@@ -229,7 +229,7 @@ ${CHANNEL_MAIN_FRAME_HOST_GUARD}
     return resolvePeriodicPickerMode(cfg) !== 'off';
   }
 
-  // 纯数据表模块（非热渲染循环）保留属性键池化，给 Ch8 820 KB 预算留足充裕安全余量，其余热交互/渲染模块恢复原生 V8 .prop IC
+  // Keep property-key pooling on pure data-table modules (non-hot loops) for Ch8 820 KB headroom; restore native V8 .prop IC on hot modules
   const PERIODIC_PICKER_DATA_ONLY_MODULES = new Set(['pbr-grain-assets.js', 'model-catalog.js']);
 
   function readCompiledPeriodicPickerStubAssets(opts = null) {
@@ -269,7 +269,7 @@ ${CHANNEL_MAIN_FRAME_HOST_GUARD}
     });
   }
 
-  // 第八通道首帧轻触发桩（<2 KB）：三态识别（standard/keyboard3d 启轻桩，off 零注入）；若页面已挂载模式与目标模式不一致则先对称拆旧再挂桩
+  // Ch8 lightweight first-frame trigger stub (<2 KB): tri-state (standard/keyboard3d mounts stub, off=0 B); tears down old mode before switching
   function buildPeriodicPickerStubExpression(config = null, opts = null) {
     const cfg = config && typeof config === 'object' ? reconcileConfigAliases(config) : readConfig();
     const targetMode = resolvePeriodicPickerMode(cfg);
@@ -407,7 +407,7 @@ ${CHANNEL_MAIN_FRAME_HOST_GUARD}
     });
   }
 
-  // 第八通道按模式条件编译按需注入：standard 仅打 5 个轻量 2D 模块，keyboard3d 打完整 9 模块 3D 包，off 返回 ''；支持跨模式无缝对称热切
+  // Ch8 mode-conditioned on-demand bundle: standard packs 5 light 2D modules, keyboard3d packs 9 3D modules, off=''; supports seamless hot-swap
   function buildPeriodicPickerExpression(config = null, opts = null) {
     const cfg = config && typeof config === 'object' ? reconcileConfigAliases(config) : readConfig();
     const targetMode = resolvePeriodicPickerMode(cfg);
@@ -474,7 +474,7 @@ ${CHANNEL_MAIN_FRAME_HOST_GUARD}
           inst.open(pending.trigger || undefined);
           return;
         }
-        // 拉包快于 260ms 且用户仍按住不放：补齐剩余长按时长，中途松手则静默取消防短按误弹
+        // Bundle loaded faster than 260ms while still held: finish remaining press delay; silent cancel on early release
         if (typeof setTimeout === 'function' && typeof document.addEventListener === 'function') {
           let done = false;
           const cleanup = () => {
@@ -651,7 +651,7 @@ ${CHANNEL_MAIN_FRAME_HOST_GUARD}
     });
   }
 
-  // 第十二通道独立注入（Studio 首页用量仪表盘与分层缓存控制器）：完全独立于 Channel 1，接入磁盘缓存，支持幂等复用、热替换旧实例与零泄漏卸载
+  // Ch12 standalone injection (Home Studio usage dashboard & tiered storage controller): decoupled from Ch1, disk-cached, leak-free teardown
   function buildHomeStudioChannelExpression(config = null, opts = null) {
     let resolvedCfg = config;
     let resolvedOpts = opts;

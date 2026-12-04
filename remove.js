@@ -1,4 +1,4 @@
-// Stop watch/daemon processes and remove Obsidian Prism from every open Antigravity window.
+// Stop watch/daemon processes and remove AGY Prism Studio from every open Antigravity window.
 // Passing --purge-data additionally removes Prism user configs, caches (including usage rollup cache), and telemetry safely.
 const fs = require('fs');
 const os = require('os');
@@ -16,7 +16,7 @@ const {
   isExpectedDaemonProcess,
 } = require('./cdp');
 
-const USAGE_ROLLUP_CACHE_FILENAME = 'obsidian-prism-usage-rollup-cache.json';
+const USAGE_ROLLUP_CACHE_FILENAME = 'agy-prism-studio-usage-rollup-cache.json';
 const REDLINE_DIR_SEGMENTS = new Set([
   'conversations_archive',
   'prism-knowledge-space',
@@ -30,15 +30,15 @@ try {
   }
 } catch {}
 const PURGE_EXACT_FILES = sharedPurgeDataFiles || [
-  'obsidian-prism-config.backup.json',
-  'obsidian-prism-thought.json',
-  'obsidian-prism-thought-cache.json',
+  'agy-prism-studio-config.backup.json',
+  'agy-prism-studio-thought.json',
+  'agy-prism-studio-thought-cache.json',
   USAGE_ROLLUP_CACHE_FILENAME,
-  'obsidian-prism-storage-guard-state.json',
-  'obsidian-prism-sidebar.json',
-  'obsidian-prism-sidebar.json.lock',
-  'obsidian-prism-wallpaper.json',
-  'obsidian-prism-suggester.json',
+  'agy-prism-studio-storage-guard-state.json',
+  'agy-prism-studio-sidebar.json',
+  'agy-prism-studio-sidebar.json.lock',
+  'agy-prism-studio-wallpaper.json',
+  'agy-prism-studio-suggester.json',
 ];
 
 function parseCliArgs(argv = process.argv.slice(2)) {
@@ -141,12 +141,12 @@ function resolveSafeTelemetryDir(hostConfigDir, geminiRoot, envTelemetryDir) {
     );
     if (!matchedRoot) return null;
     const segs = candidate.split(/[\\/]+/).filter(Boolean);
-    const owned = segs.some((s) => s.toLowerCase() === 'telemetry' || s.toLowerCase() === 'obsidian-prism');
+    const owned = segs.some((s) => s.toLowerCase() === 'telemetry' || s.toLowerCase() === 'agy-prism-studio');
     if (!owned || hasSymlinkInChain(candidate, matchedRoot)) return null;
     return candidate;
   }
   if (!geminiRoot) return null;
-  const defaultDir = path.join(geminiRoot, 'antigravity', 'sidecar_data', 'obsidian-prism', 'telemetry');
+  const defaultDir = path.join(geminiRoot, 'antigravity', 'sidecar_data', 'agy-prism-studio', 'telemetry');
   if (hasRedlineSegment(defaultDir) || hasSymlinkInChain(defaultDir, geminiRoot)) return null;
   return defaultDir;
 }
@@ -166,18 +166,18 @@ function resolveSafeAddonsDir(hostConfigDir, geminiRoot, envAddonsDir) {
     );
     if (!matchedRoot) return null;
     const segs = candidate.split(/[\\/]+/).filter(Boolean);
-    const owned = segs.some((s) => s.toLowerCase() === 'addons' || s.toLowerCase() === 'obsidian-prism');
+    const owned = segs.some((s) => s.toLowerCase() === 'addons' || s.toLowerCase() === 'agy-prism-studio');
     if (!owned || hasSymlinkInChain(candidate, matchedRoot)) return null;
     return candidate;
   }
   if (!geminiRoot) return null;
-  const defaultDir = path.join(geminiRoot, 'antigravity', 'sidecar_data', 'obsidian-prism', 'addons');
+  const defaultDir = path.join(geminiRoot, 'antigravity', 'sidecar_data', 'agy-prism-studio', 'addons');
   if (hasRedlineSegment(defaultDir) || hasSymlinkInChain(defaultDir, geminiRoot)) return null;
   return defaultDir;
 }
 
 function purgeUserPluginData(opts = {}) {
-  // 绝对红线：严禁触碰 conversations_archive、Antigravity-Spark、prism-knowledge-space
+  // Hard redline: never touch conversations_archive, Antigravity-Spark, or prism-knowledge-space
   const purgedPaths = [];
   const hostConfigDir = resolveHostConfigDir(opts);
   const geminiRoot = hostConfigDir ? path.dirname(hostConfigDir) : null;
@@ -189,10 +189,15 @@ function purgeUserPluginData(opts = {}) {
         for (const name of PURGE_EXACT_FILES) {
           const fp = path.join(hostConfigDir, name);
           if (safeUnlinkNoSymlink(fp)) purgedPaths.push(fp);
+          const legacyName = name.replace(/^agy-prism-studio-/, 'obsidian-prism-');
+          if (legacyName !== name) {
+            const lfp = path.join(hostConfigDir, legacyName);
+            if (safeUnlinkNoSymlink(lfp)) purgedPaths.push(lfp);
+          }
         }
         for (const entry of fs.readdirSync(hostConfigDir, { withFileTypes: true })) {
           if (entry.isSymbolicLink() || !entry.isFile()) continue;
-          if (/^obsidian-prism-sidebar\.json\.v1.*\.bak$/i.test(entry.name)) {
+          if (/^(?:agy-prism-studio|obsidian-prism)-sidebar\.json\.v1.*\.bak$/i.test(entry.name)) {
             const fp = path.join(hostConfigDir, entry.name);
             if (safeUnlinkNoSymlink(fp)) purgedPaths.push(fp);
           }
@@ -207,7 +212,10 @@ function purgeUserPluginData(opts = {}) {
     purgedPaths.push(safeUsageOverride);
   }
 
-  const envTel = opts.telemetryDir !== undefined ? opts.telemetryDir : process.env.AG_PRISM_TELEMETRY_DIR;
+  const envTel =
+    opts.telemetryDir !== undefined
+      ? opts.telemetryDir
+      : (process.env.AG_PRISM_TELEMETRY_DIR || process.env.AGY_PRISM_STUDIO_TELEMETRY_DIR);
   const telemetryDir = resolveSafeTelemetryDir(hostConfigDir, geminiRoot, envTel);
   if (telemetryDir && fs.existsSync(telemetryDir)) {
     try {
@@ -229,6 +237,30 @@ function purgeUserPluginData(opts = {}) {
         purgedPaths.push(addonsDir);
       }
     } catch {}
+  }
+
+  if (geminiRoot) {
+    const sidecarDataDir = path.join(geminiRoot, 'antigravity', 'sidecar_data');
+    const compileCacheDir = path.join(sidecarDataDir, 'agy-prism-studio', 'compile-cache');
+    if (!hasRedlineSegment(compileCacheDir) && !hasSymlinkInChain(compileCacheDir, geminiRoot) && fs.existsSync(compileCacheDir)) {
+      try {
+        const ccStat = fs.lstatSync(compileCacheDir);
+        if (!ccStat.isSymbolicLink() && ccStat.isDirectory()) {
+          fs.rmSync(compileCacheDir, { recursive: true, force: true });
+          purgedPaths.push(compileCacheDir);
+        }
+      } catch {}
+    }
+    const legacySidecarDir = path.join(sidecarDataDir, 'obsidian-prism');
+    if (!hasRedlineSegment(legacySidecarDir) && !hasSymlinkInChain(legacySidecarDir, geminiRoot) && fs.existsSync(legacySidecarDir)) {
+      try {
+        const legStat = fs.lstatSync(legacySidecarDir);
+        if (!legStat.isSymbolicLink() && legStat.isDirectory()) {
+          fs.rmSync(legacySidecarDir, { recursive: true, force: true });
+          purgedPaths.push(legacySidecarDir);
+        }
+      } catch {}
+    }
   }
 
   return purgedPaths;
@@ -253,7 +285,7 @@ function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-// 发送 SIGTERM 后轮询等待守护彻底退出（超时则升级 SIGKILL 再短等），防止退出中临终 flush 复活已清理的缓存文件
+// Send SIGTERM and poll until the daemon exits (escalating to SIGKILL on timeout) to prevent shutdown flushes from resurrecting purged cache files
 async function terminatePidAndWait(pid, opts = {}) {
   const num = Number(pid);
   if (!Number.isInteger(num) || num <= 0 || num === process.pid) {

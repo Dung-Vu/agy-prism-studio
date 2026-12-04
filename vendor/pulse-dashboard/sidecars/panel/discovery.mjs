@@ -1,5 +1,5 @@
 // Upstream: ATtacK030130/antigrative-dashboard v0.9.1 (MIT License — Copyright (c) 2026 AG Pulse contributors)
-// Integrated & adapted for Obsidian Prism under GPL-3.0-only compatibility terms.
+// Integrated for AGY Prism Studio (GPL-3.0-only).
 // Windows zero-PowerShell / zero-WMI / zero-Add-Type discovery using native tasklist + netstat + loopback probe.
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
@@ -119,7 +119,7 @@ export function parseTasklistCsv(text) {
 function netstatSnapshot(text) {
   const ports = new Map(), rejectedPids = new Set();
   for (const line of String(text || '').split(/\r?\n/)) {
-    const match = line.match(/^\s*TCP\s+(\S+)\s+(\S+)\s+(?:LISTENING|LISTEN|ABHÖREN|ÉCOUTE|ESCUCHANDO|侦听|监听|待機|대기)\s+(\d+)\s*$/i);
+    const match = line.match(/^\s*TCP\s+(\S+)\s+(\S+)\s+(?:LISTENING|LISTEN)\s+(\d+)\s*$/i);
     if (!match) continue;
     const local = endpoint(match[1]), remote = endpoint(match[2]), pid = Number(match[3]);
     if (!validPid(pid)) continue;
@@ -201,7 +201,7 @@ export async function discoverWindowsPorts(pids, { run = exec, expectedPorts = n
   });
   if (!missing.length) return ports;
 
-  // 零 PowerShell / 零 WMI 回环探测恢复（处理 TUN 环境下 netstat 未呈现预期监听端口的 State-0 场景）
+  // Zero-PowerShell / zero-WMI loopback probe fallback (handles TUN State-0 where netstat omits listening ports)
   const deadline = performance.now() + 1500;
   let probed = 0;
   for (const pid of missing) {
@@ -263,7 +263,7 @@ export async function discoverProcesses({ platform = process.platform, run = exe
   const hasCdpHint = validPort(targetCdpPort);
 
   if (platform === 'win32') {
-    // 纯原生 Windows 探测：零 PowerShell、零 WMI、零动态编译、零跨进程句柄读取
+    // Native Windows probe: zero PowerShell, zero WMI, zero dynamic compilation, zero cross-process handle reads
     const [{ stdout: taskOut }, { stdout: netOut }] = await Promise.all([
       run('tasklist.exe', ['/FO', 'CSV', '/NH'], { windowsHide: true, timeout: 5000, maxBuffer: 4194304 }).catch(() => ({ stdout: '' })),
       run('netstat.exe', ['-ano', '-p', 'tcp'], { windowsHide: true, timeout: 4000, maxBuffer: 4194304 }).catch(() => ({ stdout: '' })),

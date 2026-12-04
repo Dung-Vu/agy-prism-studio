@@ -43,7 +43,7 @@
     '[data-testid="autoscroll-viewport"],[data-testid="planner-response-text"],[data-testid="agent-response"],[data-markdown-root],[data-testid="user-message-bubble"],' + SB_SEL + ',[data-op-thought="1"],.ag-prism-thought-overlay,.ag-cs-crab,.ag-cs-conv-aura-host,#ag-pulse-status-bar,#ag-prism-pulse-bar,[data-ag-prism-pulse-bar="true"],.ag-cs-panel-row-glyph,.ces-ag-section,.ces-set,[data-ag-owned="1"],[data-testid="orchestrator-effort-bar"],.ag-cs-smooth-caret,.ag-anim-icon,[data-agy-hans-ui],#agy-theme-switcher,#agy-theme-menu,#antigravity-quota-widget,#antigravity-translation-audit,#ag-usage-monitor-capsule,#ag-usage-monitor-portal';
 
   const EFF_MAP = Object.create(null);
-  for (const g of 'xhigh:xhigh|extra|extra high|超高|极高|極高|特高|很高|超高思考;high:high|高|高思考|高推理|高强度|高強度;medium:medium|med|中|中等|中思考|中等思考|中推理;low:low|低|低思考|低推理;minimal:minimal|极低|極低|最小|最低|极简|極簡;max:max|最高|最大|极限|極限;off:off|关闭|關閉|关|關|无|無|不推理|none|disabled;auto:auto|自动|自動;adaptive:adaptive|自适应|自適應;thinking:thinking|深度思考|思考中|思考;xhigh:rất cao;high:cao;medium:trung bình;low:thấp;minimal:tối thiểu;max:tối đa;off:tắt'.split(';')) {
+  for (const g of 'xhigh:xhigh|extra|extra high|rất cao;high:high|cao;medium:medium|med|trung bình;low:low|thấp;minimal:minimal|tối thiểu;max:max|tối đa;off:off|none|disabled|tắt;auto:auto|tự động;adaptive:adaptive|thích ứng;thinking:thinking|suy luận'.split(';')) {
     const [k, vs] = g.split(':');
     for (const v of vs.split('|')) EFF_MAP[v] = k;
   }
@@ -55,9 +55,9 @@
   }
 
   function parseLocalizedModelLabel(raw) {
-    const s = String(raw || '').trim().replace(/^(?:Select model|Current|选择模型|選擇模型)\s*[:：]\s*/i, '').trim();
+    const s = String(raw || '').trim().replace(/^(?:Select model|Current|Chọn model|Hiện tại)\s*:\s*/i, '').trim();
     if (!s) return null;
-    const m = /^(.*?)\s*[\(\uff08]([^()\uff08\uff09]+)[\)\uff09]\s*$/.exec(s);
+    const m = /^(.*?)\s*\(([^()]+)\)\s*$/.exec(s);
     const eff = m ? normalizeEffortToken(m[2]) : '';
     if (!m || !eff) return { base: s, rawBase: s, effort: '', effortLabel: '', canonicalLabel: s, isThinking: false };
     const rawBase = m[1].trim(), isThinking = eff === 'thinking', effortLabel = EFF_LABELS[eff] || m[2].trim();

@@ -1,4 +1,4 @@
-// Obsidian Prism — Effort Slider Settings Dictionary (UMD, vi + en only)
+// AGY Prism Studio — Effort Slider Settings Dictionary (UMD, vi + en only)
 (function (root, factory) {
   var api = factory();
   if (typeof module === 'object' && module && typeof module.exports === 'object') module.exports = api;

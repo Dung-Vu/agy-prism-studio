@@ -1,4 +1,4 @@
-// Obsidian Prism — FastDOM Smooth Typing Caret Engine
+// AGY Prism Studio — FastDOM Smooth Typing Caret Engine
 // Separates measure & mutate phases with zero forced layout reflow.
 
 (function (G) {
@@ -186,14 +186,14 @@
         if (!isCol) return NO_BOX;
         if (range && ed.contains?.(range.startContainer)) {
           const sc = range.startContainer, so = range.startOffset, scIsEl = isEl(sc), scn = scIsEl ? sc.childNodes : null;
-          // Guard 1 & 2: 芯片内部对齐右侧；元素级光标紧邻内联/装饰芯片后先于 getClientRects() 对齐右侧
+          // Guard 1 & 2: align right inside chips; align right before getClientRects() when caret follows inline/pill chip
           const chip = (scIsEl ? sc : sc?.parentElement || sc?.parentNode)?.closest?.('[contenteditable="false"],[data-lexical-decorator]');
           const prevEl = !chip && scn && so > 0 ? scn[so - 1] : null;
           let box = chip && chip !== ed && ed.contains(chip) ? inlineRight(chip, 1) : prevEl ? inlineRight(prevEl) : null;
           const r0 = rRect(range);
           if (box && prevEl && isBlockEl(prevEl) && okR(r0) && r0.top >= box.top + box.height - 2) box = null;
           if (box) return box;
-          // Guard 3: 文本/ZWSP offset===0、空白文本或元素边界后的假矩形交叉校验
+          // Guard 3: cross-check phantom rect at text/ZWSP offset===0, blank text, or after element boundary
           if (okR(r0)) {
             if (!so || (isTxt(sc) && isBlankTxt(sc)) || (scIsEl && so > 0)) {
               const pv = scIsEl && so > 0 ? findPrev(scn[so - 1], 1) : findPrev(sc);
@@ -217,7 +217,7 @@
             if (mg && scn?.length <= 1 && isQuickEmpty(ed, sc)) saveProbe({ left, top, height: br.height });
             return mkBox(left, top, br.height);
           }
-          // Guard 4: 元素边界/空内联 span/ZWSP 前驱（折行芯片或普通文本）测距
+          // Guard 4: measure preceding element boundary / empty inline span / ZWSP (wrapped chip or plain text)
           if ((box = cp ? prevEnd(cp, 1) : (scIsEl && !so) || (isTxt(sc) && isBlankTxt(sc)) ? prevEnd(sc) : null)) return box;
           if (scIsEl && sc !== ed && !so) {
             const sr = rectOf(sc);

@@ -1,4 +1,4 @@
-// Obsidian Prism - Channel 7 Wallpaper Settings UI (vi + en, 0 innerHTML)
+// AGY Prism Studio - Channel 7 Wallpaper Settings UI (vi + en, 0 innerHTML)
 (function (root) {
   'use strict';
   const G = root || (typeof globalThis !== 'undefined' ? globalThis : typeof window !== 'undefined' ? window : null);
@@ -174,7 +174,7 @@
         setBtnPressed(enableOnBtn, lastState.enabled);
         setBtnPressed(enableOffBtn, !lastState.enabled);
 
-        // 仅当输入框未聚焦时同步后端路径，防止打断用户输入
+        // Sync backend path only when input is unfocused to avoid interrupting user typing
         if (doc.activeElement !== pathInput && pathInput.value !== (lastState.mediaPath || '')) {
           pathInput.value = lastState.mediaPath || '';
         }

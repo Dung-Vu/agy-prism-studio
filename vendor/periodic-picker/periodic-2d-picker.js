@@ -1,5 +1,5 @@
-// Obsidian Prism - Standard 2D Periodic Model Picker Controller (v4)
-// Adapted from RMvdesi/prism-periodic-console (GPL-3.0); pure DOM: 0 WebGL2, 0 Canvas, 0 continuous rAF
+// AGY Prism Studio - Standard 2D Periodic Model Picker Controller (v4)
+// AGY Prism Studio periodic model picker (GPL-3.0); pure DOM: 0 WebGL2, 0 Canvas, 0 continuous rAF
 (function (root, factory) {
   var api = factory();
   if (typeof module === 'object' && module && typeof module.exports === 'object') module.exports = api;
@@ -192,7 +192,7 @@
       var hasOrch = fullAux.some(function (s) { return s.id === 'orchestrator' && s.available; });
       var selOpt = hostCtx && hostCtx.selectedModel, cln = btn ? br.readCleanButtonLabel(btn, false) : '';
       var probe = selOpt || (cln ? { label: cln } : null);
-      orchOn = Boolean(hasOrch && probe && /orchestrator|编排|调度器/i.test(String(probe.label || '') + ' ' + String(probe.modelId || '')));
+      orchOn = Boolean(hasOrch && probe && /orchestrator/i.test(String(probe.label || '') + ' ' + String(probe.modelId || '')));
       recomputeAvail();
 
       selZ = null; selAux = null;

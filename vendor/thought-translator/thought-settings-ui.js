@@ -1,4 +1,4 @@
-// Obsidian Prism — OpenAI-Compatible Thought Translator Settings Workbench UI (vi + en)
+// AGY Prism Studio — OpenAI-Compatible Thought Translator Settings Workbench UI (vi + en)
 // Extracted modular UI component mounted on globalThis.__agPrismThoughtSettingsUi
 
 (function (root) {
@@ -189,7 +189,7 @@
     }
   }
 
-  // @host-compat: 只读检测当前对话是否存在回复/工具节点但无 thinking-collapsible-trigger（Issue #184）
+  // @host-compat: read-only check for reply/tool nodes without thinking-collapsible-trigger (Issue #184)
   function probeConvThoughtBodyState(doc) {
     const empty = { hasConv: false, hasActivity: false, triggerCount: 0, noThoughtBody: false };
     if (!doc || typeof doc.querySelector !== 'function') return empty;
@@ -1553,7 +1553,7 @@
         });
     });
 
-    // 通知同窗口已挂载的提示词建议设置卡片同步最新共享渠道列表，防止陈旧凭据覆写
+    // Notify mounted Prompt Suggester settings card in same window to sync shared profiles and prevent stale overwrites
     const notifyPeerSuggesterUi = () => {
       try {
         const sgUi =

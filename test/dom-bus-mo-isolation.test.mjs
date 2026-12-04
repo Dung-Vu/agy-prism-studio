@@ -1,4 +1,4 @@
-// 模块域单测：dom-bus 静默 discardMutations / 根属性 MO 隔离 / omni 悬停局部化 / host-i18n & swarm-i18n 剪枝负缓存 / thought-client IO 增量追踪
+// Module tests: dom-bus silent discardMutations / root-attr MO isolation / omni hover localization / host-i18n & swarm-i18n negative cache / thought-client IO tracking
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -515,7 +515,7 @@ test('host-i18n: cvRevealHandler & onDomMutations prune chat prose/code blocks e
   const inst = hostI18nMod.mountHostI18n({
     root: win,
     doc,
-    dict: { exact: { Settings: '设置', custom_user_symbol_not_step_phrase: '不应被翻' }, patterns: [] },
+    dict: { exact: { Settings: 'Cài đặt', custom_user_symbol_not_step_phrase: 'Không nên dịch' }, patterns: [] },
     mode: 'on',
     rafFn: (fn) => { scheduledFlushes++; fn(); return scheduledFlushes; },
   });
@@ -649,8 +649,8 @@ test('thought-client: scroll with dom-bus/IntersectionObserver performs 0 getBou
         return { ok: true };
       },
       translateStream: async (payload) => {
-        if (String(payload.mode || '').startsWith('tool-batch')) return { ok: true, items: ['已分析 4 个文件'] };
-        return { ok: true, text: '远端历史思考块增量译文' };
+        if (String(payload.mode || '').startsWith('tool-batch')) return { ok: true, items: ['Đã phân tích 4 tệp'] };
+        return { ok: true, text: 'Bản dịch gia tăng khối suy nghĩ lịch sử từ xa' };
       },
     },
     Set, WeakSet, Map, WeakMap, Array, Object, Number, Math, String, Boolean, JSON, Promise, RegExp,
@@ -699,13 +699,13 @@ test('thought-client: scroll with dom-bus/IntersectionObserver performs 0 getBou
       { target: toolTrig, isIntersecting: true },
     ]);
     await waitFor(
-      () => far1.panel.getAttribute('data-op-zh-ready') === '1' && toolTrig.textContent === '已分析 4 个文件',
+      () => far1.panel.getAttribute('data-op-zh-ready') === '1' && toolTrig.textContent === 'Đã phân tích 4 tệp',
       2000,
       15
     );
     assert.equal(rectReads, rectsBeforeScroll, 'IO-driven incremental hydration must incur 0 getBoundingClientRect reflows');
     assert.equal(far1.panel.getAttribute('data-op-zh-ready'), '1', 'IO reveal must incrementally translate revealed thought panel');
-    assert.equal(toolTrig.textContent, '已分析 4 个文件', 'IO reveal must incrementally translate revealed tool summary');
+    assert.equal(toolTrig.textContent, 'Đã phân tích 4 tệp', 'IO reveal must incrementally translate revealed tool summary');
   } finally {
     api.destroy();
     bus.dispose(doc, win);

@@ -75,7 +75,7 @@
     [234, 67, 53],
     [251, 188, 4],
   ];
-  // 白昼高饱和宝石四色（Royal Cobalt #2563EB / Iris #7C3AED / Coral #EA4335 / Amber #D97706）
+  // Daylight high-saturation jewel quad (Royal Cobalt #2563EB / Iris #7C3AED / Coral #EA4335 / Amber #D97706)
   const SPECTRUM_LIGHT = [
     [37, 99, 235],
     [124, 58, 237],
@@ -1256,7 +1256,7 @@ color = vec4(rgb * a, a);
         if (columns <= 0 || rows <= 0 || isCanvasDocHidden(canvas)) return;
         const rawDt = lastDraw > -Infinity ? M.max(0, (now - lastDraw) / 1000) : 0;
         if (!renderer) {
-          // 无渲染上下文时依然准确推进尾迹与爆发增益衰减，防止 busy() 永久卡 true
+          // Advance trail & burst decay even without render context so busy() never sticks true
           if (!waves.active()) {
             glowing = false;
             prismBurst = 0;

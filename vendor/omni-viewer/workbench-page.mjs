@@ -1,4 +1,4 @@
-// Obsidian Prism — Omni Streaming Workbench Frontend (workbench-page.mjs)
+// AGY Prism Studio — Omni Streaming Workbench Frontend (workbench-page.mjs)
 import { WORKBENCH_I18N_VI, WORKBENCH_EXTRA_VI } from './workbench-i18n-vi.mjs';
 
 const EXT_KIND_MAP = Object.freeze({
@@ -2057,7 +2057,7 @@ function bootPrismWorkbench(INIT_STATE, I18N_TABLE) {
   }
 
   // ── Engine 3: HTML Responsive Sandbox & PDF Native Stream ─────────────────
-  // 严格核验目标资源确实为真实 PDF（文件后缀 .pdf 或后端确认 application/pdf），严禁显式 kind=pdf 绕过沙盒加载 HTML/SVG
+  // Strictly verify target is real PDF (.pdf ext or application/pdf); never allow explicit kind=pdf to bypass sandbox for HTML/SVG
   function isVerifiedPdfResource() {
     const cleanPath = String(state.path || '').split(/[?#]/)[0].trim().toLowerCase();
     if (/\.(?:html?|xhtml|svg)$/i.test(cleanPath)) return false;

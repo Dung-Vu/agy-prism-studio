@@ -1,4 +1,4 @@
-// Home Studio 分层存储：localStorage <80KB 热窗+冷折叠 + 异步 IndexedDB 全量账本
+// Home Studio tiered storage: <80KB hot window + cold archive in localStorage & async full ledger in IndexedDB
 (function (G) {
   'use strict';
   if (!G) return;

@@ -1,4 +1,4 @@
-// 作用域安全局部标识符混淆器（防自由变量/全局符号/属性键误改写）
+// Scope-safe local identifier mangler (protects free variables, global symbols, and property keys)
 'use strict';
 
 const {

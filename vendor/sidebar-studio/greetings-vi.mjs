@@ -1,4 +1,4 @@
-// Obsidian Prism — Vietnamese (vi) greeting pools for Sidebar Studio (vendor/sidebar-studio/state-machine.mjs)
+// AGY Prism Studio — Vietnamese (vi) greeting pools for Sidebar Studio (vendor/sidebar-studio/state-machine.mjs)
 export const VI_GREETING_POOL = Object.freeze({
   withUser: Object.freeze([
     "Chào {user}!",

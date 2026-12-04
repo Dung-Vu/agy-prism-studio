@@ -59,7 +59,7 @@ function makeUsageRec(id, { total = 5000, calls = 2, stepCount = 12, lastModifie
     ...(dbSize > 0 ? { dbSize } : {}),
     gmCount: calls,
     subagent,
-    workspace: 'obsidian-prism',
+    workspace: 'agy-prism-studio',
     parentId,
     calls,
     days: {
@@ -400,7 +400,7 @@ test('Defense 1B & PR #41 (Issue #40): preserves persisted token usage after con
       getItem: (k) => (storeMem.has(k) ? storeMem.get(k) : null),
       setItem: (k, v) => storeMem.set(k, String(v)),
     };
-    globalThis.document = { title: 'obsidian-prism - Antigravity', body: {}, querySelector: () => null };
+    globalThis.document = { title: 'agy-prism-studio - Antigravity', body: {}, querySelector: () => null };
     let fetchBatchCalls = 0;
     globalThis.window = {
       __agPrismUsageBridge: {
@@ -899,7 +899,7 @@ test('Defense 2B: default-off autoArchiveOnExit, fail-closed offline sequence (g
     const evalHistory = [];
     const mockLocalEntry = {
       url: 'vscode-file://vscode-app/workbench.html',
-      title: 'obsidian-prism — Antigravity',
+      title: 'agy-prism-studio — Antigravity',
       session: {
         closed: false,
         send: async (_m, p) => {
@@ -1123,7 +1123,7 @@ test('Defense 3: optional Go native GOMEMLIMIT enforces strict preset allowlist,
     assert.equal(otherClear.code, 'UNSUPPORTED_PLATFORM');
 
     // 3) macOS: launchctl setenv + isolated LaunchAgent plist
-    const macPlist = path.join(tmpDir, 'LaunchAgents', 'com.obsidian-prism.gomemlimit.plist');
+    const macPlist = path.join(tmpDir, 'LaunchAgents', 'com.agy-prism-studio.gomemlimit.plist');
     const macCmds = [];
     const macExec = async (bin, args) => {
       macCmds.push([bin, ...args]);
@@ -1428,7 +1428,7 @@ test('Adversarial review regressions: stop/auto-exit Map.size flush, v2.34 searc
       })
     );
     globalThis.localStorage = { getItem: (k) => (storeMem.has(k) ? storeMem.get(k) : null), setItem: (k, v) => storeMem.set(k, String(v)) };
-    globalThis.document = { title: 'obsidian-prism - Antigravity', body: {}, querySelector: () => null };
+    globalThis.document = { title: 'agy-prism-studio - Antigravity', body: {}, querySelector: () => null };
     let advFetchCalls = 0;
     globalThis.window = {
       __agPrismUsageBridge: {
@@ -1684,7 +1684,7 @@ test('Adversarial review regressions: stop/auto-exit Map.size flush, v2.34 searc
           return { ok: true, totalMb: 500, mainCount: 5, subagentCount: 2, subagentMb: 20, warn: false, autoArchiveOnExit: false, latestBatch: { batchName: 'batch-2026-11-24T10-00-00-aaaa1111' } };
         }
         if (p.action === 'restore-archive' && p.confirm) {
-          return { ok: false, code: 'HOST_BUSY', error: '检测到 AI 正在生成' };
+          return { ok: false, code: 'HOST_BUSY', error: 'AI generation in progress' };
         }
         return { ok: true };
       },
@@ -1714,10 +1714,10 @@ test('Adversarial review regressions: stop/auto-exit Map.size flush, v2.34 searc
     assert.ok(statusChip && statusChip.textContent.length > 0);
     assert.equal(CJK_RE.test(statusChip.textContent), false, `EN restore HOST_BUSY must not leak Chinese: ${statusChip.textContent}`);
 
-    // Three-platform installer --purge-data alignment for obsidian-prism-storage-guard-state.json
+    // Three-platform installer --purge-data alignment for agy-prism-studio-storage-guard-state.json
     for (const rel of ['tools/install-plugin.cjs', 'installer/setup/Program.cs', 'installer/macos/Setup/main.swift']) {
       const txt = fs.readFileSync(path.join(ROOT, rel), 'utf8');
-      assert.ok(txt.includes('obsidian-prism-storage-guard-state.json'), `${rel} must include obsidian-prism-storage-guard-state.json in --purge-data`);
+      assert.ok(txt.includes('agy-prism-studio-storage-guard-state.json'), `${rel} must include agy-prism-studio-storage-guard-state.json in --purge-data`);
     }
 
     await daemon.stop(false);
@@ -1759,7 +1759,7 @@ test('Follow-up 1: language="auto" resolves live target page data-ag-cs-lang (an
     let lastBannerExpr = '';
     const viPageEntry = {
       url: 'vscode-file://vscode-app/workbench.html',
-      title: 'obsidian-prism — Antigravity',
+      title: 'agy-prism-studio — Antigravity',
       session: {
         closed: false,
         send: async (_m, p) => {

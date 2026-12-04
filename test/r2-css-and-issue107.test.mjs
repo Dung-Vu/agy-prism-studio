@@ -1,4 +1,4 @@
-// R2 CSS 极致瘦身、分片按需 adoptedStyleSheets、Issue #107 修复、@property 零级联与零回流回归测试
+// R2 CSS slimming, chunked on-demand adoptedStyleSheets, Issue #107 fix, @property zero-cascade & zero-reflow regression tests
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

@@ -1,5 +1,5 @@
-// Beta.4 设置面板独立扩展模块（Issue #98 自定义正文/代码字体 + Issue #101 忽略系统减弱动效）
-// 严格遵循 0 HTML-sink 写入规范，按需挂载于 Ch9 设置面板，不挤占老文件棘轮
+// Beta.4 settings panel extension (Issue #98 custom body/code fonts + Issue #101 ignore OS reduced-motion)
+// Strictly 0 HTML-sink writes; mounted on demand in Ch9 settings panel without growing legacy ratcheted files
 (function (root, factory) {
   const api = factory(root);
   if (root) root.__agPrismSettingsExtBeta4 = api;
@@ -532,7 +532,7 @@
       ensureStyle(doc);
       ensureLocalFontDatalist(doc, rootEl);
 
-      // 0. 无损性能模式分段选择器（动效区顶部，不改写动效/波纹/宠物设置）
+      // 0. Non-destructive performance mode segmented control (top of Motion section; does not overwrite motion/ripple/mascot settings)
       const perfRow = ensurePerformanceModeRow(rootEl, doc, ctx);
       if (perfRow) {
         perfRow.__extResync = resyncNow;
@@ -557,7 +557,7 @@
         }
       }
 
-      // 1. 忽略系统减弱动效开关（动效区）与首页底部光晕独立开关（紧随 homeRipple）
+      // 1. Ignore OS reduced-motion toggle (Motion section) & home bottom glow toggle (right after homeRipple)
       syncSwitchRow(
         ensureIgnoreRmRow(rootEl, doc, ctx),
         'ignoreReducedMotion',
@@ -589,7 +589,7 @@
         resyncNow
       );
 
-      // 2. 会话正文字体（字体/排版区）
+      // 2. Chat body font (Typography section)
       const chatRow = ensureChatFontRow(rootEl, doc, ctx);
       if (chatRow) {
         chatRow.__extResync = resyncNow;
@@ -630,7 +630,7 @@
         }
       }
 
-      // 3. 代码等宽字体扩展「自定义」选项与输入框
+      // 3. Monospace code font "Custom" option & input
       const codeExt = ensureCodeFontCustomExtension(rootEl, doc, ctx);
       if (codeExt) {
         codeExt.codeRow.__extResync = resyncNow;
@@ -661,7 +661,7 @@
         }
       }
 
-      // 4. 底栏配额显示模式（模块区，紧随 telemetryModule 下方）
+      // 4. Footer quota display mode (Modules section, right after telemetryModule)
       const qmRow = ensureTelemetryQuotaModeRow(rootEl, doc, ctx);
       if (qmRow) {
         qmRow.__extResync = resyncNow;

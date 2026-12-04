@@ -30,7 +30,7 @@
     return arr[idx] !== undefined ? arr[idx] : arr[1];
   }
   const UI_TABLE = {
-    sectionTitle: ["Obsidian Prism", "Obsidian Prism"],
+    sectionTitle: ["AGY Prism Studio", "AGY Prism Studio"],
     sectionSubtitle: ["Giao diện tinh gọn & bộ công cụ năng suất cho Antigravity", "Clean UI & Productivity Suite for Antigravity"],
     foldExpandHint: ["Nhấp để mở rộng cài đặt giao diện & tính năng", "Click to expand appearance & feature settings"],
     foldCollapseHint: ["Nhấp để thu gọn bảng cài đặt", "Click to collapse settings panel"],
@@ -96,7 +96,7 @@
     goMemLimitCleared: ["Đã xóa GOMEMLIMIT; khởi động lại Antigravity để khôi phục mặc định", "Cleared GOMEMLIMIT; restart Antigravity to restore default"],
     aboutCreditsTitle: ["Ghi nhận nguồn mở & cảm hứng", "Upstream Open-Source & Inspiration Credits"],
     aboutLicenseTitle: ["Giấy phép GPL-3.0 & thông báo ghi nhận", "GPL-3.0 License & Attribution Notice"],
-    aboutDisclaimer: ["Obsidian Prism là dự án mã nguồn mở độc lập, không trực thuộc và không được Google LLC bảo trợ.", "Obsidian Prism is an independent open-source project and is not affiliated with or endorsed by Google LLC."],
+    aboutDisclaimer: ["AGY Prism Studio là dự án độc lập, không trực thuộc và không được Google LLC bảo trợ.", "AGY Prism Studio is an independent project and is not affiliated with or endorsed by Google LLC."],
     uninstallBtn: ["Gỡ cài đặt Prism", "Uninstall Prism"],
     uninstallPurge: ["Xóa cấu hình, API key & cache", "Purge config, key & cache"],
     uninstallKeepNote: ["Giữ lại hội thoại, conversations_archive, Spark & knowledge", "Keeps chats, conversations_archive, Spark & knowledge"],
@@ -145,11 +145,11 @@
     offLabel: ["Tắt", "Off"],
     optAutoCoexist: ["Tự động", "Auto"],
     setLanguageTitle: ["Ngôn ngữ giao diện", "UI Language"],
-    setLanguageDesc: ["Chuyển ngôn ngữ cho bảng điều khiển và giao diện cài đặt Obsidian Prism.", "Switch language for Obsidian Prism dashboard and settings UI."],
-    setHostI18nTitle: ["Việt hóa giao diện Host", "Host UI Localization (zh-CN)"],
-    setHostI18nDesc: ["Tự động: chỉ bật khi dùng tiếng Việt & tự nhường plugin ngoài; Bật: ép dùng bản tiếng Việt tích hợp; Tắt: khôi phục giao diện tiếng Anh gốc & tạm ẩn nhẹ lớp phủ bản địa hóa ngoài mà không sửa gói cài đặt Host.", "Auto: zh-CN only & yields to external plugins; On: force built-in zh-CN; Off: restore native English UI & gently suppress external UI localization overlays without modifying the host package."],
+    setLanguageDesc: ["Chuyển ngôn ngữ cho bảng điều khiển và giao diện cài đặt AGY Prism Studio.", "Switch language for AGY Prism Studio dashboard and settings UI."],
+    setHostI18nTitle: ["Việt hóa giao diện Host", "Host UI Localization (vi)"],
+    setHostI18nDesc: ["Tự động: chỉ bật khi dùng tiếng Việt & tự nhường plugin ngoài; Bật: ép dùng bản tiếng Việt tích hợp; Tắt: khôi phục giao diện tiếng Anh gốc & tạm ẩn nhẹ lớp phủ bản địa hóa ngoài mà không sửa gói cài đặt Host.", "Auto: Vietnamese (vi) only & yields to external plugins; On: force built-in Vietnamese (vi); Off: restore native English UI & gently suppress external UI localization overlays without modifying the host package."],
     optHostI18nAuto: ["Tự động", "Auto"],
-    optHostI18nOn: ["Bật (Tiếng Việt)", "On (zh-CN)"],
+    optHostI18nOn: ["Bật (Tiếng Việt)", "On (Vietnamese)"],
     optHostI18nOff: ["Tiếng Anh gốc", "Native EN"],
     hostLocStatusEnforced: ["Đang áp dụng giao diện tiếng Anh gốc", "Enforcing native English UI"],
     hostLocStatusBlocked: ["Script bản địa hóa ngoài liên tục ghi đè giao diện; cơ chế chống lặp đang bật. Nên tắt tiện ích bản địa hóa ngoài trong mục Extensions.", "External localization script keeps overriding the UI; loop-guard protection is active. Consider disabling the external localization extension in Extensions."],

@@ -1,5 +1,5 @@
 // Upstream: ATtacK030130/antigrative-dashboard v0.9.1 (MIT License — Copyright (c) 2026 AG Pulse contributors)
-// Integrated & adapted for Obsidian Prism under GPL-3.0-only compatibility terms.
+// Integrated for AGY Prism Studio (GPL-3.0-only).
 // Task-scoped usage only. Request identities are hashed in memory and are never
 // included in persisted task summaries; speed and context stay conversation-local.
 import {createHash} from 'node:crypto';

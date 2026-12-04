@@ -1,5 +1,5 @@
 /**
- * Obsidian Prism - Live Telemetry Invoked Model Reader & Scoped Observer for Orchestrator Badge
+ * AGY Prism Studio - Live Telemetry Invoked Model Reader & Scoped Observer for Orchestrator Badge
  *
  * Contract:
  *   globalThis.__agPeriodicOrchLiveBadge (Browser) / module.exports (Node)

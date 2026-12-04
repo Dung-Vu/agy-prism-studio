@@ -1,4 +1,4 @@
-// Obsidian Prism — Static Tool-Step Action Verbs & v2.35 Collapsible Body Resolver
+// AGY Prism Studio — Static Tool-Step Action Verbs & v2.35 Collapsible Body Resolver
 // Pure browser module prepended before thought-client.js by Channel 5 (src/channels/builders-addons.cjs).
 (function (root) {
   'use strict';

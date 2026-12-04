@@ -1,4 +1,4 @@
-// Obsidian Prism 守护进程主循环、fs.watch 端口/配置实时唤醒、24h 自适应退避与启停生命周期（Tier 3，独立组合类）
+// AGY Prism Studio daemon main loop, fs.watch port/config wakeup, 24h adaptive backoff, and start/stop lifecycle (Tier 3, composed class)
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
@@ -25,7 +25,7 @@ import {
 const require = createRequire(import.meta.url);
 const runInBgRecovery = require('../platform/run-in-bg-recovery.cjs');
 
-// Windows Node 24 下 fs.watch 收到 8.3 短路径（如 ADMINI~1）会触发 libuv 断言崩溃，调用前必须 realpathSync.native 归一化
+// On Windows Node 24, passing an 8.3 short path (e.g. ADMINI~1) to fs.watch triggers a libuv assertion crash; normalize via realpathSync.native first
 export function resolveSafeWatchDir(dirPath) {
   if (!dirPath || typeof dirPath !== 'string') return '';
   try {
@@ -191,7 +191,7 @@ export class DaemonLoop {
     });
   }
 
-  // 24h 长期驻留自适应轮询退避：事件通道在线时拉长至 20-25s，由 fs.watch / Target 事件即时唤醒
+  // 24h resident adaptive polling backoff: stretch to 20-25s when event channels are online, waking immediately on fs.watch / Target events
   _computeNextPollDelayMs() {
     if (this.pollIntervalMs < 1000) return this.pollIntervalMs;
     const reg = this.sessionRegistry;

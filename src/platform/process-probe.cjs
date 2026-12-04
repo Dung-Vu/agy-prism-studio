@@ -1,4 +1,4 @@
-// 跨平台端口读取、锁文件 PID 解析与原生进程探针（零 PowerShell / 零 WMI）
+// Cross-platform port reader, lockfile PID parser, and native process probe (zero PowerShell / zero WMI)
 'use strict';
 
 const fs = require('fs');
@@ -21,7 +21,7 @@ function isPidAlive(pid) {
 }
 
 /**
- * 使用 Node 原生 detached + windowsHide 派生独立后台无窗子进程（0 黑框、零 PowerShell、零 WMI）。
+ * Spawn an independent detached windowless background Node child process (zero console flash, zero PowerShell, zero WMI).
  */
 function spawnBreakawayNodeProcess(nodeArgs, opts = {}) {
   const exe = process.execPath;
@@ -63,7 +63,7 @@ function readPort(portFile = PORT_FILE) {
   }
 }
 
-// 统一解析纯整数或 JSON {"pid":12345} 锁文件，杜绝 parseInt("{...") -> NaN
+// Parse plain integer or JSON {"pid":12345} lock files uniformly to avoid parseInt("{...") -> NaN
 function readPidFromLockFile(filePath) {
   try {
     if (!filePath || !fs.existsSync(filePath)) return null;
@@ -82,7 +82,7 @@ function readPidFromLockFile(filePath) {
   return null;
 }
 
-// 校验进程映像名、内核启动时间与命令行签名：既精准识别宿主以 Antigravity 二进制拉起的原生 Sidecar，又严防误杀宿主主进程/其他插件
+// Verify process image name, kernel start time, and command-line signature to identify Prism sidecars without misidentifying the host main process or other plugins
 function matchesExpectedDaemonSignature(imageName, commandLine = '', opts = null) {
   const img = String(imageName || '').trim().toLowerCase();
   const cmd = String(commandLine || '').replace(/\\/g, '/').toLowerCase();
@@ -94,20 +94,20 @@ function matchesExpectedDaemonSignature(imageName, commandLine = '', opts = null
   const lockStartedAt = Number((opts && opts.lockStartedAt) || 0);
   const processStartMs = Number((opts && opts.processStartMs) || 0);
   if (lockStartedAt > 0 && processStartMs > 0) {
-    // 若进程在锁文件写入后 >5s 才创建（PID 复用）或早于锁文件 >120s（老主进程），一律拒绝
+    // Reject processes created >5s after the lockfile (PID reuse) or >120s earlier (pre-existing host process)
     if (processStartMs > lockStartedAt + 5000 || lockStartedAt - processStartMs > 120000) {
       return false;
     }
   }
-  if (/\b(?:node|nodejs|obsidian-prism|watcher|agy-claude-style)(?:\.exe)?\b/.test(img)) {
+  if (/\b(?:node|nodejs|agy-prism-studio|obsidian-prism|watcher|agy-claude-style)(?:\.exe)?\b/.test(img)) {
     return true;
   }
   if (/(?:antigravity|electron|agy)(?:\.exe|\b)/.test(img)) {
     if (!cmd) return false;
-    const hasPrismOwner = /(?:obsidian-prism|antigravity-prism|agy-claude-style)/.test(cmd);
+    const hasPrismOwner = /(?:agy-prism-studio|obsidian-prism|antigravity-prism|agy-claude-style)/.test(cmd);
     const hasDaemonEntry = /(?:sidecars\/daemon\/main\.mjs|\/daemon\/main\.mjs|\/watch\.js)\b/.test(cmd);
     if (hasPrismOwner && hasDaemonEntry) return true;
-    // 宿主以插件子目录为 cwd 拉起 Sidecar 时命令行为 `Antigravity --import=.../sidecar_sdk/register_loader.js main.mjs`
+    // When the host launches the sidecar with plugin subdir as cwd, cmdline is `Antigravity --import=.../sidecar_sdk/register_loader.js main.mjs`
     if (matchedLockPid && /sidecar_sdk\/register_loader\.js\b/.test(cmd) && /(?:^|\s|\/)main\.mjs(?:\s|"|'|$)/.test(cmd)) {
       return true;
     }
@@ -116,7 +116,7 @@ function matchesExpectedDaemonSignature(imageName, commandLine = '', opts = null
   return false;
 }
 
-// 解析 Windows `tasklist /FO CSV /NH`（含可选 `/V`）标准 RFC-4180 CSV 输出
+// Parse standard RFC-4180 CSV output from Windows `tasklist /FO CSV /NH` (with optional `/V`)
 function parseWindowsTasklistCsv(csvText) {
   const rows = [];
   const lines = String(csvText || '').split(/\r?\n/);
@@ -170,7 +170,7 @@ function parseWindowsTasklistCsv(csvText) {
   return rows;
 }
 
-// 单次原生系统探针获取进程映像名、启动时间与命令行（Windows 使用原生 tasklist CSV，零 PowerShell / 零 WMI）
+// Single native OS probe for process image name, start time, and command line (Windows uses native tasklist CSV, zero PowerShell / zero WMI)
 function inspectProcessSync(pid, opts = null) {
   const n = Number(pid);
   if (!Number.isInteger(n) || n <= 0) return null;
@@ -215,7 +215,7 @@ function inspectProcessSync(pid, opts = null) {
         commandLine: '',
       };
     }
-    // macOS：使用 ps 单次读取 args、comm 与 lstart（UTC）
+    // macOS: read comm, args, and lstart (UTC) via ps
     const posixEnv = { ...process.env, LC_ALL: 'C', TZ: 'UTC' };
     const commOut = execFn('ps', ['-p', String(n), '-o', 'comm='], {
       encoding: 'utf8',
@@ -274,6 +274,7 @@ function createProcessProbe({ rootDir = path.resolve(__dirname, '..', '..'), por
     candidates.push(path.join(rootDir, '.daemon.pid'));
     const envPluginDir = process.env.AG_PRISM_PLUGIN_DIR;
     if (envPluginDir) candidates.push(path.join(envPluginDir, '.daemon.pid'));
+    candidates.push(path.join(os.homedir(), '.gemini', 'config', 'plugins', 'agy-prism-studio', '.daemon.pid'));
     candidates.push(path.join(os.homedir(), '.gemini', 'config', 'plugins', 'obsidian-prism', '.daemon.pid'));
     const seen = new Set();
     for (const filePath of candidates) {
@@ -297,7 +298,7 @@ function createProcessProbe({ rootDir = path.resolve(__dirname, '..', '..'), por
     return { matchedPid: false, startedAt: 0 };
   }
 
-  // 终止旧守护前核验进程映像名与启动时间/命令行，防止系统重启后 PID 复用误杀无关进程或宿主主窗口
+  // Verify image name and start time/cmdline before terminating an old daemon to prevent PID-reuse kills of unrelated processes or the host window
   function isExpectedDaemonProcess(pid, probeOverride = null) {
     const n = Number(pid);
     if (!Number.isInteger(n) || n <= 0 || n === process.pid) return false;

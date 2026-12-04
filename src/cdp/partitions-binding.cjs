@@ -1,4 +1,4 @@
-// Obsidian Prism - inject.js Ch17 projectPartitions 绑定鉴权与安全广播辅助（L1 CJS，零环依赖）
+// AGY Prism Studio - inject.js Ch17 projectPartitions binding auth & safe broadcast helper (L1 CJS, 0 cycles)
 'use strict';
 
 const { serializeJsonForEval } = require('../utils/fs-safe.cjs');

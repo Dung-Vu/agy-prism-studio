@@ -1,4 +1,4 @@
-// prism-rim-canvas 模块域单测：主输入框全周棱镜光 vs 问答卡/排队卡底边环境棱镜反射
+// prism-rim-canvas unit tests: full-perimeter composer prism rim vs bottom ambient prism reflection on takeover/queue cards
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -117,7 +117,7 @@ function createMockRimDom() {
   return { doc, html, boxes, makeEl };
 }
 
-test('surface-composer-card 使用全周 prism rim，interaction-takeover-card 与 queued-messages-card 统一底边环境反射', () => {
+test('surface-composer-card uses full-perimeter prism rim; interaction-takeover-card and queued-messages-card share bottom ambient reflection', () => {
   const { doc, boxes, makeEl } = createMockRimDom();
   const prevDoc = globalThis.document;
   const prevRaf = globalThis.requestAnimationFrame;
@@ -162,40 +162,40 @@ test('surface-composer-card 使用全周 prism rim，interaction-takeover-card �
 
   try {
     ctl.mountNewBoxes();
-    // 1) 鼠标停留在问答卡底边附近（y=210，不命中下方 queued/composer）-> 问答卡走底边环境棱镜反射（lineWidth 1.15 + 0.46x 衰减 + destination-in 线性渐变裁切）
+    // 1) Pointer near takeover card bottom edge (y=210, misses queued/composer below) -> bottom ambient reflection (lineWidth 1.15, 0.46x atten, destination-in clip)
     ctl.onPointerMove({ clientX: 260, clientY: 210, target: tkCard });
     while (rafs.length) rafs.shift()(now += 16);
 
     const compCv = composerCard.querySelector('.ag-cs-prism-rim-cv');
     const tkCv = tkCard.querySelector('.ag-cs-prism-rim-cv');
     const qCv = queuedCard.querySelector('.ag-cs-prism-rim-cv');
-    assert.ok(compCv && tkCv && qCv, '主输入框、问答卡与排队卡均应挂载 prism rim canvas');
+    assert.ok(compCv && tkCv && qCv, 'composer, takeover card, and queued card must all mount prism rim canvas');
 
     const tkStroke = tkCv._ctx.ops.find((op) => op[0] === 'stroke');
-    assert.ok(tkStroke, '问答卡应绘制底边环境棱镜反射 stroke');
-    assert.equal(tkStroke[1], 1.15, '问答卡底边反射线宽应保持 1.15');
-    assert.ok(tkStroke[2] < 0.5, '问答卡底边反射应经 0.46x 克制衰减');
-    assert.equal(tkCv._ctx.ops.some((op) => op[0] === 'linear'), true, '问答卡应启用底边反射 destination-in 线性裁切');
+    assert.ok(tkStroke, 'takeover card must draw bottom ambient prism reflection stroke');
+    assert.equal(tkStroke[1], 1.15, 'takeover card bottom reflection lineWidth must stay 1.15');
+    assert.ok(tkStroke[2] < 0.5, 'takeover card bottom reflection must be attenuated by 0.46x');
+    assert.equal(tkCv._ctx.ops.some((op) => op[0] === 'linear'), true, 'takeover card must enable destination-in linear clip');
 
-    // 2) 鼠标移动到排队卡底边（y=358）-> 排队卡保持一致底边反射（lineWidth 1.15 + destination-in 线性渐变裁切）
+    // 2) Pointer moves to queued card bottom edge (y=358) -> consistent bottom reflection (lineWidth 1.15 + destination-in clip)
     qCv._ctx.ops.length = 0;
     ctl.onPointerMove({ clientX: 260, clientY: 358, target: queuedCard });
     while (rafs.length) rafs.shift()(now += 16);
     const qStroke = qCv._ctx.ops.find((op) => op[0] === 'stroke');
-    assert.ok(qStroke, '排队卡应正常绘制底边反射 stroke');
-    assert.equal(qStroke[1], 1.15, '排队卡底边反射线宽应保持 1.15');
-    assert.equal(qCv._ctx.ops.some((op) => op[0] === 'linear'), true, '排队卡应保留底边反射 destination-in 线性裁切');
+    assert.ok(qStroke, 'queued card must draw bottom reflection stroke');
+    assert.equal(qStroke[1], 1.15, 'queued card bottom reflection lineWidth must stay 1.15');
+    assert.equal(qCv._ctx.ops.some((op) => op[0] === 'linear'), true, 'queued card must keep destination-in linear clip');
 
-    // 3) 鼠标停留在主输入框边缘（y=770）-> 主输入框全周光框应全强度绘制，且不触发 destination-in 裁切
+    // 3) Pointer at main composer edge (y=770) -> full-perimeter border draws at full intensity without destination-in clip
     compCv._ctx.ops.length = 0;
     ctl.onPointerMove({ clientX: 260, clientY: 770, target: composerCard });
     while (rafs.length) rafs.shift()(now += 16);
     const compOps = compCv._ctx.ops;
     const compStroke = compOps.find((op) => op[0] === 'stroke');
-    assert.ok(compStroke, '鼠标在主输入框边缘时必须绘制全周棱镜边框 stroke');
-    assert.equal(compStroke[1], 1.45, '主输入框全周棱镜边框线宽应为 1.45');
-    assert.equal(compStroke[2], 1, '主输入框全周棱镜边框不应被底边反射 0.46x 衰减');
-    assert.equal(compOps.some((op) => op[0] === 'linear'), false, '主输入框全周光框不得套用 destination-in 底边渐变裁切');
+    assert.ok(compStroke, 'must draw full-perimeter prism border stroke when pointer is at composer edge');
+    assert.equal(compStroke[1], 1.45, 'composer full-perimeter prism border lineWidth must be 1.45');
+    assert.equal(compStroke[2], 1, 'composer full-perimeter prism border must not be 0.46x attenuated');
+    assert.equal(compOps.some((op) => op[0] === 'linear'), false, 'composer full-perimeter rim must not apply destination-in bottom clip');
   } finally {
     ctl.teardown();
     globalThis.document = prevDoc;
@@ -204,23 +204,23 @@ test('surface-composer-card 使用全周 prism rim，interaction-takeover-card �
     globalThis.performance = prevPerf;
   }
 
-  // style.css 共享底边反射 canvas 样式与暗/浅双主题边缘质感契约
+  // style.css shared bottom-reflection canvas layout & dark/light edge styling contract
   const css = fs.readFileSync(path.join(ROOT, 'style.css'), 'utf8');
   assert.ok(
     css.includes('& .surface-composer-card>.ag-cs-prism-rim-cv,& [data-ag-cs-prism-reflect="bottom"]>.ag-cs-prism-rim-cv{'),
-    'style.css 必须为 [data-ag-cs-prism-reflect="bottom"] 卡片（含问答卡与排队卡）挂载共享 .ag-cs-prism-rim-cv 定位样式'
+    'style.css must mount shared .ag-cs-prism-rim-cv positioning for [data-ag-cs-prism-reflect="bottom"] cards'
   );
   assert.ok(
     css.includes('& :is([data-testid="interaction-takeover-card"],.agy-takeover-frame){border-color:var(--border,var(--ag-cs-border-2))!important}'),
-    'style.css 必须赋予暗色问答卡与输入框呼应的边缘质感'
+    'style.css must style dark takeover card edges to match composer'
   );
   assert.ok(
     css.includes('border-color:rgba(15,23,42,.11)!important;box-shadow:var(--_sp),0 1px 3px rgba(15,23,42,.06)'),
-    'style.css 必须赋予浅色问答卡清晰的边缘高光与质感'
+    'style.css must style light takeover card with crisp edge highlights'
   );
 });
 
-test('同一 surface-composer-card 节点圆角从 28px 切换为 10px/14px/6px 时，markDirty 与 invalidateMetrics 均立即同步 roundRect 半径绝不锁死旧值', () => {
+test('When the same surface-composer-card switches radius 28px -> 10px/14px/6px, markDirty and invalidateMetrics sync roundRect immediately', () => {
   const { doc, boxes, makeEl } = createMockRimDom();
   const prevDoc = globalThis.document;
   const prevRaf = globalThis.requestAnimationFrame;
@@ -268,37 +268,37 @@ test('同一 surface-composer-card 节点圆角从 28px 切换为 10px/14px/6px 
     const readDrawnRoundRect = () => {
       const tr = compCv._ctx.ops.find((op) => op[0] === 'translate');
       const rr = compCv._ctx.ops.find((op) => op[0] === 'roundRect');
-      assert.ok(tr && rr, '应包含 translate 与 roundRect 绘制指令');
+      assert.ok(tr && rr, 'must emit translate and roundRect draw ops');
       return [tr[1] + rr[1], tr[2] + rr[2], rr[3], rr[4], rr[5]];
     };
 
     const compCv = composerCard.querySelector('.ag-cs-prism-rim-cv');
-    assert.ok(compCv, '主输入框应挂载 prism rim canvas');
-    assert.equal(compCv.width, 422, 'w 应为 rect.width + ip(2)');
-    assert.equal(compCv.height, 98, 'h 应为 rect.height + ip(2)');
-    assert.deepEqual(readDrawnRoundRect(), [1, 1, 420, 96, 28], '初始 Chat 复用节点应按 28px 绘制');
+    assert.ok(compCv, 'composer must mount prism rim canvas');
+    assert.equal(compCv.width, 422, 'w must be rect.width + ip(2)');
+    assert.equal(compCv.height, 98, 'h must be rect.height + ip(2)');
+    assert.deepEqual(readDrawnRoundRect(), [1, 1, 420, 96, 28], 'initial Chat reused node must draw with 28px radius');
 
-    // 切回 Agent 模式：同一 DOM 节点圆角变为 10px，仅触发 markDirty() -> rfBox() 必须重读 readRad(box, 10)
+    // Switch back to Agent mode: same DOM node radius becomes 10px; markDirty() -> rfBox() must re-read readRad(box, 10)
     currentCornerPx = '10px';
     compCv._ctx.ops.length = 0;
     ctl.markDirty();
     ctl.onPointerMove({ clientX: 264, clientY: 770, target: composerCard });
     while (rafs.length) rafs.shift()(now += 16);
-    assert.deepEqual(readDrawnRoundRect(), [1, 1, 420, 96, 10], 'markDirty() 重扫描后圆角必须立即同步为 10px，绝不滞留 28px');
+    assert.deepEqual(readDrawnRoundRect(), [1, 1, 420, 96, 10], 'markDirty() rescan must sync radius to 10px immediately without keeping 28px');
 
-    // 切换 cornerStyle=soft (14px) 并调用 invalidateMetrics()，无需移动鼠标也要直接刷新重绘
+    // Switch cornerStyle=soft (14px) and call invalidateMetrics() -> repaints immediately without moving pointer
     currentCornerPx = '14px';
     compCv._ctx.ops.length = 0;
     ctl.invalidateMetrics();
     while (rafs.length) rafs.shift()(now += 16);
-    assert.deepEqual(readDrawnRoundRect(), [1, 1, 420, 96, 14], 'invalidateMetrics() 应立即以 14px 同心重绘');
+    assert.deepEqual(readDrawnRoundRect(), [1, 1, 420, 96, 14], 'invalidateMetrics() must repaint at 14px immediately');
 
-    // 切换 cornerStyle=sharp (6px) 并调用 invalidateMetrics()
+    // Switch cornerStyle=sharp (6px) and call invalidateMetrics()
     currentCornerPx = '6px';
     compCv._ctx.ops.length = 0;
     ctl.invalidateMetrics();
     while (rafs.length) rafs.shift()(now += 16);
-    assert.deepEqual(readDrawnRoundRect(), [1, 1, 420, 96, 6], 'invalidateMetrics() 应立即以 6px 同心重绘');
+    assert.deepEqual(readDrawnRoundRect(), [1, 1, 420, 96, 6], 'invalidateMetrics() must repaint at 6px immediately');
   } finally {
     ctl.teardown();
     globalThis.document = prevDoc;
@@ -309,17 +309,17 @@ test('同一 surface-composer-card 节点圆角从 28px 切换为 10px/14px/6px 
     globalThis.devicePixelRatio = prevDpr;
   }
 
-  // 验证 ui-runtime.js 监听 data-ag-prism-mode 与 data-ag-cs-corners 变更时均调用 invRim()
+  // Verify ui-runtime.js calls invRim() when data-ag-prism-mode or data-ag-cs-corners changes
   const uiRt = fs.readFileSync(path.join(ROOT, 'ui-runtime.js'), 'utf8');
-  assert.ok(uiRt.includes('data-ag-cs-corners'), 'ui-runtime.js ROOT_ATTR_FILTER 必须包含 data-ag-cs-corners');
+  assert.ok(uiRt.includes('data-ag-cs-corners'), 'ui-runtime.js ROOT_ATTR_FILTER must include data-ag-cs-corners');
   assert.match(
     uiRt,
     /if\s*\(an\s*===\s*'data-ag-prism-mode'\s*\|\|\s*an\s*===\s*'data-ag-cs-corners'\)\s*\{\s*invRim\(\);/,
-    'ui-runtime.js 必须在 data-ag-prism-mode 或 data-ag-cs-corners 变更时立即调用 invRim()'
+    'ui-runtime.js must call invRim() immediately when data-ag-prism-mode or data-ag-cs-corners changes'
   );
 });
 
-test('prism-rim-canvas 事件驱动矩形与圆角缓存、setTimeout 限帧、空闲 display:none 消灭幽灵合成层', () => {
+test('prism-rim-canvas event-driven rect/radius cache, setTimeout frame-cap, and idle display:none eliminate phantom layers', () => {
   const { doc, boxes, makeEl } = createMockRimDom();
   const prevDoc = globalThis.document;
   const prevRaf = globalThis.requestAnimationFrame;
@@ -374,14 +374,14 @@ test('prism-rim-canvas 事件驱动矩形与圆角缓存、setTimeout 限帧、�
   });
 
   try {
-    // 1) 初始挂载 canvas 默认 display:none（0x0，绝不留幽灵合成层）
+    // 1) Initial mounted canvas defaults to display:none (0x0, zero phantom compositor layer)
     ctl.mountNewBoxes();
     const cv = composerCard.querySelector('.ag-cs-prism-rim-cv');
     assert.ok(cv);
     assert.equal(cv.width, 0);
     assert.equal(cv.style.display, 'none', 'Initial 0x0 rim canvas must start with display:none');
 
-    // 首次激活绘制恢复 display=''，仅读取 1 次 rect 与 1 次 borderRadius
+    // First active draw restores display='' and reads rect & borderRadius only once
     ctl.onPointerMove({ clientX: 260, clientY: 770, target: composerCard });
     while (rafs.length) rafs.shift()(now += 16);
     assert.equal(cv.style.display, '', 'Active paint must restore display=""');
@@ -389,7 +389,7 @@ test('prism-rim-canvas 事件驱动矩形与圆角缓存、setTimeout 限帧、�
     const rectAfterInit = rectCalls;
     const gcsAfterInit = gcsCalls;
 
-    // 2) 有 ResizeObserver 时，盒内连续移动跨过 >64ms 不再触发定时 getBoundingClientRect 或重复 getComputedStyle
+    // 2) With ResizeObserver present, continuous moves past >64ms trigger no timed getBoundingClientRect or repeat getComputedStyle
     for (let i = 1; i <= 5; i++) {
       now += 80;
       ctl.onPointerMove({ clientX: 260 + i * 8, clientY: 770, target: composerCard });
@@ -398,7 +398,7 @@ test('prism-rim-canvas 事件驱动矩形与圆角缓存、setTimeout 限帧、�
     assert.equal(rectCalls, rectAfterInit, 'Timed 64ms getBoundingClientRect must stay disabled when ResizeObserver is active');
     assert.equal(gcsCalls, gcsAfterInit, 'borderRadius must stay cached across frames without redundant getComputedStyle');
 
-    // 3) 限帧等待期间走 setTimeout，不空转 requestAnimationFrame
+    // 3) Frame-capped waits use setTimeout instead of spinning requestAnimationFrame
     minGap = 20;
     now += 4;
     ctl.onPointerMove({ clientX: 330, clientY: 770, target: composerCard });
@@ -414,7 +414,7 @@ test('prism-rim-canvas 事件驱动矩形与圆角缓存、setTimeout 限帧、�
     rafs.shift()(now);
     minGap = 0;
 
-    // 4) 移出远区并经历 1800ms 空闲收缩：0x0 清零并设 display:none，之后远区跨越 >1500ms 移动 0 rAF、0 rect
+    // 4) Leaving to far zone + 1800ms idle shrink: resets to 0x0 and display:none; far moves >1500ms trigger 0 rAF, 0 rect
     ctl.onPointerMove({ clientX: 10, clientY: 10, target: doc.documentElement });
     while (rafs.length) rafs.shift()(now += 16);
     const idleEntry = [...timers.entries()].find(([, t]) => t.ms === 1800);
@@ -433,7 +433,7 @@ test('prism-rim-canvas 事件驱动矩形与圆角缓存、setTimeout 限帧、�
     assert.equal(rafs.length, 0, 'farIdle past 1500ms must schedule 0 rAF');
     assert.equal(rectCalls, rectAfterInit, 'farIdle past 1500ms must trigger 0 getBoundingClientRect');
 
-    // 5) ResizeObserver 通知后失效圆角与矩形缓存，再次移入立刻恢复 display='' 并读取新圆角
+    // 5) ResizeObserver invalidates radius/rect cache; next hover restores display='' and reads new radius
     curRadius = '12px';
     roCb([]);
     ctl.onPointerMove({ clientX: 280, clientY: 770, target: composerCard });
@@ -455,7 +455,7 @@ test('prism-rim-canvas 事件驱动矩形与圆角缓存、setTimeout 限帧、�
   }
 });
 
-test('prism-rim-canvas 切页回流剪枝：侧边栏清 ptr、!ptrIn 零 getComputedStyle、mountNewBoxes 零空 rAF 与 markDirty(true) 延帧', () => {
+test('prism-rim-canvas tab-switch reflow pruning: sidebar clears ptr, !ptrIn skips getComputedStyle, mountNewBoxes avoids empty rAF & markDirty(true) defers frame', () => {
   const { doc, boxes, makeEl } = createMockRimDom();
   const prevDoc = globalThis.document;
   const prevRaf = globalThis.requestAnimationFrame;
@@ -499,43 +499,43 @@ test('prism-rim-canvas 切页回流剪枝：侧边栏清 ptr、!ptrIn 零 getCom
   };
 
   try {
-    // 1) 初始指针未进入：mountNewBoxes() 与 rescanNow() 均应触发 0 次 getComputedStyle 且不调度空 rAF
+    // 1) Before pointer enters: mountNewBoxes() and rescanNow() trigger 0 getComputedStyle and 0 empty rAF
     ctl.mountNewBoxes();
-    assert.equal(gcsCalls, 0, '!ptrIn 时 mountNewBoxes() 严禁触发 getComputedStyle');
-    assert.equal(rafs.size, 0, '!ptrIn 且无高亮残余时 mountNewBoxes() 严禁调度空 rAF');
+    assert.equal(gcsCalls, 0, 'mountNewBoxes() must never call getComputedStyle while !ptrIn');
+    assert.equal(rafs.size, 0, 'mountNewBoxes() must never schedule empty rAF while !ptrIn with no residual glow');
 
     ctl.rescanNow();
-    assert.equal(gcsCalls, 0, '!ptrIn 时 rescanNow() 严禁触发 getComputedStyle');
+    assert.equal(gcsCalls, 0, 'rescanNow() must never call getComputedStyle while !ptrIn');
 
-    // 2) 指针移入侧边栏行：无条件将 ptr 重置为 (-9999, -9999)
+    // 2) Pointer enters sidebar row: unconditionally resets ptr to (-9999, -9999)
     ctl.onPointerMove({ clientX: 260, clientY: 770, target: boxA });
     drainRafs();
-    assert.equal(gcsCalls, 1, '指针进入后懒读取 1 次 borderTopLeftRadius');
+    assert.equal(gcsCalls, 1, 'lazy-read borderTopLeftRadius once after pointer enters');
     ctl.onPointerMove({ clientX: 60, clientY: 50, target: sidebarRow });
-    assert.deepEqual(ctl.getLastPointerPos(), { x: -9999, y: -9999 }, '进入侧边栏后必须重置 ptr 为 (-9999, -9999)');
-    drainRafs(); // 清空最后一帧高亮
+    assert.deepEqual(ctl.getLastPointerPos(), { x: -9999, y: -9999 }, 'must reset ptr to (-9999, -9999) on entering sidebar');
+    drainRafs(); // flush final highlight frame
 
-    // 3) 切页挂载新输入框：!ptrIn 时 0 getComputedStyle 且 0 空 rAF
+    // 3) Tab switch mounts new composer: !ptrIn triggers 0 getComputedStyle and 0 empty rAF
     boxes.length = 0;
     const boxB = makeEl('div', { class: 'surface-composer-card', 'data-ag-cs-prism-box': '1' }, { left: 100, top: 760, width: 420, height: 96, right: 520, bottom: 856 });
     boxes.push(boxB);
     const gcsBeforeSwap = gcsCalls;
     ctl.mountNewBoxes();
-    assert.equal(gcsCalls, gcsBeforeSwap, '切页挂新盒体时 !ptrIn 必须触发 0 次 getComputedStyle');
-    assert.equal(rafs.size, 0, '切页且无残余高亮时 mountNewBoxes() 必须调度 0 次 rAF');
+    assert.equal(gcsCalls, gcsBeforeSwap, 'mounting new box on tab switch with !ptrIn must trigger 0 getComputedStyle');
+    assert.equal(rafs.size, 0, 'mountNewBoxes() on tab switch with no residual glow must schedule 0 rAF');
 
-    // 4) markDirty(true) 取消已有同帧 prismRaf 并顺延至下一帧
+    // 4) markDirty(true) cancels pending same-frame prismRaf and defers to next frame
     ctl.onPointerMove({ clientX: 260, clientY: 770, target: boxB });
-    assert.equal(rafs.size, 1, '指针移入应排队 1 个 prismRaf');
+    assert.equal(rafs.size, 1, 'pointer enter must queue 1 prismRaf');
     const firstId = [...rafs.keys()][0];
     cancelledIds = [];
     ctl.markDirty(true);
-    assert.ok(cancelledIds.includes(firstId), 'markDirty(true) 必须取消同帧挂起 prismRaf');
-    assert.equal(rafs.size, 1, 'markDirty(true) 必须重排到下一帧 rAF');
+    assert.ok(cancelledIds.includes(firstId), 'markDirty(true) must cancel pending same-frame prismRaf');
+    assert.equal(rafs.size, 1, 'markDirty(true) must reschedule to next rAF');
 
-    // 执行延后帧：懒补读 1 次 borderTopLeftRadius 并正常绘制
+    // Run deferred frame: lazy-read new box radius once and cache
     drainRafs();
-    assert.equal(gcsCalls, gcsBeforeSwap + 1, '延后帧绘制时应懒补读一次新盒体圆角并缓存');
+    assert.equal(gcsCalls, gcsBeforeSwap + 1, 'deferred frame draw must lazy-read and cache new box radius once');
   } finally {
     ctl.teardown();
     globalThis.document = prevDoc;
@@ -547,7 +547,7 @@ test('prism-rim-canvas 切页回流剪枝：侧边栏清 ptr、!ptrIn 零 getCom
   }
 });
 
-test('data-ag-cs-prism-reflect="top" 对称顶部同源棱镜反射：物理光学、6套accent/mono降权、动态挂载0ms拾取与移除零泄漏、CSS降级', () => {
+test('data-ag-cs-prism-reflect="top" symmetric top prism reflection: optics, 6 accents/mono attenuation, 0ms dynamic mount/unmount & CSS fallback', () => {
   const { doc, html, boxes, makeEl } = createMockRimDom();
   const prevDoc = globalThis.document;
   const prevRaf = globalThis.requestAnimationFrame;
@@ -577,7 +577,7 @@ test('data-ag-cs-prism-reflect="top" 对称顶部同源棱镜反射：物理光�
     },
   };
 
-  // 先挂载主输入框（在周期表上方：y=260..356）
+  // Mount main composer first (above picker: y=260..356)
   const composerCard = makeEl(
     'div',
     { class: 'surface-composer-card', 'data-ag-cs-prism-box': '1' },
@@ -600,14 +600,14 @@ test('data-ag-cs-prism-reflect="top" 对称顶部同源棱镜反射：物理光�
   const drainRafs = () => { while (rafs.length) rafs.shift()(now += 16); };
 
   try {
-    assert.equal(typeof globalThis.__agPrismRimSync, 'function', '初始化后必须导出轻量只读 hook __agPrismRimSync');
+    assert.equal(typeof globalThis.__agPrismRimSync, 'function', 'init must export lightweight read-only hook __agPrismRimSync');
 
-    // 先建立活跃指针（停留在上方输入框中部 y=320）
+    // Establish active pointer inside composer above (y=320)
     ctl.mountNewBoxes();
     ctl.onPointerMove({ clientX: 420, clientY: 320, target: composerCard });
     drainRafs();
 
-    // 1) 动态挂载周期表节点（位于输入框下方 y=366..596），通过 __agPrismRimSync() 0ms 立即拾取并渲染（无需再动鼠标）
+    // 1) Dynamically mount picker node (below composer y=366..596); __agPrismRimSync() picks up and draws at 0ms without moving mouse
     const scaleOps = [];
     const gradStops = [];
     const origCreateEl = doc.createElement;
@@ -643,45 +643,45 @@ test('data-ag-cs-prism-reflect="top" 对称顶部同源棱镜反射：物理光�
     drainRafs();
 
     const topCv = topCard.querySelector('.ag-cs-prism-rim-cv');
-    assert.ok(topCv, '动态挂载 reflect="top" 节点后 __agPrismRimSync() 必须 0ms 立即挂载 canvas');
+    assert.ok(topCv, '__agPrismRimSync() must mount canvas at 0ms after dynamically adding reflect="top" node');
     assert.equal(topCard.getAttribute('data-ag-cs-prism-cv'), '1');
-    assert.equal(observedSz.has(topCard), true, '新节点必须立即纳入尺寸监听');
+    assert.equal(observedSz.has(topCard), true, 'new node must be added to size observer immediately');
 
     const strokeInit = topCv._ctx.ops.find((op) => op[0] === 'stroke');
-    assert.ok(strokeInit, '无需再次移动鼠标，挂载后首帧即应绘制顶缘棱镜彩线');
-    assert.equal(strokeInit[1], 1.15, '顶缘反射线宽应为 1.15*dpr');
-    assert.ok(Math.abs(strokeInit[2] - 0.46) < 0.001, `距顶<=150px 时 aR 应为 0.46，实得 ${strokeInit[2]}`);
+    assert.ok(strokeInit, 'first frame after mount must draw top prism stroke without moving pointer again');
+    assert.equal(strokeInit[1], 1.15, 'top reflection lineWidth must be 1.15*dpr');
+    assert.ok(Math.abs(strokeInit[2] - 0.46) < 0.001, `aR must be 0.46 when <=150px from top, got ${strokeInit[2]}`);
     const trStroke = topCv._ctx.ops.find((op) => op[0] === 'translate');
-    assert.equal(trStroke[2], -16, '顶缘棱镜渐变圆心 y 必须位于顶外 -16*dpr');
-    assert.ok(scaleOps.length >= 1 && Math.abs(scaleOps[0][1] - 16 / (240 * 1.15 * 0.72)) < 0.01, '顶部环境光晕必须以 16*dpr 高度椭圆柔和漫射');
-    assert.ok(gradStops.some((g) => g.kind === 'radial' && g.stops.some(([, c]) => String(c).includes('255,255,255'))), '暗室顶部环境光晕应为柔白');
+    assert.equal(trStroke[2], -16, 'top prism gradient center y must be at -16*dpr above top edge');
+    assert.ok(scaleOps.length >= 1 && Math.abs(scaleOps[0][1] - 16 / (240 * 1.15 * 0.72)) < 0.01, 'top ambient glow must diffuse elliptically at 16*dpr height');
+    assert.ok(gradStops.some((g) => g.kind === 'radial' && g.stops.some(([, c]) => String(c).includes('255,255,255'))), 'dark-mode top ambient glow must be soft white');
 
-    // 确认 destination-in 线性渐变自顶向下 (0, 0) -> (0, h)
+    // Confirm destination-in linear gradient runs top-to-bottom (0, 0) -> (0, h)
     const linOp = topCv._ctx.ops.find((op) => op[0] === 'linear');
-    assert.deepEqual(linOp, ['linear', 0, 0, 0, topCv.height], '顶缘反射必须用自顶向下 0->h 线性渐变裁切');
+    assert.deepEqual(linOp, ['linear', 0, 0, 0, topCv.height], 'top reflection must clip with top-to-bottom 0->h linear gradient');
 
-    // 2) 同主题连续水平移动鼠标 3 次 -> 渐变 100% 复用（0 新增渐变分配）
+    // 2) 3 consecutive horizontal pointer moves in same theme -> 100% gradient reuse (0 new allocations)
     const gradsAfterInit = gradStops.length;
     for (let i = 1; i <= 3; i++) {
       ctl.onPointerMove({ clientX: 280 + i * 80, clientY: 306, target: composerCard });
       drainRafs();
     }
-    assert.equal(gradStops.length, gradsAfterInit, '顶缘反射连续移动鼠标必须 100% 复用缓存渐变');
+    assert.equal(gradStops.length, gradsAfterInit, 'consecutive pointer moves on top reflection must reuse cached gradients 100%');
 
-    // 3) 距顶 150->340px 线性衰减校验（ly = -245 -> ot = 245 -> 衰减 0.5 -> aR = 0.23）
+    // 3) Linear falloff 150->340px above top edge (ly = -245 -> ot = 245 -> 0.5 attenuation -> aR = 0.23)
     topCv._ctx.ops.length = 0;
     ctl.onPointerMove({ clientX: 420, clientY: 366 - 245, target: composerCard });
     drainRafs();
     const strokeMid = topCv._ctx.ops.find((op) => op[0] === 'stroke');
-    assert.ok(strokeMid && Math.abs(strokeMid[2] - 0.23) < 0.005, `距顶 245px 时 aR 应衰减至 ~0.23，实得 ${strokeMid?.[2]}`);
+    assert.ok(strokeMid && Math.abs(strokeMid[2] - 0.23) < 0.005, `aR must decay to ~0.23 at 245px above top, got ${strokeMid?.[2]}`);
 
-    // 4) 超出顶外 -340px（y = 366 - 350 = 16）-> 不命中、清空画布
+    // 4) Beyond -340px above top edge (y = 366 - 350 = 16) -> miss, clear canvas
     topCv._ctx.ops.length = 0;
     ctl.onPointerMove({ clientX: 420, clientY: 16, target: doc.documentElement });
     drainRafs();
-    assert.equal(topCv._ctx.ops.some((op) => op[0] === 'stroke'), false, '超出顶外 -340px 时不得绘制');
+    assert.equal(topCv._ctx.ops.some((op) => op[0] === 'stroke'), false, 'must not draw beyond -340px above top edge');
 
-    // 5) mono 降权 0.58 + 昼光柔蓝环境光晕校验
+    // 5) mono 0.58 attenuation + daylight soft-blue ambient glow check
     accent = 'mono';
     dark = false;
     topCv._ctx.ops.length = 0;
@@ -689,35 +689,35 @@ test('data-ag-cs-prism-reflect="top" 对称顶部同源棱镜反射：物理光�
     ctl.onPointerMove({ clientX: 420, clientY: 310, target: composerCard });
     drainRafs();
     const strokeMono = topCv._ctx.ops.find((op) => op[0] === 'stroke');
-    assert.ok(strokeMono && Math.abs(strokeMono[2] - 0.46 * 0.58) < 0.002, `mono 模式 aR 应按 0.58 降权至 ~0.2668，实得 ${strokeMono?.[2]}`);
-    assert.ok(gradStops.some((g) => g.kind === 'radial' && g.stops.some(([, c]) => String(c).includes('59,130,246'))), '昼光顶部环境光晕应为柔蓝 (59,130,246)');
+    assert.ok(strokeMono && Math.abs(strokeMono[2] - 0.46 * 0.58) < 0.002, `mono aR must attenuate by 0.58 to ~0.2668, got ${strokeMono?.[2]}`);
+    assert.ok(gradStops.some((g) => g.kind === 'radial' && g.stops.some(([, c]) => String(c).includes('59,130,246'))), 'daylight top ambient glow must be soft blue (59,130,246)');
 
-    // 6) rimOff() 门控（motion=off）下 invalidateMetrics 立即回收画布，且后续移动指针 0 rAF 0 绘制
+    // 6) Under rimOff() (motion=off), invalidateMetrics reclaims canvas immediately and pointer moves trigger 0 rAF / 0 draw
     html.setAttribute('data-ag-cs-motion', 'off');
     ctl.invalidateMetrics();
-    assert.equal(topCv.width, 0, 'rimOff() 时 invalidateMetrics 必须将顶部反射画布收缩为 0x0');
+    assert.equal(topCv.width, 0, 'invalidateMetrics must shrink top reflection canvas to 0x0 under rimOff()');
     ctl.onPointerMove({ clientX: 430, clientY: 310, target: composerCard });
-    assert.equal(rafs.length, 0, 'rimOff() 时指针移动不得调度 rAF');
+    assert.equal(rafs.length, 0, 'pointer move must not schedule rAF under rimOff()');
     drainRafs();
-    assert.equal(topCv.width, 0, 'rimOff() 时顶部反射画布必须保持 0x0');
+    assert.equal(topCv.width, 0, 'top reflection canvas must stay 0x0 under rimOff()');
     html.setAttribute('data-ag-cs-motion', 'ultra');
 
-    // 7) 关闭开始移除 data-ag-cs-prism-box（节点仍在做抽屉收拢动画）-> __agPrismRimSync() 0ms 摘除 canvas 并释放尺寸监听，零残影零泄漏
+    // 7) Removing data-ag-cs-prism-box on close start (while drawer still collapses) -> __agPrismRimSync() detaches canvas & size observer at 0ms with 0 ghosts/leaks
     topCard.removeAttribute('data-ag-cs-prism-box');
     globalThis.__agPrismRimSync();
-    assert.equal(topCard.querySelector('.ag-cs-prism-rim-cv'), null, '移除 data-ag-cs-prism-box 后必须 0ms 摘除 canvas 防收拢残影');
-    assert.equal(topCard.hasAttribute('data-ag-cs-prism-cv'), false, '移除后必须清理 data-ag-cs-prism-cv');
-    assert.equal(observedSz.has(topCard), false, '移除后必须同步解绑 bus.observeSize 零泄漏');
-    assert.ok(unsubSzCalls.includes(topCard), '必须实际调用 observeSize 返回的清理函数');
+    assert.equal(topCard.querySelector('.ag-cs-prism-rim-cv'), null, 'must remove canvas at 0ms after clearing data-ag-cs-prism-box to avoid collapse ghosting');
+    assert.equal(topCard.hasAttribute('data-ag-cs-prism-cv'), false, 'must clear data-ag-cs-prism-cv on removal');
+    assert.equal(observedSz.has(topCard), false, 'must unobserve bus.observeSize synchronously with 0 leaks');
+    assert.ok(unsubSzCalls.includes(topCard), 'must invoke cleanup returned by observeSize');
 
-    // 8) 再次动态挂回并通过 markDirty()（模拟 ui-runtime 监听 data-ag-pp-open="1"）也能 0ms 自动拾取
+    // 8) Re-mounting via markDirty() (simulating ui-runtime observing data-ag-pp-open="1") also picks up at 0ms
     topCard.setAttribute('data-ag-cs-prism-box', '1');
     ctl.markDirty();
     drainRafs();
-    assert.ok(topCard.querySelector('.ag-cs-prism-rim-cv'), 'markDirty() 触发时必须立即拾取新挂入的 reflect="top" 节点');
+    assert.ok(topCard.querySelector('.ag-cs-prism-rim-cv'), 'markDirty() must immediately pick up newly mounted reflect="top" node');
   } finally {
     ctl.teardown();
-    assert.equal(globalThis.__agPrismRimSync, undefined, 'teardown() 必须清除 __agPrismRimSync 零泄漏');
+    assert.equal(globalThis.__agPrismRimSync, undefined, 'teardown() must clear __agPrismRimSync with 0 leaks');
     globalThis.document = prevDoc;
     globalThis.requestAnimationFrame = prevRaf;
     globalThis.cancelAnimationFrame = prevCancel;
@@ -727,21 +727,21 @@ test('data-ag-cs-prism-reflect="top" 对称顶部同源棱镜反射：物理光�
     if (prevSync !== undefined) globalThis.__agPrismRimSync = prevSync;
   }
 
-  // style.css 对称降级与样式契约校验（100% ASCII，0 :has(）
+  // style.css symmetric fallback & contract checks (100% ASCII, 0 :has()
   const css = fs.readFileSync(path.join(ROOT, 'style.css'), 'utf8');
   assert.ok(
     css.includes('& [data-ag-cs-prism-reflect="top"]:not([data-ag-cs-prism-cv="1"])::before{') &&
       css.includes('clip-path:inset(0 0 52% 0);background:radial-gradient(240px circle at var(--ag-px,-9999px) -16px,var(--_ps));mask-image:linear-gradient(180deg,#000,#000000AD 22%,#0000 48%)'),
-    'style.css 必须对称补齐 [data-ag-cs-prism-reflect="top"] 无 Canvas CSS 降级'
+    'style.css must provide no-canvas CSS fallback for [data-ag-cs-prism-reflect="top"]'
   );
   assert.ok(
     css.includes('& [data-ag-cs-prism-reflect="top"]>.ag-cs-prism-rim-cv,& .surface-composer-card>.ag-cs-prism-rim-cv,& [data-ag-cs-prism-reflect="bottom"]>.ag-cs-prism-rim-cv{'),
-    'style.css 必须为 reflect="top" 挂载共享 .ag-cs-prism-rim-cv 定位样式且不破坏既有 bottom 选择器契约'
+    'style.css must share .ag-cs-prism-rim-cv positioning for reflect="top" without breaking bottom selector contract'
   );
   assert.ok(
     css.includes('html[data-ag-cs-style][data-ag-cs-composer="off"] [data-ag-cs-prism-reflect="top"]>.ag-cs-prism-rim-cv'),
-    'style.css 必须在 composer="off" 时同步隐藏 top 反射 canvas'
+    'style.css must hide top reflection canvas when composer="off"'
   );
-  assert.equal(css.includes(':has('), false, 'style.css 必须 0 :has(');
-  assert.equal(/[^\x09\x0a\x0d\x20-\x7e]/.test(css), false, 'style.css 必须 100% ASCII');
+  assert.equal(css.includes(':has('), false, 'style.css must have 0 :has(');
+  assert.equal(/[^\x09\x0a\x0d\x20-\x7e]/.test(css), false, 'style.css must be 100% ASCII');
 });

@@ -92,7 +92,7 @@
     ':host([data-ag-chat-minimal="1"]) .pv-qt{margin-top:4px!important;padding-top:8px!important;border-top:1px solid var(--ag-chat-pulse-bd,rgba(255,255,255,.08))!important}',
   ].join('');
 
-  // 可用的 5 款 Gemini 对话模型（简洁日常说明）
+  // 5 available Gemini chat models (concise everyday descriptions)
   const DEFAULT_GEMINI_MODELS = [
     { id: 'Gemini 4 Neon', descKey: 'modelDescNeon', efforts: ['Low', 'Medium', 'High', 'XHigh'], defaultEffort: 'High' },
     { id: 'Gemini 4 Carbon', descKey: 'modelDescCarbon', efforts: ['Low', 'Medium', 'High'], defaultEffort: 'High' },
@@ -677,7 +677,7 @@
       try {
         const greetEl = document.querySelector('[data-testid="home-greeting"]:not(.ag-prism-hero-h1)');
         const txt = greetEl && typeof greetEl.textContent === 'string' ? greetEl.textContent.trim() : '';
-        const mZh = txt.match(/[，,]\s*([^\s？?!！。]{1,32})[？?!！。]?$/);
+        const mZh = txt.match(/,\s*([^\s?!.]{1,32})[?!.]?$/);
         if (mZh && mZh[1]) return mZh[1];
       } catch {}
       return '';
@@ -739,7 +739,7 @@
       return [];
     }
 
-    // 读取可见 Gemini 模型清单
+    // Read visible Gemini model list
     function refreshLiveGeminiModels() {
       if (!host.store || typeof host.store.getState !== 'function') return;
       try {
@@ -862,7 +862,7 @@
       return num;
     }
 
-    // 只读探测上下文与项目级 psp
+    // Read-only probe for context and project-level psp
     function discoverHostContexts() {
       if (destroyed || currentCfg.sidebarStudio !== 'on') return false;
       const rootEl = document.getElementById('root') || (document.body && document.body.firstElementChild) || null;
@@ -957,7 +957,7 @@
                 }
               }
             }
-            // 路由切换落地后始终同步 Chat 首页容器与运行会话页微标
+            // Always sync Chat home container and active session badge after route change settles
             renderChatHome();
             syncChatComposerChrome(true);
           });
@@ -985,7 +985,7 @@
       const tt = summary.trajectoryType;
       if (tt === 'SIDE_QUESTION' || tt === 'COMMIT_MESSAGE_GENERATION' || tt === 2 || tt === 3) return false;
       if (summary.annotations && summary.annotations.archived === true) {
-        // 仅对明确归属于 Chat 的会话保留归档项，以便 Chat 侧栏“已归档”抽屉展示与恢复；Code 列表仍严格隐藏归档项
+        // Retain archived items only for Chat-owned sessions (for Chat archived drawer); Code list keeps archived hidden
         return Boolean(cascadeId && snapshot && snapshot.assignments && Object.prototype.hasOwnProperty.call(snapshot.assignments, cascadeId));
       }
       return true;
@@ -1142,7 +1142,7 @@
       return hostCapabilities.loading;
     }
 
-    // 构造 Chat 专属单会话原生隔离配置（0 全局修改，严格仅作用于 Pure / Spark 会话）
+    // Build per-session native isolation config for Chat (0 global writes; applies strictly to Pure / Spark sessions)
     function buildChatIsolationBundle(kind, modelEnum, basePlanner, opts) {
       const isPure = kind !== 'spark';
       const policy = getEffectiveChatPolicy();
@@ -1742,7 +1742,7 @@
       };
     }
 
-    // 注册受控宿主原语供 Daemon live-host-adapter 安全调用（严格仅操作项目级 projectSettingsProvider 或单会话 lsClient）
+    // Register controlled host primitives for Daemon live-host-adapter (project-level psp or per-session lsClient only)
     function registerHostOps() {
       if (destroyed || currentCfg.sidebarStudio !== 'on') return;
       const rpcErr = (err) => ({ ok: false, error: String(err && err.message ? err.message : err) });
@@ -2068,7 +2068,7 @@
               const msg = String(err && err.message ? err.message : err);
               const code = err && (err.code ?? err.rawCode);
               W.__agPrismSidebarLastSendError = `sendUserCascadeMessage:${code ?? ''}:${msg}`;
-              // 仅明确前置参数/不存在错误返回 not-received，网络或未知异常保守返回 ambiguous 严禁盲目重发
+              // Return not-received only on clear precondition/not-found errors; treat network/unknown errors as ambiguous
               if (code === 3 || code === 5 || code === 'invalid_argument' || code === 'not_found') {
                 return { status: 'not-received', cascadeId };
               }
@@ -2305,11 +2305,11 @@ return { nav: cachedSidebarSlots.nav, nativeList: cachedSidebarSlots.nativeList,
       let headerSlot = null;
       let codeBodySlots = [];
 
-      // 真实宿主布局：6 块（顶栏 40px、导航按钮区、上分割线、列表滚动区、下分割线、底栏 Customizations）
+      // Live host layout: 6 blocks (40px header, nav buttons, top divider, scroll list, bottom divider, Customizations footer)
       if (rawChildren.length >= 4 && rawChildren[0] && !rawChildren[0].contains(nativeList)) {
         headerSlot = rawChildren[0];
         let endIdx = rawChildren.length;
-        // 保留原生底栏（Customizations 按钮及紧邻其上的 1px 分割线）
+        // Preserve native footer (Customizations button and adjacent 1px divider)
         const last = rawChildren[endIdx - 1];
         if (last && !last.contains(nativeList)) {
           const lr = last.getBoundingClientRect();
@@ -2324,7 +2324,7 @@ return { nav: cachedSidebarSlots.nav, nativeList: cachedSidebarSlots.nativeList,
         }
         codeBodySlots = rawChildren.slice(1, endIdx);
       } else {
-        // 兜底结构（例如轻 DOM 测试环境）
+        // Fallback structure (e.g. lightweight DOM test environment)
         codeBodySlots = [nativeList];
       }
 
@@ -2348,7 +2348,7 @@ return { nav: cachedSidebarSlots.nav, nativeList: cachedSidebarSlots.nativeList,
       const slots = resolveNativeSidebarSlots();
       if (!slots) return false;
 
-      // 防空屏硬熔断：仅在无法读到目录且原生有行时，若切到 Chat 模式保护不盲隐藏
+      // Blank-screen circuit breaker: do not hide native rows in Chat mode if catalog is unreadable while native rows exist
       if (snapshot.activeMode === 'code') {
         const nativeRows = slots.nativeList.querySelectorAll('[data-testid="conversation-row-sidebar"], button[data-cascade-id], a[href^="/c/"]');
         if (nativeRows.length > 0 && catalogItems.length === 0) {
@@ -2670,7 +2670,7 @@ return { nav: cachedSidebarSlots.nav, nativeList: cachedSidebarSlots.nativeList,
         } else if (st.textContent !== CHAT_PULSE_MINIMAL_SHADOW_CSS) {
           st.textContent = CHAT_PULSE_MINIMAL_SHADOW_CSS;
         }
-        // 确保 Chat 极简卡内始终展示 Gemini 额度，不停留在 Claude 标签
+        // Ensure Chat compact card always shows Gemini quota instead of staying on Claude tab
         try {
           const qtabs = pulse.shadowRoot.querySelector('[data-ag-pulse-qtabs]');
           if (qtabs) {
@@ -3524,7 +3524,7 @@ return { nav: cachedSidebarSlots.nav, nativeList: cachedSidebarSlots.nativeList,
       }
     }
 
-    // 持久化顶栏 [ </> Code | ○ Chat ] 切换胶囊（绝不重建，保证失重弹簧横滑 100% 流畅触发）
+    // Persistent top-bar [ </> Code | o Chat ] pill (never recreated so spring slide transition runs smoothly)
     function ensureModeDock(slots) {
       const { nav, headerSlot } = slots;
       const insertBeforeNode = headerSlot ? headerSlot.nextSibling : nav.firstChild;
@@ -3607,7 +3607,7 @@ return { nav: cachedSidebarSlots.nav, nativeList: cachedSidebarSlots.nativeList,
       updateDot(r.chatDot, 'chat', 'Chat');
     }
 
-    // 持久化 Chat 侧栏容器（头部与搜索框永不销毁，仅局部更新 list 区）
+    // Persistent Chat sidebar container (header & search input never destroyed; only list region updates)
     function ensureChatPane(slots) {
       const { nav } = slots;
       const anchorAfterDock = host.modeDockEl ? host.modeDockEl.nextSibling : nav.firstChild;
@@ -4461,7 +4461,7 @@ return { nav: cachedSidebarSlots.nav, nativeList: cachedSidebarSlots.nativeList,
         });
         list.appendChild(kSec);
 
-        // 拖拽时浮现的快捷置顶落点区
+        // Quick-pin drop zone revealed while dragging
         const pinDropEl = el('div', 'ag-prism-sb-pin-drop');
         pinDropEl.style.display = draggingCid ? 'flex' : 'none';
         pinDropEl.appendChild(makeMonoSvg('pin', 11));
@@ -4747,7 +4747,7 @@ return { nav: cachedSidebarSlots.nav, nativeList: cachedSidebarSlots.nativeList,
     }
 
     function resolveMainCanvasHost() {
-      // 优先挂到 [data-testid="sidebar-split"] 的右侧常驻主内容面板：它在 '/' <-> '/c/xxx' 路由切换时永远不会被 React 卸载！
+      // Prefer right-hand persistent main panel of [data-testid="sidebar-split"]: never unmounted across '/' <-> '/c/xxx' routes
       const split = document.querySelector('[data-testid="sidebar-split"]');
       if (split && split.children && split.children.length >= 2) {
         const rightPane = split.children[split.children.length - 1];
@@ -4957,7 +4957,7 @@ return { nav: cachedSidebarSlots.nav, nativeList: cachedSidebarSlots.nativeList,
           bar.appendChild(right);
           vessel.appendChild(bar);
 
-          // Spark 一体延展底座（0px 垂直跳动）
+          // Integrated Spark extension dock (0px vertical jump)
           const trayGrid = el('div', 'ag-prism-tray-grid');
           const trayOver = el('div', 'ag-prism-tray-over');
           const trayBar = el('div', 'ag-prism-tray-bar');
@@ -5044,7 +5044,7 @@ return { nav: cachedSidebarSlots.nav, nativeList: cachedSidebarSlots.nativeList,
           return;
         }
 
-        // 原地增量热更（保证 Knowledge <-> Spark 切换 0px 跳动且所有 CSS 过渡自然执行）
+        // In-place incremental update (0px jump on Knowledge <-> Spark switch, smooth CSS transitions)
         const isSpark = snapshot.chatDraft && snapshot.chatDraft.kind === 'spark';
         const paused = document.hidden || currentCfg.motionLevel === 'off';
         host.chatHomeEl.setAttribute('data-visible', '1');
@@ -5092,7 +5092,7 @@ return { nav: cachedSidebarSlots.nav, nativeList: cachedSidebarSlots.nativeList,
         refs.projLbl.textContent = proj ? proj.name : T('workFolder');
         refs.fenceLbl.textContent = proj && proj.sharedWithCode ? T('sharedProtected') : T('safetyGuard');
 
-        // 淡雅起手灵感胶囊（按 Pure / Spark 切换，可一键关闭持久化）
+        // Subtle starter suggestion pills (switches by Pure / Spark; dismissible and persisted)
         const policy = getEffectiveChatPolicy();
         const showChips = Boolean(policy.showStarterChips && !composerText.trim() && pendingAttachments.length === 0);
         refs.starterRow.setAttribute('data-hidden', showChips ? '0' : '1');
@@ -5176,7 +5176,7 @@ return { nav: cachedSidebarSlots.nav, nativeList: cachedSidebarSlots.nativeList,
           if (modeJustChanged) {
             try { W.__agPrism?.suppressEntryMotion?.(950); } catch {}
           }
-          // Code 模式：100% 原封不动释放原生侧边栏（保留全部工作区分组、运行态动画、Swarm 与子代理标识）
+          // Code mode: restore native sidebar intact (workspace groups, activity animations, Swarm & subagent badges)
           const returningNodes = host.parkedNativeNodes.slice();
           restoreNativeSidebarVisibility();
           if (modeJustChanged && currentCfg.motionLevel !== 'off') {
@@ -5199,7 +5199,7 @@ return { nav: cachedSidebarSlots.nav, nativeList: cachedSidebarSlots.nativeList,
             host.chatPaneEl.setAttribute('data-entering', '0');
           }
         } else {
-          // Chat 模式：仅柔和收起原生列表区（保留原生顶栏与底栏），平滑展开 Chat 面板
+          // Chat mode: collapse native list area (keep native header & footer) and expand Chat panel smoothly
           const nextParked = [];
           for (let i = 0; i < slots.codeBodySlots.length; i++) {
             const node = slots.codeBodySlots[i];
@@ -5266,7 +5266,7 @@ return { nav: cachedSidebarSlots.nav, nativeList: cachedSidebarSlots.nativeList,
     const onDocModelPointerCapture = (e) => {
       const hit = matchChatRunningModelTrigger(e);
       if (!hit) return;
-      // Radix DropdownMenu 在 pointerdown/mousedown 阶段就会打开原生菜单，必须在捕获阶段直接拦截
+      // Radix DropdownMenu opens on pointerdown/mousedown; intercept in capture phase
       stopHostEvt(e);
     };
     const onDocModelTriggerCapture = (e) => {

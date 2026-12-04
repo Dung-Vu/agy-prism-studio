@@ -399,7 +399,7 @@ function createTestEnv(initialTime = 1000) {
   };
 }
 
-test('dictionary hygiene: vendor/host-i18n/vi.json has 4804 exact + 466 patterns, 0 CJK, zero private terms, LF/no-BOM JSON, and safe regexes', () => {
+test('dictionary hygiene: vendor/host-i18n/vi.json has 4804 exact + 461 patterns, 0 CJK, zero private terms, LF/no-BOM JSON, and safe regexes', () => {
   const dictPath = path.join(ROOT, 'vendor', 'host-i18n', 'vi.json');
   const raw = fs.readFileSync(dictPath, 'utf8');
   assert.equal(raw.startsWith('\uFEFF'), false, 'vi.json must not have UTF-8 BOM');
@@ -408,7 +408,7 @@ test('dictionary hygiene: vendor/host-i18n/vi.json has 4804 exact + 466 patterns
   const dict = JSON.parse(raw);
   const exactKeys = Object.keys(dict.exact || {});
   assert.equal(exactKeys.length, 4804);
-  assert.equal((dict.patterns || []).length, 466);
+  assert.equal((dict.patterns || []).length, 461);
   assert.equal(dict.exact['Unlock the power of agent swarms.'], 'Mở khóa sức mạnh cộng tác của Swarm Agent.');
   assert.ok(
     dict.exact["Live view of the native swarm board, roster and @mention graph for the current conversation's swarm."]?.includes('Swarm'),
@@ -431,7 +431,7 @@ test('dictionary hygiene: vendor/host-i18n/vi.json has 4804 exact + 466 patterns
   assert.equal(eng.translate('Created worker alpha'), null, 'Negative lookahead must keep Swarm "Created worker ..." untranslated');
   assert.equal(eng.translate('Created 2026-11-24'), 'Đã tạo 2026-11-24');
 
-  const privRe = /ema-persona|emoji_emma|C:\\Users\\Administrator|\/Users\/|\/home\/|\.hermes|obsidian-prism/i;
+  const privRe = /ema-persona|emoji_emma|C:\\Users\\Administrator|\/Users\/|\/home\/|\.hermes|agy-prism-studio/i;
   const cjkRe = /[\u3400-\u9FFF\uF900-\uFAFF]/;
   for (const k of exactKeys) {
     assert.equal(privRe.test(k) || privRe.test(dict.exact[k]), false, `Private term leaked in exact: ${k}`);
@@ -529,7 +529,7 @@ test('runtime translates exact, pattern, attributes, multi-text merge, inline re
 });
 
 test('Layer 1 auto-yield: known global flags, root attributes, and html[lang="zh-CN"]', () => {
-  const dict = { exact: { Settings: '设置' }, patterns: [] };
+  const dict = { exact: { Settings: 'Cài đặt' }, patterns: [] };
 
   for (const flag of ['__AGY_I18N_INITIALIZED__', '__ANTIGRAVITY_CN__', '__I18N_PATCHED__']) {
     const env = createTestEnv();
@@ -572,16 +572,16 @@ test('Layer 1 auto-yield: known global flags, root attributes, and html[lang="zh
   assert.equal(envLang.observerInstances.length, 0);
 });
 
-test('Layer 2 zero-signature unknown external plugin auto-yield via Chrome UI sampling & anchor words', () => {
-  const dict = { exact: { Settings: '设置', Cancel: '取消', Save: '保存' }, patterns: [] };
+test('Layer 2 zero-signature unknown external plugin auto-yield via Chrome UI sampling', () => {
+  const dict = { exact: { Settings: 'Cài đặt', Cancel: 'Hủy', Save: 'Lưu' }, patterns: [] };
 
   // Case A: >= 3 Chrome UI controls in zh and >= 25% ratio (no global flags, no html[lang])
   const envA = createTestEnv();
   const nav = envA.makeEl('nav');
   nav.append(
-    envA.makeEl('button', { text: '偏好设置' }),
-    envA.makeEl('button', { text: '新建对话' }),
-    envA.makeEl('button', { text: '扩展管理' }),
+    envA.makeEl('button', { text: '\u504f\u597d\u8bbe\u7f6e' }),
+    envA.makeEl('button', { text: '\u65b0\u5efa\u5bf9\u8bdd' }),
+    envA.makeEl('button', { text: '\u6269\u5c55\u7ba1\u7406' }),
     envA.makeEl('button', { text: 'Save' }),
     envA.makeEl('button', { text: 'Cancel' })
   );
@@ -605,11 +605,15 @@ test('Layer 2 zero-signature unknown external plugin auto-yield via Chrome UI sa
   assert.equal(instA.getStatus().reason, 'external-ui-zh');
   assert.equal(envA.observerInstances.length, 0);
 
-  // Case B: >= 2 anchor words hit directly even with many English buttons
+  // Case B: >= 3 zh controls in aside meeting >= 25% ratio
   const envB = createTestEnv();
   const aside = envB.makeEl('aside');
-  aside.append(envB.makeEl('button', { text: '设置' }), envB.makeEl('button', { text: '工作区' }));
-  for (let i = 0; i < 12; i++) {
+  aside.append(
+    envB.makeEl('button', { text: '\u8bbe\u7f6e' }),
+    envB.makeEl('button', { text: '\u5de5\u4f5c\u533a' }),
+    envB.makeEl('button', { text: '\u7ec8\u7aef' })
+  );
+  for (let i = 0; i < 6; i++) {
     aside.append(envB.makeEl('button', { text: `Workspace Item ${i}` }));
   }
   envB.doc.body.append(aside);
@@ -617,11 +621,11 @@ test('Layer 2 zero-signature unknown external plugin auto-yield via Chrome UI sa
   assert.equal(instB.getStatus().status, 'yielded');
   assert.equal(instB.getStatus().reason, 'external-ui-zh');
 
-  // Case C: Only 1 Chinese user-name button & rest English -> must NOT false-trigger yield
+  // Case C: Only 1 non-English user-name button & rest English -> must NOT false-trigger yield
   const envC = createTestEnv();
   const header = envC.makeEl('header');
   header.append(
-    envC.makeEl('button', { text: '张三' }),
+    envC.makeEl('button', { text: '\u5f20\u4e09' }),
     envC.makeEl('button', { text: 'Settings' }),
     envC.makeEl('button', { text: 'Save' }),
     envC.makeEl('button', { text: 'Cancel' })
@@ -639,13 +643,13 @@ test('Layer 2 zero-signature unknown external plugin auto-yield via Chrome UI sa
     cancelRafFn: envC.cancelRafFn,
   });
   assert.equal(instC.getStatus().status, 'active');
-  assert.equal(header.children[1].textContent, '设置');
+  assert.equal(header.children[1].textContent, 'Cài đặt');
   instC.destroy();
 });
 
 test('Layer 2b delayed external plugin within 1200ms triggers auto-yield and lossless rollback', () => {
   const env = createTestEnv(1000);
-  const dict = { exact: { Settings: '设置', Save: '保存' }, patterns: [] };
+  const dict = { exact: { Settings: 'Cài đặt', Save: 'Lưu' }, patterns: [] };
 
   const btn1 = env.makeEl('button', { text: 'Settings' });
   const btn2 = env.makeEl('button', { text: 'File' });
@@ -664,12 +668,12 @@ test('Layer 2b delayed external plugin within 1200ms triggers auto-yield and los
     cancelRafFn: env.cancelRafFn,
   });
   assert.equal(inst.getStatus().status, 'active');
-  assert.equal(btn1.textContent, '设置');
+  assert.equal(btn1.textContent, 'Cài đặt');
 
-  // External plugin boots 300ms later and writes Chinese to host chrome nodes
+  // External plugin boots 300ms later and writes external localized text to host chrome nodes
   env.advanceTime(300);
-  btn2.firstChild.nodeValue = '文件';
-  btn3.firstChild.nodeValue = '编辑';
+  btn2.firstChild.nodeValue = '\u6587\u4ef6';
+  btn3.firstChild.nodeValue = '\u7f16\u8f91';
   env.flushObservers();
 
   const st = inst.getStatus();
@@ -679,21 +683,21 @@ test('Layer 2b delayed external plugin within 1200ms triggers auto-yield and los
   // Our translated btn1 must be rolled back to its original English!
   assert.equal(btn1.textContent, 'Settings');
   // External plugin's nodes remain untouched
-  assert.equal(btn2.textContent, '文件');
-  assert.equal(btn3.textContent, '编辑');
+  assert.equal(btn2.textContent, '\u6587\u4ef6');
+  assert.equal(btn3.textContent, '\u7f16\u8f91');
 });
 
 test('Layer 3 Ping-Pong Circuit Breaker: single-node >= 3 conflicts exempts node; global >= 5 nodes triggers conflict-breaker destroy()', () => {
   const env = createTestEnv(5000);
   const dict = {
     exact: {
-      Settings: '设置',
-      Save: '保存',
-      Cancel: '取消',
-      Open: '打开',
-      Close: '关闭',
-      Copy: '复制',
-      Delete: '删除',
+      Settings: 'Cài đặt',
+      Save: 'Lưu',
+      Cancel: 'Hủy',
+      Open: 'Mở',
+      Close: 'Đóng',
+      Copy: 'Sao chép',
+      Delete: 'Xóa',
     },
     patterns: [],
   };
@@ -716,15 +720,15 @@ test('Layer 3 Ping-Pong Circuit Breaker: single-node >= 3 conflicts exempts node
     cancelRafFn: env.cancelRafFn,
   });
   assert.equal(inst.getStatus().status, 'active');
-  assert.equal(nodes[0].textContent, '设置');
+  assert.equal(nodes[0].textContent, 'Cài đặt');
 
   // Normal React update (Settings -> Saved? use Cancel) must NOT count as conflict
   nodes[6].firstChild.nodeValue = 'Save';
   env.advanceTime(50);
-  assert.equal(nodes[6].textContent, '保存');
+  assert.equal(nodes[6].textContent, 'Lưu');
   assert.equal(inst.getStatus().status, 'active');
 
-  // Single-node ping-pong 3 times on nodes[0]: external keeps reverting '设置' -> 'Settings'
+  // Single-node ping-pong 3 times on nodes[0]: external keeps reverting translated label -> 'Settings'
   for (let i = 0; i < 3; i++) {
     nodes[0].firstChild.nodeValue = 'Settings';
     env.advanceTime(100);
@@ -746,13 +750,13 @@ test('Layer 3 Ping-Pong Circuit Breaker: single-node >= 3 conflicts exempts node
   assert.equal(finalSt.reason, 'conflict-breaker');
   assert.equal(finalSt.active, false);
   assert.equal(env.doc.documentElement.getAttribute('data-ag-prism-host-i18n'), 'yielded');
-  // Remaining unaffected nodes like nodes[5] ('Copy' -> '复制') must be cleanly restored to original!
+  // Remaining unaffected nodes like nodes[5] ('Copy' -> 'Sao chép') must be cleanly restored to original!
   assert.equal(nodes[5].textContent, 'Copy');
 });
 
 test('strict isolation boundaries: Prism UI, code/editors, inputs, model selector, and chat prose remain untouched', () => {
   const env = createTestEnv();
-  const dict = { exact: { Settings: '设置', Save: '保存', Auto: '自动', Copy: '复制' }, patterns: [] };
+  const dict = { exact: { Settings: 'Cài đặt', Save: 'Lưu', Auto: 'Tự động', Copy: 'Sao chép' }, patterns: [] };
 
   const prismSec = env.makeEl('div', { id: 'ag-cs-settings-sec' });
   prismSec.append(env.makeEl('button', { text: 'Settings' }));
@@ -809,7 +813,7 @@ test('strict isolation boundaries: Prism UI, code/editors, inputs, model selecto
   assert.equal(effortEl.textContent, 'Settings');
   assert.equal(chatProse.textContent, 'Settings');
   assert.equal(chatPara.textContent, 'Settings');
-  assert.equal(chatBtn.textContent, '复制', 'Interactive host action button in conversation chrome still translates');
+  assert.equal(chatBtn.textContent, 'Sao chép', 'Interactive host action button in conversation chrome still translates');
 
   inst.destroy();
   assert.equal(chatBtn.textContent, 'Copy');
@@ -817,7 +821,7 @@ test('strict isolation boundaries: Prism UI, code/editors, inputs, model selecto
 
 test('0fps hibernation on document.hidden / window blur and resume scan on focus', () => {
   const env = createTestEnv(1000);
-  const dict = { exact: { Settings: '设置', Save: '保存' }, patterns: [] };
+  const dict = { exact: { Settings: 'Cài đặt', Save: 'Lưu' }, patterns: [] };
 
   const btn1 = env.makeEl('button', { text: 'Settings' });
   env.doc.body.append(btn1);
@@ -833,7 +837,7 @@ test('0fps hibernation on document.hidden / window blur and resume scan on focus
     rafFn: env.rafFn,
     cancelRafFn: env.cancelRafFn,
   });
-  assert.equal(btn1.textContent, '设置');
+  assert.equal(btn1.textContent, 'Cài đặt');
 
   // Hide document -> subsequent mutations must NOT schedule rAF
   env.doc.hidden = true;
@@ -846,7 +850,7 @@ test('0fps hibernation on document.hidden / window blur and resume scan on focus
   // Restore visibility -> automatically catches up
   env.doc.hidden = false;
   env.doc.dispatchEvent({ type: 'visibilitychange' });
-  assert.equal(btn2.textContent, '保存');
+  assert.equal(btn2.textContent, 'Lưu');
 
   // Window blur -> pause, focus -> resume
   env.win.dispatchEvent({ type: 'blur' });
@@ -855,7 +859,7 @@ test('0fps hibernation on document.hidden / window blur and resume scan on focus
   env.advanceTime(100);
   assert.equal(btn3.textContent, 'Settings');
   env.win.dispatchEvent({ type: 'focus' });
-  assert.equal(btn3.textContent, '设置');
+  assert.equal(btn3.textContent, 'Cài đặt');
 
   inst.destroy();
 });
@@ -1301,32 +1305,32 @@ test('[P0-2 & P1-2] buildHostI18nExpression skips subframes, foreign http localh
   assert.ok(refreshExpr.includes('__agPrismHostI18n'));
 });
 
-test('[P0-3] sidebar Chinese history titles, project names, editor tabs, title tag, and sidebar-split do NOT false-yield Layer 2a/2b', () => {
+test('[P0-3] sidebar user history titles, project names, editor tabs, title tag, and sidebar-split do NOT false-yield Layer 2a/2b', () => {
   const env = createTestEnv(1000);
-  const dict = { exact: { Settings: '设置', Save: '保存', Cancel: '取消' }, patterns: [] };
+  const dict = { exact: { Settings: 'Cài đặt', Save: 'Lưu', Cancel: 'Hủy' }, patterns: [] };
 
-  const titleEl = env.makeEl('title', { text: '修复前端架构问题 - Antigravity' });
+  const titleEl = env.makeEl('title', { text: 'Sửa lỗi kiến trúc frontend - Antigravity' });
   env.doc.head.append(titleEl);
 
   const split = env.makeEl('div', { attrs: { 'data-testid': 'sidebar-split' } });
   const sidebar = env.makeEl('aside');
-  const projBtn = env.makeEl('button', { attrs: { 'data-testid': 'project-header' }, text: '我的中文项目' });
-  const wsSwitch = env.makeEl('button', { attrs: { 'data-testid': 'workspace-switcher' }, text: '测试工作区' });
+  const projBtn = env.makeEl('button', { attrs: { 'data-testid': 'project-header' }, text: 'Dự án thử nghiệm' });
+  const wsSwitch = env.makeEl('button', { attrs: { 'data-testid': 'workspace-switcher' }, text: 'Không gian kiểm thử' });
   const convList = env.makeEl('div', { attrs: { 'data-testid': 'conversation-list-sidebar' } });
-  for (const t of ['修复登录逻辑', '优化构建性能', '重构路由系统', '自动模型测试', '账号权限校验']) {
+  for (const t of ['Sửa luồng đăng nhập', 'Tối ưu tốc độ build', 'Tái cấu trúc router', 'Kiểm thử model tự động', 'Kiểm tra quyền tài khoản']) {
     convList.append(env.makeEl('button', { attrs: { 'data-testid': 'conversation-row-sidebar' }, text: t }));
   }
   const navBtn = env.makeEl('button', { text: 'Settings' });
   const saveBtn = env.makeEl('button', { text: 'Save' });
   const cancelBtn = env.makeEl('button', { text: 'Cancel' });
-  // Generic Chinese words containing "模型"/"自动"/"账号" must not trigger exact anchor false-positives
-  const userTagBtn = env.makeEl('button', { text: '模型测试记录' });
-  const userAutoBtn = env.makeEl('button', { text: '自动生成的标题' });
+  // Generic user titles must not trigger anchor false-positives
+  const userTagBtn = env.makeEl('button', { text: 'Nhật ký kiểm thử model' });
+  const userAutoBtn = env.makeEl('button', { text: 'Tiêu đề tạo tự động' });
   sidebar.append(projBtn, wsSwitch, convList, navBtn, saveBtn, cancelBtn, userTagBtn, userAutoBtn);
 
   const tabs = env.makeEl('div', { className: 'tabs-container' });
-  tabs.append(env.makeEl('div', { className: 'tab-label', text: '设计文档.md' }));
-  tabs.append(env.makeEl('div', { className: 'tab-label', text: '架构说明.md' }));
+  tabs.append(env.makeEl('div', { className: 'tab-label', text: 'Tài liệu thiết kế.md' }));
+  tabs.append(env.makeEl('div', { className: 'tab-label', text: 'Mô tả kiến trúc.md' }));
 
   split.append(sidebar, tabs);
   env.doc.body.append(split);
@@ -1343,16 +1347,16 @@ test('[P0-3] sidebar Chinese history titles, project names, editor tabs, title t
     cancelRafFn: env.cancelRafFn,
   });
 
-  assert.equal(inst.getStatus().status, 'active', 'Must NOT yield due to Chinese sidebar/project/tabs');
-  assert.equal(navBtn.textContent, '设置');
-  assert.equal(saveBtn.textContent, '保存');
-  assert.equal(projBtn.textContent, '我的中文项目');
-  assert.equal(titleEl.textContent, '修复前端架构问题 - Antigravity');
+  assert.equal(inst.getStatus().status, 'active', 'Must NOT yield due to localized sidebar/project/tabs');
+  assert.equal(navBtn.textContent, 'Cài đặt');
+  assert.equal(saveBtn.textContent, 'Lưu');
+  assert.equal(projBtn.textContent, 'Dự án thử nghiệm');
+  assert.equal(titleEl.textContent, 'Sửa lỗi kiến trúc frontend - Antigravity');
 
-  // Layer 2b: async loaded Chinese conversation rows within 1200ms must NOT trigger yield!
+  // Layer 2b: async loaded conversation rows within 1200ms must NOT trigger yield!
   env.advanceTime(250);
-  const asyncRow1 = env.makeEl('button', { attrs: { 'data-testid': 'conversation-row-sidebar' }, text: '异步加载的中文历史会话一' });
-  const asyncRow2 = env.makeEl('button', { attrs: { 'data-testid': 'conversation-row-sidebar' }, text: '异步加载的中文历史会话二' });
+  const asyncRow1 = env.makeEl('button', { attrs: { 'data-testid': 'conversation-row-sidebar' }, text: '\u5f02\u6b65\u52a0\u8f7d\u4f1a\u8bdd\u4e00' });
+  const asyncRow2 = env.makeEl('button', { attrs: { 'data-testid': 'conversation-row-sidebar' }, text: '\u5f02\u6b65\u52a0\u8f7d\u4f1a\u8bdd\u4e8c' });
   convList.append(asyncRow1, asyncRow2);
   env.advanceTime(100);
   assert.equal(inst.getStatus().status, 'active', 'Layer 2b must ignore async conversation rows');
@@ -1362,7 +1366,7 @@ test('[P0-3] sidebar Chinese history titles, project names, editor tabs, title t
 
 test('[P0-4] detached nodes are pruned from WeakRef trackers and excluded from translatedCount', () => {
   const env = createTestEnv(1000);
-  const dict = { exact: { Settings: '设置', Save: '保存', Cancel: '取消' }, patterns: [] };
+  const dict = { exact: { Settings: 'Cài đặt', Save: 'Lưu', Cancel: 'Hủy' }, patterns: [] };
 
   const buttons = [];
   for (let i = 0; i < 10; i++) {
@@ -1399,7 +1403,7 @@ test('[P0-4] detached nodes are pruned from WeakRef trackers and excluded from t
   env.doc.body.append(detachedBtn, liveBtn);
   env.advanceTime(50);
   assert.equal(detachedBtn.textContent, 'Save');
-  assert.equal(liveBtn.textContent, '取消');
+  assert.equal(liveBtn.textContent, 'Hủy');
   assert.equal(inst.getStatus().translatedCount, 5);
 
   inst.destroy();
@@ -1449,7 +1453,7 @@ test('[P0-5] React 19 multi-HostText interpolation updates cleanly without teari
   assert.equal(f2.nodeValue, '5');
   assert.equal(r2.nodeValue, '4');
   assert.ok(flashDiv.textContent.includes('5'), `Expected 5 in ${flashDiv.textContent}`);
-  assert.ok(!resetDiv.textContent.includes('5 分钟后重置4'), `Must not tear into "5 分钟后重置4", got: ${resetDiv.textContent}`);
+  assert.ok(!resetDiv.textContent.includes('5 phút4'), `Must not tear into "5 phút4", got: ${resetDiv.textContent}`);
 
   inst.destroy();
   assert.equal(f1.nodeValue, 'All ');
@@ -1460,7 +1464,7 @@ test('[P0-5] React 19 multi-HostText interpolation updates cleanly without teari
 test('[P1-A] Layer 3 handles childList (textContent) ping-pong and ignores single 5-button React refresh', () => {
   const env = createTestEnv(5000);
   const dict = {
-    exact: { Settings: '设置', Save: '保存', Cancel: '取消', Open: '打开', Close: '关闭', Copy: '复制' },
+    exact: { Settings: 'Cài đặt', Save: 'Lưu', Cancel: 'Hủy', Open: 'Mở', Close: 'Đóng', Copy: 'Sao chép' },
     patterns: [],
   };
 
@@ -1486,7 +1490,7 @@ test('[P1-A] Layer 3 handles childList (textContent) ping-pong and ignores singl
   }
   env.advanceTime(50);
   assert.equal(inst.getStatus().status, 'active', 'Single refresh of 5 buttons must NOT trip conflict-breaker');
-  assert.equal(buttons[0].textContent, '设置');
+  assert.equal(buttons[0].textContent, 'Cài đặt');
 
   // Genuine childList (textContent) ping-pong 3 times on buttons[0] -> exempts buttons[0] without killing others
   for (let r = 0; r < 2; r++) {
@@ -1495,7 +1499,7 @@ test('[P1-A] Layer 3 handles childList (textContent) ping-pong and ignores singl
   }
   assert.equal(inst.getStatus().status, 'active');
   assert.equal(buttons[0].textContent, 'Settings', '3-time childList ping-pong must exempt element');
-  assert.equal(buttons[5].textContent, '复制');
+  assert.equal(buttons[5].textContent, 'Sao chép');
 
   inst.destroy();
 });
@@ -1503,8 +1507,8 @@ test('[P1-A] Layer 3 handles childList (textContent) ping-pong and ignores singl
 test('[P1-B] expanded safety boundaries block pills, thinking body panel, orchestrator selector, ces-/ag-anim-, and deep >128 trees while allowing thinking trigger title', () => {
   const env = createTestEnv();
   const dict = {
-    exact: { Settings: '设置', Save: '保存', Copy: '复制', Auto: '自动' },
-    patterns: [{ regex: '^Thought\\s+for\\s+(\\d+(?:\\.\\d+)?)\\s*s$', replacement: '已思考 $1 秒' }],
+    exact: { Settings: 'Cài đặt', Save: 'Lưu', Copy: 'Sao chép', Auto: 'Tự động' },
+    patterns: [{ regex: '^Thought\\s+for\\s+(\\d+(?:\\.\\d+)?)\\s*s$', replacement: 'Đã suy nghĩ $1 giây' }],
   };
 
   const convView = env.makeEl('div', { attrs: { 'data-testid': 'conversation-view' } });
@@ -1542,7 +1546,7 @@ test('[P1-B] expanded safety boundaries block pills, thinking body panel, orches
 
   const inst = runtime.mountHostI18n({ root: env.win, doc: env.doc, dict, mode: 'on' });
   assert.equal(pillBtn.textContent, 'Settings');
-  assert.equal(thinkTrigger.textContent, '已思考 23 秒');
+  assert.equal(thinkTrigger.textContent, 'Đã suy nghĩ 23 giây');
   assert.equal(thinkBodyPara.textContent, 'Save', 'Expanded thinking body panel must stay strictly protected');
   assert.equal(thinkOverlay.textContent, 'Settings', 'Thought translator overlay must stay strictly protected');
   assert.equal(msgBubble.textContent, 'Settings');
@@ -1550,14 +1554,14 @@ test('[P1-B] expanded safety boundaries block pills, thinking body panel, orches
   assert.equal(cesBox.textContent, 'Settings');
   assert.equal(animBox.textContent, 'Save');
   assert.equal(deepLeaf.textContent, 'Settings', '>128 depth must Fail-Closed');
-  assert.equal(realChromeBtn.textContent, '复制');
+  assert.equal(realChromeBtn.textContent, 'Sao chép');
 
   inst.destroy();
 });
 
 test('[P1-C, P1-D, P1-E, P1-F] hover trailing tooltip, post-1200ms observer hibernation, yielded destroy(), and attribute dynamic switch', () => {
   const env = createTestEnv(1000);
-  const dict = { exact: { Settings: '设置', Save: '保存', Expand: '展开', Collapse: '收起', Copy: '复制' }, patterns: [] };
+  const dict = { exact: { Settings: 'Cài đặt', Save: 'Lưu', Expand: 'Mở rộng', Collapse: 'Thu gọn', Copy: 'Sao chép' }, patterns: [] };
 
   const rootApp = env.makeEl('div', { id: 'root' });
   const bigParent = env.makeEl('div');
@@ -1579,10 +1583,10 @@ test('[P1-C, P1-D, P1-E, P1-F] hover trailing tooltip, post-1200ms observer hibe
     cancelRafFn: env.cancelRafFn,
   });
 
-  // [P1-F] Host dynamically changes attribute from 'Expand' (translated '展开') to 'Collapse' -> '收起'
+  // [P1-F] Host dynamically changes attribute from 'Expand' (translated 'Mở rộng') to 'Collapse' -> 'Thu gọn'
   hoverBtn.setAttribute('aria-label', 'Collapse');
   inst.scan();
-  assert.equal(hoverBtn.getAttribute('aria-label'), '收起');
+  assert.equal(hoverBtn.getAttribute('aria-label'), 'Thu gọn');
 
   // [P1-C] Rapid hover within 120ms schedules trailing timer for delayed tooltip
   env.doc.dispatchEvent({ type: 'pointerenter', target: hoverBtn });
@@ -1591,7 +1595,7 @@ test('[P1-C, P1-D, P1-E, P1-F] hover trailing tooltip, post-1200ms observer hibe
   env.doc.body.append(tooltip);
   env.doc.dispatchEvent({ type: 'pointerenter', target: hoverBtn });
   env.advanceTime(200);
-  assert.equal(tooltip.textContent, '复制', 'Trailing hover timer must translate delayed tooltip');
+  assert.equal(tooltip.textContent, 'Sao chép', 'Trailing hover timer must translate delayed tooltip');
 
   // [P1-D] After 1200ms Layer 2b window, blur disconnects MutationObserver completely
   env.advanceTime(1500);
@@ -1603,7 +1607,7 @@ test('[P1-C, P1-D, P1-E, P1-F] hover trailing tooltip, post-1200ms observer hibe
   assert.equal(hiddenBtn.textContent, 'Save');
   env.win.dispatchEvent({ type: 'focus' });
   assert.equal(env.observerInstances[0].connected, true, 'Observer must reconnect on focus');
-  assert.equal(hiddenBtn.textContent, '保存');
+  assert.equal(hiddenBtn.textContent, 'Lưu');
 
   // [P1-F] destroy() restores dynamic attribute to 'Collapse', NOT stale 'Expand'
   inst.destroy();
@@ -1755,7 +1759,7 @@ function createBruteForceReferenceTranslator(dictData) {
     const patRes = applyPatternsBrute(normalized);
     if (patRes !== null) return patRes;
 
-    const punctuationMatch = normalized.match(/^([\w\s\-\/]+)([:：…\.？\?!！]+)$/);
+    const punctuationMatch = normalized.match(/^([\w\s\-\/]+)([:…\.\?!]+)$/);
     if (punctuationMatch) {
       const base = punctuationMatch[1].trim();
       const punc = punctuationMatch[2];
@@ -1776,17 +1780,16 @@ function createBruteForceReferenceTranslator(dictData) {
     if (
       normalized.includes('. ') ||
       normalized.includes('! ') ||
-      normalized.includes('? ') ||
-      normalized.includes('。')
+      normalized.includes('? ')
     ) {
-      const sentences = normalized.split(/([.!?]\s+|[。！？]\s*)/);
+      const sentences = normalized.split(/([.!?]\s+)/);
       let anyTranslated = false;
       let allTranslated = true;
       const translatedParts = [];
       for (let sIdx = 0; sIdx < sentences.length; sIdx++) {
         const part = sentences[sIdx];
         const trimmedPart = part.trim();
-        if (!trimmedPart || /^[.!?。！？\s]+$/.test(part)) {
+        if (!trimmedPart || /^[.!?\s]+$/.test(part)) {
           translatedParts.push(part);
           continue;
         }
@@ -1795,7 +1798,7 @@ function createBruteForceReferenceTranslator(dictData) {
           (hasOwn.call(exactDict, trimmedPart + '.') ? exactDict[trimmedPart + '.'] : null);
         if (!transPart) transPart = applyPatternsBrute(trimmedPart);
         if (!transPart) {
-          const pMatch = trimmedPart.match(/^([\w\s\-\/]+)([:：…\.？\?!！]+)$/);
+          const pMatch = trimmedPart.match(/^([\w\s\-\/]+)([:…\.\?!]+)$/);
           if (pMatch && hasOwn.call(exactDict, pMatch[1].trim())) {
             transPart = exactDict[pMatch[1].trim()] + pMatch[2];
           }
@@ -1856,8 +1859,6 @@ test('[Perf-1] pattern precheck index + bounded LRU unitCache (<= 2048) matches 
     'Dec 1, 9:05 PM',
     'Nov 21, 2026',
     'Oct 8',
-    'Jan 15日',
-    'Sep 3日',
     'AM 09:30',
     'PM 11:05',
     '10:45 PM',
@@ -1892,20 +1893,17 @@ test('[Perf-1] pattern precheck index + bounded LRU unitCache (<= 2048) matches 
     'Stopped after 8 steps',
     'Scan the code to open this device in ',
     'to browse the store, or add a custom server via the MCP config.',
-    '了解更多关于 Inherit General',
     'Also includes global settings when working in this project',
     'Mode: Inherit General',
     'It requires Docker Desktop to be installed.',
     'Configure browser subagent',
     'Configure the browser subagent.',
-    '配置浏览器子智能体。 It requires Node',
     'Configure the browser subagent. It requires Chrome',
     'It requires',
     'Manage project folders, agent settings, and permissions.',
     'No folders added yet',
     '+ Add Folder',
     'Permanently delete my-workspace?',
-    '快捷键 for quick navigation and control.',
     'Shortcuts for quick navigation and control.',
     'for quick navigation and control',
     'LAYOUT CONTROLS',
@@ -1927,7 +1925,6 @@ test('[Perf-1] pattern precheck index + bounded LRU unitCache (<= 2048) matches 
     'Queues after the turn',
     'Sends immediately',
     'Models within this group: Gemini, Claude',
-    'Inherits your General settings 在此项目中工作时。',
     'Inherits default settings.',
     'Inherits your General settings',
     'Your quota for this model is running low.',
@@ -1938,7 +1935,6 @@ test('[Perf-1] pattern precheck index + bounded LRU unitCache (<= 2048) matches 
     'Select Project Ctrl+K',
     'Select Model Cmd+M',
     'Cancel (Ctrl+C)',
-    'Copy 项目名称',
     'Copy Project Name',
     '4 tasks running',
     'Ran npm test',
@@ -1952,7 +1948,6 @@ test('[Perf-1] pattern precheck index + bounded LRU unitCache (<= 2048) matches 
     'Timed 5 minutes',
     '  Timer has expired',
     'Inherits your "General" settings when working in this project.',
-    '继承您的“通用”设置 when working in this project.',
     'Browser settings have moved to the Browser section of General settings.',
     'Worked for 1h 5m 9s',
     'Stopped after 2d 3h 4m',
@@ -1966,10 +1961,8 @@ test('[Perf-1] pattern precheck index + bounded LRU unitCache (<= 2048) matches 
     'Add Terminal Ctrl+Shift+P',
     'Add Context @file',
     '2 agents running',
-    '继承您的全局权限，在此项目中工作时。',
     'Inherits your global permissions when working in this project.',
     'Also includes Global Permissions when working in this project. Learn more.',
-    '也包含全局权限，在此项目中工作时',
     'Resets in 2d 5h 12m.',
     'resets in 4h, 20m',
     'Resets in 15 mins, 30 secs',
@@ -1980,7 +1973,7 @@ test('[Perf-1] pattern precheck index + bounded LRU unitCache (<= 2048) matches 
     'refreshes in 10m',
     'Refreshes soon',
     'All scheduled tasks run as Flash.',
-    '全部 plugins run as Pro.',
+    'All plugins run as Pro.',
     'All automations run as Carbon.',
     'Search tasks...',
     'Search conversations…',
@@ -1996,15 +1989,12 @@ test('[Perf-1] pattern precheck index + bounded LRU unitCache (<= 2048) matches 
     '5 active conversations',
     '3 archived conversations',
     'Try Remote Control',
-    'Try 远程控制',
     '14 tools enabled',
     '2 tools disabled',
     'Disable bash tool for guest',
     'Enable mcp tool for workspace',
     'See less in Sidebar',
-    '收起 in Sidebar',
     'More actions for Agent',
-    '更多操作 for Agent',
     'Unnamed agent 3',
     'Unnamed Skill 1',
     'UI Extension 2',
@@ -2177,7 +2167,7 @@ test('[Perf-2] 500 unmatched long English descriptions run significantly faster 
   const inst = runtime.mountHostI18n({
     root: env.win,
     doc: env.doc,
-    dict: { exact: { Settings: '设置' }, patterns: [] },
+    dict: { exact: { Settings: 'Cài đặt' }, patterns: [] },
     mode: 'on',
   });
   assert.equal(inst.getStatus().translatedCount, 80);
@@ -2190,7 +2180,7 @@ test('[Perf-2] 500 unmatched long English descriptions run significantly faster 
 test('[Perf-3] scanFloatingContainers skips [role="dialog"] & dialog portals, performs 0 disconnect/reconnect when empty, and hoverHandler early-exits on dialog body', () => {
   const env = createTestEnv(1000);
   const dict = {
-    exact: { Settings: '设置', Save: '保存', Copy: '复制', Open: '打开', Delete: '删除' },
+    exact: { Settings: 'Cài đặt', Save: 'Lưu', Copy: 'Sao chép', Open: 'Mở', Delete: 'Xóa' },
     patterns: [],
   };
 
@@ -2223,8 +2213,8 @@ test('[Perf-3] scanFloatingContainers skips [role="dialog"] & dialog portals, pe
     cancelRafFn: env.cancelRafFn,
   });
 
-  assert.equal(dialogLabel.textContent, '保存');
-  assert.equal(innerDialogSpan.textContent, '打开');
+  assert.equal(dialogLabel.textContent, 'Lưu');
+  assert.equal(innerDialogSpan.textContent, 'Mở');
 
   // Quietly reset raw _nodeValue without firing MO to detect if hover/scanFloatingContainers re-scans dialogs
   dialogLabel.firstChild._nodeValue = 'Save';
@@ -2293,7 +2283,7 @@ test('[Perf-3] scanFloatingContainers skips [role="dialog"] & dialog portals, pe
   }
   env.doc.dispatchEvent({ type: 'pointerenter', target: topBtn });
   env.advanceTime(120);
-  assert.equal(lateMenu.textContent, '复制', 'Non-dialog floating portal / menu must still translate on hover');
+  assert.equal(lateMenu.textContent, 'Sao chép', 'Non-dialog floating portal / menu must still translate on hover');
 
   inst.destroy();
 });
@@ -2302,7 +2292,7 @@ test('[Perf-4] macOS data-ag-cs-win-blur="1" 0fps hibernation & wake, streaming 
   let perfClock = 1000;
   const env = createTestEnv(1000);
   const dict = {
-    exact: { Settings: '设置', Save: '保存', Cancel: '取消', Copy: '复制', Open: '打开' },
+    exact: { Settings: 'Cài đặt', Save: 'Lưu', Cancel: 'Hủy', Copy: 'Sao chép', Open: 'Mở' },
     patterns: [],
   };
 
@@ -2353,7 +2343,7 @@ test('[Perf-4] macOS data-ag-cs-win-blur="1" 0fps hibernation & wake, streaming 
   env.doc.documentElement.removeAttribute('data-ag-cs-win-blur');
   env.win.dispatchEvent({ type: 'focus' });
   assert.equal(env.observerInstances[0].connected, true, 'MO must reconnect immediately when win-blur clears on focus');
-  assert.equal(sleepBtn.textContent, '保存', 'Missed button during win-blur hibernation must translate on wake');
+  assert.equal(sleepBtn.textContent, 'Lưu', 'Missed button during win-blur hibernation must translate on wake');
 
   // 3. Frame node cap (<= 80 nodes/frame): inserting 180 buttons processes at most 80 in frame 1, finishing across frames
   const bulkBtns = [];
@@ -2365,13 +2355,13 @@ test('[Perf-4] macOS data-ag-cs-win-blur="1" 0fps hibernation & wake, streaming 
   env.flushObservers();
   assert.ok(env.timers.size >= 1, 'Pending rAF scheduled for bulk mutation');
   env.flushRafOnly();
-  const translatedAfterFrame1 = bulkBtns.filter((b) => b.textContent === '复制').length;
+  const translatedAfterFrame1 = bulkBtns.filter((b) => b.textContent === 'Sao chép').length;
   assert.ok(
     translatedAfterFrame1 > 0 && translatedAfterFrame1 <= 80,
     `Single frame must cap at <= 80 nodes, got ${translatedAfterFrame1}`
   );
   env.advanceTime(100);
-  assert.equal(bulkBtns.filter((b) => b.textContent === '复制').length, 180, 'All 180 buttons finish across subsequent rAF frames');
+  assert.equal(bulkBtns.filter((b) => b.textContent === 'Sao chép').length, 180, 'All 180 buttons finish across subsequent rAF frames');
 
   // 4. Time-slice budget (< 5ms/frame): simulate 1.5ms per 4 nodes so 5ms budget slices a 40-button batch across multiple frames
   const origGetAttr = env.makeEl('div').getAttribute;
@@ -2388,13 +2378,13 @@ test('[Perf-4] macOS data-ag-cs-win-blur="1" 0fps hibernation & wake, streaming 
   }
   env.flushObservers();
   env.flushRafOnly();
-  const slowDoneFrame1 = slowBtns.filter((b) => b.textContent === '打开').length;
+  const slowDoneFrame1 = slowBtns.filter((b) => b.textContent === 'Mở').length;
   assert.ok(
     slowDoneFrame1 >= 1 && slowDoneFrame1 < 40,
     `5ms frame budget must yield mid-batch before 40 slow nodes finish, processed ${slowDoneFrame1}`
   );
   env.advanceTime(200);
-  assert.equal(slowBtns.filter((b) => b.textContent === '打开').length, 40, 'Remaining time-sliced nodes complete cleanly in next frames');
+  assert.equal(slowBtns.filter((b) => b.textContent === 'Mở').length, 40, 'Remaining time-sliced nodes complete cleanly in next frames');
   void origGetAttr;
 
   inst.destroy();
@@ -2418,16 +2408,16 @@ test('[Perf-4] macOS data-ag-cs-win-blur="1" 0fps hibernation & wake, streaming 
     rafFn: bigEnv.rafFn,
     cancelRafFn: bigEnv.cancelRafFn,
   });
-  assert.equal(bigBtns[0].textContent, '设置', 'First-screen header/nav controls translate synchronously on mount');
-  const syncCount = bigBtns.filter((b) => b.textContent === '设置').length;
+  assert.equal(bigBtns[0].textContent, 'Cài đặt', 'First-screen header/nav controls translate synchronously on mount');
+  const syncCount = bigBtns.filter((b) => b.textContent === 'Cài đặt').length;
   assert.ok(syncCount >= 100 && syncCount < 230, `Initial sync scan should stay within budget (~160), got ${syncCount}`);
   bigEnv.advanceTime(100);
-  assert.equal(bigBtns.filter((b) => b.textContent === '设置').length, 230, 'Deferred initial scan nodes complete via rAF');
+  assert.equal(bigBtns.filter((b) => b.textContent === 'Cài đặt').length, 230, 'Deferred initial scan nodes complete via rAF');
   bigInst.destroy();
 });
 
 test('[Coexist-13] Layer 1 detects all Top 13 external localization fingerprints with detectedProvider, exempts external widgets, and resists Map.prototype hijacking', async () => {
-  const dict = { exact: { Settings: '设置', Save: '保存', Cancel: '取消' }, patterns: [] };
+  const dict = { exact: { Settings: 'Cài đặt', Save: 'Lưu', Cancel: 'Hủy' }, patterns: [] };
 
   const signatureCases = [
     // 1. antigravity-cn-community (1422★)
@@ -2562,7 +2552,7 @@ test('[Coexist-13] Layer 1 detects all Top 13 external localization fingerprints
       expectedProvider: 'LucasvonLiu',
       setup: (env) => {
         env.win.localStorage = {
-          getItem: (k) => (k === 'antigravity_chinese_patch_dict' ? '{"Settings":"设置"}' : null),
+          getItem: (k) => (k === 'antigravity_chinese_patch_dict' ? '{"Settings":"\u8bbe\u7f6e"}' : null),
         };
       },
     },
@@ -2589,7 +2579,11 @@ test('[Coexist-13] Layer 1 detects all Top 13 external localization fingerprints
       expectedProvider: 'generic-zh-dom',
       setup: (env) => {
         const nav = env.makeEl('nav');
-        nav.append(env.makeEl('button', { text: '设置' }), env.makeEl('button', { text: '新建对话' }));
+        nav.append(
+          env.makeEl('button', { text: '\u8bbe\u7f6e' }),
+          env.makeEl('button', { text: '\u65b0\u5efa\u5bf9\u8bdd' }),
+          env.makeEl('button', { text: '\u6269\u5c55' })
+        );
         env.doc.body.append(nav);
       },
     },
@@ -2636,7 +2630,7 @@ test('[Coexist-13] Layer 1 detects all Top 13 external localization fingerprints
   const safeInst = runtime.mountHostI18n({ root: safeLsEnv.win, doc: safeLsEnv.doc, dict, mode: 'auto' });
   assert.equal(safeInst.getStatus().status, 'active');
   assert.equal(safeInst.getStatus().detectedProvider, null);
-  assert.equal(okBtn.textContent, '设置');
+  assert.equal(okBtn.textContent, 'Cài đặt');
   safeInst.destroy();
 
   // External localization widgets exemption in forced mode='on'
@@ -2660,7 +2654,7 @@ test('[Coexist-13] Layer 1 detects all Top 13 external localization fingerprints
   assert.equal(auditW.textContent, 'Save', '#antigravity-translation-audit must be exempted');
   assert.equal(umCapsule.textContent, 'Settings', '#ag-usage-monitor-capsule must be exempted');
   assert.equal(umPortal.textContent, 'Save', '#ag-usage-monitor-portal must be exempted');
-  assert.equal(realHostBtn.textContent, '设置', 'Normal host button still translates');
+  assert.equal(realHostBtn.textContent, 'Cài đặt', 'Normal host button still translates');
   exInst.destroy();
 
   // swarm-i18n-runtime.js skips #ag-usage-monitor-capsule / #ag-usage-monitor-portal without triggering detectExternalSwarmI18n yield
@@ -2718,15 +2712,15 @@ test('[Coexist-13] Layer 1 detects all Top 13 external localization fingerprints
     mpEnv.doc.body.append(mpBtn, mpUnmatched);
 
     const mpInst = runtime.mountHostI18n({ root: mpEnv.win, doc: mpEnv.doc, dict, mode: 'on' });
-    assert.equal(mpBtn.textContent, '保存');
-    assert.equal(mpBtn.getAttribute('title'), '设置');
+    assert.equal(mpBtn.textContent, 'Lưu');
+    assert.equal(mpBtn.getAttribute('title'), 'Cài đặt');
     assert.equal(mpBtn.getAttribute('aria-label'), 'Unmatched English Label');
     assert.equal(mpUnmatched.textContent, 'Unmatched English sentence.');
 
     // Second scan hits unitCache & attrSnapshots without touching Map.prototype
     mpInst.scan();
-    assert.equal(mpBtn.textContent, '保存');
-    assert.equal(mpBtn.getAttribute('title'), '设置');
+    assert.equal(mpBtn.textContent, 'Lưu');
+    assert.equal(mpBtn.getAttribute('title'), 'Cài đặt');
     assert.equal(mpUnmatched.textContent, 'Unmatched English sentence.');
 
     mpInst.destroy();
@@ -2740,20 +2734,20 @@ test('[Coexist-13] Layer 1 detects all Top 13 external localization fingerprints
   // Verify input dict/exact strong references are severed after engine creation (~0.6 MiB/window saved)
   // and no local machine workspace paths exist in host-i18n runtime or test files
   const { inputExactRef, detachedEngine } = (() => {
-    const transientInput = { exact: { Settings: '设置' }, patterns: [{ regex: '^(\\d+)m$', replacement: '$1分钟' }] };
+    const transientInput = { exact: { Settings: 'Cài đặt' }, patterns: [{ regex: '^(\\d+)m$', replacement: '$1 phút' }] };
     const ref = new WeakRef(transientInput.exact);
     const eng = runtime.createHostI18nEngine(transientInput);
     assert.equal(Object.getPrototypeOf(eng.exactDict), null);
     assert.notEqual(eng.exactDict, transientInput.exact);
     transientInput.exact.Settings = 'MUTATED_EXTERNALLY';
-    assert.equal(eng.translate('Settings'), '设置');
+    assert.equal(eng.translate('Settings'), 'Cài đặt');
     return { inputExactRef: ref, detachedEngine: eng };
   })();
   if (typeof globalThis.gc === 'function') {
     await new Promise((r) => setTimeout(r, 0));
     globalThis.gc();
     assert.equal(inputExactRef.deref(), undefined, 'External dict.exact must be reclaimed by GC');
-    assert.equal(detachedEngine.translate('Settings'), '设置');
+    assert.equal(detachedEngine.translate('Settings'), 'Cài đặt');
   }
 
   const localWorkspaceLeak = 'workspace_' + 'program';
@@ -2764,7 +2758,7 @@ test('[Coexist-13] Layer 1 detects all Top 13 external localization fingerprints
 
 test('Issue #80: host-i18n exempts orchestrator-picker-row/effort and data-ag-cs-orch-l2/l3 / data-ces-orch-row on initial scan and frame-0 pointerenter', () => {
   const env = createTestEnv();
-  const dict = { exact: { Settings: '设置', Save: '保存', Cancel: '取消' }, patterns: [] };
+  const dict = { exact: { Settings: 'Cài đặt', Save: 'Lưu', Cancel: 'Hủy' }, patterns: [] };
 
   const orchRow = env.makeEl('div', { attrs: { 'data-testid': 'orchestrator-picker-row', role: 'menuitem' } });
   const orchRowLabel = env.makeEl('span', { text: 'Settings' });
@@ -2802,7 +2796,7 @@ test('Issue #80: host-i18n exempts orchestrator-picker-row/effort and data-ag-cs
   });
 
   // Control button translates normally while all 5 Orchestrator submenu targets remain completely untouched
-  assert.equal(normalBtn.textContent, '设置');
+  assert.equal(normalBtn.textContent, 'Cài đặt');
   assert.equal(orchRowLabel.textContent, 'Settings');
   assert.equal(orchEffortLabel.textContent, 'Save');
   assert.equal(l2Item.textContent, 'Cancel');
@@ -2826,12 +2820,12 @@ test('Issue #80: host-i18n exempts orchestrator-picker-row/effort and data-ag-cs
 test('Issue #99: Antigravity v2.35 agent-response turn chrome (worked-for-collapsible, thinking trigger title, changed-files-card-header/review) translates while data-markdown-root, bare prose & thinking body panel stay strictly protected', () => {
   const env = createTestEnv();
   const dict = {
-    exact: { Review: '审查', Settings: '设置', Save: '保存' },
+    exact: { Review: 'Xem xét', Settings: 'Cài đặt', Save: 'Lưu' },
     patterns: [
-      { regex: '^Thought\\s+for\\s+(\\d+(?:\\.\\d+)?)\\s*s$', replacement: '已思考 $1 秒' },
-      { regex: '^Worked\\s+for\\s+(\\d+(?:\\.\\d+)?)\\s*s$', replacement: '已运行 $1 秒' },
-      { regex: '^Worked\\s+for\\s+(\\d+)\\s*m$', replacement: '已运行 $1 分钟' },
-      { regex: '^(\\d+) files? changed$', replacement: '$1 个文件已修改' },
+      { regex: '^Thought\\s+for\\s+(\\d+(?:\\.\\d+)?)\\s*s$', replacement: 'Đã suy nghĩ $1 giây' },
+      { regex: '^Worked\\s+for\\s+(\\d+(?:\\.\\d+)?)\\s*s$', replacement: 'Đã chạy $1 giây' },
+      { regex: '^Worked\\s+for\\s+(\\d+)\\s*m$', replacement: 'Đã chạy $1 phút' },
+      { regex: '^(\\d+) files? changed$', replacement: '$1 tệp đã thay đổi' },
     ],
   };
 
@@ -2894,10 +2888,10 @@ test('Issue #99: Antigravity v2.35 agent-response turn chrome (worked-for-collap
   });
 
   // Turn chrome translated cleanly
-  assert.equal(workedSpan.textContent, '已运行 54 秒');
-  assert.equal(thinkBtn.textContent, '已思考 23 秒');
-  assert.equal(cfCount.textContent, '3 个文件已修改');
-  assert.equal(cfReviewSpan.textContent, '审查');
+  assert.equal(workedSpan.textContent, 'Đã chạy 54 giây');
+  assert.equal(thinkBtn.textContent, 'Đã suy nghĩ 23 giây');
+  assert.equal(cfCount.textContent, '3 tệp đã thay đổi');
+  assert.equal(cfReviewSpan.textContent, 'Xem xét');
 
   // Prose, bare text, file rows & thinking body/overlay remain 100% protected
   assert.equal(thinkRawP.textContent, 'Save');
@@ -2910,7 +2904,7 @@ test('Issue #99: Antigravity v2.35 agent-response turn chrome (worked-for-collap
   // Dynamic mutation on worked-for timer tick translates cleanly
   workedSpan.firstChild.nodeValue = 'Worked for 2m';
   env.advanceTime(100);
-  assert.equal(workedSpan.textContent, '已运行 2 分钟');
+  assert.equal(workedSpan.textContent, 'Đã chạy 2 phút');
 
   // Lossless destroy() restores all turn chrome cleanly
   inst.destroy();
@@ -3437,10 +3431,10 @@ test('N1 hardening: nested/testid thinking panels stay blocked, step arg chips (
 test('Visible blurred-window cold scan drains pendingNodes step rows cleanly while preserving hidden=true and performance-tier hibernation', () => {
   const dict = {
     exact: {
-      Settings: '设置',
-      Save: '保存',
-      'Asking 4 questions': '正在询问 4 个问题',
-      'Waiting for user input': '正在等待用户输入',
+      Settings: 'Cài đặt',
+      Save: 'Lưu',
+      'Asking 4 questions': 'Đang hỏi 4 câu hỏi',
+      'Waiting for user input': 'Đang chờ người dùng nhập',
     },
     patterns: [],
   };
@@ -3483,11 +3477,11 @@ test('Visible blurred-window cold scan drains pendingNodes step rows cleanly whi
     rafFn: blurBootEnv.rafFn,
     cancelRafFn: blurBootEnv.cancelRafFn,
   });
-  assert.equal(tree1a.btns[0].textContent, '设置', 'Initial visible-blur sync budget translates top controls');
+  assert.equal(tree1a.btns[0].textContent, 'Cài đặt', 'Initial visible-blur sync budget translates top controls');
   blurBootEnv.advanceTime(1300);
-  assert.equal(tree1a.btns.filter((b) => b.textContent === '设置').length, 190, 'All deferred header buttons must drain');
+  assert.equal(tree1a.btns.filter((b) => b.textContent === 'Cài đặt').length, 190, 'All deferred header buttons must drain');
   assert.equal(
-    tree1a.steps.filter((s) => s.textContent === '正在询问 4 个问题' || s.textContent === '正在等待用户输入').length,
+    tree1a.steps.filter((s) => s.textContent === 'Đang hỏi 4 câu hỏi' || s.textContent === 'Đang chờ người dùng nhập').length,
     30,
     'All deferred conversation step rows in pendingNodes must drain cleanly even under data-ag-cs-win-blur="1"'
   );
@@ -3502,7 +3496,7 @@ test('Visible blurred-window cold scan drains pendingNodes step rows cleanly whi
   blurBootEnv.doc.documentElement.removeAttribute('data-ag-cs-win-blur');
   blurBootEnv.win.dispatchEvent({ type: 'focus' });
   blurBootEnv.advanceTime(100);
-  assert.equal(lateBtn1a.textContent, '保存', 'Focus wake catches up missed DOM after win-blur');
+  assert.equal(lateBtn1a.textContent, 'Lưu', 'Focus wake catches up missed DOM after win-blur');
   inst1a.destroy();
 
   // 1b. Mid-drain blur transition (focused on frame 0, then data-ag-cs-win-blur="1" arrives before rAF flush)
@@ -3527,7 +3521,7 @@ test('Visible blurred-window cold scan drains pendingNodes step rows cleanly whi
   midBlurEnv.flushObservers();
   midBlurEnv.advanceTime(200);
   assert.equal(
-    tree1b.steps.filter((s) => s.textContent === '正在询问 4 个问题' || s.textContent === '正在等待用户输入').length,
+    tree1b.steps.filter((s) => s.textContent === 'Đang hỏi 4 câu hỏi' || s.textContent === 'Đang chờ người dùng nhập').length,
     30,
     'Mid-drain win-blur must NOT drop pendingNodes step rows half-translated'
   );
@@ -3551,14 +3545,14 @@ test('Visible blurred-window cold scan drains pendingNodes step rows cleanly whi
     cancelRafFn: hiddenEnv.cancelRafFn,
   });
   hiddenEnv.advanceTime(200);
-  assert.equal(treeHidden.btns.filter((b) => b.textContent === '设置').length, 0, 'Hidden doc must perform 0 initial scan');
-  assert.equal(treeHidden.steps.filter((s) => s.textContent === '正在询问 4 个问题').length, 0);
+  assert.equal(treeHidden.btns.filter((b) => b.textContent === 'Cài đặt').length, 0, 'Hidden doc must perform 0 initial scan');
+  assert.equal(treeHidden.steps.filter((s) => s.textContent === 'Đang hỏi 4 câu hỏi').length, 0);
   assert.equal(hiddenEnv.timers.size, 0, 'Hidden doc must schedule 0 timers/rAF');
   hiddenEnv.doc.hidden = false;
   hiddenEnv.doc.dispatchEvent({ type: 'visibilitychange' });
   hiddenEnv.advanceTime(100);
-  assert.equal(treeHidden.btns[0].textContent, '设置', 'Restoring visibility translates pending UI');
-  assert.equal(treeHidden.steps[0].textContent, '正在询问 4 个问题');
+  assert.equal(treeHidden.btns[0].textContent, 'Cài đặt', 'Restoring visibility translates pending UI');
+  assert.equal(treeHidden.steps[0].textContent, 'Đang hỏi 4 câu hỏi');
   instHidden.destroy();
 
   const hiddenMidEnv = createTestEnv(1000);
@@ -3581,7 +3575,7 @@ test('Visible blurred-window cold scan drains pendingNodes step rows cleanly whi
   hiddenMidEnv.doc.hidden = false;
   hiddenMidEnv.doc.dispatchEvent({ type: 'visibilitychange' });
   hiddenMidEnv.advanceTime(200);
-  assert.equal(treeHiddenMid.steps[29].textContent, '正在等待用户输入', 'Unhiding resumes and finishes all steps');
+  assert.equal(treeHiddenMid.steps[29].textContent, 'Đang chờ người dùng nhập', 'Unhiding resumes and finishes all steps');
   instHiddenMid.destroy();
 
   // 3. performance tier keeps strict win-blur power-saving hibernation (on mount and mid-drain)
@@ -3601,13 +3595,13 @@ test('Visible blurred-window cold scan drains pendingNodes step rows cleanly whi
     cancelRafFn: perfEnv.cancelRafFn,
   });
   perfEnv.advanceTime(200);
-  assert.equal(treePerf.btns.filter((b) => b.textContent === '设置').length, 0, 'performance tier under win-blur must skip cold scan');
+  assert.equal(treePerf.btns.filter((b) => b.textContent === 'Cài đặt').length, 0, 'performance tier under win-blur must skip cold scan');
   assert.equal(perfEnv.timers.size, 0);
   perfEnv.doc.documentElement.removeAttribute('data-ag-cs-win-blur');
   perfEnv.win.dispatchEvent({ type: 'focus' });
   perfEnv.advanceTime(100);
-  assert.equal(treePerf.btns[0].textContent, '设置', 'Clearing win-blur wakes performance tier');
-  assert.equal(treePerf.steps[0].textContent, '正在询问 4 个问题');
+  assert.equal(treePerf.btns[0].textContent, 'Cài đặt', 'Clearing win-blur wakes performance tier');
+  assert.equal(treePerf.steps[0].textContent, 'Đang hỏi 4 câu hỏi');
   instPerf.destroy();
 
   const perfMidEnv = createTestEnv(1000);
@@ -3633,7 +3627,7 @@ test('Visible blurred-window cold scan drains pendingNodes step rows cleanly whi
   perfMidEnv.doc.documentElement.removeAttribute('data-ag-cs-win-blur');
   perfMidEnv.win.dispatchEvent({ type: 'focus' });
   perfMidEnv.advanceTime(200);
-  assert.equal(treePerfMid.steps[29].textContent, '正在等待用户输入', 'Focus wake completes remaining steps on performance tier');
+  assert.equal(treePerfMid.steps[29].textContent, 'Đang chờ người dùng nhập', 'Focus wake completes remaining steps on performance tier');
   instPerfMid.destroy();
 });
 
@@ -3788,16 +3782,16 @@ test('ReDoS regression: isStepPlainTextAllowed and looksLikeStepPathOrCmd handle
 test('Sidebar chrome (Projects/Conversations/Pinned/Coordinator) translates in on/auto modes, Base UI portals translate synchronously without flash, and sidebar click rescans conversation-view with O(1) non-sidebar/off bailout', () => {
   const dict = {
     exact: {
-      Projects: '项目列表',
-      Conversations: '会话列表',
-      Pinned: '已置顶',
-      Coordinator: '协调器',
-      Collapse: '收起',
-      Rename: '重命名',
-      Delete: '删除',
-      Review: '审查',
-      Save: '保存',
-      Settings: '设置',
+      Projects: 'Dự án',
+      Conversations: 'Cuộc trò chuyện',
+      Pinned: 'Đã ghim',
+      Coordinator: 'Điều phối viên',
+      Collapse: 'Thu gọn',
+      Rename: 'Đổi tên',
+      Delete: 'Xóa',
+      Review: 'Xem xét',
+      Save: 'Lưu',
+      Settings: 'Cài đặt',
     },
     patterns: [],
   };
@@ -3843,11 +3837,11 @@ test('Sidebar chrome (Projects/Conversations/Pinned/Coordinator) translates in o
     if (activeMode === 'auto') env.advanceTime(1300);
 
     // 1) Sidebar chrome translates cleanly while user rows/headers/Prism controls remain protected
-    assert.equal(projBtn.textContent, '项目列表');
-    assert.equal(convH2.textContent, '会话列表');
-    assert.equal(pinnedHdr.textContent, '已置顶');
-    assert.equal(coordHdr.textContent, '协调器');
-    assert.equal(collapseBtn.textContent, '收起');
+    assert.equal(projBtn.textContent, 'Dự án');
+    assert.equal(convH2.textContent, 'Cuộc trò chuyện');
+    assert.equal(pinnedHdr.textContent, 'Đã ghim');
+    assert.equal(coordHdr.textContent, 'Điều phối viên');
+    assert.equal(collapseBtn.textContent, 'Thu gọn');
     assert.equal(projNameBtn.textContent, 'Projects', 'User project-header must remain protected');
     assert.equal(wsSwitcher.textContent, 'Settings', 'User workspace-switcher must remain protected');
     assert.equal(convRow.textContent, 'Save', 'User conversation-row-sidebar title must remain protected');
@@ -3864,8 +3858,8 @@ test('Sidebar chrome (Projects/Conversations/Pinned/Coordinator) translates in o
     env.doc.body.append(basePortal);
     env.flushObservers();
     // Assert BEFORE advancing timers / rAF — proves synchronous zero-flash translation inside MO callback
-    assert.equal(renameItem.textContent, '重命名');
-    assert.equal(deleteItem.textContent, '删除');
+    assert.equal(renameItem.textContent, 'Đổi tên');
+    assert.equal(deleteItem.textContent, 'Xóa');
     assert.equal(focusGuard.textContent, 'Save', 'Base UI focus guard must stay untouched');
 
     // 2b) Dynamically appended sidebar section-header (both direct and nested wrapper) translates while user rows stay untouched
@@ -3874,13 +3868,13 @@ test('Sidebar chrome (Projects/Conversations/Pinned/Coordinator) translates in o
     const nestedWrap = env.makeEl('div');
     sidebarList.append(dynHdr, dynUserRow, nestedWrap);
     env.flushObservers();
-    assert.equal(dynHdr.textContent, '会话列表');
+    assert.equal(dynHdr.textContent, 'Cuộc trò chuyện');
     assert.equal(dynUserRow.textContent, 'Projects');
 
     const nestedBtn = env.makeEl('button', { text: 'Collapse' });
     nestedWrap.append(nestedBtn);
     env.flushObservers();
-    assert.equal(nestedBtn.textContent, '收起');
+    assert.equal(nestedBtn.textContent, 'Thu gọn');
 
     // 3) Clicking non-sidebar buttons must O(1) bail out without scheduling any timer
     env.advanceTime(50);
@@ -3897,7 +3891,7 @@ test('Sidebar chrome (Projects/Conversations/Pinned/Coordinator) translates in o
     env.advanceTime(5);
     env.doc.dispatchEvent({ type: 'pointerenter', target: outsideBtn });
     env.advanceTime(120);
-    assert.equal(reviewBtn.textContent, '审查');
+    assert.equal(reviewBtn.textContent, 'Xem xét');
 
     // 5) Capture click listener is registered and cleanly removed on destroy() (0 leaks + lossless restore)
     assert.ok((env.docListeners.get('click:true')?.size || 0) >= 1, 'capture click listener must be registered');
@@ -3918,8 +3912,8 @@ test('Sidebar chrome (Projects/Conversations/Pinned/Coordinator) translates in o
   // 6) In off mode, clicking sidebar conversation row must O(1) bail out with 0 timers while sidebar chrome restoration works
   const offEnv = createTestEnv(1000);
   const offSidebar = offEnv.makeEl('div', { attrs: { 'data-testid': 'conversation-list-sidebar' } });
-  const offHdr = offEnv.makeEl('div', { attrs: { 'data-testid': 'section-header' }, text: '项目列表' });
-  const offRow = offEnv.makeEl('button', { attrs: { 'data-testid': 'conversation-row-sidebar' }, text: '项目列表' });
+  const offHdr = offEnv.makeEl('div', { attrs: { 'data-testid': 'section-header' }, text: 'Dự án' });
+  const offRow = offEnv.makeEl('button', { attrs: { 'data-testid': 'conversation-row-sidebar' }, text: 'Dự án' });
   offSidebar.append(offHdr, offRow);
   offEnv.doc.body.append(offSidebar);
 
@@ -3935,7 +3929,7 @@ test('Sidebar chrome (Projects/Conversations/Pinned/Coordinator) translates in o
     cancelRafFn: offEnv.cancelRafFn,
   });
   assert.equal(offHdr.textContent, 'Projects');
-  assert.equal(offRow.textContent, '项目列表', 'off mode must still protect user conversation row');
+  assert.equal(offRow.textContent, 'Dự án', 'off mode must still protect user conversation row');
   assert.equal(offEnv.timers.size, 0);
   offEnv.doc.dispatchEvent({ type: 'click', target: offRow });
   assert.equal(offEnv.timers.size, 0, 'off mode click must O(1) bail out with 0 timers');
@@ -3944,7 +3938,7 @@ test('Sidebar chrome (Projects/Conversations/Pinned/Coordinator) translates in o
 });
 
 test('External localization auto-yield for agy-powertools (__agyLocalization): auto yields initially and on delayed Layer 2b injection, while explicit on takes control', () => {
-  const dict = { exact: { Settings: '设置', Save: '保存' }, patterns: [] };
+  const dict = { exact: { Settings: 'Cài đặt', Save: 'Lưu' }, patterns: [] };
 
   // 1) Initial Layer 1 auto-yield when __agyLocalization is present
   const envAuto = createTestEnv(1000);
@@ -3992,7 +3986,7 @@ test('External localization auto-yield for agy-powertools (__agyLocalization): a
     cancelRafFn: envLate.cancelRafFn,
   });
   assert.equal(instLate.getStatus().status, 'active');
-  assert.equal(btnLate.textContent, '设置');
+  assert.equal(btnLate.textContent, 'Cài đặt');
   envLate.win.__agyLocalization = { active: true };
   envLate.advanceTime(500);
   const stLate = instLate.getStatus();
@@ -4023,13 +4017,13 @@ test('External localization auto-yield for agy-powertools (__agyLocalization): a
   assert.equal(stOn.active, true);
   assert.equal(stOn.status, 'active');
   assert.equal(stOn.yielded, false);
-  assert.equal(btnOn.textContent, '保存', 'Explicit mode="on" must translate even when __agyLocalization exists');
+  assert.equal(btnOn.textContent, 'Lưu', 'Explicit mode="on" must translate even when __agyLocalization exists');
   instOn.destroy();
   assert.equal(btnOn.textContent, 'Save');
 });
 
 test('domBus omits global characterData:true and capture pointerenter O(1) skips ordinary prose while still translating trigger tooltips', () => {
-  const dict = { exact: { Copy: '复制', Settings: '设置' }, patterns: [] };
+  const dict = { exact: { Copy: 'Sao chép', Settings: 'Cài đặt' }, patterns: [] };
   const env = createTestEnv(1000);
   const subscriptions = [];
   env.win.__agDomBus = {
@@ -4091,7 +4085,7 @@ test('domBus omits global characterData:true and capture pointerenter O(1) skips
     env.doc.dispatchEvent({ type: 'pointerenter', target: triggerBtn });
     assert.ok(env.timers.size >= 1, 'Hovering interactive button must still schedule trailing tooltip scan');
     env.advanceTime(200);
-    assert.equal(lateTip.textContent, '复制', 'Trailing scan from interactive trigger must translate delayed tooltip');
+    assert.equal(lateTip.textContent, 'Sao chép', 'Trailing scan from interactive trigger must translate delayed tooltip');
   } finally {
     inst.destroy();
   }
@@ -4266,7 +4260,7 @@ test('Vietnamese (vi.json) model panel, tooltips, usage & launcher translations 
     'GPT-OSS 120B (Medium) sẽ bị gỡ khỏi Antigravity vào Dec 15.'
   );
 
-  // Verify both explicit locale:'vi' and dict-only viDict never leak Chinese "新" on scoped New badge
+  // Verify both explicit locale:'vi' and dict-only viDict translate scoped New badge cleanly without CJK leak
   for (const explicitLocale of ['vi', undefined]) {
     const env = createTestEnv(1000);
     const panel = env.makeEl('div', { className: 'ces-ag-panel-enhanced', attrs: { 'data-testid': 'model-selector-panel' } });
@@ -4311,11 +4305,11 @@ test('ReDoS hardening: MODEL_PANEL_RULES.isSafeText and safeRe resist 50k advers
   const rules = revPack.MODEL_PANEL_RULES;
   assert.ok(rules && typeof rules.isSafeText === 'function' && rules.safeRe instanceof RegExp);
 
-  // Positive semantic parity (vi + en + reverse zh-CN)
+  // Positive semantic parity (vi + en)
   for (const okText of [
-    'Model', 'New', '新', 'Mới', 'Leaving Soon', '即将下线', 'Sắp ngừng hỗ trợ', 'Notice', '提示', 'Lưu ý',
-    'View Usage', '查看用量明细', 'Xem mức dùng', '5h limit', '5 小时限额', 'Giới hạn 5 giờ', '65% left',
-    '剩余 65%', 'Còn 65%', 'Resets in 5d 23h', '5 天 23 小时后重置', 'Đặt lại sau < 1 phút',
+    'Model', 'New', 'Mới', 'Leaving Soon', 'Sắp ngừng hỗ trợ', 'Notice', 'Lưu ý',
+    'View Usage', 'Xem mức dùng', '5h limit', 'Giới hạn 5 giờ', '65% left',
+    'Còn 65%', 'Resets in 5d 23h', 'Đặt lại sau < 1 phút',
     'Use Hydrogen for better quality with lower quota usage. Leaving on Nov 30.',
     'GPT-OSS will be removed from Antigravity on November 30, 2026.',
   ]) {
@@ -4331,9 +4325,9 @@ test('ReDoS hardening: MODEL_PANEL_RULES.isSafeText and safeRe resist 50k advers
     'a' + ' '.repeat(50000) + 'b',
     ' '.repeat(50000) + 'b',
     'a '.repeat(25000) + '!',
-    '1天'.repeat(25000) + 'x',
+    '1 giờ'.repeat(10000) + 'x',
     'use ' + ' '.repeat(50000) + 'for better quality',
-    'a 将于 '.repeat(10000) + 'x',
+    'a sẽ bị '.repeat(10000) + 'x',
     'a '.repeat(25000) + 'tarihinde',
   ];
   for (const input of advInputs) {
@@ -4475,13 +4469,13 @@ test('Launcher input placeholder-only translation protects value/other attrs, en
     assert.equal(groupHdr.textContent, 'Web');
     assert.equal(webBtn.textContent, 'Search Google for "ssd"');
 
-    // External Chinese placeholder injected while in off mode also reverse-restores cleanly via REVERSE_EXACT_OVERRIDES
-    const extZhInput = env.makeEl('input', { attrs: { placeholder: '应用设置', value: '设置' } });
-    pane.append(extZhInput);
+    // Localized Vietnamese placeholder injected while in off mode also reverse-restores cleanly while protecting value
+    const extViInput = env.makeEl('input', { attrs: { placeholder: 'Cài đặt ứng dụng', value: 'Cài đặt' } });
+    pane.append(extViInput);
     env.flushObservers();
     env.advanceTime(60);
-    assert.equal(extZhInput.getAttribute('placeholder'), 'App Settings');
-    assert.equal(extZhInput.getAttribute('value'), '设置', 'Input value must stay untouched in off mode too');
+    assert.equal(extViInput.getAttribute('placeholder'), 'App Settings');
+    assert.equal(extViInput.getAttribute('value'), 'Cài đặt', 'Input value must stay untouched in off mode too');
   } finally {
     inst.destroy();
   }

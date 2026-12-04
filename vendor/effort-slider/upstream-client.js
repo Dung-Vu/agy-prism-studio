@@ -14,13 +14,13 @@ var AG_EFFORT_LABELS_VI = {"off":"Tắt","minimal":"Tối thiểu","low":"Thấp
 function _dispEffLbl(k) { var n = String(k || ""); return _normSliderLang(getPrismRootAttr(null, null, "data-ag-cs-lang")) === "vi" && AG_EFFORT_LABELS_VI[n] ? AG_EFFORT_LABELS_VI[n] : (AG_EFFORT_LABELS[n] || n); }
 var AG_MODEL_LABEL_RE = /^(.*?)\s*\((off|minimal|low|medium|high|xhigh|extra|max)(?:\s+thinking)?\)\s*$/i;
 var _EFF_ALIAS = Object.create(null);
-"xhigh:xhigh|extra|extra high|超高|极高|極高|特高|很高;high:high|高;medium:medium|med|中|中等;low:low|低;minimal:minimal|极低|極低|最小|最低|极简|極簡;max:max|最高|最大|极限|極限;off:off|关闭|關閉|关|關|不推理|无|無|none|disabled;auto:auto|自动|自動;adaptive:adaptive|自适应|自適應;thinking:thinking|深度思考|思考中|思考;fixed:fixed|固定;xhigh:rất cao;high:cao;medium:trung bình;low:thấp;minimal:tối thiểu;max:tối đa;off:tắt".split(";").forEach(function (g) {
+"xhigh:xhigh|extra|extra high|rất cao;high:high|cao;medium:medium|med|trung bình;low:low|thấp;minimal:minimal|tối thiểu;max:max|tối đa;off:off|none|disabled|tắt;auto:auto|tự động;adaptive:adaptive|thích ứng;thinking:thinking|suy luận;fixed:fixed|cố định".split(";").forEach(function (g) {
 var p = g.split(":"), k = p[0], vs = p[1].split("|");
 for (var i = 0; i < vs.length; i += 1) _EFF_ALIAS[vs[i]] = k;
 });
 function _normEffTxt(raw) {
-var s = String(raw || "").trim().replace(/^[(\uff08]+|[)\uff09]+$/g, "").trim().replace(/\s+thinking$/i, "").toLowerCase();
-return _EFF_ALIAS[s] || _EFF_ALIAS[s.replace(/(.+?)(?:思考|推理|强度|強度)$/, "$1")] || "";
+var s = String(raw || "").trim().replace(/^\(+|\)+$/g, "").trim().replace(/\s+thinking$/i, "").toLowerCase();
+return _EFF_ALIAS[s] || "";
 }
 function _sameEffTxt(a, b) {
 if (a === b) return true;
@@ -43,7 +43,7 @@ return el;
 }
 var CLAUDE_CELL=28/6,CLAUDE_SWEEP_MS=1600;
 function isClaudeModel(name){return typeof name==="string"&&/claude/i.test(name);}
-// 物理参数
+// Physics parameters
 var _F=Object.freeze,MOTION=_F({maxSpeed:3.2,accel:28,decel:18,snapEps:0.0015,velEps:0.01}),MOTION_REDUCED=_F({maxSpeed:1e6,accel:1e9,decel:1e9,snapEps:1e-4,velEps:1e6}),MOTION_FAST=_F({maxSpeed:18,accel:260,decel:180,snapEps:0.002,velEps:0.04});
 var _REL_PRJ=0.09,_PS_EMA=0.45,_PS_STL=0.05,_PS_TAU=0.035,SETTINGS_KEY="ag.codexEffortSlider.settings.v1",LEGACY_SETTINGS_KEY="dsh.codexEffortSlider.settings.v1",SETTINGS_EVENT="ag:codex-effort-slider:settings",SETTINGS_VERSION=1;
 var SETTINGS_SCHEMA = _F([
@@ -117,7 +117,7 @@ function isPrismMotionOff(doc, win) { return getPrismRootAttr(doc, win, "data-ag
 function resolvePrismAccentTone(doc, win) { var ac = getPrismRootAttr(doc, win, "data-ag-cs-accent"); return ac === "mono" || ac === "amber" || ac === "iris" || ac === "cobalt" ? ac : "follow"; }
 function motionMode(win, explicitSettings, doc) { return isPrismMotionOff(doc, win) ? "quick" : (explicitSettings ? normalizeSettings(explicitSettings) : readSettings(win)).motion || "fast"; }
 function motionParamsForMode(mode) { return mode === "quick" ? MOTION_REDUCED : mode === "full" ? MOTION : MOTION_FAST; }
-// 诊断缓冲
+// Diagnostic buffer
 var _tr = [];
 function tracePush(type, detail) {
 var e = Object.assign({ t: Date.now(), type: String(type || "event") }, detail && typeof detail === "object" ? detail : null);
@@ -131,7 +131,7 @@ function clamp01(v) { var n = Number(v); return !Number.isFinite(n) || n <= 0 ? 
 function clampAbs(v, l) { var m = Math.max(0, Number(l) || 0), n = Number(v) || 0; return n > m ? m : n < -m ? -m : n; }
 function pctFromIndex(i, c) { var n = Number(c) || 0; return n <= 1 ? 0 : Math.max(0, Math.min(n - 1, Math.round(Number(i) || 0))) / (n - 1); }
 function indexFromPct(p, c) { var n = Number(c) || 0; return n <= 1 ? 0 : Math.max(0, Math.min(n - 1, Math.round(clamp01(p) * (n - 1)))); }
-// 迟滞分档器
+// Hysteresis detent snaps
 function detentTargetIndex(currentIndex, ptrPct, count) {
 var n = Number(count) || 0, p = clamp01(ptrPct);
 if (n <= 1) return 0;
@@ -154,7 +154,7 @@ var vel = Math.abs(Number(state.v) || 0);
 return dist <= cfg.snapEps && vel <= cfg.velEps;
 }
 /**
-* 连续物理步进器：基于刹车距离 v^2 / (2 * decel) 平滑追赶 target，无过冲回弹
+* Continuous physics stepper: approaches target smoothly via v^2 / (2 * decel) without overshoot
 */
 function motionStep(state, dtSeconds, params) {
 if (!state) return;
@@ -183,17 +183,17 @@ var v = decayPointerSpeed(rawSpeed, idleSeconds);
 var projected = clamp01((Number(ptrPct) || 0) + v * _REL_PRJ);
 return indexFromPct(projected, count);
 }
-// 22 颗星尘参数
+// 22 stardust params
 var PARTICLE_COUNT = 22, _SF_MEAN = 1.5, _SF_SPR = 0.08, STARFIELD_MIN = 0.5;
 var GOLDEN_RATIO = 0.6180339887498949;
 var MAX_SPEED_FACTOR = 2;
 var _RM_SLOW = 2.6;
-/** 确定性伪随机 [0,1)：不用 Math.random，每次渲染完全一致且可离线断言 */
+/** Deterministic PRNG [0,1): avoids Math.random for reproducible rendering and offline assertions */
 function starHash01(index, salt) {
 var value = ((index + 1) * (salt || 1) * 2654435761) % 4294967296;
 return ((value >>> 8) % 1000) / 1000;
 }
-// 22 星尘粒子
+// 22 stardust particles
 var PARTICLES = (function () {
 var count = PARTICLE_COUNT, out = [], byPhase = [], i;
 for (i = 0; i < count; i += 1) {
@@ -210,9 +210,9 @@ return _F(out);
 function isOffLevel(text) {
 if (text === null || text === undefined) return false;
 if (typeof text === "object") return isOffLevel(text.id || text.name || text.effort || text.label || "");
-return /^(?:off|none|disabled|0|关闭|关|不推理|无)$/.test(String(text).trim().toLowerCase());
+return /^(?:off|none|disabled|0|tắt)$/.test(String(text).trim().toLowerCase());
 }
-/* ── Claude Ultracode 像素点阵抖动引擎 ──────────────────────────────── */
+/* -- Claude Ultracode pixel dot-matrix dither engine --------------------- */
 function hash01(a, b, c) {
 var h = (a | 0) * 374761393 + (b | 0) * 668265263 + (c | 0) * 1274126177;
 h = (h ^ (h >>> 13)) * 1274126177;
@@ -284,7 +284,7 @@ var ps = ((w.getComputedStyle && w.getComputedStyle(d.body).backgroundColor) || 
 return !ps || ps.length < 3 || (ps.length > 3 && +ps[3] < 0.5) || (0.2126 * ps[0] + 0.7152 * ps[1] + 0.0722 * ps[2]) / 255 < 0.5;
 } catch (e) { return true; }
 }
-// Claude 点阵绘制
+// Claude dot-matrix draw
 var _ditherWashCache = typeof WeakMap === "function" ? new WeakMap() : null;
 function paintDither(ctx, w, h, dark, progress, timeSec, intensity) {
 if (!ctx) return;
@@ -469,7 +469,7 @@ if (!tp && idx <= first) return lo;
 if (isClaude && n === 3 && idx === 1) return "#a78bfa";
 return mixHex(lo, hi, clamp01((idx - first) / Math.max(1, n - 1 - first)));
 }
-// 样式表注入
+// Stylesheet injection
 var SLIDER_CSS = "@keyframes ces-sweep{0%{transform:translateX(100%)}100%{transform:translateX(-100%)}}@keyframes ces-star-sweep{0%{transform:translate3d(0,0,0);opacity:0}6%,94%{opacity:1}100%{transform:translate3d(-100%,0,0);opacity:0}}.ces-inline,.ces-root,.ces-track,.ces-ag-section,.ces-ag-effort-row{box-sizing:border-box}.ces-inline,.ces-root,.ces-ag-section{user-select:none!important;-webkit-user-select:none!important;-webkit-tap-highlight-color:transparent!important}.ces-inline{width:100%;padding-top:6px}.ces-root{position:relative;width:100%;outline:none!important;box-shadow:none!important}.ces-track{position:relative;width:100%;height:28px;border-radius:999px;background:rgba(128,128,145,.18);box-shadow:inset 0 1px 2px rgba(0,0,0,.24),inset 0 0 0 1px rgba(255,255,255,.06);cursor:pointer;touch-action:none;transition:opacity .15s,box-shadow .2s}.ces-root[data-energy='1'] .ces-track{box-shadow:0 0 calc(var(--ces-energy,0) * 16px) rgba(168,85,247,.5),inset 0 1px 2px rgba(0,0,0,.24)}.ces-root[data-energy='0'] .ces-star,.ces-root[data-energy='0'] .ces-energy__sweep{animation-play-state:paused}.ces-track.is-locked{opacity:.45;cursor:not-allowed;filter:saturate(.25)}.ces-fill,.ces-energy,.ces-stars{position:absolute;top:0;left:0;bottom:0;width:var(--ces-fill,14px);border-radius:14px 0 0 14px;pointer-events:none}.ces-fill{background:var(--ces-fill-bg,#4d93f8);overflow:hidden}.ces-energy{overflow:hidden;opacity:var(--ces-energy,0);transition:opacity .2s;background:linear-gradient(90deg,#3b1178,#6d28d9 30%,#9333ea 62%,#c084fc)}.ces-energy__sweep{position:absolute;inset:0;background:linear-gradient(100deg,transparent 18%,rgba(255,255,255,.3) 50%,transparent 82%);transform:translateX(100%);animation:ces-sweep 2.4s linear infinite;pointer-events:none}.ces-stars{opacity:var(--ces-star-opacity,0);transition:opacity .2s;overflow:hidden}.ces-star{position:absolute;left:0;right:0;height:3px;margin-top:-1.5px;pointer-events:none;animation:ces-star-sweep linear infinite}.ces-star__dot{position:absolute;left:100%;top:0;width:3px;height:3px;margin-left:-1.5px;border-radius:50%;background:#f5f3ff;box-shadow:0 0 5px rgba(216,180,254,.95);opacity:var(--ces-b,1);transform:scale(var(--ces-b,1))}.ces-ticks{position:absolute;inset:0;pointer-events:none}.ces-tick{position:absolute;top:50%;width:3px;height:3px;margin:-1.5px 0 0 -1.5px;border-radius:50%;background:rgba(255,255,255,.28);pointer-events:none;transition:background-color .12s}.ces-tick.is-on{background:rgba(255,255,255,.65)}.ces-tick.is-dim{background:rgba(255,255,255,.28)}.ces-knob{position:absolute;top:50%;left:var(--ces-fill,14px);width:28px;height:28px;margin:-14px 0 0 -14px;border-radius:50%;background:#fff;box-shadow:0 1px 5px rgba(0,0,0,.34),0 0 0 .5px rgba(0,0,0,.06);pointer-events:none}.ces-root[data-ces-dragging='1'] .ces-knob{will-change:transform}.ces-root[data-theme='claude'] .ces-stars,.ces-root[data-theme='claude'] .ces-energy{display:none!important}.ces-root[data-theme='claude'] .ces-track{background:rgba(128,128,145,.16);box-shadow:inset 0 1px 2px rgba(0,0,0,.22),inset 0 0 0 1px rgba(255,255,255,.08)}.ces-root[data-theme='claude'][data-energy='1'] .ces-track{box-shadow:0 0 16px rgba(167,139,250,.45),inset 0 1px 2px rgba(0,0,0,.22)}.ces-root[data-theme='claude'] .ces-knob{width:24px;height:30px;margin:-15px 0 0 -12px;border-radius:7px;box-shadow:0 2px 6px rgba(0,0,0,.4),0 0 0 .5px rgba(0,0,0,.12);display:flex;align-items:center;justify-content:center}.ces-knob-notch{display:none;width:2px;height:10px;border-radius:999px;background:rgba(0,0,0,.28)}.ces-root[data-theme='claude'] .ces-knob-notch{display:block}.ces-claude-canvas{position:absolute;left:0;top:0;border-radius:14px 0 0 14px;display:none;pointer-events:none}.ces-root[data-theme='claude'][data-energy='1'] .ces-claude-canvas{display:block}@keyframes ces-claude-rise{0%{transform:translateY(20%) scale(.98);opacity:.15}60%{opacity:1}85%{transform:translateY(-2%) scale(1.01)}100%{transform:none;opacity:1}}.ces-ag-effort-value:is(.is-claude-changing,.ces-text-rise){animation:ces-claude-rise .24s cubic-bezier(.2,.85,.25,1)}[data-testid='model-selector-panel'].ces-ag-panel-enhanced{max-height:26rem!important}.ces-ag-section,.ces-ag-effort-row,.ces-track{outline:none!important}.ces-ag-section,.ces-ag-effort-row{display:flex;flex-direction:column;width:100%}.ces-ag-section{flex-shrink:0}.ces-ag-effort-row{padding:6px 8px 8px;border-radius:6px;transition:box-shadow .2s,background-color .2s}.ces-ag-effort-row:hover{background:rgba(128,128,145,.08)}.ces-ag-effort-row[data-ces-max='true'],[data-ces-effort-row='true'][data-ces-max='true']{box-shadow:inset 0 0 0 1px rgba(139,92,246,.42),0 0 14px -4px rgba(139,92,246,.45)!important;background:rgba(139,92,246,.06)}.ces-ag-effort-head{display:flex;align-items:center;justify-content:space-between;width:100%;min-height:18px;padding:1px 0;font-size:12px;line-height:16px;overflow-y:clip;overflow-clip-margin:10px}.ces-ag-effort-title{display:inline-flex;align-items:center;gap:6px;color:inherit;font-weight:500;opacity:.9}.ces-ag-effort-value{position:relative;z-index:1;display:inline-block;font-size:12px;font-weight:600;transition:color .15s}.ces-ag-effort-value::before,.ces-ag-effort-value::after{content:'';position:absolute;border-radius:999px;pointer-events:none;opacity:0;z-index:-1}.ces-ag-effort-value::before{inset:-4px -8px;background:radial-gradient(ellipse,rgba(255,255,255,.45),var(--ces-glow-color,rgba(192,132,252,.55)) 48%,transparent 76%)}.ces-ag-effort-value::after{top:50%;left:50%;width:52px;height:26px;transform:translate(-50%,-50%) scale(.6);background:radial-gradient(ellipse,var(--ces-glow-color,rgba(168,85,247,.85)),var(--ces-glow-color,rgba(168,85,247,.45)) 45%,transparent 75%);filter:blur(8px)}@keyframes ces-glow-flash{0%{opacity:.95;transform:translate(-50%,-50%) scale(.65)}25%{opacity:1;transform:translate(-50%,-50%) scale(1.18)}100%{opacity:0;transform:translate(-50%,-50%) scale(1.55)}}@keyframes ces-text-bloom{0%{opacity:.85;transform:scale(.92)}30%{opacity:1;transform:scale(1.12)}100%{opacity:0;transform:scale(1.24)}}.ces-ag-effort-value.is-glowing::before{animation:ces-text-bloom .4s cubic-bezier(.16,1,.3,1) forwards}.ces-ag-effort-value.is-glowing::after{animation:ces-glow-flash .4s cubic-bezier(.16,1,.3,1) forwards}@media (prefers-reduced-motion:reduce){:root:not([data-ag-cs-ignore-rm='1']) :is(.ces-panel-shaking,.ces-ag-effort-value.is-glowing,.ces-ag-effort-value.is-glowing::before,.ces-ag-effort-value.is-glowing::after,.ces-ag-effort-value.ces-text-rise,.ces-ag-effort-value.is-claude-changing){animation:none!important}}html[data-ces-slider-ready='1'] [data-ces-hide-panel='1'],html[data-ces-slider-ready='1'] [data-ag-cs-orch-l3='1']{display:none!important;visibility:hidden!important;pointer-events:none!important;opacity:0!important}html[data-ces-slider-ready='1'] [role='menuitem'][data-ces-effort-group-item='1']>span.shrink-0:last-child,html[data-ces-slider-ready='1'] [data-ces-orch-row='1']>svg:last-child:not(:first-child):not(.lucide-check),html[data-ces-slider-ready='1'] [data-ces-orch-row='1']>span[data-ces-has-icon='1']:last-child:not(:first-child),html[data-ces-slider-ready='1'] [data-ces-orch-row='1']>:is(div,span):last-child>svg:last-child:not(.lucide-check){display:none!important}html[data-ces-slider-ready='1'] [role='menuitem'][data-ces-effort-group-item='1']>.group-hover\\:hidden{display:flex!important}[role='menuitem'][data-ces-model-selected='true'],[data-ces-orch-row='1'][data-ces-model-selected='true']{background:rgba(128,128,145,.14)}.ces-set{position:fixed;z-index:2147483646;width:268px;padding:12px;border-radius:10px;background:rgba(24,24,28,.96);color:#f4f4f6;border:1px solid rgba(255,255,255,.12);box-shadow:0 12px 32px rgba(0,0,0,.55);backdrop-filter:blur(12px);font-family:system-ui,-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;font-size:12px;box-sizing:border-box;user-select:none}.ces-set-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;padding-bottom:6px;border-bottom:1px solid rgba(255,255,255,.08);font-weight:600;font-size:12.5px}.ces-set-ver{font-size:11px;font-weight:400;opacity:.55}.ces-set-group{margin-bottom:10px}.ces-set-label{margin-bottom:5px;font-size:11px;opacity:.72}.ces-set-opts{display:flex;gap:4px}.ces-set-opt{flex:1;padding:5px 6px;border-radius:6px;border:1px solid rgba(255,255,255,.1);background:rgba(255,255,255,.04);color:#d4d4d8;font-size:11.5px;cursor:pointer;text-align:center;transition:background-color .12s ease,border-color .12s ease,color .12s ease}.ces-set-opt:hover{background:rgba(255,255,255,.1);color:#fff}.ces-set-opt.is-on{background:rgba(139,92,246,.28);border-color:rgba(139,92,246,.75);color:#fff;font-weight:600}.ces-set-actions{display:flex;gap:6px;margin-top:8px;padding-top:8px;border-top:1px solid rgba(255,255,255,.08)}.ces-set-btn{flex:1;padding:5px 8px;border-radius:6px;border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.06);color:#e4e4e7;font-size:11px;cursor:pointer}.ces-set-btn:hover{background:rgba(255,255,255,.14)}[data-testid='model-selector-panel'] .ces-ag-section[data-effort-slot='true']{grid-template-rows:auto auto}[data-testid='model-selector-panel'] .ces-ag-section[data-effort-slot='true']>[role='separator']{grid-row:1;grid-column:1}[data-testid='model-selector-panel'] .ces-ag-section[data-effort-slot='true']>:is(.ces-ag-effort-row,[data-testid='orchestrator-effort-bar']){grid-row:2!important;grid-column:1!important}html[data-ag-cs-style][data-ag-cs-win-blur='1'] :is(.ces-star,.ces-energy__sweep){animation-play-state:paused!important}html[data-ag-cs-style][data-ag-cs-perf-mode='performance'] :is(.ces-star,.ces-energy__sweep){animation-timing-function:steps(24)!important}html[data-ag-cs-style]:is([data-ag-cs-win-blur='1'],[data-ag-cs-perf-mode='performance'],[data-ag-cs-motion='off']) .ces-set{backdrop-filter:none!important;-webkit-backdrop-filter:none!important;background:rgba(24,24,28,.99)}";
 function installStyles(doc) {
 var d = doc || (typeof document !== "undefined" ? document : null);
@@ -576,7 +576,7 @@ var evs = [
 evs.forEach((e) => d.addEventListener(e[0], e[1], true));
 return { stop: () => { clr(); ac?.(); ac = null; evs.forEach((e) => d.removeEventListener(e[0], e[1], true)); } };
 }
-var INFERENCE_LABELS = ["推理等级", "Reasoning effort", "Reasoning Effort", "Thinking effort", "推理强度"];
+var INFERENCE_LABELS = ["Reasoning effort", "Reasoning Effort", "Thinking effort", "Mức độ suy luận"];
 function parseModelLabel(label) {
 if (!label || typeof label !== "string") return null;
 var match = AG_MODEL_LABEL_RE.exec(label.trim());
@@ -767,8 +767,8 @@ return String(s || "").trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(
 }
 function _isOrch(m) {
 if (!m) return false;
-if (typeof m === "string") return /\borchestrator\b|编排/i.test(m);
-return /\borchestrator\b|编排/i.test(String(m.label || "")) || /orchestrator/i.test(String(m.modelId || ""));
+if (typeof m === "string") return /\borchestrator\b/i.test(m);
+return /\borchestrator\b/i.test(String(m.label || "")) || /orchestrator/i.test(String(m.modelId || ""));
 }
 function buildEffortIndexFromOptions(list) {
 var out = new Map();
@@ -829,7 +829,7 @@ var act = f(ovr) || f(pk.model) || def;
 var oi = ctx.orchIdx || ctx.orchestratorPlannerIndex;
 return act ? { opt: act, def: def, idx: oi instanceof Map && oi.size ? oi : ctx.effortIndex } : null;
 }
-// React Fiber 桥接
+// React Fiber bridge
 function _rdAgFiber(el) {
 var cur = getReactFiber(el);
 if (!cur) return null;
@@ -1036,7 +1036,7 @@ claudeCanvasEl.height = 28;
 var knobEl = _ce("div", "ces-knob", "knob", trackEl);
 _ce("div", "ces-knob-notch", null, knobEl);
 container.appendChild(rootEl);
-// 内部状态机
+// Internal state machine
 var destroyed = false;
 var rafId = null;
 var lastFrameMs = 0;
@@ -1044,11 +1044,11 @@ var claudeRafId = null;
 var _clTm = null;
 var _dLW = 0;
 var claudeAnimStart = 0;
-// 点阵流动相位（秒）：按「帧间隔 × 当前速度倍率」累加，而不是 elapsed × 倍率，
-// 这样拖动中速度连续变化时波纹不会因倍率突变而跳帧/倒退
+// Dot-matrix flow phase (s): accumulates dt * speed instead of elapsed * speed,
+// so ripple phase stays continuous without jumps when speed changes during drag
 var claudeFlowTime = 0;
 var claudeLastTs = 0;
-// 当前位置对应的强度与速度（由 applyVisualPct 每次刷新，RAF 循环读取）
+// Intensity and speed for current position (updated in applyVisualPct, read in RAF loop)
 var claudeIntensity = 0;
 var claudeSpeed = 0;
 var dragging = false;
@@ -1359,7 +1359,7 @@ if (valEl.style && valEl.style.setProperty) valEl.style.setProperty("--ces-glow-
 _reAnim(valEl, ["is-glowing"], "_g", 450);
 }
 }
-// 拖过档位边界时同步写回宿主
+// Sync write-back to host when crossing a detent boundary
 function commitAtIndex(targetIndex, reason) {
 var snap = readSeatSnapshot();
 if (snap.locked || snap.count <= 1) return;
@@ -1525,7 +1525,7 @@ var snap = readSeatSnapshot();
 var m = ensureMotion(snap);
 applyVisualPct(snap, m.x, currentShownIndex(snap));
 }, win);
-// 首次同步渲染
+// Initial synchronous render
 var initSnap = readSeatSnapshot();
 var initMotion = ensureMotion(initSnap);
 initMotion.x = pctFromIndex(initSnap.officialIndex, initSnap.count);
@@ -1564,7 +1564,7 @@ syncFromExternal();
 }
 };
 }
-// 菜单观察器
+// Menu observer
 function installMenuObserver(options) {
 var o = options || {}, d = o.document || (typeof document !== "undefined" ? document : null);
 var w = o.window || d?.defaultView || (typeof window !== "undefined" ? window : globalRoot);
@@ -1600,7 +1600,7 @@ var MO = o.MutationObserver || w?.MutationObserver || (typeof MutationObserver =
 if (typeof MO === "function") { obs = new MO(scan); obs.observe(d.body, { childList: true, subtree: true }); }
 return { stop: () => { obs?.disconnect(); obs = null; detach(); }, rescan: scan, getCurrent: () => cur };
 }
-// 模型选择器桥接器
+// Model picker bridge
 var EFFORT_MEMORY_KEY = "ag.prism.effortMemory.v1", _EFF_V = Object.create(null);
 AG_EFFORT_ORDER.forEach((k) => { _EFF_V[k] = 1; });
 function _loadEffMem(w) {
@@ -1750,9 +1750,9 @@ function getActiveProfile(ctx) {
 return ctx ? resolveModelEffortProfile(ctx, _actOptOvr || activeBaseOverride || ctx.selectedModel, _curEffMap(), _orchPlanOvr) : null;
 }
 /**
-* 立即同步更新：
-* 1. 底部 Composer 折叠触发按钮的模型名与档位颜色
-* 2. 展开菜单中每一行模型右侧的档位文字与颜色、以及选中态高亮
+* Immediately sync:
+* 1. Bottom Composer collapsed trigger model label & effort color
+* 2. Expanded menu row effort labels, colors, and active highlight
 */
 function _syncAgDom(ctx, activeProfile) {
 var profile = ctx && (activeProfile || getActiveProfile(ctx));
@@ -1892,10 +1892,10 @@ function _mPlan(it, c) {
 if (!it || !_hasOrch(c)) return null;
 var g = it.querySelector?.(_S_EG);
 var raw = (g && (g.getAttribute("data-model-base") || g.textContent)) || it.getAttribute("data-model-label") || it.getAttribute("data-model-base") || it.textContent || "";
-var cl = String(raw).replace(/\b(?:new|notice|beta|preview|recommended|default)\b|默认|自动/gi, " ").replace(/\s+/g, " ").trim();
+var cl = String(raw).replace(/\b(?:new|notice|beta|preview|recommended|default)\b|mặc định|tự động/gi, " ").replace(/\s+/g, " ").trim();
 if (_isOrch(cl) || cl.length > 80) return null;
 if (!cl) {
-if (!/^(?:default|auto|默认|自动)\b/i.test(String(raw).trim())) return null;
+if (!/^(?:default|auto|mặc định|tự động)\b/i.test(String(raw).trim())) return null;
 var d = c.orchDef || c.orchPlanners[0];
 return _okOpt(d) ? { opt: d, base: (parseModelLabel(d.label) || {}).base || d.label, fam: true } : null;
 }
@@ -1930,7 +1930,7 @@ return _okOpt(fb) ? { opt: fb, base: mb, fam: true } : null;
 var _SUB_BOX = '[role="menu"],[role="listbox"],[data-testid="context-menu-submenu-popup"],.agy-overlay,[data-side]';
 var _SUB_IT = '[role^="menuitem"],[role="option"],.agy-overlay-item';
 var _S_ML = '[role="menu"],[role="listbox"]', _S_OV = '.agy-overlay,[data-radix-popper-content-wrapper],[role="presentation"],[data-side]', _OP_R = "orchestrator-picker-row", _OP_E = "orchestrator-picker-effort", _S_OR = '[data-testid="' + _OP_R + '"]', _S_OE = '[data-testid="' + _OP_E + '"]';
-var _L3_RE = /^(?:off|minimal|low|medium|high|xhigh|extra|max)(?:\s+thinking)?$|^(?:关闭|关|极低|最低|最小|低|中|中等|高|超高|极高|特高|最高|最大)(?:思考|推理|强度)?$/i;
+var _L3_RE = /^(?:off|minimal|low|medium|high|xhigh|extra|max)(?:\s+thinking)?$|^(?:tắt|tối thiểu|thấp|trung bình|cao|rất cao|tối đa)$/i;
 function _subIts(m) {
 if (!m?.querySelectorAll) return [];
 var raw = m.querySelectorAll(_SUB_IT);
@@ -2134,10 +2134,10 @@ notifySeatListeners();
 var uTm = null, uEl = null, uOk = false, uSyn = false;
 function fUsg(target) {
 if (!target || typeof target.closest !== "function") return null;
-var item = target.closest('[role="menuitem"],.agy-overlay-item,button'), uRe = /View Usage|查看用量|\bUsage\b/;
+var item = target.closest('[role="menuitem"],.agy-overlay-item,button'), uRe = /View Usage|Xem mức dùng|\bUsage\b/i;
 if (!item) {
 var div = target.closest("div"), dt = div && div !== panel && panel.contains(div) ? (div.textContent || "").trim() : "";
-if (dt && /^(?:View Usage|Usage$|查看用量)/.test(dt) && !/Claude|Gemini|GPT/.test(dt)) item = div;
+if (dt && /^(?:View Usage|Usage$|Xem mức dùng)/i.test(dt) && !/Claude|Gemini|GPT/.test(dt)) item = div;
 }
 return item && item !== panel && panel.contains(item) && uRe.test((item.textContent || "").trim()) ? item : null;
 }
@@ -2264,7 +2264,7 @@ row.appendChild(head);
 var hostEl = mk("div", "ces-inline", "host");
 row.appendChild(hostEl);
 section.appendChild(row);
-// 挂载滑条
+// Mount slider
 var modelListWrapper = panel.firstElementChild;
 if (modelListWrapper && modelListWrapper.nextSibling) {
 panel.insertBefore(section, modelListWrapper.nextSibling);
@@ -2479,7 +2479,7 @@ setRememberEffort: (on) => { agObs.setRememberEffort?.(on); }
 if (w) w.__agCodexEffortSliderInstance = inst;
 return inst;
 }
-// 浏览器自动挂载
+// Browser auto-mount
 if (
 typeof window !== "undefined" &&
 typeof document !== "undefined" &&

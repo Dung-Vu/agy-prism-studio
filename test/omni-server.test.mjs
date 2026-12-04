@@ -422,7 +422,7 @@ test('OmniServer /viewer renders HTML workbench and all 5 RPC actions validate p
   assert.deepEqual(revealed, [tsFile]);
 
   // RPC 4: openExternal (allow https: + safe file; reject javascript: and executable .bat)
-  const extHttp = await server.handleRpcAction('openExternal', { target: 'https://github.com/RMvdesi/obsidian-prism' });
+  const extHttp = await server.handleRpcAction('openExternal', { target: 'https://github.com/Dung-Vu/agy-prism-studio' });
   assert.equal(extHttp.ok, true);
   const extFile = await server.handleRpcAction('openExternal', { target: svgFile });
   assert.equal(extFile.ok, true);
@@ -445,7 +445,7 @@ test('OmniServer /viewer renders HTML workbench and all 5 RPC actions validate p
   assert.equal(sliceRes.textSlice, 'export const answer = 42');
 });
 
-test('OmniServer SEC-3/5/6 & WB-4: Host/Origin/CSP/Referrer-Policy, remote UNC block, obsidian-prism-thought & symlink guard, and UTF-8 multibyte boundary slicing', async (t) => {
+test('OmniServer SEC-3/5/6 & WB-4: Host/Origin/CSP/Referrer-Policy, remote UNC block, agy-prism-studio-thought & symlink guard, and UTF-8 multibyte boundary slicing', async (t) => {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-omni-hardening-'));
   const server = new OmniServer({ rootDir: tmpDir });
   t.after(async () => {
@@ -509,9 +509,9 @@ test('OmniServer SEC-3/5/6 & WB-4: Host/Origin/CSP/Referrer-Policy, remote UNC b
     assert.equal(openRes.ok, false, `openExternal must block dangerous extension ${ext}`);
   }
 
-  // 3. SEC-3: Expanded sensitive credential patterns (obsidian-prism-thought.json, etc.) + realpath symlink guard
+  // 3. SEC-3: Expanded sensitive credential patterns (agy-prism-studio-thought.json, etc.) + realpath symlink guard
   const extraSensitive = [
-    'obsidian-prism-thought.json',
+    'agy-prism-studio-thought.json',
     '.git-credentials',
     '.pypirc',
     'kubeconfig',
@@ -528,7 +528,7 @@ test('OmniServer SEC-3/5/6 & WB-4: Host/Origin/CSP/Referrer-Policy, remote UNC b
     assert.equal(r.statusCode, 403, `/meta must block ${name} with 403`);
   }
 
-  const secretThought = path.join(tmpDir, 'obsidian-prism-thought.json');
+  const secretThought = path.join(tmpDir, 'agy-prism-studio-thought.json');
   const benignAlias = path.join(tmpDir, 'public-notes.txt');
   let createdSymlink = false;
   try {
@@ -543,7 +543,7 @@ test('OmniServer SEC-3/5/6 & WB-4: Host/Origin/CSP/Referrer-Policy, remote UNC b
   }
 
   // 4. WB-4: Multibyte UTF-8 boundary rollback (3-byte CJK + 4-byte supplementary emoji, zero U+FFFD corruption)
-  const utf8Sample = '曜石棱镜光学引擎🚀跨分片多字节边界无损还原验证！\n'.repeat(12);
+  const utf8Sample = 'AGY Prism Studio 🚀 Kiểm tra ranh giới đa byte UTF-8 nguyên vẹn!\n'.repeat(12);
   const utf8File = path.join(tmpDir, 'utf8-multibyte.md');
   fs.writeFileSync(utf8File, utf8Sample, 'utf8');
 

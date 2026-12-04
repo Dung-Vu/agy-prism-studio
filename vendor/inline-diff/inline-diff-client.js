@@ -165,7 +165,7 @@ const URI_KEYS='uri|fileUri|filePath|TargetFile|targetFile|target_file|AbsoluteP
 const PRIO_KEYS='step|value|args|result|data|contentBlocks|fileDiff|diff|toolCall|edit|payload'.split('|');
 const SKIP_KEYS=new Set('return|child|sibling|alternate|stateNode|_owner|ownerDocument|parentNode|parentElement|children|props|metadata|lexicalEditor|userStatus|cascadeModelConfigData|tokenizationService|customLinks|chatPills'.split('|'));
 const CREATED_TOOL_RE=/^(?:write_file|write_to_file|create_file|create_new_file)$/i;
-const CREATED_ROW_RE=/(?:^|[\s\u3000:])(?:Created|Wrote)(?=[\s\u3000:]|$)|已创建|创建了|新建/i;
+const CREATED_ROW_RE=/(?:^|[\s:])(?:Created|Wrote|Đã tạo|Đã ghi)(?=[\s:]|$)/i;
 
 function extractPair(obj,maxLines=MAX_CLIENT_LINES){
 if(!isObj(obj))return[];

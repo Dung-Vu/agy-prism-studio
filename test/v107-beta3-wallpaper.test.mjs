@@ -486,7 +486,7 @@ function createDomSandbox() {
 
   const mockURL = {
     createObjectURL(blob) {
-      const u = `blob:obsidian-prism/${urlSeq++}`;
+      const u = `blob:agy-prism-studio/${urlSeq++}`;
       createdUrls.push({ url: u, type: blob?.type || '' });
       return u;
     },
@@ -881,8 +881,8 @@ test('wallpaper-service: get-media-blob supports <= 8 MB images, rejects > 8 MB 
     await svc.dispose();
   }
 
-  // Native picker: Windows zero-PowerShell compiled obsidian-prism-watcher.exe --pick-file
-  const fakeWatcherExe = path.join(tmpDir, 'obsidian-prism-watcher.exe');
+  // Native picker: Windows zero-PowerShell compiled agy-prism-studio-watcher.exe --pick-file
+  const fakeWatcherExe = path.join(tmpDir, 'agy-prism-studio-watcher.exe');
   fs.writeFileSync(fakeWatcherExe, 'stub-exe', 'utf8');
   const winCalls = [];
   const winSvc = createWallpaperService({
@@ -1250,7 +1250,7 @@ test('wallpaper-settings-ui.js: 0 innerHTML, 8 locales + yue migration, 5+1 anti
           grpAppearance: 'Appearance',
           grpBeta: 'Beta Features',
           betaPlaceholderNotice: 'Note: This section contains experimental features that are off by default and may evolve across versions.',
-          sectionTitle: 'Obsidian Prism',
+          sectionTitle: 'AGY Prism Studio',
         }),
         isZh: () => activeLang.startsWith('zh'),
         resolveSettingRowActiveValue: (k) => cdp.DEFAULT_CONFIG[k],
@@ -1594,7 +1594,7 @@ test('red-team #229 [P1-3]: pick-media single-flight mutex, dispose() kills orph
   const tmpDir = mkTempDir('prism-wp-rt-p13-');
   const pngA = path.join(tmpDir, 'a.png');
   const pngB = path.join(tmpDir, 'b.png');
-  const fakeWatcherExe = path.join(tmpDir, 'obsidian-prism-watcher.exe');
+  const fakeWatcherExe = path.join(tmpDir, 'agy-prism-studio-watcher.exe');
   fs.writeFileSync(pngA, makeValidPngBuffer(48));
   fs.writeFileSync(pngB, makeValidPngBuffer(64));
   fs.writeFileSync(fakeWatcherExe, 'stub');
@@ -1916,7 +1916,7 @@ test('red-team #229 [P1-2] & #230 [P0-1, P1-7, P2-3, P2-4]: no bootWpCfg token i
         version: '1.0.7-beta.3',
         lazyFold: false,
         getLang: () => activeLang,
-        uiText: () => ({ grpAppearance: 'Appearance', sectionTitle: 'Obsidian Prism' }),
+        uiText: () => ({ grpAppearance: 'Appearance', sectionTitle: 'AGY Prism Studio' }),
         isZh: () => activeLang.startsWith('zh'),
         resolveSettingRowActiveValue: (k) => cdp.DEFAULT_CONFIG[k],
         isSettingButtonMatch: (_k, vj, cur) => vj === JSON.stringify(cur),

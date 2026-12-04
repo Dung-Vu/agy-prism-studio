@@ -177,7 +177,7 @@ let destroyed = false;
 let internalDomMutating = false;
 let pendingHiddenFullSync = false;
 
-// 细粒度增量同步标记与脏节点队列
+// Fine-grained incremental sync flags & dirty-node queue
 const dirtyAddedRoots = new Set();
 const dirtyCollapsibleTargets = new Set();
 const dirtyBgCmds = new Set();
@@ -538,7 +538,7 @@ notifyMascot('host-sleep', { sleep: chatSleep });
 }
 };
 
-// Domain Controllers (零 Proxy 显式薄委托)
+// Domain Controllers (zero-Proxy explicit thin delegates)
 const noopFn = () => null;
 const mkStub = (ks, ov) => { const o = { ...(ov || {}) }; for (const k of ks.split('|')) if (k && !(k in o)) o[k] = noopFn; return o; };
 const mkDel = (res, ks, ext) => { const o = ext ? O.defineProperties({}, O.getOwnPropertyDescriptors(ext)) : {}; for (const k of ks.split('|')) o[k] = (...a) => { const c = res(); return isFn(c?.[k]) ? c[k].apply(c, a) : null; }; return o; };
@@ -752,7 +752,7 @@ const crystalArrived = Boolean(cp && cp !== lastCrystalPrismCore);
 lastCrystalPrismCore = cp || null;
 lastAbsorbedSyncKey = key;
 safe(() => tel?.sync?.(cfg)); safe(() => eff?.sync?.(cfg));
-// Ch14（effortSlider）晚到挂载 __agCrystalPrismCore 时补刷模型选择面板，确保已展开面板的水晶条立即激活
+// Refresh model picker panel when Ch14 (effortSlider) lazy-mounts __agCrystalPrismCore so open crystal bars activate immediately
 if (crystalArrived) syncMP(latestPrimaryModelInfo);
 safe(() => { if (hiMode === 'auto' && curLang !== 'vi') { hiInst?.destroy?.(); ra(de(), 'data-ag-prism-host-i18n'); } else if (isFn(hiInst?.setMode)) hiInst.setMode(hiMode === 'on' ? 'on' : hiMode === 'off' ? 'off' : 'auto'); });
 safe(() => th?.sync?.(cfg)); safe(() => (onOffMode('omniModule') === 'off' ? omni?.destroy?.() : omni?.sync?.(cfg, meta)));
@@ -1166,14 +1166,14 @@ if (tid === 'input-send-button') return 'arrow-up-launch';
 
 const lc = (k) => lcw(ga(btn, k)).trim(), aria = lc('aria-label'), title = lc('title'), tip = lc('data-tooltip-id');
 const origSvg = findOriginalHostSvg(btn), svgCls = lcw(ga(origSvg, 'class') || origSvg?.className);
-const rawLbl = aria || title, okTxt = !/\blucide-/.test(svgCls) && rawLbl.length <= 32 && !/[:：\r\n]/.test(rawLbl) && !/[:：\r\n]/.test(tip);
+const rawLbl = aria || title, okTxt = !/\blucide-/.test(svgCls) && rawLbl.length <= 32 && !/[:\r\n]/.test(rawLbl) && !/[:\r\n]/.test(tip);
 const shortMeta = `${tid} ${rawLbl} ${tip}`, labelMeta = `${rawLbl} ${tip}`;
 
-if (/\blucide-copy\b/.test(svgCls) || (okTxt && /\bcopy\b|复制|複製|コピー/.test(shortMeta))) return 'copy-check';
-if (/\blucide-panel-left\b/.test(svgCls) || (okTxt && /(?:toggle|open|close|show|hide)\s+(?:the\s+)?(?:side\s*panel|sidebar)|切换侧边栏|切換側邊欄|折叠侧边栏|展开侧边栏|サイドバー/.test(labelMeta))) return 'panel-left';
+if (/\blucide-copy\b/.test(svgCls) || (okTxt && /\bcopy\b|sao chép/.test(shortMeta))) return 'copy-check';
+if (/\blucide-panel-left\b/.test(svgCls) || (okTxt && /(?:toggle|open|close|show|hide)\s+(?:the\s+)?(?:side\s*panel|sidebar)|thanh bên/.test(labelMeta))) return 'panel-left';
 const role = ga(btn, 'role');
-if (tid === 'settings-button' || tid === 'open-settings-button' || /\blucide-settings\b/.test(svgCls) || (okTxt && (/^(?:open\s+)?settings$|^(?:打开)?设置$|^設定$/.test(rawLbl) || (!rawLbl && /^(?:open[-_\s]?)?settings(?:\b|[-_])/.test(tip))) && role !== 'menuitem' && role !== 'tab')) return 'settings-gear';
-if (!cl(btn, '.agy-composer-footer') && cl(btn, `${S_IB},${S_CC}`) && !/\blucide-(?:x|trash|minus|circle-x)\b/.test(svgCls) && !/\b(?:remove|delete|close|clear|dismiss)\b|移除|删除|刪除|关闭|關閉/.test(shortMeta) && (/^(?:attachment|add-context|composer-plus|input-add)-button$/.test(tid) || /\blucide-plus\b/.test(svgCls) || (okTxt && /\battach|\badd\b|upload|context|附件|添加/.test(shortMeta)))) return 'plus-spin';
+if (tid === 'settings-button' || tid === 'open-settings-button' || /\blucide-settings\b/.test(svgCls) || (okTxt && (/^(?:open\s+)?settings$|^(?:mở\s+)?cài đặt$/.test(rawLbl) || (!rawLbl && /^(?:open[-_\s]?)?settings(?:\b|[-_])/.test(tip))) && role !== 'menuitem' && role !== 'tab')) return 'settings-gear';
+if (!cl(btn, '.agy-composer-footer') && cl(btn, `${S_IB},${S_CC}`) && !/\blucide-(?:x|trash|minus|circle-x)\b/.test(svgCls) && !/\b(?:remove|delete|close|clear|dismiss)\b|gỡ|xóa|đóng/.test(shortMeta) && (/^(?:attachment|add-context|composer-plus|input-add)-button$/.test(tid) || /\blucide-plus\b/.test(svgCls) || (okTxt && /\battach|\badd\b|upload|context|đính kèm|thêm/.test(shortMeta)))) return 'plus-spin';
 return '';
 };
 
@@ -1440,7 +1440,7 @@ EXT_ZH_UI_SEL;
     const next = isInc && !pruneOld ? null : new Set();
     const bleedVps = new Map();
     const maxScrollTop = (v) => mx(0, (v.scrollHeight || 0) - (v.clientHeight || 0));
-    // 先读后写：仅对本轮新发现的宽表格祖先采样滚动基准，无新表格时热路径零 scrollHeight 读取
+    // Read-then-write: sample scroll baseline only for newly found wide-table ancestors (0 scrollHeight reads on hot path)
     for (const h of hosts) {
       if (isDis(h)) continue;
       const vp = cl(h, S_VP);
@@ -1465,7 +1465,7 @@ EXT_ZH_UI_SEL;
       for (const e of bleedEls) if (!next.has(e)) { ra(e, A_BL); bleedEls.delete(e); }
       for (const e of next) { setAttrIfChanged(e, A_BL, '1'); bleedEls.add(e); }
     }
-    // 批量写完宽表格撑宽属性后，统一读取新高度并补偿滚动位置
+    // After batch-writing wide-table styles, read new height once and compensate scroll offset
     if (!bleedVps.size) return;
     const scrollWrites = [];
     for (const [vp, [prevMax, prevTop, shouldPin]] of bleedVps) {
@@ -2045,7 +2045,7 @@ if (hb) dirtyAddedRoots.add(el);
     if (qBtn && !qBtn.disabled && (/send/i.test(`${ga(qBtn, 'aria-label') || ''} ${qBtn[K_TC] || ''}`) || qs(qBtn, '.lucide-arrow-right,.lucide-arrow-up,.lucide-send'))) streamChoreoCtl.triggerSendLaunch?.(qBtn, qBtn);
     const sbRow = cl(t, S_SBR);
     if (sbRow && !isSbAct(t)) streamChoreoCtl.prepareConvSwitchExit?.(sbRow);
-    const copyBtn = cl(t, `[${A_IC}="copy-check"]`) || cl(t, 'pre button, button[aria-label*="Copy" i], button[aria-label*="复制"]');
+    const copyBtn = cl(t, `[${A_IC}="copy-check"]`) || cl(t, 'pre button, button[aria-label*="Copy" i], button[aria-label*="Sao chép" i]');
     if (copyBtn && !copyBtn.disabled && !isThoughtIsolatedNode(copyBtn)) {
       if (ga(copyBtn, A_IC) === 'copy-check' && !motionReduced() && isFn(motionEngine?.triggerIcon)) safe(() => motionEngine.triggerIcon(copyBtn, 'check', { revertAfterMs: 1600 }));
       notifyMascot('code-copied');
@@ -2356,7 +2356,7 @@ runSync(true);
 if (homeStudioCtl.wasHero() && isStudioHome()) refUsage();
 };
 const prismRuntimeApi = {
-brand: 'Obsidian Prism', version: VERSION, legacyApiVersion: LEGACY_API_VERSION, codeHash: CODE_HASH,
+brand: 'AGY Prism Studio', version: VERSION, legacyApiVersion: LEGACY_API_VERSION, codeHash: CODE_HASH,
 flattenCss: flattenMainStyleSheet, saveSettingsBatch,
 refreshConfig(next) {
 if (next && typeof next === 'object') {
@@ -2384,7 +2384,7 @@ syncAbsorbed: () => syncAbsorbedModules(true),
 getState() {
 const ca = convAuraCtl.getInstance(), ac = !!(ca?.host?.[K_IC]), rm = rippleCtl.getMount(), rmOn = !!(rm?.canvas?.[K_IC]);
 return {
-brand: 'Obsidian Prism', version: VERSION, cfg: normalizeConfigShape(cfg), motionLevel: getMotionLevel(), lightPreset: getLightPreset(),
+brand: 'AGY Prism Studio', version: VERSION, cfg: normalizeConfigShape(cfg), motionLevel: getMotionLevel(), lightPreset: getLightPreset(),
 hasThoughtModule: !!getTh(), hasOmniModule: !!W.__agPrismOmni, hasSidebarStudio: !!W.__agPrismSidebar,
 hasContextMenu: !!getCtx(), hasHostEnhancer: isFn(hostEnhancerCtl?.getDebugState),
 usageRecordsCount: homeStudioCtl.getUsageRecordsCount(), hasPanel: homeStudioCtl.hasConnectedPanel(),

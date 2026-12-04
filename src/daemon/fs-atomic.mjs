@@ -1,4 +1,4 @@
-// Obsidian Prism 原子落盘、符号链接守卫与受限 Git/JSON 工具（Tier 0）
+// AGY Prism Studio atomic disk writes, symlink guards, and restricted Git/JSON helpers (Tier 0)
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
@@ -38,7 +38,7 @@ export function serializeJsonForEval(val) {
   );
 }
 
-// 大载荷（>4 KiB）改走 V8 C++ JSON.parse 快速路径，避免渲染器主线程编译巨型 JS 对象字面量
+// Route large payloads (>4 KiB) through V8 C++ JSON.parse fast path instead of compiling huge JS object literals on the renderer main thread
 export function formatJsonArgForEval(val) {
   const safeJson = serializeJsonForEval(val);
   return safeJson.length > 4096 ? `JSON.parse(${serializeJsonForEval(safeJson)})` : safeJson;
@@ -119,7 +119,7 @@ export function writeFileAtomicSync(targetPath, content, { mode = 0o600 } = {}) 
       }
     }
     if (!renamed) {
-      // Windows 兼容回退：句柄短暂占用导致 renameSync 失败时先复核非符号链接再覆盖目标并清理临时文件
+      // Windows fallback: if renameSync fails due to brief file handle lock, re-verify non-symlink target before overwriting and cleaning temp file
       if (process.platform === 'win32' && ['EBUSY', 'EPERM', 'EACCES', 'EEXIST'].includes(lastErr?.code)) {
         assertNotSymlinkSync(dir, 'target directory');
         assertNotSymlinkSync(resolvedTarget, 'target file');

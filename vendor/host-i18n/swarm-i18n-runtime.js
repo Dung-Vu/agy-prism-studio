@@ -1,5 +1,5 @@
 /**
- * Obsidian Prism — Issue #18 Layer B: On-Demand Swarm Board Sidecar Localization Runtime
+ * AGY Prism Studio — Issue #18 Layer B: On-Demand Swarm Board Sidecar Localization Runtime
  * Zero-dependency UMD runtime (CommonJS + Browser IIFE) dedicated strictly to
  * `plugin://swarm--swarm_board-<port>/` OOPIF Webviews.
  *
@@ -30,14 +30,14 @@
  var SKIP_SUBTREE_TAGS = { SCRIPT: 1, STYLE: 1, NOSCRIPT: 1, CODE: 1, PRE: 1, CANVAS: 1, IFRAME: 1, VIDEO: 1, AUDIO: 1, TEMPLATE: 1, TEXTAREA: 1, KBD: 1 };
  var SKIP_SUBTREE_IDS = { 'ov-frame': 1, raw: 1, 'raw-meta': 1, 'swarm-title': 1, 'ag-usage-monitor-capsule': 1, 'ag-usage-monitor-portal': 1 };
  var SELECT_WHITELIST_IDS = { 'f-agent': 1, 'f-mention': 1, 'f-channel': 1, 'replay-timing': 1 };
-  // 元素及其后代文本绝对豁免（动态内容、成员名、消息正文、代码、路径等）
+  // Strictly exempt elements & descendants (dynamic content, member names, messages, code, paths)
   var EXEMPT_TEXT_CLASSES = {
   'msg-body': 1, 'sys-text': 1, 'msg-author': 1, 'msg-to': 1, mention: 1, 'msg-channel': 1, 'seq-ref': 1,
   'o2-thg': 1, 'o2-runt': 1, 'o2-runnote': 1, 'o2-runsum': 1, 'o2-donem': 1, 'o2-who': 1, 'o2-mauth': 1,
   'o2-mrole': 1, 'o2-mts': 1, 'o2-sttxt': 1, 'o2-ack': 1, 'o2-rcap': 1, 'o2-tvcap': 1, 'o2-rwhen': 1,
   'o2-tvwhen': 1, 'o2-wchip': 1, 'o2-mnow': 1, 'o2-sttag': 1, 'hv-cht': 1, 'hv-rh': 1, 'hv-rl': 1, 'hv-nm': 1, 'ov-who': 1,
   };
-  // 属性安全翻译列表（绝不触碰 value / data-* / id / class / href / src）
+  // Safe translatable attrs (never touch value/data-*/id/class/href/src)
   var TRANSLATABLE_ATTRS = ['title', 'aria-label', 'placeholder', 'alt'];
  var SAFE_ATTR_ONLY_CLASSES = { 'msg-channel': 1, mention: 1, 'o2-sttag': 1, 'hv-row': 1 };
  var BUILTIN_THREAD_TITLES = { Other: 1, Tasks: 1, 'Needs you': 1, Stuck: 1, 'Waiting on @coordinator': 1 };
@@ -379,7 +379,7 @@
   var tag = getTag(el);
   var id = getId(el);
   if (id === 'gif-modal-title') return { allow: false, isOption: false };
-  // <select>/<option> 严格白名单
+  // Strict <select>/<option> allowlist
   if (tag === 'OPTION') {
    var sel = findAncestorSelect(el.parentElement);
    var selId = sel ? getId(sel) : '';
@@ -391,7 +391,7 @@
   if (tag === 'SELECT') {
    return { allow: false, isOption: false };
   }
-  // #channel-tabs 严格隔离：仅译 All 按钮文本（data-channel=""），自定义频道名绝不触碰
+  // #channel-tabs: only translate All (data-channel=""); keep custom channel names untouched
   if (isInsideChannelTabs(el)) {
    var tabBtn = findAncestorChannelTab(el);
    if (tabBtn && getAttr(tabBtn, 'data-channel') === '' && trimmedText === 'All') {
@@ -399,25 +399,25 @@
   }
    return { allow: false, isOption: false };
   }
-    // .o2-thn 正文豁免，仅允许 .o2-thn > span（Now）
+    // Exempt .o2-thn body; allow only .o2-thn > span (Now)
   if (hasClass(el, 'o2-thn')) {
    return { allow: false, isOption: false };
   }
   if (tag === 'SPAN' && el.parentElement && hasClass(el.parentElement, 'o2-thn')) {
    return { allow: true, isOption: false };
   }
-  // .o2-askb 正文/标题豁免，仅允许 .o2-askon
+  // Exempt .o2-askb body/title; allow only .o2-askon
   if (hasClass(el, 'o2-askon')) {
    return { allow: true, isOption: false };
   }
-  // .o2-tt 直接任务标题豁免，仅允许内部 .o2-tw
+  // Exempt direct .o2-tt title; allow inner .o2-tw only
   if (hasClass(el, 'o2-tw')) {
    return { allow: true, isOption: false };
   }
   if (hasClass(el, 'o2-tt')) {
    return { allow: false, isOption: false };
   }
-  // .o2-mtag：仅允许 swarm-member-seen 与 swarm-member-channels 的 "all channels"
+  // .o2-mtag: allow only swarm-member-seen and "all channels"
   if (hasClass(el, 'o2-mtag')) {
    var mTid = getAttr(el, 'data-testid') || '';
    if (mTid === 'swarm-member-seen') return { allow: true, isOption: false };
@@ -426,11 +426,11 @@
   }
    return { allow: false, isOption: false };
   }
-  // .o2-tht > b 仅译内置兜底标题（Other / Tasks / Needs you / Stuck / Waiting on @coordinator）
+  // .o2-tht > b: translate built-in fallback headings only
   if (tag === 'B' && el.parentElement && hasClass(el.parentElement, 'o2-tht')) {
    return { allow: Boolean(BUILTIN_THREAD_TITLES[trimmedText]), isOption: false };
   }
-  // 向上检查组合与类名豁免
+  // Ancestor class/container exemptions
   var cur = el;
   while (cur && cur.nodeType === 1) {
    var cid = getId(cur);
@@ -443,27 +443,27 @@
    if (hasAnyClass(cur, EXEMPT_TEXT_CLASSES)) {
       return { allow: false, isOption: false };
   }
-   // .o2-goal p 与 .o2-goal b 豁免（仅 .o2-glbl 可译）
+   // Exempt .o2-goal p/b (only .o2-glbl translatable)
    if ((ctag === 'P' || ctag === 'B') && cur.parentElement && hasClass(cur.parentElement, 'o2-goal')) {
     return { allow: false, isOption: false };
   }
-   // .o2-cb b / .o2-cb p 豁免
+   // Exempt .o2-cb b/p
    if ((ctag === 'B' || ctag === 'P') && cur.parentElement && hasClass(cur.parentElement, 'o2-cb')) {
       return { allow: false, isOption: false };
   }
-   // .o2-lb p（协调者动态摘要）豁免
+   // Exempt .o2-lb p (dynamic coordinator summary)
    if (ctag === 'P' && cur.parentElement && hasClass(cur.parentElement, 'o2-lb')) {
     return { allow: false, isOption: false };
   }
-   // .o2-askb 内部除了已提前放行的 .o2-askon 外一律豁免
+   // Exempt .o2-askb except allowed .o2-askon
    if (hasClass(cur, 'o2-askb')) {
       return { allow: false, isOption: false };
   }
-   // .o2-thn 内部除已提前放行的直接 > span 外一律豁免
+   // Exempt .o2-thn except direct > span
    if (hasClass(cur, 'o2-thn')) {
     return { allow: false, isOption: false };
   }
-   // .o2-mtag 内部除上面放行的之外一律豁免
+   // Exempt .o2-mtag except allowed entries above
    if (hasClass(cur, 'o2-mtag')) {
       return { allow: false, isOption: false };
   }
@@ -478,7 +478,7 @@
   if (hasClass(el, 'ov-who')) return false;
   if (getAttr(el, 'data-testid') === 'swarm-member-owner') return true; // title="Runs on ..."
   if (hasAnyClass(el, SAFE_ATTR_ONLY_CLASSES)) return true;
-  // #channel-tabs 仅允许 All 按钮（data-channel=""）与 #main 按钮（data-channel="main"）的 title
+  // #channel-tabs: allow title only on All and #main buttons
   if (isInsideChannelTabs(el)) {
    if (hasClass(el, 'channel-tab') || getAttr(el, 'data-testid') === 'swarm-channel-tab') {
     var ch = getAttr(el, 'data-channel');
@@ -486,7 +486,7 @@
   }
    return getId(el) === 'channel-tabs';
   }
-  // 豁免正文区域内元素不翻译属性（除非属于上面已放行的 SAFE_ATTR_ONLY_CLASSES）
+  // Skip attr translation in body regions unless in SAFE_ATTR_ONLY_CLASSES
   var cur = el;
   while (cur && cur.nodeType === 1) {
    var cid = getId(cur);
@@ -519,16 +519,16 @@
   if (!win || !doc || !doc.documentElement) {
    return makeInactive(false, 'skipped-no-dom', 'no-document');
   }
-  // 门禁 1：严格 URL 校验
+  // Gate 1: strict URL check
   if (!allowNonSwarmLocation && !isSwarmHostLocation(win.location)) {
    return makeInactive(false, 'skipped-non-swarm-url', 'url-mismatch');
   }
-  // 门禁 2：DOM 哨兵检查（若文档仍在 loading 允许延后一次检查）
+  // Gate 2: DOM sentinel check (defer once if still loading)
   var readyState = String(doc.readyState || 'complete');
   if (!hasSwarmDomSentinel(doc) && readyState !== 'loading') {
    return makeInactive(false, 'skipped-non-swarm-dom', 'missing-sentinel');
   }
-  // 门禁 3：外部 ASAR 汉化礼让
+  // Gate 3: yield to external ASAR localization
   var extReason = detectExternalSwarmI18n(win, doc);
   if (extReason) {
    return makeInactive(true, 'yielded', extReason);
@@ -688,7 +688,7 @@
       if (node.nodeType !== 1) return;
    if (isCompletelySkippedSubtree(node)) return;
    processElementAttrs(node, customUi);
-   // 门禁 4 & SVG 内部跳过（保留 SVG 自身 aria-label / title 翻译，不深入其内部节点）
+   // Gate 4 & skip SVG internals (keep SVG aria-label/title)
    if (getTag(node) === 'SVG') return;
    var children = node.childNodes;
    if (!children || !children.length) return;

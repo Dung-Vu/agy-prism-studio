@@ -171,34 +171,34 @@ test('isSettled() enters true 0fps sleep after >=1.1s convergence and immediatel
       }),
     });
 
-    // 入场未满 1.1s 时严禁提前报 settled
+    // Must not report settled before 1.1s entrance completes
     assert.equal(vial.isSettled(), false, 'Must not report settled before 1.1s entry age');
     for (let i = 0; i < 15; i++) vial.step(0.05); // 0.75s
     assert.equal(vial.isSettled(), false, 'Must remain unsettled at 0.75s');
 
-    // 推进超过 1.1s（累计 1.25s），液位与波能静止收敛 -> true
+    // Advance past 1.1s (1.25s total); level & wave settle -> true
     for (let i = 0; i < 10; i++) vial.step(0.05); // +0.5s = 1.25s
     assert.equal(vial.isSettled(), true, 'Must report settled after >=1.1s when calm');
 
-    // 1. setLevel 立即恢复 false，插值误差收敛 < 0.001 后恢复 true
+    // 1. setLevel resets to false immediately; returns true once interp error < 0.001
     vial.setLevel(0.78);
     assert.equal(vial.isSettled(), false, 'setLevel must immediately wake isSettled() -> false');
     for (let i = 0; i < 40; i++) vial.step(0.04);
     assert.equal(vial.isSettled(), true, 'Must re-settle once level interpolation error < 0.001');
 
-    // 2. agitate 立即恢复 false，阻尼耗散后恢复 true
+    // 2. agitate resets to false immediately; returns true once wave damping settles
     vial.agitate(2.0);
     assert.equal(vial.isSettled(), false, 'agitate must immediately wake isSettled() -> false');
     for (let i = 0; i < 120; i++) vial.step(0.04);
     assert.equal(vial.isSettled(), true, 'Must re-settle after slosh waves decay');
 
-    // 3. tilt 立即恢复 false，水平仪回正后恢复 true
+    // 3. tilt resets to false immediately; returns true once level pendulum settles
     vial.tilt(0.32);
     assert.equal(vial.isSettled(), false, 'tilt must immediately wake isSettled() -> false');
     for (let i = 0; i < 100; i++) vial.step(0.04);
     assert.equal(vial.isSettled(), true, 'Must re-settle after tilt pendulum stabilizes');
 
-    // 4. 主题切换立即恢复 false，重绘新主题帧后恢复 true
+    // 4. theme switch resets to false immediately; returns true after repainting new theme frame
     themeDark = false;
     assert.equal(vial.isSettled(), false, 'Theme switch must immediately flip isSettled() -> false');
     vial.step(0.016);
@@ -283,7 +283,7 @@ test('mountPhysicalWaterVial renders high-contrast daylight borosilicate glass &
     inst.step(0.016);
     assert.deepEqual(canvas.drawnLabels.slice(0, 3), ['250k', '500k', '750k']);
 
-    // 浅色白昼模式对比度校验：管壁折射 rgba(30, 64, 175, 0.28)、皇家钴蓝-晴空蓝水柱、rgba(30, 41, 59, 0.62) 刻度字
+    // Daylight mode contrast check: glass refraction rgba(30, 64, 175, 0.28), cobalt-to-azure liquid, rgba(30, 41, 59, 0.62) scale ticks
     canvas.fillStyles.length = 0;
     canvas.gradStops.length = 0;
     curState = { ...curState, isDark: false, fill: 0.42, streaming: false };

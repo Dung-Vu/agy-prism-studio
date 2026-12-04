@@ -1,9 +1,9 @@
-// Windows 原生纯编译文件/目录选择器定位与安全调用辅助（零 PowerShell / 零 EncodedCommand / 零 Add-Type）
+// Windows native compiled file/folder picker discovery & safe invocation helper (0 PowerShell / 0 EncodedCommand / 0 Add-Type)
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-export const WATCHER_EXE_NAME = 'obsidian-prism-watcher.exe';
+export const WATCHER_EXE_NAME = 'agy-prism-studio-watcher.exe';
 
 function isSafeRegularExeFile(candidatePath, lstatFn = fs.lstatSync) {
   if (typeof candidatePath !== 'string' || !candidatePath.trim()) return false;
@@ -18,9 +18,9 @@ function isSafeRegularExeFile(candidatePath, lstatFn = fs.lstatSync) {
 }
 
 /**
- * 查找已安装的纯编译 C# obsidian-prism-watcher.exe 路径。
- * 优先级：显式参数 > 环境变量 AG_PRISM_WATCHER_EXE > %LOCALAPPDATA%\obsidian-prism\obsidian-prism-watcher.exe > rootDir 下同名文件。
- * 严格拒绝符号链接，未安装时返回 null 由调用方优雅回退为手动输入提示。
+ * Resolve installed C# agy-prism-studio-watcher.exe path.
+ * Priority: explicit arg > AG_PRISM_WATCHER_EXE > %LOCALAPPDATA%\agy-prism-studio\agy-prism-studio-watcher.exe > rootDir.
+ * Rejects symlinks; returns null when absent so callers fall back gracefully to manual input prompts.
  */
 export function resolveWindowsWatcherExePath(opts = {}) {
   const env = opts.env || process.env;
@@ -40,7 +40,7 @@ export function resolveWindowsWatcherExePath(opts = {}) {
     typeof env.LOCALAPPDATA === 'string' && env.LOCALAPPDATA.trim()
       ? env.LOCALAPPDATA.trim()
       : path.join(os.homedir(), 'AppData', 'Local');
-  candidates.push(path.join(localAppData, 'obsidian-prism', WATCHER_EXE_NAME));
+  candidates.push(path.join(localAppData, 'agy-prism-studio', WATCHER_EXE_NAME));
   if (typeof opts.rootDir === 'string' && opts.rootDir.trim()) {
     candidates.push(path.join(opts.rootDir.trim(), WATCHER_EXE_NAME));
   }

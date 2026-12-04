@@ -1,4 +1,4 @@
-// .bundle-cache.json v2 格式常量、完整性校验器与只读冻结辅助（纯无状态逻辑）
+// .bundle-cache.json v2 format constants, integrity validators & read-only freeze helpers (pure stateless)
 'use strict';
 
 const path = require('path');
@@ -17,7 +17,7 @@ const SHA256_HEX_RE = /^[0-9a-f]{64}$/;
 const CODE_HASH_RE = /^[0-9a-z]{1,16}$/;
 const BUNDLE_CACHE_ROOT_MEM_TTL_MS = 500;
 
-// 通道附属分片槽位（如 Ch8 轻桩与 2D 标准分包），不污染 CHANNEL_CACHE_NAMES 唯一 16 通道清单
+// Auxiliary channel shard slots (e.g. Ch8 stub & 2D standard pack) kept separate from the 16-entry CHANNEL_CACHE_NAMES list
 const CHANNEL_SUB_SLOTS = Object.freeze({
   periodicPickerStub: Object.freeze({
     parentChannel: 'periodicPicker',

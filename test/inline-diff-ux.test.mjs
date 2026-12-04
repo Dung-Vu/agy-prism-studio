@@ -1,4 +1,4 @@
-// Inline Diff UX 专项回归单测：固定 Header 不进滚动体、自然行号升序、匹配本步高亮与平滑滚动、#ag-prism-overlay-portal 隔离容器、0 C类负优化
+// Inline Diff UX regression tests: fixed header outside scroll body, ascending line numbers, focus highlight & smooth scroll, #ag-prism-overlay-portal isolation, 0 visual regressions
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

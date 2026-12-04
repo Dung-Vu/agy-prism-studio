@@ -240,7 +240,7 @@ function makeFakeElement(tag, docRef, opts = {}) {
   return el;
 }
 
-// ── 1 & 2: Issue #97 主页闪烁修复 + 原地 resize 不销毁重建 WebGL2 + 0fps 休眠 ──
+// -- 1 & 2: Issue #97 home flicker fix + in-place WebGL2 resize (no rebuild) + 0fps sleep --
 test('Performance Fitness 1 & 2: home-ripple-host 120ms resize debounce, in-place WebGL2 resize (0 program rebuild), sync wake(true) anti-flicker, and strict 0fps sleep', () => {
   const rippleCoreSrc = fs.readFileSync(path.join(ROOT, 'ripple-core.js'), 'utf8');
   const hostSrc = fs.readFileSync(path.join(ROOT, 'home-ripple-host.js'), 'utf8');
@@ -304,7 +304,7 @@ test('Performance Fitness 1 & 2: home-ripple-host 120ms resize debounce, in-plac
   const m = ctl.getMount();
   assert.equal(m.field.mode, 'webgl2');
   assert.equal(m.glow.mode, 'webgl2');
-  // balanced 默认档（2x DPR）: ripple 封顶 1.5x, glow 低 DPR (<=1.25)
+  // balanced default (2x DPR): ripple capped 1.5x, glow low DPR (<=1.25)
   assert.equal(m.dpr, 1.5, 'balanced perf mode must cap ripple DPR at 1.5 on 2x screen');
   const fieldGl = m.canvas._glStats;
   const glowGl = m.glowCanvas._glStats;
@@ -314,7 +314,7 @@ test('Performance Fitness 1 & 2: home-ripple-host 120ms resize debounce, in-plac
   const initGlowDraws = glowGl.drawArrays;
   assert.ok(initFieldDraws >= 1 && initGlowDraws >= 1);
 
-  // Issue #97 核心验证：侧边栏打开设置 data-ag-cs-resizing="1"，连续 20 帧宽度变化期间 0 重建、0 尺寸重设、0 闪烁
+  // Issue #97: sidebar resizing sets data-ag-cs-resizing="1"; across 20 width-change frames: 0 rebuilds, 0 resizes, 0 flicker
   html.setAttribute('data-ag-cs-resizing', '1');
   const widthBeforeDrag = m.canvas.width;
   const drawsBeforeDrag = fieldGl.drawArrays;
@@ -327,7 +327,7 @@ test('Performance Fitness 1 & 2: home-ripple-host 120ms resize debounce, in-plac
   assert.equal(fieldGl.deleteProgram, 0, 'Must NEVER dispose WebGL2 program during sidebar resize');
   assert.equal(fieldGl.createProgram, 1, 'Must NEVER recreate WebGL2 program during sidebar resize');
 
-  // 释放 resizing，120ms 防抖到期 -> 原地 resize + 同帧同步 wake(true) 绘制（无需等下一次 rAF！）
+  // Clear resizing, 120ms debounce expires -> in-place resize + sync wake(true) draw in same turn (no wait for next rAF)
   html.removeAttribute('data-ag-cs-resizing');
   const fieldDrawsPreFlush = fieldGl.drawArrays;
   const glowDrawsPreFlush = glowGl.drawArrays;
@@ -339,27 +339,27 @@ test('Performance Fitness 1 & 2: home-ripple-host 120ms resize debounce, in-plac
   assert.ok(fieldGl.drawArrays > fieldDrawsPreFlush, 'Sync wake(true) must repaint glyph field in same frame after canvas.width reset (anti-#97 flicker)');
   assert.ok(glowGl.drawArrays > glowDrawsPreFlush, 'Sync wake(true) must repaint brand glow in same frame after resize');
 
-  // 严格 0fps 休眠：隐藏 / 失焦 / 周期表开启 / 静置 >1200ms
+  // Strict 0fps sleep: hidden / blur / picker open / idle >1200ms
   clock.advance(1800, 32);
   assert.equal(m.sleeping, true, 'Idle home ripple must settle to 0fps sleep after intro');
   assert.equal(clock.rafs.size, 0, '0 rAF scheduled in idle sleep');
   assert.equal(clock.timers.size, 0, '0 timers scheduled in idle sleep');
 
-  // 模拟窗口失焦 -> 0fps
+  // Simulate window blur -> 0fps
   m.onMove({ clientX: 200, clientY: 200 });
   assert.equal(clock.rafs.size, 1);
   winBus.dispatch('blur');
   assert.equal(m.sleeping, true);
   assert.equal(clock.rafs.size, 0, 'window.blur must immediately cancel rAF to 0fps');
 
-  // 周期表打开 -> 0fps
+  // Picker open -> 0fps
   winBus.dispatch('focus');
   html.setAttribute('data-ag-pp-open', '1');
   for (const mo of mos) mo.cb([]);
   assert.equal(m.sleeping, true);
   assert.equal(clock.rafs.size, 0, 'data-ag-pp-open="1" must enforce 0fps sleep');
 
-  // document.hidden -> 0x0 VRAM 回收 + 0fps
+  // document.hidden -> 0x0 VRAM reclaim + 0fps
   html.removeAttribute('data-ag-pp-open');
   doc.hidden = true;
   docBus.dispatch('visibilitychange');
@@ -372,7 +372,7 @@ test('Performance Fitness 1 & 2: home-ripple-host 120ms resize debounce, in-plac
   assert.equal(clock.timers.size, 0);
 });
 
-// ── 3: conv-aura PR #102 native VSync + performance 60fps 封顶 + Issue #97 同步重绘 + swapCv 自愈 ──
+// -- 3: conv-aura PR #102 native VSync + performance 60fps cap + Issue #97 sync repaint + swapCv recovery --
 test('Performance Fitness 3: conv-aura native VSync pacing (~53-60fps), performance <=60fps cap, sync resize repaint, and webglcontextlost swapCv recovery', () => {
   const convAuraSrc = fs.readFileSync(path.join(ROOT, 'conv-aura.js'), 'utf8');
   const workerSrc = fs.readFileSync(path.join(ROOT, 'src', 'runtime', 'ripple-worker.js'), 'utf8');
@@ -469,14 +469,14 @@ test('Performance Fitness 3: conv-aura native VSync pacing (~53-60fps), performa
   const fps160 = glowDraws - drawsBefore160;
   assert.ok(fps160 >= 50 && fps160 <= 64, `PR #102 native 160Hz VSync expected 50..64 fps, got ${fps160}`);
 
-  // 2) performance 档位下软封顶 <= 60fps
+  // 2) Soft cap <= 60fps in performance mode
   html.setAttribute('data-ag-cs-perf-mode', 'performance');
   const drawsBeforePerf = glowDraws;
   clock.advance(1000, 3.333); // 300Hz
   const fpsPerf = glowDraws - drawsBeforePerf;
   assert.ok(fpsPerf <= 60, `performance mode must soft-cap FPS <= 60 on 300Hz, got ${fpsPerf}`);
 
-  // 3) Issue #97: 单次缩放 & 120ms 防抖结算均同步 wake(true) 立即重绘（不留 1 帧透明微闪！）
+  // 3) Issue #97: both single resize and 120ms debounce settle call sync wake(true) (no 1-frame blank flicker)
   clock.now += 500;
   const drawsPreSingleResize = glowDraws;
   roCb([{ contentRect: { width: 760, height: 600 } }]);
@@ -489,7 +489,7 @@ test('Performance Fitness 3: conv-aura native VSync pacing (~53-60fps), performa
   }
   html.removeAttribute('data-ag-cs-resizing');
   const drawsPreDebounceFlush = glowDraws;
-  // 仅触发 120ms timer，不手动 flush rAF -> 必须已同步重绘！
+  // Fire only the 120ms timer without flushing rAF -> must have already repainted synchronously
   const nextDue = Math.min(...[...clock.timers.values()].map((t) => t.due));
   clock.now = nextDue;
   for (const [id, t] of [...clock.timers.entries()]) {
@@ -497,14 +497,14 @@ test('Performance Fitness 3: conv-aura native VSync pacing (~53-60fps), performa
   }
   assert.ok(glowDraws > drawsPreDebounceFlush, 'flushPendingResize must synchronously paint via wake(true) to eliminate 1-frame flicker');
 
-  // 4) webglcontextlost -> swapCv() 替换画布并自愈（第 2 次降级 2D）
+  // 4) webglcontextlost -> swapCv() replaces canvas and recovers (2nd loss falls back to 2D)
   const firstCanvas = inst.canvas;
   assert.equal(typeof lastLostCb, 'function');
   lastLostCb();
   clock.advance(40, 16);
   assert.notEqual(inst.canvas, firstCanvas, 'onContextLost must replace canvas via swapCv()');
   assert.equal(mountedCanvases.length, 2);
-  // 再次 lost -> 第 2 次恢复降级 2D
+  // Second loss -> falls back to 2D
   lastLostCb();
   clock.advance(40, 16);
   assert.equal(mountedModes[mountedModes.length - 1], '2d', 'Repeated context loss must degrade safely to 2D');
@@ -514,7 +514,7 @@ test('Performance Fitness 3: conv-aura native VSync pacing (~53-60fps), performa
   assert.equal(clock.timers.size, 0);
 });
 
-// ── 4: ripple-worker 1x1 探针通过、120ms 超时/CSP 失败、webglcontextlost 回退、0fps/0 IPC 与 0 泄漏 ──
+// -- 4: ripple-worker 1x1 probe pass, 120ms timeout/CSP fallback, webglcontextlost recovery, 0fps/0 IPC & 0 leaks --
 test('Performance Fitness 4: ripple-worker 1x1 probe cache, 120ms timeout & CSP fallback, webglcontextlost swapCv recovery, 0 postMessage sleep, perf modes & disposeAll 0 leak', async () => {
   const workerSrc = fs.readFileSync(path.join(ROOT, 'src', 'runtime', 'ripple-worker.js'), 'utf8');
   const rippleCore = require(path.join(ROOT, 'ripple-core.js'));
@@ -590,7 +590,7 @@ test('Performance Fitness 4: ripple-worker 1x1 probe cache, 120ms timeout & CSP 
     };
   }
 
-  // 4a) 1x1 探针通过、缓存复用、transferControlToOffscreen 挂载、休眠 0 postMessage IPC 与 webglcontextlost 回退
+  // 4a) 1x1 probe pass, cache reuse, transferControlToOffscreen mount, 0 postMessage IPC on sleep & webglcontextlost fallback
   {
     const h = makeWorkerHarness({ mode: 'ok' });
     const p1 = await h.api.probeWorkerWebGL2({ timeoutMs: 80 });
@@ -616,7 +616,7 @@ test('Performance Fitness 4: ripple-worker 1x1 probe cache, 120ms timeout & CSP 
     await new Promise((r) => setTimeout(r, 10));
     assert.equal(sess.getStats().ready, true);
 
-    // 休眠后严格 0 postMessage IPC
+    // Strict 0 postMessage IPC once asleep
     sess.setPaused(true);
     h.doc.hidden = true;
     const msgsAtSleep = sess.getStats().postMessageCount;
@@ -624,7 +624,7 @@ test('Performance Fitness 4: ripple-worker 1x1 probe cache, 120ms timeout & CSP 
     assert.equal(sess.getStats().postMessageCount, msgsAtSleep, 'Hidden/paused worker must send 0 postMessage IPC');
     h.doc.hidden = false;
 
-    // 模拟 Worker 内 webglcontextlost -> 立即终止 Worker 并触发 onFallback（供宿主 swapCv() 切回主线程）
+    // Simulate webglcontextlost in Worker -> terminate Worker immediately & invoke onFallback (host swapCv() returns to main thread)
     const activeW = h.workers[h.workers.length - 1];
     activeW.onmessage({ data: { type: 'contextlost' } });
     assert.equal(activeW.terminated, true, 'webglcontextlost must immediately terminate worker');
@@ -633,7 +633,7 @@ test('Performance Fitness 4: ripple-worker 1x1 probe cache, 120ms timeout & CSP 
     assert.equal(sess.isContextLost(), true);
   }
 
-  // 4b) 探针 120ms 超时保护 + 0 泄漏
+  // 4b) Probe 120ms timeout protection + 0 leaks
   {
     const h = makeWorkerHarness({ mode: 'timeout' });
     const t0 = Date.now();
@@ -646,7 +646,7 @@ test('Performance Fitness 4: ripple-worker 1x1 probe cache, 120ms timeout & CSP 
     assert.equal(h.getCounts().revokedUrls, 1);
   }
 
-  // 4c) CSP 拦截 blob: 构造抛 SecurityError -> 零未捕获异常 + 自动回退 + 0 泄漏
+  // 4c) CSP blocks blob: with SecurityError -> 0 uncaught errors + auto fallback + 0 leaks
   {
     const h = makeWorkerHarness({ mode: 'csp-throw' });
     const fallbacks = [];
@@ -658,7 +658,7 @@ test('Performance Fitness 4: ripple-worker 1x1 probe cache, 120ms timeout & CSP 
     assert.equal(h.getCounts().revokedUrls, 1, 'CSP failure must still revoke Blob URL');
   }
 
-  // 4d) disposeAll() 彻底终止所有活跃 Worker + 三档性能模式校验
+  // 4d) disposeAll() terminates all active Workers + 3-tier performance mode check
   {
     const h = makeWorkerHarness({ mode: 'ok' });
     await h.api.probeWorkerWebGL2();
@@ -669,7 +669,7 @@ test('Performance Fitness 4: ripple-worker 1x1 probe cache, 120ms timeout & CSP 
     h.api.disposeAll();
     assert.equal(h.api.getActiveWorkerCount(), 0, 'disposeAll() must terminate all workers with 0 leaks');
 
-    // balanced / performance / quality 策略核验
+    // Verify balanced / performance / quality policies
     assert.equal(h.api.getPerfMode(h.doc), 'balanced');
     assert.equal(h.api.resolveRippleDpr(2, h.doc), 1.5);
     assert.ok(h.api.resolveGlowDpr(1, h.doc) === 0.7);
@@ -682,7 +682,7 @@ test('Performance Fitness 4: ripple-worker 1x1 probe cache, 120ms timeout & CSP 
     assert.equal(h.api.getPerfProfile(h.doc).msaa, true);
   }
 
-  // 4e) 首屏探针超时调优（PROBE_TIMEOUT_MS >= 500, INIT_TIMEOUT_MS >= 800）+ timeout 首次允许延迟重试 1 次（最多 1 次）
+  // 4e) Cold-start probe timeout tuning (PROBE_TIMEOUT_MS >= 500, INIT_TIMEOUT_MS >= 800) + at most 1 delayed retry on timeout
   {
     const h = makeWorkerHarness({ mode: 'timeout' });
     assert.ok(h.api.PROBE_TIMEOUT_MS >= 500, `PROBE_TIMEOUT_MS must be >= 500 to avoid Ch1 startup false timeout (got ${h.api.PROBE_TIMEOUT_MS})`);
@@ -694,12 +694,12 @@ test('Performance Fitness 4: ripple-worker 1x1 probe cache, 120ms timeout & CSP 
     assert.equal(first.retryable, true, 'First timeout failure must allow one delayed retry');
     assert.equal(h.getCounts().createdWorkers, 1);
 
-    // 冷却期内直接命中缓存不风暴重试
+    // Cooldown hits cache without retry storm
     const duringCooldown = await h.api.probeWorkerWebGL2({ timeoutMs: 25 });
     assert.equal(duringCooldown.ok, false);
     assert.equal(h.getCounts().createdWorkers, 1, 'Must not retry before retryDelayMs expires');
 
-    // 冷却期过后自动允许第 2 次探针（且仅此 1 次重试）
+    // After cooldown, allow 2nd probe (at most 1 retry)
     await new Promise((r) => setTimeout(r, 30));
     const second = await h.api.probeWorkerWebGL2({ timeoutMs: 25, retryDelayMs: 20 });
     assert.equal(second.ok, false);
@@ -707,7 +707,7 @@ test('Performance Fitness 4: ripple-worker 1x1 probe cache, 120ms timeout & CSP 
     assert.equal(second.retryable, false, 'Second consecutive timeout must permanently lock cache');
     assert.equal(h.getCounts().createdWorkers, 2);
 
-    // 第 3 次调用绝不再建 Worker
+    // 3rd call must never spawn another Worker
     await new Promise((r) => setTimeout(r, 30));
     const third = await h.api.probeWorkerWebGL2({ timeoutMs: 25 });
     assert.equal(third.ok, false);
@@ -715,7 +715,7 @@ test('Performance Fitness 4: ripple-worker 1x1 probe cache, 120ms timeout & CSP 
     assert.equal(h.api.getActiveWorkerCount(), 0);
   }
 
-  // 4f) mountManagedGlow 同步抛错防双挂载孤儿上下文泄漏：transferControlToOffscreen 同步抛错时 mountBrandHorizonGlow 仅调用 1 次
+  // 4f) mountManagedGlow sync throw prevents double-mount orphan leak: mountBrandHorizonGlow called once when transferControlToOffscreen throws
   {
     const h = makeWorkerHarness({ mode: 'ok' });
     await h.api.probeWorkerWebGL2({ timeoutMs: 60 });
@@ -778,9 +778,9 @@ test('Performance Fitness 4: ripple-worker 1x1 probe cache, 120ms timeout & CSP 
   }
 });
 
-// ── 5: ripple-core PR #103 + mediump/highp/ign | vial-core 双 Canvas 零 drawImage | crystal-prism-core DPR/MSAA ──
+// -- 5: ripple-core PR #103 + mediump/highp/ign | vial-core dual-canvas 0 drawImage | crystal-prism-core DPR/MSAA --
 test('Performance Fitness 5: ripple-core fbm3/mediump/ign, vial-core layered zero-copy Canvas (0 drawImage), and crystal-prism-core MSAA/DPR caps', () => {
-  // 5a) ripple-core shader 精度与 PR #103 fbm3 / early-out / halftone guard
+  // 5a) ripple-core shader precision & PR #103 fbm3 / early-out / halftone guard
   const rippleCore = require(path.join(ROOT, 'ripple-core.js'));
   const hFrag = rippleCore.HORIZON_FRAGMENT_SHADER;
   assert.ok(hFrag.includes('precision mediump float;'), 'HORIZON_FRAGMENT_SHADER must use precision mediump float');
@@ -793,7 +793,7 @@ test('Performance Fitness 5: ripple-core fbm3/mediump/ign, vial-core layered zer
   assert.ok(rawRipple.includes('const FRAGMENT_SHADER = `#version 300 es\nprecision mediump float;'), 'ASCII FRAGMENT_SHADER must use precision mediump float');
   assert.ok(rawRipple.includes('uniform highp vec2 size;'), 'ASCII FRAGMENT_SHADER must keep highp vec2 coords');
 
-  // 5b) vial-core 双叠层 Canvas：DOM 挂载态严格 0 次 ctx2d.drawImage(glCanvas) 跨上下文拷贝
+  // 5b) vial-core layered Canvas: strictly 0 ctx2d.drawImage(glCanvas) cross-context copies when mounted
   const vialCore = require(path.join(ROOT, 'vial-core.js'));
   const prevDoc = globalThis.document;
   const prevWin = globalThis.window;
@@ -823,7 +823,7 @@ test('Performance Fitness 5: ripple-core fbm3/mediump/ign, vial-core layered zer
     assert.ok(topCanvas._glStats.drawArrays >= 20, 'WebGL2 canvas renders directly every frame');
     assert.ok(topCanvas._glStats.texImage2D >= 2, 'WebGL2 canvas must upload waveTex + static u_scaleTex overlay');
 
-    // contextlost 自动退回 2D 不黑屏
+    // contextlost falls back to 2D without blank frame
     topCanvas.dispatch('webglcontextlost');
     vial.step(0.016);
     assert.equal(vial.getDebugState().rendererMode, '2d');
@@ -835,7 +835,7 @@ test('Performance Fitness 5: ripple-core fbm3/mediump/ign, vial-core layered zer
     if (prevWin === undefined) delete globalThis.window; else globalThis.window = prevWin;
   }
 
-  // 5c) crystal-prism-core 默认关闭冗余 MSAA（仅 quality 开启）且 DPR 封顶 <=1.5（performance <=1.0）
+  // 5c) crystal-prism-core disables redundant MSAA by default (quality only) and caps DPR <=1.5 (performance <=1.0)
   const crystalCore = require(path.join(ROOT, 'crystal-prism-core.js'));
   const capturedGlOpts = [];
   const prevDoc2 = globalThis.document;
@@ -846,7 +846,7 @@ test('Performance Fitness 5: ripple-core fbm3/mediump/ign, vial-core layered zer
   globalThis.document = doc2;
   globalThis.window = { devicePixelRatio: 3 };
   try {
-    // 默认 balanced 档：antialias=false, DPR 封顶 1.5
+    // Default balanced: antialias=false, DPR capped at 1.5
     const cv1 = makeFakeElement('canvas', doc2, { w: 200, h: 28, onGetContext: (_el, k, o) => { if (k === 'webgl2') capturedGlOpts.push(o); } });
     const bar1 = crystalCore.mountCrystalPrismBar(cv1, { getState: () => ({ isDark: true, prismStrength: 1 }) });
     bar1.step(0.016);
@@ -854,7 +854,7 @@ test('Performance Fitness 5: ripple-core fbm3/mediump/ign, vial-core layered zer
     assert.equal(cv1.width, Math.round(200 * 1.5), 'Default balanced mode must cap crystal DPR at 1.5 on 3x screen');
     bar1.dispose();
 
-    // performance 档：antialias=false, DPR 封顶 1.0
+    // performance: antialias=false, DPR capped at 1.0
     html2.setAttribute('data-ag-cs-perf-mode', 'performance');
     const cv2 = makeFakeElement('canvas', doc2, { w: 200, h: 28, onGetContext: (_el, k, o) => { if (k === 'webgl2') capturedGlOpts.push(o); } });
     const bar2 = crystalCore.mountCrystalPrismBar(cv2, { getState: () => ({ isDark: true, prismStrength: 1 }) });
@@ -863,7 +863,7 @@ test('Performance Fitness 5: ripple-core fbm3/mediump/ign, vial-core layered zer
     assert.equal(cv2.width, 200, 'performance mode must cap crystal DPR at 1.0 on 3x screen');
     bar2.dispose();
 
-    // quality 档：仅此档允许开启 MSAA，DPR 仍封顶 <= 1.5
+    // quality: only mode enabling MSAA; DPR still capped <= 1.5
     html2.setAttribute('data-ag-cs-perf-mode', 'quality');
     const cv3 = makeFakeElement('canvas', doc2, { w: 200, h: 28, onGetContext: (_el, k, o) => { if (k === 'webgl2') capturedGlOpts.push(o); } });
     const bar3 = crystalCore.mountCrystalPrismBar(cv3, { getState: () => ({ isDark: true, prismStrength: 1 }) });
@@ -877,9 +877,9 @@ test('Performance Fitness 5: ripple-core fbm3/mediump/ign, vial-core layered zer
   }
 });
 
-// ── 6: profile-live-perf.mjs CLI --help 冒烟 + 打包/同步/清理覆盖验证 ──
+// -- 6: profile-live-perf.mjs CLI --help smoke + packaging/sync/teardown coverage --
 test('Performance Fitness 6: profile-live-perf CLI --help smoke, expression safety, and packaging/sync/teardown coverage of src/runtime/ripple-worker.js', async () => {
-  // 6a) CLI --help 冒烟
+  // 6a) CLI --help smoke
   const helpOut = execFileSync(process.execPath, [path.join(ROOT, 'scripts', 'profile-live-perf.mjs'), '--help'], {
     cwd: ROOT,
     encoding: 'utf8',
@@ -887,7 +887,7 @@ test('Performance Fitness 6: profile-live-perf CLI --help smoke, expression safe
   });
   assert.ok(helpOut.includes('profile-live-perf') && helpOut.includes('--duration') && helpOut.includes('Runtime.evaluate'));
 
-  // 6b) 只读表达式在沙盒内可干净执行且无副作用
+  // 6b) Read-only expression runs cleanly in sandbox with 0 side effects
   const profMod = await import('../../scripts/profile-live-perf.mjs');
   const expr = profMod.buildPerfSampleExpression(500);
   const sample = await vm.runInNewContext(expr, {
@@ -900,7 +900,7 @@ test('Performance Fitness 6: profile-live-perf CLI --help smoke, expression safe
   assert.equal(sample.memory.usedJSHeapMB, 100);
   assert.ok(profMod.formatPerfReport({ ...sample, port: 9222, status: 'HEALTHY', warnings: [] }).includes('Live Performance Profile'));
 
-  // 6c) Ch1 RUNTIME_PARTS、teardown.cjs、Windows/macOS 打包脚本与 repo-sync.cjs 全链路覆盖
+  // 6c) End-to-end coverage across Ch1 RUNTIME_PARTS, teardown.cjs, Windows/macOS build scripts & repo-sync.cjs
   const cdp = require(path.join(ROOT, 'cdp.js'));
   assert.ok(cdp.RUNTIME_PARTS.includes('src/runtime/ripple-worker.js'), 'RUNTIME_PARTS must include src/runtime/ripple-worker.js');
   assert.ok(cdp.REMOVE_EXPRESSION.includes('__agPrismRippleWorker') && cdp.REMOVE_EXPRESSION.includes('disposeAll'), 'REMOVE_EXPRESSION must dispose and delete __agPrismRippleWorker');
@@ -919,7 +919,7 @@ test('Performance Fitness 6: profile-live-perf CLI --help smoke, expression safe
   }
 });
 
-// ── 7: ui-runtime homeStudio 缓存校对 usageCore 迟到自动销毁重建 ──
+// -- 7: ui-runtime homeStudio cache disposes & recreates when usageCore arrives late --
 test('Performance Fitness 7: ui-runtime resolveHomeStudioCtl disposes and recreates homeStudio instance when usageCore arrives late', () => {
   const cdp = require(path.join(ROOT, 'cdp.js'));
   const uiMainFactory = require(path.join(ROOT, 'ui-runtime.js'));
@@ -1014,14 +1014,14 @@ test('Performance Fitness 7: ui-runtime resolveHomeStudioCtl disposes and recrea
   api.destroy();
 });
 
-// ── 8: R2 永久性能红线门禁（V8 .prop IC / 0 preserveDrawingBuffer:true / 暗色 CSS <180KB + wallpaper 不写 html.style / Canvas 瘦身 + stub <2KB）──
+// -- 8: R2 permanent performance redlines (V8 .prop IC / 0 preserveDrawingBuffer:true / dark CSS <180KB + wallpaper no html.style / Canvas slimming + stub <2KB) --
 test('Performance Fitness 8 (R2 Permanent Redlines): V8 .prop IC lock, 0 preserveDrawingBuffer:true, dark CSS <180KB + wallpaper no html.style, lazy miniCrabs + single-canvas vial + stub <2KB', () => {
   const cdp = require(path.join(ROOT, 'cdp.js'));
   const cssPack = require(path.join(ROOT, 'src', 'compiler', 'css-pack.cjs'));
   const cssFlatten = require(path.join(ROOT, 'src', 'compiler', 'css-flatten.cjs'));
   const ch1BundleSrc = fs.readFileSync(path.join(ROOT, 'src', 'compiler', 'ch1-bundle.cjs'), 'utf8');
 
-  // 8a) Ch1 热路径 3 模块与核心延迟通道永久禁用 .prop 池化
+  // 8a) Permanently disable .prop pooling on 3 hot Ch1 modules & core deferred channels
   for (const hotPart of ['src/runtime/dom-bus.js', 'stream-choreography.js', 'ui-runtime.js']) {
     assert.ok(ch1BundleSrc.includes(`'${hotPart}'`), `CH1_NO_MEMBER_PROP_POOL_PARTS must permanently lock ${hotPart}`);
   }
@@ -1032,7 +1032,7 @@ test('Performance Fitness 8 (R2 Permanent Redlines): V8 .prop IC lock, 0 preserv
   const diffExpr = cdp.buildInlineDiffInjectExpression(cdp.DEFAULT_CONFIG, { noDiskCache: true });
   assert.ok(diffExpr.includes('.addEventListener('), 'Core delayed channel inlineDiff must preserve native .prop V8 IC');
 
-  // 8b) 全仓 0 处 preserveDrawingBuffer: true，且所有运行期 WebGL2 上下文显式声明 preserveDrawingBuffer: false
+  // 8b) Zero preserveDrawingBuffer: true repo-wide; all runtime WebGL2 contexts explicitly declare preserveDrawingBuffer: false
   const webglRuntimeFiles = [
     'ripple-core.js',
     'src/runtime/ripple-worker.js',
@@ -1058,7 +1058,7 @@ test('Performance Fitness 8 (R2 Permanent Redlines): V8 .prop IC lock, 0 preserv
   };
   walkCode(ROOT);
 
-  // 8c) 暗色对话态激活 CSS < 180 KB 且 wallpaper-client.js 变量不写 html.style
+  // 8c) Dark active-chat CSS < 180 KB and wallpaper-client.js vars never mutate html.style
   const rawCss = fs.readFileSync(path.join(ROOT, 'style.css'), 'utf8');
   const flatMin = cssPack.minifyCss(cssFlatten.flattenNestedCss(cssPack.minifyCss(rawCss)));
   const buckets = cssPack.splitCssIntoBuckets(flatMin);
@@ -1095,7 +1095,7 @@ test('Performance Fitness 8 (R2 Permanent Redlines): V8 .prop IC lock, 0 preserv
   assert.ok(wpRoot && wpRoot.style['--ag-prism-wp-opacity'] === '0.4', 'wallpaper-client.js must sink --ag-prism-wp-* onto #ag-prism-wallpaper-root');
   wp.destroy();
 
-  // 8d) dual-mascot-rig miniCrabs 惰性 0 Canvas + vial-core 单 Canvas 纹理叠加 0 drawImage + periodic-picker-stub.js < 2048 B
+  // 8d) dual-mascot-rig miniCrabs lazy 0 Canvas + vial-core single-canvas texture overlay 0 drawImage + periodic-picker-stub.js < 2048 B
   const rig = require(path.join(ROOT, 'dual-mascot-rig.js'));
   const mDoc = { hidden: false };
   const mHtml = makeFakeElement('html', mDoc);

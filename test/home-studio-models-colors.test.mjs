@@ -155,7 +155,7 @@ test('Issue #82: resolveHomeModelColours assigns 100% distinct, family-intuitive
   const panelMod = require(path.join(ROOT, 'home-studio-panel.js'));
   assert.equal(typeof panelMod.resolveHomeModelColours, 'function');
 
-  // 1) 同阵营多模型（Gemini x4 + Claude x2 + GPT x2 + DeepSeek x1 + Qwen x1 = 10 models）
+  // 1) Multi-model same-family set (Gemini x4 + Claude x2 + GPT x2 + DeepSeek x1 + Qwen x1 = 10 models)
   const models10 = [
     'Gemini 4 Carbon',
     'Gemini 4 Neon',
@@ -177,7 +177,7 @@ test('Issue #82: resolveHomeModelColours assigns 100% distinct, family-intuitive
   assert.equal(darkSet10.size, models10.length, 'All 10 models must get distinct dark hex colors');
   assert.equal(lightSet10.size, models10.length, 'All 10 models must get distinct light hex colors');
 
-  // 验证阵营色调保持直觉一致（Gemini 偏蓝青靛、Claude 偏暖琥珀橙珊瑚、GPT 偏翠绿薄荷、DeepSeek 偏紫）
+  // Verify consistent family hue intuition (Gemini blue/cyan/indigo, Claude warm amber/orange/coral, GPT emerald/mint, DeepSeek violet)
   for (const gId of ['Gemini 4 Carbon', 'Gemini 4 Neon', 'Gemini 4 Hydrogen', 'Gemini 3.1 Pro']) {
     assert.equal(mapA[gId].camp, 'gemini');
   }
@@ -187,7 +187,7 @@ test('Issue #82: resolveHomeModelColours assigns 100% distinct, family-intuitive
   assert.equal(mapA['o3-mini'].camp, 'gpt');
   assert.equal(mapA['DeepSeek R1'].camp, 'deepseek');
 
-  // 2) > 10 models（16 models, 含 7 个同阵营 Gemini 溢出到全局不重复色板）
+  // 2) > 10 models (16 models, incl. 7 same-family Gemini overflowing into globally distinct palette)
   const models16 = [
     ...models10,
     'Gemini 3 Flash',
@@ -201,7 +201,7 @@ test('Issue #82: resolveHomeModelColours assigns 100% distinct, family-intuitive
   assert.equal(new Set(models16.map((id) => map16[id].dark)).size, 16, '16 models must have 16 unique dark colors');
   assert.equal(new Set(models16.map((id) => map16[id].light)).size, 16, '16 models must have 16 unique light colors');
 
-  // 3) 超大规模 32 models 触发动态黄金角扩展调色板仍 100% 互异
+  // 3) Large 32-model set triggers dynamic golden-angle extended palette with 100% distinct colors
   const models32 = Array.from({ length: 32 }, (_, i) => `Custom-Model-${i + 1}`);
   const map32 = panelMod.resolveHomeModelColours(models32);
   assert.equal(new Set(models32.map((id) => map32[id].dark)).size, 32, '32 models must still produce 32 unique dark colors');
@@ -233,7 +233,7 @@ test('Issue #82: Models tab renders matching unique segment & legend swatch colo
     documentElement: html,
     head,
     body,
-    title: 'obsidian-prism',
+    title: 'agy-prism-studio',
     createElement: (t) => {
       const n = origCreate(t);
       n.addEventListener = (ev, fn) => {
@@ -353,7 +353,7 @@ test('Issue #82 hygiene: home-studio-panel.js keeps LF, 0 BOM, 0 forbidden words
   assert.equal(panelRaw[0] === 0xef && panelRaw[1] === 0xbb && panelRaw[2] === 0xbf, false, '0 BOM');
   const panelText = panelRaw.toString('utf8');
   assert.equal(panelText.includes('\r\n'), false, '0 CRLF');
-  assert.equal(/八方旅人|octopath/i.test(panelText), false, '0 forbidden words');
+  assert.equal(/\u516b\u65b9\u65c5\u4eba|octopath/i.test(panelText), false, '0 forbidden words');
   assert.equal(panelText.includes(':has('), false, '0 :has( in home-studio-panel.js');
 });
 
@@ -391,7 +391,7 @@ test('Issue #143: Home Studio decouples non-scrolling .ag-cs-home-panel shell fr
     documentElement: html,
     head,
     body,
-    title: 'obsidian-prism',
+    title: 'agy-prism-studio',
     createElement: (t) => {
       const n = makeRichDomNode(t);
       n.addEventListener = (ev, fn) => {

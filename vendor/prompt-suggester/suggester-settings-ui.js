@@ -212,7 +212,7 @@
     card.setAttribute('data-ag-cs-lang', curLang);
     markNoTrOwned(card);
 
-    // 1) 头部行：标题、说明与 Beta 总开关
+    // 1) Header row: title, description, and Beta master toggle
     const headRow = mk('div', 'ag-prism-sg-row');
     const headMeta = mk('div', 'ag-prism-sg-meta');
     const titleEl = mk('span', 'ag-prism-sg-title', pack.title);
@@ -234,7 +234,7 @@
     headRow.appendChild(headMeta);
     headRow.appendChild(enableGrp);
 
-    // 2) 与思考转译视觉对齐的渠道配置工作台（.ag-cs-thought-cfg-box）
+    // 2) Profile config workbench visually aligned with Thought Translator (.ag-cs-thought-cfg-box)
     const cfgBox = mk('div', 'ag-cs-thought-cfg-box');
     cfgBox.setAttribute('data-testid', 'prism-sg-ai-config');
 
@@ -556,7 +556,7 @@
             closeModelMenu();
             modelSelectWrap.hidden = true;
             renderProfilePillsAndForm();
-            // 立即持久化提示词建议独立选中的渠道标签页
+            // Immediately persist independent suggester profile tab selection
             const bridge = resolveBridge();
             if (bridge && !bridge.isDisposed?.()) {
               void bridge.call('save-config', { activeProfileId: p.id }, 6000).then((res) => {
@@ -659,7 +659,7 @@
       if (cfg.activeProfileId && state.profiles.some((p) => p.id === cfg.activeProfileId)) {
         state.activeProfileId = cfg.activeProfileId;
       } else if (state.activeProfileId && state.profiles.some((p) => p.id === state.activeProfileId)) {
-        // 保留当前仍然存在的渠道选择
+        // Retain currently selected profile if it still exists
       } else if (state.profiles.length > 0) {
         state.activeProfileId = state.profiles[0].id;
       }

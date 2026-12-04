@@ -1,4 +1,4 @@
-// app_storage.json runInBackground 崩溃安全恢复标记管理（CJS，供 src/platform 与 ESM sidecars 共用）
+// Crash-safe recovery marker manager for app_storage.json runInBackground (CJS, shared by src/platform and ESM sidecars)
 'use strict';
 
 const crypto = require('crypto');

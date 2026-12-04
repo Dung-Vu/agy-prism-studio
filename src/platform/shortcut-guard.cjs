@@ -1,4 +1,4 @@
-// 跨平台 Antigravity 快捷方式 CDP 参数补齐与卸载还原统一门面（Windows .lnk）
+// Cross-platform facade for Antigravity shortcut CDP flag injection and uninstall restoration (Windows .lnk)
 'use strict';
 
 const fs = require('fs');
@@ -16,7 +16,7 @@ const {
   runWindowsShortcutAdapterAsync,
 } = require('./win-lnk.cjs');
 
-// 异步非阻塞版：供常驻 Daemon 事件循环后台巡检快捷方式，避免 execFileSync 卡死 CDP RPC 与 Omni 流式媒体
+// Non-blocking async variant for resident daemon background shortcut checks without stalling CDP RPC or Omni media streaming
 async function ensureAntigravityShortcutsCdpFlagAsync(opts = {}) {
   const effectivePlatform = opts.platformOverride || process.platform;
   const isWinPlatform = effectivePlatform === 'win32';
@@ -68,7 +68,7 @@ async function ensureAntigravityShortcutsCdpFlagAsync(opts = {}) {
   }
 }
 
-// 扫描并无损为 Antigravity 快捷方式（Windows .lnk）补齐 --remote-debugging-port=0
+// Scan and losslessly append --remote-debugging-port=0 to Antigravity shortcuts (Windows .lnk)
 function ensureAntigravityShortcutsCdpFlag(opts = {}) {
   const effectivePlatform = opts.platformOverride || process.platform;
   const isWinPlatform = effectivePlatform === 'win32';
@@ -120,7 +120,7 @@ function ensureAntigravityShortcutsCdpFlag(opts = {}) {
   }
 }
 
-// 卸载时精准剥离 Antigravity 快捷方式（Windows .lnk）中的 --remote-debugging-port=0
+// Precisely strip --remote-debugging-port=0 from Antigravity shortcuts (Windows .lnk) during uninstall
 function restoreAntigravityShortcutsCdpFlag(opts = {}) {
   const effectivePlatform = opts.platformOverride || process.platform;
   const isWinPlatform = effectivePlatform === 'win32';

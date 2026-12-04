@@ -1,4 +1,4 @@
-// 配置持久化存储与 mtimeMs:size 浅拷贝缓存（绑定实例 rootDir，严格无 symlink 原子落盘）
+// Config persistence store with mtimeMs:size shallow-copy cache (bound to rootDir; symlink-safe atomic writes)
 'use strict';
 
 const fs = require('fs');
@@ -65,7 +65,7 @@ function createConfigStore({ rootDir = path.resolve(__dirname, '..', '..'), conf
       fsync: false,
       checkExistingRegular: false,
     });
-    // 写盘成功后立即失效缓存，防止同一毫秒写入后读到陈旧值
+    // Invalidate cache right after write so same-millisecond reads never see stale data
     invalidateConfigCache();
     return { ...normalized };
   }

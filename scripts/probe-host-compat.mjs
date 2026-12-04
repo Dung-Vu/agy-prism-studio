@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Antigravity 宿主兼容性只读探针 CLI：支持 --snapshot <htmlPath> 离线分析与 --live 本机 CDP 实时体检（零写入/零副作用）
+// Antigravity host compatibility read-only probe CLI: --snapshot <htmlPath> offline analysis and --live local CDP check (0 writes / 0 side effects)
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
@@ -30,7 +30,7 @@ function parseTagAttrs(raw) {
   return attrs;
 }
 
-// 无正则多轮剥离注释与 <script>/<style> 块直至不动点，避免嵌套拼接残留与 ReDoS
+// Regex-free iterative stripping of HTML comments and <script>/<style> blocks to fixed point (prevents nested leftovers and ReDoS)
 function stripHtmlCommentsAndRawBlocks(html) {
   let cur = String(html || '');
   while (true) {
@@ -90,7 +90,7 @@ function stripHtmlCommentsAndRawBlocks(html) {
   }
 }
 
-// 零外部依赖轻量只读 HTML 解析器（仅构建只读节点树用于 CSS 选择器查询）
+// Zero-dependency lightweight read-only HTML parser (builds read-only node tree for CSS selector queries)
 export function parseHtmlToReadonlyDoc(html) {
   const clean = stripHtmlCommentsAndRawBlocks(html);
   const root = { tag: '#document', attrs: Object.create(null), classes: new Set(), parent: null, children: [] };
@@ -280,11 +280,11 @@ function fetchLoopbackJson(port, urlPath, timeoutMs = 2500) {
 export async function runLiveProbe(opts = {}) {
   const cdp = require(path.join(ROOT_DIR, 'cdp.js'));
   const port = opts.port || cdp.readPort();
-  if (!port) throw new Error(`未发现本机 Antigravity CDP 调试端口（检查 ${cdp.PORT_FILE}）`);
+  if (!port) throw new Error(`Local Antigravity CDP debug port not found (check ${cdp.PORT_FILE})`);
   const versionInfo = await fetchLoopbackJson(port, '/json/version');
   const pages = await cdp.listPages(port);
   const eligible = pages.filter((p) => cdp.isEligibleTarget(p));
-  if (!eligible.length) throw new Error(`端口 ${port} 未发现可探测的 Antigravity 主窗口`);
+  if (!eligible.length) throw new Error(`No probeable Antigravity main window found on port ${port}`);
   const target = eligible[0];
   const session = await cdp.CdpSession.connect(target.webSocketDebuggerUrl);
   try {
@@ -334,7 +334,7 @@ function parseCliArgs(argv) {
 if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(__filename)) {
   const args = parseCliArgs(process.argv.slice(2));
   if (!args.snapshot && !args.live) {
-    console.error('用法: node scripts/probe-host-compat.mjs --snapshot <htmlPath> [--json] [--strict-all] | --live [--json] [--port <n>]');
+    console.error('Usage: node scripts/probe-host-compat.mjs --snapshot <htmlPath> [--json] [--strict-all] | --live [--json] [--port <n>]');
     process.exit(1);
   }
   (async () => {

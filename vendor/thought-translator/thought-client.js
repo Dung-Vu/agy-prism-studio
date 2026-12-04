@@ -1,11 +1,11 @@
-// Obsidian Prism — Unified Thought Translator & Polisher Client Runtime
+// AGY Prism Studio — Unified Thought Translator & Polisher Client Runtime
 
 (function (root) {
   'use strict';
   const W = root || (typeof window !== 'undefined' ? window : globalThis);
   if (!W) return;
 
-  const OWNER_ID = 'obsidian-prism-thought';
+  const OWNER_ID = 'agy-prism-studio-thought';
   const LOCAL_CACHE_KEY = 'ag_prism_thought_zh_cache_v1';
   const VIEW_MODE_STORAGE_KEY = 'ag_prism_thought_view_mode_v1';
   const STYLE_TAG_KEY = 'ag_prism_thought_style_tag_v1';
@@ -1223,8 +1223,8 @@ trackedWaitPanels.delete(panel);
       ) return true;
     } catch (_) {}
     const txt = (tc(btn) || '').trim();
-    if (!txt || /已思考|Thought\s+for|Thought\s+process/i.test(txt)) return false;
-    return /thinking|正在思考|思考中|推演中|諗緊/i.test(txt) && !/\d+\s*(s|sec|秒|m|min|分)/i.test(txt);
+    if (!txt || /Thought\s+for|Thought\s+process|Đã\s+suy\s+nghĩ/i.test(txt)) return false;
+    return /thinking|đang\s+suy\s+nghĩ/i.test(txt) && !/\d+\s*(s|sec|giây|m|min|phút)/i.test(txt);
   }
 
   function isOverlayOrIgnoredElement(el) {
@@ -1777,7 +1777,7 @@ trackedWaitPanels.delete(panel);
       while (look < len && look - end < 18 && isAsciiWord(str.charCodeAt(look))) look++;
       if (look >= len || !isAsciiWord(str.charCodeAt(look))) end = look;
     }
-    if (end < len && /[,.;:!?，。、；：！？）》」\]`]/.test(str[end])) end++;
+    if (end < len && /[,.;:!?)\]`]/.test(str[end])) end++;
     return end;
   }
 
@@ -2756,7 +2756,7 @@ trackedWaitPanels.delete(panel);
  const step = () => {
  hydrateHandle = null;
  if (currentMode === 'off') return clearHydrateQueue();
- // 两阶段读写分离：先批量读取可见性/视口位置，再统一写入 DOM，消除多帧 Layout Thrashing
+ // Two-phase read/write split: batch visibility/viewport reads before DOM writes to eliminate layout thrashing
  const ready = [];
  while (hydrateQueue.length && ready.length < 3) {
  const it = hydrateQueue.shift();
@@ -2806,7 +2806,7 @@ trackedWaitPanels.delete(panel);
  const inf = extractPanelInfo(panel);
  if (!inf.t || inf.z) {
  const prevMeta = panelMeta.get(panel);
- // 防止 React 重绘期间短暂空文本把正在收束的思考块静默清掉并污染缓存签名
+ // Prevent transient empty text during React re-renders from clearing settling thought blocks or poisoning cache signatures
  if (!inf.t && prevMeta && prevMeta.h && prevMeta.m && nowMs() - prevMeta.c < 2500) {
  scheduleScan(180);
  return;
@@ -2894,7 +2894,7 @@ trackedWaitPanels.delete(panel);
  const runWaitCallback = (graceAttempt) => {
  if (currentMode === 'off') return;
  if (!isConn(btn)) {
- // React 可能在静默等待窗口内重建了触发按钮节点，主动补扫而非静默放弃
+ // React may have recreated the trigger button during quiet wait; proactively re-scan instead of dropping
  scheduleScan(75);
  return;
  }
@@ -2905,7 +2905,7 @@ trackedWaitPanels.delete(panel);
  liveAllowPreload = Boolean(allBtns.length > 0 && allBtns[allBtns.length - 1] === btn);
  }
  if (!liveExpanded && !liveAllowPreload) {
- // 展开态若在 QUIET_GATE 期间短暂抖动为未展开，给 1 次短宽限复核，避免误清 pending 静默丢翻
+ // If expanded state flickers collapsed during QUIET_GATE, allow 1 short grace re-check to avoid dropping pending translation
  if (startedExpanded && graceAttempt === 0 && isConn(panel)) {
  setPanelWaitTimer(panel, btn, () => runWaitCallback(1), 160);
  return;
@@ -3420,7 +3420,7 @@ const { containers, thoughtPanelSet } = preRead || collectToolSummaryTargets(rea
  else if (isSafeTitleObserverRoot(parEl(el))) desired.add(parEl(el));
  else if (isSafeTitleObserverRoot(el)) desired.add(el);
  } else {
- // 如果已在 conversation-list-sidebar 内就无需重复挂到行级
+ // Skip per-row attachment if already inside conversation-list-sidebar
  let covered = false;
  for (const root of desired) {
  try {

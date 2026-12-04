@@ -1,14 +1,13 @@
 node_modules/
 dist/
 coverage/
-i18n-work/
 .antigravity/
 installer.exe
 *.exe
 *.dmg
 *.app/
 Antigravity Prism.app/
-Obsidian Prism.app/
+AGY Prism Studio.app/
 *.log
 *.tmp
 .watch.pid

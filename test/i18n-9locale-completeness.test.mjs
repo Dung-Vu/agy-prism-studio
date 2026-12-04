@@ -1,4 +1,4 @@
-// 前端 UI 9 语种全量完备性与非 CJK 零汉字泄漏回归测试
+// Frontend UI bilingual vi + en completeness and zero-CJK-leak regression tests
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -17,7 +17,7 @@ const require = createRequire(import.meta.url);
 
 const LOCALES_2 = ['vi', 'en'];
 const CJK_RE = /[\u3400-\u9FFF\uF900-\uFAFF]/;
-const BANNED_RE = /八方旅人|octopath/i;
+const BANNED_RE = /\u516b\u65b9\u65c5\u4eba|octopath/i;
 
 function makeMiniNode(tagName, nodeType = 1, textValue = '') {
   const attrs = new Map();
@@ -289,7 +289,7 @@ function makeMiniDoc() {
   return doc;
 }
 
-// ── P0-1: host-i18n-runtime.js 越语/英语 0 CJK 注入与 cross-TextNode 改写守卫 ──
+// -- P0-1: host-i18n-runtime.js vi/en 0 CJK injection and cross-TextNode rewrite guards --
 test('P0-1: host-i18n-runtime.js injects 0 Chinese into vi locale with Type/Also-includes localization', () => {
   const revSrc = fs.readFileSync(path.join(ROOT, 'vendor', 'host-i18n', 'reverse-patterns.js'), 'utf8');
   const rtSrc = fs.readFileSync(path.join(ROOT, 'vendor', 'host-i18n', 'host-i18n-runtime.js'), 'utf8');
@@ -353,7 +353,7 @@ test('P0-1: host-i18n-runtime.js injects 0 Chinese into vi locale with Type/Also
   assert.ok(viOut.incText.includes('Cũng bao gồm') && viOut.incText.includes('khi làm việc trong dự án này.'), `vi sandwich rewrite missing, got: ${viOut.incText}`);
 });
 
-// ── P0-2: settings-panel.js STORAGE_WB_UI vi + en 完备 ──
+// -- P0-2: settings-panel.js STORAGE_WB_UI vi + en completeness --
 test('P0-2: settings-panel.js STORAGE_WB_UI supports vi + en with 0 CJK', () => {
   const src = fs.readFileSync(path.join(ROOT, 'settings-panel.js'), 'utf8');
   const m = src.match(/const STORAGE_WB_UI = O\.freeze\(\{[\s\S]*?\n  \}\);\s*\n\s*const getStorageWbUi = [\s\S]*?\n  \};/);
@@ -376,7 +376,7 @@ test('P0-2: settings-panel.js STORAGE_WB_UI supports vi + en with 0 CJK', () => 
   assert.ok(ui.vi.summary.includes('lưu trữ'), 'vi STORAGE_WB_UI.summary should be Vietnamese');
 });
 
-// ── P0-3: usage-core.js vi + en 全覆盖且 Ch12 不超预算 ──
+// -- P0-3: usage-core.js vi + en full coverage and Ch12 within budget --
 test('P0-3: usage-core.js covers vi + en with 0 CJK', () => {
   const usageCore = require('../usage-core.js');
   const cdp = require('../cdp.js');
@@ -430,7 +430,7 @@ test('P0-3: usage-core.js covers vi + en with 0 CJK', () => {
   assert.ok(Buffer.byteLength(ch12, 'utf8') <= 57344, `Ch12 homeStudio exceeded 57,344 B: ${Buffer.byteLength(ch12, 'utf8')}`);
 });
 
-// ── P0-4: sidebar-client.js + sidebar-i18n.json + Ch3 vi + en 独立切换 ──
+// -- P0-4: sidebar-client.js + sidebar-i18n.json + Ch3 vi + en independent switching --
 test('P0-4: sidebar-client + sidebar-i18n.json + Ch3 support vi + en independently with 0 CJK leaks', async () => {
   const cdp = require('../cdp.js');
   const dictPath = path.join(ROOT, 'vendor', 'sidebar-studio', 'sidebar-i18n.json');
@@ -618,14 +618,14 @@ test('P1-6: effort-slider supports vi + en in settings panel with 0 CJK', () => 
   assert.ok(Buffer.byteLength(ch14, 'utf8') <= 131072, `Ch14 effortSlider exceeded 131,072 B: ${Buffer.byteLength(ch14, 'utf8')}`);
 });
 
-// ── 热切语言指纹收敛与跨语言缓存零串用（Ch3 sidebar & Ch8 keyboard3d）──
+// -- Live language switch fingerprint convergence and zero cross-language cache pollution (Ch3 sidebar & Ch8 keyboard3d) --
 test('Hot-switch language cfgSig convergence, disk/mem cache isolation, and keyboard3d full-slice invalidation', async () => {
   const cdp = require('../cdp.js');
   const sbSpec = cdp.findChannel('sidebar');
   const ppSpec = cdp.findChannel('periodicPicker');
   assert.ok(sbSpec && ppSpec);
 
-  // 1) cfgSig 必须随语言变化（兼容未传 language 的旧单测调用）
+  // 1) cfgSig must vary with language (back-compat with legacy test calls omitting language)
   assert.equal(sbSpec.cfgSig({ sidebarStudio: 'off', language: 'vi' }), 'off');
   assert.equal(sbSpec.cfgSig({ sidebarStudio: 'on' }), 'on');
   assert.equal(ppSpec.cfgSig({ periodicModelPicker: 'off', language: 'vi' }), 'off');
@@ -645,7 +645,7 @@ test('Hot-switch language cfgSig convergence, disk/mem cache isolation, and keyb
   assert.equal(sbSigs.size, 3, 'sidebar.cfgSig must distinguish vi, en, and auto');
   assert.equal(ppSigs.size, 3, 'periodicPicker.cfgSig (keyboard3d) must distinguish vi, en, and auto');
 
-  // 2) 同盘缓存路径 + 内存缓存跨语言连续编译绝不串语
+  // 2) Same disk cache path + in-memory cache across consecutive language compilations never cross-pollute
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'prism-i18n-cache-'));
   const cachePath = path.join(tmpDir, 'bundle-cache.json');
   try {
@@ -681,7 +681,7 @@ test('Hot-switch language cfgSig convergence, disk/mem cache isolation, and keyb
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 
-  // 3) 端到端验证 runBroadcastConfigRefresh：3D 全量已投递状态下热切 language 必须拆旧全量、复位 periodicPickerFullDelivered 并重挂轻桩
+  // 3) E2E runBroadcastConfigRefresh: live language switch with 3D full delivered must tear down full, reset periodicPickerFullDelivered, and remount stub
   const stubExpr = cdp.buildPeriodicPickerStubExpression({ periodicModelPicker: 'keyboard3d', language: 'vi' }, { noDiskCache: true });
   const stubHash = (stubExpr.match(/const targetHash = "([^"]+)"/) || [])[1] || 'stubhash';
   const prevSig = computeSpecCfgSig(ppSpec, { periodicModelPicker: 'keyboard3d', language: 'vi' }, stubHash);

@@ -1,4 +1,4 @@
-// Obsidian Prism - Standard 2D Periodic Model Picker Styles & Precision Drawer Motion (v4)
+// AGY Prism Studio - Standard 2D Periodic Model Picker Styles & Precision Drawer Motion (v4)
 (function (root, factory) {
   var api = factory();
   if (typeof module === 'object' && module && typeof module.exports === 'object') module.exports = api;

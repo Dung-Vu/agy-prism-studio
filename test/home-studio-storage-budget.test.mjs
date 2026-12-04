@@ -1,4 +1,4 @@
-// Home Studio 分层存储预算回归测试：localStorage <80KB + 异步 IndexedDB 全量账本 + #40 已删会话零丢失 + Ch12 体积门禁
+// Home Studio tiered storage budget regression tests: localStorage <80KB + async IndexedDB full ledger + #40 deleted sessions zero-loss + Ch12 budget gate
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
@@ -92,7 +92,7 @@ function createMemoryIndexedDB() {
 function makeBloatedLegacyRecords(count, { daysPerRecord = 2, modelsPerDay = 2, baseDate = new Date() } = {}) {
   const out = {};
   const baseSec = Math.floor(baseDate.getTime() / 1000);
-  const wsPool = ['obsidian-prism', 'alpha-app', 'beta-core'];
+  const wsPool = ['agy-prism-studio', 'alpha-app', 'beta-core'];
   const modelPool = ['Gemini 4 Carbon', 'Claude 4.5 Sonnet', 'Gemini 4 Hydrogen', 'GPT-5 Codex'];
   for (let i = 0; i < count; i++) {
     const id = `conv-legacy-${String(i).padStart(4, '0')}`;
@@ -169,7 +169,7 @@ function makeController(ls, idb = null) {
   else delete globalThis.indexedDB;
   globalThis.window = globalThis;
   globalThis.document = {
-    title: 'obsidian-prism - Antigravity',
+    title: 'agy-prism-studio - Antigravity',
     documentElement: { setAttribute() {}, removeAttribute() {}, getAttribute: () => null },
     body: null,
     head: null,
@@ -211,7 +211,7 @@ test('MRI Top 4 migration: 1200-record >700KB legacy localStorage shrinks to <80
 
   const expectedAll = usageCore.aggregateUsageRollup(Object.values(legacyObj), 'all', 0.07, 'zh-CN', nowDate, { includeArchived: true });
   const expectedActiveOnly = usageCore.aggregateUsageRollup(Object.values(legacyObj), 'all', 0.07, 'zh-CN', nowDate, { includeArchived: false });
-  const expectedWsA = usageCore.aggregateUsageRollup(Object.values(legacyObj), 'all', 0.07, 'zh-CN', nowDate, { workspace: 'obsidian-prism', includeArchived: true });
+  const expectedWsA = usageCore.aggregateUsageRollup(Object.values(legacyObj), 'all', 0.07, 'zh-CN', nowDate, { workspace: 'agy-prism-studio', includeArchived: true });
 
   const ls = createMemoryLocalStorage({ 'ag-prism:trajRollup.v1': legacyJson });
   const { ctl, restore } = makeController(ls, null);
@@ -228,7 +228,7 @@ test('MRI Top 4 migration: 1200-record >700KB legacy localStorage shrinks to <80
     const recoveredAll = usageCore.aggregateUsageRollup(Object.values(parsedCompacted), 'all', 0.07, 'zh-CN', nowDate, { includeArchived: true });
     const recoveredActiveOnly = usageCore.aggregateUsageRollup(Object.values(parsedCompacted), 'all', 0.07, 'zh-CN', nowDate, { includeArchived: false });
 
-    // 核心统计（含 #40 已删归档会话、Swarm 子代理、缓存命中率、活跃天数）100% 零丢失
+    // Core metrics (including #40 archived deleted sessions, Swarm subagents, cache hit rate, active days) have 100% zero loss
     assert.equal(recoveredAll.tokens, expectedAll.tokens);
     assert.equal(recoveredAll.calls, expectedAll.calls);
     assert.equal(recoveredAll.sessions, expectedAll.sessions);
@@ -243,14 +243,14 @@ test('MRI Top 4 migration: 1200-record >700KB legacy localStorage shrinks to <80
     assert.equal(recoveredActiveOnly.sessions, expectedActiveOnly.sessions);
     assert.equal(recoveredActiveOnly.archivedSessions, expectedActiveOnly.archivedSessions);
 
-    // 若未触发最极限合并工作区档位（t <= 4 会把冷桶 workspace 置空，但热窗仍保留全部工作区名），工作区筛选也 100% 精确一致
+    // When extreme workspace-merge tier is not triggered (t <= 4 empties cold-bucket workspace while hot window keeps all names), workspace filtering stays 100% exact
     const coldMergedWorkspace = Object.values(parsedCompacted).some((r) => r && r._cold && !r.workspace);
     if (!coldMergedWorkspace && recoveredAll.workspaces.length === expectedAll.workspaces.length) {
-      const recoveredWsA = usageCore.aggregateUsageRollup(Object.values(parsedCompacted), 'all', 0.07, 'zh-CN', nowDate, { workspace: 'obsidian-prism', includeArchived: true });
+      const recoveredWsA = usageCore.aggregateUsageRollup(Object.values(parsedCompacted), 'all', 0.07, 'zh-CN', nowDate, { workspace: 'agy-prism-studio', includeArchived: true });
       assert.equal(recoveredWsA.tokens, expectedWsA.tokens);
     }
 
-    // 脏位守卫：落盘完成后无变更再次 flush / dispose 必须产生 0 次同步 localStorage.setItem
+    // Dirty-bit guard: repeated flush / dispose with no changes must trigger 0 sync localStorage.setItem calls
     ls.resetSetItemCount();
     assert.equal(ctl.flushUsageCacheNow(), false);
     assert.equal(ctl.flushUsageCacheNow(), false);
@@ -288,7 +288,7 @@ test('Async IndexedDB full ledger write + cold-start hydration removes _cold buc
   const ls = createMemoryLocalStorage({ 'ag-prism:trajRollup.v1': JSON.stringify(legacy300) });
   const idb = createMemoryIndexedDB();
 
-  // 第一阶段：写入 compact localStorage (<80KB) + 异步写全量 300 条到 IndexedDB
+  // Phase 1: write compact localStorage (<80KB) + asynchronously persist all 300 entries to IndexedDB
   const c1 = makeController(ls, idb);
   try {
     assert.equal(c1.ctl.flushUsageCacheNow(), true);
@@ -303,21 +303,21 @@ test('Async IndexedDB full ledger write + cold-start hydration removes _cold buc
     c1.restore();
   }
 
-  // 第二阶段：冷启动仅凭 <80KB localStorage 瞬时启动，随后异步从 IndexedDB 水合 300 条并自动清除 _cold 防重计
+  // Phase 2: cold start boots instantly from <80KB localStorage, then hydrates all 300 entries from IndexedDB and clears _cold to avoid double-counting
   const putsBeforeColdStart = idb.getPutCount();
   const c2 = makeController(ls, idb);
   try {
-    // 同步首帧立即得到完整 300 条会话数（热窗 + _cold._sc）
+    // First sync frame immediately gets full 300-session count (hot window + _cold._sc)
     assert.equal(c2.ctl.getUsageRecordsCount(), 300);
-    // 在异步 IDB 水合完成前即使强制 flush，也不得把残缺的 _cold 覆盖写回 IDB
+    // Even a forced flush before async IDB hydration completes must not overwrite IDB with partial _cold data
     c2.ctl.flushUsageCacheNow();
     assert.equal(idb.getPutCount(), putsBeforeColdStart, 'Un-hydrated cold-bucket state must NEVER overwrite full IndexedDB ledger');
 
-    // 等待异步 IDB 水合完成
+    // Wait for async IDB hydration to complete
     await new Promise((r) => setTimeout(r, 30));
     assert.equal(c2.ctl.getUsageRecordsCount(), 300, 'Hydrated count must remain exact 300 with 0 double-counting');
 
-    // 验证水合后再次落盘仍能通过聚合校验
+    // Verify re-persisting after hydration still passes aggregate verification
     const idbRead = await homeStorage.idbReadScope('ag-prism:trajRollup.v1');
     const hydratedAgg = usageCore.aggregateUsageRollup(Object.values(idbRead), 'all', 0.07, 'zh-CN', nowDate, { includeArchived: true });
     assert.equal(hydratedAgg.tokens, expected.tokens);
@@ -369,7 +369,7 @@ test('home-studio-storage blocks __proto__/constructor/prototype pollution from 
 
   const ls = createMemoryLocalStorage({ 'ag-prism:trajRollup.v1': maliciousMapJson });
   const idb = createMemoryIndexedDB();
-  // 注入含原型污染键的 IndexedDB 账本，验证异步水合路径同样拦截
+  // Inject prototype-pollution keys into IndexedDB ledger and verify async hydration blocks them
   const preDbReq = idb.open('ag-prism-usage-v1');
   preDbReq.onupgradeneeded = () => {
     preDbReq.result.createObjectStore('scopes');
@@ -382,7 +382,7 @@ test('home-studio-storage blocks __proto__/constructor/prototype pollution from 
 
   const { ctl, restore } = makeController(ls, idb);
   try {
-    // 也直接测试 compactRecord 与 buildTieredLocalPayload
+    // Also directly test compactRecord and buildTieredLocalPayload
     const parsedDirect = JSON.parse(maliciousDayJson);
     homeStorage.compactRecord('conv-direct', parsedDirect);
     homeStorage.buildTieredLocalPayload(JSON.parse(maliciousMapJson));

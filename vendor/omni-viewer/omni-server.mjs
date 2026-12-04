@@ -1,4 +1,4 @@
-// Obsidian Prism — Omni Local Streaming Gateway & Sandbox RPC (127.0.0.1 loopback)
+// AGY Prism Studio — Omni Local Streaming Gateway & Sandbox RPC (127.0.0.1 loopback)
 
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -153,7 +153,7 @@ const S_SYS_RE = new RegExp(_sr.sysPrefixPattern);
 const S_SUB_RE = new RegExp(_sr.subpathPattern);
 const S_SUF = _sr.sysSuffixes || [];
 
-// 拦截远程 Windows UNC / SMB 路径（防 NetNTLMv2 哈希泄露，仅放行本地盘符或 WSL 回路）
+// Block remote Windows UNC / SMB paths (prevent NetNTLMv2 hash leaks; allow only local drives or WSL loopback)
 export function isBlockedUncPath(rawInput) {
   if (!rawInput || typeof rawInput !== 'string') return false;
   let s = rawInput.trim();
@@ -196,7 +196,7 @@ export function isBlockedUncPath(rawInput) {
         const uncHost = uncMatch[1].split(/[\\/]/)[0].toLowerCase();
         return uncHost !== 'localhost' && uncHost !== '127.0.0.1' && uncHost !== 'wsl.localhost' && uncHost !== 'wsl$';
       }
-      // 除本地盘符与本地回环 UNC 白名单外，拦截全部 NT 设备路径（如 GLOBALROOT\Device\LanmanRedirector / WebDavRedirector / Mup 等）
+      // Block all NT device paths except local drives and loopback UNC allowlist (e.g. GLOBALROOT\Device\LanmanRedirector / WebDavRedirector / Mup)
       return true;
     }
     const host = rest.split(/[\\/]/)[0].toLowerCase();
@@ -208,7 +208,7 @@ export function isBlockedUncPath(rawInput) {
   return false;
 }
 
-// 敏感凭据文件统一黑名单校验
+// Unified denylist check for sensitive credential files
 export function isSensitiveFilePath(filePath) {
   if (!filePath || typeof filePath !== 'string') return false;
   const norm = filePath.replace(/\\/g, '/').replace(/\/+$/, '');
@@ -226,7 +226,7 @@ export function isSensitiveFilePath(filePath) {
   const bases = cb && cb !== rb ? [rb, cb] : [rb || cb];
   for (const b of bases) {
     if (b.startsWith('.env') || b.endsWith('_history') || S_BASES.has(b)) return true;
-    if (/^obsidian-prism-(?:thought|suggester|wallpaper|sidebar|storage-guard|usage-rollup)/.test(b) && /\.json(?:\.tmp)?$/.test(b)) return true;
+    if (/^(?:agy-prism-studio|obsidian-prism)-(?:thought|suggester|wallpaper|sidebar|storage-guard|usage-rollup|config\.backup)/.test(b) && /\.json(?:\.tmp)?$/.test(b)) return true;
     if (/^config\.backup(?:\.|$)/.test(b) || /^id_(?:rsa|ed25519|ecdsa|dsa)(?:_sk)?(?:\.pem|\.key)?$/.test(b)) return true;
     const ext = path.posix.extname(b);
     if (ext && S_EXTS.has(ext)) return true;
@@ -257,7 +257,7 @@ export function lookupMimeType(filePath, isBinary = false) {
   return isBinary ? 'application/octet-stream' : 'text/plain; charset=utf-8';
 }
 
-// 解析本地路径、file:// URI 以及 #L10-L20 / :10:5 / (10,5) 行号定位
+// Parse local paths, file:// URIs, and #L10-L20 / :10:5 / (10,5) line targets
 export function parseRawPathInput(rawInput, workspaceHint = '') {
   let raw = String(rawInput || '').trim();
   if (!raw || raw.includes('\0')) {
@@ -368,7 +368,7 @@ function constantTimeTokenMatch(expectedHex, providedStr) {
   return crypto.timingSafeEqual(a, b);
 }
 
-// 回退切片尾部未闭合的 UTF-8 多字节序列（1~3 字节），避免跨分片拼接出现 \uFFFD 乱码
+// Trim incomplete trailing UTF-8 multibyte sequence (1-3 bytes) to prevent \uFFFD mojibake across chunks
 function trimIncompleteUtf8Tail(buf) {
   const len = buf.length;
   if (len < 4) return len;
@@ -381,7 +381,7 @@ function trimIncompleteUtf8Tail(buf) {
   if (idx < 0) return len;
   const lead = buf[idx];
   if (lead < 0x80) {
-    // 若最后几个是孤立延续字节，保留原长；正常 ASCII 结尾无需截断
+    // Keep original length for orphan continuation bytes; valid ASCII endings need no trimming
     return len;
   }
   let expectedTotal = 0;
@@ -710,7 +710,7 @@ export class OmniServer {
     if (fetchSite === 'cross-site' && !isSandbox) {
       const fetchDest = typeof req.headers['sec-fetch-dest'] === 'string' ? req.headers['sec-fetch-dest'].trim().toLowerCase() : '';
       const fetchMode = typeof req.headers['sec-fetch-mode'] === 'string' ? req.headers['sec-fetch-mode'].trim().toLowerCase() : '';
-      // 允许本地桌面宿主 (vscode-file:// / https://127.0.0.1) 通过 iframe/video/audio 嵌入 /viewer 与 /stream，拒绝跨站 API 探测
+      // Allow local desktop host (vscode-file:// / https://127.0.0.1) to embed /viewer and /stream via iframe/video/audio; deny cross-site API probes
       if (isViewerOrStream && (trustedLocalOrigin || fetchMode === 'navigate' || fetchDest === 'iframe' || fetchDest === 'video' || fetchDest === 'audio' || fetchDest === 'font' || fetchDest === 'image')) {
         return true;
       }
@@ -853,7 +853,7 @@ export class OmniServer {
         return this._sendJson(res, 405, { ok: false, error: 'Method not allowed' });
       }
 
-      // 1. 单目录只读子令牌沙盒路由: /sandbox/<sandboxTok>/<mountId>/<relPath...>
+      // 1. Single-directory read-only subtoken sandbox route: /sandbox/<sandboxTok>/<mountId>/<relPath...>
       if (isSandboxRoute) {
         const rawSegs = rawPathname.slice('/sandbox/'.length).split('/');
         if (rawSegs.length < 3) {
@@ -911,7 +911,7 @@ export class OmniServer {
         return await this._serveFileStream(req, res, realTarget, { isSandbox: true });
       }
 
-      // 2. 主鉴权令牌常量时间校验（沙盒子令牌在此 100% 拒绝）
+      // 2. Constant-time verification for main auth token (sandbox subtokens are strictly rejected here)
       const headerTok = typeof req.headers['x-prism-token'] === 'string' ? req.headers['x-prism-token'].trim() : '';
       const queryTok = u.searchParams.get('token') || '';
       const providedTok = headerTok || queryTok;
@@ -1228,7 +1228,7 @@ export class OmniServer {
         return { ok: false, blocked: true, error: 'Blocked remote UNC path' };
       }
 
-      // 分支 A: 网页或邮件协议白名单 (http / https / mailto)
+      // Branch A: web or mailto protocol allowlist (http / https / mailto)
       if (/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(rawTarget) && !/^[A-Za-z]:[\\/]/.test(rawTarget) && !/^file:\/\//i.test(rawTarget)) {
         let parsedUrl;
         try {
@@ -1250,7 +1250,7 @@ export class OmniServer {
         return { ok: true, target: safeHref, kind: 'url' };
       }
 
-      // 分支 B: 已存在且非敏感、非可执行脚本/快捷方式的本地文件（经 realpath 双重校验）
+      // Branch B: existing non-sensitive, non-executable local file (double-checked via realpath)
       const parsed = parseRawPathInput(rawTarget, rawParams.workspaceHint || '');
       if (parsed.blockedUnc) return { ok: false, blocked: true, error: 'Blocked remote UNC path' };
       if (!parsed.cleanPath) return { ok: false, error: 'Invalid file path' };

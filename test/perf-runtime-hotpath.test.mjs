@@ -1,4 +1,4 @@
-// 运行期 300Hz 纯 A 类热路径回归单测（#189/PR #193 JS 解耦、MRI Top 1/2/5/6、PR #153/#180/#188/#192）
+// Runtime 300Hz Class-A hot-path regression tests (#189/PR #193 JS decoupling, MRI Top 1/2/5/6, PR #153/#180/#188/#192)
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -211,7 +211,7 @@ function createLiteDom() {
   return { doc, listenersOf };
 }
 
-test('1. #189/PR #193 JS 解耦：data-ag-cs-blur-p 仅在 performance/eco 挂、叶子 data-ag-cs-rz、sanitizeAlertCss 零 :has(*) 与 teardown 覆盖', () => {
+test('1. #189/PR #193 JS decoupling: data-ag-cs-blur-p only on performance/eco, leaf data-ag-cs-rz, sanitizeAlertCss zero :has(*) & teardown coverage', () => {
   const { doc } = createLiteDom();
   const winEv = new Map();
   const moInst = [];
@@ -247,7 +247,7 @@ test('1. #189/PR #193 JS 解耦：data-ag-cs-blur-p 仅在 performance/eco 挂�
   win.globalThis = win;
   win.__agPrismBootConfig = { theme: 'dark', performanceMode: 'balanced', motionLevel: 'full' };
 
-  // 含 remark-github-blockquote-alert/alert.css 与 :has(> thead) / > * 的宿主内联 <style>（无 id）
+  // Host inline <style> (no id) containing remark-github-blockquote-alert/alert.css and :has(> thead) / > *
   const rawHostStyle = doc.createElement('style');
   rawHostStyle.textContent = '/* remark-github-blockquote-alert/alert.css */ table.md-table-el:not(:has(> thead)) tr:first-child > * { font-weight: 600; }';
   doc.body.appendChild(rawHostStyle);
@@ -274,24 +274,24 @@ test('1. #189/PR #193 JS 解耦：data-ag-cs-blur-p 仅在 performance/eco 挂�
     setTimeout: win.setTimeout, clearTimeout: win.clearTimeout,
     setInterval: () => 1, clearInterval: () => {}, console,
   });
-  assert.equal(typeof win.__agCsUiMain, 'function', 'ui-runtime 应注册 __agCsUiMain');
+  assert.equal(typeof win.__agCsUiMain, 'function', 'ui-runtime should register __agCsUiMain');
   win.__agCsUiMain({ theme: 'dark', performanceMode: 'balanced', motionLevel: 'full' });
   while (rafs.length) rafs.shift()(now);
   for (const [id, t] of [...timers.entries()]) { timers.delete(id); t.fn(); }
   win.__agPrism?.sync?.();
   while (rafs.length) rafs.shift()(now);
 
-  // 1) sanitizeAlertCss 必须清零 :has(> thead) 与 > *，且表格打标精准
+  // 1) sanitizeAlertCss must eliminate :has(> thead) and > * and tag tables accurately
   const alertStyle = doc.getElementById('ag-prism-host-alert-css');
-  assert.ok(alertStyle, 'syncHostTurbo 应合并生成 #ag-prism-host-alert-css 单例');
-  assert.ok(!alertStyle.textContent.includes(':has('), 'sanitizeAlertCss 必须清除 :has(');
-  assert.ok(!alertStyle.textContent.includes('> *'), 'sanitizeAlertCss 必须清除 > * 通配符');
-  assert.ok(alertStyle.textContent.includes('[data-ag-no-thead="1"]'), '应改写为 data-ag-no-thead 属性选择器');
-  assert.ok(alertStyle.textContent.includes('tr:first-child>:is(th,td)'), '应改写为精确 tr:first-child>:is(th,td)');
-  assert.equal(tNoHead.getAttribute('data-ag-no-thead'), '1', '无 thead 表格应打 data-ag-no-thead="1"');
-  assert.equal(tWithHead.hasAttribute('data-ag-no-thead'), false, '有 thead 表格不应打 data-ag-no-thead');
+  assert.ok(alertStyle, 'syncHostTurbo should merge into singleton #ag-prism-host-alert-css');
+  assert.ok(!alertStyle.textContent.includes(':has('), 'sanitizeAlertCss must strip :has(');
+  assert.ok(!alertStyle.textContent.includes('> *'), 'sanitizeAlertCss must strip > * wildcard');
+  assert.ok(alertStyle.textContent.includes('[data-ag-no-thead="1"]'), 'Must rewrite to data-ag-no-thead attribute selector');
+  assert.ok(alertStyle.textContent.includes('tr:first-child>:is(th,td)'), 'Must rewrite to exact tr:first-child>:is(th,td)');
+  assert.equal(tNoHead.getAttribute('data-ag-no-thead'), '1', 'Table without thead should receive data-ag-no-thead="1"');
+  assert.equal(tWithHead.hasAttribute('data-ag-no-thead'), false, 'Table with thead must not receive data-ag-no-thead');
 
-  // 2) balanced 档切窗失焦：保留 data-ag-cs-win-blur="1"，但绝不挂 data-ag-cs-blur-p（0 全页重算）
+  // 2) Window blur in balanced tier: keeps data-ag-cs-win-blur="1" without setting data-ag-cs-blur-p (0 full-page recalc)
   const html = doc.documentElement;
   let winFocused = true;
   doc.hasFocus = () => winFocused;
@@ -300,30 +300,30 @@ test('1. #189/PR #193 JS 解耦：data-ag-cs-blur-p 仅在 performance/eco 挂�
   win.dispatchEvent({ type: 'blur' });
   flushTimers();
   assert.equal(html.getAttribute('data-ag-cs-win-blur'), '1');
-  assert.equal(html.hasAttribute('data-ag-cs-blur-p'), false, 'balanced 档失焦不得挂 data-ag-cs-blur-p');
+  assert.equal(html.hasAttribute('data-ag-cs-blur-p'), false, 'balanced tier blur must not set data-ag-cs-blur-p');
 
-  // 3) 切到 performance 档：失焦时立刻挂上 data-ag-cs-blur-p="1"，聚焦后立即移除
+  // 3) Switch to performance tier: sets data-ag-cs-blur-p="1" on blur and removes it on focus
   win.__agPrism.refreshConfig({ theme: 'dark', performanceMode: 'performance', motionLevel: 'full' });
   flushTimers();
-  assert.equal(html.getAttribute('data-ag-cs-blur-p'), '1', 'performance 档失焦应挂 data-ag-cs-blur-p="1"');
+  assert.equal(html.getAttribute('data-ag-cs-blur-p'), '1', 'performance tier blur should set data-ag-cs-blur-p="1"');
   winFocused = true;
   win.dispatchEvent({ type: 'focus' });
   flushTimers();
-  assert.equal(html.hasAttribute('data-ag-cs-blur-p'), false, '聚焦后应清除 data-ag-cs-blur-p');
+  assert.equal(html.hasAttribute('data-ag-cs-blur-p'), false, 'Focus must clear data-ag-cs-blur-p');
 
-  // 4) 源码静态校验：叶子 data-ag-cs-rz + teardown.cjs 清理全覆盖 + trackActivePaneFromTarget 前置 !chg 短路
-  assert.ok(uiCode.includes("RZ_A = 'data-ag-cs-rz'"), 'ui-runtime 应改用叶子 data-ag-cs-rz');
-  assert.ok(uiCode.includes('if (!chg) return false;'), 'trackActivePaneFromTarget 应包含前置 !chg 短路');
+  // 4) Source static verification: leaf data-ag-cs-rz + teardown.cjs full cleanup + trackActivePaneFromTarget early !chg exit
+  assert.ok(uiCode.includes("RZ_A = 'data-ag-cs-rz'"), 'ui-runtime should use leaf data-ag-cs-rz');
+  assert.ok(uiCode.includes('if (!chg) return false;'), 'trackActivePaneFromTarget should short-circuit on !chg');
   const rmExpr = REMOVE_EXPRESSION;
-  assert.ok(rmExpr.includes('data-ag-cs-blur-p'), 'teardown 必须清理 data-ag-cs-blur-p');
-  assert.ok(rmExpr.includes('data-ag-cs-rz'), 'teardown 必须清理 data-ag-cs-rz');
-  assert.ok(rmExpr.includes('data-ag-no-thead'), 'teardown 必须清理 data-ag-no-thead');
+  assert.ok(rmExpr.includes('data-ag-cs-blur-p'), 'teardown must remove data-ag-cs-blur-p');
+  assert.ok(rmExpr.includes('data-ag-cs-rz'), 'teardown must remove data-ag-cs-rz');
+  assert.ok(rmExpr.includes('data-ag-no-thead'), 'teardown must remove data-ag-no-thead');
 
   win.__agPrism.destroy();
   assert.equal(html.hasAttribute('data-ag-cs-blur-p'), false);
 });
 
-test('2. MRI Top 5 & Top 1 (host-workbench-enhancer): data-ag-overview-running 隐藏/断连精确回收 & navRail 悬停去重与 Base UI O(1) 缓存', () => {
+test('2. MRI Top 5 & Top 1 (host-workbench-enhancer): reclaim data-ag-overview-running on hide/disconnect & navRail hover dedup with O(1) Base UI cache', () => {
   const { doc } = createLiteDom();
   let now = 5000;
   let railQsaCount = 0;
@@ -370,42 +370,42 @@ test('2. MRI Top 5 & Top 1 (host-workbench-enhancer): data-ag-overview-running �
     runGuardedMut: (fn) => fn(),
   });
 
-  // 1) overview-panel 可见且有 spinner -> 挂 data-ag-overview-running="1"
+  // 1) Visible overview-panel with spinner -> sets data-ag-overview-running="1"
   ctl.sync({ force: true });
   assert.equal(ovShell.getAttribute('data-ag-overview-running'), '1');
 
-  // 2) overview-panel 隐藏 (hidden=true) -> 精确回收 data-ag-overview-running
+  // 2) overview-panel hidden (hidden=true) -> reclaims data-ag-overview-running
   ovPanel.hidden = true;
   ctl.sync({ force: true });
-  assert.equal(ovShell.hasAttribute('data-ag-overview-running'), false, 'overview-panel hidden=true 必须回收 data-ag-overview-running');
+  assert.equal(ovShell.hasAttribute('data-ag-overview-running'), false, 'overview-panel hidden=true must reclaim data-ag-overview-running');
 
-  // 3) 恢复可见后再通过 display:none 收起 -> 再次精确回收
+  // 3) Re-shown then collapsed via display:none -> reclaims again
   ovPanel.hidden = false;
   ctl.sync({ force: true });
   assert.equal(ovShell.getAttribute('data-ag-overview-running'), '1');
   ovPanel.style.display = 'none';
   ctl.sync({ force: true });
-  assert.equal(ovShell.hasAttribute('data-ag-overview-running'), false, 'overview-panel display:none 必须回收 data-ag-overview-running');
+  assert.equal(ovShell.hasAttribute('data-ag-overview-running'), false, 'overview-panel display:none must reclaim data-ag-overview-running');
 
-  // 4) navRail 同目标 pointerenter + pointerover 60ms 内去重合并，且 O(1) 缓存命中避免重复 QSA
+  // 4) navRail pointerenter + pointerover on same target within 60ms dedupes and O(1) cache avoids repeat QSA
   railQsaCount = 0;
   rail.dispatchEvent({ type: 'pointerenter', target: rail });
   rail.dispatchEvent({ type: 'pointerover', target: rail });
   now += 30;
   rail.dispatchEvent({ type: 'pointerover', target: rail });
-  assert.equal(railQsaCount, 1, '同目标 pointerenter/pointerover 60ms 内合并去重，Base UI 探测仅查 1 次');
+  assert.equal(railQsaCount, 1, 'Same-target pointerenter/pointerover within 60ms dedupes to 1 Base UI QSA');
 
-  // 5) 移除 Base UI 属性后 O(1) 感知缓存失效并打开 legacy outline
+  // 5) Removing Base UI attribute invalidates O(1) cache and opens legacy outline
   dot.removeAttribute('data-base-ui-tooltip-trigger');
   now += 40;
   rail.dispatchEvent({ type: 'pointerenter', target: dot });
   const pop = doc.querySelector('.ag-cs-nav-outline-popover');
-  assert.ok(pop && !pop.hidden, '移除 Base UI 属性后必须立即失效缓存并打开 legacy 悬浮大纲');
+  assert.ok(pop && !pop.hidden, 'Removing Base UI attr must invalidate cache and open legacy floating outline');
 
   ctl.destroy();
 });
 
-test('3. MRI Top 1 (host-i18n-runtime): 重复悬停 WeakMap 去重 0 disconnect/0 QSA、静默新浮层脏门控唤醒与 rAF 批合并', () => {
+test('3. MRI Top 1 (host-i18n-runtime): repeat-hover WeakMap dedup 0 disconnect/0 QSA, silent overlay dirty-gate wakeup & rAF batching', () => {
   const { doc } = createLiteDom();
   let now = 10000;
   let disconnectCalls = 0, floatQsaCalls = 0;
@@ -455,7 +455,7 @@ test('3. MRI Top 1 (host-i18n-runtime): 重复悬停 WeakMap 去重 0 disconnect
     root: win,
     doc,
     mode: 'on',
-    dict: { exact: { Save: '保存', Copy: '复制', Open: '打开', Delete: '删除' }, patterns: [] },
+    dict: { exact: { Save: 'Lưu', Copy: 'Sao chép', Open: 'Mở', Delete: 'Xóa' }, patterns: [] },
     MutationObserver: FakeMO,
     nowFn: () => now,
     setTimeoutFn: (fn, ms) => { const id = nextTid++; timers.set(id, { fn, at: now + (ms || 0) }); return id; },
@@ -464,25 +464,25 @@ test('3. MRI Top 1 (host-i18n-runtime): 重复悬停 WeakMap 去重 0 disconnect
     cancelRafFn: () => {},
   });
 
-  // 首次悬停 btn1：执行 1 次 leading target scan 并写入 hoverClean
+  // First hover on btn1: runs 1 leading target scan and marks hoverClean
   advance(200);
   disconnectCalls = 0; floatQsaCalls = 0;
   doc.dispatchEvent({ type: 'pointerenter', target: btn1 });
-  assert.equal(disconnectCalls, 1, '首次悬停执行 1 次 leading scan');
+  assert.equal(disconnectCalls, 1, 'First hover executes 1 leading scan');
   advance(100);
   assert.equal(floatQsaCalls, 0);
 
-  // 重复悬停同一个已干净的 btn1（间隔 > 60ms，DOM 未变）：0 disconnect、0 QSA、0 新定时器！
+  // Repeat hover on already-clean btn1 (>60ms later, unchanged DOM): 0 disconnect, 0 QSA, 0 new timers!
   disconnectCalls = 0; floatQsaCalls = 0;
   for (let i = 0; i < 8; i++) {
     advance(200);
     doc.dispatchEvent({ type: 'pointerenter', target: btn1 });
   }
-  assert.equal(disconnectCalls, 0, 'DOM 未变更时重复悬停已干净按钮必须 0 disconnectObserver');
-  assert.equal(floatQsaCalls, 0, 'DOM 未变更时重复悬停必须 0 全页浮层 QSA');
-  assert.equal(timers.size, 0, 'DOM 未变更重复悬停不应创建冗余 hoverScanTimer');
+  assert.equal(disconnectCalls, 0, 'Repeat hover on clean button with unchanged DOM must do 0 disconnectObserver');
+  assert.equal(floatQsaCalls, 0, 'Repeat hover with unchanged DOM must do 0 full-page overlay QSA');
+  assert.equal(timers.size, 0, 'Repeat hover with unchanged DOM must not spawn redundant hoverScanTimer');
 
-  // 先用 btn2 触发一次 leading 扫（更新 lastHoverTime=now），随后 10ms 内连续扫过 btn3、btn4（elapsed < 120）：rAF 批合并为 1 次扫描
+  // Trigger a leading scan with btn2 (updates lastHoverTime=now), then sweep btn3 & btn4 within 10ms (<120ms): batches into 1 rAF scan
   doc.dispatchEvent({ type: 'pointerenter', target: btn2 });
   disconnectCalls = 0;
   rafs.length = 0;
@@ -490,12 +490,12 @@ test('3. MRI Top 1 (host-i18n-runtime): 重复悬停 WeakMap 去重 0 disconnect
   doc.dispatchEvent({ type: 'pointerenter', target: btn3 });
   advance(10);
   doc.dispatchEvent({ type: 'pointerenter', target: btn4 });
-  assert.equal(disconnectCalls, 0, '120ms 窗口内高频悬停不应同步打断主线程');
-  assert.equal(rafs.length, 1, '连续高频悬停应合并到单次 rAF');
+  assert.equal(disconnectCalls, 0, 'High-frequency hovers inside 120ms window must not block main thread synchronously');
+  assert.equal(rafs.length, 1, 'Rapid consecutive hovers should coalesce into a single rAF');
   flushRaf();
-  assert.equal(disconnectCalls, 1, 'rAF 批合并后仅执行 1 次目标扫描');
+  assert.equal(disconnectCalls, 1, 'Coalesced rAF executes only 1 target scan');
 
-  // 静默往 body 末尾插入新 tooltip（绕过 MO）-> 脏门控自动失效并翻译
+  // Silently append a new tooltip at end of body (bypassing MO) -> dirty gate invalidates and translates
   const tip = doc.createElement('div');
   tip.setAttribute('role', 'tooltip');
   tip.textContent = 'Delete';
@@ -504,25 +504,25 @@ test('3. MRI Top 1 (host-i18n-runtime): 重复悬停 WeakMap 去重 0 disconnect
   advance(200);
   doc.dispatchEvent({ type: 'pointerenter', target: btn1 });
   advance(120);
-  assert.equal(tip.textContent, '删除', 'body 末尾静默新浮层必须穿透脏门控并正确翻译');
+  assert.equal(tip.textContent, 'Xóa', 'Silent new overlay at end of body must bypass dirty gate and translate cleanly');
 
   inst.destroy();
 });
 
-test('4. PR #153 & PR #180 Canvas 热路径：TANH_LUT 精度、home-ripple rectAt/!wasA、prism-rim drawRefl 梯度缓存（保 isRT）、conv-aura extPane/running 缓存', () => {
-  // 4a. ripple-core TANH_LUT / fTanh 精度与边界钳位
-  assert.equal(typeof rippleCore.fTanh, 'function', 'ripple-core 应导出 fTanh');
+test('4. PR #153 & PR #180 Canvas hot paths: TANH_LUT accuracy, home-ripple rectAt/!wasA, prism-rim drawRefl gradient cache (keeping isRT), conv-aura extPane/running cache', () => {
+  // 4a. ripple-core TANH_LUT / fTanh accuracy and boundary clamping
+  assert.equal(typeof rippleCore.fTanh, 'function', 'ripple-core should export fTanh');
   let maxErr = 0;
   for (let i = -400; i <= 400; i++) {
     const x = i / 100;
     const err = Math.abs(rippleCore.fTanh(x) - Math.tanh(x));
     if (err > maxErr) maxErr = err;
   }
-  assert.ok(maxErr < 0.002, `TANH_LUT 最大误差应 < 0.002，实测 ${maxErr}`);
+  assert.ok(maxErr < 0.002, `TANH_LUT max error must be < 0.002, got ${maxErr}`);
   assert.equal(rippleCore.fTanh(99), 1);
   assert.equal(rippleCore.fTanh(-99), -1);
 
-  // 4b. prism-rim-canvas drawRefl 渐变缓存（连续多帧 0 新建线性渐变）且保留 top 反射 isRT
+  // 4b. prism-rim-canvas drawRefl gradient cache (0 new linear gradients across subsequent frames) while preserving top isRT reflection
   const { doc } = createLiteDom();
   let linearCalls = 0;
   const makeCtx = () => ({
@@ -562,24 +562,24 @@ test('4. PR #153 & PR #180 Canvas 热路径：TANH_LUT 精度、home-ripple rect
       runGuardedMut: (fn) => fn(),
     });
     ctl.rescanNow();
-    // 第 1 帧建立缓存渐变（isRT 顶部反射同样走 drawRefl 缓存），后 4 帧全部命中 cGrad 缓存（0 新建线性渐变！）
+    // Frame 1 populates gradient cache (including isRT top reflection); next 4 frames hit cGrad cache with 0 new linear gradients!
     now += 16;
     ctl.onPointerMove({ clientX: 80, clientY: 60 });
     while (rafs.length) rafs.shift()(now);
     const gradsAfterFrame1 = linearCalls;
-    assert.ok(gradsAfterFrame1 >= 1 && gradsAfterFrame1 <= 3, `首帧应建立 1..3 个缓存线性渐变，实测 ${gradsAfterFrame1}`);
+    assert.ok(gradsAfterFrame1 >= 1 && gradsAfterFrame1 <= 3, `First frame should build 1..3 cached linear gradients, got ${gradsAfterFrame1}`);
     for (let f = 1; f < 5; f++) {
       now += 16;
       ctl.onPointerMove({ clientX: 80 + f * 30, clientY: 60 });
       while (rafs.length) rafs.shift()(now);
     }
-    assert.equal(linearCalls, gradsAfterFrame1, `drawRefl 后续 4 帧必须命中 cGrad 缓存（0 新建渐变），实测 ${linearCalls} vs ${gradsAfterFrame1}`);
+    assert.equal(linearCalls, gradsAfterFrame1, `drawRefl next 4 frames must hit cGrad cache (0 new gradients), got ${linearCalls} vs ${gradsAfterFrame1}`);
     ctl.teardown();
   } finally {
     globalThis.document = prevDoc; globalThis.requestAnimationFrame = prevRaf; globalThis.cancelAnimationFrame = prevCancel; globalThis.performance = prevPerf;
   }
 
-  // 4c. conv-aura extPane: true 免重绑 document focusin/pointerdown
+  // 4c. conv-aura extPane: true skips redundant document focusin/pointerdown binds
   const { doc: docA } = createLiteDom();
   let docFocusBinds = 0, docPtrBinds = 0;
   const origAdd = docA.addEventListener.bind(docA);
@@ -596,11 +596,11 @@ test('4. PR #153 & PR #180 Canvas 热路径：TANH_LUT 精度、home-ripple rect
     doc: docA,
   });
   auraCtl.sync();
-  assert.equal(docFocusBinds, 0, 'extPane=true 时 conv-aura 不得重复绑定 document focusin');
-  assert.equal(docPtrBinds, 0, 'extPane=true 时 conv-aura 不得重复绑定 document pointerdown');
+  assert.equal(docFocusBinds, 0, 'conv-aura must not bind document focusin when extPane=true');
+  assert.equal(docPtrBinds, 0, 'conv-aura must not bind document pointerdown when extPane=true');
   auraCtl.unmount();
 
-  // 4d. home-ripple-host rectAt 1500ms 缓存 + !wasA 跳过冗余 fl.invalidate
+  // 4d. home-ripple-host rectAt 1500ms cache + !wasA skips redundant fl.invalidate
   const { doc: docR } = createLiteDom();
   const home = docR.createElement('div');
   home.className = 'agy-home';
@@ -649,15 +649,15 @@ test('4. PR #153 & PR #180 Canvas 热路径：TANH_LUT 精度、home-ripple rect
     home.dispatchEvent({ type: 'pointerdown', button: 0, clientX: 140, clientY: 140 });
     rNow += 50;
     home.dispatchEvent({ type: 'pointerdown', button: 0, clientX: 160, clientY: 160 });
-    assert.equal(gbrCount, 1, '1500ms 内连续点击应命中 rectAt 缓存仅调 1 次 getBoundingClientRect');
-    assert.equal(invCount, 1, '波纹已活跃 (wasA=true) 时后续点击应跳过冗余 fl.invalidate()');
+    assert.equal(gbrCount, 1, 'Consecutive clicks within 1500ms should hit rectAt cache (only 1 getBoundingClientRect)');
+    assert.equal(invCount, 1, 'When ripple is already active (wasA=true), follow-up clicks skip redundant fl.invalidate()');
     hc.unmount();
   } finally {
     globalThis.document = pDoc; globalThis.performance = pPerf; globalThis.requestAnimationFrame = pRaf; globalThis.cancelAnimationFrame = pCaf;
   }
 });
 
-test('5. PR #180/#188/#192 dom-bus 惰性 pruneOffUnsubs / 单定时器节流 & effort-slider 零通配符 *', () => {
+test('5. PR #180/#188/#192 dom-bus lazy pruneOffUnsubs / single-timer throttle & effort-slider zero wildcard *', () => {
   const { doc } = createLiteDom();
   const winEv = new Map();
   let setTCalls = 0, clrTCalls = 0;
@@ -674,9 +674,9 @@ test('5. PR #180/#188/#192 dom-bus 惰性 pruneOffUnsubs / 单定时器节流 & 
   };
   const bus = domBusMod.createInstance(doc, win);
   try {
-    assert.equal(typeof bus.pruneOffUnsubs, 'function', 'dom-bus 应导出 pruneOffUnsubs');
+    assert.equal(typeof bus.pruneOffUnsubs, 'function', 'dom-bus should export pruneOffUnsubs');
 
-    // 1) 断连节点订阅应被 pruneOffUnsubs 清理
+    // 1) Disconnected node subscriptions must be cleaned by pruneOffUnsubs
     const el1 = doc.createElement('div');
     const el2 = doc.createElement('div');
     doc.body.appendChild(el1);
@@ -685,37 +685,37 @@ test('5. PR #180/#188/#192 dom-bus 惰性 pruneOffUnsubs / 单定时器节流 & 
     const u2 = bus.observeSize(el2, () => {});
     el1.remove();
     const pruned = bus.pruneOffUnsubs(false);
-    assert.ok(pruned >= 1, 'pruneOffUnsubs 应清理已脱离 DOM 的订阅条目');
+    assert.ok(pruned >= 1, 'pruneOffUnsubs should remove detached DOM subscriptions');
     u1(); u2();
 
-    // 2) 高频 scroll 复用单定时器不触发 clearTimeout/setTimeout 风暴
+    // 2) High-frequency scroll reuses single timer without clearTimeout/setTimeout thrash
     bus.subscribe('test-sub', () => {}, { doc, win });
     setTCalls = 0; clrTCalls = 0;
     for (let i = 0; i < 20; i++) win.dispatchEvent({ type: 'scroll', target: doc.body });
-    assert.equal(setTCalls, 1, '高频 scroll 脉冲应复用单定时器（仅 1 次 setTimeout）');
-    assert.equal(clrTCalls, 0, '高频 scroll 脉冲不应反复 clearTimeout 重建');
+    assert.equal(setTCalls, 1, 'High-frequency scroll burst should reuse 1 timer (only 1 setTimeout)');
+    assert.equal(clrTCalls, 0, 'High-frequency scroll burst must not repeatedly clearTimeout');
   } finally {
     bus.dispose();
     globalThis.setTimeout = origST;
     globalThis.clearTimeout = origCT;
   }
 
-  // 3) upstream-client.js 内嵌 CSS 0 条 * 通配选择器（保留全部 5 条 SLIDER_CSS 规则）
+  // 3) upstream-client.js inline CSS has 0 * wildcard selectors (preserving all 5 SLIDER_CSS rules)
   const upSrc = fs.readFileSync(path.join(ROOT, 'vendor', 'effort-slider', 'upstream-client.js'), 'utf8');
   const cssMatch = upSrc.match(/var SLIDER_CSS = "([\s\S]*?)";/);
-  assert.ok(cssMatch, 'upstream-client.js 应保留 SLIDER_CSS 规则串');
-  assert.equal(/,\s*\*|\s\*\s*\{|\*\s*,/.test(cssMatch[1]), false, 'upstream-client.js SLIDER_CSS 必须 0 条 * 通配选择器');
+  assert.ok(cssMatch, 'upstream-client.js should keep SLIDER_CSS rule string');
+  assert.equal(/,\s*\*|\s\*\s*\{|\*\s*,/.test(cssMatch[1]), false, 'upstream-client.js SLIDER_CSS must have 0 * wildcard selectors');
 
-  // 4) slider-coexist.js 保留 domBus 复用与 isIgnTarget 批缓存
+  // 4) slider-coexist.js preserves domBus reuse and isIgnTarget batch cache
   const scSrc = fs.readFileSync(path.join(ROOT, 'vendor', 'effort-slider', 'slider-coexist.js'), 'utf8');
-  assert.ok(scSrc.includes('__agDomBus') && scSrc.includes('isIgnTarget(t, cache)') && scSrc.includes('cache?.get(el)'), 'slider-coexist.js 应包含 domBus 复用与 isIgnTarget 缓存');
+  assert.ok(scSrc.includes('__agDomBus') && scSrc.includes('isIgnTarget(t, cache)') && scSrc.includes('cache?.get(el)'), 'slider-coexist.js should include domBus reuse and isIgnTarget cache');
 
-  // 5) PR #192 无损增量核验：model-overlay contain:layout style（保平滑入场动效）+ ui-runtime 读取门控与移除 mc 冗余布局触发
+  // 5) PR #192 lossless checks: model-overlay contain:layout style (keeping smooth entry) + ui-runtime read gating & removing redundant mc layout trigger
   const styleCss = fs.readFileSync(path.join(ROOT, 'style.css'), 'utf8');
-  assert.ok(styleCss.includes('.agy-overlay[data-ag-cs-model-overlay="1"]{z-index:60!important;contain:layout style}'), 'model-overlay 应启用 contain:layout style 隔离布局/样式重算');
-  assert.ok(styleCss.includes(':is(.agy-overlay:not([data-hover-card-popup]),div[role="dialog"]){animation:ag-cs-subtle-in'), 'subtle 档应保留浮层平滑入场动效');
+  assert.ok(styleCss.includes('.agy-overlay[data-ag-cs-model-overlay="1"]{z-index:60!important;contain:layout style}'), 'model-overlay should enable contain:layout style isolation');
+  assert.ok(styleCss.includes(':is(.agy-overlay:not([data-hover-card-popup]),div[role="dialog"]){animation:ag-cs-subtle-in'), 'subtle tier should preserve smooth overlay entry animation');
   const uiSrc = fs.readFileSync(path.join(ROOT, 'ui-runtime.js'), 'utf8');
-  assert.ok(uiSrc.includes('cfg.sidebarRestyle !== false && (flags.f || flags.s || flags.r) ? sc.measureSidebarSelectionSnapshot() : null'), 'sidebarRestyle 关闭时应门控 measureSidebarSelectionSnapshot');
-  assert.ok(uiSrc.includes('const cp = isFullSync || flags.c ? measureCrabClearanceAll(sw) : null;'), 'mc 不应触发多余 measureCrabClearanceAll');
-  assert.ok(uiSrc.includes('if (f || c) syncComposers(measured, deferHeavyConvWork);'), 'modelOverlayChanged 不应触发多余 syncComposers');
+  assert.ok(uiSrc.includes('cfg.sidebarRestyle !== false && (flags.f || flags.s || flags.r) ? sc.measureSidebarSelectionSnapshot() : null'), 'Should gate measureSidebarSelectionSnapshot when sidebarRestyle is off');
+  assert.ok(uiSrc.includes('const cp = isFullSync || flags.c ? measureCrabClearanceAll(sw) : null;'), 'mc should not trigger redundant measureCrabClearanceAll');
+  assert.ok(uiSrc.includes('if (f || c) syncComposers(measured, deferHeavyConvWork);'), 'modelOverlayChanged should not trigger redundant syncComposers');
 });

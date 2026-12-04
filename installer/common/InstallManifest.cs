@@ -21,8 +21,10 @@ namespace AgyClaudeStyle.Installer
         public static readonly string[] DefaultProtectedUserPaths = new string[]
         {
             "config.json",
+            "project-partitions.json",
             "custom.css",
             ".bundle-cache.json",
+            ".bundle-cache/",
             ".daemon.pid",
             ".watch.pid",
             ".relaunch-prompt-state.json",
@@ -144,7 +146,7 @@ namespace AgyClaudeStyle.Installer
             }
             catch
             {
-                // 解析失败时降级使用内置受保护默认列表，绝不阻塞安装
+                // Fall back to built-in protected defaults on parse failure so install is never blocked.
             }
             return info;
         }
@@ -229,7 +231,7 @@ namespace AgyClaudeStyle.Installer
                 }
                 catch
                 {
-                    // 单条清理失败不中断主安装流程
+                    // Single obsolete-item cleanup failure must not abort the main install flow.
                 }
             }
             return removed;
@@ -396,6 +398,147 @@ namespace AgyClaudeStyle.Installer
                 }
             }
             catch { }
+        }
+
+        public static void CleanupLegacyObsidianInstall(
+            string installDir,
+            string defaultInstallDir,
+            bool cleanAutostart,
+            bool migrateConfig,
+            string startupDir,
+            string legacyStartupLnkName,
+            Action<string> stopWatcher,
+            Func<string, bool> isDangerousRoot,
+            Func<string, bool> isReparse,
+            Func<string, bool> isValidConfig,
+            Action<string, string> copyFile,
+            Action<string> safeDeleteFile,
+            Action<string> safeDeleteDir,
+            Action deleteLegacyReg)
+        {
+            if (string.IsNullOrEmpty(installDir) || string.IsNullOrEmpty(defaultInstallDir)) return;
+            try
+            {
+                string normInstall = Path.GetFullPath(installDir).TrimEnd('\\', '/');
+                string normDefault = Path.GetFullPath(defaultInstallDir).TrimEnd('\\', '/');
+                if (!string.Equals(normInstall, normDefault, StringComparison.OrdinalIgnoreCase)) return;
+                string parent = Path.GetDirectoryName(normInstall);
+                if (!string.IsNullOrEmpty(parent))
+                {
+                    string legacyInstall = Path.Combine(parent, "obsidian-prism");
+                    if (!string.Equals(Path.GetFullPath(legacyInstall).TrimEnd('\\', '/'), normInstall, StringComparison.OrdinalIgnoreCase) &&
+                        Directory.Exists(legacyInstall) && !isDangerousRoot(legacyInstall) && !isReparse(legacyInstall))
+                    {
+                        stopWatcher(legacyInstall);
+                        if (migrateConfig)
+                        {
+                            string legacyCfg = Path.Combine(legacyInstall, "config.json");
+                            string targetCfg = Path.Combine(normInstall, "config.json");
+                            if (isValidConfig(legacyCfg) && !File.Exists(targetCfg) && !isReparse(targetCfg))
+                            {
+                                try { Directory.CreateDirectory(normInstall); copyFile(legacyCfg, targetCfg); } catch { }
+                            }
+                        }
+                        try { safeDeleteDir(legacyInstall); } catch { }
+                    }
+                }
+                if (cleanAutostart)
+                {
+                    if (!string.IsNullOrEmpty(startupDir) && !string.IsNullOrEmpty(legacyStartupLnkName))
+                    {
+                        try { safeDeleteFile(Path.Combine(startupDir, legacyStartupLnkName)); } catch { }
+                    }
+                    if (deleteLegacyReg != null) { try { deleteLegacyReg(); } catch { } }
+                }
+            }
+            catch { }
+        }
+
+        public static void CleanupLegacySiblingPluginDirs(
+            string pluginDir,
+            Action<string> stopDaemon,
+            Func<string, bool> isDangerousRoot,
+            Func<string, bool> isReparse,
+            Func<string, bool> isValidConfig,
+            Action<string, string> copyFile,
+            Action<string> safeDeleteDir,
+            Action<string> onCleaned)
+        {
+            if (string.IsNullOrEmpty(pluginDir)) return;
+            try
+            {
+                string normPlugin = Path.GetFullPath(pluginDir).TrimEnd('\\', '/');
+                string parent = Path.GetDirectoryName(normPlugin);
+                if (string.IsNullOrEmpty(parent)) return;
+                string[] legacyNames = new string[] { "obsidian-prism", "antigravity-prism" };
+                string[] extraFiles = new string[] { "project-partitions.json", "custom.css" };
+                for (int n = 0; n < legacyNames.Length; n++)
+                {
+                    string legacyDir = Path.Combine(parent, legacyNames[n]);
+                    if (string.Equals(Path.GetFullPath(legacyDir).TrimEnd('\\', '/'), normPlugin, StringComparison.OrdinalIgnoreCase)) continue;
+                    if (!Directory.Exists(legacyDir) || isDangerousRoot(legacyDir) || isReparse(legacyDir)) continue;
+
+                    stopDaemon(legacyDir);
+                    string legacyCfg = Path.Combine(legacyDir, "config.json");
+                    string targetCfg = Path.Combine(normPlugin, "config.json");
+                    if (isValidConfig(legacyCfg) && !File.Exists(targetCfg) && !isReparse(targetCfg))
+                    {
+                        try { copyFile(legacyCfg, targetCfg); } catch { }
+                    }
+                    for (int f = 0; f < extraFiles.Length; f++)
+                    {
+                        string srcExtra = Path.Combine(legacyDir, extraFiles[f]);
+                        string dstExtra = Path.Combine(normPlugin, extraFiles[f]);
+                        if (File.Exists(srcExtra) && !isReparse(srcExtra) && !File.Exists(dstExtra) && !isReparse(dstExtra))
+                        {
+                            try { copyFile(srcExtra, dstExtra); } catch { }
+                        }
+                    }
+                    safeDeleteDir(legacyDir);
+                    if (onCleaned != null) onCleaned(legacyDir);
+                }
+            }
+            catch { }
+        }
+
+        public static void PurgeLegacyAndCompileCache(
+            string hostCfgDir,
+            string geminiRoot,
+            string[] exactFiles,
+            Action<string> safeDeleteFile,
+            Func<string, bool> isDangerousRoot,
+            Action<string, string> assertNoReparseChain,
+            Action<string> safeDeleteDir)
+        {
+            if (!string.IsNullOrEmpty(hostCfgDir) && Directory.Exists(hostCfgDir) && exactFiles != null)
+            {
+                for (int i = 0; i < exactFiles.Length; i++)
+                {
+                    safeDeleteFile(Path.Combine(hostCfgDir, exactFiles[i].Replace("agy-prism-studio-", "obsidian-prism-")));
+                }
+                try
+                {
+                    string[] legacyBak = Directory.GetFiles(hostCfgDir, "obsidian-prism-sidebar.json.v1*.bak");
+                    for (int i = 0; i < legacyBak.Length; i++) safeDeleteFile(legacyBak[i]);
+                }
+                catch { }
+            }
+            if (!string.IsNullOrEmpty(geminiRoot))
+            {
+                string[] extraSidecarDirs = new string[]
+                {
+                    Path.Combine(geminiRoot, "antigravity", "sidecar_data", "agy-prism-studio", "compile-cache"),
+                    Path.Combine(geminiRoot, "antigravity", "sidecar_data", "obsidian-prism"),
+                };
+                for (int i = 0; i < extraSidecarDirs.Length; i++)
+                {
+                    string d = extraSidecarDirs[i];
+                    if (Directory.Exists(d) && !isDangerousRoot(d))
+                    {
+                        try { assertNoReparseChain(d, geminiRoot); safeDeleteDir(d); } catch { }
+                    }
+                }
+            }
         }
     }
 }

@@ -1,4 +1,4 @@
-// Obsidian Prism Home Studio Panel
+// AGY Prism Studio Home Studio Panel
 (function (G) {
   'use strict';
   if (!G) return;

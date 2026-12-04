@@ -255,21 +255,21 @@ function makeFakeEl(tag, docRef, opts = {}) {
   return el;
 }
 
-// ── Bug 1: 60Hz VSync (16.5ms) 拍频不掉半帧成 30fps；120/240/300Hz 稳锁 <=60fps；balanced/quality 满血不变 ──
+// ── Bug 1: 60Hz VSync (16.5ms) never drops to 30fps; 120/240/300Hz locks <=60fps; balanced/quality stay full-speed ──
 test('Bug 1: 60Hz VSync (16.5ms) never beats down to 30fps in performance mode while 120/240/300Hz cap <=60fps and balanced/quality stay uncapped', () => {
-  // 1) dom-bus 档位节流表
-  assert.equal(domBusMod.PERF_CAPS_TABLE.performance.minFrameGapMs, 14.5, 'dom-bus performance minFrameGapMs 必须留 VSync 安全余量 14.5ms');
-  assert.equal(domBusMod.PERF_CAPS_TABLE.balanced.minFrameGapMs, 0, 'balanced 必须保持 0ms 无节流');
-  assert.equal(domBusMod.PERF_CAPS_TABLE.quality.minFrameGapMs, 0, 'quality 必须保持 0ms 无节流');
+  // 1) dom-bus tier throttle table
+  assert.equal(domBusMod.PERF_CAPS_TABLE.performance.minFrameGapMs, 14.5, 'dom-bus performance minFrameGapMs must leave 14.5ms VSync margin');
+  assert.equal(domBusMod.PERF_CAPS_TABLE.balanced.minFrameGapMs, 0, 'balanced must keep 0ms unthrottled');
+  assert.equal(domBusMod.PERF_CAPS_TABLE.quality.minFrameGapMs, 0, 'quality must keep 0ms unthrottled');
 
   const workerSrc = fs.readFileSync(path.join(ROOT, 'src', 'runtime', 'ripple-worker.js'), 'utf8');
   const hostSrc = fs.readFileSync(path.join(ROOT, 'home-ripple-host.js'), 'utf8');
   const auraSrc = fs.readFileSync(path.join(ROOT, 'conv-aura.js'), 'utf8');
 
-  // 2) ripple-worker 渲染循环采用 g * 0.88 安全余量，且对外 getPerfMinGapMs 保留 16.67 / 0 语义
-  assert.ok(workerSrc.includes('n-lD<g*.88'), 'ripple-worker 内部 rAF 节流必须应用 0.88 VSync 安全余量');
+  // 2) ripple-worker render loop uses g * 0.88 VSync margin while getPerfMinGapMs keeps 16.67 / 0 semantics
+  assert.ok(workerSrc.includes('n-lD<g*.88'), 'ripple-worker internal rAF throttle must apply 0.88 VSync margin');
 
-  // 3) home-ripple-host 在 60Hz (16.5ms)、120Hz、240Hz、300Hz 下实测帧率
+  // 3) home-ripple-host measured frame rates at 60Hz (16.5ms), 120Hz, 240Hz, 300Hz
   {
     const clock = makeClock(1000);
     const docBus = makeBus();
@@ -350,33 +350,33 @@ test('Bug 1: 60Hz VSync (16.5ms) never beats down to 30fps in performance mode w
       setAttrIfChanged: (el, k, v) => el.setAttribute(k, v),
     });
     ctl.sync();
-    // 60Hz 实测 VSync 16.5ms：绝不掉成 30fps！
+    // 60Hz real VSync 16.5ms: must never drop to 30fps!
     const d0 = fieldDraws;
     clock.advance(1000, 16.5);
     const fps60 = fieldDraws - d0;
-    assert.ok(fps60 >= 55 && fps60 <= 62, `home-ripple-host performance 档 60Hz (16.5ms) 应保持 ~60fps 而非掉半帧 30fps，实测 ${fps60}`);
+    assert.ok(fps60 >= 55 && fps60 <= 62, `home-ripple-host performance 60Hz (16.5ms) must stay ~60fps instead of 30fps, got ${fps60}`);
 
-    // 120Hz (8.33ms) / 240Hz (4.17ms) / 300Hz (3.33ms)：稳锁 60fps 档
+    // 120Hz (8.33ms) / 240Hz (4.17ms) / 300Hz (3.33ms): cleanly locked around 60fps
     for (const [hz, dt] of [[120, 8.333], [240, 4.167], [300, 3.333]]) {
       const before = fieldDraws;
       clock.advance(1000, dt);
       const fps = fieldDraws - before;
-      assert.ok(fps >= 45 && fps <= 62, `home-ripple-host performance 档 ${hz}Hz 应稳锁 ~60fps，实测 ${fps}`);
+      assert.ok(fps >= 45 && fps <= 62, `home-ripple-host performance ${hz}Hz must stay ~60fps, got ${fps}`);
     }
 
-    // balanced / quality 档在 240Hz 下满血无节流
+    // balanced / quality stay unthrottled at 240Hz
     for (const mode of ['balanced', 'quality']) {
       html.setAttribute('data-ag-cs-perf-mode', mode);
       assert.equal(sb.__agPrismRippleWorker.getPerfMinGapMs(doc), 0);
       const before = fieldDraws;
       clock.advance(1000, 4.167);
       const fps = fieldDraws - before;
-      assert.ok(fps >= 200, `home-ripple-host ${mode} 档 240Hz 必须满血不变，实测 ${fps}`);
+      assert.ok(fps >= 200, `home-ripple-host ${mode} at 240Hz must stay unthrottled, got ${fps}`);
     }
     ctl.unmount();
   }
 
-  // 4) conv-aura 在 60Hz (16.5ms) 不跳帧成 30fps，300Hz 仍 <=60fps
+  // 4) conv-aura at 60Hz (16.5ms) never drops to 30fps, and 300Hz stays <=60fps
   {
     const clock = makeClock(1000);
     const doc = { hidden: false, hasFocus: () => true };
@@ -446,17 +446,17 @@ test('Bug 1: 60Hz VSync (16.5ms) never beats down to 30fps in performance mode w
     const d60 = glowDraws;
     clock.advance(1000, 16.5);
     const fps60 = glowDraws - d60;
-    assert.ok(fps60 >= 55 && fps60 <= 62, `conv-aura performance 档 60Hz (16.5ms) 应保持 ~60fps 而非掉半帧 30fps，实测 ${fps60}`);
+    assert.ok(fps60 >= 55 && fps60 <= 62, `conv-aura performance 60Hz (16.5ms) must stay ~60fps instead of 30fps, got ${fps60}`);
 
     const d300 = glowDraws;
     clock.advance(1000, 3.333);
     const fps300 = glowDraws - d300;
-    assert.ok(fps300 <= 60 && fps300 >= 50, `conv-aura performance 档 300Hz 应封顶 <=60fps，实测 ${fps300}`);
+    assert.ok(fps300 <= 60 && fps300 >= 50, `conv-aura performance 300Hz must cap <=60fps, got ${fps300}`);
     ctl.unmount();
   }
 });
 
-// ── Bug 2: 热切 performanceMode 立刻触发 optics / ripple / aura / rim 重同步 + CdpClient.cs 无 domBus 兜底 ──
+// ── Bug 2: Hot-switching performanceMode immediately resyncs optics / ripple / aura / rim + CdpClient.cs no-domBus fallback ──
 test('Bug 2: hot-switching performanceMode immediately syncs ripple/aura/rim/optics without restart and CdpClient.cs has no-domBus fallback', () => {
   const uiSrc = fs.readFileSync(path.join(ROOT, 'ui-runtime.js'), 'utf8');
   const domBusSrc = fs.readFileSync(path.join(ROOT, 'src', 'runtime', 'dom-bus.js'), 'utf8');
@@ -559,18 +559,18 @@ test('Bug 2: hot-switching performanceMode immediately syncs ripple/aura/rim/opt
   sb.__agCsUiMain({ ...cdp.DEFAULT_CONFIG, performanceMode: 'balanced', language: 'en', codeHash: cdp.resolveCurrentBundleCodeHash() });
   assert.equal(html.getAttribute('data-ag-cs-perf-mode'), 'balanced');
 
-  // 热切 balanced -> performance（设置面板 saveSettingsBatch 路径）
+  // Hot-switch balanced -> performance (settings panel saveSettingsBatch path)
   const snap1 = { ...calls };
   sb.__agPrism.saveSettingsBatch({ performanceMode: 'performance' });
   assert.equal(html.getAttribute('data-ag-cs-perf-mode'), 'performance');
-  assert.ok(calls.rippleSync > snap1.rippleSync, '热切 performance 必须立即触发 rippleCtl.sync()');
-  assert.ok(calls.rippleRefresh > snap1.rippleRefresh, '热切 performance 必须立即触发 rippleCtl.refreshTheme()');
-  assert.ok(calls.auraSync > snap1.auraSync, '热切 performance 必须立即触发 convAuraCtl.sync()');
-  assert.ok(calls.auraRefresh > snap1.auraRefresh, '热切 performance 必须立即触发 convAuraCtl.refreshTheme()');
-  assert.ok(calls.rimInvalidate > snap1.rimInvalidate, '热切 performance 必须立即触发 prismRimCtl.invalidateMetrics()');
-  assert.ok(calls.caretBump > snap1.caretBump, '热切 performance 必须立即触发 smoothCaretCtl.bumpMetricsEpoch()');
+  assert.ok(calls.rippleSync > snap1.rippleSync, 'Hot-switching to performance must trigger rippleCtl.sync()');
+  assert.ok(calls.rippleRefresh > snap1.rippleRefresh, 'Hot-switching to performance must trigger rippleCtl.refreshTheme()');
+  assert.ok(calls.auraSync > snap1.auraSync, 'Hot-switching to performance must trigger convAuraCtl.sync()');
+  assert.ok(calls.auraRefresh > snap1.auraRefresh, 'Hot-switching to performance must trigger convAuraCtl.refreshTheme()');
+  assert.ok(calls.rimInvalidate > snap1.rimInvalidate, 'Hot-switching to performance must trigger prismRimCtl.invalidateMetrics()');
+  assert.ok(calls.caretBump > snap1.caretBump, 'Hot-switching to performance must trigger smoothCaretCtl.bumpMetricsEpoch()');
 
-  // 热切回 balanced -> 同样立即重同步回血
+  // Hot-switch back to balanced -> immediately resyncs full quality
   const snap2 = { ...calls };
   sb.__agPrism.saveSettingsBatch({ performanceMode: 'balanced' });
   assert.equal(html.getAttribute('data-ag-cs-perf-mode'), 'balanced');
@@ -578,28 +578,28 @@ test('Bug 2: hot-switching performanceMode immediately syncs ripple/aura/rim/opt
   assert.ok(calls.auraSync > snap2.auraSync && calls.auraRefresh > snap2.auraRefresh);
   assert.ok(calls.rimInvalidate > snap2.rimInvalidate);
 
-  // configRefresh 在无 domBus 时也能设置 data-ag-cs-perf-mode 且表达式 < 4,000 B
+  // configRefresh sets data-ag-cs-perf-mode even without domBus and stays < 4,000 B
   delete sb.__agDomBus;
   delete sb.__agPrismDomBus;
   const refreshExpr = cdp.buildConfigRefreshExpression({ performanceMode: 'performance' });
-  assert.ok(Buffer.byteLength(refreshExpr, 'utf8') < 4000, `configRefresh 体积必须 < 4,000 B，实测 ${Buffer.byteLength(refreshExpr, 'utf8')}`);
+  assert.ok(Buffer.byteLength(refreshExpr, 'utf8') < 4000, `configRefresh size must be < 4,000 B, got ${Buffer.byteLength(refreshExpr, 'utf8')}`);
   const rr = vm.runInNewContext(refreshExpr, sb);
   assert.equal(rr.refreshed, true);
   assert.equal(html.getAttribute('data-ag-cs-perf-mode'), 'performance');
   sb.__agPrism.destroy();
 
-  // CdpClient.cs BuildConfigRefreshExpression 包含缺失 domBus 时的 data-ag-cs-perf-mode 兜底
+  // CdpClient.cs BuildConfigRefreshExpression includes data-ag-cs-perf-mode fallback when domBus is absent
   const cdpCs = fs.readFileSync(path.join(ROOT, 'installer', 'common', 'CdpClient.cs'), 'utf8');
   const refIdx = cdpCs.indexOf('public static string BuildConfigRefreshExpression(');
   const endIdx = cdpCs.indexOf('public static string BuildOmniClientExpression(', refIdx);
   assert.ok(refIdx > 0 && endIdx > refIdx);
   const refBlock = cdpCs.slice(refIdx, endIdx);
-  assert.ok(refBlock.includes('applyPerformanceMode') && refBlock.includes('data-ag-cs-perf-mode'), 'CdpClient.cs 热刷新必须含 domBus.applyPerformanceMode 与无 domBus 时的 data-ag-cs-perf-mode 兜底');
+  assert.ok(refBlock.includes('applyPerformanceMode') && refBlock.includes('data-ag-cs-perf-mode'), 'CdpClient.cs refresh must include domBus.applyPerformanceMode and fallback data-ag-cs-perf-mode');
 });
 
-// ── Bug 3: performance/eco 档下 WebGL2 失败或 contextlost 严禁落 CPU 逐像素 2D 软渲染，优雅 0 CPU 静态停绘 ──
+// ── Bug 3: Under performance/eco, WebGL2 failure or contextlost never falls back to CPU 2D software rendering; stays 0-CPU static ──
 test('Bug 3: performance/eco blocks CPU 2D fallback on WebGL2 failure or contextlost across ripple-core, worker, host & conv-aura while balanced/quality keep 2D fallback', () => {
-  // 1) ripple-core 直接验证
+  // 1) Direct ripple-core check
   for (const perfMode of ['performance', 'eco']) {
     const counters = { createImageData: 0, putImageData: 0, fillRect: 0, fillText: 0, clearRect: 0, fill: 0, stroke: 0 };
     const doc = { hidden: false };
@@ -611,19 +611,19 @@ test('Bug 3: performance/eco blocks CPU 2D fallback on WebGL2 failure or context
     const waves = rippleCore.createWaveField(10, 8);
 
     const field = rippleCore.createGlyphField(cv, 10, 8, waves, {});
-    assert.equal(field.mode, 'none', `ripple-core createGlyphField 在 ${perfMode} 档 WebGL2 失败时必须返回 mode='none'`);
+    assert.equal(field.mode, 'none', `ripple-core createGlyphField must return mode='none' on WebGL2 failure in ${perfMode}`);
     const fieldPrefer2D = rippleCore.createGlyphField(cv, 10, 8, waves, { prefer2D: true });
-    assert.equal(fieldPrefer2D.mode, 'none', `ripple-core createGlyphField 在 ${perfMode} 档 prefer2D 恢复时也严禁落入 CPU 2D`);
+    assert.equal(fieldPrefer2D.mode, 'none', `ripple-core createGlyphField must not fall back to CPU 2D on prefer2D in ${perfMode}`);
 
     const glow = rippleCore.mountBrandHorizonGlow(cv, { width: 640, height: 240 });
-    assert.equal(glow.mode, 'none', `ripple-core mountBrandHorizonGlow 在 ${perfMode} 档 WebGL2 失败时必须返回 mode='none'`);
+    assert.equal(glow.mode, 'none', `ripple-core mountBrandHorizonGlow must return mode='none' on WebGL2 failure in ${perfMode}`);
     const glowPrefer2D = rippleCore.mountBrandHorizonGlow(cv, { width: 640, height: 240, prefer2D: true });
-    assert.equal(glowPrefer2D.mode, 'none', `ripple-core mountBrandHorizonGlow 在 ${perfMode} 档 prefer2D 恢复时也严禁落入 CPU 2D`);
-    assert.equal(counters.putImageData, 0, `${perfMode} 档必须保持 0 putImageData`);
-    assert.equal(counters.createImageData, 0, `${perfMode} 档必须保持 0 createImageData`);
+    assert.equal(glowPrefer2D.mode, 'none', `ripple-core mountBrandHorizonGlow must not fall back to CPU 2D on prefer2D in ${perfMode}`);
+    assert.equal(counters.putImageData, 0, `${perfMode} tier must keep 0 putImageData`);
+    assert.equal(counters.createImageData, 0, `${perfMode} tier must keep 0 createImageData`);
   }
 
-  // balanced / quality 保持原有 2D 优雅降级不变
+  // balanced / quality preserve existing 2D graceful fallback
   for (const richMode of ['balanced', 'quality']) {
     const counters = { createImageData: 0, putImageData: 0, fillRect: 0, fillText: 0, clearRect: 0, fill: 0, stroke: 0 };
     const doc = { hidden: false };
@@ -634,13 +634,13 @@ test('Bug 3: performance/eco blocks CPU 2D fallback on WebGL2 failure or context
     const cv = doc.createElement('canvas');
     const field = rippleCore.createGlyphField(cv, 8, 6, rippleCore.createWaveField(8, 6), {});
     const glow = rippleCore.mountBrandHorizonGlow(cv, { width: 320, height: 120 });
-    assert.equal(field.mode, '2d', `${richMode} 档 WebGL2 失败仍需保持 2D 优雅降级`);
-    assert.equal(glow.mode, '2d', `${richMode} 档 glow WebGL2 失败仍需保持 2D 优雅降级`);
+    assert.equal(field.mode, '2d', `${richMode} tier keeps 2D fallback when WebGL2 fails`);
+    assert.equal(glow.mode, '2d', `${richMode} tier glow keeps 2D fallback when WebGL2 fails`);
     field.dispose();
     glow.dispose();
   }
 
-  // 1b) ripple-worker mountManagedField / mountManagedGlow 在 performance 档拒绝二次强降 2D
+  // 1b) ripple-worker mountManagedField / mountManagedGlow refuse forced 2D fallback in performance tier
   {
     const workerSrc = fs.readFileSync(path.join(ROOT, 'src', 'runtime', 'ripple-worker.js'), 'utf8');
     const counters = { createImageData: 0, putImageData: 0, fillRect: 0, fillText: 0, clearRect: 0, fill: 0, stroke: 0 };
@@ -663,12 +663,12 @@ test('Bug 3: performance/eco blocks CPU 2D fallback on WebGL2 failure or context
     const mg = sb.__agPrismRippleWorker.mountManagedGlow({
       getCanvas: () => cv, swapCanvas: sw, rippleCore, doc, prefer2D: false, allowWorker: false,
     });
-    assert.equal(mf.mode, 'none', 'ripple-worker mountManagedField 在 performance 档必须保持 mode=none');
-    assert.equal(mg.mode, 'none', 'ripple-worker mountManagedGlow 在 performance 档必须保持 mode=none');
-    assert.equal(swaps, 0, 'performance 档 WebGL2 失败后严禁再 swapCanvas 强降 2D');
+    assert.equal(mf.mode, 'none', 'ripple-worker mountManagedField must stay mode=none in performance tier');
+    assert.equal(mg.mode, 'none', 'ripple-worker mountManagedGlow must stay mode=none in performance tier');
+    assert.equal(swaps, 0, 'Must never swapCanvas to 2D after WebGL2 failure in performance tier');
   }
 
-  // 2) home-ripple-host + 真实 ripple-core：WebGL2 失败 -> 0 CPU 静态停绘；热切 balanced <-> performance 自动淘汰/恢复 2D
+  // 2) home-ripple-host + real ripple-core: WebGL2 fail -> 0-CPU static; hot-switching balanced <-> performance toggles 2D cleanly
   {
     const hostSrc = fs.readFileSync(path.join(ROOT, 'home-ripple-host.js'), 'utf8');
     const workerSrc = fs.readFileSync(path.join(ROOT, 'src', 'runtime', 'ripple-worker.js'), 'utf8');
@@ -725,15 +725,15 @@ test('Bug 3: performance/eco blocks CPU 2D fallback on WebGL2 failure or context
     ctl.sync();
     clock.advance(100, 16);
     const m = ctl.getMount();
-    assert.equal(m.field.mode, 'none', 'home-ripple-host performance 档 WebGL2 不可用必须保持 field.mode=none');
-    assert.equal(m.glow.mode, 'none', 'home-ripple-host performance 档 WebGL2 不可用必须保持 glow.mode=none');
-    assert.equal(m.canvas.style.display, 'none', '无渲染器时 field canvas 必须隐藏');
-    assert.equal(m.glowCanvas.style.display, 'none', '无渲染器时 glow canvas 必须隐藏');
-    assert.equal(m.sleeping, true, '无渲染器时必须立即进入 0fps 休眠');
-    assert.equal(clock.rafs.size, 0, '休眠后必须 0 待执行 rAF');
-    assert.equal(counters.putImageData, 0, 'performance 档全程 0 putImageData');
+    assert.equal(m.field.mode, 'none', 'home-ripple-host performance tier without WebGL2 must keep field.mode=none');
+    assert.equal(m.glow.mode, 'none', 'home-ripple-host performance tier without WebGL2 must keep glow.mode=none');
+    assert.equal(m.canvas.style.display, 'none', 'Field canvas must be hidden when no renderer is active');
+    assert.equal(m.glowCanvas.style.display, 'none', 'Glow canvas must be hidden when no renderer is active');
+    assert.equal(m.sleeping, true, 'Must enter 0fps sleep immediately when no renderer is active');
+    assert.equal(clock.rafs.size, 0, 'Must have 0 pending rAFs once sleeping');
+    assert.equal(counters.putImageData, 0, 'Performance tier must maintain 0 putImageData throughout');
 
-    // 热切到 balanced -> 恢复 2D 优雅降级；再热切回 performance -> 立即丢弃 2D 回归 0 CPU 静态
+    // Hot-switch to balanced -> restores 2D fallback; hot-switch back to performance -> discards 2D and returns to 0-CPU static
     html.setAttribute('data-ag-cs-perf-mode', 'balanced');
     ctl.refreshTheme();
     assert.equal(m.field.mode, '2d');
@@ -747,7 +747,7 @@ test('Bug 3: performance/eco blocks CPU 2D fallback on WebGL2 failure or context
     assert.equal(clock.rafs.size, 0);
     ctl.unmount();
 
-    // 2b) performance 档下 WebGL2 初次成功但随后连续 2 次 webglcontextlost -> 严禁落 2D，直接 0fps 停绘
+    // 2b) WebGL2 succeeds initially in performance tier then hits 2x webglcontextlost -> never fall back to 2D, stop at 0fps
     let lostF = null, lostG = null;
     const lostRc = {
       ...sb.__agCsRippleCore,
@@ -779,14 +779,14 @@ test('Bug 3: performance/eco blocks CPU 2D fallback on WebGL2 failure or context
     clock.advance(40, 16);
     lostF?.(); lostG?.();
     clock.advance(40, 16);
-    assert.equal(ctlLost.getMount().field.mode, 'none', 'performance 档连续 contextlost 绝不可降级 CPU 2D');
-    assert.equal(ctlLost.getMount().glow.mode, 'none', 'performance 档 glow 连续 contextlost 绝不可降级 CPU 2D');
+    assert.equal(ctlLost.getMount().field.mode, 'none', 'Consecutive contextlost in performance tier must never degrade to CPU 2D');
+    assert.equal(ctlLost.getMount().glow.mode, 'none', 'Consecutive glow contextlost in performance tier must never degrade to CPU 2D');
     assert.equal(ctlLost.getMount().sleeping, true);
     assert.equal(clock.rafs.size, 0);
     ctlLost.unmount();
   }
 
-  // 3) conv-aura + 真实 ripple-core：performance 档 WebGL2 失败直接停绘 0fps；balanced 档正常 2D
+  // 3) conv-aura + real ripple-core: performance WebGL2 fail stops at 0fps; balanced keeps 2D
   {
     const auraSrc = fs.readFileSync(path.join(ROOT, 'conv-aura.js'), 'utf8');
     const workerSrc = fs.readFileSync(path.join(ROOT, 'src', 'runtime', 'ripple-worker.js'), 'utf8');
@@ -846,7 +846,7 @@ test('Bug 3: performance/eco blocks CPU 2D fallback on WebGL2 failure or context
     ctl.sync();
     clock.advance(200, 16);
     const inst = ctl.getInstance();
-    assert.equal(inst.glow.mode, 'none', 'conv-aura performance 档 WebGL2 不可用必须保持 glow.mode=none');
+    assert.equal(inst.glow.mode, 'none', 'conv-aura performance tier without WebGL2 must keep glow.mode=none');
     assert.equal(inst.canvas.style.display, 'none');
     assert.equal(inst.sleeping, true);
     assert.equal(clock.rafs.size, 0);
@@ -856,9 +856,9 @@ test('Bug 3: performance/eco blocks CPU 2D fallback on WebGL2 failure or context
   }
 });
 
-// ── Bug 4: performance 档专属漏网降载（prism-rim-canvas 停绘归零、dual-mascot-rig DPR<=1、style.css 聚焦降载），0 影响 balanced/quality ──
+// ── Bug 4: performance-only load shedding (prism-rim-canvas zeroed, dual-mascot-rig DPR<=1, style.css focused rules), 0 impact on balanced/quality ──
 test('Bug 4: performance-only drains disable prism-rim-canvas, cap dual-mascot-rig DPR to 1, and scope style.css decorations while leaving balanced/quality intact', () => {
-  // 1) prism-rim-canvas：balanced/quality 正常绘制；performance/eco 立即停绘归零释放；切回 balanced 恢复
+  // 1) prism-rim-canvas: draws normally in balanced/quality; zeroes and releases in performance/eco; restores on balanced
   {
     const rimSrc = fs.readFileSync(path.join(ROOT, 'prism-rim-canvas.js'), 'utf8');
     const clock = makeClock(1000);
@@ -914,31 +914,31 @@ test('Bug 4: performance-only drains disable prism-rim-canvas, cap dual-mascot-r
     ctl.onPointerMove({ clientX: 220, clientY: 140, target: box });
     clock.advance(40, 16);
     const cv = box.querySelector('.ag-cs-prism-rim-cv');
-    assert.ok(cv && cv.width > 0 && cv.height > 0, 'balanced 档必须完整绘制指针跟随棱镜 Canvas');
-    assert.ok(counters.stroke > 0 || counters.fill > 0, 'balanced 档必须实际绘制棱镜光晕');
+    assert.ok(cv && cv.width > 0 && cv.height > 0, 'balanced tier must draw pointer-tracking prism Canvas');
+    assert.ok(counters.stroke > 0 || counters.fill > 0, 'balanced tier must render prism glow');
 
-    // 切入 performance -> invalidateMetrics 立即停绘归零释放
+    // Switch to performance -> invalidateMetrics immediately zeroes & releases canvas
     html.setAttribute('data-ag-cs-perf-mode', 'performance');
     ctl.invalidateMetrics();
-    assert.equal(cv.width, 0, 'performance 档必须将棱镜 Canvas 宽度归零释放');
-    assert.equal(cv.height, 0, 'performance 档必须将棱镜 Canvas 高度归零释放');
+    assert.equal(cv.width, 0, 'performance tier must zero prism Canvas width');
+    assert.equal(cv.height, 0, 'performance tier must zero prism Canvas height');
     const drawsAtPerf = counters.stroke + counters.fill;
     ctl.onPointerMove({ clientX: 260, clientY: 140, target: box });
     clock.advance(80, 16);
-    assert.equal(counters.stroke + counters.fill, drawsAtPerf, 'performance 档移动指针严格 0 棱镜重绘');
-    assert.equal(clock.rafs.size, 0, 'performance 档移动指针严格 0 rAF 调度');
+    assert.equal(counters.stroke + counters.fill, drawsAtPerf, 'Pointer move in performance tier must trigger 0 prism redraws');
+    assert.equal(clock.rafs.size, 0, 'Pointer move in performance tier must schedule 0 rAFs');
 
-    // 切回 quality -> 完整恢复指针跟随棱镜
+    // Switch back to quality -> restores pointer-tracking prism completely
     html.setAttribute('data-ag-cs-perf-mode', 'quality');
     ctl.invalidateMetrics();
     ctl.onPointerMove({ clientX: 280, clientY: 140, target: box });
     clock.advance(40, 16);
-    assert.ok(cv.width > 0 && cv.height > 0, '切回 quality 档必须恢复棱镜 Canvas');
-    assert.ok(counters.stroke + counters.fill > drawsAtPerf, '切回 quality 档必须恢复棱镜绘制');
+    assert.ok(cv.width > 0 && cv.height > 0, 'Switching back to quality must restore prism Canvas');
+    assert.ok(counters.stroke + counters.fill > drawsAtPerf, 'Switching back to quality must resume prism drawing');
     ctl.teardown();
   }
 
-  // 2) dual-mascot-rig：2x 高分屏下 performance 封顶 DPR=1 (96x84)，balanced/quality 保持 DPR=2 (192x168)，热切同步缩放
+  // 2) dual-mascot-rig: on 2x HiDPI, performance caps DPR=1 (96x84), balanced/quality keep DPR=2 (192x168), hot-switch rescales live
   {
     const rigSrc = fs.readFileSync(path.join(ROOT, 'dual-mascot-rig.js'), 'utf8');
     const mountAt = (perfMode) => {
@@ -987,24 +987,24 @@ test('Bug 4: performance-only drains disable prism-rim-canvas, cap dual-mascot-r
 
     const perf = mountAt('performance');
     assert.ok(perf.actorCvs.length >= 2);
-    assert.equal(perf.actorCvs[0].width, 96, 'performance 档 2x 屏主宠 Canvas 宽度必须锁 DPR=1 (96)');
-    assert.equal(perf.actorCvs[0].height, 84, 'performance 档 2x 屏主宠 Canvas 高度必须锁 DPR=1 (84)');
+    assert.equal(perf.actorCvs[0].width, 96, 'performance tier on 2x screen must lock main mascot Canvas width to DPR=1 (96)');
+    assert.equal(perf.actorCvs[0].height, 84, 'performance tier on 2x screen must lock main mascot Canvas height to DPR=1 (84)');
     perf.rig.dispose();
 
     for (const mode of ['balanced', 'quality']) {
       const rich = mountAt(mode);
-      assert.equal(rich.actorCvs[0].width, 192, `${mode} 档 2x 屏主宠 Canvas 必须保持 DPR=2 (192)`);
-      assert.equal(rich.actorCvs[0].height, 168, `${mode} 档 2x 屏主宠 Canvas 必须保持 DPR=2 (168)`);
-      // 热切到 performance -> 通过属性监听自动降载 DPR 至 1
+      assert.equal(rich.actorCvs[0].width, 192, `${mode} tier on 2x screen must keep main mascot Canvas DPR=2 (192)`);
+      assert.equal(rich.actorCvs[0].height, 168, `${mode} tier on 2x screen must keep main mascot Canvas DPR=2 (168)`);
+      // Hot-switch to performance -> attribute observer scales DPR down to 1 live
       rich.html.setAttribute('data-ag-cs-perf-mode', 'performance');
       for (const mo of rich.mos) mo.cb([{ type: 'attributes', attributeName: 'data-ag-cs-perf-mode', target: rich.html }]);
-      assert.equal(rich.actorCvs[0].width, 96, `${mode} -> performance 热切必须实时将主宠 Canvas 降至 96`);
-      assert.equal(rich.actorCvs[0].height, 84, `${mode} -> performance 热切必须实时将主宠 Canvas 降至 84`);
+      assert.equal(rich.actorCvs[0].width, 96, `${mode} -> performance hot-switch must live-scale mascot Canvas width to 96`);
+      assert.equal(rich.actorCvs[0].height, 84, `${mode} -> performance hot-switch must live-scale mascot Canvas height to 84`);
       rich.rig.dispose();
     }
   }
 
-  // 3) style.css 扁平化产物精准校验：仅在 performance 作用域关纯装饰模糊/滚动合成/流光，保留加载状态语义且 0 影响默认档
+  // 3) Flattened style.css check: disables decorative blur/scroll-timeline/sheen only in performance scope while preserving loading spinners & balanced/quality
   {
     const rawCss = fs.readFileSync(path.join(ROOT, 'style.css'), 'utf8');
     const flatCss = cssPack.minifyCss(cssFlatten.flattenNestedCss(cssPack.minifyCss(rawCss)));
@@ -1013,15 +1013,15 @@ test('Bug 4: performance-only drains disable prism-rim-canvas, cap dual-mascot-r
     assert.ok(flatCss.includes('html[data-ag-cs-style][data-ag-cs-perf-mode="performance"] .ag-cs-liftoff-veil{display:none!important}'));
     assert.ok(flatCss.includes('html[data-ag-cs-style][data-ag-cs-perf-mode="performance"] :is([data-ag-overview-running="1"],[data-ag-sp-running="1"],[data-ag-cs-caustic="1"],[data-ag-cs-fiber-camp])::after{animation:none!important}'));
 
-    // 聚焦态 performance 规则不得隐藏或暂停状态加载环语义
+    // Focused performance rule must not hide or pause status loading spinner semantics
     const perfLine = rawCss
       .split('\n')
       .find((l) => l.includes('html[data-ag-cs-style][data-ag-cs-perf-mode="performance"]') && l.includes('.ag-cs-liftoff-veil')) || '';
-    assert.ok(perfLine, '必须存在聚焦态 performance 降载规则行');
-    assert.equal(perfLine.includes('status-loading-spinner'), false, '聚焦态 performance 规则必须保留加载环状态语义可见');
-    assert.equal(perfLine.includes('input-cancel-button'), false, '聚焦态 performance 规则必须保留停止按钮语义可见');
+    assert.ok(perfLine, 'Focused performance load-shedding rule must exist');
+    assert.equal(perfLine.includes('status-loading-spinner'), false, 'Focused performance rule must keep loading spinner visible');
+    assert.equal(perfLine.includes('input-cancel-button'), false, 'Focused performance rule must keep stop button visible');
 
-    // 默认 balanced/quality 的 @supports 滚动驱动顶栏与 model-glyph 规则完好未破坏
+    // Default balanced/quality @supports scroll-driven header and model-glyph rules stay intact
     assert.ok(rawCss.includes('@supports (animation-timeline:scroll()){html[data-ag-cs-style] [data-testid="conversation-view"]::before{opacity:0;animation:ag-cs-top-fade linear both;animation-timeline:scroll(nearest block);animation-range:0px 28px}}'));
   }
 });

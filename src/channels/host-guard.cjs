@@ -1,7 +1,7 @@
-// 浏览器端主窗口与顶层帧安全守卫代码片段（供多通道注入表达式复用）
+// Browser main-window and top-frame safety guard snippets shared across channel injection expressions
 'use strict';
 
-// 通道 2/3（Omni / Sidebar）共用的非宿主窗口跳过守卫（允许 iframe 内或普通顶层校验，与原逻辑逐字符一致）
+// Non-host window skip guard shared by Ch2/Ch3 (Omni / Sidebar)
 const CHANNEL_OMNI_SIDEBAR_HOST_GUARD = `    try {
       const loc = typeof window !== 'undefined' && window.location;
       const href = loc && typeof loc.href === 'string' ? loc.href : '';
@@ -45,7 +45,7 @@ const CHANNEL_OMNI_SIDEBAR_HOST_GUARD = `    try {
       }
     } catch {}`;
 
-// 通道 4/5/6/7/8/11 共用的顶层帧 + 宿主 DOM 标记守卫（与原表达式逐字符一致）
+// Top-frame + host DOM marker guard shared by Ch4/5/6/7/8/11
 const CHANNEL_MAIN_FRAME_HOST_GUARD = `    try {
       if (window.self !== window.top) return { ok: false, status: 'skipped-subframe' };
     } catch {

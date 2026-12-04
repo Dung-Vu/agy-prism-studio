@@ -1,4 +1,4 @@
-// Phase 2A 契约测试：CONFIG_SCHEMA 单一真相源、CHANNEL_REGISTRY 微内核、cdp.js Facade 兼容与三端打包完整性
+// Phase 2A contract tests: CONFIG_SCHEMA SSOT, CHANNEL_REGISTRY microkernel, cdp.js facade compat, and 3-platform packaging completeness
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

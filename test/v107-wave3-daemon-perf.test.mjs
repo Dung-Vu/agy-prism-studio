@@ -506,7 +506,7 @@ test('Wave3 P1-5, P1-6c & P2-5: file caches, logBytes counter, tick() /json/list
     const portFile = path.join(snap.rootTmp, 'DevToolsActivePort');
     const hostCfgFile = path.join(snap.rootTmp, 'host-config.json');
     fs.writeFileSync(portFile, '9222\n/devtools/browser/abc\n', 'utf8');
-    fs.writeFileSync(hostCfgFile, JSON.stringify({ plugins: { 'obsidian-prism': { enabled: true } } }), 'utf8');
+    fs.writeFileSync(hostCfgFile, JSON.stringify({ plugins: { 'agy-prism-studio': { enabled: true } } }), 'utf8');
 
     let portReads = 0;
     let hostCfgReads = 0;
@@ -540,7 +540,7 @@ test('Wave3 P1-5, P1-6c & P2-5: file caches, logBytes counter, tick() /json/list
       assert.equal(isPluginEnabledInHostConfig(hostCfgFile), true);
       assert.equal(hostCfgReads, 1, 'isPluginEnabledInHostConfig must cache by mtimeMs:size');
 
-      fs.writeFileSync(hostCfgFile, JSON.stringify({ plugins: { 'obsidian-prism': { enabled: false } } }), 'utf8');
+      fs.writeFileSync(hostCfgFile, JSON.stringify({ plugins: { 'agy-prism-studio': { enabled: false } } }), 'utf8');
       assert.equal(isPluginEnabledInHostConfig(hostCfgFile), false);
       assert.equal(hostCfgReads, 2);
     } finally {
@@ -751,7 +751,7 @@ test('Wave3 P1-5, P1-6c & P2-5: file caches, logBytes counter, tick() /json/list
           imageName: 'node',
           startTime: Date.now(),
           processStartMs: Date.now(),
-          commandLine: 'node /plugins/obsidian-prism/sidecars/daemon/main.mjs',
+          commandLine: 'node /plugins/agy-prism-studio/sidecars/daemon/main.mjs',
         };
       },
       killProcess: (p) => killed.push(p),
@@ -850,7 +850,7 @@ test('Wave3 P1-6a & P2-7b: async OS proxy probe deduplicates concurrent calls wi
     const cacheFile = path.join(tmpDir, 'async-thought-cache.json');
     fs.writeFileSync(
       cacheFile,
-      JSON.stringify({ version: 1, entries: { [cacheKey]: '正在检查异步缓存预热行为，不阻塞主事件循环。' } }),
+      JSON.stringify({ version: 1, entries: { [cacheKey]: 'Đang kiểm tra bộ nhớ đệm bất đồng bộ mà không chặn vòng lặp sự kiện chính.' } }),
       'utf8'
     );
 
@@ -888,7 +888,7 @@ test('Wave3 P1-6a & P2-7b: async OS proxy probe deduplicates concurrent calls wi
       for (const r of [r1, r2, r3]) {
         assert.equal(r.ok, true);
         assert.equal(r.cached, true);
-        assert.equal(r.text, '正在检查异步缓存预热行为，不阻塞主事件循环。');
+        assert.equal(r.text, 'Đang kiểm tra bộ nhớ đệm bất đồng bộ mà không chặn vòng lặp sự kiện chính.');
       }
 
       // Race check: clearCache() during in-flight async load must prevent stale disk entries from resurrecting
@@ -1247,7 +1247,7 @@ test('SetFix #5/#6/#7b/#7d: legacy alias normalization, thoughtView off removal,
             tag_name: 'v1.0.6',
             draft: false,
             prerelease: false,
-            html_url: 'https://github.com/RMvdesi/obsidian-prism/releases/tag/v1.0.6',
+            html_url: 'https://github.com/Dung-Vu/agy-prism-studio/releases/tag/v1.0.6',
             assets: [],
           }),
         };
@@ -1261,7 +1261,7 @@ test('SetFix #5/#6/#7b/#7d: legacy alias normalization, thoughtView off removal,
               tag_name: 'v1.0.7-beta.1',
               draft: false,
               prerelease: true,
-              html_url: 'https://github.com/RMvdesi/obsidian-prism/releases/tag/v1.0.7-beta.1',
+              html_url: 'https://github.com/Dung-Vu/agy-prism-studio/releases/tag/v1.0.7-beta.1',
               assets: [],
             },
           ],

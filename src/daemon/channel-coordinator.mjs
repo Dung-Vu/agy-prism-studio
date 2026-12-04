@@ -1,4 +1,4 @@
-// Obsidian Prism 通用通道元数据查询、源树签名、哈希计算与卸载表达式解析纯工具（唯一消费 CHANNEL_REGISTRY，无原型 Mixin）
+// AGY Prism Studio pure channel metadata lookup, source-tree signature, hashing, and teardown expression helpers (consumes CHANNEL_REGISTRY)
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';

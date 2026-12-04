@@ -1,4 +1,4 @@
-// Obsidian Prism .daemon.pid 锁抢占、存活检测、释放与优雅关闭既有 daemon（Tier 0，无原型 Mixin）
+// AGY Prism Studio .daemon.pid lock acquisition, liveness check, release & clean shutdown (Tier 0)
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
@@ -7,7 +7,7 @@ import { DEFAULT_ROOT_DIR, defaultCdp } from './constants.mjs';
 import { writeFileAtomicSync, canonicalRealpathSync } from './fs-atomic.mjs';
 
 export const WINDOWS_DAEMON_IMAGE_RE =
-  /^(?:node|nodejs|obsidian-prism(?:-watcher)?|watcher|agy-claude-style|antigravity|electron|agy)(?:\.exe)?$/i;
+  /^(?:node|nodejs|agy-prism-studio(?:-watcher)?|obsidian-prism(?:-watcher)?|watcher|agy-claude-style|antigravity|electron|agy)(?:\.exe)?$/i;
 
 export const DAEMON_SHUTDOWN_SIGNALS = Object.freeze(['SIGINT', 'SIGTERM', 'SIGHUP', 'SIGBREAK']);
 
@@ -115,11 +115,11 @@ export function queryProcessCommandLineSync(pid) {
   }
 }
 
-export function isObsidianPrismDaemonCommandLine(commandLine) {
+export function isPrismDaemonCommandLine(commandLine) {
   const cmd = String(commandLine || '').replace(/\\/g, '/').trim().toLowerCase();
   if (!cmd) return false;
   if (/--type=/.test(cmd)) return false;
-  const hasPrismBrand = /(?:obsidian-prism|antigravity-prism|agy-claude-style)/.test(cmd);
+  const hasPrismBrand = /(?:agy-prism-studio|obsidian-prism|antigravity-prism|agy-claude-style)/.test(cmd);
   const hasDaemonScript = /(?:sidecars\/daemon\/main\.mjs|\/daemon\/main\.mjs|\/watch\.js)\b/.test(cmd);
   if (hasPrismBrand && hasDaemonScript) return true;
   const hasRelativeMain = /(?:^|[\s"'=])main\.mjs(?:$|[\s"'])/.test(cmd);
@@ -298,9 +298,9 @@ export class PidLockManager {
           if (!cdpVerified) {
             safeToKill = false;
           } else if (typeof inspectCommandLine === 'function') {
-            safeToKill = isObsidianPrismDaemonCommandLine(inspectCommandLine(prevPid));
+            safeToKill = isPrismDaemonCommandLine(inspectCommandLine(prevPid));
           } else if (hasUnifiedProbe && typeof procInfo?.commandLine === 'string' && procInfo.commandLine.trim()) {
-            safeToKill = isObsidianPrismDaemonCommandLine(procInfo.commandLine);
+            safeToKill = isPrismDaemonCommandLine(procInfo.commandLine);
           } else if (process.platform === 'win32') {
             const imgName =
               (procInfo && typeof procInfo.imageName === 'string' && procInfo.imageName.trim()) ||
@@ -313,7 +313,7 @@ export class PidLockManager {
               verifyDaemonPidLockToken(this.pidFile, prevPid, this.ownerToken);
           } else {
             const cmd = hasUnifiedProbe ? procInfo?.commandLine || '' : queryProcessCommandLineSync(prevPid);
-            safeToKill = isObsidianPrismDaemonCommandLine(cmd);
+            safeToKill = isPrismDaemonCommandLine(cmd);
           }
         }
       } else {

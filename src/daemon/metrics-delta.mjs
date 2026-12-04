@@ -1,4 +1,4 @@
-// Obsidian Prism Telemetry 快照核心指纹与增量 { unchanged: true } 协议辅助（无原型 Mixin，纯函数）
+// AGY Prism Studio telemetry snapshot core fingerprinting and delta { unchanged: true } protocol helpers (pure functions)
 import crypto from 'node:crypto';
 
 function pickWindowSig(win) {
@@ -88,7 +88,7 @@ function pickConversationsSig(conversations, includeConversations) {
 }
 
 /**
- * 计算 Telemetry 快照的核心业务指纹（自动忽略瞬态 serverTime，确保内容不变时稳定一致）。
+ * Compute the core fingerprint of a telemetry snapshot (ignoring transient serverTime so unchanged snapshots stay stable).
  */
 export function computeMetricsSnapshotSig(snap, { includeConversations = true } = {}) {
   if (!snap || typeof snap !== 'object') return '';
@@ -110,10 +110,10 @@ export function computeMetricsSnapshotSig(snap, { includeConversations = true } 
 }
 
 /**
- * 统一裁剪与增量回传适配：
- * - 当 includeConversations === false 时裁剪 conversations 数组；
- * - 当调用方显式携带 lastSig / ifModifiedSince（且非 force/freshContext/quotaRefresh/includeUsage）
- *   且核心指纹与当前快照完全一致时，返回轻量 { unchanged: true, sig }，替代 ~6KB JSON.parse 全量下发。
+ * Unified trimming and delta response adapter:
+ * - strips the conversations array when includeConversations === false;
+ * - when caller passes lastSig / ifModifiedSince (and not force/freshContext/quotaRefresh/includeUsage)
+ *   and the core fingerprint matches, returns lightweight { unchanged: true, sig } instead of a ~6KB full payload.
  */
 export function buildMetricsBindingReply(result, input = null) {
   const safeInput = input && typeof input === 'object' ? input : {};

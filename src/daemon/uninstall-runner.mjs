@@ -1,4 +1,4 @@
-// Obsidian Prism 脱离式插件卸载执行器（独立模块，替代内联 node -e 脚本，满足零杀软红线）
+// AGY Prism Studio detached plugin uninstaller runner (zero AV redlines)
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -108,9 +108,11 @@ export async function runUninstallFromEnv(env = process.env, opts = {}) {
       const parsed = JSON.parse(fs.readFileSync(cfgPath, 'utf8'));
       if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
         if (parsed.plugins && typeof parsed.plugins === 'object') {
+          delete parsed.plugins['agy-prism-studio'];
           delete parsed.plugins['obsidian-prism'];
         }
         if (parsed.sidecars && typeof parsed.sidecars === 'object') {
+          delete parsed.sidecars['agy-prism-studio/daemon'];
           delete parsed.sidecars['obsidian-prism/daemon'];
         }
         atomicWriteJsonExclusive(cfgPath, parsed);

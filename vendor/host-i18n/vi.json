@@ -5124,10 +5124,6 @@
       "replacement": "$1% ngân sách tùy chỉnh khả dụng."
     },
     {
-      "regex": "了解更多关于\\s*Inherit General",
-      "replacement": "Tìm hiểu thêm về Kế thừa cài đặt Chung"
-    },
-    {
       "regex": "Also includes global settings when working in this project\\.?",
       "replacement": "Cũng bao gồm cài đặt chung khi làm việc trong dự án này."
     },
@@ -5188,11 +5184,7 @@
       "replacement": "Xóa vĩnh viễn $1."
     },
     {
-      "regex": "配置浏览器子智能体[。.]\\s*It requires",
-      "replacement": "Cấu hình Subagent trình duyệt. Cần cài đặt"
-    },
-    {
-      "regex": "Configure (?:the )?browser subagent[。.]\\s*It requires",
+      "regex": "Configure (?:the )?browser subagent\\.\\s*It requires",
       "replacement": "Cấu hình Subagent trình duyệt. Cần cài đặt"
     },
     {
@@ -5200,7 +5192,7 @@
       "replacement": "Cần cài đặt"
     },
     {
-      "regex": "^(?:Shortcuts|快捷键)\\s+for quick navigation and control\\.?$",
+      "regex": "^Shortcuts\\s+for quick navigation and control\\.?$",
       "replacement": "Phím tắt để điều hướng và điều khiển nhanh."
     },
     {
@@ -5256,11 +5248,7 @@
       "replacement": "Các model trong nhóm này: $1"
     },
     {
-      "regex": "^Inherits\\s+your\\s+General\\s+settings\\s*在此项目中工作时[。.]?$",
-      "replacement": "Kế thừa cài đặt Chung khi làm việc trong dự án này."
-    },
-    {
-      "regex": "^Inherits\\s+(?:your\\s+)?(?:General|default)\\s+settings[。.]?$",
+      "regex": "^Inherits\\s+(?:your\\s+)?(?:General|default)\\s+settings\\.?$",
       "replacement": "Kế thừa cài đặt Chung."
     },
     {
@@ -5284,7 +5272,7 @@
       "replacement": "Gửi sau khi Agent xử lý xong"
     },
     {
-      "regex": "^Sends\\s+after\\s+agent\\s+finishes\\s+working[。.]?$",
+      "regex": "^Sends\\s+after\\s+agent\\s+finishes\\s+working\\.?$",
       "replacement": "Gửi sau khi Agent xử lý xong"
     },
     {
@@ -5306,10 +5294,6 @@
     {
       "regex": "^Quick\\s+Start$",
       "replacement": "Bắt đầu nhanh"
-    },
-    {
-      "regex": "^Copy\\s+项目名称$",
-      "replacement": "Sao chép tên dự án"
     },
     {
       "regex": "^Copy\\s+Project\\s+Name$",
@@ -5620,10 +5604,6 @@
       "replacement": "Đã tạo $1"
     },
     {
-      "regex": "继承您的“通用”设置\\s+when working in this project\\.?",
-      "replacement": "Kế thừa cài đặt Chung khi làm việc trong dự án này."
-    },
-    {
       "regex": "Inherits\\s+your\\s+[“\\\"]?General[”\\\"]?\\s+settings\\s+when working in this project\\.?",
       "replacement": "Kế thừa cài đặt Chung khi làm việc trong dự án này."
     },
@@ -5636,11 +5616,11 @@
       "replacement": "Quyền công cụ"
     },
     {
-      "regex": "^Controls\\s+the\\s+actions\\s+the\\s+agent\\s+can\\s+take[。.]?$",
+      "regex": "^Controls\\s+the\\s+actions\\s+the\\s+agent\\s+can\\s+take\\.?$",
       "replacement": "Kiểm soát các hành động Agent có thể thực hiện."
     },
     {
-      "regex": "^Whether\\s+the\\s+agent\\s+asks\\s+you\\s+to\\s+review\\s+its\\s+documents[。.]?$",
+      "regex": "^Whether\\s+the\\s+agent\\s+asks\\s+you\\s+to\\s+review\\s+its\\s+documents\\.?$",
       "replacement": "Quy định Agent có yêu cầu xem xét tài liệu tạo ra hay không."
     },
     {
@@ -5740,71 +5720,71 @@
       "replacement": "Điều khiển từ xa, hoặc "
     },
     {
-      "regex": "^(?:继承您的全局权限|Inherits\\s+your\\s+(?:Global\\s+Permissions|global\\s+permissions))[\\s,，]*(?:when\\s+working\\s+in\\s+this\\s+project|在此项目中工作时)[。.]?$",
+      "regex": "^Inherits\\s+your\\s+(?:Global\\s+Permissions|global\\s+permissions)[\\s,]*when\\s+working\\s+in\\s+this\\s+project\\.?$",
       "replacement": "Kế thừa Quyền chung khi làm việc trong dự án này."
     },
     {
-      "regex": "^Inherits\\s+your\\s+(?:Global\\s+Permissions|global\\s+permissions)[。.]?$",
+      "regex": "^Inherits\\s+your\\s+(?:Global\\s+Permissions|global\\s+permissions)\\.?$",
       "replacement": "Kế thừa Quyền chung."
     },
     {
-      "regex": "\\b(?:Inherits\\s+your|继承您的)[\\s,，]*(?:Global\\s+Permissions|global\\s+permissions|全局权限)[\\s,，]*(?:when\\s+working\\s+in\\s+this\\s+project|在此项目中工作时)[。.]?",
+      "regex": "\\bInherits\\s+your[\\s,]*(?:Global\\s+Permissions|global\\s+permissions)[\\s,]*when\\s+working\\s+in\\s+this\\s+project\\.?",
       "replacement": "Kế thừa Quyền chung khi làm việc trong dự án này."
     },
     {
-      "regex": "^(?:Also\\s+includes|也包含)[\\s,，]*(?:Global\\s+Permissions|global\\s+permissions|全局权限)[\\s,，]*(?:when\\s+working\\s+in\\s+this\\s+project|在此项目中工作时)[。.]?\\s*(?:Learn\\s+more|了解更多)[。.]?$",
+      "regex": "^Also\\s+includes[\\s,]*(?:Global\\s+Permissions|global\\s+permissions)[\\s,]*when\\s+working\\s+in\\s+this\\s+project\\.?\\s*Learn\\s+more\\.?$",
       "replacement": "Cũng bao gồm Quyền chung khi làm việc trong dự án này. Tìm hiểu thêm."
     },
     {
-      "regex": "^(?:Also\\s+includes|也包含)[\\s,，]*(?:Global\\s+Permissions|global\\s+permissions|全局权限)[\\s,，]*(?:when\\s+working\\s+in\\s+this\\s+project|在此项目中工作时)[。.]?$",
+      "regex": "^Also\\s+includes[\\s,]*(?:Global\\s+Permissions|global\\s+permissions)[\\s,]*when\\s+working\\s+in\\s+this\\s+project\\.?$",
       "replacement": "Cũng bao gồm Quyền chung khi làm việc trong dự án này."
     },
     {
-      "regex": "\\b(?:Also\\s+includes|也包含)[\\s,，]*(?:Global\\s+Permissions|global\\s+permissions|全局权限)[\\s,，]*(?:when\\s+working\\s+in\\s+this\\s+project|在此项目中工作时)[。.]?",
+      "regex": "\\bAlso\\s+includes[\\s,]*(?:Global\\s+Permissions|global\\s+permissions)[\\s,]*when\\s+working\\s+in\\s+this\\s+project\\.?",
       "replacement": "Cũng bao gồm Quyền chung khi làm việc trong dự án này."
     },
     {
-      "regex": "^[Rr]esets?\\s+in\\s+(\\d+)\\s*(?:d|days?)[,\\s]+(\\d+)\\s*(?:h|hours?)[,\\s]+(\\d+)\\s*(?:m|mins?|minutes?)[。.]?$",
+      "regex": "^[Rr]esets?\\s+in\\s+(\\d+)\\s*(?:d|days?)[,\\s]+(\\d+)\\s*(?:h|hours?)[,\\s]+(\\d+)\\s*(?:m|mins?|minutes?)\\.?$",
       "replacement": "Đặt lại sau $1 ngày $2 giờ $3 phút"
     },
     {
-      "regex": "^[Rr]esets?\\s+in\\s+(\\d+)\\s*(?:d|days?)[,\\s]+(\\d+)\\s*(?:h|hours?)[。.]?$",
+      "regex": "^[Rr]esets?\\s+in\\s+(\\d+)\\s*(?:d|days?)[,\\s]+(\\d+)\\s*(?:h|hours?)\\.?$",
       "replacement": "Đặt lại sau $1 ngày $2 giờ"
     },
     {
-      "regex": "^[Rr]esets?\\s+in\\s+(\\d+)\\s*(?:h|hours?)[,\\s]+(\\d+)\\s*(?:m|mins?|minutes?)[。.]?$",
+      "regex": "^[Rr]esets?\\s+in\\s+(\\d+)\\s*(?:h|hours?)[,\\s]+(\\d+)\\s*(?:m|mins?|minutes?)\\.?$",
       "replacement": "Đặt lại sau $1 giờ $2 phút"
     },
     {
-      "regex": "^[Rr]esets?\\s+in\\s+(\\d+)\\s*(?:m|mins?|minutes?)[,\\s]+(\\d+)\\s*(?:s|secs?|seconds?)[。.]?$",
+      "regex": "^[Rr]esets?\\s+in\\s+(\\d+)\\s*(?:m|mins?|minutes?)[,\\s]+(\\d+)\\s*(?:s|secs?|seconds?)\\.?$",
       "replacement": "Đặt lại sau $1 phút $2 giây"
     },
     {
-      "regex": "^[Rr]esets?\\s+in\\s+(\\d+)\\s*(?:d|days?)[。.]?$",
+      "regex": "^[Rr]esets?\\s+in\\s+(\\d+)\\s*(?:d|days?)\\.?$",
       "replacement": "Đặt lại sau $1 ngày"
     },
     {
-      "regex": "^[Rr]esets?\\s+in\\s+(\\d+)\\s*(?:h|hours?)[。.]?$",
+      "regex": "^[Rr]esets?\\s+in\\s+(\\d+)\\s*(?:h|hours?)\\.?$",
       "replacement": "Đặt lại sau $1 giờ"
     },
     {
-      "regex": "^[Rr]esets?\\s+in\\s+(\\d+)\\s*(?:m|mins?|minutes?)[。.]?$",
+      "regex": "^[Rr]esets?\\s+in\\s+(\\d+)\\s*(?:m|mins?|minutes?)\\.?$",
       "replacement": "Đặt lại sau $1 phút"
     },
     {
-      "regex": "^[Rr]esets?\\s+in\\s+(\\d+)\\s*(?:s|secs?|seconds?)[。.]?$",
+      "regex": "^[Rr]esets?\\s+in\\s+(\\d+)\\s*(?:s|secs?|seconds?)\\.?$",
       "replacement": "Đặt lại sau $1 giây"
     },
     {
-      "regex": "^[Rr]esets?\\s+in\\s+less\\s+than\\s+a\\s+minute[。.]?$",
+      "regex": "^[Rr]esets?\\s+in\\s+less\\s+than\\s+a\\s+minute\\.?$",
       "replacement": "Đặt lại sau dưới 1 phút"
     },
     {
-      "regex": "^[Rr]esets?\\s+in\\s+a\\s+few\\s+seconds[。.]?$",
+      "regex": "^[Rr]esets?\\s+in\\s+a\\s+few\\s+seconds\\.?$",
       "replacement": "Đặt lại sau vài giây"
     },
     {
-      "regex": "^[Rr]esets?\\s+soon[。.]?$",
+      "regex": "^[Rr]esets?\\s+soon\\.?$",
       "replacement": "Sắp đặt lại"
     },
     {
@@ -5832,47 +5812,47 @@
       "replacement": "Đặt lại sau $1 phút"
     },
     {
-      "regex": "^[Rr]efreshes?\\s+in\\s+(\\d+)\\s*(?:d|days?)[,\\s]+(\\d+)\\s*(?:h|hours?)[,\\s]+(\\d+)\\s*(?:m|mins?|minutes?)[。.]?$",
+      "regex": "^[Rr]efreshes?\\s+in\\s+(\\d+)\\s*(?:d|days?)[,\\s]+(\\d+)\\s*(?:h|hours?)[,\\s]+(\\d+)\\s*(?:m|mins?|minutes?)\\.?$",
       "replacement": "Làm mới sau $1 ngày $2 giờ $3 phút"
     },
     {
-      "regex": "^[Rr]efreshes?\\s+in\\s+(\\d+)\\s*(?:d|days?)[,\\s]+(\\d+)\\s*(?:h|hours?)[。.]?$",
+      "regex": "^[Rr]efreshes?\\s+in\\s+(\\d+)\\s*(?:d|days?)[,\\s]+(\\d+)\\s*(?:h|hours?)\\.?$",
       "replacement": "Làm mới sau $1 ngày $2 giờ"
     },
     {
-      "regex": "^[Rr]efreshes?\\s+in\\s+(\\d+)\\s*(?:h|hours?)[,\\s]+(\\d+)\\s*(?:m|mins?|minutes?)[。.]?$",
+      "regex": "^[Rr]efreshes?\\s+in\\s+(\\d+)\\s*(?:h|hours?)[,\\s]+(\\d+)\\s*(?:m|mins?|minutes?)\\.?$",
       "replacement": "Làm mới sau $1 giờ $2 phút"
     },
     {
-      "regex": "^[Rr]efreshes?\\s+in\\s+(\\d+)\\s*(?:m|mins?|minutes?)[,\\s]+(\\d+)\\s*(?:s|secs?|seconds?)[。.]?$",
+      "regex": "^[Rr]efreshes?\\s+in\\s+(\\d+)\\s*(?:m|mins?|minutes?)[,\\s]+(\\d+)\\s*(?:s|secs?|seconds?)\\.?$",
       "replacement": "Làm mới sau $1 phút $2 giây"
     },
     {
-      "regex": "^[Rr]efreshes?\\s+in\\s+(\\d+)\\s*(?:d|days?)[。.]?$",
+      "regex": "^[Rr]efreshes?\\s+in\\s+(\\d+)\\s*(?:d|days?)\\.?$",
       "replacement": "Làm mới sau $1 ngày"
     },
     {
-      "regex": "^[Rr]efreshes?\\s+in\\s+(\\d+)\\s*(?:h|hours?)[。.]?$",
+      "regex": "^[Rr]efreshes?\\s+in\\s+(\\d+)\\s*(?:h|hours?)\\.?$",
       "replacement": "Làm mới sau $1 giờ"
     },
     {
-      "regex": "^[Rr]efreshes?\\s+in\\s+(\\d+)\\s*(?:m|mins?|minutes?)[。.]?$",
+      "regex": "^[Rr]efreshes?\\s+in\\s+(\\d+)\\s*(?:m|mins?|minutes?)\\.?$",
       "replacement": "Làm mới sau $1 phút"
     },
     {
-      "regex": "^[Rr]efreshes?\\s+in\\s+(\\d+)\\s*(?:s|secs?|seconds?)[。.]?$",
+      "regex": "^[Rr]efreshes?\\s+in\\s+(\\d+)\\s*(?:s|secs?|seconds?)\\.?$",
       "replacement": "Làm mới sau $1 giây"
     },
     {
-      "regex": "^[Rr]efreshes?\\s+soon[。.]?$",
+      "regex": "^[Rr]efreshes?\\s+soon\\.?$",
       "replacement": "Sắp làm mới"
     },
     {
-      "regex": "^(?:All|全部)\\s+scheduled\\s+tasks\\s+run\\s+as\\s+(.+?)[。.]?$",
+      "regex": "^All\\s+scheduled\\s+tasks\\s+run\\s+as\\s+(.+?)\\.?$",
       "replacement": "Tất cả tác vụ hẹn giờ chạy bằng model $1."
     },
     {
-      "regex": "^scheduled\\s+tasks\\s+run\\s+as\\s+(.+?)[。.]?$",
+      "regex": "^scheduled\\s+tasks\\s+run\\s+as\\s+(.+?)\\.?$",
       "replacement": "tác vụ hẹn giờ chạy bằng model $1."
     },
     {
@@ -5896,7 +5876,7 @@
       "replacement": "Dự án + Worktree"
     },
     {
-      "regex": "^Undo\\s+to\\s+(?:this\\s+point|here)[。.]?$",
+      "regex": "^Undo\\s+to\\s+(?:this\\s+point|here)\\.?$",
       "replacement": "Hoàn tác về điểm này"
     },
     {
@@ -5904,19 +5884,19 @@
       "replacement": "Làm mới lệnh slash thất bại: $1"
     },
     {
-      "regex": "^Failed\\s+to\\s+add\\s+plugin[。.]?\\s*(?:Please\\s+try\\s+again[。.]?)?$",
+      "regex": "^Failed\\s+to\\s+add\\s+plugin\\.?\\s*(?:Please\\s+try\\s+again\\.?)?$",
       "replacement": "Thêm plugin thất bại. Vui lòng thử lại."
     },
     {
-      "regex": "^(?:All|全部)\\s+scheduled\\s+tasks?\\s+run\\s+as\\s+(.+?)[。.]?$",
+      "regex": "^All\\s+scheduled\\s+tasks?\\s+run\\s+as\\s+(.+?)\\.?$",
       "replacement": "Tất cả tác vụ hẹn giờ chạy bằng model $1."
     },
     {
-      "regex": "^(?:All|全部)\\s+plugins?\\s+run\\s+as\\s+(.+?)[。.]?$",
+      "regex": "^All\\s+plugins?\\s+run\\s+as\\s+(.+?)\\.?$",
       "replacement": "Tất cả plugin chạy bằng model $1."
     },
     {
-      "regex": "^(?:All|全部)\\s+automations?\\s+run\\s+as\\s+(.+?)[。.]?$",
+      "regex": "^All\\s+automations?\\s+run\\s+as\\s+(.+?)\\.?$",
       "replacement": "Tất cả tác vụ tự động hóa chạy bằng model $1."
     },
     {
@@ -5948,7 +5928,7 @@
       "replacement": "$1 cuộc trò chuyện đã lưu trữ"
     },
     {
-      "regex": "^Try\\s+(?:远程控制|Remote Control)$",
+      "regex": "^Try\\s+Remote Control$",
       "replacement": "Thử Điều khiển từ xa"
     },
     {
@@ -5968,7 +5948,7 @@
       "replacement": "Xây dựng ứng dụng bằng Gemini Interactions API và Live API, bao gồm tạo văn bản, hội thoại nhiều lượt, truyền trực tiếp (streaming), gọi hàm, Agent được quản lý cũng như âm thanh và video thời gian thực."
     },
     {
-      "regex": "^Kick off work on your computer and continue working with your agents from your phone or another device\\.\\s*Turn on (?:远程控制|Remote Control) in app settings\\.?$",
+      "regex": "^Kick off work on your computer and continue working with your agents from your phone or another device\\.\\s*Turn on Remote Control in app settings\\.?$",
       "replacement": "Bắt đầu công việc trên máy tính và tiếp tục làm việc với Agent từ điện thoại hoặc thiết bị khác. Bật Điều khiển từ xa trong cài đặt ứng dụng."
     },
     {
@@ -6016,11 +5996,11 @@
       "replacement": "Xem thêm trong $1"
     },
     {
-      "regex": "^(?:See less|收起) in (.+)$",
+      "regex": "^See less in (.+)$",
       "replacement": "Thu gọn trong $1"
     },
     {
-      "regex": "^(?:More actions|更多操作) for (.+)$",
+      "regex": "^More actions for (.+)$",
       "replacement": "Thao tác khác cho $1"
     },
     {
@@ -6076,39 +6056,39 @@
       "replacement": "$1 (cần thiết lập)"
     },
     {
-      "regex": "^Your\\s+plan's\\s+baseline\\s+quota\\s+will\\s+refresh\\s+on\\s+(.+?)\\.\\s+You\\s+can\\s+upgrade\\s+to\\s+a\\s+Google\\s+AI\\s+Ultra\\s+plan\\s+to\\s+receive\\s+higher\\s+rate\\s+limits[。.]?$",
+      "regex": "^Your\\s+plan's\\s+baseline\\s+quota\\s+will\\s+refresh\\s+on\\s+(.+?)\\.\\s+You\\s+can\\s+upgrade\\s+to\\s+a\\s+Google\\s+AI\\s+Ultra\\s+plan\\s+to\\s+receive\\s+higher\\s+rate\\s+limits\\.?$",
       "replacement": "Quota cơ bản của gói sẽ làm mới vào $1. Có thể nâng cấp lên gói Google AI Ultra để nhận giới hạn tốc độ cao hơn."
     },
     {
-      "regex": "^Your\\s+plan's\\s+baseline\\s+quota\\s+will\\s+refresh\\s+on\\s+(.+?)\\.\\s+To\\s+continue\\s+using\\s+this\\s+model\\s+now,\\s*enable\\s+AI\\s+Credit\\s+overages[。.]?$",
+      "regex": "^Your\\s+plan's\\s+baseline\\s+quota\\s+will\\s+refresh\\s+on\\s+(.+?)\\.\\s+To\\s+continue\\s+using\\s+this\\s+model\\s+now,\\s*enable\\s+AI\\s+Credit\\s+overages\\.?$",
       "replacement": "Quota cơ bản của gói sẽ làm mới vào $1. Để tiếp tục dùng model này ngay, hãy bật tính phí vượt mức bằng AI Credits."
     },
     {
-      "regex": "^Your\\s+plan's\\s+baseline\\s+quota\\s+will\\s+refresh\\s+on\\s+([^.。]+)[。.]?$",
+      "regex": "^Your\\s+plan's\\s+baseline\\s+quota\\s+will\\s+refresh\\s+on\\s+([^.]+)\\.?$",
       "replacement": "Quota cơ bản của gói sẽ làm mới vào $1."
     },
     {
-      "regex": "^(?:Model|Your)\\s+quota\\s+will\\s+refresh\\s+on\\s+([^.。]+)[。.]?$",
+      "regex": "^(?:Model|Your)\\s+quota\\s+will\\s+refresh\\s+on\\s+([^.]+)\\.?$",
       "replacement": "Quota model sẽ làm mới vào $1."
     },
     {
-      "regex": "^You\\s+need\\s+at\\s+least\\s+(\\d+)\\s+AI\\s+Credits\\s+to\\s+send\\s+messages[。.]?$",
+      "regex": "^You\\s+need\\s+at\\s+least\\s+(\\d+)\\s+AI\\s+Credits\\s+to\\s+send\\s+messages\\.?$",
       "replacement": "Cần ít nhất $1 AI Credits để gửi tin nhắn."
     },
     {
-      "regex": "^To\\s+continue\\s+using\\s+this\\s+model\\s+now,\\s*purchase\\s+more\\s+AI\\s+Credits[。.]?$",
+      "regex": "^To\\s+continue\\s+using\\s+this\\s+model\\s+now,\\s*purchase\\s+more\\s+AI\\s+Credits\\.?$",
       "replacement": "Để tiếp tục dùng model này ngay, hãy mua thêm AI Credits."
     },
     {
-      "regex": "^To\\s+continue\\s+using\\s+this\\s+model\\s+now,\\s*enable\\s+AI\\s+Credit\\s+overages[。.]?$",
+      "regex": "^To\\s+continue\\s+using\\s+this\\s+model\\s+now,\\s*enable\\s+AI\\s+Credit\\s+overages\\.?$",
       "replacement": "Để tiếp tục dùng model này ngay, hãy bật tính phí vượt mức bằng AI Credits."
     },
     {
-      "regex": "^To\\s+continue\\s+using\\s+(.+?)\\s+now,\\s*purchase\\s+more\\s+AI\\s+Credits[。.]?$",
+      "regex": "^To\\s+continue\\s+using\\s+(.+?)\\s+now,\\s*purchase\\s+more\\s+AI\\s+Credits\\.?$",
       "replacement": "Để tiếp tục dùng $1 ngay, hãy mua thêm AI Credits."
     },
     {
-      "regex": "^To\\s+continue\\s+using\\s+(.+?)\\s+now,\\s*enable\\s+AI\\s+Credit\\s+overages[。.]?$",
+      "regex": "^To\\s+continue\\s+using\\s+(.+?)\\s+now,\\s*enable\\s+AI\\s+Credit\\s+overages\\.?$",
       "replacement": "Để tiếp tục dùng $1 ngay, hãy bật tính phí vượt mức bằng AI Credits."
     },
     {
@@ -6644,27 +6624,27 @@
       "replacement": "$1 MCP server khởi động thất bại"
     },
     {
-      "regex": "^Use ([^\\r\\n]{1,80}?) for better quality with lower quota usage\\.\\s{0,4}Leaving on ([^\\r\\n]{1,60}?)[。.]?$",
+      "regex": "^Use ([^\\r\\n]{1,80}?) for better quality with lower quota usage\\.\\s{0,4}Leaving on ([^\\r\\n]{1,60}?)\\.?$",
       "replacement": "Dùng $1 để đạt chất lượng tốt hơn và tốn ít quota hơn. Ngừng hỗ trợ vào $2."
     },
     {
-      "regex": "^Use ([^\\r\\n]{1,80}?) for better quality with lower quota usage[。.]?$",
+      "regex": "^Use ([^\\r\\n]{1,80}?) for better quality with lower quota usage\\.?$",
       "replacement": "Dùng $1 để đạt chất lượng tốt hơn và tốn ít quota hơn."
     },
     {
-      "regex": "^The original ([^\\r\\n]{1,80}?) model for advanced workflows\\.\\s{0,4}Leaving on ([^\\r\\n]{1,60}?)[。.]?$",
+      "regex": "^The original ([^\\r\\n]{1,80}?) model for advanced workflows\\.\\s{0,4}Leaving on ([^\\r\\n]{1,60}?)\\.?$",
       "replacement": "Model $1 bản gốc cho các quy trình nâng cao. Ngừng hỗ trợ vào $2."
     },
     {
-      "regex": "^([^\\r\\n]{1,80}?) that may offload routine steps to ([^\\r\\n]{1,80}?)\\.\\s{0,4}Same ([^\\r\\n]{1,80}?)-level quality,\\s{0,4}fewer tokens used[。.]?$",
+      "regex": "^([^\\r\\n]{1,80}?) that may offload routine steps to ([^\\r\\n]{1,80}?)\\.\\s{0,4}Same ([^\\r\\n]{1,80}?)-level quality,\\s{0,4}fewer tokens used\\.?$",
       "replacement": "$1 có thể chuyển các bước thường lệ sang $2. Chất lượng tương đương cấp $3, tốn ít token hơn."
     },
     {
-      "regex": "^([^\\r\\n]{1,120}?) will be removed from Antigravity on ([^\\r\\n]{1,60}?)[。.]?$",
+      "regex": "^([^\\r\\n]{1,120}?) will be removed from Antigravity on ([^\\r\\n]{1,60}?)\\.?$",
       "replacement": "$1 sẽ bị gỡ khỏi Antigravity vào $2."
     },
     {
-      "regex": "^Leaving on ([^\\r\\n]{1,60}?)[。.]?$",
+      "regex": "^Leaving on ([^\\r\\n]{1,60}?)\\.?$",
       "replacement": "Ngừng hỗ trợ vào $1."
     },
     {

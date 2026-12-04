@@ -194,13 +194,13 @@ test('compareSemver handles v-prefix, prereleases, build metadata, and invalid i
 });
 
 test('isTrustedReleaseAssetUrl & multi-hop redirect guard reject untrusted protocols, hosts, private IPs, and >5 redirects', async () => {
-  assert.equal(isTrustedReleaseAssetUrl('https://api.github.com/repos/RMvdesi/obsidian-prism/releases/latest'), true);
-  assert.equal(isTrustedReleaseAssetUrl('https://github.com/RMvdesi/obsidian-prism/releases/download/v1.0.4/obsidian-prism-installer.exe'), true);
+  assert.equal(isTrustedReleaseAssetUrl('https://api.github.com/repos/Dung-Vu/agy-prism-studio/releases/latest'), true);
+  assert.equal(isTrustedReleaseAssetUrl('https://github.com/Dung-Vu/agy-prism-studio/releases/download/v1.0.4/agy-prism-studio-installer.exe'), true);
   assert.equal(isTrustedReleaseAssetUrl('https://objects.githubusercontent.com/github-production-release-asset/123'), true);
   assert.equal(isTrustedReleaseAssetUrl('https://release-assets.githubusercontent.com/abc'), true);
   assert.equal(isTrustedReleaseAssetUrl('https://github-releases.githubusercontent.com/xyz'), true);
 
-  assert.equal(isTrustedReleaseAssetUrl('http://github.com/RMvdesi/obsidian-prism'), false);
+  assert.equal(isTrustedReleaseAssetUrl('http://github.com/Dung-Vu/agy-prism-studio'), false);
   assert.equal(isTrustedReleaseAssetUrl('https://evil.com/installer.exe'), false);
   assert.equal(isTrustedReleaseAssetUrl('https://sub.github.com/file'), false);
   assert.equal(isTrustedReleaseAssetUrl('https://127.0.0.1/file'), false);
@@ -246,12 +246,12 @@ test('parseSha256Sums & SHA-256 verification pass on valid payload and delete fi
   const hashB = 'B'.repeat(64);
   const sums = parseSha256Sums([
     '# release checksums',
-    `${hashA}  artifacts/windows-installer/obsidian-prism-installer.exe`,
-    `${hashB} *./Obsidian-Prism-macOS-universal.dmg`,
+    `${hashA}  artifacts/windows-installer/agy-prism-studio-installer.exe`,
+    `${hashB} *./AGY-Prism-Studio-macOS-universal.dmg`,
     'bad-line-ignored',
   ].join('\n'));
-  assert.equal(sums.get('obsidian-prism-installer.exe'), hashA);
-  assert.equal(sums.get('Obsidian-Prism-macOS-universal.dmg'), 'b'.repeat(64));
+  assert.equal(sums.get('agy-prism-studio-installer.exe'), hashA);
+  assert.equal(sums.get('AGY-Prism-Studio-macOS-universal.dmg'), 'b'.repeat(64));
 
   const tmpRoot = makeTempDir('prism-upd-sha-');
   try {
@@ -278,15 +278,15 @@ test('parseSha256Sums & SHA-256 verification pass on valid payload and delete fi
               tag_name: 'v1.0.4',
               draft: false,
               prerelease: false,
-              html_url: 'https://github.com/RMvdesi/obsidian-prism/releases/tag/v1.0.4',
+              html_url: 'https://github.com/Dung-Vu/agy-prism-studio/releases/tag/v1.0.4',
               assets: [
                 {
-                  name: 'obsidian-prism-installer.exe',
-                  browser_download_url: 'https://github.com/RMvdesi/obsidian-prism/releases/download/v1.0.4/obsidian-prism-installer.exe',
+                  name: 'agy-prism-studio-installer.exe',
+                  browser_download_url: 'https://github.com/Dung-Vu/agy-prism-studio/releases/download/v1.0.4/agy-prism-studio-installer.exe',
                 },
                 {
                   name: 'SHA256SUMS.txt',
-                  browser_download_url: 'https://github.com/RMvdesi/obsidian-prism/releases/download/v1.0.4/SHA256SUMS.txt',
+                  browser_download_url: 'https://github.com/Dung-Vu/agy-prism-studio/releases/download/v1.0.4/SHA256SUMS.txt',
                 },
               ],
             }),
@@ -297,7 +297,7 @@ test('parseSha256Sums & SHA-256 verification pass on valid payload and delete fi
             ok: true,
             status: 200,
             headers: new Map(),
-            arrayBuffer: async () => Buffer.from(`${validHash}  obsidian-prism-installer.exe\n`, 'utf8'),
+            arrayBuffer: async () => Buffer.from(`${validHash}  agy-prism-studio-installer.exe\n`, 'utf8'),
           };
         }
         return {
@@ -344,10 +344,10 @@ test('parseSha256Sums & SHA-256 verification pass on valid payload and delete fi
               tag_name: 'v1.0.5',
               draft: false,
               prerelease: false,
-              html_url: 'https://github.com/RMvdesi/obsidian-prism/releases/tag/v1.0.5',
+              html_url: 'https://github.com/Dung-Vu/agy-prism-studio/releases/tag/v1.0.5',
               assets: [
                 {
-                  name: 'obsidian-prism-installer.exe',
+                  name: 'agy-prism-studio-installer.exe',
                   digest: `sha256:${'f'.repeat(64)}`,
                   browser_download_url: 'https://objects.githubusercontent.com/tampered.exe',
                 },
@@ -396,11 +396,11 @@ test('parseSha256Sums & SHA-256 verification pass on valid payload and delete fi
               tag_name: 'v1.0.6',
               draft: false,
               prerelease: false,
-              html_url: 'https://github.com/RMvdesi/obsidian-prism/releases/tag/v1.0.6',
+              html_url: 'https://github.com/Dung-Vu/agy-prism-studio/releases/tag/v1.0.6',
               assets: [
                 {
-                  name: 'obsidian-prism-installer.exe',
-                  browser_download_url: 'https://github.com/RMvdesi/obsidian-prism/releases/download/v1.0.6/obsidian-prism-installer.exe',
+                  name: 'agy-prism-studio-installer.exe',
+                  browser_download_url: 'https://github.com/Dung-Vu/agy-prism-studio/releases/download/v1.0.6/agy-prism-studio-installer.exe',
                 },
               ],
             }),
@@ -417,17 +417,17 @@ test('parseSha256Sums & SHA-256 verification pass on valid payload and delete fi
     assert.equal(exeDownloaded, false, 'Must NEVER download .exe when expectedSha256 is unavailable');
     assert.equal(noShaSpawned, 0, 'Must NEVER spawn .exe when expectedSha256 is unavailable');
 
-    // 4) _selectReleaseAssets locks github.com URLs to /RMvdesi/obsidian-prism/releases/, refuses symlink tmpRoot, and cleans stale temp dirs
+    // 4) _selectReleaseAssets locks github.com URLs to /Dung-Vu/agy-prism-studio/releases/, refuses symlink tmpRoot, and cleans stale temp dirs
     const selWrongRepo = svcNoSha._selectReleaseAssets({
       html_url: 'https://github.com/evil/other/releases/tag/v1.0.6',
       assets: [
-        { name: 'obsidian-prism-installer.exe', browser_download_url: 'https://github.com/evil/other/releases/download/v1.0.6/obsidian-prism-installer.exe' },
+        { name: 'agy-prism-studio-installer.exe', browser_download_url: 'https://github.com/evil/other/releases/download/v1.0.6/agy-prism-studio-installer.exe' },
         { name: 'SHA256SUMS.txt', browser_download_url: 'https://github.com/evil/other/releases/download/v1.0.6/SHA256SUMS.txt' },
       ],
     });
     assert.equal(selWrongRepo.downloadUrl, null, 'Wrong github.com repo path must be rejected');
     assert.equal(selWrongRepo.shaAsset, null, 'Wrong github.com repo SHA256SUMS.txt must be rejected');
-    assert.equal(selWrongRepo.releaseUrl, 'https://github.com/RMvdesi/obsidian-prism/releases');
+    assert.equal(selWrongRepo.releaseUrl, 'https://github.com/Dung-Vu/agy-prism-studio/releases');
 
     const svcSymTmp = new UpdateService({
       platform: 'win32',
@@ -444,9 +444,9 @@ test('parseSha256Sums & SHA-256 verification pass on valid payload and delete fi
               draft: false,
               prerelease: false,
               assets: [{
-                name: 'obsidian-prism-installer.exe',
+                name: 'agy-prism-studio-installer.exe',
                 digest: `sha256:${validHash}`,
-                browser_download_url: 'https://github.com/RMvdesi/obsidian-prism/releases/download/v1.0.7/obsidian-prism-installer.exe',
+                browser_download_url: 'https://github.com/Dung-Vu/agy-prism-studio/releases/download/v1.0.7/agy-prism-studio-installer.exe',
               }],
             }),
           };
@@ -489,11 +489,11 @@ test('UpdateService enforces TTL cache, force refresh, single-flight lock, draft
     tag_name: 'v1.0.4',
     draft: false,
     prerelease: false,
-    html_url: 'https://github.com/RMvdesi/obsidian-prism/releases/tag/v1.0.4',
+    html_url: 'https://github.com/Dung-Vu/agy-prism-studio/releases/tag/v1.0.4',
     assets: [
       {
-        name: 'Obsidian-Prism-macOS-universal.dmg',
-        browser_download_url: 'https://github.com/RMvdesi/obsidian-prism/releases/download/v1.0.4/Obsidian-Prism-macOS-universal.dmg',
+        name: 'AGY-Prism-Studio-macOS-universal.dmg',
+        browser_download_url: 'https://github.com/Dung-Vu/agy-prism-studio/releases/download/v1.0.4/AGY-Prism-Studio-macOS-universal.dmg',
       },
     ],
   };
@@ -591,7 +591,7 @@ test('PrismDaemon honors autoUpdate=off/on, exposes update-status/check-update/a
           mode: 'installer',
           hotReloadCapable: true,
           manualRequired: false,
-          releaseUrl: 'https://github.com/RMvdesi/obsidian-prism/releases',
+          releaseUrl: 'https://github.com/Dung-Vu/agy-prism-studio/releases',
           downloadUrl: null,
           checkedAt: this._checked ? 123456 : null,
           lastError: null,
@@ -647,7 +647,7 @@ test('PrismDaemon honors autoUpdate=off/on, exposes update-status/check-update/a
     const pusherGit = path.join(workDir, 'pusher-git');
     execFileSync('git', ['init', '--bare', remoteGit], { stdio: 'ignore' });
     execFileSync('git', ['clone', remoteGit, localGit], { stdio: 'ignore' });
-    execFileSync('git', ['-C', localGit, 'config', 'user.email', 'test@obsidian-prism.local'], { stdio: 'ignore' });
+    execFileSync('git', ['-C', localGit, 'config', 'user.email', 'test@agy-prism-studio.local'], { stdio: 'ignore' });
     execFileSync('git', ['-C', localGit, 'config', 'user.name', 'Test'], { stdio: 'ignore' });
     fs.writeFileSync(
       path.join(localGit, 'cdp.js'),
@@ -660,7 +660,7 @@ test('PrismDaemon honors autoUpdate=off/on, exposes update-status/check-update/a
     execFileSync('git', ['-C', localGit, 'push', '-u', 'origin', branch], { stdio: 'ignore' });
 
     execFileSync('git', ['clone', remoteGit, pusherGit], { stdio: 'ignore' });
-    execFileSync('git', ['-C', pusherGit, 'config', 'user.email', 'test@obsidian-prism.local'], { stdio: 'ignore' });
+    execFileSync('git', ['-C', pusherGit, 'config', 'user.email', 'test@agy-prism-studio.local'], { stdio: 'ignore' });
     execFileSync('git', ['-C', pusherGit, 'config', 'user.name', 'Test'], { stdio: 'ignore' });
     fs.writeFileSync(
       path.join(pusherGit, 'cdp.js'),
@@ -799,8 +799,8 @@ test('settings-panel & 5-language i18n render autoUpdate(off default), update co
             hasUpdate: true,
             manualRequired: true,
             mode: 'manual',
-            downloadUrl: 'https://github.com/RMvdesi/obsidian-prism/releases/download/v1.0.4/Obsidian-Prism-macOS-universal.dmg',
-            releaseUrl: 'https://github.com/RMvdesi/obsidian-prism/releases/tag/v1.0.4',
+            downloadUrl: 'https://github.com/Dung-Vu/agy-prism-studio/releases/download/v1.0.4/AGY-Prism-Studio-macOS-universal.dmg',
+            releaseUrl: 'https://github.com/Dung-Vu/agy-prism-studio/releases/tag/v1.0.4',
           };
         }
         return {
@@ -889,19 +889,19 @@ test('dual update channels (stable / beta): prerelease selection, automatic stab
       tag_name: 'v1.0.8-beta.1',
       draft: true,
       prerelease: true,
-      html_url: 'https://github.com/RMvdesi/obsidian-prism/releases/tag/v1.0.8-beta.1',
+      html_url: 'https://github.com/Dung-Vu/agy-prism-studio/releases/tag/v1.0.8-beta.1',
       assets: [],
     },
     {
       tag_name: 'v1.0.7-beta.1',
       draft: false,
       prerelease: true,
-      html_url: 'https://github.com/RMvdesi/obsidian-prism/releases/tag/v1.0.7-beta.1',
+      html_url: 'https://github.com/Dung-Vu/agy-prism-studio/releases/tag/v1.0.7-beta.1',
       assets: [
         {
-          name: 'obsidian-prism-installer.exe',
+          name: 'agy-prism-studio-installer.exe',
           digest: `sha256:${'1'.repeat(64)}`,
-          browser_download_url: 'https://github.com/RMvdesi/obsidian-prism/releases/download/v1.0.7-beta.1/obsidian-prism-installer.exe',
+          browser_download_url: 'https://github.com/Dung-Vu/agy-prism-studio/releases/download/v1.0.7-beta.1/agy-prism-studio-installer.exe',
         },
       ],
     },
@@ -909,12 +909,12 @@ test('dual update channels (stable / beta): prerelease selection, automatic stab
       tag_name: 'v1.0.6',
       draft: false,
       prerelease: false,
-      html_url: 'https://github.com/RMvdesi/obsidian-prism/releases/tag/v1.0.6',
+      html_url: 'https://github.com/Dung-Vu/agy-prism-studio/releases/tag/v1.0.6',
       assets: [
         {
-          name: 'obsidian-prism-installer.exe',
+          name: 'agy-prism-studio-installer.exe',
           digest: `sha256:${'2'.repeat(64)}`,
-          browser_download_url: 'https://github.com/RMvdesi/obsidian-prism/releases/download/v1.0.6/obsidian-prism-installer.exe',
+          browser_download_url: 'https://github.com/Dung-Vu/agy-prism-studio/releases/download/v1.0.6/agy-prism-studio-installer.exe',
         },
       ],
     },
@@ -975,14 +975,14 @@ test('dual update channels (stable / beta): prerelease selection, automatic stab
       tag_name: 'v1.0.7',
       draft: false,
       prerelease: false,
-      html_url: 'https://github.com/RMvdesi/obsidian-prism/releases/tag/v1.0.7',
+      html_url: 'https://github.com/Dung-Vu/agy-prism-studio/releases/tag/v1.0.7',
       assets: [],
     },
     {
       tag_name: 'v1.0.7-beta.2',
       draft: false,
       prerelease: true,
-      html_url: 'https://github.com/RMvdesi/obsidian-prism/releases/tag/v1.0.7-beta.2',
+      html_url: 'https://github.com/Dung-Vu/agy-prism-studio/releases/tag/v1.0.7-beta.2',
       assets: [],
     },
     ...releasesList,
@@ -1002,7 +1002,7 @@ test('dual update channels (stable / beta): prerelease selection, automatic stab
     tag_name: 'v1.0.6',
     draft: false,
     prerelease: false,
-    html_url: 'https://github.com/RMvdesi/obsidian-prism/releases/tag/v1.0.6',
+    html_url: 'https://github.com/Dung-Vu/agy-prism-studio/releases/tag/v1.0.6',
     assets: [],
   };
   const gentleNoDowngrade = await svcOnBetaBuild.checkForUpdates({ force: true });
@@ -1012,7 +1012,7 @@ test('dual update channels (stable / beta): prerelease selection, automatic stab
     tag_name: 'v1.0.7',
     draft: false,
     prerelease: false,
-    html_url: 'https://github.com/RMvdesi/obsidian-prism/releases/tag/v1.0.7',
+    html_url: 'https://github.com/Dung-Vu/agy-prism-studio/releases/tag/v1.0.7',
     assets: [],
   };
   const gentlePromote = await svcOnBetaBuild.checkForUpdates({ force: true });
@@ -1147,7 +1147,7 @@ test('Hot-upgrade daemon auto-restart: frontend-only pull skips restart; core/si
     fs.mkdirSync(pluginDir, { recursive: true });
     runGit(bareDir, ['init', '--bare', '-b', 'main']);
 
-    // 初始化种子仓（包含 sidecars/daemon、src/daemon、vendor/pulse-dashboard/sidecars）
+    // Initialize seed repo (with sidecars/daemon, src/daemon, vendor/pulse-dashboard/sidecars)
     runGit(seedDir, ['init', '-b', 'main']);
     fs.mkdirSync(path.join(seedDir, 'sidecars', 'daemon'), { recursive: true });
     fs.mkdirSync(path.join(seedDir, 'src', 'daemon'), { recursive: true });
@@ -1163,7 +1163,7 @@ test('Hot-upgrade daemon auto-restart: frontend-only pull skips restart; core/si
     runGit(seedDir, ['remote', 'add', 'origin', bareDir]);
     runGit(seedDir, ['push', '-u', 'origin', 'main']);
 
-    // 克隆出工作仓并初始化插件目录
+    // Clone working repo and initialize plugin directory
     runGit(workDir, ['clone', bareDir, repoDir]);
     for (const rel of [
       'package.json',
@@ -1178,7 +1178,7 @@ test('Hot-upgrade daemon auto-restart: frontend-only pull skips restart; core/si
       fs.copyFileSync(path.join(repoDir, ...rel.split('/')), dst);
     }
 
-    // 1) 纯前端 style.css 热更且版本/通道集不变 -> 不应重启守护进程
+    // 1) Frontend-only style.css hot-sync with unchanged version/channels -> must NOT restart daemon
     fs.writeFileSync(path.join(seedDir, 'style.css'), '/* v1 css tweak */\n', 'utf8');
     runGit(seedDir, ['add', 'style.css']);
     runGit(seedDir, ['commit', '-m', 'css only update']);
@@ -1210,7 +1210,7 @@ test('Hot-upgrade daemon auto-restart: frontend-only pull skips restart; core/si
     await new Promise((r) => setTimeout(r, 30));
     assert.equal(events1.length, 0, 'Pure frontend CSS pull must NOT restart daemon');
 
-    // 2) vendor/pulse-dashboard/sidecars/* + 跨版本热更 -> 必须严格按 stop(skipAutoArchive) -> spawn(detached,windowsHide) -> unref -> exit(0) 重启
+    // 2) vendor/pulse-dashboard/sidecars/* + cross-version hot-sync -> must restart in strict order: stop(skipAutoArchive) -> spawn(detached,windowsHide) -> unref -> exit(0)
     fs.writeFileSync(path.join(seedDir, 'vendor', 'pulse-dashboard', 'sidecars', 'telemetry-server.mjs'), 'export const t = 2;\n', 'utf8');
     fs.writeFileSync(path.join(seedDir, 'package.json'), JSON.stringify({ name: 'prism-stub', version: '1.0.8' }) + '\n', 'utf8');
     writeCdpStub(seedDir, '1.0.8', ['main', 'homeStudio', 'telemetry']);
@@ -1259,7 +1259,7 @@ test('Hot-upgrade daemon auto-restart: frontend-only pull skips restart; core/si
         assert.equal(pullRes.shouldRestartDaemon, true);
         assert.equal(pullRes.daemonRestartScheduled, true);
         assert.equal(pullRes.version, '1.0.8');
-        // 防重复调度
+        // Guard against duplicate scheduling
         const dup = daemonCore.scheduleDaemonRestart({ reason: 'duplicate' });
         assert.equal(dup.scheduled, true);
         assert.equal(dup.alreadyScheduled, true);
@@ -1273,7 +1273,7 @@ test('Hot-upgrade daemon auto-restart: frontend-only pull skips restart; core/si
     assert.equal(spawnCall.opts.windowsHide, true);
     assert.equal(spawnCall.opts.env?.ELECTRON_RUN_AS_NODE, '1', 'Electron host execPath must preserve ELECTRON_RUN_AS_NODE=1');
 
-    // 3) CHANNEL_REGISTRY 通道集漂移经 rebuildBundle -> handleCdpReloaded 自动触发重启
+    // 3) CHANNEL_REGISTRY channel-set drift via rebuildBundle -> handleCdpReloaded auto-triggers restart
     const chEvents = [];
     const chDone = new Promise((resolve) => {
       const daemonCh = new PrismDaemon({
@@ -1291,14 +1291,14 @@ test('Hot-upgrade daemon auto-restart: frontend-only pull skips restart; core/si
           exit: (c) => { chEvents.push(`exit:${c}`); resolve(); },
         },
       });
-      // 模拟外部新增 Ch14 通道并热重载 cdp.js
+      // Simulate external Ch14 channel addition and hot-reload cdp.js
       writeCdpStub(pluginDir, '1.0.8', ['main', 'homeStudio', 'telemetry', 'extraChannel']);
       daemonCh.rebuildBundle({ forceReloadCdp: true });
     });
     await chDone;
     assert.deepEqual(chEvents, ['stop', 'spawn', 'exit:0']);
 
-    // 4) 非 Git 外部覆写磁盘核心 ESM -> computeCoreEsmSignature 变化 + 稳定复核后重启（且抖动未稳时不提前重启）
+    // 4) External non-Git overwrite of core disk ESM -> restart after computeCoreEsmSignature changes & stabilizes (no premature restart while flapping)
     const sigBefore = computeCoreEsmSignature(pluginDir);
     assert.ok(sigBefore.length === 24);
     const driftEvents = [];
@@ -1319,7 +1319,7 @@ test('Hot-upgrade daemon auto-restart: frontend-only pull skips restart; core/si
           exit: (c) => { driftEvents.push(`exit:${c}`); resolve(); },
         },
       });
-      // 模拟外部安装器覆写 src/daemon/loop.mjs
+      // Simulate external installer overwriting src/daemon/loop.mjs
       fs.writeFileSync(path.join(pluginDir, 'src', 'daemon', 'loop.mjs'), 'export const rev = 999; // overwritten\n', 'utf8');
       const sigAfter = computeCoreEsmSignature(pluginDir);
       assert.notEqual(sigAfter, sigBefore);
@@ -1331,7 +1331,7 @@ test('Hot-upgrade daemon auto-restart: frontend-only pull skips restart; core/si
     await driftDone;
     assert.deepEqual(driftEvents, ['stop', 'spawn', 'exit:0']);
 
-    // 5) spawn 抛异常时必须调用 exit(1) 交由宿主/Watcher 拉起新版
+    // 5) When spawn throws, must call exit(1) so host/Watcher relaunches the new version
     let errExitCode = null;
     const errDone = new Promise((resolve) => {
       const daemonErr = new PrismDaemon({
@@ -1354,7 +1354,7 @@ test('Hot-upgrade daemon auto-restart: frontend-only pull skips restart; core/si
     await errDone;
     assert.equal(errExitCode, 1);
 
-    // 6) 安全边界：--once 模式跳过；rootDir 外部入口路径拒绝重启
+    // 6) Security bounds: skip in --once mode; refuse restart for entry path outside rootDir
     const daemonOnce = new PrismDaemon({
       rootDir: pluginDir,
       silent: true,
@@ -1381,7 +1381,7 @@ test('Hot-upgrade daemon auto-restart: frontend-only pull skips restart; core/si
     });
     assert.equal(daemonUnsafe.scheduleDaemonRestart({ reason: 'outside-test' }).skipped, 'unsafe_entrypoint');
 
-    // 7) 四防静态红线：热更重启子系统严禁出现 taskkill / Stop-Process / SIGKILL
+    // 7) Static AV redline: hot-restart subsystem must never contain taskkill / Stop-Process / SIGKILL
     const subSrc = fs.readFileSync(path.join(ROOT, 'src', 'daemon', 'update-storage-subsystem.mjs'), 'utf8');
     const coordSrc = fs.readFileSync(path.join(ROOT, 'src', 'daemon', 'repo-update-coordinator.mjs'), 'utf8');
     assert.equal(/taskkill|Stop-Process|SIGKILL/i.test(subSrc + '\n' + coordSrc), false);

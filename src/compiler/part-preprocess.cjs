@@ -1,4 +1,4 @@
-// 运行时模块清单常量、GLSL/模板预处理、死函数裁剪与静态 CSS 常量折叠
+// Runtime module manifest constants, GLSL/template preprocessing, dead-function pruning & static CSS folding
 'use strict';
 
 const fs = require('fs');
@@ -21,7 +21,7 @@ const {
   minifyEmbeddedCssTemplate,
 } = require('./js-serializer.cjs');
 
-// 按需独立通道模块（不打入 Channel 1 主包以严控体积 < 390 KB，仍纳入 SYNC_ROOT_FILES 随安装包/热更新同步）
+// On-demand standalone channel modules (kept outside Ch1 for <390 KB budget; still synced via SYNC_ROOT_FILES)
 const DEFERRED_ROOT_MODULES = [
   'i18n-locales.js',
   'crystal-prism-core.js',
@@ -62,24 +62,21 @@ const BASE_SYNC_ROOT_FILES = Object.freeze([
   'plugin.json',
   'package.json',
   'README.md',
-  'README.en.md',
   'CHANGELOG.md',
   'LICENSE',
-  'THIRD_PARTY_NOTICES.md',
   'config.example.json',
   'cdp.js',
   'inject.js',
   'remove.js',
   'style.css',
   'tools/install-plugin.cjs',
-  'workbench/app.js',
   ...DEFERRED_ROOT_MODULES,
   ...RUNTIME_PARTS.filter((p) => !p.includes('/')),
 ]);
 
 /**
- * 动态拼装同步文件总表（兼容旧版 <= v1.0.8-beta.3 在线同步仅消费 SYNC_ROOT_FILES 的路径）：
- * 基础根目录/工具受管文件 + 实时扫描 src/ 下全部合法运行期文件（去重、POSIX 相对路径、自动过滤非运行期垃圾文件与 symlink）。
+ * Dynamically assemble full sync file list (backward-compatible with legacy <= v1.0.8-beta.3 sync reading SYNC_ROOT_FILES):
+ * base root/tool managed files + live walk of valid runtime files under src/ (deduped POSIX relpaths, skips non-runtime/symlinks).
  */
 function buildSyncRootFiles(rootDir = REPO_ROOT_DIR) {
   const out = [];

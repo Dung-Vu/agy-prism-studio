@@ -1,4 +1,4 @@
-// Issue #98（自定义会话正文与代码字体）+ Issue #101（纯页内忽略系统 prefers-reduced-motion 开关）全链路单测
+// Issue #98 (custom chat body & code fonts) + Issue #101 (in-page ignore OS prefers-reduced-motion toggle) end-to-end tests
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -24,7 +24,7 @@ const pulseVialBridge = require(path.join(ROOT, 'pulse-vial-bridge.js'));
 
 const CANONICAL_LOCALES = ['vi', 'en'];
 const CJK_RE = /[\u3400-\u9FFF\uF900-\uFAFF]/;
-const FORBIDDEN_TERM_RE = /八方旅人|octopath/i;
+const FORBIDDEN_TERM_RE = /\u516b\u65b9\u65c5\u4eba|octopath/i;
 
 function createFakeDom(initialHtmlAttrs = {}) {
   const mkNode = (tag) => {

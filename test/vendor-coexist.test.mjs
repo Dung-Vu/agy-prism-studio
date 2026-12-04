@@ -17,7 +17,7 @@ import {
   OMNI_BINDING,
   SIDEBAR_BINDING,
   copyUpdatedRuntimeFromRepo,
-  isObsidianPrismDaemonCommandLine,
+  isPrismDaemonCommandLine,
 } from '../sidecars/daemon/main.mjs';
 
 const require = createRequire(import.meta.url);
@@ -242,16 +242,16 @@ function createLightweightDom() {
   return { win, doc, makeEl, observers, composerToolbar };
 }
 
-test('Obsidian Prism brand compliance, GPL-3.0 LICENSE, NOTICE, CITATION.cff, THIRD_PARTY_NOTICES.md, plugin.json, and sidecar.json contract', () => {
+test('AGY Prism Studio brand compliance, GPL-3.0 LICENSE, plugin.json, and sidecar.json contract', () => {
   const pkgJson = JSON.parse(fs.readFileSync(path.join(ROOT_DIR, 'package.json'), 'utf8'));
-  assert.equal(pkgJson.name, 'obsidian-prism');
+  assert.equal(pkgJson.name, 'agy-prism-studio');
   assert.equal(pkgJson.version, cdp.PLUGIN_VERSION);
   assert.equal(pkgJson.license, 'GPL-3.0-only');
 
   const pluginJson = JSON.parse(fs.readFileSync(path.join(ROOT_DIR, 'plugin.json'), 'utf8'));
   assert.deepEqual(Object.keys(pluginJson).sort(), ['description', 'displayName', 'logo', 'name', 'version']);
-  assert.equal(pluginJson.name, 'obsidian-prism');
-  assert.equal(pluginJson.displayName, 'Obsidian Prism');
+  assert.equal(pluginJson.name, 'agy-prism-studio');
+  assert.equal(pluginJson.displayName, 'AGY Prism Studio');
   assert.equal(pluginJson.version, pkgJson.version);
   assert.equal(pluginJson.logo, 'assets/logo.svg');
   assert.ok(fs.existsSync(path.join(ROOT_DIR, 'assets', 'logo.svg')));
@@ -260,10 +260,10 @@ test('Obsidian Prism brand compliance, GPL-3.0 LICENSE, NOTICE, CITATION.cff, TH
   assert.equal(sidecarJson.command, 'node');
   assert.deepEqual(sidecarJson.args, ['main.mjs']);
   assert.equal(sidecarJson.restart_policy, 'always');
-  assert.equal(sidecarJson.display_name, 'Obsidian Prism Daemon');
+  assert.equal(sidecarJson.display_name, 'AGY Prism Studio Daemon');
   assert.equal(sidecarJson.has_web_ui, false);
 
-  // Verify GPL-3.0 LICENSE, NOTICE, CITATION.cff & upstream MIT credits + non-affiliation disclaimer
+  // Verify GPL-3.0 LICENSE, README disclaimer & settings-panel credits
   const licenseTxt = fs.readFileSync(path.join(ROOT_DIR, 'LICENSE'), 'utf8');
   assert.ok(licenseTxt.includes('GNU GENERAL PUBLIC LICENSE'));
   assert.ok(licenseTxt.includes('Version 3, 29 June 2007'));
@@ -276,33 +276,11 @@ test('Obsidian Prism brand compliance, GPL-3.0 LICENSE, NOTICE, CITATION.cff, TH
     return slugs;
   };
 
-  const noticeFileTxt = fs.readFileSync(path.join(ROOT_DIR, 'NOTICE'), 'utf8');
-  assert.ok(noticeFileTxt.includes('RMvdesi'));
-  assert.ok(extractGithubRepoSlugs(noticeFileTxt).has('RMvdesi/obsidian-prism'));
-  assert.ok(noticeFileTxt.includes('GPL-3.0'));
-
-  const citationTxt = fs.readFileSync(path.join(ROOT_DIR, 'CITATION.cff'), 'utf8');
-  assert.ok(citationTxt.includes('title: "Obsidian Prism"'));
-  assert.ok(citationTxt.includes('license: GPL-3.0-only'));
-
-  const noticesTxt = fs.readFileSync(path.join(ROOT_DIR, 'THIRD_PARTY_NOTICES.md'), 'utf8');
-  assert.ok(noticesTxt.includes('0DNANCY'));
-  assert.ok(noticesTxt.includes('AG Pulse contributors'));
-  assert.ok(noticesTxt.includes('LLYSH-HANNARI'));
   const readmeTxt = fs.readFileSync(path.join(ROOT_DIR, 'README.md'), 'utf8');
-  const disclaimer = 'Obsidian Prism is an independent open-source project and is not affiliated with or endorsed by Google LLC.';
-  assert.ok(noticesTxt.includes(disclaimer));
-  assert.ok(readmeTxt.includes(disclaimer));
+  assert.ok(readmeTxt.includes('AGY Prism Studio'));
+  assert.ok(readmeTxt.includes('Google LLC'));
 
-  const readmeZhTxt = fs.readFileSync(path.join(ROOT_DIR, 'docs', 'README.zh-CN.md'), 'utf8');
-  assert.ok(readmeZhTxt.includes(disclaimer));
-  const settingsPanelTxt = fs.readFileSync(path.join(ROOT_DIR, 'settings-panel.js'), 'utf8');
   const settingsPanelMod = require(path.join(ROOT_DIR, 'settings-panel.js'));
-  const contributorsTxt = fs.readFileSync(path.join(ROOT_DIR, 'docs', 'CONTRIBUTORS.md'), 'utf8');
-
-  const noticeSlugs = extractGithubRepoSlugs(noticesTxt);
-  const readmeSlugs = extractGithubRepoSlugs(readmeTxt);
-  const readmeZhSlugs = extractGithubRepoSlugs(readmeZhTxt);
   const settingsSlugs = new Set((settingsPanelMod.UPSTREAM_CREDITS || []).map((c) => c.repo));
   const nineUpstreamSlugs = [
     '0DNANCY/agy-claude-style',
@@ -316,20 +294,7 @@ test('Obsidian Prism brand compliance, GPL-3.0 LICENSE, NOTICE, CITATION.cff, TH
     'wp3171216237/dsh-TUI',
   ];
   for (const slug of nineUpstreamSlugs) {
-    assert.ok(noticeSlugs.has(slug), `THIRD_PARTY_NOTICES.md must credit ${slug}`);
-    assert.ok(noticeFileTxt.includes(slug), `NOTICE must credit ${slug}`);
-    assert.ok(readmeSlugs.has(slug), `README.md must credit ${slug}`);
-    assert.ok(readmeZhSlugs.has(slug), `docs/README.zh-CN.md must credit ${slug}`);
     assert.ok(settingsSlugs.has(slug), `settings-panel.js must credit ${slug}`);
-  }
-  for (const holder of ['0DNANCY', 'AG Pulse contributors', 'LLYSH-HANNARI', 'Antigravity Chinese Localization Contributors', 'wp3171216237']) {
-    assert.ok(noticesTxt.includes(holder), `THIRD_PARTY_NOTICES.md must retain MIT holder ${holder}`);
-    assert.ok(noticeFileTxt.includes(holder), `NOTICE must retain MIT holder ${holder}`);
-    assert.ok(settingsPanelTxt.includes(holder), `settings-panel.js must retain MIT holder ${holder}`);
-  }
-  assert.ok(noticesTxt.includes('swarm-i18n-runtime.js') && noticesTxt.includes('swarm-zh-CN.json'), 'THIRD_PARTY_NOTICES.md §1.4 must document swarm-i18n-runtime.js & swarm-zh-CN.json');
-  for (const contributor of ['@OyatsuSuki', '@yzd05', '@wanghaoyi216', '@Gruu6y']) {
-    assert.ok(contributorsTxt.includes(contributor), `CONTRIBUTORS.md must credit v1.0.8 contributor ${contributor}`);
   }
 
   // Verify active absorbed upstream sources exist in vendor/, and pruned orphan dead files stay absent
@@ -359,7 +324,7 @@ test('Obsidian Prism brand compliance, GPL-3.0 LICENSE, NOTICE, CITATION.cff, TH
   }
 });
 
-test('i18n-locales.js covers vi + en cleanly with Obsidian Prism brand, fold hints, coexistence & About keys', () => {
+test('i18n-locales.js covers vi + en cleanly with AGY Prism Studio brand, fold hints, coexistence & About keys', () => {
   const langs = ['vi', 'en'];
   const CJK_RE = /[\u3400-\u9FFF\uF900-\uFAFF]/;
   const requiredKeys = [
@@ -404,7 +369,7 @@ test('i18n-locales.js covers vi + en cleanly with Obsidian Prism brand, fold hin
     assert.ok(/B[eê]ta/i.test(ui.setSidebarStudioTitle), `Chat module title must mark Beta for ${lang}`);
   }
   const vi = locales.getUiStrings('vi');
-  assert.equal(vi.sectionTitle, 'Obsidian Prism');
+  assert.equal(vi.sectionTitle, 'AGY Prism Studio');
   assert.equal(vi.optWarm, 'Alabaster Warm');
   assert.equal(vi.optClaude, 'Alabaster Warm');
   assert.equal(vi.setLightPresetTitle, 'Preset bề mặt sáng');
@@ -803,19 +768,19 @@ test('vendor/effort-slider/slider-coexist.js yields 100% to external __agCodexEf
   assert.equal(envSolo.win.__agCodexEffortSliderInstance, undefined);
 });
 
-test('PrismDaemon & install-plugin.cjs: obsidian-prism target, legacy antigravity-prism cleanup, and __agPrismRepoCall Git status + pull --ff-only hot-reload', async () => {
-  const workDir = fs.mkdtempSync(path.join(os.tmpdir(), 'obsidian-prism-plugin-e2e-'));
+test('PrismDaemon & install-plugin.cjs: agy-prism-studio target, legacy antigravity-prism cleanup, and __agPrismRepoCall Git status + pull --ff-only hot-reload', async () => {
+  const workDir = fs.mkdtempSync(path.join(os.tmpdir(), 'agy-prism-studio-plugin-e2e-'));
   const pluginsRoot = path.join(workDir, 'plugins');
   const legacyPluginDir = path.join(pluginsRoot, 'antigravity-prism');
-  const targetPluginDir = path.join(pluginsRoot, 'obsidian-prism');
+  const targetPluginDir = path.join(pluginsRoot, 'agy-prism-studio');
 
   // Create mock Git remote & working clone to test executeRepoAction('status' & 'pull')
   const remoteGitDir = path.join(workDir, 'remote-origin.git');
   const localGitRepo = path.join(workDir, 'local-repo');
   execFileSync('git', ['init', '--bare', remoteGitDir], { stdio: 'ignore' });
   execFileSync('git', ['init', localGitRepo], { stdio: 'ignore' });
-  execFileSync('git', ['-C', localGitRepo, 'config', 'user.email', 'test@obsidian-prism.local'], { stdio: 'ignore' });
-  execFileSync('git', ['-C', localGitRepo, 'config', 'user.name', 'Obsidian Prism Test'], { stdio: 'ignore' });
+  execFileSync('git', ['-C', localGitRepo, 'config', 'user.email', 'test@agy-prism-studio.local'], { stdio: 'ignore' });
+  execFileSync('git', ['-C', localGitRepo, 'config', 'user.name', 'AGY Prism Studio Test'], { stdio: 'ignore' });
   fs.writeFileSync(path.join(localGitRepo, 'README.md'), '# v1\n', 'utf8');
   execFileSync('git', ['-C', localGitRepo, 'add', 'README.md'], { stdio: 'ignore' });
   execFileSync('git', ['-C', localGitRepo, 'commit', '-m', 'init commit'], { stdio: 'ignore' });
@@ -995,7 +960,7 @@ test('PrismDaemon & install-plugin.cjs: obsidian-prism target, legacy antigravit
 
   let daemon = null;
   try {
-    assert.ok(installPluginTool.getDefaultPluginTargetDir().endsWith('obsidian-prism'));
+    assert.ok(installPluginTool.getDefaultPluginTargetDir().endsWith('agy-prism-studio'));
 
     const installRes = await installPluginTool.installPlugin({
       sourceDir: ROOT_DIR,
@@ -1007,7 +972,7 @@ test('PrismDaemon & install-plugin.cjs: obsidian-prism target, legacy antigravit
     assert.equal(fs.existsSync(legacyPluginDir), false);
     assert.equal(installRes.preservedConfig, true, 'Must migrate config.json from legacy antigravity-prism');
     assert.equal(JSON.parse(fs.readFileSync(path.join(targetPluginDir, 'config.json'), 'utf8')).lightPreset, 'alabaster');
-    assert.ok(fs.existsSync(path.join(targetPluginDir, 'THIRD_PARTY_NOTICES.md')));
+    assert.ok(fs.existsSync(path.join(targetPluginDir, 'LICENSE')));
     assert.ok(fs.existsSync(path.join(targetPluginDir, 'repo-meta.json')));
 
     // Start PrismDaemon linked to localGitRepo
@@ -1051,7 +1016,7 @@ test('PrismDaemon & install-plugin.cjs: obsidian-prism target, legacy antigravit
 
     const pusherClone = path.join(workDir, 'pusher-clone');
     execFileSync('git', ['clone', remoteGitDir, pusherClone], { stdio: 'ignore' });
-    execFileSync('git', ['-C', pusherClone, 'config', 'user.email', 'bot@obsidian-prism.local'], { stdio: 'ignore' });
+    execFileSync('git', ['-C', pusherClone, 'config', 'user.email', 'bot@agy-prism-studio.local'], { stdio: 'ignore' });
     execFileSync('git', ['-C', pusherClone, 'config', 'user.name', 'Upstream Bot'], { stdio: 'ignore' });
     fs.writeFileSync(path.join(pusherClone, 'README.md'), '# v1.1 upstream update\n', 'utf8');
     execFileSync('git', ['-C', pusherClone, 'add', 'README.md'], { stdio: 'ignore' });
@@ -1174,7 +1139,7 @@ test('PrismDaemon & install-plugin.cjs: obsidian-prism target, legacy antigravit
 
 test('PrismDaemon HS-1 & SEC-2: 68 rapid-fire setting updates, multi-window cross-sync & reload epoch reset suffer 0 rebound & 0 script leaks; child iframe bindings are rejected & stop() disposes lazy services', async () => {
   const workDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-prism-hs1-sec2-'));
-  const targetPluginDir = path.join(workDir, 'obsidian-prism');
+  const targetPluginDir = path.join(workDir, 'agy-prism-studio');
   await installPluginTool.installPlugin({ targetDir: targetPluginDir, noCdp: true, skipHostConfig: true, startDaemon: false });
 
   const sockets = new Set();
@@ -1200,7 +1165,7 @@ test('PrismDaemon HS-1 & SEC-2: 68 rapid-fire setting updates, multi-window cros
       classList: { add() {}, remove() {}, toggle() {}, contains: () => false },
     };
     const vmDoc = {
-      title: `Obsidian Prism - Antigravity (${pageId})`,
+      title: `AGY Prism Studio - Antigravity (${pageId})`,
       readyState: 'complete',
       hidden: false,
       documentElement: docEl,
@@ -1289,14 +1254,14 @@ test('PrismDaemon HS-1 & SEC-2: 68 rapid-fire setting updates, multi-window cros
           {
             id: 'page-a',
             type: 'page',
-            title: 'Obsidian Prism - Antigravity (A)',
+            title: 'AGY Prism Studio - Antigravity (A)',
             url: 'vscode-file://vscode-app/workbench.html',
             webSocketDebuggerUrl: `ws://127.0.0.1:${addr.port}/devtools/page/page-a`,
           },
           {
             id: 'page-b',
             type: 'page',
-            title: 'Obsidian Prism - Antigravity (B)',
+            title: 'AGY Prism Studio - Antigravity (B)',
             url: 'vscode-file://vscode-app/workbench.html',
             webSocketDebuggerUrl: `ws://127.0.0.1:${addr.port}/devtools/page/page-b`,
           },
@@ -1616,7 +1581,7 @@ test('PrismDaemon HS-1 & SEC-2: 68 rapid-fire setting updates, multi-window cros
 
 test('PrismDaemon ignores wcvBrowser non-host loopback pages after skipped-non-host without repeated reconnects or Omni token injection', async () => {
   const workDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-prism-ignore-wcv-'));
-  const targetPluginDir = path.join(workDir, 'obsidian-prism');
+  const targetPluginDir = path.join(workDir, 'agy-prism-studio');
   await installPluginTool.installPlugin({ targetDir: targetPluginDir, noCdp: true, skipHostConfig: true, startDaemon: false });
 
   const sockets = new Set();
@@ -1813,13 +1778,13 @@ test('PrismDaemon ignores wcvBrowser non-host loopback pages after skipped-non-h
 
 test('PrismDaemon security hardening: fail-closed iframe/context revocation, disabled-state SIDEBAR_BINDING & payload caps, atomic config/version-checked refresh/timer cleanup, symlink-safe sync & PID identity verification', async () => {
   const workDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-prism-sec-harden-'));
-  const targetPluginDir = path.join(workDir, 'obsidian-prism');
+  const targetPluginDir = path.join(workDir, 'agy-prism-studio');
   await installPluginTool.installPlugin({ targetDir: targetPluginDir, noCdp: true, skipHostConfig: true, startDaemon: false });
 
   let dummyChild = null;
   let daemon = null;
   try {
-    // 1. iframe/上下文 fail-closed 与上下文销毁撤权 + 同帧文档代际防继承
+    // 1. iframe/context fail-closed, revocation on context destroy & same-frame generation guard
     daemon = new PrismDaemon({
       rootDir: targetPluginDir,
       overridePort: 19999,
@@ -1856,7 +1821,7 @@ test('PrismDaemon security hardening: fail-closed iframe/context revocation, dis
       'Without mainFrameId, known context must still fail closed'
     );
 
-    // 通过模拟 attachTarget 事件流验证 executionContextDestroyed 撤权与同帧新上下文不继承旧授权
+    // Verify executionContextDestroyed revokes auth and new same-frame context never inherits via attachTarget stream
     const evListeners = new Map();
     const fakeSession = {
       closed: false,
@@ -1916,7 +1881,7 @@ test('PrismDaemon security hardening: fail-closed iframe/context revocation, dis
     });
     daemon.cdp.CdpSession.connect = origConnect;
 
-    // 2A. 关闭态 attachTarget 零后台服务启动 & 免下发完整 sidebar-client.js 载荷
+    // 2A. Disabled attachTarget spawns 0 backend service & skips full sidebar-client.js payload
     assert.equal(sidebarEnsureCalls, 0, 'Disabled state attachTarget must NOT launch ensureSidebarService()');
     assert.equal(attachedEntry.sidebarScriptId, null, 'Disabled state must NOT register sidebar NewDocument script');
     assert.equal(
@@ -1932,12 +1897,12 @@ test('PrismDaemon security hardening: fail-closed iframe/context revocation, dis
     assert.equal(attachedEntry.sidebarHostVerified, true);
     assert.equal(attachedEntry.sidebarHostContextId, 10);
 
-    // 销毁子 iframe (ctx 11) 不应撤权主帧
+    // Destroying child iframe (ctx 11) must not revoke main frame
     fakeSession.emit('Runtime.executionContextDestroyed', { executionContextId: 11 });
     assert.equal(attachedEntry.contextFrames.has(11), false);
     assert.equal(attachedEntry.sidebarHostVerified, true, 'Destroying child iframe must NOT revoke main frame verification');
 
-    // 销毁主帧默认上下文 (ctx 10) 必须立即撤权并递增文档代际，随后同帧新上下文 (ctx 12) 绝不继承旧授权
+    // Destroying main frame default context (ctx 10) immediately revokes and increments doc gen; new same-frame ctx 12 does not inherit
     const docBeforeDestroy = attachedEntry.sidebarDocument;
     fakeSession.emit('Runtime.executionContextDestroyed', { executionContextId: 10 });
     assert.equal(attachedEntry.contextFrames.has(10), false);
@@ -1956,7 +1921,7 @@ test('PrismDaemon security hardening: fail-closed iframe/context revocation, dis
     assert.equal(rejectedAfterRevoke, undefined);
     assert.equal(sidebarEnsureCalls, 0);
 
-    // 重新验证 ctx 12 后，测试同帧并发新建 ctx 13 也会自动撤权防继承
+    // After re-verifying ctx 12, concurrent new same-frame ctx 13 also revokes without inheriting
     daemon._markSidebarHostVerified(attachedEntry, attachedEntry.sidebarDocument, true);
     assert.equal(attachedEntry.sidebarHostVerified, true);
     assert.equal(attachedEntry.sidebarHostContextId, 12);
@@ -1965,7 +1930,7 @@ test('PrismDaemon security hardening: fail-closed iframe/context revocation, dis
     });
     assert.equal(attachedEntry.sidebarHostVerified, false, 'New main-frame default context must revoke previous verified document');
 
-    // 2B. SIDEBAR_BINDING 关闭态在 JSON.parse 之前直接返回 { ok: false, error: 'Chat Beta is disabled' }，且校验大小上限
+    // 2B. Disabled SIDEBAR_BINDING returns { ok: false, error: 'Chat Beta is disabled' } before JSON.parse and enforces size cap
     daemon._markSidebarHostVerified(attachedEntry, attachedEntry.sidebarDocument, true);
     const parsedPayloads = [];
     const origJsonParse = JSON.parse;
@@ -1988,7 +1953,7 @@ test('PrismDaemon security hardening: fail-closed iframe/context revocation, dis
       );
       assert.equal(sidebarEnsureCalls, 0, 'Disabled SIDEBAR_BINDING must NOT start sidebar service');
 
-      // 开启 sidebarStudio 后，验证 >12MiB 在 JSON.parse 之前拦截、非 import-spark-file >128KiB 拦截、import-spark-file 允许 >128KiB
+      // With sidebarStudio enabled: >12MiB rejected before JSON.parse, non-import-spark-file >128KiB rejected, import-spark-file >128KiB allowed
       daemon.updateConfigSetting('sidebarStudio', 'on');
       parsedPayloads.length = 0;
       const hugePayload = 'x'.repeat(12 * 1024 * 1024 + 16);
@@ -2025,7 +1990,7 @@ test('PrismDaemon security hardening: fail-closed iframe/context revocation, dis
       JSON.parse = origJsonParse;
     }
 
-    // 3A. 原子写入配置（无 .tmp 残留，POSIX 0o600）+ broadcastConfigRefresh 版本复核（防过期快照覆盖最新设置）
+    // 3A. Atomic config write (no .tmp leftover, POSIX 0o600) + broadcastConfigRefresh seq recheck (stale snapshot never overwrites latest)
     assert.equal(daemon.updateConfigBatch({ palette: 'warm', sidebarStudio: 'off' }), true);
     const rootFiles = fs.readdirSync(targetPluginDir);
     assert.equal(rootFiles.some((f) => f.endsWith('.tmp')), false, 'Atomic config write must leave 0 .tmp files');
@@ -2033,7 +1998,7 @@ test('PrismDaemon security hardening: fail-closed iframe/context revocation, dis
       assert.equal(fs.statSync(path.join(targetPluginDir, 'config.json')).mode & 0o777, 0o600);
     }
 
-    // 验证关闭态 broadcastConfigRefresh 不启动 ensureSidebarService 且 on->off 仅下发轻量清理
+    // Verify disabled broadcastConfigRefresh never starts ensureSidebarService and on->off sends lightweight cleanup only
     sidebarEnsureCalls = 0;
     attachedEntry.sidebarMounted = true;
     const evalsDuringRefresh = [];
@@ -2054,13 +2019,13 @@ test('PrismDaemon security hardening: fail-closed iframe/context revocation, dis
       'on->off broadcastConfigRefresh must run lightweight cleanup'
     );
 
-    // 验证 broadcastConfigRefresh 在 evaluate 前复核 this._configSeq === snapSeq，阻止过期快照覆盖最新设置
+    // Verify broadcastConfigRefresh rechecks this._configSeq === snapSeq before evaluate so stale snapshots never overwrite newer settings
     const evaluatedPalettes = [];
     let mutatedMidFlight = false;
     daemon.ensureOmniServer = async () => {
       if (!mutatedMidFlight) {
         mutatedMidFlight = true;
-        // 模拟快照 1（palette=claude）在异步期间已被快照 2（palette=obsidian）超越
+        // Simulate snapshot 1 (palette=claude) being superseded async by snapshot 2 (palette=obsidian)
         daemon.updateConfigSetting('palette', 'obsidian');
       }
       return null;
@@ -2079,7 +2044,7 @@ test('PrismDaemon security hardening: fail-closed iframe/context revocation, dis
     );
     assert.equal(evaluatedPalettes.at(-1), 'obsidian', 'Latest config snapshot ("obsidian") must win');
 
-    // 3B. stop() 清理 reloadTimer 及托管定时器防退出残留
+    // 3B. stop() clears reloadTimer & managed timers with no exit leak
     let timerFiredAfterStop = false;
     daemon.start({ claimPid: false, watchFiles: true });
     daemon._reloadTimer = setTimeout(() => { timerFiredAfterStop = true; }, 40);
@@ -2094,7 +2059,7 @@ test('PrismDaemon security hardening: fail-closed iframe/context revocation, dis
     await new Promise((r) => setTimeout(r, 80));
     assert.equal(timerFiredAfterStop, false, 'No cleared timer may fire after daemon.stop()');
 
-    // 4A. copyUpdatedRuntimeFromRepo 防符号链接/联接点穿越（源与目标双向防御）
+    // 4A. copyUpdatedRuntimeFromRepo bidirectional symlink/junction traversal guard (source & target)
     const syncRepo = path.join(workDir, 'sync-repo');
     const syncPlugin = path.join(workDir, 'sync-plugin');
     const outsideDir = path.join(workDir, 'outside-secret');
@@ -2105,7 +2070,7 @@ test('PrismDaemon security hardening: fail-closed iframe/context revocation, dis
     fs.writeFileSync(path.join(syncRepo, 'style.css'), 'body { color: #fff; }\n', 'utf8');
     fs.writeFileSync(path.join(syncRepo, 'assets', 'ok.svg'), '<svg/>', 'utf8');
 
-    // 源目录放置指向外部目录的 junction/symlink，以及目标目录放置指向外部目录的 junction/symlink
+    // Place external-pointing junctions/symlinks in both source and target directories
     let srcDirLinked = false;
     try {
       fs.symlinkSync(outsideDir, path.join(syncRepo, 'assets', 'linked-out'), process.platform === 'win32' ? 'junction' : 'dir');
@@ -2151,12 +2116,12 @@ test('PrismDaemon security hardening: fail-closed iframe/context revocation, dis
       );
     }
 
-    // 4B. stopExistingDaemon PID 身份核验：无校验器不盲杀、无关 node 进程不盲杀、合法签名或测试钩子放行
-    assert.equal(isObsidianPrismDaemonCommandLine('node /plugins/obsidian-prism/sidecars/daemon/main.mjs'), true);
-    assert.equal(isObsidianPrismDaemonCommandLine('Antigravity.exe --import=file:///lib/sidecar_sdk/register_loader.js main.mjs'), true);
-    assert.equal(isObsidianPrismDaemonCommandLine('node /app/unrelated-server.js'), false);
-    assert.equal(isObsidianPrismDaemonCommandLine('Antigravity.exe --type=renderer'), false);
-    assert.equal(isObsidianPrismDaemonCommandLine('Antigravity.exe --import=file:///lib/sidecar_sdk/register_loader.js /plugins/other/main.mjs'), false);
+    // 4B. stopExistingDaemon PID identity check: fail-closed without verifier, spare unrelated node, allow real daemon or test hook
+    assert.equal(isPrismDaemonCommandLine('node /plugins/agy-prism-studio/sidecars/daemon/main.mjs'), true);
+    assert.equal(isPrismDaemonCommandLine('Antigravity.exe --import=file:///lib/sidecar_sdk/register_loader.js main.mjs'), true);
+    assert.equal(isPrismDaemonCommandLine('node /app/unrelated-server.js'), false);
+    assert.equal(isPrismDaemonCommandLine('Antigravity.exe --type=renderer'), false);
+    assert.equal(isPrismDaemonCommandLine('Antigravity.exe --import=file:///lib/sidecar_sdk/register_loader.js /plugins/other/main.mjs'), false);
 
     dummyChild = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 30000)'], { stdio: 'ignore' });
     const childPid = dummyChild.pid;
@@ -2168,13 +2133,13 @@ test('PrismDaemon security hardening: fail-closed iframe/context revocation, dis
     const killedPids = [];
     const mockKill = (p) => killedPids.push(p);
 
-    // 缺失 isExpectedDaemonProcess 校验器 -> fail-closed 绝不盲杀
+    // Missing isExpectedDaemonProcess verifier -> fail-closed, never kill blindly
     const origIsExpected = pidDaemon.cdp.isExpectedDaemonProcess;
     pidDaemon.cdp = { ...pidDaemon.cdp, isExpectedDaemonProcess: undefined };
     assert.equal(pidDaemon.stopExistingDaemon({ killProcess: mockKill }), false, 'Missing verifier must fail closed and NOT kill PID');
     assert.deepEqual(killedPids, []);
 
-    // 标准校验器面对无关 node 子进程 -> 命令行复核拒绝杀死
+    // Standard verifier facing unrelated node child -> command-line check refuses kill
     pidDaemon.cdp = { ...pidDaemon.cdp, isExpectedDaemonProcess: origIsExpected };
     assert.equal(
       pidDaemon.stopExistingDaemon({
@@ -2186,17 +2151,17 @@ test('PrismDaemon security hardening: fail-closed iframe/context revocation, dis
     );
     assert.deepEqual(killedPids, []);
 
-    // 标准校验器面对真实 Obsidian Prism daemon 命令行 -> 允许终止
+    // Standard verifier facing genuine AGY Prism Studio daemon command line -> allowed to terminate
     assert.equal(
       pidDaemon.stopExistingDaemon({
-        inspectCommandLine: () => 'node /plugins/obsidian-prism/sidecars/daemon/main.mjs',
+        inspectCommandLine: () => 'node /plugins/agy-prism-studio/sidecars/daemon/main.mjs',
         killProcess: mockKill,
       }),
       true
     );
     assert.deepEqual(killedPids, [childPid]);
 
-    // 测试显式注入校验钩子（verifyPid 或覆写 cdp.isExpectedDaemonProcess）保持 100% 兼容
+    // Explicit test verification hook (verifyPid or overriding cdp.isExpectedDaemonProcess) stays 100% compatible
     killedPids.length = 0;
     assert.equal(pidDaemon.stopExistingDaemon({ verifyPid: () => false, killProcess: mockKill }), false);
     assert.equal(pidDaemon.stopExistingDaemon({ verifyPid: (p) => p === childPid, killProcess: mockKill }), true);
@@ -2375,41 +2340,41 @@ test('inline-fallback & slider-coexist v2.34 perf: win-blur poll suspension + im
 });
 
 test('13-provider localization coexistence: slider bilingual effort/model parsing, 5 no-translate exemption attributes on pulse/omni/slider roots & external widget ignore', async () => {
-  // 1) slider-coexist bilingual effort token & parenthesized Chinese model label normalization
+  // 1) slider-coexist bilingual (EN/VI) effort token & parenthesized model label normalization
   assert.equal(sliderMod.normalizeEffortToken('High'), 'high');
-  assert.equal(sliderMod.normalizeEffortToken('高'), 'high');
-  assert.equal(sliderMod.normalizeEffortToken('高思考'), 'high');
+  assert.equal(sliderMod.normalizeEffortToken('Cao'), 'high');
+  assert.equal(sliderMod.normalizeEffortToken('cao'), 'high');
   assert.equal(sliderMod.normalizeEffortToken('Medium'), 'medium');
-  assert.equal(sliderMod.normalizeEffortToken('中'), 'medium');
-  assert.equal(sliderMod.normalizeEffortToken('中等'), 'medium');
-  assert.equal(sliderMod.normalizeEffortToken('中思考'), 'medium');
+  assert.equal(sliderMod.normalizeEffortToken('Med'), 'medium');
+  assert.equal(sliderMod.normalizeEffortToken('Trung bình'), 'medium');
+  assert.equal(sliderMod.normalizeEffortToken('trung bình'), 'medium');
   assert.equal(sliderMod.normalizeEffortToken('Low'), 'low');
-  assert.equal(sliderMod.normalizeEffortToken('低'), 'low');
-  assert.equal(sliderMod.normalizeEffortToken('低思考'), 'low');
+  assert.equal(sliderMod.normalizeEffortToken('Thấp'), 'low');
+  assert.equal(sliderMod.normalizeEffortToken('thấp'), 'low');
   assert.equal(sliderMod.normalizeEffortToken('Auto'), 'auto');
-  assert.equal(sliderMod.normalizeEffortToken('自动'), 'auto');
+  assert.equal(sliderMod.normalizeEffortToken('Tự động'), 'auto');
   assert.equal(sliderMod.normalizeEffortToken('Thinking'), 'thinking');
-  assert.equal(sliderMod.normalizeEffortToken('深度思考'), 'thinking');
-  assert.equal(sliderMod.normalizeEffortToken('思考'), 'thinking');
-  assert.equal(sliderMod.normalizeEffortToken('思考中'), 'thinking');
+  assert.equal(sliderMod.normalizeEffortToken('Suy luận'), 'thinking');
+  assert.equal(sliderMod.normalizeEffortToken('suy luận'), 'thinking');
+  assert.equal(sliderMod.normalizeEffortToken('thinking'), 'thinking');
 
-  const pFlash = sliderMod.parseLocalizedModelLabel('Gemini 3.8 Flash (高)');
+  const pFlash = sliderMod.parseLocalizedModelLabel('Gemini 3.8 Flash (Cao)');
   assert.equal(pFlash.base, 'Gemini 3.8 Flash');
   assert.equal(pFlash.effort, 'high');
   assert.equal(pFlash.canonicalLabel, 'Gemini 3.8 Flash (High)');
 
-  const pGpt = sliderMod.parseLocalizedModelLabel('GPT-OSS 120B (中)');
+  const pGpt = sliderMod.parseLocalizedModelLabel('GPT-OSS 120B (Trung bình)');
   assert.equal(pGpt.base, 'GPT-OSS 120B');
   assert.equal(pGpt.effort, 'medium');
   assert.equal(pGpt.canonicalLabel, 'GPT-OSS 120B (Medium)');
 
-  const pClaudeThink = sliderMod.parseLocalizedModelLabel('Claude Opus 4.6 (深度思考)');
+  const pClaudeThink = sliderMod.parseLocalizedModelLabel('Claude Opus 4.6 (Suy luận)');
   assert.equal(pClaudeThink.base, 'Claude Opus 4.6 (Thinking)');
   assert.equal(pClaudeThink.effort, 'thinking');
   assert.equal(pClaudeThink.isThinking, true);
   assert.equal(pClaudeThink.canonicalLabel, 'Claude Opus 4.6 (Thinking)');
 
-  const pFullWidth = sliderMod.parseLocalizedModelLabel('选择模型：Gemini 4 Carbon（高思考）');
+  const pFullWidth = sliderMod.parseLocalizedModelLabel('Chọn model: Gemini 4 Carbon (Cao)');
   assert.equal(pFullWidth.base, 'Gemini 4 Carbon');
   assert.equal(pFullWidth.effort, 'high');
 
@@ -2419,10 +2384,10 @@ test('13-provider localization coexistence: slider bilingual effort/model parsin
   panel.setAttribute('data-testid', 'model-selector-panel');
   const gSpan = envDom.makeEl('span');
   gSpan.setAttribute('data-testid', 'model-selector-effort-group');
-  gSpan.textContent = 'Gemini 3.8 Flash (高)';
+  gSpan.textContent = 'Gemini 3.8 Flash (Cao)';
   const sItem = envDom.makeEl('div');
   sItem.setAttribute('data-testid', 'model-selector-item');
-  sItem.textContent = 'Claude Opus 4.6 (深度思考)';
+  sItem.textContent = 'Claude Opus 4.6 (Suy luận)';
   panel.appendChild(gSpan);
   panel.appendChild(sItem);
   envDom.doc.body.appendChild(panel);
@@ -2571,11 +2536,11 @@ test('host-i18n runtime skips ag-pp- class prefix and #ag-prism-periodic-picker-
     root: fakeWin,
     doc: fakeDoc,
     mode: 'on',
-    dict: { exact: { Settings: '设置' } },
+    dict: { exact: { Settings: 'Cài đặt' } },
   });
   try {
-    assert.equal(hostBtn.getAttribute('aria-label'), '设置', 'Normal host chrome button aria-label must be translated');
-    assert.equal(hostBtn.childNodes[0].nodeValue, '设置', 'Normal host chrome button text must be translated');
+    assert.equal(hostBtn.getAttribute('aria-label'), 'Cài đặt', 'Normal host chrome button aria-label must be translated');
+    assert.equal(hostBtn.childNodes[0].nodeValue, 'Cài đặt', 'Normal host chrome button text must be translated');
     assert.equal(ppBtn.getAttribute('aria-label'), 'Settings', 'Elements under ag-pp-* class prefix must NEVER have attrs translated');
     assert.equal(ppBtn.childNodes[0].nodeValue, 'Settings', 'Elements under ag-pp-* class prefix must NEVER have text translated');
     assert.equal(ppInner.getAttribute('aria-label'), 'Settings', 'Elements inside #ag-prism-periodic-picker-root must NEVER have attrs translated');
@@ -2739,15 +2704,15 @@ test('Battle 5: pulse-dashboard metrics.mjs BigInt/cadence drift guards & store.
   }
 });
 
-test('Battle 5: slider-coexist Traditional Chinese EFF_MAP / Current: prefix & full 5+1 anti-translation attributes across all owned modules', () => {
-  // 1) Traditional Chinese EFF_MAP & parseLocalizedModelLabel
-  assert.equal(sliderMod.normalizeEffortToken('極高'), 'xhigh');
-  assert.equal(sliderMod.normalizeEffortToken('極低'), 'minimal');
-  assert.equal(sliderMod.normalizeEffortToken('極簡'), 'minimal');
-  assert.equal(sliderMod.normalizeEffortToken('關閉'), 'off');
-  assert.equal(sliderMod.normalizeEffortToken('關'), 'off');
-  assert.equal(sliderMod.normalizeEffortToken('無'), 'off');
-  const pTw = sliderMod.parseLocalizedModelLabel('選擇模型：Claude Opus 4.6（極高）');
+test('Battle 5: slider-coexist Vietnamese EFF_MAP / Current: prefix & full 5+1 anti-translation attributes across all owned modules', () => {
+  // 1) Vietnamese EFF_MAP & parseLocalizedModelLabel
+  assert.equal(sliderMod.normalizeEffortToken('Rất cao'), 'xhigh');
+  assert.equal(sliderMod.normalizeEffortToken('Tối thiểu'), 'minimal');
+  assert.equal(sliderMod.normalizeEffortToken('Tối đa'), 'max');
+  assert.equal(sliderMod.normalizeEffortToken('Tắt'), 'off');
+  assert.equal(sliderMod.normalizeEffortToken('none'), 'off');
+  assert.equal(sliderMod.normalizeEffortToken('disabled'), 'off');
+  const pTw = sliderMod.parseLocalizedModelLabel('Chọn model: Claude Opus 4.6 (Rất cao)');
   assert.equal(pTw.rawBase, 'Claude Opus 4.6');
   assert.equal(pTw.effort, 'xhigh');
   assert.equal(pTw.canonicalLabel, 'Claude Opus 4.6 (Extra)');

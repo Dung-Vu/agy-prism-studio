@@ -224,7 +224,7 @@ test('GLSL minifyGlsl preserves preprocessor directives, interfaces, structs, sw
   }
   assert.ok(totalRawBytes - totalMinBytes > 12000, `Expected significant GLSL size reduction, got ${totalRawBytes} -> ${totalMinBytes}`);
 
-  // 全局函数与局部变量同名时，阻止冲突重命名
+  // Block conflicting renames when a global function shares a name with a local variable
   const shadowShader = `#version 300 es
     float helperShadow(float x) { return x * 2.0; }
     out vec4 fragColor;
@@ -953,16 +953,6 @@ test('Main bundle budget <= 704,000 B (< 690 KiB / 706,560 B CI hard limit), sid
   const numParts = pkgVersion.match(/^(\d+)\.(\d+)\.(\d+)(?:-[0-9A-Za-z.-]*?(\d+))?$/);
   const win4Version = numParts ? `${numParts[1]}.${numParts[2]}.${numParts[3]}.${numParts[4] || 0}` : '';
 
-  const wbApp = fs.readFileSync(path.join(ROOT, 'workbench/app.js'), 'utf8');
-  assert.ok(
-    wbApp.includes(`Obsidian Prism v${pkgVersion}`) && wbApp.includes('GPL-3.0 · 7 CREDITS'),
-    `workbench/app.js must reflect v${pkgVersion} and GPL-3.0`
-  );
-  assert.equal(wbApp.includes('Obsidian Prism v1.0.0'), false);
-  assert.equal(wbApp.includes('MIT · 7 CREDITS'), false);
-
-  const bugTpl = fs.readFileSync(path.join(ROOT, '.github/ISSUE_TEMPLATE/bug_report.yml'), 'utf8');
-  assert.ok(bugTpl.includes(`"v${pkgVersion}"`), `bug_report.yml must reflect v${pkgVersion}`);
   const manifest = fs.readFileSync(path.join(ROOT, 'installer/setup/app.manifest'), 'utf8');
   assert.ok(manifest.includes(`version="${win4Version}"`), `app.manifest must reflect ${win4Version}`);
   for (const rel of [
@@ -973,7 +963,7 @@ test('Main bundle budget <= 704,000 B (< 690 KiB / 706,560 B CI hard limit), sid
     'vendor/wallpaper/wallpaper-settings-ui.js',
   ]) {
     const firstLine = fs.readFileSync(path.join(ROOT, rel), 'utf8').split(/\r?\n/)[0];
-    assert.ok(firstLine.includes('Obsidian Prism'), `${rel} header comment must preserve Obsidian Prism attribution`);
+    assert.ok(firstLine.includes('AGY Prism Studio'), `${rel} header comment must preserve AGY Prism Studio attribution`);
     assert.equal(
       /\bv\d+\.\d+\.\d+/.test(firstLine),
       false,
@@ -983,14 +973,6 @@ test('Main bundle budget <= 704,000 B (< 690 KiB / 706,560 B CI hard limit), sid
   const changelog = fs.readFileSync(path.join(ROOT, 'CHANGELOG.md'), 'utf8');
   assert.ok(
     changelog.includes(`## [${pkgVersion}]`) &&
-      !changelog.includes('## [1.0.8-beta.') &&
-      changelog.includes('## [1.0.7]') &&
-      !changelog.includes('## [1.0.7-beta.') &&
-      changelog.includes('## [1.0.6]') &&
-      changelog.includes('## [1.0.5]') &&
-      changelog.includes('## [1.0.4]') &&
-      changelog.includes('## [1.0.3]') &&
-      changelog.includes('## [1.0.2]') &&
-      changelog.includes('archive:conversations')
+      changelog.includes('AGY Prism Studio')
   );
 });

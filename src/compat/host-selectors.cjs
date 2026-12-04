@@ -1,4 +1,4 @@
-// Antigravity 宿主 UI 弹性选择器契约注册表（L0 纯数据与只读求值叶子模块，0 副作用、0 外部依赖）
+// Antigravity host UI resilient selector contract registry (L0 pure-data & read-only evaluator, 0 side effects, 0 deps)
 'use strict';
 
 const CONTRACT_TIERS = Object.freeze({ CRITICAL: 'critical', MAJOR: 'major', OPTIONAL: 'optional' });
@@ -16,98 +16,98 @@ const mkContract = (id, tier, scope, sinceHostVersion, affectedModules, primary,
     structural: Object.freeze({ selector: structural[0], description: structural[1], fragile: true }),
   });
 
-// 13 条核心宿主 UI 契约：主锚点（稳定 data-testid/role）-> 语义降级（.agy-*）-> 结构兜底（标注 fragile: true）
+// 13 core host UI contracts: primary (stable data-testid/role) -> fallback (.agy-*) -> structural (fragile: true)
 const HOST_SELECTOR_CONTRACTS = Object.freeze([
   mkContract(
     'sidebarSplit', 'critical', 'shell', '2.33.0',
     ['style.css', 'ui-runtime.js', 'host-workbench-enhancer.js'],
-    ['[data-testid="sidebar-split"]', '主侧栏分屏容器稳定测试锚点'],
-    ['[data-testid="conversation-list-sidebar"], .agy-shell [data-testid="sidebar-sash"]', '会话列表侧栏或分屏拖拽条语义锚点'],
-    ['.agy-shell aside, .agy-shell nav', '侧栏结构标签兜底']
+    ['[data-testid="sidebar-split"]', 'Primary sidebar split container testid anchor'],
+    ['[data-testid="conversation-list-sidebar"], .agy-shell [data-testid="sidebar-sash"]', 'Conversation list sidebar or split sash semantic anchor'],
+    ['.agy-shell aside, .agy-shell nav', 'Sidebar structural tag fallback']
   ),
   mkContract(
     'hoverCardPortal', 'optional', 'overlay', '2.34.0',
     ['style.css', 'ui-runtime.js'],
-    ['[data-radix-popper-content-wrapper], [data-testid="hover-card-content"]', 'Radix 浮层 Portal 或 HoverCard 内容节点'],
-    ['.agy-overlay[role="tooltip"], .agy-popover', '宿主语义浮层类'],
-    ['body > div[style*="translate"]', '顶层定位弹层结构兜底']
+    ['[data-radix-popper-content-wrapper], [data-testid="hover-card-content"]', 'Radix popper portal or HoverCard content node'],
+    ['.agy-overlay[role="tooltip"], .agy-popover', 'Host semantic overlay class'],
+    ['body > div[style*="translate"]', 'Top-level translated overlay structural fallback']
   ),
   mkContract(
     'modelSelectorTrigger', 'critical', 'conversation', '2.33.0',
     ['ui-runtime.js', 'vendor/periodic-picker/periodic-picker.js', 'vendor/effort-slider/slider-coexist.js'],
-    ['[data-testid="model-selector-trigger"]', '模型切换触发按钮稳定锚点'],
-    ['button[aria-haspopup="listbox"][aria-label*="model" i], .agy-model-trigger', '模型触发按钮 ARIA/语义类兜底'],
-    ['[data-testid="composer-footer"] button[aria-expanded]', '输入区底栏展开按钮结构兜底']
+    ['[data-testid="model-selector-trigger"]', 'Model selector trigger button stable anchor'],
+    ['button[aria-haspopup="listbox"][aria-label*="model" i], .agy-model-trigger', 'Model trigger ARIA/semantic class fallback'],
+    ['[data-testid="composer-footer"] button[aria-expanded]', 'Composer footer expandable button structural fallback']
   ),
   mkContract(
     'modelSelectorPanel', 'optional', 'overlay', '2.33.0',
     ['style.css', 'ui-runtime.js', 'vendor/periodic-picker/periodic-picker.js'],
-    ['[data-testid="model-selector-panel"]', '模型选择浮层面板稳定锚点'],
-    ['[role="listbox"][aria-label*="model" i], .agy-fastpick', '模型列表角色或快速选择浮层语义类'],
-    ['[data-radix-popper-content-wrapper] [role="menu"]', 'Radix 弹出菜单结构兜底']
+    ['[data-testid="model-selector-panel"]', 'Model selector overlay panel stable anchor'],
+    ['[role="listbox"][aria-label*="model" i], .agy-fastpick', 'Model listbox role or fast-pick semantic class'],
+    ['[data-radix-popper-content-wrapper] [role="menu"]', 'Radix popup menu structural fallback']
   ),
   mkContract(
     'composerFooter', 'major', 'conversation', '2.33.0',
     ['style.css', 'ui-runtime.js', 'vendor/effort-slider/slider-coexist.js'],
-    ['[data-testid="composer-footer"], [data-testid="agent-input-footer"]', '输入编排器底部操作栏稳定锚点'],
-    ['.agy-composer-footer, [data-testid="agent-input-box"] footer', '输入底栏语义类或 footer 子节点'],
-    ['[data-testid="agent-input-box"] > div:last-child', '输入框末位子容器结构兜底']
+    ['[data-testid="composer-footer"], [data-testid="agent-input-footer"]', 'Composer footer action bar stable anchor'],
+    ['.agy-composer-footer, [data-testid="agent-input-box"] footer', 'Composer footer semantic class or footer child'],
+    ['[data-testid="agent-input-box"] > div:last-child', 'Input box trailing child container structural fallback']
   ),
   mkContract(
     'composerEditor', 'critical', 'conversation', '2.33.0',
     ['style.css', 'ui-runtime.js', 'smooth-caret.js', 'vendor/prompt-suggester/suggester-client.js'],
-    ['[data-testid="agent-input-box"], [data-testid="composer-editor"]', '对话输入框核心容器锚点'],
-    ['.agy-composer [contenteditable="true"], .ProseMirror[contenteditable="true"]', '富文本可编辑区语义类'],
-    ['div[role="textbox"][contenteditable="true"]', '通用 textbox 可编辑节点兜底']
+    ['[data-testid="agent-input-box"], [data-testid="composer-editor"]', 'Chat composer core container anchor'],
+    ['.agy-composer [contenteditable="true"], .ProseMirror[contenteditable="true"]', 'Rich-text contenteditable semantic class'],
+    ['div[role="textbox"][contenteditable="true"]', 'Generic textbox contenteditable structural fallback']
   ),
   mkContract(
     'conversationView', 'critical', 'conversation', '2.33.0',
     ['style.css', 'ui-runtime.js', 'stream-choreography.js', 'conv-aura.js', 'context-menu-btw.js'],
-    ['[data-testid="conversation-view"], [data-cascade-id]', '主对话流容器或 cascade 会话锚点'],
-    ['.agy-conversation, [data-testid="chat-panel"]', '对话流语义类'],
-    ['main [data-testid*="conversation"]', '主内容区模糊 conversation 属性兜底']
+    ['[data-testid="conversation-view"], [data-cascade-id]', 'Main conversation stream container or cascade anchor'],
+    ['.agy-conversation, [data-testid="chat-panel"]', 'Conversation stream semantic class'],
+    ['main [data-testid*="conversation"]', 'Main content fuzzy conversation testid fallback']
   ),
   mkContract(
     'autoscrollViewport', 'major', 'conversation', '2.34.0',
     ['style.css', 'ui-runtime.js', 'host-workbench-enhancer.js'],
-    ['[data-testid="autoscroll-viewport"], [data-ag-autoscroll="true"]', '对话自动滚动视口稳定锚点'],
-    ['.agy-scroll-viewport, [data-testid="conversation-view"] [data-radix-scroll-area-viewport]', 'Radix 滚动视口或语义类'],
-    ['[data-testid="conversation-view"] .overflow-y-auto', 'Tailwind 纵滚类结构兜底']
+    ['[data-testid="autoscroll-viewport"], [data-ag-autoscroll="true"]', 'Conversation autoscroll viewport stable anchor'],
+    ['.agy-scroll-viewport, [data-testid="conversation-view"] [data-radix-scroll-area-viewport]', 'Radix scroll viewport or semantic class'],
+    ['[data-testid="conversation-view"] .overflow-y-auto', 'Tailwind vertical-scroll structural fallback']
   ),
   mkContract(
     'overviewPanelHost', 'major', 'shell', '2.34.0',
     ['style.css', 'ui-runtime.js', 'vendor/omni-viewer/omni-client.js'],
-    ['[data-testid="overview-panel-host"], [data-testid="overview-panel"]', '右侧概览/辅助宿主面板锚点'],
-    ['[data-testid="aux-pane-split"], [data-testid="overview-panel-host-sibling"]', '辅助分屏或兄弟容器锚点'],
-    ['.agy-shell aside:last-of-type', '外壳尾部侧栏结构兜底']
+    ['[data-testid="overview-panel-host"], [data-testid="overview-panel"]', 'Right overview / auxiliary host panel anchor'],
+    ['[data-testid="aux-pane-split"], [data-testid="overview-panel-host-sibling"]', 'Auxiliary pane split or sibling container anchor'],
+    ['.agy-shell aside:last-of-type', 'Shell trailing aside structural fallback']
   ),
   mkContract(
     'chatBackdropChain', 'critical', 'shell', '2.33.0',
     ['style.css', 'ui-runtime.js', 'home-ripple-host.js', 'conv-aura.js'],
-    ['.agy-shell, [data-testid="chat-backdrop-root"]', '宿主最外层背景链根壳体'],
-    ['body.theme-standalone, body.monaco-workbench', 'Standalone/Workbench 根主题宿主类'],
-    ['.agy-layout-vars', '布局变量承载节点兜底']
+    ['.agy-shell, [data-testid="chat-backdrop-root"]', 'Outermost host backdrop chain root shell'],
+    ['body.theme-standalone, body.monaco-workbench', 'Standalone/Workbench root theme host class'],
+    ['.agy-layout-vars', 'Layout variables carrier structural fallback']
   ),
   mkContract(
     'stepPlan', 'optional', 'overlay', '2.34.0',
     ['style.css', 'ui-runtime.js', 'vendor/thought-translator/thought-client.js'],
-    ['[data-testid="step-plan"], [data-testid="agent-plan-card"]', '任务计划/思维步骤卡片稳定锚点'],
-    ['[data-testid*="thought"], [data-testid*="plan-step"]', '思考/步骤属性模糊语义兜底'],
-    ['[data-testid="conversation-view"] details', '折叠详情结构标签兜底']
+    ['[data-testid="step-plan"], [data-testid="agent-plan-card"]', 'Task plan / thought step card stable anchor'],
+    ['[data-testid*="thought"], [data-testid*="plan-step"]', 'Thought/step fuzzy attribute semantic fallback'],
+    ['[data-testid="conversation-view"] details', 'Collapsible details tag structural fallback']
   ),
   mkContract(
     'sideQuestionButton', 'optional', 'overlay', '2.35.0',
     ['context-menu-btw.js', 'ui-runtime.js'],
-    ['[data-testid="side-question-button"], [data-testid="btw-button"]', '侧边追问 (/btw) 原生触发按钮锚点'],
-    ['button[aria-label*="side question" i], button[aria-label*="/btw" i]', '侧边追问 ARIA 标签语义兜底'],
-    ['[data-testid="composer-footer"] button[title*="btw" i]', '底栏 title 模糊结构兜底']
+    ['[data-testid="side-question-button"], [data-testid="btw-button"]', 'Side question (/btw) native trigger button anchor'],
+    ['button[aria-label*="side question" i], button[aria-label*="/btw" i]', 'Side question ARIA label semantic fallback'],
+    ['[data-testid="composer-footer"] button[title*="btw" i]', 'Footer fuzzy title structural fallback']
   ),
   mkContract(
     'mainContentBody', 'critical', 'shell', '2.33.0',
     ['style.css', 'ui-runtime.js', 'home-studio-panel.js', 'host-workbench-enhancer.js'],
-    ['[data-testid="main-content-body"], [data-testid="pane-titlebar-toolbar"]', '主工作区内容主体与标题栏锚点'],
-    ['.agy-shell main, .agy-home, .agy-shell .surface-glass', '主内容语义标签或首页/毛玻璃容器'],
-    ['.agy-shell > div', '外壳直系子容器结构兜底']
+    ['[data-testid="main-content-body"], [data-testid="pane-titlebar-toolbar"]', 'Main workspace content body and titlebar anchor'],
+    ['.agy-shell main, .agy-home, .agy-shell .surface-glass', 'Main content semantic tag or home/glass surface'],
+    ['.agy-shell > div', 'Shell direct child container structural fallback']
   ),
 ]);
 
@@ -139,7 +139,7 @@ function inspectMatchGeometry(nodes) {
   return { visibleCount, sampleRect };
 }
 
-// 纯只读评估器：仅调用 querySelectorAll 与可选 getBoundingClientRect，零 DOM 写入、零点击、零副作用
+// Pure read-only evaluator: calls querySelectorAll and optional getBoundingClientRect only (0 DOM writes, 0 clicks, 0 side effects)
 function evaluateSelectorsInDoc(doc, opts = {}) {
   const contracts = Array.isArray(opts.contracts) ? opts.contracts : HOST_SELECTOR_CONTRACTS;
   const snapshotShellOnly = opts.snapshotShellOnly === true;
@@ -191,7 +191,7 @@ function evaluateSelectorsInDoc(doc, opts = {}) {
   };
 }
 
-// 生成在运行中 Antigravity 主窗口通过 CDP Runtime.evaluate 执行的纯只读探针表达式（零点击、零写入、零副作用）
+// Build read-only CDP Runtime.evaluate probe expression for a live Antigravity main window (0 clicks, 0 writes, 0 side effects)
 function buildLiveProbeExpression(contracts = HOST_SELECTOR_CONTRACTS, opts = {}) {
   const payload = JSON.stringify(
     contracts.map((c) => ({
@@ -243,7 +243,7 @@ function buildLiveProbeExpression(contracts = HOST_SELECTOR_CONTRACTS, opts = {}
 })()`;
 }
 
-// 跨模块交互与侧栏滚动选择器共享契约（@host-compat，与 ui-runtime / mascot-hop-transition / host-workbench-enhancer 对齐）
+// Cross-module interaction & sidebar scroll selector contract (@host-compat, shared with ui-runtime / mascot-hop-transition / host-workbench-enhancer)
 const HOST_INTERACTION_SELECTORS = Object.freeze({
   takeoverCard: '[data-testid="interaction-takeover-card"]',
   takeoverFrame: '.agy-takeover-frame',

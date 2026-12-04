@@ -120,7 +120,7 @@ extension CdpHelper {
         guard !trimmed.isEmpty,
               let rootObj = try? MiniJson.parseObject(trimmed),
               let pluginsObj = rootObj["plugins"]?.objectValue,
-              let entryObj = pluginsObj["obsidian-prism"]?.objectValue,
+              let entryObj = pluginsObj["agy-prism-studio"]?.objectValue,
               let enabledVal = entryObj["enabled"] else {
             return false
         }
@@ -323,7 +323,7 @@ enum LaunchGuard {
         )
         #if canImport(AppKit)
         if shouldAttach {
-            let launchGuardQueue = DispatchQueue(label: "io.github.rmvdesi.obsidian-prism.launch-guard")
+            let launchGuardQueue = DispatchQueue(label: "io.github.dung-vu.agy-prism-studio.launch-guard")
             var launchGuardPolicy = BareLaunchRelaunchPolicy()
             let nsApp = NSApplication.shared
             nsApp.setActivationPolicy(.prohibited)
@@ -364,8 +364,8 @@ enum LaunchGuard {
                     }
                     if CdpHelper.isHostPluginExplicitlyDisabled(pluginDir: pluginDir) {
                         log(InstallerI18n.tr(
-                            "[~] obsidian-prism đang bị tắt trong cấu hình Host; bỏ qua tự động mở lại khi chạy không cờ (PID \(pid))",
-                            "[~] obsidian-prism is disabled in host config; skipping bare-launch auto-relaunch (PID \(pid))"))
+                            "[~] agy-prism-studio đang bị tắt trong cấu hình Host; bỏ qua tự động mở lại khi chạy không cờ (PID \(pid))",
+                            "[~] agy-prism-studio is disabled in host config; skipping bare-launch auto-relaunch (PID \(pid))"))
                         return
                     }
 
@@ -422,7 +422,7 @@ enum LaunchGuard {
                 }
             }
 
-            let watchLoopQueue = DispatchQueue(label: "io.github.rmvdesi.obsidian-prism.watchloop", qos: .utility)
+            let watchLoopQueue = DispatchQueue(label: "io.github.dung-vu.agy-prism-studio.watchloop", qos: .utility)
             watchLoopQueue.async {
                 runMainWatchLoop()
                 DispatchQueue.main.async {

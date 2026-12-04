@@ -1,4 +1,4 @@
-// Obsidian Prism — Channel 11 Prompt Suggester Service (Beta)
+// AGY Prism Studio — Channel 11 Prompt Suggester Service (Beta)
 
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -35,18 +35,18 @@ const MAX_TOTAL_CONTEXT_CHARS = 7200;
 const MAX_CACHE_ENTRIES = 32;
 
 const SYCOPHANTIC_PREFIX_RE =
-  /^(?:(?:太厉害了|太棒了|太好了|太强了|非常好|非常棒|很棒|好棒|真棒|牛啊|完美|好的|明白|收到|谢谢(?:你)?|非常感谢|辛苦了|Awesome|Great(?:\s+job|\s+work)?|Nice(?:\s+work)?|Looks\s+good|Perfect|Amazing|Got\s+it|Okay|Thanks(?:\s+a\s+lot)?|Thank\s+you|素晴らしい|すごい|完璧です|了解です|わかりました|ありがとう(?:ございます)?)[!！,，。.\s]+)+/i;
+  /^(?:(?:Tuyệt\s+vời|Rất\s+tốt|Tốt\s+lắm|Hoàn\s+hảo|Hiểu\s+rồi|Đã\s+rõ|Được\s+rồi|Cảm\s+ơn(?:\s+bạn)?|Awesome|Great(?:\s+job|\s+work)?|Nice(?:\s+work)?|Looks\s+good|Perfect|Amazing|Got\s+it|Okay|Thanks(?:\s+a\s+lot)?|Thank\s+you)[!,.\s]+)+/i;
 
 const BRACKET_PLACEHOLDER_RE =
-  /\[[^\]\n]{1,24}(?:数据|结果|输出|日志|内容|路径|代码|data|result|output|log|path|here)[^\]\n]*\]/i;
+  /\[[^\]\n]{1,24}(?:dữ\s+liệu|kết\s+quả|đầu\s+ra|nhật\s+ký|nội\s+dung|đường\s+dẫn|mã\s+nguồn|data|result|output|log|path|here)[^\]\n]*\]/i;
 
-// 拦截用户自言自语式独白（例如“我先去看看”），仅保留面向 AI 的明确指令
+// Block self-narration monologues, keeping only explicit AI-directed instructions
 const SELF_NARRATION_RE =
-  /^(?:我(?:先|去|先去|现在去|去打开|去看看|去看下|去试下|去试试|自己去)|让我(?:先)?(?:去|自己去)|(?:let\s+me|i\s+will|i'll)\s+go\s+(?:check|look|test|try|open)\b)/i;
+  /^(?:(?:để\s+tôi|tôi\s+sẽ)\s+(?:đi\s+)?(?:kiểm\s+tra|xem|thử|mở)\b|(?:let\s+me|i\s+will|i'll)\s+go\s+(?:check|look|test|try|open)\b)/i;
 
 const VI_DIACRITIC_RE = /[\u0102\u0103\u0110\u0111\u0128\u0129\u0168\u0169\u01a0-\u01b0\u1ea0-\u1ef9]/g;
 
-// 过滤非对话专用模型（嵌入、语音、图像/视频生成、审核等），并优先排序低延迟轻量对话模型
+// Filter non-chat models (embeddings, audio, image/video gen, moderation) and prioritize low-latency chat models
 const NON_CHAT_MODEL_RE = new RegExp(
   [
     '(?:^|[-_/:.])(?:embedding|embeddings|rerank|moderation|whisper|tts|transcribe|imagen|dall-e|veo|sora|lyria|aqa)(?:$|[-_/:.\\d])',
@@ -100,7 +100,7 @@ function assertNoSymlinkSync(targetPath, label = 'path') {
   }
 }
 
-// 使用随机临时文件与 Windows 锁冲突退避重试实现原子写盘（对齐 translator-service.mjs）
+// Atomic disk write using random temp file and Windows lock-conflict backoff retries (aligned with translator-service.mjs)
 function atomicWriteJsonSync(filePath, dataObj) {
   const dir = path.dirname(filePath);
   if (!fs.existsSync(dir)) {
@@ -145,7 +145,7 @@ function sameUrlOrigin(u1, u2) {
   }
 }
 
-// 联合脱敏所有已知密钥与内置凭据正则，避免任意已保存渠道的 API Key 外泄
+// Redact all known secrets and built-in credential regexes so no saved profile API key leaks
 function redactWithKeys(text, keys = []) {
   const list = Array.isArray(keys)
     ? Array.from(new Set(keys.map((k) => String(k || '').trim()).filter(Boolean)))
@@ -161,7 +161,7 @@ function redactWithKeys(text, keys = []) {
 
 export function sanitizeSuggesterConfig(raw = {}) {
   const src = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
-  // Beta 功能严格 Fail-Closed：缺失 enabled 字段时一律默认为 false，杜绝残缺配置静默耗配额
+  // Strict fail-closed for Beta: missing enabled field defaults to false to prevent silent quota usage
   const enabled = Boolean(src.enabled);
   const rawTtl = Number(src.ttlMinutes);
   const ttlMinutes = Number.isFinite(rawTtl)
@@ -279,16 +279,16 @@ export function parseSingleSuggestion(rawText = '') {
 
   const cleanOne = (s) =>
     String(s || '')
-      .replace(/^\s*(?:[-*•]|\d+[.)、])\s*/, '')
-      .replace(/^["'「『“”]+|["'」』“”]+$/g, '')
+      .replace(/^\s*(?:[-*•]|\d+[.)])\s*/, '')
+      .replace(/^["'“”]+|["'“”]+$/g, '')
       .replace(SYCOPHANTIC_PREFIX_RE, '')
       .replace(/\s+/g, ' ')
-      .replace(/[。.]+$/, '')
+      .replace(/\.+$/, '')
       .trim();
 
   const isAcceptable = (s) => {
     if (!s || s.length < 2 || s.length > 120) return false;
-    if (/^(?:suggestion|output|none|null|nothing|n\/a|empty|silence|无|暂无)\s*:?\.?$/i.test(s)) return false;
+    if (/^(?:suggestion|output|none|null|nothing|n\/a|empty|silence|không có)\s*:?\.?$/i.test(s)) return false;
     if (s.startsWith('{') || s.startsWith('[')) return false;
     if (BRACKET_PLACEHOLDER_RE.test(s)) return false;
     if (SELF_NARRATION_RE.test(s)) return false;
@@ -360,10 +360,36 @@ function buildLowEffortParams(model, baseUrl = '') {
   return null;
 }
 
+function migrateLegacySuggesterConfigSync(targetPath) {
+  try {
+    const resolved = path.resolve(targetPath);
+    if (path.basename(resolved) !== 'agy-prism-studio-suggester.json') return false;
+    try {
+      fs.lstatSync(resolved);
+      return false;
+    } catch (err) {
+      if (!err || err.code !== 'ENOENT') return false;
+    }
+    const dir = path.dirname(resolved);
+    const dirStat = assertNoSymlinkSync(dir, 'config directory');
+    if (!dirStat || !dirStat.isDirectory()) return false;
+    const legacyPath = path.join(dir, 'obsidian-prism-suggester.json');
+    if (legacyPath === resolved) return false;
+    const srcStat = assertNoSymlinkSync(legacyPath, 'legacy suggester config');
+    if (!srcStat || !srcStat.isFile()) return false;
+    const raw = JSON.parse(fs.readFileSync(legacyPath, 'utf8'));
+    atomicWriteJsonSync(resolved, sanitizeSuggesterConfig(raw));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export class PromptSuggesterService {
   constructor(options = {}) {
     const configDir = options.configDir || path.join(os.homedir(), '.gemini', 'config');
-    this.configFile = options.configFile || path.join(configDir, 'obsidian-prism-suggester.json');
+    this.configFile = options.configFile || path.join(configDir, 'agy-prism-studio-suggester.json');
+    migrateLegacySuggesterConfigSync(this.configFile);
     this._translatorService = options.translatorService || null;
     this._getTranslatorService =
       typeof options.getTranslatorService === 'function' ? options.getTranslatorService : null;
@@ -474,7 +500,7 @@ export class PromptSuggesterService {
             maskedKey: '',
           }));
 
-      // 覆盖叠加提示词建议自身按渠道独立的模型选择（凭据共享，模型 ID 相互独立）
+      // Overlay per-profile suggester model selection (shared credentials, independent model IDs)
       const suggesterProfiles = baseSanitizedProfiles.map((p) => ({
         ...p,
         model: this._resolveSuggesterModelForProfile(p, cfg),
@@ -517,7 +543,7 @@ export class PromptSuggesterService {
         targetProfile?.id || cfg.activeProfileId || store?.activeProfileId || ''
       ).trim();
 
-      // 汇总全部已保存渠道的非空 API Key，用于统一脱敏对话与错误文本
+      // Collect non-empty API keys from all saved profiles for unified conversation and error redaction
       const allApiKeys = Array.from(
         new Set(
           rawProfiles
@@ -604,7 +630,7 @@ export class PromptSuggesterService {
           }
         }
 
-        // 仅同步渠道基础凭据字段（id、name、baseUrl、apiKey）至共享配置，保留思考转译已选 model
+        // Sync only base profile credentials (id, name, baseUrl, apiKey) to shared store; keep translator model intact
         const preservedThoughtModel = existingThoughtProf
           ? existingThoughtProf.model
           : suggesterModel || 'gpt-4o-mini';
@@ -619,7 +645,7 @@ export class PromptSuggesterService {
         };
       });
 
-      // 清理已被删除的渠道对应的独立模型记录
+      // Clean up per-profile model entries for deleted profiles
       for (const oldId of Object.keys(nextModelsByProfile)) {
         if (!validIds.has(oldId)) delete nextModelsByProfile[oldId];
       }

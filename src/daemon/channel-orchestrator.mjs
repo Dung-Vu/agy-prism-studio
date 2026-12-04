@@ -1,4 +1,4 @@
-// Obsidian Prism 通道编排子系统（ChannelOrchestrator：唯一消费 CHANNEL_REGISTRY，封装 17 通道编译态、盘缓存、配置广播、自愈与后端服务）
+// AGY Prism Studio channel orchestration subsystem (ChannelOrchestrator: consumes CHANNEL_REGISTRY, manages 17-channel builds, disk cache, config broadcast, healing, and backend services)
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
@@ -507,7 +507,7 @@ export class ChannelOrchestrator {
     const m = typeof this.injectExpr === 'string' ? this.injectExpr.match(/"codeHash":"([^"]+)"/) : null;
     this.codeHash = m ? m[1] : '';
 
-    // 表驱动统一预编译全部 precompileOnBoot 通道（14 条），按需通道（swarmI18n / settings）清空延后编译
+    // Table-driven precompilation of all precompileOnBoot channels (14); on-demand channels (swarmI18n / settings) remain cleared until needed
     for (const spec of CHANNEL_STATIC_SPECS) {
       if (!spec.precompileOnBoot) {
         if (spec.id === 'swarmI18n') this.swarmManager.resetCompiledCache();

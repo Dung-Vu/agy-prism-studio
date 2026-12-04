@@ -1,5 +1,5 @@
 /**
- * Obsidian Prism — Periodic Model Catalog, Classification, Pagination & Benchmark Registry
+ * AGY Prism Studio — Periodic Model Catalog, Classification, Pagination & Benchmark Registry
  *
  * Standalone zero-DOM-dependency catalog engine providing:
  *   - 90-slot main periodic table + 28 f-block IUPAC elements (`ELEMENTS_90`, `SLOT_BY_Z`, `ELEMENT_BY_NAME`)
@@ -61,13 +61,13 @@
     function _isCatVi(v) { return typeof v === 'string' && /^vi(?:\b|-)|^vietnamese$|^tieng[- ]viet$|^tiếng[- ]việt$/i.test(v.trim()); }
 
     var MODEL_TRIGGER_TEXT_RE =
-      /(?:gemini|hydrogen|carbon|neon|argon|flash|claude|sonnet|opus|haiku|gpt|openai|o1|o3|o4|codex|orchestrator|编排|调度器)/i;
+      /(?:gemini|hydrogen|carbon|neon|argon|flash|claude|sonnet|opus|haiku|gpt|openai|o1|o3|o4|codex|orchestrator)/i;
 
     var EXCLUDED_FAMILY_RE =
-      /\b(?:orchestrator|claude|anthropic|sonnet|opus|haiku|gpt|openai|codex|deepseek|llama|mistral|qwen)\b|\bo[134](?:-[a-z0-9]+)?\b|编排|调度器/i;
+      /\b(?:orchestrator|claude|anthropic|sonnet|opus|haiku|gpt|openai|codex|deepseek|llama|mistral|qwen)\b|\bo[134](?:-[a-z0-9]+)?\b/i;
 
     var ZH_EFFORT_PAREN_RE =
-      /\s*[（(]\s*(超高|极高|超深|高思考|中思考|低思考|极低|最低|深度思考|思考中?|中等|高|中|低|自动|关闭)\s*[)）]\s*$/;
+      /\s*\(\s*(rất cao|tối đa|cao|trung bình|thấp|tối thiểu|tự động|tắt)\s*\)\s*$/i;
 
     var EN_EFFORT_PAREN_RE =
       /\s*\(\s*(off|minimal|low|medium|med|high|xhigh|extra|max|auto)(?:\s+thinking)?\s*\)\s*$/i;
@@ -763,11 +763,13 @@
     ];
 
     function normalizeZhEffortWord(word) {
-      if (word === '超高' || word === '极高' || word === '超深') return 'xhigh';
-      if (word === '中' || word === '中等' || word === '中思考') return 'medium';
-      if (word === '低' || word === '低思考' || word === '极低' || word === '最低') return 'low';
-      if (word === '关闭') return 'off';
-      if (word === '自动') return 'auto';
+      var w = String(word || '').trim().toLowerCase();
+      if (w === 'rất cao') return 'xhigh';
+      if (w === 'tối đa') return 'max';
+      if (w === 'trung bình') return 'medium';
+      if (w === 'thấp' || w === 'tối thiểu') return 'low';
+      if (w === 'tắt') return 'off';
+      if (w === 'tự động') return 'auto';
       return 'high';
     }
 
@@ -802,11 +804,11 @@
             hasExplicit = true;
           } else {
             var bareZh =
-              /\s+(超高思考|极高思考|高思考|中等思考|中思考|低思考|极低思考|最低思考|超深|超高|极高|中等|极低|最低|自动|关闭|高|中|低)\s*$/.exec(
+              /\s+(rất cao|tối đa|trung bình|tối thiểu|tự động|cao|thấp|tắt)\s*$/i.exec(
                 clean
               );
             if (bareZh) {
-              effort = normalizeZhEffortWord(bareZh[1].replace(/思考$/, ''));
+              effort = normalizeZhEffortWord(bareZh[1]);
               clean = clean.slice(0, bareZh.index).trim();
               hasExplicit = true;
             }
@@ -864,11 +866,11 @@
             hasExplicitEffort = true;
           } else {
             var bareZhMatch =
-              /\s+(超高思考|极高思考|高思考|中等思考|中思考|低思考|极低思考|最低思考|超深|超高|极高|中等|极低|最低|自动|关闭|高|中|低)\s*$/.exec(
+              /\s+(rất cao|tối đa|trung bình|tối thiểu|tự động|cao|thấp|tắt)\s*$/i.exec(
                 baseName
               );
             if (bareZhMatch) {
-              effort = normalizeZhEffortWord(bareZhMatch[1].replace(/思考$/, ''));
+              effort = normalizeZhEffortWord(bareZhMatch[1]);
               baseName = baseName.slice(0, bareZhMatch.index).trim();
               hasExplicitEffort = true;
             }
@@ -1169,7 +1171,7 @@
       var nativeDesc = readNativeOptionDescription(opt);
       var hay = (rawLabel + ' ' + modelId).toLowerCase();
 
-      if (/orchestrator|编排|调度器/.test(hay)) {
+      if (/orchestrator/.test(hay)) {
         var isVariant = /\(/.test(rawLabel);
         return {
           groupKey: 'orchestrator',

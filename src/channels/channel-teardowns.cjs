@@ -1,4 +1,4 @@
-// 分通道无损卸载表达式集合与主帧 Isolated Context 协同静音表达式
+// Per-channel lossless teardown expressions and main-frame Isolated Context co-suppression expression
 'use strict';
 
 const OMNI_REMOVE_EXPRESSION = `(() => {
@@ -51,8 +51,8 @@ const HOST_I18N_REMOVE_EXPRESSION = `(() => {
   return { ok: true, status: 'off' };
 })()`;
 
-// 主帧 Electron Isolated Context 外部汉化器（如 preload 注入版 yiheng8023/antigravity-chinese、yuexps/Antigravity-Hans）可逆协同静音表达式
-// 零 app.asar 修改、绝不修改 Map.prototype、绝不删改词典/缓存条目，退出或切回 auto/on 时 100% 无损恢复
+// Reversible co-suppression expression for external main-frame Isolated Context localizers (e.g. preload yiheng8023/antigravity-chinese, yuexps/Antigravity-Hans)
+// Zero app.asar edits, never mutates Map.prototype or dictionary/cache entries; 100% lossless restore on exit or auto/on
 const ISOLATED_HOST_I18N_PAUSE_EXPRESSION = `(() => {
   try {
     const g = globalThis;

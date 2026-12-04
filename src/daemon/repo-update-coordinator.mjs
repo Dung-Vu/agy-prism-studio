@@ -1,4 +1,4 @@
-// Obsidian Prism 更新检查、Git 热更协调与 Repo Action 统一分发引擎（Tier 1，无原型 Mixin，由 UpdateStorageSubsystem 组合调用）
+// AGY Prism Studio update check, Git hot-sync & repo action coordinator (Tier 1)
 import fs from 'node:fs';
 import path from 'node:path';
 import { isBlockedUncPath } from '../../vendor/omni-viewer/omni-server.mjs';
@@ -21,7 +21,7 @@ export function resolveGitRepoDir(upd) {
         const src = path.resolve(meta.sourceRepoDir);
         candidates.push(src);
         const parent = path.dirname(src);
-        candidates.push(path.join(parent, 'obsidian-prism'));
+        candidates.push(path.join(parent, 'agy-prism-studio'));
       }
     } catch {}
   }

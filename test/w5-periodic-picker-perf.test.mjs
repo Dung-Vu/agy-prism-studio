@@ -159,14 +159,14 @@ test('W5-Perf #7: pbr-grain-assets 64x32 METAL_ENV downsample, atob/Buffer parit
   assert.ok(nodeTex.metalEnvRGB.some((v) => v > 0), 'metalEnvRGB must be non-zero');
   assert.equal(nodeTex.combinedRG.length, 128 * 128 * 2);
 
-  // 校验浏览器 atob 解码路径与 Node Buffer 解码字节 100% 一致
+  // Verify browser atob decode path matches Node Buffer decode bytes 100%
   const env = createPerfSandbox();
   env.loadFile(GRAIN_FILE);
   const browserTex = env.win.__agPrismGrainAssets.getGrainTextures();
   assert.equal(browserTex.metalEnvRGB.length, 6144);
   assert.deepEqual(Array.from(browserTex.metalEnvRGB), Array.from(nodeTex.metalEnvRGB));
 
-  // 校验 Channel 8 编译产物预算净瘦身
+  // Verify Channel 8 compiled bundle size reduction
   const rep = cdp.getChannelBudgetReport({ ...cdp.DEFAULT_CONFIG, periodicModelPicker: 'on' }, { noDiskCache: true });
   const ch8 = rep.channels.find((c) => c.id === 'periodicPicker');
   assert.ok(ch8 && ch8.bytes < 836000 && ch8.bytes <= ch8.budgetBytes, `Ch8 should stay well under budget (got ${ch8?.bytes})`);
@@ -182,7 +182,7 @@ test('W5-Perf #1 + W6-Ultra: native 300Hz uncapped transient (0ms gap), performa
     canvas: env.makeCanvas(960, 552), doc: env.doc, root: env.win, slots: ELEMENTS_90, targetFps: 'native',
   });
 
-  // 1) 切键活跃瞬态动画在 native 300Hz (3.33ms) 节拍下返回 0ms 间隔，真正跟满 240Hz/300Hz 高刷
+  // 1) Active key-switch transient returns 0ms interval at native 300Hz (3.33ms) to drive 240Hz/300Hz displays
   r.setState({ availableByZ: avail, selectedZ: 6 });
   r.setState({ selectedZ: 10 });
   assert.equal(r.isIdle(), false, 'selecting new key must wake spring transient');
@@ -193,27 +193,27 @@ test('W5-Perf #1 + W6-Ultra: native 300Hz uncapped transient (0ms gap), performa
   env.flushRafAt(206.66);
   assert.equal(r.getPerfStats().frameDraws, d0 + 2, 'native transient must sustain consecutive 300Hz frames');
 
-  // 1b) performance 模式下即使是 native 档也必须严格锁死 <=60fps (15.5ms) 且阴影降采至 512
+  // 1b) In performance mode, even native target locks <=60fps (15.5ms) and downscales shadow map to 512
   env.doc.documentElement.setAttribute('data-ag-cs-perf-mode', 'performance');
   env.flushRafAt(225);
   const dPerf = r.getPerfStats().frameDraws;
-  env.flushRafAt(235); // 10ms < 15.5ms -> 跳过
+  env.flushRafAt(235); // 10ms < 15.5ms -> skip
   assert.equal(r.getPerfStats().frameDraws, dPerf, 'performance mode must cap native transient to <=60fps (skip 10ms tick)');
-  env.flushRafAt(241.5); // 16.5ms >= 15.5ms -> 绘制
+  env.flushRafAt(241.5); // 16.5ms >= 15.5ms -> draw
   assert.equal(r.getPerfStats().frameDraws, dPerf + 1, 'performance mode must draw once >= 15.5ms elapsed');
   env.doc.documentElement.setAttribute('data-ag-cs-perf-mode', 'balanced');
 
-  // 2) 物理弹簧收敛后仅余 zeroGRemainSec 悬浮余韵时，native 自动降频至 60fps (15.5ms)
-  for (let i = 0; i < 65; i += 1) r.step(0.016); // ~1.04s: 键帽/磁浮弹簧已收敛，zeroGRemainSec 仍余 ~1.4s
+  // 2) After springs settle with only zeroGRemainSec tail remaining, native auto-throttles to 60fps (15.5ms)
+  for (let i = 0; i < 65; i += 1) r.step(0.016); // ~1.04s: keycap/levitation springs settled, ~1.4s zeroGRemainSec left
   assert.equal(r.isIdle(), false, 'zeroGRemainSec should still linger after ~1s');
   env.flushRafAt(500);
   const dSteady = r.getPerfStats().frameDraws;
-  env.flushRafAt(510); // 10ms < 15.5ms，60fps 稳态门限应跳过
+  env.flushRafAt(510); // 10ms < 15.5ms, 60fps steady gate should skip
   assert.equal(r.getPerfStats().frameDraws, dSteady, 'steady zeroG-only native mode must throttle to 60fps (skip 10ms tick)');
   env.flushRafAt(516.5);
   assert.equal(r.getPerfStats().frameDraws, dSteady + 1, 'steady zeroG-only native mode must draw after >= 15.5ms');
 
-  // 3) 显式 targetFps='180' (4.9ms) 与 '120' (7.6ms) 仍精确生效
+  // 3) Explicit targetFps='180' (4.9ms) and '120' (7.6ms) remain accurate
   r.setState({ targetFps: '120', selectedZ: 1 });
   env.flushRafAt(560);
   const d120 = r.getPerfStats().frameDraws;
@@ -228,7 +228,7 @@ test('W5-Perf #1 + W6-Ultra: native 300Hz uncapped transient (0ms gap), performa
   assert.equal(r.getPerfStats().frameDraws, d180 + 1, 'explicit 180fps must allow >= 4.9ms frame interval');
   r.setState({ targetFps: 'native' });
 
-  // 4) 扫键悬停余韵从 1.65s 收紧至 0.85s，停手迅速进入 0fps 休眠
+  // 4) Hover sweep tail tightened from 1.65s to 0.85s for faster 0fps sleep
   for (let i = 0; i < 200 && !r.isIdle(); i += 1) r.step(0.016);
   assert.equal(r.isIdle(), true);
   r.setState({ hoveredZ: 6 });
@@ -237,14 +237,14 @@ test('W5-Perf #1 + W6-Ultra: native 300Hz uncapped transient (0ms gap), performa
   assert.equal(r.isIdle(), true, `hover linger must converge to 0fps well under 1.2s (took ${hoverSteps} steps)`);
   assert.ok(hoverSteps <= 62, `0.85s hover linger should settle in <=62 frames, took ${hoverSteps}`);
 
-  // 5) setPointerClient 亚像素抖动 (<=2.5px) 不得无限续期 zeroGRemainSec
+  // 5) setPointerClient subpixel jitter (<=2.5px) must not extend zeroGRemainSec indefinitely
   const k18 = r.getInteractiveProjectedRects().keys.find((k) => k.slotZ === 18);
   assert.ok(k18);
   r.setPointerClient(k18.cx + 18, k18.cy + 12, true);
   assert.equal(r.isIdle(), false);
   let jitterSettled = false;
   for (let j = 0; j < 190; j += 1) {
-    const off = (j % 2) * 0.9; // 位移 ~1.27px <= 2.5px
+    const off = (j % 2) * 0.9; // displacement ~1.27px <= 2.5px
     r.setPointerClient(k18.cx + 18 + off, k18.cy + 12 + off, true);
     r.step(0.016);
     if (r.isIdle()) { jitterSettled = true; break; }
@@ -303,7 +303,7 @@ test('W5-Perf #2/#4/#5: static widgetsGpu (0 rebuilds), 66ms drag shadow throttl
   r.setState({ availableByZ: avail, selectedZ: 10 });
   for (let i = 0; i < 160 && !r.isIdle(); i += 1) r.step(0.016);
 
-  // 静态 widgetsGpu：旋钮转动 + 按钮 hover/press 不触发 CPU 网格重建，仅更新 u_hwDyn0/1/2
+  // Static widgetsGpu: knob rotation + button hover/press update u_hwDyn0/1/2 without CPU mesh rebuild
   const rebuildsBefore = r.getPerfStats().dynMeshRebuilds;
   const knobAngleBefore = (glInfo.uniformValues.get('u_hwDyn0') || [])[3];
   r.rotateKnobStep(2);
@@ -314,7 +314,7 @@ test('W5-Perf #2/#4/#5: static widgetsGpu (0 rebuilds), 66ms drag shadow throttl
   assert.notEqual((glInfo.uniformValues.get('u_hwDyn0') || [])[3], knobAngleBefore, 'u_hwDyn0.w must transmit live knobAngle');
   assert.ok((glInfo.uniformValues.get('u_hwDyn2') || [])[0] < -0.01, 'u_hwDyn2.x must transmit close button press displacement');
 
-  // ShadowMap 拖拽期 66ms 节流 (15Hz) + 松手停稳补高精度阴影
+  // ShadowMap throttled at 66ms (15Hz) during drag + crisp shadow pass on release
   for (let i = 0; i < 160 && !r.isIdle(); i += 1) r.step(0.016);
   r.dragChassisOrbitDelta(0.08, 0.12);
   r.step(0.016);
@@ -332,7 +332,7 @@ test('W5-Perf #2/#4/#5: static widgetsGpu (0 rebuilds), 66ms drag shadow throttl
   assert.equal(r.isIdle(), true);
   assert.ok(r.getPerfStats().shadowDraws >= shBeforeSettle);
 
-  // 超宽视口静态 DPR 封顶 1.35 + 总像素面积封顶 2,200,000（防 2K/4K+300Hz 拉爆像素填充率）
+  // Ultrawide static DPR capped at 1.35 + total pixel area capped at 2,200,000 (protects 2K/4K+300Hz fill rate)
   r.resize(960, 552, 2.0);
   assert.equal(r.getPerfStats().dpr, 1.5);
   r.resize(1400, 500, 2.0);
@@ -604,7 +604,7 @@ test('W5-Perf Batch B #3/#8: syncSceneAndDom deferRender (0 double render), dock
   const canvasEl = rootEl.querySelector('.ag-pp-gl-canvas');
   assert.equal(rootEl.getAttribute('data-gl-stage'), '1');
 
-  // 1) 进入 300ms 抽屉展开过渡期：openRafId 锁定画布不重建，随后 6 帧高度插值 RO 0 回流 / 0 画布重建
+  // 1) During 300ms drawer open transition: openRafId locks canvas (0 rebuilds / 0 reflows across 6 RO frames)
   env.flushRaf();
   assert.equal(rootEl.getAttribute('data-open'), '1');
   const resizeAfterOpenRaf = resizeCalls.length;
@@ -621,7 +621,7 @@ test('W5-Perf Batch B #3/#8: syncSceneAndDom deferRender (0 double render), dock
   assert.equal(canvasEl.height, lockedCanvasH);
   assert.equal(env.getRectReads(), 0, '300ms drawer height transition must trigger 0 getBoundingClientRect() reflows');
 
-  // 180ms opacity transitionend 不提前解锁；300ms height transitionend 仅执行 1 次稳态同步
+  // 180ms opacity transitionend does not unlock early; 300ms height transitionend triggers 1 steady sync
   env.setOverlayRect({ width: 1280, height: 360 });
   env.setStageRect({ width: 760, height: 356 });
   rootEl.dispatchEvent({ type: 'transitionend', target: rootEl, propertyName: 'opacity' });
@@ -631,7 +631,7 @@ test('W5-Perf Batch B #3/#8: syncSceneAndDom deferRender (0 double render), dock
   assert.equal(resizeCalls[resizeCalls.length - 1].h, 356);
   assert.equal(canvasEl.style.getPropertyValue('height'), '', 'height transitionend must clear locked inline canvas height');
 
-  // 1b) P2-2: 抽屉初始折叠态 (stageHeight=120 < 稳态高度) 展开时，canvas 预估目标稳态高度并锁住内联 height 防止 300ms 过渡期间纵向拉伸
+  // 1b) P2-2: opening from collapsed drawer (stageHeight=120 < target) locks inline canvas height to avoid vertical stretch during 300ms transition
   inst.close();
   resizeCalls.length = 0;
   env.setOverlayRect({ width: 1280, height: 0 });
@@ -648,7 +648,7 @@ test('W5-Perf Batch B #3/#8: syncSceneAndDom deferRender (0 double render), dock
   assert.equal(canvasStretch.style.getPropertyValue('height'), '', 'transitionend must release inline canvas height lock cleanly');
   assert.equal(resizeCalls[resizeCalls.length - 1].h, 356);
 
-  // 2) 稳态 dockResizeObserver rAF 合批防抖：同帧 8 次爆发合并为 1 次
+  // 2) Steady-state dockResizeObserver rAF batch debounce: 8 bursts in one frame collapse to 1
   const resizeBeforeBurst = resizeCalls.length;
   for (let i = 0; i < 8; i += 1) {
     env.setOverlayRect({ width: 1120 + i * 8, height: 360 });
@@ -659,7 +659,7 @@ test('W5-Perf Batch B #3/#8: syncSceneAndDom deferRender (0 double render), dock
   env.flushRaf();
   assert.equal(resizeCalls.length, resizeBeforeBurst + 1, 'steady dockResizeObserver burst must execute exactly once on rAF flush');
 
-  // 3) #8 data-gl-stage="1" 默认 includeKeys:false 跳过 96 键投影；Tab 首次补算 1 次，连续 Tab 不重复风暴
+  // 3) #8 data-gl-stage="1" defaults includeKeys:false (skips 96-key projection); first Tab projects once, consecutive Tabs do not storm
   assert.ok(projCalls.length > 0 && projCalls.every((p) => p.includeKeys === false), 'GL stage default syncHitLayerRects must pass { includeKeys: false }');
   const fullProjBeforeTab = projCalls.filter((p) => p.includeKeys).length;
   assert.equal(fullProjBeforeTab, 0);
@@ -671,7 +671,7 @@ test('W5-Perf Batch B #3/#8: syncSceneAndDom deferRender (0 double render), dock
   env.doc.dispatchEvent({ type: 'keydown', key: 'Tab' });
   assert.equal(projCalls.filter((p) => p.includeKeys).length, 1, 'subsequent Tab presses must not storm 96-key projection');
 
-  // 4) close() 干净重置状态，热重开后再由 hitLayer focusin 补算 1 次，window resize 补算 1 次
+  // 4) close() resets state cleanly; hot reopen re-projects once on hitLayer focusin and once on window resize
   inst.close();
   projCalls.length = 0;
   assert.equal(inst.open(triggerBtn), true);
@@ -690,7 +690,7 @@ test('W5-Perf Batch B #3/#8: syncSceneAndDom deferRender (0 double render), dock
 });
 
 test('W6-3D-Ultra: 512 reduced shadowMap, zero-trig SOLID_FS env dedup, open Read-then-Write, hoverOnly Bento skip, single-node cursor & card rim xor throttle', () => {
-  // 1) ShadowMap 分级 (ultra=1024, low/medium/subtle/performance=512) + SOLID_FS 零 atan/acos & 共享 Ruv
+  // 1) Tiered ShadowMap (ultra=1024, low/medium/subtle/performance=512) + SOLID_FS 0 atan/acos & shared Ruv
   const kbSrc = fs.readFileSync(KB3D_FILE, 'utf8');
   const bentoSrc = fs.readFileSync(path.join(PP_DIR, 'bento-ui.js'), 'utf8');
   assert.ok(kbSrc.includes('SHADOW_MAP_SIZE_REDUCED = 512'), 'reduced shadow map must be 512px');
@@ -721,7 +721,7 @@ test('W6-3D-Ultra: 512 reduced shadowMap, zero-trig SOLID_FS env dedup, open Rea
   rUltra.dispose();
   rPerf.dispose();
 
-  // 2) open() + 首帧 rAF 合并 Read-then-Write（16ms 内不再连读第二轮 6x getBoundingClientRect）
+  // 2) open() + first rAF coalesced Read-then-Write (no second 6x getBoundingClientRect pass within 16ms)
   const env = createBatchBPickerEnv();
   let bentoSyncCalls = 0;
   const origSyncBento = env.win.__agPeriodicBentoUi.syncBentoTwinCardsDom;
@@ -755,7 +755,7 @@ test('W6-3D-Ultra: 512 reduced shadowMap, zero-trig SOLID_FS env dedup, open Rea
   const specRim = rootEl.querySelector('.ag-pp-spec-rim');
   const teleRim = rootEl.querySelector('.ag-pp-tele-rim');
 
-  // 3) 96 键悬停扫盲键：跳过冗余 Bento 全量重算，且 cursor 仅单写 stageEl（0 写 canvasEl）
+  // 3) Sweeping 96 blind keys skips redundant Bento recompute and writes cursor to stageEl only (0 writes to canvasEl)
   const proj = inst.getProjectedRects();
   const blindA = proj.keys.find((k) => k.z === 22);
   const blindB = proj.keys.find((k) => k.z === 23);
@@ -774,11 +774,11 @@ test('W6-3D-Ultra: 512 reduced shadowMap, zero-trig SOLID_FS env dedup, open Rea
   rootEl.dispatchEvent({ type: 'pointermove', clientX: 260 + blindB.cx, clientY: 220 + blindB.cy, target: canvasEl });
   env.flushRaf(16);
   assert.equal(bentoSyncCalls, 0, 'sweeping across blind keys with unchanged display model must skip Bento DOM rebuild (0 calls)');
-  // 在 3D 舞台扫键时绝不触发卡片 -webkit-mask-composite: xor 光斑重绘
+  // Sweeping keys on 3D stage never triggers card -webkit-mask-composite: xor spotlight repaint
   assert.equal(specRim.style.getPropertyValue('--ag-pp-card-px'), '', 'stage key sweep must not repaint specCard rim mask');
   assert.equal(teleRim.style.getPropertyValue('--ag-pp-right-px'), '', 'stage key sweep must not repaint telePod rim mask');
 
-  // 切到可用键 Ne -> 立即刷新 Bento 且 cursor 只写 1 次 canvasEl、0 次 stageEl
+  // Switching to active key Ne refreshes Bento immediately and writes cursor once to canvasEl (0 to stageEl)
   rootEl.dispatchEvent({ type: 'pointermove', clientX: 260 + keyNe.cx, clientY: 220 + keyNe.cy, target: canvasEl });
   env.flushRaf(16);
   assert.equal(bentoSyncCalls, 1, 'hovering a different available model key must refresh Bento panel once');
@@ -789,7 +789,7 @@ test('W6-3D-Ultra: 512 reduced shadowMap, zero-trig SOLID_FS env dedup, open Rea
   env.flushRaf(16);
   assert.equal(canvasCursorWrites, writesBeforeSameHover, 'unchanged cursor state must not re-write canvasEl.style.cursor');
 
-  // 4) 悬停在卡片上：首次点亮，位移 <2px 与 300Hz (<16ms) 微节流跳过重复写 --ag-pp-card-px/py
+  // 4) Hovering card lights up on first hit; <2px delta and 300Hz (<16ms) micro-throttle skip redundant --ag-pp-card-px/py writes
   let cardPxWrites = 0;
   const origSpecRimSet = specRim.style.setProperty.bind(specRim.style);
   specRim.style.setProperty = (k, v) => { if (k === '--ag-pp-card-px') cardPxWrites += 1; return origSpecRimSet(k, v); };

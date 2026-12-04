@@ -1,4 +1,4 @@
-// 受管同步路径安全校验、排除规则、顶层同步目录清单与运行期子目录枚举单一真相源（L0，零内部依赖）
+// SSOT for managed sync path safety validation, exclusion rules, top-level sync subdirs & runtime subdir enumeration (L0, 0 internal deps)
 'use strict';
 
 const fs = require('node:fs');
@@ -60,9 +60,9 @@ function hasHiddenPathSegment(relPath) {
 }
 
 /**
- * 校验并规范化新仓声明的 SYNC_SUBDIRS 列表：
- * - 未声明（非数组或空数组）时回退至 fallback；
- * - 已声明时严格拦截越界、反斜杠、驱动器盘符、隐藏目录、排除目录与受保护用户路径，去重后返回。
+ * Validate and normalize SYNC_SUBDIRS declared by an incoming repo:
+ * - Falls back to `fallback` if undeclared (non-array or empty);
+ * - Rejects traversal, backslashes, drive letters, hidden dirs, excluded dirs, and protected user paths, returning deduped list.
  */
 function normalizeSyncSubdirs(rawSubdirs, opts = null) {
   const fallback =
@@ -92,8 +92,8 @@ function normalizeSyncSubdirs(rawSubdirs, opts = null) {
 }
 
 /**
- * 递归枚举受管运行期子目录（默认 src/）下的合法普通文件，返回 POSIX 相对路径并按 ASCII 升序稳定排序。
- * 严格跳过符号链接、越界 realpath、隐藏目录/文件、测试文件与非白名单后缀垃圾文件。
+ * Recursively enumerate valid regular files under a managed runtime subdir (default `src/`), returning sorted POSIX relative paths.
+ * Strictly skips symlinks, escaping realpaths, hidden dirs/files, tests, and non-allowlisted extensions.
  */
 function collectManagedSubdirFiles(rootDir, subDir = 'src', opts = null) {
   if (!rootDir || typeof rootDir !== 'string') return [];

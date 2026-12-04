@@ -1,4 +1,4 @@
-// 宿主 Antigravity 运行态探测、本机回环 CDP 校验与单次弹窗去重状态记录
+// Antigravity host runtime probe, loopback CDP validation, and one-shot relaunch prompt state tracking
 'use strict';
 
 const fs = require('fs');
@@ -207,17 +207,17 @@ function readAntigravitySessionStartHintMs(opts = {}) {
   return 0;
 }
 
-const WIN_NON_MAIN_TITLES_RE = /^(?:n\/a|暂缺|olemainthreadwndname|default ime|msctfime ui)?$/i;
+const WIN_NON_MAIN_TITLES_RE = /^(?:n\/a|olemainthreadwndname|default ime|msctfime ui)?$/i;
 
 function isMeaningfulWindowsHostTitle(rawTitle) {
   const t = String(rawTitle || '').trim();
   if (!t || WIN_NON_MAIN_TITLES_RE.test(t)) return false;
-  // 中文 CP936 "暂缺" 在 UTF-8 解码下为短替换符串（<=4 字符且全是 U+FFFD 或非可见 ASCII）
+  // Localized CP936 N/A text decoded as UTF-8 produces a short replacement-char run (<=4 chars of U+FFFD or non-ASCII bytes)
   if (t.length <= 4 && /^[\ufffd\x80-\xff]+$/.test(t)) return false;
   return true;
 }
 
-// 解析 POSIX `ps -axo pid=,etime=,comm=,args=` 的 BSD etime（[[dd-]hh:]mm:ss）为毫秒
+// Parse POSIX `ps -axo pid=,etime=,comm=,args=` BSD etime ([[dd-]hh:]mm:ss) into milliseconds
 function parsePsElapsedMs(etimeStr) {
   const raw = String(etimeStr || '').trim();
   if (!raw) return 0;
@@ -336,10 +336,10 @@ function getRelaunchPromptStatePaths(pluginDir, extraDirs = []) {
   if (!extraDirs || extraDirs.length === 0) {
     if (IS_WIN) {
       const localApp = process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local');
-      const watcherDir = path.join(localApp, 'obsidian-prism');
+      const watcherDir = path.join(localApp, 'agy-prism-studio');
       if (fs.existsSync(watcherDir)) dirs.push(watcherDir);
     } else if (IS_MAC) {
-      const macWatcherDir = path.join(os.homedir(), 'Library', 'Application Support', 'obsidian-prism');
+      const macWatcherDir = path.join(os.homedir(), 'Library', 'Application Support', 'agy-prism-studio');
       if (fs.existsSync(macWatcherDir)) dirs.push(macWatcherDir);
     }
   }
@@ -354,7 +354,7 @@ function getRelaunchPromptStatePaths(pluginDir, extraDirs = []) {
   return uniq;
 }
 
-// 与 C# / Swift Watcher 超集双向兼容的单次去重检查（容忍毫秒/秒级精度误差，同时防系统重启后 PID 复用）
+// One-shot dedup check mutually compatible with C# / Swift watchers (tolerates ms/sec rounding while preventing PID-reuse collisions across reboots)
 function hasRelaunchBeenPromptedForHost(pluginDir, hostPid, hostStartMs = 0, extraDirs = []) {
   const pid = Number(hostPid);
   if (!Number.isInteger(pid) || pid <= 0) return false;
@@ -451,6 +451,7 @@ function createHostRelaunch({ rootDir = path.resolve(__dirname, '..', '..') } = 
           path.join(rootDir, '.daemon.pid'),
           path.join(rootDir, '.watch.pid'),
           process.env.AG_PRISM_PLUGIN_DIR ? path.join(process.env.AG_PRISM_PLUGIN_DIR, '.daemon.pid') : '',
+          path.join(os.homedir(), '.gemini', 'config', 'plugins', 'agy-prism-studio', '.daemon.pid'),
           path.join(os.homedir(), '.gemini', 'config', 'plugins', 'obsidian-prism', '.daemon.pid'),
         ];
     for (const lf of lockFiles) {

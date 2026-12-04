@@ -600,7 +600,7 @@ test('AntigravityClient: 120s Probe proxy reuse (15m OS recheck), iterative byte
 
       // Oversized conversation error (nonTransport) must preserve slot.server & avoid OS rescan
       oversizeToggle = true;
-      await assert.rejects(() => client.call('GetCascadeTrajectory', { cascadeId: CID_A, force: true }), /超过采集上限/);
+      await assert.rejects(() => client.call('GetCascadeTrajectory', { cascadeId: CID_A, force: true }), /exceeded collection limit/i);
       assert.equal(client.server?.mode, 'renderer-proxy', 'PROXY_PAYLOAD_LIMIT must not invalidate healthy renderer-proxy');
       assert.equal(osDiscoverCalls, 2, 'Non-transport payload cap error must not trigger OS rescan');
     } finally {

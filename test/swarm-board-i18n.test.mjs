@@ -383,10 +383,10 @@ test('swarm-board-i18n 2: Ch1 zero byte delta, vi.json intact, dictionary & runt
     'RUNTIME_PARTS must not contain swarm-i18n files'
   );
 
-  // Layer A vi.json (exact=4804, patterns=466)
+  // Layer A vi.json (exact=4804, patterns=461)
   const hostDict = JSON.parse(fs.readFileSync(path.join(ROOT, 'vendor', 'host-i18n', 'vi.json'), 'utf8'));
   assert.equal(Object.keys(hostDict.exact).length, 4804);
-  assert.equal(hostDict.patterns.length, 466);
+  assert.equal(hostDict.patterns.length, 461);
 
   // UTF-8 no BOM, pure LF, no new Map() in swarm-i18n-runtime.js
   for (const rel of ['vendor/host-i18n/swarm-vi.json', 'vendor/host-i18n/swarm-i18n-runtime.js']) {

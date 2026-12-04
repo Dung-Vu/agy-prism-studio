@@ -29,7 +29,7 @@ const cdp = require(path.join(ROOT_DIR, 'cdp.js'));
 
 const CJK_RE = /[\u3400-\u9FFF\uF900-\uFAFF]/;
 
-// 轻量 FakeDOM 工厂：支持标签+属性、复合选择器、捕获/冒泡事件及可选 Observer/Listener 计数探针
+// Lightweight FakeDOM factory supporting tag/attribute/compound selectors, capture/bubble events, and optional observer/listener probes
 function createFakeSuggesterDom(opts = {}) {
   const {
     lang = 'zh-CN',
@@ -336,7 +336,7 @@ function createFakeSuggesterDom(opts = {}) {
     convView.setAttribute('data-cascade-id', 'cascade-a');
     const uMsg = fakeDoc.createElement('div');
     uMsg.setAttribute('data-testid', 'user-message-content');
-    uMsg.appendChild(fakeDoc.createTextNode('验证4060迁移效果'));
+    uMsg.appendChild(fakeDoc.createTextNode('Xác minh hiệu quả chuyển đổi 4060'));
     convView.appendChild(uMsg);
     fakeDoc.body.appendChild(convView);
 
@@ -368,7 +368,7 @@ function createFakeSuggesterDom(opts = {}) {
       },
     };
     const placeholder = fakeDoc.createElement('p');
-    placeholder.setAttribute('data-ag-cs-placeholder', '描述任务或提出问题');
+    placeholder.setAttribute('data-ag-cs-placeholder', 'Mô tả tác vụ hoặc đặt câu hỏi');
     caretHost.appendChild(lexicalEl);
     caretHost.appendChild(placeholder);
 
@@ -507,14 +507,14 @@ test('Channel 1 stays strictly < 550,000 B and Channel 11 suggester sources obey
   assert.ok(cssBlockMatch, 'Expected SUGGESTER_CSS block');
   assert.equal(/[^\x00-\x7F]/.test(cssBlockMatch[1]), false, 'SUGGESTER_CSS must be pure ASCII');
 
-  // 确认 daemon SUGGESTER_ALLOWED_ACTIONS 与 ALLOWED_SUGGESTER_ACTIONS 1:1 对齐
+  // Verify daemon SUGGESTER_ALLOWED_ACTIONS matches ALLOWED_SUGGESTER_ACTIONS 1:1
   const daemonSrc = fs.readFileSync(path.join(ROOT_DIR, 'src', 'daemon', 'constants.mjs'), 'utf8');
   const allowMatch = daemonSrc.match(/const SUGGESTER_ALLOWED_ACTIONS = new Set\(\[([\s\S]*?)\]\);/);
   assert.ok(allowMatch, 'Expected SUGGESTER_ALLOWED_ACTIONS in src/daemon/constants.mjs');
   const daemonActions = Array.from(allowMatch[1].matchAll(/'([^']+)'/g), (m) => m[1]).sort();
   assert.deepEqual(daemonActions, Array.from(ALLOWED_SUGGESTER_ACTIONS).sort());
 
-  // 确认 settings-panel.js 在 Beta 分组中挂载 prism-suggester-slot，且 Channel 9 按需加载包含 __prismMountSg 兜底
+  // Verify settings-panel.js mounts prism-suggester-slot in the Beta group and Channel 9 includes the __prismMountSg fallback
   const panelSrc = fs.readFileSync(path.join(ROOT_DIR, 'settings-panel.js'), 'utf8');
   assert.ok(
     /if\s*\(grp\.id\s*===\s*'beta'\)\s*\{\s*sgSlot\s*=/.test(panelSrc),
@@ -536,7 +536,7 @@ test('Fail-Closed: sanitizeSuggesterConfig({}) and empty/corrupt disk config str
 
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'prism-sg-failclosed-'));
   try {
-    const cfgPath = path.join(tmpDir, 'obsidian-prism-suggester.json');
+    const cfgPath = path.join(tmpDir, 'agy-prism-studio-suggester.json');
     let upstreamCalls = 0;
     const mockTr = {
       loadStore: () => ({ activeProfileId: 'p1', profiles: [{ id: 'p1', name: 'P1', baseUrl: 'https://api.openai.com/v1', model: 'gpt-4o-mini', apiKey: 'sk-test1234567890' }] }),
@@ -547,7 +547,7 @@ test('Fail-Closed: sanitizeSuggesterConfig({}) and empty/corrupt disk config str
       },
     };
 
-    // 空 JSON 对象落盘
+    // Empty JSON object persisted on disk
     fs.writeFileSync(cfgPath, '{}', 'utf8');
     const svc1 = new PromptSuggesterService({ configDir: tmpDir, translatorService: mockTr });
     assert.equal(svc1.loadConfig().enabled, false);
@@ -556,7 +556,7 @@ test('Fail-Closed: sanitizeSuggesterConfig({}) and empty/corrupt disk config str
     assert.equal(r1.reason, 'disabled');
     assert.equal(upstreamCalls, 0);
 
-    // 损坏 JSON 落盘
+    // Corrupted JSON persisted on disk
     fs.writeFileSync(cfgPath, '{corrupted json', 'utf8');
     const svc2 = new PromptSuggesterService({ configDir: tmpDir, translatorService: mockTr });
     assert.equal(svc2.loadConfig().enabled, false);
@@ -572,7 +572,7 @@ test('Fail-Closed: sanitizeSuggesterConfig({}) and empty/corrupt disk config str
 test('PromptSuggesterService shares profiles bidirectionally while keeping independent activeProfileId, supports fetch-models, and redacts secrets across all profiles', async () => {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'prism-sg-svc-'));
   try {
-    // 1) Beta 默认严格关闭（enabled: false -> 0 意外 API 请求）
+    // 1) Beta feature defaults strictly to disabled (enabled: false -> 0 unexpected API requests)
     const unconfSvc = new PromptSuggesterService({
       configDir: tmpDir,
       translatorService: {
@@ -587,23 +587,23 @@ test('PromptSuggesterService shares profiles bidirectionally while keeping indep
     });
     assert.equal(unconfSvc.loadConfig().enabled, false, 'Beta feature must default to enabled: false');
     const disabledByDefaultRes = await unconfSvc.handleAction('suggest', {
-      turns: [{ role: 'assistant', text: '需要继续吗？' }],
-      lang: 'zh-CN',
+      turns: [{ role: 'assistant', text: 'Bạn có muốn tiếp tục không?' }],
+      lang: 'vi',
     });
     assert.equal(disabledByDefaultRes.ok, false);
     assert.equal(disabledByDefaultRes.reason, 'disabled');
 
-    // 1b) 开启但未配置密钥 -> 返回 ai-not-configured
+    // 1b) Enabled without configured credentials -> returns ai-not-configured
     unconfSvc.saveConfig({ enabled: true });
     const unconfRes = await unconfSvc.handleAction('suggest', {
-      turns: [{ role: 'assistant', text: '需要继续吗？' }],
-      lang: 'zh-CN',
+      turns: [{ role: 'assistant', text: 'Bạn có muốn tiếp tục không?' }],
+      lang: 'vi',
     });
     assert.equal(unconfRes.ok, false);
     assert.equal(unconfRes.reason, 'ai-not-configured');
     assert.equal(unconfRes.suggestion, undefined);
 
-    // 2) 共享凭据池：多渠道联合脱敏 + 模型 ID 独立保存
+    // 2) Shared credential pool: multi-profile secret redaction + independent model ID persistence
     let upstreamCalls = 0;
     let lastBody = null;
     const sharedStore = {
@@ -678,7 +678,7 @@ test('PromptSuggesterService shares profiles bidirectionally while keeping indep
               choices: [
                 {
                   message: {
-                    content: '本地4060的实验跑完了，帮我看一下结果，这个方向还值得继续做吗？',
+                    content: 'Thử nghiệm 4060 cục bộ đã chạy xong, giúp tôi xem kết quả xem hướng này có đáng tiếp tục không?',
                   },
                 },
               ],
@@ -731,16 +731,16 @@ test('PromptSuggesterService shares profiles bidirectionally while keeping indep
     const turns = [
       {
         role: 'user',
-        text: '帮我接入 key AIzaSySecretTestKey1234567890、sk-abcdef1234567890 与 custom-nonstandard-token-987654321',
+        text: 'Giúp tôi cấu hình key AIzaSySecretTestKey1234567890, sk-abcdef1234567890 và custom-nonstandard-token-987654321',
       },
-      { role: 'assistant', text: '跑完后，把同轮 L4/4060 对照表和两条时间线发给我就够了。' },
+      { role: 'assistant', text: 'Sau khi chạy xong, hãy gửi bảng so sánh L4/4060 và hai mốc thời gian cho tôi là đủ.' },
     ];
 
-    const res1 = await svc.handleAction('suggest', { turns, lang: 'zh-CN' });
+    const res1 = await svc.handleAction('suggest', { turns, lang: 'vi' });
     assert.equal(res1.ok, true);
     assert.equal(res1.engine, 'ai');
     assert.equal(res1.profileName, 'Gemini AI Studio');
-    assert.equal(res1.suggestion, '本地4060的实验跑完了，帮我看一下结果，这个方向还值得继续做吗？');
+    assert.equal(res1.suggestion, 'Thử nghiệm 4060 cục bộ đã chạy xong, giúp tôi xem kết quả xem hướng này có đáng tiếp tục không?');
     assert.equal(upstreamCalls, 1);
 
     assert.equal(lastBody.model, 'gemini-3-flash-preview');
@@ -757,7 +757,7 @@ test('PromptSuggesterService shares profiles bidirectionally while keeping indep
     );
     assert.ok(sentUserContent.includes('***REDACTED***'));
 
-    const res2 = await svc.handleAction('suggest', { turns, lang: 'zh-CN' });
+    const res2 = await svc.handleAction('suggest', { turns, lang: 'vi' });
     assert.equal(res2.ok, true);
     assert.equal(res2.cached, true);
     assert.equal(upstreamCalls, 1);
@@ -768,16 +768,16 @@ test('PromptSuggesterService shares profiles bidirectionally while keeping indep
 
 test('ParseSingleSuggestion & detectConversationLang support vi + en cleanly without yue', () => {
   assert.equal(
-    parseSingleSuggestion('太厉害了！帮我跑一下单元测试看看'),
-    '帮我跑一下单元测试看看'
+    parseSingleSuggestion('Tuyệt vời! Hãy chạy giúp tôi bộ kiểm thử đơn vị nhé'),
+    'Hãy chạy giúp tôi bộ kiểm thử đơn vị nhé'
   );
   assert.equal(
     parseSingleSuggestion('Awesome! Run the test suite next\nSecond unwanted line'),
     'Run the test suite next'
   );
-  assert.equal(parseSingleSuggestion('[实验数据或运行结果]'), '');
+  assert.equal(parseSingleSuggestion('[thêm dữ liệu thử nghiệm hoặc kết quả]'), '');
   assert.equal(
-    parseSingleSuggestion('我去设置里看下现在Beta内容里的配置是不是清爽多了。'),
+    parseSingleSuggestion('Để tôi đi kiểm tra xem cấu hình trong mục Beta đã gọn gàng hơn chưa.'),
     '',
     'Self-action monologue MUST be rejected — suggestions must be prompts for the AI'
   );
@@ -792,12 +792,12 @@ test('ParseSingleSuggestion & detectConversationLang support vi + en cleanly wit
     'English message must detect en cleanly'
   );
   assert.equal(
-    detectConversationLang([{ role: 'user', text: '你认为哪种模型提供方案好' }], 'zh-CN'),
+    detectConversationLang([{ role: 'user', text: '\u4f60\u8ba4\u4e3a\u54ea\u79cd\u6a21\u578b\u63d0\u4f9b\u65b9\u6848\u597d' }], 'zh-CN'),
     'en',
     'Retired zh-CN fallback must normalize cleanly to en'
   );
   assert.equal(
-    detectConversationLang([{ role: 'user', text: '咁樣做唔好意思啊喺邊度' }], 'yue'),
+    detectConversationLang([{ role: 'user', text: '\u5481\u6a23\u505a\u5514\u597d\u610f\u601d\u554a\u55ba\u908a\u5ea6' }], 'yue'),
     'en',
     'Legacy yue must normalize to en and never be returned'
   );
@@ -835,13 +835,13 @@ test('Auto-only Ghost UI: zero ✨ button, fires strictly ONCE after reply compl
   const dom = createFakeSuggesterDom({ lang: 'zh-CN' });
   const { fakeDoc, fakeWin, convView, lexicalEl, footer, sgSlot } = dom;
 
-  // 植入旧版 ✨ 按钮，验证启动时自动清除
+  // Seed legacy sparkle button to verify automatic cleanup on startup
   const legacySparkle = fakeDoc.createElement('button');
   legacySparkle.setAttribute('data-testid', 'prism-suggest-trigger');
   footer.appendChild(legacySparkle);
 
   let suggestRpcCount = 0;
-  const EXPECTED = '本地4060的实验跑完了，帮我看一下结果，这个方向还值得继续做吗？';
+  const EXPECTED = 'Thử nghiệm 4060 cục bộ đã chạy xong, giúp tôi xem kết quả xem hướng này có đáng tiếp tục không?';
   const storedCfg = { enabled: true, ttlMinutes: 15 };
   fakeWin.__agPrismSuggestCall = (rawPayload) => {
     const msg = JSON.parse(rawPayload);
@@ -870,7 +870,7 @@ test('Auto-only Ghost UI: zero ✨ button, fires strictly ONCE after reply compl
   assert.equal(evalRes.ok, true);
   await new Promise((r) => setTimeout(r, 20));
 
-  // 1) 零 ✨ 按钮 + 设置卡片挂载完整
+  // 1) Zero sparkle button + complete settings card mount
   assert.equal(fakeDoc.querySelector('[data-testid="prism-suggest-trigger"]'), null);
   assert.equal(sgSlot.hidden, false, 'Settings slot must be unhidden when UI mounts');
   assert.equal(sgSlot.style.display, '', 'Settings slot display:none must be cleared');
@@ -880,7 +880,7 @@ test('Auto-only Ghost UI: zero ✨ button, fires strictly ONCE after reply compl
   assert.ok(fakeDoc.querySelector('[data-testid="prism-sg-fetch-models-btn"]'), 'Fetch models button must be mounted');
   assert.equal(suggestRpcCount, 0, 'Must NOT fire on static history load');
 
-  // 2) 模拟主对话运行中 -> 完成状态切换
+  // 2) Simulate main conversation running -> completed state transition
   const cancelBtn = fakeDoc.createElement('button');
   cancelBtn.setAttribute('data-testid', 'input-cancel-button');
   footer.appendChild(cancelBtn);
@@ -888,7 +888,7 @@ test('Auto-only Ghost UI: zero ✨ button, fires strictly ONCE after reply compl
 
   const aMsg = fakeDoc.createElement('div');
   aMsg.setAttribute('data-testid', 'planner-response-text');
-  aMsg.appendChild(fakeDoc.createTextNode('跑完后把对照表发给我就够了。'));
+  aMsg.appendChild(fakeDoc.createTextNode('Sau khi chạy xong chỉ cần gửi bảng đối chiếu cho tôi là đủ.'));
   convView.appendChild(aMsg);
   cancelBtn.remove();
   fakeWin.__agPrismSuggester.checkAgentStateTransition();
@@ -904,14 +904,14 @@ test('Auto-only Ghost UI: zero ✨ button, fires strictly ONCE after reply compl
   assert.ok(overlay);
   assert.equal(overlay.textContent, `${EXPECTED}\u21e5 Tab`, 'Overlay must only contain suggestion + ⇥ Tab');
 
-  // 2b) 切换到历史空闲会话 cascade-b -> 立即隐藏且不发 RPC
+  // 2b) Switch to idle historical conversation cascade-b -> hides immediately without RPC
   convView.setAttribute('data-cascade-id', 'cascade-b');
   fakeWin.__agPrismSuggester.checkAgentStateTransition();
   assert.equal(fakeDoc.querySelector('[data-testid="prism-ghost-overlay"]'), null);
   await new Promise((r) => setTimeout(r, 820));
   assert.equal(suggestRpcCount, 1);
 
-  // 2c) 从运行中会话 cascade-c 切回空闲会话 cascade-b -> 绝不误触发
+  // 2c) Switch from running cascade-c back to idle cascade-b -> must never falsely trigger
   convView.setAttribute('data-cascade-id', 'cascade-c');
   footer.appendChild(cancelBtn);
   fakeWin.__agPrismSuggester.checkAgentStateTransition();
@@ -921,7 +921,7 @@ test('Auto-only Ghost UI: zero ✨ button, fires strictly ONCE after reply compl
   await new Promise((r) => setTimeout(r, 820));
   assert.equal(suggestRpcCount, 1);
 
-  // 2d) /btw 侧栏问答结束 -> 绝不误触发主输入框建议
+  // 2d) /btw side question finishes -> must never trigger main composer suggestion
   const sidePanel = fakeDoc.createElement('div');
   sidePanel.setAttribute('data-testid', 'side-question-panel');
   const sideCancel = fakeDoc.createElement('button');
@@ -934,13 +934,13 @@ test('Auto-only Ghost UI: zero ✨ button, fires strictly ONCE after reply compl
   await new Promise((r) => setTimeout(r, 820));
   assert.equal(suggestRpcCount, 1);
 
-  // 2e) 切回 cascade-a -> 0 额外 RPC 即时恢复内存建议
+  // 2e) Switch back to cascade-a -> restores in-memory suggestion immediately with 0 extra RPC
   convView.setAttribute('data-cascade-id', 'cascade-a');
   fakeWin.__agPrismSuggester.checkAgentStateTransition();
   assert.equal(suggestRpcCount, 1);
   assert.ok(fakeDoc.querySelector('[data-testid="prism-ghost-overlay"]'));
 
-  // 3) 焦点在主输入框按 Tab -> 单次 Lexical 上屏，0 重复
+  // 3) Press Tab while focused in main composer -> single Lexical insertion, 0 duplicates
   lexicalEl.focus();
   const tabEv = new fakeWin.Event('keydown', { bubbles: true });
   tabEv.key = 'Tab';
@@ -952,7 +952,7 @@ test('Auto-only Ghost UI: zero ✨ button, fires strictly ONCE after reply compl
   assert.equal(dom.getCounts().insertedBuffer, EXPECTED, 'Inserted text must NOT be duplicated');
   assert.equal(fakeDoc.querySelector('[data-testid="prism-ghost-overlay"]'), null);
 
-  // 3b) 清空未发送草稿立即恢复幽灵提示
+  // 3b) Clearing unsent draft restores ghost suggestion immediately
   dom.advanceNow(200);
   dom.resetInserted();
   lexicalEl.dispatchEvent(new fakeWin.Event('input', { bubbles: true }));
@@ -960,9 +960,9 @@ test('Auto-only Ghost UI: zero ✨ button, fires strictly ONCE after reply compl
   assert.equal(suggestRpcCount, 1);
   assert.ok(fakeDoc.querySelector('[data-testid="prism-ghost-overlay"]'));
 
-  // 自定义输入隐藏 -> 清空恢复 -> Escape 永久关闭当前轮
-  lexicalEl.__lexicalTextContent = '我自己先打几个字';
-  lexicalEl.textContent = '我自己先打几个字';
+  // Custom typing hides -> clearing restores -> Escape dismisses for current turn
+  lexicalEl.__lexicalTextContent = 'Tôi tự gõ vài chữ trước';
+  lexicalEl.textContent = 'Tôi tự gõ vài chữ trước';
   lexicalEl.dispatchEvent(new fakeWin.Event('input', { bubbles: true }));
   assert.equal(fakeDoc.querySelector('[data-testid="prism-ghost-overlay"]'), null);
 
@@ -976,7 +976,7 @@ test('Auto-only Ghost UI: zero ✨ button, fires strictly ONCE after reply compl
   lexicalEl.dispatchEvent(escEv);
   assert.equal(fakeDoc.querySelector('[data-testid="prism-ghost-overlay"]'), null);
 
-  // 4) 后台任务完成 + TTL 过期 + 延迟 hydration
+  // 4) Background task completion + TTL expiry + delayed hydration
   dom.resetInserted();
   const rowFresh = fakeDoc.createElement('div');
   rowFresh.setAttribute('data-testid', 'conversation-row-sidebar');
@@ -1034,7 +1034,7 @@ test('Auto-only Ghost UI: zero ✨ button, fires strictly ONCE after reply compl
   setTimeout(() => {
     const delayedReply = fakeDoc.createElement('div');
     delayedReply.setAttribute('data-testid', 'planner-response-text');
-    delayedReply.appendChild(fakeDoc.createTextNode('已完成模型列表清洗，是否需要把闭环静默判定提到第一优先级？'));
+    delayedReply.appendChild(fakeDoc.createTextNode('Đã dọn sạch danh sách model, có cần nâng kiểm tra im lặng lên ưu tiên số 1 không?'));
     convView.appendChild(delayedReply);
     fakeWin.__agPrismSuggester.checkAgentStateTransition();
   }, 500);
@@ -1048,7 +1048,7 @@ test('Auto-only Ghost UI: zero ✨ button, fires strictly ONCE after reply compl
   fakeWin.__agPrismSuggester.checkAgentStateTransition();
   const nextReply = fakeDoc.createElement('div');
   nextReply.setAttribute('data-testid', 'planner-response-text');
-  nextReply.appendChild(fakeDoc.createTextNode('已修复延迟挂载丢提示的问题，还要调整静默优先级吗？'));
+  nextReply.appendChild(fakeDoc.createTextNode('Đã sửa lỗi mất gợi ý khi gắn trễ, có cần điều chỉnh ưu tiên im lặng không?'));
   convView.appendChild(nextReply);
   sbSpinner.remove();
   fakeWin.__agPrismSuggester.checkAgentStateTransition();
@@ -1082,7 +1082,7 @@ test('Zero-overhead disabled state: enabled: false starts 0 MutationObserver & 0
   assert.equal(evalRes.ok, true);
   await new Promise((r) => setTimeout(r, 25));
 
-  // 默认关闭态：0 Observer、0 document 捕获监听、0 运行时样式标签
+  // Default disabled state: 0 observers, 0 document capture listeners, 0 runtime style tags
   const offState = fakeWin.__agPrismSuggester.getDebugState();
   assert.equal(offState.config.enabled, false);
   assert.equal(offState.active, false);
@@ -1093,7 +1093,7 @@ test('Zero-overhead disabled state: enabled: false starts 0 MutationObserver & 0
   assert.equal(docListenerStats.activeCaptureCount, 0, 'Disabled state must bind 0 document capture listeners');
   assert.equal(fakeDoc.getElementById('ag-prism-suggester-css'), null, 'Disabled state must NOT inject runtime CSS');
 
-  // 切换到开启态 -> 启动监控与捕获监听
+  // Switch to enabled state -> starts observer and capture listeners
   fakeWin.__agPrismSuggester.applyConfig(
     { enabled: true, ttlMinutes: 15 },
     { aiReady: true, profileName: 'Default', model: 'gpt-4o-mini' }
@@ -1107,7 +1107,7 @@ test('Zero-overhead disabled state: enabled: false starts 0 MutationObserver & 0
   assert.ok(docListenerStats.activeCaptureCount > 0);
   assert.ok(fakeDoc.getElementById('ag-prism-suggester-css'), 'Enabled state must inject runtime CSS');
 
-  // 切回关闭态 -> 立即 disconnect()、清空监听、移除运行时样式
+  // Switch back to disabled state -> disconnects observer, clears listeners, removes runtime CSS immediately
   fakeWin.__agPrismSuggester.applyConfig(
     { enabled: false, ttlMinutes: 15 },
     { aiReady: true, profileName: 'Default', model: 'gpt-4o-mini' }
@@ -1151,7 +1151,7 @@ test('Shortcut safety: Tab does NOT hijack when html[data-ag-pp-open="1"] or foc
   vm.runInContext(cdp.buildSuggesterExpression(), ctx);
   await new Promise((r) => setTimeout(r, 20));
 
-  // 触发一次幽灵建议展示
+  // Trigger one ghost suggestion display
   const cancelBtn = fakeDoc.createElement('button');
   cancelBtn.setAttribute('data-testid', 'input-cancel-button');
   footer.appendChild(cancelBtn);
@@ -1166,7 +1166,7 @@ test('Shortcut safety: Tab does NOT hijack when html[data-ag-pp-open="1"] or foc
   await new Promise((r) => setTimeout(r, 820));
   assert.ok(fakeDoc.querySelector('[data-testid="prism-ghost-overlay"]'), 'Ghost overlay must be active');
 
-  // 场景 1：周期表 3D 面板开启（html[data-ag-pp-open="1"]）时，Tab 严禁劫持
+  // Scenario 1: Periodic Picker 3D panel open (html[data-ag-pp-open="1"]) -> Tab must not hijack
   fakeDoc.documentElement.setAttribute('data-ag-pp-open', '1');
   lexicalEl.focus();
   const tabPp = new fakeWin.Event('keydown', { bubbles: true });
@@ -1177,7 +1177,7 @@ test('Shortcut safety: Tab does NOT hijack when html[data-ag-pp-open="1"] or foc
   assert.equal(dom.getCounts().lexicalDispatchCount, 0, 'Must NOT insert suggestion while Periodic Picker is open');
   fakeDoc.documentElement.removeAttribute('data-ag-pp-open');
 
-  // 场景 2：模型菜单打开（html[data-ag-cs-model-menu="1"]）时，Tab 严禁劫持
+  // Scenario 2: Model menu open (html[data-ag-cs-model-menu="1"]) -> Tab must not hijack
   fakeDoc.documentElement.setAttribute('data-ag-cs-model-menu', '1');
   const tabMenu = new fakeWin.Event('keydown', { bubbles: true });
   tabMenu.key = 'Tab';
@@ -1186,7 +1186,7 @@ test('Shortcut safety: Tab does NOT hijack when html[data-ag-pp-open="1"] or foc
   assert.equal(dom.getCounts().lexicalDispatchCount, 0);
   fakeDoc.documentElement.removeAttribute('data-ag-cs-model-menu');
 
-  // 场景 3：焦点位于外部按钮时，Tab 严禁劫持
+  // Scenario 3: Focus on an external button -> Tab must not hijack
   const extBtn = fakeDoc.createElement('button');
   extBtn.id = 'external-toolbar-btn';
   extBtn.textContent = 'External';
@@ -1199,7 +1199,7 @@ test('Shortcut safety: Tab does NOT hijack when html[data-ag-pp-open="1"] or foc
   assert.equal(tabExt.defaultPrevented, false, 'Tab must NOT hijack focus navigation on external buttons');
   assert.equal(dom.getCounts().lexicalDispatchCount, 0, 'Must NOT insert suggestion when external button is focused');
 
-  // 场景 4：焦点回到主输入框且无阻断浮层 -> Tab 正常接受建议
+  // Scenario 4: Focus returns to main composer with no blocking overlay -> Tab accepts suggestion
   lexicalEl.focus();
   const tabOk = new fakeWin.Event('keydown', { bubbles: true });
   tabOk.key = 'Tab';
@@ -1234,12 +1234,12 @@ test('Zero style leak: #ag-prism-model-dd-css is completely removed by UI destro
   assert.ok(fakeDoc.getElementById('ag-prism-model-dd-css'), 'Model dropdown CSS must be injected on settings mount');
   assert.ok(fakeDoc.getElementById('ag-prism-suggester-css'), 'Runtime CSS must be injected when enabled');
 
-  // 1) Settings UI handle.destroy() 彻底删除 #ag-prism-model-dd-css
+  // 1) Settings UI handle.destroy() completely removes #ag-prism-model-dd-css
   assert.ok(sgSlot.__agPrismSgUiHandle, 'Expected mounted UI handle on slot');
   sgSlot.__agPrismSgUiHandle.destroy();
   assert.equal(fakeDoc.getElementById('ag-prism-model-dd-css'), null, 'Settings UI destroy() must remove #ag-prism-model-dd-css');
 
-  // 2) 重新挂载后运行 SUGGESTER_REMOVE_EXPRESSION -> 同时删除 #ag-prism-model-dd-css 与 #ag-prism-suggester-css
+  // 2) After remount, SUGGESTER_REMOVE_EXPRESSION removes both #ag-prism-model-dd-css and #ag-prism-suggester-css
   fakeWin.__prismMountSuggesterUi(sgSlot, { lang: 'en' });
   assert.ok(fakeDoc.getElementById('ag-prism-model-dd-css'));
   vm.runInContext(cdp.SUGGESTER_REMOVE_EXPRESSION, ctx);
@@ -1248,7 +1248,7 @@ test('Zero style leak: #ag-prism-model-dd-css is completely removed by UI destro
   assert.equal(fakeWin.__agPrismSuggester, undefined);
   assert.equal(fakeWin.__agPrismSuggesterSettingsUi, undefined);
 
-  // 3) 重新挂载后运行全量 REMOVE_EXPRESSION -> 同时删除 #ag-prism-model-dd-css、#ag-prism-suggester-css 及属性
+  // 3) After remount, full REMOVE_EXPRESSION removes #ag-prism-model-dd-css, #ag-prism-suggester-css, and attributes
   vm.runInContext(cdp.buildSuggesterExpression(), ctx);
   await new Promise((r) => setTimeout(r, 20));
   assert.ok(fakeDoc.getElementById('ag-prism-model-dd-css'));
@@ -1317,7 +1317,7 @@ test('2-language alignment (vi + en, no yue, 0 CJK leak) and .bundle-cache.json 
   }
   fakeWin.__agPrismSuggester.destroy();
 
-  // Part B: .bundle-cache.json channels.suggester 磁盘缓存写入与冷重载命中
+  // Part B: .bundle-cache.json channels.suggester disk cache write and cold reload hit
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'prism-sg-cache-'));
   const cachePath = path.join(tmpDir, '.bundle-cache.json');
   try {
@@ -1330,7 +1330,7 @@ test('2-language alignment (vi + en, no yue, 0 CJK leak) and .bundle-cache.json 
     assert.match(diskJson.channels.suggester.sourceHash, /^[0-9a-f]{64}$/);
     assert.match(diskJson.channels.suggester.payloadSha256, /^[0-9a-f]{64}$/);
 
-    // 模拟冷启：清空 require.cache 重新加载 cdp.js，确认直接命中磁盘缓存 0 编译
+    // Simulate cold start: clear require.cache, reload cdp.js, verify disk cache hit with 0 recompiles
     const cdpPath = require.resolve(path.join(ROOT_DIR, 'cdp.js'));
     delete require.cache[cdpPath];
     const freshCdp = require(cdpPath);
@@ -1448,7 +1448,7 @@ test('P0 cross-card & cross-window profiles bidirectional sync across THOUGHT_BI
     daemon.sessions.set(winA.entry.wsUrl, winA.entry);
     daemon.sessions.set(winB.entry.wsUrl, winB.entry);
 
-    // 1) THOUGHT_BINDING save-config -> 双向反向通知本窗口与另一窗口的 Suggester UI 重载 profiles（并同步另一窗口 Thought UI）
+    // 1) THOUGHT_BINDING save-config -> notifies current and peer window Suggester UI to reloadProfiles (and peer Thought UI)
     await daemon.handleBindingCall(winA.entry, {
       name: THOUGHT_BINDING,
       executionContextId: 101,
@@ -1488,7 +1488,7 @@ test('P0 cross-card & cross-window profiles bidirectional sync across THOUGHT_BI
     winA.evals.length = 0;
     winB.evals.length = 0;
 
-    // 2) SUGGESTER_BINDING save-config -> 同步全部窗口 applyConfig + reloadProfiles + 思考转译 UI reloadConfig
+    // 2) SUGGESTER_BINDING save-config -> syncs applyConfig + reloadProfiles + Thought UI reloadConfig across all windows
     await daemon.handleBindingCall(winA.entry, {
       name: SUGGESTER_BINDING,
       executionContextId: 101,
@@ -1530,7 +1530,7 @@ test('P0 cross-card & cross-window profiles bidirectional sync across THOUGHT_BI
     winA.evals.length = 0;
     winB.evals.length = 0;
 
-    // 3) SUGGESTER_BINDING test-connection（内含 saveWorkbenchConfig）-> 同样触发全窗口同步并通知思考转译 UI
+    // 3) SUGGESTER_BINDING test-connection (with saveWorkbenchConfig) -> also broadcasts full sync and notifies Thought UI
     await daemon.handleBindingCall(winA.entry, {
       name: SUGGESTER_BINDING,
       executionContextId: 101,

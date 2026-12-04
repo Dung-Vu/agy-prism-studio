@@ -1,10 +1,10 @@
 #!/usr/bin/env node
-// Obsidian Prism — AGY Dock Managed Entrypoint (agy-dock-entry.mjs)
-// 专为 AGY Dock 托管生命周期设计：
-// - 禁用独立版快捷方式改写、宿主重启弹窗、内置自动更新/下载安装器与面板内一键卸载
-// - 跳过 ~/.gemini/config/config.json 启停检查，完全交由 AGY Dock 控制启停
-// - 支持 --daemon [--port <port>] 幂等单例启动与热附加
-// - 支持 --stop 仅优雅终止本插件自身守护进程并还原页面原生 DOM（绝不触碰 Antigravity.exe）
+// AGY Prism Studio — AGY Dock Managed Entrypoint (agy-dock-entry.mjs)
+// Designed for AGY Dock managed lifecycle:
+// - Disables standalone shortcut patching, host relaunch prompts, built-in updater/installer downloads, and in-panel uninstall
+// - Skips ~/.gemini/config/config.json enable/disable gate; lifecycle is controlled exclusively by AGY Dock
+// - Supports idempotent singleton --daemon [--port <port>] startup and hot attach
+// - Supports --stop to gracefully stop this plugin daemon and restore native page DOM (never touches Antigravity.exe)
 
 import fs from 'node:fs';
 import http from 'node:http';
@@ -16,7 +16,7 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const require = createRequire(import.meta.url);
 
-// 在 AGY Dock 托管模式下始终声明托管标记，禁止快捷方式改写与宿主重启弹窗
+// Always declare AGY Dock managed markers to disable shortcut patching and host relaunch prompts
 process.env.PRISM_MANAGED_BY = 'agy-dock';
 process.env.PRISM_NO_RELAUNCH_PROMPT = '1';
 process.env.PRISM_DISABLE_SHORTCUT_SYNC = '1';
@@ -34,21 +34,23 @@ const MANAGED_BLOCKED_REPO_ACTIONS = new Set([
   'sync',
 ]);
 
-function readLocalPackageVersion(fallback = '1.0.8') {
-  try {
-    const pkgPath = path.join(__dirname, 'package.json');
-    if (fs.existsSync(pkgPath)) {
-      const parsed = JSON.parse(fs.readFileSync(pkgPath, 'utf8'));
-      if (parsed && typeof parsed.version === 'string' && parsed.version.trim()) {
-        return parsed.version.trim();
+function readLocalPackageVersion(fallback = '1.0.0') {
+  for (const rel of ['agy-plugin.json', 'package.json', path.join('..', 'package.json')]) {
+    try {
+      const pkgPath = path.join(__dirname, rel);
+      if (fs.existsSync(pkgPath)) {
+        const parsed = JSON.parse(fs.readFileSync(pkgPath, 'utf8'));
+        if (parsed && typeof parsed.version === 'string' && parsed.version.trim()) {
+          return parsed.version.trim();
+        }
       }
-    }
-  } catch {}
+    } catch {}
+  }
   return fallback;
 }
 
-export function createManagedUpdateServiceStub(currentVersion = '1.0.8') {
-  const ver = String(currentVersion || '1.0.8');
+export function createManagedUpdateServiceStub(currentVersion = readLocalPackageVersion()) {
+  const ver = String(currentVersion || readLocalPackageVersion());
   let channel = 'stable';
   const baseStatus = () => ({
     ok: true,
@@ -94,9 +96,9 @@ export function createManagedUpdateServiceStub(currentVersion = '1.0.8') {
   };
 }
 
-export function configureManagedDaemon(daemon, currentVersion = '1.0.8') {
+export function configureManagedDaemon(daemon, currentVersion = undefined) {
   if (!daemon || typeof daemon !== 'object') return daemon;
-  const ver = String(currentVersion || daemon.cdp?.PLUGIN_VERSION || '1.0.8');
+  const ver = String(currentVersion || daemon.cdp?.PLUGIN_VERSION || readLocalPackageVersion());
 
   const managedEnabledCheck = () => true;
   const managedUpdateCheck = async () => ({
@@ -126,13 +128,13 @@ export function configureManagedDaemon(daemon, currentVersion = '1.0.8') {
   const managedNoRestart = () => ({ scheduled: false, skipped: 'managed_by_agy_dock' });
   const managedNoDrift = () => ({ drifted: false, skipped: 'managed_by_agy_dock' });
 
-  // 1. 跳过旧版/原生 ~/.gemini/config/config.json 启停开关，由 AGY Dock 全权托管
+  // 1. Bypass legacy/native ~/.gemini/config/config.json enable gate; managed solely by AGY Dock
   daemon.enabledCheck = managedEnabledCheck;
   if (daemon.daemonLoop && typeof daemon.daemonLoop === 'object') {
     daemon.daemonLoop.enabledCheck = managedEnabledCheck;
   }
 
-  // 2. 彻底关闭定时更新、自动更新、Git 热更与自重启（兼容 v1.0.8 组合子系统与旧版门面属性）
+  // 2. Disable scheduled/auto updates, Git hot-reload, and self-restart (covers composed subsystems and legacy facade props)
   daemon._enableAutoUpdateTimer = false;
   daemon._getAutoUpdateSetting = () => 'off';
   daemon.runUpdateCheck = managedUpdateCheck;
@@ -180,7 +182,7 @@ export function configureManagedDaemon(daemon, currentVersion = '1.0.8') {
     daemon.executeRepoAction = wrapRepoAction(daemon.executeRepoAction.bind(daemon));
   }
 
-  // 3. 禁用宿主快捷方式同步与无端口重启弹窗守卫
+  // 3. Disable host shortcut sync and missing-CDP relaunch prompt guard
   if (daemon.relaunchGuard && typeof daemon.relaunchGuard === 'object') {
     daemon.relaunchGuard.isRelaunchGuardAllowed = () => false;
     daemon.relaunchGuard.maybeSyncShortcuts = () => null;
@@ -273,7 +275,7 @@ async function stopPidGracefully(pid, maxWaitMs = 2500) {
   if (!Number.isInteger(pid) || pid <= 0 || pid === process.pid) return false;
   if (!isPidAlive(pid)) return true;
 
-  // 先写入跨平台优雅停机标记文件，让 Windows/POSIX 子进程均能走 daemon.stop(false) + exit(0)
+  // Write cross-platform graceful-stop signal file first so Windows/POSIX child runs daemon.stop(false) + exit(0)
   writeJsonAtomicSafe(STOP_SIGNAL_FILE, { pid, requestedAt: Date.now() });
   const softDeadline = Date.now() + Math.min(1600, maxWaitMs);
   while (Date.now() < softDeadline) {
@@ -357,7 +359,7 @@ async function runStop(cdp) {
   removeFileSafe(STOP_SIGNAL_FILE);
   removeFileSafe(STATE_FILE);
   removeFileSafe(DAEMON_PID_FILE);
-  console.log('[obsidian-prism] stopped cleanly');
+  console.log('[agy-prism-studio] stopped cleanly');
 }
 
 async function runDaemon(cdp, cliPort) {
@@ -384,11 +386,11 @@ async function runDaemon(cdp, cliPort) {
 
   const targetPortMeta = overridePort || discoveredPort || cliPort || null;
 
-  // 幂等单例保护：若已有同目录守护在跑且端口一致，直接退出 0
+  // Idempotent singleton guard: if daemon for this dir is already running on the same port, exit 0
   if (activePids.length > 0) {
     const prevOverride = state?.overridePort ?? null;
     if (prevOverride === overridePort) {
-      console.log(`[obsidian-prism] already running (PID ${activePids[0]})`);
+      console.log(`[agy-prism-studio] already running (PID ${activePids[0]})`);
       return;
     }
     for (const pid of activePids) {
@@ -401,7 +403,7 @@ async function runDaemon(cdp, cliPort) {
   const daemonModUrl = pathToFileURL(path.join(__dirname, 'sidecars', 'daemon', 'main.mjs')).href;
   const { PrismDaemon } = await import(daemonModUrl);
 
-  const currentVersion = cdp?.PLUGIN_VERSION || readLocalPackageVersion('1.0.8');
+  const currentVersion = cdp?.PLUGIN_VERSION || readLocalPackageVersion();
   const managedUpdateStub = createManagedUpdateServiceStub(currentVersion);
 
   const daemon = new PrismDaemon({
@@ -423,7 +425,7 @@ async function runDaemon(cdp, cliPort) {
 
   daemon.start({ claimPid: true, watchFiles: false });
   console.log(
-    `[obsidian-prism] daemon started (PID ${process.pid}, mode=${overridePort ? `port:${overridePort}` : 'auto-discover'}, managed=agy-dock)`
+    `[agy-prism-studio] daemon started (PID ${process.pid}, mode=${overridePort ? `port:${overridePort}` : 'auto-discover'}, managed=agy-dock)`
   );
 
   let stopping = false;
@@ -460,10 +462,10 @@ async function runDaemon(cdp, cliPort) {
     });
   }
   process.on('uncaughtException', (err) => {
-    console.error('[obsidian-prism] uncaughtException:', err?.stack || err);
+    console.error('[agy-prism-studio] uncaughtException:', err?.stack || err);
   });
   process.on('unhandledRejection', (err) => {
-    console.error('[obsidian-prism] unhandledRejection:', err?.stack || err);
+    console.error('[agy-prism-studio] unhandledRejection:', err?.stack || err);
   });
 }
 
@@ -491,7 +493,7 @@ const isEntryCli =
 
 if (isEntryCli) {
   main().catch((err) => {
-    console.error('[obsidian-prism] fatal:', err?.stack || err);
+    console.error('[agy-prism-studio] fatal:', err?.stack || err);
     process.exit(1);
   });
 }

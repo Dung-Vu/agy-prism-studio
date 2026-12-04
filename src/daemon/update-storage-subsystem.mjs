@@ -1,4 +1,4 @@
-// Obsidian Prism 更新与存储守卫子系统（UpdateStorageSubsystem：封装更新检查、Git 热更、存储体检弹窗、退出归档、GoMemLimit、Addons 与卸载，无原型 Mixin）
+// AGY Prism Studio update & storage guard subsystem (update checks, Git hot-sync, storage toast, quit-and-archive, GoMemLimit, addons, and uninstall)
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
@@ -392,8 +392,8 @@ export class UpdateStorageSubsystem {
   }
 
   /**
-   * 源码或核心通道热更新后，待 RPC 响应回传完毕再优雅停机并拉起新 ESM 守护进程。
-   * 绝不触碰宿主 Antigravity.exe 或 language_server，仅优雅退出并重启当前插件自身旧 ESM 进程。
+   * After source or core-channel hot-update, wait for RPC response delivery before gracefully stopping and spawning the new ESM daemon.
+   * Never touches host Antigravity.exe or language_server; only gracefully restarts this plugin's own ESM process.
    */
   scheduleDaemonRestart({ reason = 'hot-reload', delayMs = null } = {}) {
     if (this._restartScheduled) {

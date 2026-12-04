@@ -1,4 +1,4 @@
-// 输入框桌宠栖息地 11 款像素摆件池与纯 GPU 三层环境光回归单测
+// Regression tests for composer mascot habitat (11 pixel props pool) and pure-GPU 3-layer ambient lights
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

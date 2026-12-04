@@ -1,4 +1,4 @@
-// 后端服务、Daemon、Sidecar 与 CLI 共享语言解析与模板格式化引擎（L0 纯 CJS，零内部依赖）
+// Shared locale resolver and template formatter for backend services, Daemon, Sidecar, and CLI (L0 pure CJS, 0 internal deps)
 'use strict';
 
 const SUPPORTED_SERVICE_LOCALES = Object.freeze([

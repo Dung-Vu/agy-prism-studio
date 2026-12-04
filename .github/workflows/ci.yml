@@ -16,7 +16,6 @@ concurrency:
 jobs:
   gates:
     name: Architecture & Security Gates
-    if: github.event.repository.private == false
     runs-on: ubuntu-latest
 
     steps:
@@ -37,7 +36,6 @@ jobs:
   test:
     name: Node ${{ matrix.node }} (${{ matrix.os }})
     needs: gates
-    if: github.event.repository.private == false
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false

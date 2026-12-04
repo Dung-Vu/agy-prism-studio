@@ -54,17 +54,22 @@ final class OperationResult {
 }
 
 enum InstallerCore {
-    static let launchAgentLabel = "io.github.rmvdesi.obsidian-prism"
-    static let launchAgentFileName = "io.github.rmvdesi.obsidian-prism.plist"
-    static let watcherExeName = "obsidian-prism-watcher"
-    static let selfInstalledExeName = "obsidian-prism-installer"
+    static let launchAgentLabel = "io.github.dung-vu.agy-prism-studio"
+    static let legacyLaunchAgentLabel = "io.github.rmvdesi.obsidian-prism"
+    static let launchAgentFileName = "io.github.dung-vu.agy-prism-studio.plist"
+    static let legacyLaunchAgentFileName = "io.github.rmvdesi.obsidian-prism.plist"
+    static let watcherExeName = "agy-prism-studio-watcher"
+    static let legacyWatcherExeName = "obsidian-prism-watcher"
+    static let selfInstalledExeName = "agy-prism-studio-installer"
     static let launcherBundleName = "Antigravity Prism.app"
-    static let launcherBundleId = "io.github.rmvdesi.obsidian-prism.launcher"
-    static let launcherMarkerRelPath = "Contents/Resources/.obsidian-prism-launcher"
+    static let launcherBundleId = "io.github.dung-vu.agy-prism-studio.launcher"
+    static let legacyLauncherBundleId = "io.github.rmvdesi.obsidian-prism.launcher"
+    static let launcherMarkerRelPath = "Contents/Resources/.agy-prism-studio-launcher"
+    static let legacyLauncherMarkerRelPath = "Contents/Resources/.obsidian-prism-launcher"
 
     static func getDefaultInstallDir() -> String {
         let home = FileManager.default.homeDirectoryForCurrentUser.path
-        return (home as NSString).appendingPathComponent("Library/Application Support/obsidian-prism")
+        return (home as NSString).appendingPathComponent("Library/Application Support/agy-prism-studio")
     }
 
     static func resolveNativePluginDir(opts: InstallerOptions, resolvedInstallDir: String) -> String {
@@ -187,7 +192,7 @@ enum InstallerCore {
                     "Stopped local background daemon (PID \(pid))"))
             }
         }
-        // 清理命令行精确指向当前 pluginDir 入口脚本的残留孤儿 daemon（组合完整路径 + argv[0] 白名单 + 排除自身与父进程）
+        // Clean orphan daemons targeting this pluginDir entry script (exact path + argv[0] allowlist, excluding self/parent).
         let rawStdDir = URL(fileURLWithPath: pluginDir).standardizedFileURL.path
         let stdDirClean = (rawStdDir.count > 1 && rawStdDir.hasSuffix("/")) ? String(rawStdDir.dropLast()) : rawStdDir
         let sysNormDir = normalizeSystemRootPrefix(pluginDir)
@@ -378,11 +383,14 @@ enum InstallerCore {
     }
 
     static func unloadLaunchAgent() {
-        let plistPath = getLaunchAgentPlistPath()
         let uid = getuid()
-        _ = runProcessSync(executable: "/bin/launchctl", arguments: ["bootout", "gui/\(uid)/\(launchAgentLabel)"])
-        if FileManager.default.fileExists(atPath: plistPath) {
-            _ = runProcessSync(executable: "/bin/launchctl", arguments: ["unload", "-w", plistPath])
+        let agentsDir = (getLaunchAgentPlistPath() as NSString).deletingLastPathComponent
+        for (lbl, file) in [(launchAgentLabel, launchAgentFileName), (legacyLaunchAgentLabel, legacyLaunchAgentFileName)] {
+            let plistPath = (agentsDir as NSString).appendingPathComponent(file)
+            _ = runProcessSync(executable: "/bin/launchctl", arguments: ["bootout", "gui/\(uid)/\(lbl)"])
+            if FileManager.default.fileExists(atPath: plistPath) {
+                _ = runProcessSync(executable: "/bin/launchctl", arguments: ["unload", "-w", plistPath])
+            }
         }
     }
 
@@ -437,7 +445,7 @@ enum InstallerCore {
         if !sysNormLower.isEmpty && !dirCandidates.contains(sysNormLower) {
             dirCandidates.append(sysNormLower)
         }
-        let watcherNameLower = watcherExeName.lowercased()
+        let watcherNamesLower = [watcherExeName.lowercased(), legacyWatcherExeName.lowercased()]
         let ps = runProcessSync(executable: "/bin/ps", arguments: ["-ax", "-o", "pid=,command="])
         for rawLine in ps.stdout.components(separatedBy: CharacterSet.newlines) {
             let line = rawLine.trimmingCharacters(in: .whitespaces)
@@ -446,9 +454,11 @@ enum InstallerCore {
             guard parts.count == 2, let pid = Int32(parts[0]) else { continue }
             let cmd = String(parts[1]).replacingOccurrences(of: "\\", with: "/").lowercased()
             let matchesWatcher = dirCandidates.contains { base in
-                let expectedExe = (base == "/" ? "" : base) + "/" + watcherNameLower
-                return matchesExactCommandPath(cmd, exactPath: expectedExe) ||
-                    (cmd.contains(watcherNameLower) && cmd.contains("--dir") && matchesExactCommandPath(cmd, exactPath: base))
+                watcherNamesLower.contains { wName in
+                    let expectedExe = (base == "/" ? "" : base) + "/" + wName
+                    return matchesExactCommandPath(cmd, exactPath: expectedExe) ||
+                        (cmd.contains(wName) && cmd.contains("--dir") && matchesExactCommandPath(cmd, exactPath: base))
+                }
             }
             if matchesWatcher {
                 _ = terminatePid(pid)
@@ -465,7 +475,7 @@ enum InstallerCore {
             guard parts.count == 2, let pid = Int32(parts[0]) else { continue }
             let cmd = String(parts[1]).lowercased()
             if cmd.contains("node") &&
-                (cmd.contains("obsidian-prism") || cmd.contains("agy-claude-style")) &&
+                (cmd.contains("agy-prism-studio") || cmd.contains("obsidian-prism") || cmd.contains("agy-claude-style")) &&
                 cmd.contains("inject.js") &&
                 cmd.contains("--watch") {
                 if terminatePid(pid) {
@@ -626,7 +636,7 @@ enum InstallerCore {
                         "Tệp nguồn không tồn tại: \(src)",
                         "Source file does not exist: \(src)"))
                 }
-                // 先拷贝至同目录唯一临时路径再原子替换，复制失败绝不丢失原目标
+                // Copy to a same-dir unique temp path first, then replace atomically so failure never loses target.
                 try fm.copyItem(atPath: src, toPath: tmpPath)
                 copiedTmp = true
 
@@ -655,7 +665,7 @@ enum InstallerCore {
                     }
                 }
 
-                // 目录或 rename 受阻时采用可回滚 .old 两阶段替换
+                // Fall back to rollbackable .old two-stage swap when dir or rename is blocked.
                 clearReadOnlyPermissionsNoSymlink(dest)
                 if isSymbolicLink(dest) {
                     throw CdpError(InstallerI18n.tr(
@@ -712,31 +722,23 @@ enum InstallerCore {
         }
     }
 
+    private static func cleanupLegacyObsidianInstall(installDir: String, cleanAutostart: Bool, migrateConfig: Bool, log: ((String) -> Void)?) {
+        let legacyPlist = ((getLaunchAgentPlistPath() as NSString).deletingLastPathComponent as NSString).appendingPathComponent(legacyLaunchAgentFileName)
+        InstallManifestHelper.cleanupLegacyObsidianInstall(
+            installDir: installDir, defaultInstallDir: getDefaultInstallDir(), cleanAutostart: cleanAutostart,
+            migrateConfig: migrateConfig, legacyPlistPath: legacyPlist,
+            stopWatcher: { dir, noAuto in stopWatcherInDir(dir, noAutostart: noAuto, log: log) },
+            isDangerousRoot: isDangerousRootPath, isSymbolicLink: isSymbolicLink,
+            isValidConfig: isValidConfigJsonFile, clearReadOnly: { clearReadOnlyPermissionsNoSymlink($0) })
+    }
+
     private static func cleanupLegacySiblingPluginDir(_ pluginDir: String, log: ((String) -> Void)?) {
-        guard !pluginDir.isEmpty else { return }
-        let fm = FileManager.default
-        let normPlugin = URL(fileURLWithPath: pluginDir).standardizedFileURL.path
-        let parent = (normPlugin as NSString).deletingLastPathComponent
-        guard !parent.isEmpty else { return }
-        let legacyDir = (parent as NSString).appendingPathComponent("antigravity-prism")
-        guard legacyDir != normPlugin,
-              fm.fileExists(atPath: legacyDir),
-              !isDangerousRootPath(legacyDir),
-              !isSymbolicLink(legacyDir) else {
-            return
-        }
-        stopNativeDaemonInDir(legacyDir, log: log)
-        let legacyCfg = (legacyDir as NSString).appendingPathComponent("config.json")
-        let targetCfg = (normPlugin as NSString).appendingPathComponent("config.json")
-        if isValidConfigJsonFile(legacyCfg) && !fm.fileExists(atPath: targetCfg) && !isSymbolicLink(targetCfg) {
-            try? fm.copyItem(atPath: legacyCfg, toPath: targetCfg)
-        }
-        clearReadOnlyPermissionsNoSymlink(legacyDir)
-        if (try? fm.removeItem(atPath: legacyDir)) != nil {
-            log?(InstallerI18n.tr(
-                "Đã dọn thư mục plugin tạm cũ: \(legacyDir)",
-                "Cleaned up legacy temporary plugin directory: \(legacyDir)"))
-        }
+        InstallManifestHelper.cleanupLegacySiblingPluginDirs(
+            pluginDir: pluginDir, stopDaemon: { stopNativeDaemonInDir($0, log: log) },
+            isDangerousRoot: isDangerousRootPath, isSymbolicLink: isSymbolicLink,
+            isValidConfig: isValidConfigJsonFile, isRegularFile: isRegularFileNoSymlink,
+            clearReadOnly: { clearReadOnlyPermissionsNoSymlink($0) },
+            onCleaned: { log?(InstallerI18n.tr("Đã dọn thư mục plugin tạm cũ: \($0)", "Cleaned up legacy temporary plugin directory: \($0)")) })
     }
 
     // MARK: - Lossless macOS Wrapper Launcher (~/Applications/Antigravity Prism.app)
@@ -876,35 +878,12 @@ enum InstallerCore {
     }
 
     static func isManagedLauncherBundle(at appPath: String) -> Bool {
-        guard !appPath.isEmpty, !isUnsafeSymlinkPath(appPath) else { return false }
-        let fm = FileManager.default
-        var isDir: ObjCBool = false
-        guard fm.fileExists(atPath: appPath, isDirectory: &isDir), isDir.boolValue else {
-            return false
-        }
-        let contentsDir = (appPath as NSString).appendingPathComponent("Contents")
-        if isUnsafeSymlinkPath(contentsDir) { return false }
-        let resourcesDir = (contentsDir as NSString).appendingPathComponent("Resources")
-        if isUnsafeSymlinkPath(resourcesDir) { return false }
-
-        let markerPath = (appPath as NSString).appendingPathComponent(launcherMarkerRelPath)
-        if !isUnsafeSymlinkPath(markerPath),
-           isRegularFileNoSymlink(markerPath),
-           let raw = try? String(contentsOfFile: markerPath, encoding: .utf8),
-           let obj = try? MiniJson.parseObject(raw.trimmingCharacters(in: .whitespacesAndNewlines)),
-           obj["managedBy"]?.stringValue == "obsidian-prism" {
-            return true
-        }
-
-        let plistPath = (contentsDir as NSString).appendingPathComponent("Info.plist")
-        if !isUnsafeSymlinkPath(plistPath),
-           isRegularFileNoSymlink(plistPath),
-           let dict = NSDictionary(contentsOfFile: plistPath),
-           let bundleId = dict["CFBundleIdentifier"] as? String,
-           bundleId == launcherBundleId {
-            return true
-        }
-        return false
+        return InstallManifestHelper.isManagedLauncherBundle(
+            at: appPath,
+            markerRelPaths: [launcherMarkerRelPath, legacyLauncherMarkerRelPath],
+            bundleIds: [launcherBundleId, legacyLauncherBundleId],
+            isUnsafeSymlink: isUnsafeSymlinkPath,
+            isRegularFile: isRegularFileNoSymlink)
     }
 
     static func generateLauncherInfoPlist(version: String) -> String {
@@ -925,7 +904,7 @@ enum InstallerCore {
             "#!/bin/sh",
             "set -eu",
             "",
-            "# Obsidian Prism lossless wrapper launcher (never modifies Antigravity.app)",
+            "# AGY Prism Studio lossless wrapper launcher (never modifies Antigravity.app)",
             "PREFERRED_APP=\(quotedTarget)",
             "",
             "resolve_target_app() {",
@@ -1001,7 +980,7 @@ enum InstallerCore {
             "      cmd = $0",
             "      sub(/^[[:space:]]*[0-9]+[[:space:]]+/, \"\", cmd)",
             "      low = tolower(cmd)",
-            "      if (index(low, \"sidecars/daemon/main.mjs\") > 0 || index(low, \"/daemon/main.mjs\") > 0 || index(low, \"sidecar_sdk\") > 0 || index(low, \"obsidian-prism\") > 0 || index(low, \"antigravity-prism\") > 0 || index(low, \"agy-claude-style\") > 0 || index(low, \"/watch.js\") > 0) next",
+            "      if (index(low, \"sidecars/daemon/main.mjs\") > 0 || index(low, \"/daemon/main.mjs\") > 0 || index(low, \"sidecar_sdk\") > 0 || index(low, \"agy-prism-studio\") > 0 || index(low, \"obsidian-prism\") > 0 || index(low, \"antigravity-prism\") > 0 || index(low, \"agy-claude-style\") > 0 || index(low, \"/watch.js\") > 0) next",
             "      if (index(low, macos_pfx) > 0 || index(low, fw_pfx) > 0) print pid",
             "    }",
             "  '",
@@ -1038,13 +1017,13 @@ enum InstallerCore {
             "      PROMPT_BTN=\"Mở lại với Prism\"",
             "      KEEP_BTN=\"Tiếp tục chạy\"",
             "      PROMPT_TITLE=\"Antigravity Prism\"",
-            "      PROMPT_MSG=\"$(printf 'Antigravity hiện đang chạy nhưng chưa bật --remote-debugging-port=0.\\n\\nMở lại Antigravity an toàn ngay để bật Obsidian Prism?')\"",
+            "      PROMPT_MSG=\"$(printf 'Antigravity hiện đang chạy nhưng chưa bật --remote-debugging-port=0.\\n\\nMở lại Antigravity an toàn ngay để bật AGY Prism Studio?')\"",
             "      ;;",
             "    *)",
             "      PROMPT_BTN=\"Relaunch with Prism\"",
             "      KEEP_BTN=\"Keep Running\"",
             "      PROMPT_TITLE=\"Antigravity Prism\"",
-            "      PROMPT_MSG=\"$(printf 'Antigravity is currently running without --remote-debugging-port=0.\\n\\nGracefully relaunch Antigravity now to enable Obsidian Prism?')\"",
+            "      PROMPT_MSG=\"$(printf 'Antigravity is currently running without --remote-debugging-port=0.\\n\\nGracefully relaunch Antigravity now to enable AGY Prism Studio?')\"",
             "      ;;",
             "  esac",
             "  USER_CHOICE=\"$(/usr/bin/osascript - \"$PROMPT_MSG\" \"$PROMPT_TITLE\" \"$KEEP_BTN\" \"$PROMPT_BTN\" <<'APPLESCRIPT' 2>/dev/null || true",
@@ -1129,7 +1108,7 @@ enum InstallerCore {
         if fm.fileExists(atPath: normAppPath) {
             guard isManagedLauncherBundle(at: normAppPath) else {
                 throw CdpError(InstallerI18n.tr(
-                    "Từ chối ghi đè ứng dụng trùng tên không do Obsidian Prism quản lý: \(normAppPath)",
+                    "Từ chối ghi đè ứng dụng trùng tên không do AGY Prism Studio quản lý: \(normAppPath)",
                     "Refused to overwrite existing unmanaged app with the same name: \(normAppPath)"))
             }
         }
@@ -1163,7 +1142,7 @@ enum InstallerCore {
         let launchScript = generateLauncherShellScript(targetApp: resolvedTargetApp)
         let isoFmt = ISO8601DateFormatter()
         let markerObj: [String: JsonValue] = [
-            "managedBy": .string("obsidian-prism"),
+            "managedBy": .string("agy-prism-studio"),
             "bundleIdentifier": .string(launcherBundleId),
             "version": .string(version),
             "targetApp": .string(resolvedTargetApp),
@@ -1179,6 +1158,10 @@ enum InstallerCore {
         try atomicWriteFileNoFollow(data: Data(plistContent.utf8), toFile: plistPath, mode: mode_t(0o644))
         try atomicWriteFileNoFollow(data: Data("APPL????".utf8), toFile: pkgInfoPath, mode: mode_t(0o644))
         try atomicWriteFileNoFollow(data: Data(markerJson.utf8), toFile: markerPath, mode: mode_t(0o644))
+        let legacyMarkerPath = (normAppPath as NSString).appendingPathComponent(legacyLauncherMarkerRelPath)
+        if !isUnsafeSymlinkPath(legacyMarkerPath) && isRegularFileNoSymlink(legacyMarkerPath) {
+            try? fm.removeItem(atPath: legacyMarkerPath)
+        }
         try atomicWriteFileNoFollow(data: Data(launchScript.utf8), toFile: launchPath, mode: mode_t(0o755))
 
         if let resPath = Bundle.main.resourcePath {
@@ -1215,8 +1198,8 @@ enum InstallerCore {
         }
         guard isManagedLauncherBundle(at: normAppPath) else {
             log?(InstallerI18n.tr(
-                "[!] Bỏ qua gỡ bỏ \(normAppPath): thiếu dấu hiệu quản lý của trình khởi chạy Obsidian Prism",
-                "[!] Skipping removal of \(normAppPath): missing Obsidian Prism launcher marker"))
+                "[!] Bỏ qua gỡ bỏ \(normAppPath): thiếu dấu hiệu quản lý của trình khởi chạy AGY Prism Studio",
+                "[!] Skipping removal of \(normAppPath): missing AGY Prism Studio launcher marker"))
             return false
         }
         clearReadOnlyPermissionsNoSymlink(normAppPath)
@@ -1308,6 +1291,7 @@ enum InstallerCore {
                     "Install directory or its parent chain contains a symbolic link; operation refused: \(installDir)"))
             }
             try fm.createDirectory(atPath: installDir, withIntermediateDirectories: true, attributes: nil)
+            cleanupLegacyObsidianInstall(installDir: installDir, cleanAutostart: !opts.noAutostart, migrateConfig: true) { msg in report(46, msg) }
             if !pluginDir.isEmpty {
                 currentTargetPath = pluginDir
                 let pluginStopRoot = resolveInstallChainStopRoot(pluginDir)
@@ -1526,8 +1510,8 @@ enum InstallerCore {
                     if result.nativeDaemonStarted {
                         let errDesc = spawnErr?.localizedDescription ?? InstallerI18n.tr("Lỗi không xác định", "Unknown error")
                         let warn = InstallerI18n.tr(
-                            "[!] Khởi chạy obsidian-prism-watcher độc lập thất bại (không nghiêm trọng; daemon nền cục bộ vẫn đang chạy): \(errDesc)",
-                            "[!] Failed to launch standalone obsidian-prism-watcher (non-fatal; local background daemon is running): \(errDesc)")
+                            "[!] Khởi chạy agy-prism-studio-watcher độc lập thất bại (không nghiêm trọng; daemon nền cục bộ vẫn đang chạy): \(errDesc)",
+                            "[!] Failed to launch standalone agy-prism-studio-watcher (non-fatal; local background daemon is running): \(errDesc)")
                         result.warnings.append(warn)
                         report(84, warn)
                     } else if let err = spawnErr {
@@ -1550,8 +1534,8 @@ enum InstallerCore {
                     if let pages = try? CdpHelper.listPages(port: port) {
                         cdpReachable = true
                         let logContent = (try? String(contentsOfFile: watchLogPath, encoding: .utf8)) ?? ""
-                        let watcherInjected = logContent.contains("[✓] Đã nạp obsidian-prism:") ||
-                            logContent.contains("[✓] Injected obsidian-prism:") ||
+                        let watcherInjected = logContent.contains("[✓] Đã nạp agy-prism-studio:") ||
+                            logContent.contains("[✓] Injected agy-prism-studio:") ||
                             (!pluginDir.isEmpty && CdpHelper.isNativeDaemonAlive(pluginDir: pluginDir))
                         if !pages.isEmpty && watcherInjected {
                             var allReady = true
@@ -1607,8 +1591,8 @@ enum InstallerCore {
             } else if opts.cdpPort == nil, CdpHelper.findBareAntigravityMainProcess() != nil {
                 result.bareHostDetected = true
                 result.headline = InstallerI18n.tr(
-                    "Đã cài đặt! Mở lại Antigravity một lần để bật Obsidian Prism",
-                    "Installed! Relaunch Antigravity once to activate Obsidian Prism")
+                    "Đã cài đặt! Mở lại Antigravity một lần để bật AGY Prism Studio",
+                    "Installed! Relaunch Antigravity once to activate AGY Prism Studio")
                 result.detail = InstallerI18n.tr(
                     "Antigravity (v2.33.0+) đang chạy nhưng chưa có cờ cổng cầu nối CDP (--remote-debugging-port=0). Mở lại kèm cờ này để kích hoạt ngay.",
                     "Antigravity (v2.33.0+) is currently running without the local optical bridge flag (--remote-debugging-port=0). Relaunch with the flag to activate immediately.")
@@ -1658,7 +1642,7 @@ enum InstallerCore {
         return false
     }
 
-    /// 检查路径是否为符号链接；除明确 ENOENT（目标不存在）外，所有 attributesOfItem 异常均 Fail-Closed 返回 true（视为不安全）。
+    /// Check whether path is a symlink; fail closed (true) on any attributesOfItem error other than ENOENT.
     private static func isSymbolicLink(_ path: String) -> Bool {
         guard !path.isEmpty else { return true }
         do {
@@ -1737,7 +1721,7 @@ enum InstallerCore {
         }
         if !underAllowed { return false }
         let segments = norm.split(separator: "/").map { $0.lowercased() }
-        return segments.contains("telemetry") || segments.contains("obsidian-prism")
+        return segments.contains("telemetry") || segments.contains("agy-prism-studio")
     }
 
     private static func resolveAllowedAddonsOverrideDir(_ candidate: String, geminiRoot: String) -> (path: String, stopRoot: String)? {
@@ -1751,7 +1735,7 @@ enum InstallerCore {
            segments.contains("antigravity-spark") {
             return nil
         }
-        guard segments.contains("addons") || segments.contains("obsidian-prism") else {
+        guard segments.contains("addons") || segments.contains("agy-prism-studio") else {
             return nil
         }
         let home = normalizeSystemRootPrefix(FileManager.default.homeDirectoryForCurrentUser.path)
@@ -1780,7 +1764,7 @@ enum InstallerCore {
         let trimmed = candidate.trimmingCharacters(in: .whitespacesAndNewlines)
         if trimmed.isEmpty { return nil }
         let normFile = normalizeSystemRootPrefix(trimmed)
-        if normFile.isEmpty || (normFile as NSString).lastPathComponent.lowercased() != "obsidian-prism-usage-rollup-cache.json" {
+        if normFile.isEmpty || (normFile as NSString).lastPathComponent.lowercased() != "agy-prism-studio-usage-rollup-cache.json" {
             return nil
         }
         let parentDir = (normFile as NSString).deletingLastPathComponent
@@ -1881,7 +1865,7 @@ enum InstallerCore {
         do {
             try fm.createDirectory(atPath: hostCfgDir, withIntermediateDirectories: true, attributes: nil)
             guard !isSymbolicLink(hostCfgDir) else { return }
-            let backupPath = (hostCfgDir as NSString).appendingPathComponent("obsidian-prism-config.backup.json")
+            let backupPath = (hostCfgDir as NSString).appendingPathComponent("agy-prism-studio-config.backup.json")
             guard !isSymbolicLink(backupPath) else { return }
             let tmpPath = backupPath + ".tmp.\(getpid())"
             if fm.fileExists(atPath: tmpPath) { try? fm.removeItem(atPath: tmpPath) }
@@ -1903,7 +1887,7 @@ enum InstallerCore {
               !hostCfgDir.isEmpty, !isSymbolicLink(hostCfgDir) else {
             return false
         }
-        let backupPath = (hostCfgDir as NSString).appendingPathComponent("obsidian-prism-config.backup.json")
+        let backupPath = (hostCfgDir as NSString).appendingPathComponent("agy-prism-studio-config.backup.json")
         guard isValidConfigJsonFile(backupPath), !isSymbolicLink(installCfg) else { return false }
         do {
             try fm.copyItem(atPath: backupPath, toPath: installCfg)
@@ -1914,7 +1898,7 @@ enum InstallerCore {
     }
 
     private static func purgeUserPluginData(pluginDir: String) {
-        // 绝对红线：严禁触碰 conversations_archive、Antigravity-Spark、prism-knowledge-space
+        // Hard redline: never touch conversations_archive, Antigravity-Spark, or prism-knowledge-space.
         let fm = FileManager.default
         let hostCfgDir: String? = CdpHelper.resolveHostGeminiConfigDir(pluginDir: pluginDir)
         let geminiRoot: String? = {
@@ -1926,30 +1910,24 @@ enum InstallerCore {
 
         if let cfgDir = hostCfgDir, !cfgDir.isEmpty, fm.fileExists(atPath: cfgDir), !isSymbolicLink(cfgDir) {
             let exactFiles = [
-                "obsidian-prism-config.backup.json",
-                "obsidian-prism-thought.json",
-                "obsidian-prism-thought-cache.json",
-                "obsidian-prism-usage-rollup-cache.json",
-                "obsidian-prism-storage-guard-state.json",
-                "obsidian-prism-sidebar.json",
-                "obsidian-prism-sidebar.json.lock",
-                "obsidian-prism-wallpaper.json",
-                "obsidian-prism-suggester.json",
+                "agy-prism-studio-config.backup.json",
+                "agy-prism-studio-thought.json",
+                "agy-prism-studio-thought-cache.json",
+                "agy-prism-studio-usage-rollup-cache.json",
+                "agy-prism-studio-storage-guard-state.json",
+                "agy-prism-studio-sidebar.json",
+                "agy-prism-studio-sidebar.json.lock",
+                "agy-prism-studio-wallpaper.json",
+                "agy-prism-studio-suggester.json",
             ]
             for name in exactFiles {
                 let fp = (cfgDir as NSString).appendingPathComponent(name)
-                if fm.fileExists(atPath: fp) && !isSymbolicLink(fp) {
-                    try? fm.removeItem(atPath: fp)
-                }
+                if fm.fileExists(atPath: fp) && !isSymbolicLink(fp) { try? fm.removeItem(atPath: fp) }
             }
             if let entries = try? fm.contentsOfDirectory(atPath: cfgDir) {
-                for name in entries {
-                    if name.hasPrefix("obsidian-prism-sidebar.json.v1") && name.hasSuffix(".bak") {
-                        let fp = (cfgDir as NSString).appendingPathComponent(name)
-                        if !isSymbolicLink(fp) {
-                            try? fm.removeItem(atPath: fp)
-                        }
-                    }
+                for name in entries where name.hasPrefix("agy-prism-studio-sidebar.json.v1") && name.hasSuffix(".bak") {
+                    let fp = (cfgDir as NSString).appendingPathComponent(name)
+                    if !isSymbolicLink(fp) { try? fm.removeItem(atPath: fp) }
                 }
             }
 
@@ -1962,7 +1940,7 @@ enum InstallerCore {
                     : ""
             } else if !gRoot.isEmpty {
                 telemetryDir = ((gRoot as NSString).appendingPathComponent("antigravity") as NSString)
-                    .appendingPathComponent("sidecar_data/obsidian-prism/telemetry")
+                    .appendingPathComponent("sidecar_data/agy-prism-studio/telemetry")
             } else {
                 telemetryDir = ""
             }
@@ -1980,7 +1958,7 @@ enum InstallerCore {
                 addonsTarget = resolveAllowedAddonsOverrideDir(envAddons, geminiRoot: gRoot)
             } else if !gRoot.isEmpty {
                 let defAddons = ((gRoot as NSString).appendingPathComponent("antigravity") as NSString)
-                    .appendingPathComponent("sidecar_data/obsidian-prism/addons")
+                    .appendingPathComponent("sidecar_data/agy-prism-studio/addons")
                 addonsTarget = (normalizeSystemRootPrefix(defAddons), normalizeSystemRootPrefix(gRoot))
             } else {
                 addonsTarget = nil
@@ -1995,6 +1973,11 @@ enum InstallerCore {
                     try? fm.removeItem(atPath: target.path)
                 }
             }
+
+            InstallManifestHelper.purgeLegacyAndCompileCache(
+                cfgDir: cfgDir, geminiRoot: gRoot, exactFiles: exactFiles,
+                normalizePrefix: normalizeSystemRootPrefix, isDangerousRoot: isDangerousRootPath,
+                isSymbolicLink: isSymbolicLink, hasSymlinkInChain: { hasSymbolicLinkInChain($0, stopRoot: $1) })
         }
 
         let envUsageCache = ProcessInfo.processInfo.environment["PRISM_USAGE_CACHE_PATH"]?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
@@ -2175,11 +2158,13 @@ enum InstallerCore {
                 "Đang gỡ mục tự khởi chạy LaunchAgent...",
                 "Removing LaunchAgent auto-start item..."))
             unloadLaunchAgent()
-            let plistPath = getLaunchAgentPlistPath()
-            if FileManager.default.fileExists(atPath: plistPath) {
-                try? FileManager.default.removeItem(atPath: plistPath)
+            let agentsDir = (getLaunchAgentPlistPath() as NSString).deletingLastPathComponent
+            for file in [launchAgentFileName, legacyLaunchAgentFileName] {
+                let p = (agentsDir as NSString).appendingPathComponent(file)
+                if FileManager.default.fileExists(atPath: p) && !isSymbolicLink(p) { try? FileManager.default.removeItem(atPath: p) }
             }
         }
+        cleanupLegacyObsidianInstall(installDir: installDir, cleanAutostart: cleanLaunchAgent, migrateConfig: false, log: nil)
 
         if !opts.purgeData {
             backupUserConfigBeforeUninstall(installDir: installDir, pluginDir: pluginDir)
@@ -2270,7 +2255,7 @@ final class InstallerAppDelegate: NSObject, NSApplicationDelegate, NSWindowDeleg
         mainMenu.addItem(appMenuItem)
         let appMenu = NSMenu()
         appMenu.addItem(NSMenuItem(
-            title: InstallerI18n.tr("Thoát Obsidian Prism", "Quit Obsidian Prism"),
+            title: InstallerI18n.tr("Thoát AGY Prism Studio", "Quit AGY Prism Studio"),
             action: #selector(NSApplication.terminate(_:)),
             keyEquivalent: "q"
         ))
@@ -2308,8 +2293,8 @@ final class InstallerAppDelegate: NSObject, NSApplicationDelegate, NSWindowDeleg
             defer: false
         )
         win.title = InstallerI18n.tr(
-            "Trình cài đặt Obsidian Prism",
-            "Obsidian Prism Installer")
+            "Trình cài đặt AGY Prism Studio",
+            "AGY Prism Studio Installer")
         win.appearance = NSAppearance(named: .aqua)
         win.backgroundColor = Self.srgb(248, 246, 243)
         win.isReleasedWhenClosed = false
@@ -2330,8 +2315,8 @@ final class InstallerAppDelegate: NSObject, NSApplicationDelegate, NSWindowDeleg
         header.addSubview(iconView)
 
         let titleLabel = NSTextField(labelWithString: InstallerI18n.tr(
-            "Trình cài đặt Obsidian Prism",
-            "Obsidian Prism Installer"))
+            "Trình cài đặt AGY Prism Studio",
+            "AGY Prism Studio Installer"))
         titleLabel.frame = NSRect(x: 76, y: 15, width: 492, height: 24)
         titleLabel.textColor = Self.srgb(250, 248, 245)
         titleLabel.font = NSFont.systemFont(ofSize: 17, weight: .bold)
@@ -2365,8 +2350,8 @@ final class InstallerAppDelegate: NSObject, NSApplicationDelegate, NSWindowDeleg
 
         statusDetail = NSTextField(wrappingLabelWithString: opts.uninstall
             ? InstallerI18n.tr(
-                "Xác nhận gỡ cài đặt Obsidian Prism, dừng các tiến trình nền và khôi phục giao diện gốc.",
-                "Please confirm uninstalling Obsidian Prism, stopping background processes, and restoring the native UI.")
+                "Xác nhận gỡ cài đặt AGY Prism Studio, dừng các tiến trình nền và khôi phục giao diện gốc.",
+                "Please confirm uninstalling AGY Prism Studio, stopping background processes, and restoring the native UI.")
             : InstallerI18n.tr(
                 "Đang kiểm tra sơ bộ chỉ đọc trên Antigravity Desktop; chờ xác nhận...",
                 "Running read-only preflight checks on Antigravity Desktop; waiting for your confirmation..."))
@@ -2540,8 +2525,8 @@ final class InstallerAppDelegate: NSObject, NSApplicationDelegate, NSWindowDeleg
             let alert = NSAlert()
             alert.messageText = InstallerI18n.tr("Xác nhận gỡ cài đặt", "Confirm Uninstall")
             alert.informativeText = InstallerI18n.tr(
-                "Xác nhận gỡ cài đặt Obsidian Prism và khôi phục giao diện gốc Antigravity Desktop?",
-                "Are you sure you want to uninstall Obsidian Prism and restore the native Antigravity Desktop UI?")
+                "Xác nhận gỡ cài đặt AGY Prism Studio và khôi phục giao diện gốc Antigravity Desktop?",
+                "Are you sure you want to uninstall AGY Prism Studio and restore the native Antigravity Desktop UI?")
             alert.alertStyle = .informational
             alert.addButton(withTitle: InstallerI18n.tr("Gỡ cài đặt", "Uninstall"))
             alert.addButton(withTitle: InstallerI18n.tr("Hủy", "Cancel"))
@@ -2564,7 +2549,7 @@ final class InstallerAppDelegate: NSObject, NSApplicationDelegate, NSWindowDeleg
             let fm = FileManager.default
             let ag = InstallerCore.detectAntigravityDesktop()
             let hasNative = !pluginDir.isEmpty && fm.fileExists(atPath: (pluginDir as NSString).appendingPathComponent("plugin.json"))
-            let hasWatcher = fm.fileExists(atPath: (installDir as NSString).appendingPathComponent("obsidian-prism-watcher"))
+            let hasWatcher = fm.fileExists(atPath: (installDir as NSString).appendingPathComponent("agy-prism-studio-watcher"))
             let alreadyInstalled = hasNative || hasWatcher
             let hasDir = (!pluginDir.isEmpty && fm.fileExists(atPath: pluginDir)) || fm.fileExists(atPath: installDir)
             let port = CdpHelper.readPort(overridePort: self.opts.cdpPort)
@@ -2573,8 +2558,8 @@ final class InstallerAppDelegate: NSObject, NSApplicationDelegate, NSWindowDeleg
                 self.antigravityApp = ag.appPath
                 if alreadyInstalled {
                     self.statusHeadline.stringValue = InstallerI18n.tr(
-                        "Đã phát hiện bản cài đặt Obsidian Prism",
-                        "Existing Obsidian Prism Installation Found")
+                        "Đã phát hiện bản cài đặt AGY Prism Studio",
+                        "Existing AGY Prism Studio Installation Found")
                     self.statusHeadline.textColor = Self.srgb(28, 25, 23)
                     self.statusDetail.stringValue = InstallerI18n.tr(
                         "Nhấp \"Cài lại / Nâng cấp\" để cập nhật giữ nguyên cấu hình, hoặc \"Gỡ & khôi phục\" để gỡ bỏ và khôi phục giao diện gốc.",
@@ -2582,8 +2567,8 @@ final class InstallerAppDelegate: NSObject, NSApplicationDelegate, NSWindowDeleg
                     self.installBtn.title = InstallerI18n.tr("Cài lại / Nâng cấp", "Reinstall / Upgrade")
                 } else {
                     self.statusHeadline.stringValue = InstallerI18n.tr(
-                        "Cài đặt Obsidian Prism?",
-                        "Install Obsidian Prism?")
+                        "Cài đặt AGY Prism Studio?",
+                        "Install AGY Prism Studio?")
                     self.statusHeadline.textColor = Self.srgb(28, 25, 23)
                     self.statusDetail.stringValue = InstallerI18n.tr(
                         "Triển khai plugin cục bộ và Watcher LaunchAgent mà không sửa tệp gốc Antigravity.app. Nhấp \"Cài đặt ngay\" để tiếp tục.",
@@ -2777,8 +2762,8 @@ final class InstallerAppDelegate: NSObject, NSApplicationDelegate, NSWindowDeleg
         let alert = NSAlert()
         alert.messageText = InstallerI18n.tr("Gỡ cài đặt & khôi phục giao diện gốc", "Uninstall & Restore Native UI")
         alert.informativeText = InstallerI18n.tr(
-            "Xác nhận gỡ cài đặt Obsidian Prism, dừng các tiến trình nền và khôi phục ngay giao diện gốc Antigravity?",
-            "Confirm uninstalling Obsidian Prism, stopping background processes, and immediately restoring the native Antigravity UI?")
+            "Xác nhận gỡ cài đặt AGY Prism Studio, dừng các tiến trình nền và khôi phục ngay giao diện gốc Antigravity?",
+            "Confirm uninstalling AGY Prism Studio, stopping background processes, and immediately restoring the native Antigravity UI?")
         alert.alertStyle = .warning
         alert.addButton(withTitle: InstallerI18n.tr("Gỡ cài đặt", "Uninstall"))
         alert.addButton(withTitle: InstallerI18n.tr("Hủy", "Cancel"))
@@ -2791,8 +2776,8 @@ final class InstallerAppDelegate: NSObject, NSApplicationDelegate, NSWindowDeleg
         if busy { return }
         busy = true
         statusHeadline.stringValue = InstallerI18n.tr(
-            "Đang gỡ Obsidian Prism và khôi phục giao diện gốc...",
-            "Uninstalling Obsidian Prism and restoring native UI...")
+            "Đang gỡ AGY Prism Studio và khôi phục giao diện gốc...",
+            "Uninstalling AGY Prism Studio and restoring native UI...")
         statusHeadline.textColor = Self.srgb(28, 25, 23)
         statusDetail.stringValue = InstallerI18n.tr(
             "Đang dừng tiến trình nền và dọn tệp plugin, vui lòng chờ...",
@@ -2995,7 +2980,7 @@ func runInstallerMain() -> Int32 {
                 let text = MiniJson.stringify(.object(errObj), pretty: true) + "\n"
                 try? text.write(toFile: outFile, atomically: true, encoding: .utf8)
             } else {
-                _ = fputs("[Obsidian Prism Installer] Error: \(error.localizedDescription)\n", stderr)
+                _ = fputs("[AGY Prism Studio Installer] Error: \(error.localizedDescription)\n", stderr)
             }
             if opts.popup {
                 let app = NSApplication.shared
@@ -3003,8 +2988,8 @@ func runInstallerMain() -> Int32 {
                 let alert = NSAlert()
                 alert.alertStyle = .critical
                 alert.messageText = InstallerI18n.tr(
-                    "Thao tác Obsidian Prism thất bại",
-                    "Obsidian Prism Operation Failed")
+                    "Thao tác AGY Prism Studio thất bại",
+                    "AGY Prism Studio Operation Failed")
                 alert.informativeText = error.localizedDescription
                 alert.runModal()
             }

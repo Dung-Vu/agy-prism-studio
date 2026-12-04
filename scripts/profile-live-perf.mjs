@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Obsidian Prism — 只读 CDP 实时性能采样脚本（严格仅经 Runtime.evaluate 采集原生性能指标，零写入/零副作用）
+// AGY Prism Studio — Read-only CDP live performance probe (Runtime.evaluate only, zero writes)
 import http from 'node:http';
 import path from 'node:path';
 import { createRequire } from 'node:module';
@@ -38,25 +38,25 @@ export function parseCliArgs(argv = []) {
 
 export function getHelpText() {
   return [
-    'Obsidian Prism 只读实时性能探针 (profile-live-perf)',
+    'AGY Prism Studio live performance probe (profile-live-perf)',
     '',
-    '用法:',
-    '  node scripts/profile-live-perf.mjs [选项]',
+    'Usage:',
+    '  node scripts/profile-live-perf.mjs [options]',
     '',
-    '选项:',
-    '  -h, --help            显示本帮助信息并退出',
-    '  --port <端口号>        显式指定本机 Antigravity CDP 端口（默认自动探测）',
-    '  -d, --duration <ms>   采样窗口时长，范围 500..30000 ms（默认 3000）',
-    '  --target <索引>        选择第 N 个可用主窗口目标（默认 0）',
-    '  --json                以 JSON 格式输出结果',
+    'Options:',
+    '  -h, --help            Show this help message and exit',
+    '  --port <port>         Explicitly specify local Antigravity CDP port (auto-detected by default)',
+    '  -d, --duration <ms>   Sampling window duration, 500..30000 ms (default 3000)',
+    '  --target <index>      Select the N-th eligible main window target (default 0)',
+    '  --json                Output results as JSON',
     '',
-    '安全说明:',
-    '  仅通过白名单 Runtime.evaluate 读取浏览器原生 performance / rAF / LongTask / DOM 快照，',
-    '  不修改宿主文件、不改动 DOM 状态、不调用任何受限 CDP 域。',
+    'Safety notes:',
+    '  Reads native browser performance / rAF / LongTask / DOM snapshots via allowlisted Runtime.evaluate only.',
+    '  Does not modify host files, mutate DOM state, or invoke restricted CDP domains.',
   ].join('\n');
 }
 
-// 生成在宿主页面内执行的只读异步采样表达式（自动清理 rAF 与 PerformanceObserver）
+// Build read-only async sampling expression for the host page (auto-cleans rAF and PerformanceObserver)
 export function buildPerfSampleExpression(durationMs = DEFAULT_DURATION_MS) {
   const dur = Math.max(MIN_DURATION_MS, Math.min(MAX_DURATION_MS, Math.round(Number(durationMs) || DEFAULT_DURATION_MS)));
   return `(async () => {
@@ -236,22 +236,22 @@ function fetchLoopbackJson(port, urlPath, timeoutMs = 2500) {
 export function evaluateHealthWarnings(sample) {
   const warnings = [];
   if (!sample) return ['missing-sample'];
-  if (sample.fps?.p95FrameMs > 28) warnings.push(`p95 帧间隔偏高 (${sample.fps.p95FrameMs} ms)`);
-  if (sample.longTasks?.count > 5) warnings.push(`采样窗内 LongTask 过多 (${sample.longTasks.count} 次, TBT=${sample.longTasks.totalBlockingMs} ms)`);
-  if (sample.dom?.canvasCount > 16) warnings.push(`页面 Canvas 数量偏多 (${sample.dom.canvasCount})`);
-  if (sample.dom?.totalNodes > 12000) warnings.push(`DOM 节点数较高 (${sample.dom.totalNodes})`);
-  if (sample.memory && sample.memory.usedJSHeapMB > 600) warnings.push(`JS 堆占用偏高 (${sample.memory.usedJSHeapMB} MB)`);
+  if (sample.fps?.p95FrameMs > 28) warnings.push(`High p95 frame time (${sample.fps.p95FrameMs} ms)`);
+  if (sample.longTasks?.count > 5) warnings.push(`Excessive LongTasks in window (${sample.longTasks.count} tasks, TBT=${sample.longTasks.totalBlockingMs} ms)`);
+  if (sample.dom?.canvasCount > 16) warnings.push(`High page canvas count (${sample.dom.canvasCount})`);
+  if (sample.dom?.totalNodes > 12000) warnings.push(`High DOM node count (${sample.dom.totalNodes})`);
+  if (sample.memory && sample.memory.usedJSHeapMB > 600) warnings.push(`High JS heap usage (${sample.memory.usedJSHeapMB} MB)`);
   return warnings;
 }
 
 export async function runLivePerfProfile(opts = {}) {
   const cdp = require(path.join(ROOT_DIR, 'cdp.js'));
   const port = opts.port || cdp.readPort();
-  if (!port) throw new Error(`未发现本机 Antigravity CDP 调试端口（检查 ${cdp.PORT_FILE}）`);
+  if (!port) throw new Error(`Local Antigravity CDP debug port not found (check ${cdp.PORT_FILE})`);
   const versionInfo = await fetchLoopbackJson(port, '/json/version');
   const pages = await cdp.listPages(port);
   const eligible = pages.filter((p) => cdp.isEligibleTarget(p));
-  if (!eligible.length) throw new Error(`端口 ${port} 未发现可采样的 Antigravity 主窗口`);
+  if (!eligible.length) throw new Error(`No eligible Antigravity main window found on port ${port}`);
   const idx = Math.min(eligible.length - 1, Math.max(0, Number(opts.targetIndex) || 0));
   const target = eligible[idx];
   const durationMs = Math.max(MIN_DURATION_MS, Math.min(MAX_DURATION_MS, Math.round(Number(opts.durationMs) || DEFAULT_DURATION_MS)));
@@ -276,7 +276,7 @@ export async function runLivePerfProfile(opts = {}) {
 
 export function formatPerfReport(report) {
   const lines = [
-    `=== Obsidian Prism Live Performance Profile (${report.status || 'OK'}) ===`,
+    `=== AGY Prism Studio Live Performance Profile (${report.status || 'OK'}) ===`,
     `Window   : ${report.targetTitle || 'unknown'} | Port: ${report.port || '-'} | Host: ${report.browser || 'unknown'}`,
     `Mode     : perf=${report.dom?.perfMode} | motion=${report.dom?.motionLevel} | targetFps=${report.dom?.targetFps} | view=${report.dom?.isHome ? 'home' : report.dom?.isConv ? 'conv' : 'other'}`,
     `FPS      : avg=${report.fps?.avgFps} fps | p50=${report.fps?.p50FrameMs} ms | p95=${report.fps?.p95FrameMs} ms | max=${report.fps?.maxFrameMs} ms | jank(>20ms)=${report.fps?.jankFramesOver20ms}/${report.fps?.frames}`,

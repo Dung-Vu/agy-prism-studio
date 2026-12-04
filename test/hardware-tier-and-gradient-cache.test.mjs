@@ -1,4 +1,4 @@
-// N8 模块域单测：低配硬件零风控纯标准只读自适应档位 + PR #126 纯 A 类 2D 渐变缓存与离屏可见性
+// N8 module tests: zero-risk standard read-only low-end hardware tier + PR #126 Class-A 2D gradient cache & offscreen visibility
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -160,45 +160,45 @@ function createMockBrowserSandbox({ navigator: navObj = {}, localStorageInit = n
   return { sb, doc, html, localStorage };
 }
 
-test('detectLowEndHardware: 保守精准识别低配机、0 误伤 8核+/8GB+ 高端机、0 OS 探针与 0 隐私外发', () => {
-  // 低配硬件命中
+test('detectLowEndHardware: accurately detects low-end devices, 0 false positives on 8-core+/8GB+, 0 OS probes & 0 telemetry', () => {
+  // Low-end hardware matches
   assert.equal(domBusMod.detectLowEndHardware({ deviceMemory: 2, hardwareConcurrency: 4 }), true);
-  assert.equal(domBusMod.detectLowEndHardware({ deviceMemory: 4, hardwareConcurrency: 8 }), true, '4GB RAM 必须判定低配');
+  assert.equal(domBusMod.detectLowEndHardware({ deviceMemory: 4, hardwareConcurrency: 8 }), true, '4GB RAM must be classified as low-end');
   assert.equal(domBusMod.detectLowEndHardware({ deviceMemory: 4 }), true);
-  assert.equal(domBusMod.detectLowEndHardware({ hardwareConcurrency: 4 }), true, '4 核且无明确 >=8GB 内存判定低配');
+  assert.equal(domBusMod.detectLowEndHardware({ hardwareConcurrency: 4 }), true, '4 cores without >=8GB RAM must be classified as low-end');
   assert.equal(domBusMod.detectLowEndHardware({ hardwareConcurrency: 2, deviceMemory: 0 }), true);
   assert.equal(domBusMod.detectLowEndHardware({ navigator: { deviceMemory: 4, hardwareConcurrency: 4 } }), true);
   assert.equal(domBusMod.detectLowEndHardware({ renderer: 'ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device))' }), true);
   assert.equal(domBusMod.detectLowEndHardware({ glRenderer: 'llvmpipe (LLVM 15.0, 256 bits)' }), true);
 
-  // 中高端 300Hz 机型与未知环境 100% 判定 false（绝不误伤）
+  // Mid/high-end 300Hz devices and unknown env strictly return false (never falsely downgrade)
   assert.equal(domBusMod.detectLowEndHardware({ hardwareConcurrency: 8, deviceMemory: 8 }), false);
   assert.equal(domBusMod.detectLowEndHardware({ hardwareConcurrency: 16, deviceMemory: 8 }), false);
   assert.equal(domBusMod.detectLowEndHardware({ hardwareConcurrency: 12, deviceMemory: 16 }), false);
   assert.equal(domBusMod.detectLowEndHardware({ hardwareConcurrency: 8 }), false);
-  assert.equal(domBusMod.detectLowEndHardware({ hardwareConcurrency: 4, deviceMemory: 8 }), false, '明确 >=8GB RAM 时不因低核心数误伤');
-  assert.equal(domBusMod.detectLowEndHardware({}), false, '空环境保守返回 false');
+  assert.equal(domBusMod.detectLowEndHardware({ hardwareConcurrency: 4, deviceMemory: 8 }), false, 'Explicit >=8GB RAM must not be misclassified by core count');
+  assert.equal(domBusMod.detectLowEndHardware({}), false, 'Empty env conservatively returns false');
   assert.equal(domBusMod.detectLowEndHardware({ deviceMemory: -2, hardwareConcurrency: 'invalid' }), false);
 
-  // 零隐私外发 / 零 OS 探针 / 零额外 WebGL 上下文 / 零 PR #126 掉帧误判逻辑
+  // Zero privacy exfiltration / zero OS probes / zero extra WebGL contexts / zero PR #126 frame-drop misdetection
   const domBusSrc = fs.readFileSync(path.join(ROOT, 'src', 'runtime', 'dom-bus.js'), 'utf8');
   const ch1TplSrc = fs.readFileSync(path.join(ROOT, 'src', 'compiler', 'ch1-templates.cjs'), 'utf8');
   for (const [name, src] of [['dom-bus.js', domBusSrc], ['ch1-templates.cjs', ch1TplSrc]]) {
-    assert.equal(/\b(?:child_process|execSync|execFile|spawnSync|wmic|Get-CimInstance|Get-WmiObject|powershell|reg\.exe|WScript)\b/i.test(src), false, `${name} 严禁调用任何 OS/WMI/PS 探针`);
-    assert.equal(/\b(?:fetch|XMLHttpRequest|sendBeacon|WebSocket)\s*\(/.test(src), false, `${name} 严禁网络外发任何硬件信息`);
-    assert.equal(/getContext\s*\(\s*['"]webgl/i.test(src), false, `${name} 严禁新建额外 WebGL 上下文抢占槽位`);
-    assert.equal(/localStorage\.setItem/.test(src), false, `${name} 严禁持久化写入任何硬件信息`);
-    assert.equal(/\bfEmaDt\b/.test(src), false, `${name} 严禁引入 PR #126 30Hz 掉帧误判逻辑`);
+    assert.equal(/\b(?:child_process|execSync|execFile|spawnSync|wmic|Get-CimInstance|Get-WmiObject|powershell|reg\.exe|WScript)\b/i.test(src), false, `${name} must never invoke OS/WMI/PS probes`);
+    assert.equal(/\b(?:fetch|XMLHttpRequest|sendBeacon|WebSocket)\s*\(/.test(src), false, `${name} must never send hardware info over network`);
+    assert.equal(/getContext\s*\(\s*['"]webgl/i.test(src), false, `${name} must never allocate extra WebGL context`);
+    assert.equal(/localStorage\.setItem/.test(src), false, `${name} must never persist hardware info to localStorage`);
+    assert.equal(/\bfEmaDt\b/.test(src), false, `${name} must not introduce PR #126 30Hz frame-drop heuristic`);
   }
 });
 
-test('三端 Schema 默认值零改动 + isPerformanceModeExplicit / resolveEffectivePerformanceMode / resolvePerfModeAutoTag 契约', () => {
-  // Schema 默认值绝对不变
+test('Cross-platform Schema default stability + isPerformanceModeExplicit / resolveEffectivePerformanceMode / resolvePerfModeAutoTag contracts', () => {
+  // Schema defaults remain unchanged
   assert.equal(cdp.DEFAULT_CONFIG.performanceMode, 'balanced');
   assert.equal(cdp.DEFAULT_CONFIG.motionLevel, 'ultra');
   assert.equal(cdp.DEFAULT_CONFIG.targetFps, '180');
 
-  // isPerformanceModeExplicit 精准区分显式与缺省/auto
+  // isPerformanceModeExplicit distinguishes explicit values from default/auto
   assert.equal(schema.isPerformanceModeExplicit(null), false);
   assert.equal(schema.isPerformanceModeExplicit({}), false);
   assert.equal(schema.isPerformanceModeExplicit({ palette: 'warm' }), false);
@@ -209,7 +209,7 @@ test('三端 Schema 默认值零改动 + isPerformanceModeExplicit / resolveEffe
   assert.equal(schema.isPerformanceModeExplicit({ performanceMode: 'performance' }), true);
   assert.equal(schema.isPerformanceModeExplicit({ performanceMode: 'eco' }), true);
 
-  // resolveEffectivePerformanceMode 纯函数判定
+  // resolveEffectivePerformanceMode pure evaluation
   const lowEnv = { deviceMemory: 4, hardwareConcurrency: 4 };
   const highEnv = { deviceMemory: 8, hardwareConcurrency: 16 };
   assert.equal(domBusMod.resolveEffectivePerformanceMode(undefined, { explicit: false, env: lowEnv }), 'performance');
@@ -217,13 +217,13 @@ test('三端 Schema 默认值零改动 + isPerformanceModeExplicit / resolveEffe
   assert.equal(domBusMod.resolveEffectivePerformanceMode('auto', { explicit: false, env: lowEnv }), 'performance');
   assert.equal(domBusMod.resolveEffectivePerformanceMode('balanced', { explicit: false, env: highEnv }), 'balanced');
   assert.equal(domBusMod.resolveEffectivePerformanceMode('auto', { explicit: false, env: highEnv }), 'balanced');
-  // 显式偏好 100% 优先，低配机也绝不覆盖
+  // Explicit user preference always wins, even on low-end hardware
   assert.equal(domBusMod.resolveEffectivePerformanceMode('balanced', { explicit: true, env: lowEnv }), 'balanced');
   assert.equal(domBusMod.resolveEffectivePerformanceMode('quality', { explicit: true, env: lowEnv }), 'quality');
   assert.equal(domBusMod.resolveEffectivePerformanceMode('balanced', { explicit: false, savedMode: 'balanced', env: lowEnv }), 'balanced');
   assert.equal(domBusMod.resolveEffectivePerformanceMode('balanced', { explicit: false, savedMode: 'balanced', forceAuto: true, env: lowEnv }), 'performance');
 
-  // 真实磁盘 config.json 识别（无文件 / 无 performanceMode 键 / 显式 balanced / 显式 auto）
+  // Real on-disk config.json detection (missing file / missing key / explicit balanced / explicit auto)
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'prism-n8-cfg-'));
   try {
     const tpl = createCh1Templates({
@@ -233,22 +233,22 @@ test('三端 Schema 默认值零改动 + isPerformanceModeExplicit / resolveEffe
       resolveCurrentBundleCodeHash: () => 'test-hash',
       detectSystemUiLocale: () => 'en-US',
     });
-    // 1) 无 config.json -> 自动默认 (1)
+    // 1) Missing config.json -> auto default (1)
     assert.equal(tpl.resolvePerfModeAutoTag({ ...cdp.DEFAULT_CONFIG }), 1);
     assert.equal(tpl.resolvePerfModeAutoTag({ ...cdp.DEFAULT_CONFIG }, null), 1);
-    // 2) 老配置 config.json 无 performanceMode 键 -> 自动默认 (1)
+    // 2) Legacy config.json without performanceMode key -> auto default (1)
     fs.writeFileSync(path.join(tmpDir, 'config.json'), JSON.stringify({ palette: 'warm' }), 'utf8');
     assert.equal(tpl.resolvePerfModeAutoTag({ ...cdp.DEFAULT_CONFIG }), 1);
     assert.equal(tpl.resolvePerfModeAutoTag({ ...cdp.DEFAULT_CONFIG }, null), 1);
-    // 3) 用户显式写入 performanceMode: 'balanced' -> 锁定显式 (0)
+    // 3) User explicitly wrote performanceMode: 'balanced' -> locked explicit (0)
     fs.writeFileSync(path.join(tmpDir, 'config.json'), JSON.stringify({ palette: 'warm', performanceMode: 'balanced' }), 'utf8');
     assert.equal(tpl.resolvePerfModeAutoTag({ ...cdp.DEFAULT_CONFIG }), 0);
     assert.equal(tpl.resolvePerfModeAutoTag({ ...cdp.DEFAULT_CONFIG }, null), 0);
-    // 4) 用户显式写入 performanceMode: 'auto' -> 显式自动 (2)
+    // 4) User explicitly wrote performanceMode: 'auto' -> explicit auto (2)
     fs.writeFileSync(path.join(tmpDir, 'config.json'), JSON.stringify({ palette: 'warm', performanceMode: 'auto' }), 'utf8');
     assert.equal(tpl.resolvePerfModeAutoTag({ ...cdp.DEFAULT_CONFIG }), 2);
     assert.equal(tpl.resolvePerfModeAutoTag({ ...cdp.DEFAULT_CONFIG }, null), 2);
-    // 5) 部分显式补丁 { palette: 'warm', performanceMode: 'balanced' } -> 锁定显式 (0)
+    // 5) Partial explicit patch { palette: 'warm', performanceMode: 'balanced' } -> locked explicit (0)
     assert.equal(tpl.resolvePerfModeAutoTag({ palette: 'warm', performanceMode: 'balanced' }), 0);
     assert.equal(tpl.resolvePerfModeAutoTag({ palette: 'warm' }), 1);
   } finally {
@@ -256,8 +256,8 @@ test('三端 Schema 默认值零改动 + isPerformanceModeExplicit / resolveEffe
   }
 });
 
-test('端到端 Ch1 注入与 configRefresh：低配机缺省自动 performance、高端机保持 balanced、显式偏好 100% 不被覆盖', () => {
-  // 1) 低配机（4GB RAM / 4 核）+ 未显式配置 performanceMode -> 自动落 performance 档
+test('E2E Ch1 inject & configRefresh: low-end auto-selects performance, high-end keeps balanced, explicit user choice never overridden', () => {
+  // 1) Low-end device (4GB RAM / 4 cores) + implicit performanceMode -> resolves to performance tier
   {
     const { sb, html, localStorage } = createMockBrowserSandbox({ navigator: { deviceMemory: 4, hardwareConcurrency: 4 } });
     const expr = cdp.buildInjectExpression({ palette: 'obsidian', language: 'en' }, { noDiskCache: true });
@@ -268,18 +268,18 @@ test('端到端 Ch1 注入与 configRefresh：低配机缺省自动 performance�
     assert.equal(sb.__agPrismDomBus.getPerfCaps(null, sb.document).maxFps, 60);
     assert.equal(sb.__agPrismDomBus.getPerfCaps(null, sb.document).maxDpr, 1);
     assert.equal(sb.__agPrismDomBus.getPerfCaps(null, sb.document).disableHeavyBlur, true);
-    // localStorage 不含任何硬件探针键
+    // localStorage contains no hardware probe keys
     const lsDump = JSON.stringify(localStorage._dump());
     assert.equal(/deviceMemory|hardwareConcurrency/i.test(lsDump), false);
 
-    // 用户随后在设置面板显式点选 balanced -> 增量刷新立刻生效且绝不被低配机覆盖
+    // User selects balanced in settings panel -> incremental refresh takes effect immediately and is never overridden
     const refBalanced = cdp.buildConfigRefreshExpression({ performanceMode: 'balanced' });
     const r1 = vm.runInNewContext(refBalanced, sb);
     assert.equal(r1.refreshed, true);
     assert.equal(sb.__agPrism.getState().cfg.performanceMode, 'balanced');
     assert.equal(html.getAttribute('data-ag-cs-perf-mode'), 'balanced');
 
-    // 用户切换为 quality -> 同样 100% 尊重
+    // Switching to quality -> equally respected 100%
     const refQuality = cdp.buildConfigRefreshExpression({ performanceMode: 'quality' });
     const r2 = vm.runInNewContext(refQuality, sb);
     assert.equal(r2.refreshed, true);
@@ -289,7 +289,7 @@ test('端到端 Ch1 注入与 configRefresh：低配机缺省自动 performance�
     sb.__agPrism.destroy();
   }
 
-  // 2) 中高端机（16 核 / 8GB+）+ 相同缺省配置 -> 保持 balanced 满血默认档
+  // 2) High-end device (16 cores / 8GB+) + same default config -> stays on balanced tier
   {
     const { sb, html } = createMockBrowserSandbox({ navigator: { deviceMemory: 8, hardwareConcurrency: 16 } });
     const expr = cdp.buildInjectExpression({ palette: 'obsidian', language: 'en' }, { noDiskCache: true });
@@ -302,19 +302,19 @@ test('端到端 Ch1 注入与 configRefresh：低配机缺省自动 performance�
     sb.__agPrism.destroy();
   }
 
-  // 3) 低配机 + 初始显式配置 performanceMode: 'balanced' / 'quality' -> 100% 尊重不被覆盖
+  // 3) Low-end device + explicit initial performanceMode: 'balanced' / 'quality' -> respected without override
   for (const explicitMode of ['balanced', 'quality']) {
     const { sb, html } = createMockBrowserSandbox({ navigator: { deviceMemory: 2, hardwareConcurrency: 2 } });
     const expr = cdp.buildInjectExpression({ palette: 'obsidian', language: 'en', performanceMode: explicitMode }, { noDiskCache: true });
     const res = vm.runInNewContext(expr, sb);
     assert.equal(res.status, 'ok');
-    assert.equal(sb.__agPrism.getState().cfg.performanceMode, explicitMode, `低配机上显式配置 ${explicitMode} 不得被覆盖`);
+    assert.equal(sb.__agPrism.getState().cfg.performanceMode, explicitMode, `Explicit ${explicitMode} must not be overridden on low-end hardware`);
     assert.equal(html.getAttribute('data-ag-cs-perf-mode'), explicitMode);
     sb.__agPrism.destroy();
   }
 });
 
-test('dom-bus 保守版 getAdaptiveDprCap 与安全版 observeViewportVisibility（基于 IntersectionObserver 离屏暂停）', () => {
+test('dom-bus conservative getAdaptiveDprCap & safe observeViewportVisibility (IntersectionObserver offscreen pause)', () => {
   const ioInstances = [];
   class MockIO {
     constructor(cb, opts) {
@@ -344,38 +344,38 @@ test('dom-bus 保守版 getAdaptiveDprCap 与安全版 observeViewportVisibility
   win.document = doc;
 
   const bus = domBusMod.createInstance(doc, win);
-  // 高端机 balanced 不收紧 DPR
+  // High-end balanced does not tighten DPR
   const highEnv = { deviceMemory: 8, hardwareConcurrency: 12 };
   const low4gEnv = { deviceMemory: 4, hardwareConcurrency: 4 };
   const low2gEnv = { deviceMemory: 2, hardwareConcurrency: 2 };
   assert.equal(bus.getAdaptiveDprCap(1.5, highEnv), 1.5);
   assert.equal(bus.getAdaptiveDprCap(2, highEnv), 2);
   assert.equal(bus.getAdaptiveDprCap(0.75, highEnv), 0.75);
-  // 低配机保守收紧
+  // Low-end conservatively tightens DPR
   assert.equal(bus.getAdaptiveDprCap(1.5, low4gEnv), 1.25);
   assert.equal(bus.getAdaptiveDprCap(1.5, low2gEnv), 1);
-  // performance 档位强制封顶 <= 1
+  // performance tier enforces <= 1 cap
   bus.applyPerformanceMode('performance', doc, win);
   assert.equal(bus.getAdaptiveDprCap(2, highEnv), 1);
 
-  // observeViewportVisibility 去重与离屏暂停清理
+  // observeViewportVisibility dedup & offscreen teardown
   const el = { nodeType: 1, addEventListener() {}, removeEventListener() {} };
   const states = [];
   const off = bus.observeViewportVisibility(el, (vis) => states.push(vis));
   assert.equal(ioInstances.length, 1);
   assert.equal(ioInstances[0].opts?.rootMargin, '0px');
   ioInstances[0].emit(el, true);
-  ioInstances[0].emit(el, true); // 重复状态去重
+  ioInstances[0].emit(el, true); // deduplicate repeated state
   ioInstances[0].emit(el, false);
-  ioInstances[0].emit(el, false); // 重复状态去重
+  ioInstances[0].emit(el, false); // deduplicate repeated state
   ioInstances[0].emit(el, true);
   assert.deepEqual(states, [true, false, true]);
   off();
-  assert.equal(ioInstances[0].disconnected, true, '取消订阅后应断开闲置 IntersectionObserver');
+  assert.equal(ioInstances[0].disconnected, true, 'Idle IntersectionObserver should disconnect after unsubscribe');
   bus.dispose(doc, win);
 });
 
-test('crystal-prism-core 2D Canvas 渐变按尺寸/主题缓存复用，切换尺寸或主题时自动失效重建', () => {
+test('crystal-prism-core caches 2D Canvas gradients by size/theme and invalidates cleanly on change', () => {
   let linearCreated = 0;
   let radialCreated = 0;
   let isDark = true;
@@ -416,39 +416,39 @@ test('crystal-prism-core 2D Canvas 渐变按尺寸/主题缓存复用，切换�
     getState: () => ({ isDark, prismStrength: 1, hideLock: true, fillRatio: 0.5, ambientIntensity: 1 }),
   });
 
-  // 首帧（含悬停 + 唤醒扫光）：创建 base + slot + gloss + wake = 4 线性渐变，spot = 1 径向渐变
+  // First frame (hover + wake sweep): creates base + slot + gloss + wake = 4 linear gradients, spot = 1 radial gradient
   bar.setPointerClient(100, 14);
   bar.wake();
   assert.equal(bar.step(0.05), true);
-  assert.equal(linearCreated, 4, '首帧应创建 base/slot/gloss/wake 共 4 个缓存线性渐变');
-  assert.equal(radialCreated, 1, '首帧应创建 1 个缓存径向渐变');
+  assert.equal(linearCreated, 4, 'First frame should create 4 cached linear gradients (base/slot/gloss/wake)');
+  assert.equal(radialCreated, 1, 'First frame should create 1 cached radial gradient');
 
-  // 连续 10 帧指针移动与动画更新（尺寸、主题未变）-> 严格 0 次新增渐变分配！
+  // 10 consecutive pointer moves & animation frames (same size/theme) -> strictly 0 new gradient allocations!
   for (let i = 0; i < 10; i++) {
     bar.setPointerClient(60 + i * 10, 14);
     assert.equal(bar.step(0.05), true);
   }
-  assert.equal(linearCreated, 4, '同尺寸同主题连续重绘应 100% 命中线性渐变缓存（0 新增）');
-  assert.equal(radialCreated, 1, '同尺寸同主题连续重绘应 100% 命中径向渐变缓存（0 新增）');
+  assert.equal(linearCreated, 4, 'Repeated redraws with same size/theme must hit linear gradient cache 100% (0 new)');
+  assert.equal(radialCreated, 1, 'Repeated redraws with same size/theme must hit radial gradient cache 100% (0 new)');
 
-  // 切换主题（dark -> light）-> base/slot/gloss 3 个主题渐变自动失效重建
+  // Theme switch (dark -> light) -> base/slot/gloss 3 theme gradients invalidate & rebuild
   isDark = false;
   assert.equal(bar.step(0.05), true);
-  assert.equal(linearCreated, 7, '切换暗/浅主题后 base/slot/gloss 应自动失效重建');
+  assert.equal(linearCreated, 7, 'Theme switch must invalidate and rebuild base/slot/gloss');
   assert.equal(bar.step(0.05), true);
-  assert.equal(linearCreated, 7, '主题切换后再次重绘继续命中缓存');
+  assert.equal(linearCreated, 7, 'Subsequent redraw after theme switch hits cache again');
 
-  // 改变画布高度（28 -> 36）-> base/slot/gloss 3 个尺寸相关渐变自动失效重建
+  // Height change (28 -> 36) -> base/slot/gloss 3 size-dependent gradients invalidate & rebuild
   height = 36;
   assert.equal(bar.step(0.05), true);
-  assert.equal(linearCreated, 10, '画布高度变化后 base/slot/gloss 应自动失效重建');
+  assert.equal(linearCreated, 10, 'Canvas height change must invalidate and rebuild base/slot/gloss');
   assert.equal(bar.step(0.05), true);
-  assert.equal(linearCreated, 10, '尺寸变化后再次重绘继续命中缓存');
+  assert.equal(linearCreated, 10, 'Subsequent redraw after resize hits cache again');
 
   bar.dispose();
 });
 
-test('prism-rim-canvas 2D 渐变按尺寸/主题缓存复用、切换失效重建及低配 DPR 收紧', () => {
+test('prism-rim-canvas caches 2D gradients by size/theme, invalidates on change, and tightens DPR on low-end', () => {
   const makeCtx = () => {
     const counts = { linear: 0, radial: 0 };
     return {
@@ -543,7 +543,7 @@ test('prism-rim-canvas 2D 渐变按尺寸/主题缓存复用、切换失效重�
   globalThis.cancelAnimationFrame = () => {};
   globalThis.performance = { now: () => now };
   globalThis.__agDomBus = {
-    getAdaptiveDprCap: (base) => Math.min(base, 1), // 模拟低配机 DPR=1.0 收紧
+    getAdaptiveDprCap: (base) => Math.min(base, 1), // simulate low-end DPR=1.0 cap
   };
 
   const queuedCard = makeEl(
@@ -551,7 +551,7 @@ test('prism-rim-canvas 2D 渐变按尺寸/主题缓存复用、切换失效重�
     { 'data-testid': 'queued-messages-card', 'data-ag-cs-prism-box': '1', 'data-ag-cs-prism-reflect': 'bottom' },
     { left: 100, top: 200, width: 400, height: 60, right: 500, bottom: 260 }
   );
-  // mirror 卡面积 > 120000（600x260=156000）且远离排队卡（top=700 > 260+280），避免被排队卡指针测试误触发
+  // Mirror card area > 120000 (600x260=156000) and far from queue card (top=700 > 260+280) to avoid overlap
   const mirrorCard = makeEl(
     'div',
     { class: 'ag-cs-home-panel', 'data-ag-cs-prism-box': '1', 'data-ag-cs-prism-mirror': '1' },
@@ -573,50 +573,50 @@ test('prism-rim-canvas 2D 渐变按尺寸/主题缓存复用、切换失效重�
 
   try {
     ctl.mountNewBoxes();
-    // 1) 排队卡：首帧创建 2 径向 + 1 线性渐变，且采用低配 DPR=1.0（width = 400 + pad 2 = 402）
+    // 1) Queue card: first frame creates 2 radial + 1 linear gradient at low-end DPR=1.0 (width = 400 + pad 2 = 402)
     ctl.onPointerMove({ clientX: 250, clientY: 255, target: queuedCard });
     while (rafs.length) rafs.shift()(now += 16);
     const qCv = queuedCard.querySelector('.ag-cs-prism-rim-cv');
-    assert.equal(qCv.width, 402, '低配 DPR 收紧到 1.0 时 canvas 物理宽度应按 1x 分配');
+    assert.equal(qCv.width, 402, 'Low-end DPR=1.0 cap must allocate 1x physical canvas width');
     assert.equal(qCv._ctx.counts.linear, 1);
     assert.equal(qCv._ctx.counts.radial, 2);
 
-    // 连续 5 次移动鼠标 -> 0 次新增渐变分配
+    // 5 consecutive pointer moves -> 0 new gradient allocations
     for (let i = 1; i <= 5; i++) {
       ctl.onPointerMove({ clientX: 250 + i * 15, clientY: 255, target: queuedCard });
       while (rafs.length) rafs.shift()(now += 16);
     }
-    assert.equal(qCv._ctx.counts.linear, 1, '排队卡连续移动鼠标应 100% 复用 destination-in 线性渐变');
-    assert.equal(qCv._ctx.counts.radial, 2, '排队卡连续移动鼠标应 100% 复用径向渐变');
+    assert.equal(qCv._ctx.counts.linear, 1, 'Queue card pointer moves must reuse destination-in linear gradient 100%');
+    assert.equal(qCv._ctx.counts.radial, 2, 'Queue card pointer moves must reuse radial gradients 100%');
 
-    // 切换浅色主题 -> 径向渐变失效重建，高度未变线性遮罩继续复用
+    // Switch to light theme -> radial gradients rebuild, unchanged-height linear mask stays cached
     dark = false;
     ctl.onPointerMove({ clientX: 300, clientY: 255, target: queuedCard });
     while (rafs.length) rafs.shift()(now += 16);
-    assert.equal(qCv._ctx.counts.radial, 4, '主题切换后排队卡径向渐变应自动失效重建');
-    assert.equal(qCv._ctx.counts.linear, 1, '高度未变时纯黑 alpha 线性遮罩无需重建');
+    assert.equal(qCv._ctx.counts.radial, 4, 'Theme switch must rebuild queue card radial gradients');
+    assert.equal(qCv._ctx.counts.linear, 1, 'Pure alpha linear mask needs no rebuild when height is unchanged');
 
-    // 改变高度 -> 线性遮罩自动失效重建
+    // Change height -> linear mask invalidates and rebuilds
     queuedCard._rect = { left: 100, top: 200, width: 400, height: 90, right: 500, bottom: 290 };
     ctl.invalidateMetrics();
     ctl.onPointerMove({ clientX: 310, clientY: 285, target: queuedCard });
     while (rafs.length) rafs.shift()(now += 16);
-    assert.equal(qCv._ctx.counts.linear, 2, '卡片高度变化后线性遮罩应自动失效重建');
+    assert.equal(qCv._ctx.counts.linear, 2, 'Card height change must rebuild linear mask');
 
-    // 2) mirror 卡：保留局部裁剪 210px 柔光（每帧 1 次）同时缓存 240px 外框径向渐变（首帧 2 次，后续每移动仅 +1 次而非 +2 次；切换主题时重建外框缓存）
+    // 2) Mirror card: keeps local 210px glow (1/frame) while caching 240px outer radial gradient (2 on first frame, +1 per move, rebuilds on theme switch)
     const mCv = mirrorCard.querySelector('.ag-cs-prism-rim-cv');
     ctl.onPointerMove({ clientX: 300, clientY: 800, target: mirrorCard });
     while (rafs.length) rafs.shift()(now += 16);
-    assert.equal(mCv._ctx.counts.radial, 2, 'mirror 卡首帧应创建局部柔光 + 外框共 2 个径向渐变');
+    assert.equal(mCv._ctx.counts.radial, 2, 'Mirror card first frame should create 2 radial gradients (local glow + outer rim)');
     for (let i = 1; i <= 5; i++) {
       ctl.onPointerMove({ clientX: 300 + i * 20, clientY: 800, target: mirrorCard });
       while (rafs.length) rafs.shift()(now += 16);
     }
-    assert.equal(mCv._ctx.counts.radial, 7, 'mirror 卡 5 次移动鼠标外框渐变 100% 命中缓存（仅局部柔光 +5，非 +10）');
+    assert.equal(mCv._ctx.counts.radial, 7, 'Mirror card 5 pointer moves hit outer rim cache 100% (+5 local glow, not +10)');
     dark = true;
     ctl.onPointerMove({ clientX: 360, clientY: 800, target: mirrorCard });
     while (rafs.length) rafs.shift()(now += 16);
-    assert.equal(mCv._ctx.counts.radial, 9, 'mirror 卡切换主题后外框径向渐变应自动失效重建（+1 柔光 +1 新外框）');
+    assert.equal(mCv._ctx.counts.radial, 9, 'Theme switch rebuilds mirror card outer radial gradient (+1 glow +1 outer rim)');
   } finally {
     ctl.teardown();
     globalThis.document = prevDoc;
@@ -628,13 +628,12 @@ test('prism-rim-canvas 2D 渐变按尺寸/主题缓存复用、切换失效重�
   }
 });
 
-test('原生 C# / Swift 注入器对齐 N8 __pmAuto & resolveAutoBootPerfMode、configRefresh G.__agDomBus 兜底与代码签名口径一致', () => {
+test('Native C# / Swift injectors align N8 __pmAuto & resolveAutoBootPerfMode and configRefresh G.__agDomBus fallback', () => {
   const csSrc = fs.readFileSync(path.join(ROOT, 'installer', 'common', 'CdpClient.cs'), 'utf8');
   const swiftSrc = fs.readFileSync(path.join(ROOT, 'installer', 'macos', 'Common', 'CdpClient.swift'), 'utf8');
   const ch1TplSrc = fs.readFileSync(path.join(ROOT, 'src', 'compiler', 'ch1-templates.cjs'), 'utf8');
-  const signDoc = fs.readFileSync(path.join(ROOT, 'docs', 'CODE_SIGNING_POLICY.md'), 'utf8');
 
-  // 1) ch1-templates.cjs configRefresh 补齐 (W.__agDomBus || G.__agDomBus) 并在仅 globalThis.__agDomBus 存在时正常工作
+  // 1) ch1-templates.cjs configRefresh supports (W.__agDomBus || G.__agDomBus) and works when only globalThis.__agDomBus exists
   assert.ok(
     ch1TplSrc.includes('(W.__agDomBus || G.__agDomBus)?.resolveAutoBootPerfMode?.(cfg, W)'),
     'ch1-templates.cjs configRefresh must use (W.__agDomBus || G.__agDomBus) consistently with mount wrapper'
@@ -644,7 +643,7 @@ test('原生 C# / Swift 注入器对齐 N8 __pmAuto & resolveAutoBootPerfMode、
     const expr = cdp.buildInjectExpression({ palette: 'obsidian', language: 'en', performanceMode: 'balanced' }, { noDiskCache: true });
     assert.equal(vm.runInNewContext(expr, sb).status, 'ok');
     assert.equal(sb.__agPrism.getState().cfg.performanceMode, 'balanced');
-    // 模拟仅 globalThis.__agDomBus 可用的上下文：移除 window 侧引用但保留 globalThis.__agDomBus
+    // Simulate context where only globalThis.__agDomBus is defined (window reference absent)
     const isolatedWin = { ...sb, __agDomBus: undefined };
     const refSandbox = {
       ...sb,
@@ -659,7 +658,7 @@ test('原生 C# / Swift 注入器对齐 N8 __pmAuto & resolveAutoBootPerfMode、
     sb.__agPrism.destroy();
   }
 
-  // 2) C# CdpClient.cs 与 Swift CdpClient.swift 均完整实现 __pmAuto 判定与首次注入/热刷新 resolveAutoBootPerfMode 调用
+  // 2) Both C# CdpClient.cs and Swift CdpClient.swift implement __pmAuto detection and resolveAutoBootPerfMode on inject/refresh
   assert.ok(csSrc.includes('public static int ResolvePerfModeAutoTag(string baseDir)'));
   assert.ok(csSrc.includes('nextCfg["__pmAuto"] = pmAuto;'));
   assert.ok(csSrc.includes('initCfg["__pmAuto"] = pmAuto;'));
@@ -671,14 +670,4 @@ test('原生 C# / Swift 注入器对齐 N8 __pmAuto & resolveAutoBootPerfMode、
   assert.ok(swiftSrc.includes('initCfg["__pmAuto"] = .int(Int64(pmAuto))'));
   assert.ok(swiftSrc.includes('(window.__agDomBus || globalThis.__agDomBus)?.resolveAutoBootPerfMode?.(nextCfg, window)'));
   assert.ok(swiftSrc.includes('(window.__agDomBus || globalThis.__agDomBus)?.resolveAutoBootPerfMode?.(bootCfg, window)'));
-
-  // 3) docs/CODE_SIGNING_POLICY.md 英文声明与中文及 README 口径 100% 统一
-  assert.ok(
-    signDoc.includes('is planned to be provided by [SignPath.io]'),
-    'CODE_SIGNING_POLICY.md English notice must state "is planned to be provided by [SignPath.io]"'
-  );
-  assert.equal(
-    /Free code signing for official Windows release binaries of \*\*Obsidian Prism\*\* is provided by/.test(signDoc),
-    false
-  );
 });

@@ -1,4 +1,4 @@
-// 桌宠跨窗格注意力聚焦判定与「翻身潜入 -> 弹性蹦出」物理跃迁模块（Ch10 前置模块，0 外部依赖，0 innerHTML）
+// Cross-pane mascot focus & dive-flip/pop-in hop transition (Ch10 prelude, 0 deps, 0 innerHTML)
 (function (root, factory) {
 const api = factory(root);
 if (typeof module === 'object' && module.exports) module.exports = api;
@@ -110,7 +110,7 @@ return false;
 };
 const safeQsa = (rootEl, sel) => { try { return rootEl && isFn(rootEl.querySelectorAll) ? Array.from(rootEl.querySelectorAll(sel)) : []; } catch { return []; } };
 
-// Issue #101 共享契约：data-ag-cs-ignore-rm="1" 忽略系统 prefers-reduced-motion，仍尊重 motionLevel === 'off'
+// Issue #101: data-ag-cs-ignore-rm="1" overrides prefers-reduced-motion while respecting motionLevel==="off"
 function isReducedMotionActive(opts = {}) {
 const doc = opts.doc || (typeof document !== 'undefined' ? document : null);
 const win = getWin(doc, opts.win);
@@ -137,7 +137,7 @@ return { mode: 'subtle', enabled: true, diveMs: 140, popMs: 170, hopUpMs: 180, l
 return { mode: 'full', enabled: true, diveMs: 220, popMs: 280, hopUpMs: 320, landMs: 380, miniStaggerMs: 42, actorStaggerMs: 28 };
 }
 
-// 判定节点是否属于侧边栏（agentSidePanel / 辅助会话面板）
+// Check whether node belongs to sidebar (agentSidePanel / aux chat pane)
 function isSidePanelElement(el) {
 if (!el) return false;
 const start = el.nodeType === 1 ? el : el.parentElement || el.parentNode || null;
@@ -158,7 +158,7 @@ if (kids.length >= 2 && cur !== kids[0] && !safeClosest(start, '[data-main-conte
 return false;
 }
 
-// 判定 takeover/side-question 卡片是否与 targetCard 同对话/同窗格
+// Check whether takeover/side-question card shares conversation/pane with targetCard
 function isSamePaneTakeover(tkEl, targetCard) {
 if (!tkEl || !targetCard || safeClosest(tkEl, SUBAGENT_SEL) !== safeClosest(targetCard, SUBAGENT_SEL)) return false;
 const ts = safeClosest(tkEl, PANE_SCOPE_SEL), cs = safeClosest(targetCard, PANE_SCOPE_SEL);
@@ -207,7 +207,7 @@ const explicitMain = nonSide.find((c) => Boolean(safeClosest(c, '[data-main-cont
 return explicitMain ? explicitMain === card : nonSide[0] === card;
 }
 
-// 桌宠跨窗格聚焦判定：单主会话保留任意区域点击；主会话共存可点正文留/回主会话；侧边栏与次分屏严格限定输入框
+// Cross-pane focus: single main keeps any click; multi-pane clicks return to main; sidebar/aux require composer focus
 function shouldTransferMascotFocus(ctx = {}) {
 const { target, targetCard = null, currentCard = null, doc = null } = ctx;
 if (!target || !targetCard) return { allow: false, transfer: false, reason: 'missing-target' };
@@ -388,7 +388,7 @@ if (!d) return;
 for (const node of safeQsa(d, '.' + HOP_LAYER_CLASS)) { try { node.remove?.(); } catch {} }
 }
 
-// 两段式跃迁状态机：dive-flip-out -> commitAnchor -> hop-pop-in -> idle（transitionGen 防重入并发）
+// 2-stage hop FSM: dive-flip-out -> commitAnchor -> hop-pop-in -> idle (transitionGen guards re-entry)
 function runMascotHopTransition(opts = {}) {
 const { stageEl, fromAnchor, toAnchor, onCommitAnchor = null, onComplete = null } = opts;
 const doc = getDoc(stageEl || toAnchor || fromAnchor, opts.doc);
@@ -481,7 +481,7 @@ try { doneCb?.({ completed: true, gen: myGen }); } catch {}
 return { animated: true, gen: myGen, phase: 'dive-flip-out', mode: profile.mode, dir, diveMs: profile.diveMs, popMs: profile.popMs, fromRect: { ...fromRect }, toRect: { ...toRect } };
 }
 
-// 排队窗口屋顶垂直升降动画：纯 GPU transform（hop-up / gravity-land，0 rAF、连点安全取消）
+// Queue-card roof vertical lift: pure GPU transform (hop-up / gravity-land, 0 rAF, cancel-safe)
 function runVerticalRoofTransition(opts = {}) {
 const { stageEl, direction = 'gravity-land', deltaPx = 48, toAnchor = null, onComplete = null } = opts;
 const doc = getDoc(stageEl || toAnchor, opts.doc);

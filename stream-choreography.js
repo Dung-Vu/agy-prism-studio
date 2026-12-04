@@ -1,4 +1,4 @@
-// Obsidian Prism — Route Choreography, Velvet Stream Feathering, Auto-Unfold & Lens Module (stream-choreography.js)
+// AGY Prism Studio — Route Choreography, Velvet Stream Feathering, Auto-Unfold & Lens Module (stream-choreography.js)
 (function (root) {
   'use strict';
   const M = Math;
@@ -12,9 +12,9 @@
   const SIDEBAR_RUN_HOLD_MS = 450;
   const STOP_TID_RE = /(?:^|[^a-z])(?:stop|cancel|abort)(?:[^a-z]|$)/i;
   const STOP_CAMEL_RE = /(?:^|[^a-zA-Z])(?:stop|cancel|abort)(?=[A-Z])|(?:Stop|Cancel|Abort)(?:[A-Z0-9_-]|$)/;
-  const STOP_LABEL_RE = /(?:^|\b)(?:stop|cancel|abort)(?:\b|$)|停止|取消|中止/i;
+  const STOP_LABEL_RE = /(?:^|\b)(?:stop|cancel|abort)(?:\b|$)|dừng|hủy/i;
   const NON_STOP_RE =
-    /取消置顶|取消固定|取消收藏|unpin|\b(?:pin|menu|more|options|delete|trash|archive|rename|close|dismiss)\b|置顶|固定|更多|菜单|选项|删除|归档|重命名/i;
+    /bỏ ghim|unpin|\b(?:pin|menu|more|options|delete|trash|archive|rename|close|dismiss)\b|ghim|thêm|tùy chọn|xóa|lưu trữ|đổi tên|đóng/i;
   const HIGHLIGHT_NAMES = [0, 1, 2, 3, 4].map((i) => 'ag-stream-f' + i);
   const TABLE_TAGS = new Set('TABLE|THEAD|TBODY|TFOOT|TR|TH|TD'.split('|'));
   const INLINE_TAGS = new Set('SPAN|STRONG|EM|B|I|A|CODE|MARK|DEL|SUB|SUP'.split('|'));
@@ -91,7 +91,7 @@
     let convEntrySeq = 0;
     const transientTimers = new Set();
 
-    // 会话进入贴底窗口状态（1400ms 覆盖工作详情与宽表格展开）
+    // Session-enter bottom-pin window (1400ms covers tool details & wide table expansion)
     const ENTRY_PIN_MS = 1400, ENTRY_PIN_NEAR_PX = 140;
     let pinVp = null, lastPinVp = null, pinRo = null, pinTimer = 0, pinRaf = 0, pinDeadline = 0, pinDetach = null, pinAborted = false;
 
@@ -297,7 +297,7 @@
         else clearConvEntryPin();
       }, M.min(delayMs, M.max(16, M.round(rem))));
     };
-    // 进入会话开启 1400ms 贴底窗口：局部 ResizeObserver 跟底、用户输入立即让权、中段历史不误跳底
+    // Open 1400ms bottom-pin window on session enter: local ResizeObserver tracks bottom, user input yields immediately, mid-history stays put
     const armConvEntryBottomPin = (convEl) => {
       clearConvEntryPin();
       const vp = convEl ? (ga(convEl, A_TID) === 'autoscroll-viewport' ? convEl : qs(convEl, S_VP)) : null;
@@ -374,7 +374,7 @@
       if (!isDestroyed() && !hydrateRaf) hydrateRaf = rAF(stepHydration);
     };
 
-    const STREAM_THOUGHT_RE = /(?:\.\.\.|…)\s*$|正在思考|思考中/i;
+    const STREAM_THOUGHT_RE = /(?:\.\.\.|…)\s*$|đang suy nghĩ/i;
     const isStreamingThoughtTrigger = (trig, isLast) => {
       if (ga(trig, 'data-op-thought-state') === 'streaming') return true;
       if (!isLast) return false;
@@ -419,7 +419,7 @@
 
     const clearWorkedForAutoUnfoldAttrs = () => { const d = docOf(); raAll(d, A_AU); raAll(d, A_OO); };
 
-    // 批量展开工具组并保护滚动：先读后写、防焦点抢滚 blur、同步+rAF 贴底或上方展开 delta 补偿
+    // Batch-expand tool groups with scroll protection: read-then-write, blur focus-scroll, sync+rAF bottom-pin or above-fold delta compensation
     const clickGroupWithScrollSync = (buttons) => {
       if (!buttons?.length) return;
       const d = docOf(), prevActive = d?.activeElement || null, validBtns = [], snaps = new Map();

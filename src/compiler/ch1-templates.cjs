@@ -1,4 +1,4 @@
-// Channel 1 运行时语种切片、增量 configRefresh 模板与主注入壳模板生成器
+// Channel 1 runtime locale slice, incremental configRefresh template & main injection shell builder
 'use strict';
 
 const fs = require('fs');
@@ -15,7 +15,7 @@ const {
 } = require('../config/schema.cjs');
 const { minifySingleSource } = require('./js-string-pool.cjs');
 
-// Channel 1 自身实际消费的最小运行时 key 集（Omni / InlineDiff 均在各自独立通道内自带完整词表，无需重复打入 Channel 1 bootCfg）
+// Minimal runtime i18n keys consumed by Ch1 itself (Omni/InlineDiff carry full dicts inside their own channels)
 const CH1_RUNTIME_UI_KEYS = Object.freeze([
   'cacheRead', 'cacheShort', 'effortTitle', 'fiveHourLabel',
   'homeLocalOnlyTag', 'homeLocalScopeNote', 'homeScopeActive', 'homeScopeActiveCount', 'homeScopeAll', 'homeScopeArchivedCount',
@@ -104,7 +104,7 @@ function createCh1Templates({
     }
   }
 
-  // 返回 0=显式锁定，1=缺省未设置（低配机自动默认 performance，但尊重用户手动偏好），2=显式设为 auto
+  // Returns 0=explicitly locked, 1=unset default (low-end auto-defaults to performance), 2=explicit auto
   function resolvePerfModeAutoTag(config, rawInput = undefined) {
     if (rawInput !== undefined) {
       if (rawInput === null) {
@@ -133,7 +133,7 @@ function createCh1Templates({
     if (!raw) return 1;
     if (raw === 'auto') return 2;
     if (raw !== 'balanced') return 0;
-    // performanceMode === 'balanced'：区分「磁盘无显式配置由 readConfig() 补全的全量默认对象」与「调用方显式指定 balanced」
+    // performanceMode === 'balanced': distinguish default object filled by readConfig() from explicit balanced setting
     const keyCount = Object.keys(config).length;
     if (keyCount < DEFAULT_KEY_COUNT) return 0;
     const disk = readDiskPerfExplicitState();
@@ -163,7 +163,7 @@ function createCh1Templates({
     return normalizeLangIdNode(stripped, 'vi');
   }
 
-  // 为 Channel 1 bootCfg 生成当前活跃语言（及 auto 模式下的 en 兜底）迷你运行时词典（列式编码消除双语重复键名）
+  // Build compact runtime dict for Ch1 bootCfg (active locale + en fallback for auto; columnar layout avoids duplicate keys)
   function buildRuntimeUiSlicePayload(config) {
     const mod = loadLocalesModuleFresh();
     if (!mod) return null;
@@ -279,8 +279,8 @@ function createCh1Templates({
 
   function getInjectWrapperTemplate() {
     if (_injectWrapperTemplate) return _injectWrapperTemplate;
-    // 主注入壳模板：含加载期一次性顶层 subject :is(...) 展开器（Refs: #151，带上限与 fail-open）、
-    // adoptedStyleSheets 管理器、Repo/Thought/Usage 侧车桥接及宿主窗口守卫
+    // Main injection shell: one-shot load-time top-level subject :is(...) expander (Ref: #151, bounded & fail-open),
+    // adoptedStyleSheets manager, Repo/Thought/Usage sidecar bridge & host window guard
     const rawTpl = `(() => {
       const W = window, D = document, G = globalThis;
       const f = (v) => typeof v == 'function', S = (v) => typeof v == 'string', O = (v) => !!(v && typeof v == 'object');
@@ -516,7 +516,7 @@ function createCh1Templates({
           c?.thoughtTranslate && c.thoughtTranslate != 'off' ? a.setAttribute('data-ag-prism-thought-view', c.thoughtView == 'bilingual' ? 'bilingual' : 'immersive') : a.removeAttribute('data-ag-prism-thought-view');
         } catch (x) {
           t = 'error: ' + (x?.message || String(x));
-          T(() => console.error('[obsidian-prism] init error:', x));
+          T(() => console.error('[agy-prism-studio] init error:', x));
         }
       };
       if (D.documentElement) u();

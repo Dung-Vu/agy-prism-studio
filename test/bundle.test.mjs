@@ -236,13 +236,13 @@ test('inject expression mounts cleanly without model-button or telemetry conflic
 
   const inputBox = makeNode('div', { id: 'antigravity.agentSidePanelInputBox', attrs: { 'data-testid': 'agent-input-box' } });
   const queuedWrap = makeNode('div', { className: 'relative z-[1] flex flex-col gap-2 w-full hidden-if-empty mb-2' });
-  const queuedCard = makeNode('div', { text: '排队中的消息 1 · 智能体完成后发送' });
+  const queuedCard = makeNode('div', { text: 'Queued messages 1 · Sends when agent finishes' });
   queuedWrap.appendChild(queuedCard);
   inputBox.appendChild(queuedWrap);
   const composerShell = makeNode('div', { id: 'antigravity.agentSidePanelInputBox', className: 'surface-composer' });
   const card = makeNode('div', { className: 'surface-composer-card' });
   const editorWrap = makeNode('div', { className: 'relative w-full' });
-  const placeholder = makeNode('p', { className: 'pointer-events-none', text: '有问题尽管问' });
+  const placeholder = makeNode('p', { className: 'pointer-events-none', text: 'Ask anything' });
   const editorEl = makeNode('div', { attrs: { contenteditable: 'true', 'data-lexical-editor': 'true' } });
   editorWrap.appendChild(placeholder);
   editorWrap.appendChild(editorEl);
@@ -443,20 +443,20 @@ test('inject expression mounts cleanly without model-button or telemetry conflic
     assert.equal(injectedCss.includes('.ag-cs-effort-popover'), false);
     assert.equal(injectedCss.includes('.ag-cs-ctx-popover'), false);
 
-    // Settings section mounts ONLY in Appearance via on-demand Settings Channel (Ch9), rebranded to Obsidian Prism collapsible banner + About & 6 credits
-    assert.equal(sandbox.window.__agPrism.brand, 'Obsidian Prism');
+    // Settings section mounts ONLY in Appearance via on-demand Settings Channel (Ch9), rebranded to AGY Prism Studio collapsible banner + About & 6 credits
+    assert.equal(sandbox.window.__agPrism.brand, 'AGY Prism Studio');
     vm.runInNewContext(cdp.buildSettingsChannelExpression(), sandbox);
     assert.equal(generalPanel.querySelector('#ag-cs-settings-sec'), null);
     const settingsSec = appearancePanel.querySelector('#ag-cs-settings-sec');
     assert.ok(settingsSec);
-    assert.equal(settingsSec.querySelector('h3')?.textContent, 'Obsidian Prism');
+    assert.equal(settingsSec.querySelector('h3')?.textContent, 'AGY Prism Studio');
     assert.equal(settingsSec.querySelector('.ag-cs-settings-ver')?.textContent, `v${cdp.PLUGIN_VERSION}`);
     const brandMarkEl = settingsSec.querySelector('.ag-cs-settings-brand-mark');
     const brandSvgEl = brandMarkEl?.querySelector?.('svg') || brandMarkEl?.children?.[0];
     const brandMarkCls = String(brandSvgEl?.className || brandSvgEl?.getAttribute?.('class') || '');
     assert.ok(
       brandSvgEl && (brandMarkCls.includes('ag-cs-brand-logo-svg') || brandMarkCls.includes('ag-cs-settings-brand-svg')),
-      'Expected vector Obsidian Prism brand mark in collapsible header'
+      'Expected vector AGY Prism Studio brand mark in collapsible header'
     );
 
     // Default collapsed ('0') on first visit; clicking banner expands and persists '1'
@@ -519,8 +519,8 @@ test('inject expression mounts cleanly without model-button or telemetry conflic
     }
     const licPreText = aboutBox.querySelector('details.ag-cs-about-license pre')?.textContent || '';
     assert.ok(licPreText.includes('GNU General Public License v3.0'));
-    assert.ok(licPreText.includes('RMvdesi'));
-    assert.ok(licPreText.includes('MIT License'));
+    assert.ok(licPreText.includes('Dung-Vu'));
+    assert.ok(licPreText.includes('AGY Prism Studio'));
     assert.ok(
       aboutBox.querySelector('.ag-cs-about-disclaimer')?.textContent?.includes('Google LLC')
     );
@@ -663,7 +663,7 @@ test('inject expression mounts cleanly without model-button or telemetry conflic
     assert.equal(batchCall.entries.ambientIntensity, '70');
     assert.equal(html.getAttribute('data-ag-cs-target-fps'), '180');
 
-    // HS-1: mascot 'minis' ("双宠+三蟹") must be preserved verbatim over wire (never downgraded to 'crab')
+    // HS-1: mascot 'minis' (dual pets + 3 mini crabs) must be preserved verbatim over wire (never downgraded to 'crab')
     const beforeMinisLen = bindingCalls.length;
     sandbox.window.__agPrism.saveSettingsBatch({ mascot: 'minis', targetFps: '120' });
     const minisBatch = bindingCalls.slice(beforeMinisLen).find((c) => c.action === 'patch-batch');
@@ -1101,7 +1101,7 @@ test('Q&A takeover card, side-question panel, and running tasks clear Clawd masc
     assert.equal(runningWrap.hasAttribute('data-ag-cs-queued'), false);
 
     // 2. When queued message is also present, queuedWrap takes the 46px clearance and takeoverWrap avoids double spacing
-    const queuedItem = makeEl('div', { text: '排队中的消息' });
+    const queuedItem = makeEl('div', { text: 'Queued messages' });
     queuedWrap.appendChild(queuedItem);
     sandbox.window.__agClaudeStyle.refreshConfig(cdp.DEFAULT_CONFIG);
     assert.equal(queuedWrap.getAttribute('data-ag-cs-queued'), '1');
@@ -1365,7 +1365,7 @@ test('v3.5.1 mounts dual mascot stage, brand optical glyphs, Orchestrator crysta
   // Conversation view with thinking trigger & composer
   const convView = makeNode('div', { attrs: { 'data-testid': 'conversation-view' } });
   const thinkTrig = makeNode('button', { attrs: { 'data-testid': 'thinking-collapsible-trigger' } });
-  thinkTrig.appendChild(makeNode('span', { text: '正在推演...' }));
+  thinkTrig.appendChild(makeNode('span', { text: 'Đang suy nghĩ...' }));
   convView.appendChild(thinkTrig);
 
   const inputBox = makeNode('div', { attrs: { 'data-testid': 'agent-input-box' } });
@@ -1394,11 +1394,11 @@ test('v3.5.1 mounts dual mascot stage, brand optical glyphs, Orchestrator crysta
   });
   const claudeLead = makeNode('span', { className: 'flex items-center gap-1.5 min-w-0' });
   const claudeName = makeNode('span', { attrs: { 'data-testid': 'model-selector-effort-group' }, text: 'Claude Sonnet 4.6' });
-  const claudeBadge = makeNode('span', { className: 'rounded-full', text: '新建' });
+  const claudeBadge = makeNode('span', { className: 'rounded-full', text: 'New' });
   claudeLead.appendChild(claudeName);
   claudeMenuItem.appendChild(claudeLead);
   claudeMenuItem.appendChild(claudeBadge);
-  const usageMenuItem = makeNode('div', { className: 'agy-overlay-item', attrs: { role: 'menuitem' }, text: '查看用量明细' });
+  const usageMenuItem = makeNode('div', { className: 'agy-overlay-item', attrs: { role: 'menuitem' }, text: 'View usage details' });
   const cesSec = makeNode('div', { className: 'ces-ag-section' });
   const cesRow = makeNode('div', { className: 'ces-ag-effort-row' });
   cesSec.appendChild(cesRow);
@@ -1418,7 +1418,7 @@ test('v3.5.1 mounts dual mascot stage, brand optical glyphs, Orchestrator crysta
   ctxChip.appendChild(ctxRing);
   ctxChip.appendChild(ctxPct);
   const ctxCard = makeNode('div', { id: 'context-card', className: 'card context-card' });
-  const ctxHeading = makeNode('div', { className: 'heading', text: '上下文窗口' });
+  const ctxHeading = makeNode('div', { className: 'heading', text: 'Context window' });
   const ctxTrack = makeNode('div', { id: 'context-track' });
   const ctxFill = makeNode('div', { id: 'context-fill' });
   ctxTrack.appendChild(ctxFill);
@@ -1539,7 +1539,7 @@ test('v3.5.1 mounts dual mascot stage, brand optical glyphs, Orchestrator crysta
     assert.equal(claudeRowGlyph.style.getPropertyValue('opacity'), '0.78');
     assert.equal(claudeLead.firstChild, claudeRowGlyph);
     assert.equal(claudeName.textContent, 'Claude Sonnet 4.6');
-    assert.equal(claudeBadge.textContent, '新建');
+    assert.equal(claudeBadge.textContent, 'New');
     assert.equal(usageMenuItem.querySelector('.ag-cs-panel-row-glyph'), null, 'Non-model menu item must be skipped');
 
     // Verify live Base UI selection via data-ces-model-selected="true" lights up brand glow & inline opacity: 1
@@ -2258,12 +2258,12 @@ test('v3.7 orchestrates 4-tier motionLevel, Hero A~E optical transitions, dual-t
   const sidebarToggleBtn = makeNode('button', { attrs: { 'data-testid': 'sidebar-toggle-button' } });
   sidebarToggleBtn.appendChild(makeNode('svg', { attrs: { width: '16', height: '16' } }));
   const addProjBtn = makeNode('button', {
-    attrs: { 'data-testid': 'sidebar-add-project-button', 'aria-label': '新建项目', 'data-ag-cs-icon-injected': 'panel-left' },
+    attrs: { 'data-testid': 'sidebar-add-project-button', 'aria-label': 'New project', 'data-ag-cs-icon-injected': 'panel-left' },
   });
   addProjBtn.appendChild(makeNode('svg', { className: 'ag-anim-icon' }));
   addProjBtn.appendChild(makeNode('svg', { attrs: { width: '16', height: '16', hidden: '', 'data-ag-cs-orig-svg': '1' } }));
   const overviewToggleBtn = makeNode('button', {
-    attrs: { 'data-testid': 'toggle-overview-panel', 'aria-label': '切换概览面板' },
+    attrs: { 'data-testid': 'toggle-overview-panel', 'aria-label': 'Toggle overview panel' },
   });
   overviewToggleBtn.appendChild(makeNode('svg', { attrs: { width: '16', height: '16' } }));
   const autoBtn = makeNode('button', { attrs: { 'data-testid': 'automations-button' } });
@@ -2833,7 +2833,7 @@ test('Prism v1.0 regression guard: Thought Translator overlay (.ag-prism-thought
   }
 
   const html = makeNode('html', {
-    attrs: { 'data-ag-prism-thought-owner': 'obsidian-prism-thought' },
+    attrs: { 'data-ag-prism-thought-owner': 'agy-prism-studio-thought' },
   });
   const head = makeNode('head');
   const body = makeNode('body', { className: 'theme-light' });
@@ -2849,16 +2849,16 @@ test('Prism v1.0 regression guard: Thought Translator overlay (.ag-prism-thought
   // Construct Thought Chinese Thought Translation DOM inside expanded thinking panel
   const thinkTrig = makeNode('button', {
     attrs: { 'data-testid': 'thinking-collapsible-trigger', 'aria-expanded': 'true', 'data-op-thought-state': 'streaming' },
-    text: '正在思考...',
+    text: 'Đang suy nghĩ...',
   });
   const thinkPanel = makeNode('div', {
     attrs: { 'data-op-zh-ready': '1' },
   });
   const thoughtOverlay = makeNode('div', { className: 'ag-prism-thought-overlay' });
-  const thoughtBody = makeNode('span', { className: 'ag-prism-thought-body', text: '正在规划增量调度...' });
-  const thoughtRawToggle = makeNode('button', { className: 'ag-prism-thought-raw-toggle', attrs: { 'aria-label': 'Copy / 查看原文' } });
+  const thoughtBody = makeNode('span', { className: 'ag-prism-thought-body', text: 'Đang lập kế hoạch lập lịch tăng dần...' });
+  const thoughtRawToggle = makeNode('button', { className: 'ag-prism-thought-raw-toggle', attrs: { 'aria-label': 'Copy / View original' } });
   thoughtRawToggle.appendChild(makeNode('svg', { className: 'lucide-copy', attrs: { width: '14', height: '14' } }));
-  thoughtRawToggle.appendChild(makeTextNode('原文'));
+  thoughtRawToggle.appendChild(makeTextNode('Original'));
   thoughtOverlay.appendChild(thoughtBody);
   thoughtOverlay.appendChild(thoughtRawToggle);
   const hiddenEngP = makeNode('p', { hidden: true, text: 'Planning incremental scheduler...' });
@@ -2946,7 +2946,7 @@ test('Prism v1.0 regression guard: Thought Translator overlay (.ag-prism-thought
   try {
     // Make conversation initially idle (temporarily clear streaming attr on thinkTrig) to test 0fps idle sleep first!
     thinkTrig.removeAttribute('data-op-thought-state');
-    thinkTrig.textContent = '已思考 4 秒';
+    thinkTrig.textContent = 'Đã suy nghĩ 4 giây';
 
     const res = vm.runInNewContext(injectExpr, sandbox);
     assert.equal(res.status, 'ok');
@@ -3004,7 +3004,7 @@ test('Prism v1.0 regression guard: Thought Translator overlay (.ag-prism-thought
     sandbox.window.__agPrismRepoBridge = (req) => {
       repoCalls.push(req.action);
       if (req.action === 'status') {
-        return Promise.resolve({ ok: true, branch: 'main', shortHash: 'abc1234', hasRemote: true, remoteUrl: 'https://github.com/example/obsidian-prism.git' });
+        return Promise.resolve({ ok: true, branch: 'main', shortHash: 'abc1234', hasRemote: true, remoteUrl: 'https://github.com/example/agy-prism-studio.git' });
       }
       return Promise.resolve({ ok: true, updated: true, branch: 'main', shortHash: 'def5678' });
     };
@@ -3022,7 +3022,7 @@ test('Prism v1.0 regression guard: Thought Translator overlay (.ag-prism-thought
 
     // Enter streaming state
     thinkTrig.setAttribute('data-op-thought-state', 'streaming');
-    thinkTrig.textContent = '正在思考...';
+    thinkTrig.textContent = 'Đang suy nghĩ...';
     const cancelBtn = makeNode('button', { attrs: { 'data-testid': 'input-cancel-button' } });
     card.appendChild(cancelBtn);
     sandbox.window.__agPrism.sync();
@@ -3052,7 +3052,7 @@ test('Prism v1.0 regression guard: Thought Translator overlay (.ag-prism-thought
       fakeNow += 80;
       const newEngSpan = makeNode('span', { text: ` English step ${step}` });
       hiddenEngP.appendChild(newEngSpan);
-      const newZhText = makeTextNode(` 中文思考增量 ${step}`);
+      const newZhText = makeTextNode(` Bước suy luận tiếng Việt ${step}`);
       thoughtBody.appendChild(newZhText);
 
       // Fire root observer with Thought mutations -> must be 100% ignored (0 sync!)
@@ -3078,7 +3078,7 @@ test('Prism v1.0 regression guard: Thought Translator overlay (.ag-prism-thought
     assert.equal(
       thoughtRawToggle._attrMutations + thoughtRawToggle._classMutations,
       rawToggleMutBefore,
-      'Thought "原文" toggle button must experience 0 attribute/class mutations (zero flicker!)'
+      'Thought "Original" toggle button must experience 0 attribute/class mutations (zero flicker!)'
     );
     assert.equal(
       thoughtOverlay._attrMutations + thoughtOverlay._classMutations,
@@ -3521,7 +3521,7 @@ test('v1.0.1 compiler safety fixes, unified shared string pool (< 690 KiB CI bud
   const omniExpr = cdp.buildOmniClientExpression(fakeMeta, syntheticOmniClient);
   const rpcPayloads = [];
   const hostDoc = {
-    title: 'Obsidian Prism - Antigravity',
+    title: 'AGY Prism Studio - Antigravity',
     readyState: 'complete',
     documentElement: { setAttribute() {}, hasAttribute: () => true, removeAttribute() {} },
     body: { classList: { contains: (c) => c === 'monaco-workbench' } },
@@ -3609,19 +3609,19 @@ test('v1.0.1 compiler safety fixes, unified shared string pool (< 690 KiB CI bud
 
   // 11. Native Sidecar process signature verification (Windows/macOS) & plain-HTTP title-spoof Omni token guard
   assert.equal(cdp.matchesExpectedDaemonSignature('node.exe', 'node watch.js'), true);
-  assert.equal(cdp.matchesExpectedDaemonSignature('obsidian-prism-watcher.exe', ''), true);
+  assert.equal(cdp.matchesExpectedDaemonSignature('agy-prism-studio-watcher.exe', ''), true);
   assert.equal(
     cdp.matchesExpectedDaemonSignature(
       'Antigravity.exe',
-      '"C:\\Programs\\Antigravity\\Antigravity.exe" --import=file:///app/sidecar_sdk/register_loader.js C:\\plugins\\obsidian-prism\\sidecars\\daemon\\main.mjs'
+      '"C:\\Programs\\Antigravity\\Antigravity.exe" --import=file:///app/sidecar_sdk/register_loader.js C:\\plugins\\agy-prism-studio\\sidecars\\daemon\\main.mjs'
     ),
     true,
-    'Host-spawned Antigravity.exe running obsidian-prism/sidecars/daemon/main.mjs must be recognized'
+    'Host-spawned Antigravity.exe running agy-prism-studio/sidecars/daemon/main.mjs must be recognized'
   );
   assert.equal(
     cdp.matchesExpectedDaemonSignature(
       '/Applications/Antigravity.app/Contents/MacOS/Antigravity',
-      '/Applications/Antigravity.app/Contents/MacOS/Antigravity --import=file:///sidecar_sdk/register_loader.js /Users/dev/.gemini/config/plugins/obsidian-prism/sidecars/daemon/main.mjs'
+      '/Applications/Antigravity.app/Contents/MacOS/Antigravity --import=file:///sidecar_sdk/register_loader.js /Users/dev/.gemini/config/plugins/agy-prism-studio/sidecars/daemon/main.mjs'
     ),
     true,
     'macOS host-spawned Antigravity sidecar daemon must be recognized'
@@ -3650,7 +3650,7 @@ test('v1.0.1 compiler safety fixes, unified shared string pool (< 690 KiB CI bud
   assert.equal(
     cdp.isExpectedDaemonProcess(999991, () => ({
       imageName: 'Antigravity.exe',
-      commandLine: 'Antigravity.exe --import=register_loader.js /plugins/obsidian-prism/sidecars/daemon/main.mjs',
+      commandLine: 'Antigravity.exe --import=register_loader.js /plugins/agy-prism-studio/sidecars/daemon/main.mjs',
     })),
     true
   );
@@ -3823,7 +3823,7 @@ test('Antigravity v2.33.0+ dual-layer CDP opt-in guard: shortcut lossless patch/
   // 4. Sandbox installPlugin (--defer-relaunch-prompt + shortcut patch/restore) & PrismDaemon boot log + single-prompt dedup
   const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'prism-v233-guard-'));
   try {
-    const pluginDir = path.join(tmpRoot, 'plugins', 'obsidian-prism');
+    const pluginDir = path.join(tmpRoot, 'plugins', 'agy-prism-studio');
     const hostCfgDir = path.join(tmpRoot, 'host-cfg');
     const watcherStateDir = path.join(tmpRoot, 'watcher-state');
     const missingPortFile = path.join(tmpRoot, 'DevToolsActivePort-missing');

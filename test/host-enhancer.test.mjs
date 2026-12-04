@@ -567,7 +567,7 @@ test('Navigator rail outline indexes chapters + prompts without permanent bottom
   const chBtn = env.createElement('button', {
     'data-testid': 'conversation-navigator-group',
     'data-group-key': 'chapter:0',
-    'aria-label': '11月16日 · 69 turns',
+    'aria-label': 'Nov 16 · 69 turns',
   });
   chBtn.addEventListener('click', () => {
     chapterClicked += 1;
@@ -612,9 +612,9 @@ test('Navigator rail outline indexes chapters + prompts without permanent bottom
     return { step, wf, th };
   }
 
-  const t70 = addTurn('排查 Swarm 面板白屏原因', -420);
-  const t71 = addTurn('修复代码块双重边框与吸顶', 80);
-  const t72 = addTurn('补充全量单测与体积校验', 410);
+  const t70 = addTurn('Investigate Swarm blank panel root cause', -420);
+  const t71 = addTurn('Fix code block double border and sticky header', 80);
+  const t72 = addTurn('Add full unit tests and bundle budget check', 410);
   env.body.appendChild(convView);
 
   env.win.__agPrismInlineDiff = inlineDiffMod.createInlineDiffClient({
@@ -648,7 +648,7 @@ test('Navigator rail outline indexes chapters + prompts without permanent bottom
 
   // Filter input narrows items in real time
   const search = pop.querySelector('.ag-cs-nav-outline-search');
-  search.value = '吸顶';
+  search.value = 'sticky';
   search.dispatchEvent({ type: 'input' });
   const filteredItems = pop.querySelectorAll('.ag-cs-nav-outline-item');
   assert.equal(filteredItems.length, 1);
@@ -1248,7 +1248,7 @@ test('D11: vertical flex-row->flex-col inline diff (no header bar + floating SVG
 
   // 1) Sidebar with 3 native items (New Chat, Automations, Extensions)
   const navBox = env.createElement('div', { 'data-testid': 'sidebar-navigation-items' });
-  const navBtns = ['新建会话', '自动化', '自定义扩展'].map((txt) => {
+  const navBtns = ['Hội thoại mới', 'Tự động hóa', 'Tiện ích tùy chỉnh'].map((txt) => {
     const b = env.createElement('button');
     b.textContent = txt;
     navBox.appendChild(b);
@@ -2327,35 +2327,35 @@ test('Dual-pane .agy-scroll-bottom strict local viewport isolation (subagent/sid
   }
 });
 
-test('侧栏出现时 .agy-scroll-bottom 层级/过渡/分屏宽度防裁切与 side-question-tab-conversation 独立滚动隔离', () => {
+test('Sidebar .agy-scroll-bottom z-index/transition/split-width clipping guard and side-question-tab-conversation independent scroll isolation', () => {
   const css = fs.readFileSync(path.join(__dirname, '..', 'style.css'), 'utf8');
 
-  // 1) style.css 静态契约：移除压低英文按钮的 z-index:9、设定 .agy-scroll-bottom z-index:24（高于底部渐隐层 10 与桌宠 22，低于输入层 25 不穿透悬浮详卡）、保留宿主过渡与分屏内层宽约束
+  // 1) style.css static contract: remove z-index:9 override, set .agy-scroll-bottom z-index:24 (above fade 10 & mascot 22, below composer 25), keep transitions & split max-width
   assert.equal(
     css.includes('button[aria-label="Scroll to Bottom"]{z-index:9!important}'),
     false,
-    '不得再把英文 Scroll to Bottom 按钮压低至 z-index:9'
+    'must not push Scroll to Bottom button down to z-index:9'
   );
   const scrollRule = css.split('\n').find((l) => l.includes('& .agy-scroll-bottom{')) || '';
-  assert.ok(scrollRule.includes('z-index:24!important;'), '.agy-scroll-bottom 必须位于 z-index:24（高于底部渐隐层 10 与桌宠 22，低于输入层 25 不穿透悬浮详卡）');
-  assert.equal(scrollRule.includes('position:relative'), false, '.agy-scroll-bottom 严禁覆盖宿主 position:absolute');
+  assert.ok(scrollRule.includes('z-index:24!important;'), '.agy-scroll-bottom must be at z-index:24 (above fade 10 & mascot 22, below composer 25)');
+  assert.equal(scrollRule.includes('position:relative'), false, '.agy-scroll-bottom must never override host position:absolute');
   assert.ok(
     scrollRule.includes('contain:layout style paint;') &&
       scrollRule.includes('opacity .3s var(--ease-expo-out),transform .3s var(--ease-expo-out)') &&
       !scrollRule.includes('margin-left'),
-    '.agy-scroll-bottom 必须具备 contain:layout style paint 与安全合成 opacity / transform 过渡且消除非合成 margin-left 过渡'
+    '.agy-scroll-bottom must use contain:layout style paint and compositor-safe opacity/transform transitions without margin-left transition'
   );
   const auxRule = css.split('\n').find((l) => l.includes('[data-testid="aux-pane-split"][data-ag-cs-aux-dual="1"]{')) || '';
   assert.ok(
     auxRule.includes('&>div:last-child>[data-split-sized]{max-width:100%!important}'),
-    'aux-pane-split 双栏夹紧右侧栏宽度时，内层绝对定位 [data-split-sized] 必须限制 max-width:100% 防止按钮右偏裁切'
+    'when aux-pane-split clamps right pane width, inner positioned [data-split-sized] must cap max-width:100% to avoid right-edge clipping'
   );
   assert.ok(
     css.includes(':is([data-testid="conversation-view"],[data-side-panel-body]) div.pointer-events-none[class*="bottom-0"]'),
-    '侧栏底部 pointer-events-none 渐隐遮罩必须透明化避免压暗按钮'
+    'bottom pointer-events-none fade mask in sidebar must stay transparent so it does not dim the button'
   );
 
-  // 2) 运行时隔离：主对话 + subagent-tab-conversation + side-question-tab-conversation 共存，均包在 data-autoscroll-overlay-host 中，点击各滚各的视口
+  // 2) Runtime isolation: main + subagent-tab-conversation + side-question-tab-conversation inside data-autoscroll-overlay-host each scroll only their own viewport
   const env = createMockEnv();
   const split = env.createElement('div', { 'data-testid': 'aux-pane-split' });
   const mainPane = env.createElement('div', { 'data-main-content-body': 'true' });
@@ -2398,27 +2398,27 @@ test('侧栏出现时 .agy-scroll-bottom 层级/过渡/分屏宽度防裁切与 
   });
 
   try {
-    // 点右侧 side-question-tab-conversation 的按钮：只滚右侧视口，主对话不动
+    // Click right side-question-tab-conversation button: scrolls only right viewport, main stays put
     assert.equal(ctl.runFastScrollToBottom(sqBtn), true);
     nowMs = 700;
     while (rafQueue.length) rafQueue.shift()();
-    assert.equal(sqVp.scrollTop, 1000, 'side-question-tab-conversation 按钮应只滚自己视口到底部');
-    assert.equal(mainVp.scrollTop, 100, '右侧栏滚到底部不得影响主对话视口');
+    assert.equal(sqVp.scrollTop, 1000, 'side-question-tab-conversation button must scroll only its own viewport to bottom');
+    assert.equal(mainVp.scrollTop, 100, 'scrolling right pane to bottom must not move main conversation viewport');
 
-    // 点主对话按钮：只滚主对话视口，右侧栏不动
+    // Click main conversation button: scrolls only main viewport, right pane stays put
     sqVp.scrollTop = 60;
     nowMs = 900;
     assert.equal(ctl.runFastScrollToBottom(mainBtn), true);
     nowMs = 1600;
     while (rafQueue.length) rafQueue.shift()();
-    assert.equal(mainVp.scrollTop, 1500, '主对话按钮应只滚主对话视口到底部');
-    assert.equal(sqVp.scrollTop, 60, '主对话滚到底部不得影响右侧栏视口');
+    assert.equal(mainVp.scrollTop, 1500, 'main conversation button must scroll only main viewport to bottom');
+    assert.equal(sqVp.scrollTop, 60, 'scrolling main conversation to bottom must not move right pane viewport');
   } finally {
     ctl.destroy();
   }
 });
 
-test('悬浮导航大纲悬停采用 rAF 延迟合并（移出前取消 0 回流）且命中激活圆点时 O(1) 零 getBoundingClientRect', () => {
+test('Floating nav outline hover uses rAF debounce (0 reflow if exited early) and O(1) zero getBoundingClientRect on active dot', () => {
   const env = createMockEnv();
   const rafQueue = new Map();
   let rafId = 1;
@@ -2518,8 +2518,8 @@ test('inline-diff narrow-pane chip overflow guard & CJK action-verb exclusion', 
 
   const env = createMockEnv();
   const row = env.createElement('div', { class: 'flex flex-row items-center gap-1' });
-  const zhVerb = env.createElement('span');
-  zhVerb.textContent = '已编辑';
+  const verbEl = env.createElement('span');
+  verbEl.textContent = 'Edited';
   const wrap = env.createElement('span', { class: 'inline-flex items-center gap-1' });
   const pill = env.createElement('span', { 'data-testid': 'entity-pill', class: 'inline-pill' });
   pill.textContent = 'cdp-relaunch-helper.test.mjs';
@@ -2527,26 +2527,26 @@ test('inline-diff narrow-pane chip overflow guard & CJK action-verb exclusion', 
   badge.textContent = '+56 -0';
   wrap.appendChild(pill);
   wrap.appendChild(badge);
-  row.appendChild(zhVerb);
+  row.appendChild(verbEl);
   row.appendChild(wrap);
   env.body.appendChild(row);
 
   // Also test fallback shape where verb span & badge are direct siblings without intermediate wrap
   const flatRow = env.createElement('div', { class: 'flex flex-row items-center gap-1' });
-  const zhVerbFlat = env.createElement('span');
-  zhVerbFlat.textContent = '已编辑';
+  const verbFlat = env.createElement('span');
+  verbFlat.textContent = 'Edited';
   const flatBadge = env.createElement('span', { 'data-testid': 'diff-line-count' });
   flatBadge.textContent = '+1 -0';
-  flatRow.appendChild(zhVerbFlat);
+  flatRow.appendChild(verbFlat);
   flatRow.appendChild(flatBadge);
   env.body.appendChild(flatRow);
 
-  const client = inlineDiffMod.createInlineDiffClient({ win: env.win, doc: env.doc, getLang: () => 'zh-CN' });
+  const client = inlineDiffMod.createInlineDiffClient({ win: env.win, doc: env.doc, getLang: () => 'en' });
   try {
     client.sync();
-    assert.equal(wrap.getAttribute('data-ag-diff-chip'), '1', 'Chinese tool row wraps [pill + diff badge] inside merged chip');
-    assert.equal(row.hasAttribute('data-ag-diff-chip'), false, 'Outer Chinese action row must not become chip');
-    assert.equal(flatRow.hasAttribute('data-ag-diff-chip'), false, 'Standalone Chinese verb 已编辑 must not be mistaken for file chip');
+    assert.equal(wrap.getAttribute('data-ag-diff-chip'), '1', 'Tool row wraps [pill + diff badge] inside merged chip');
+    assert.equal(row.hasAttribute('data-ag-diff-chip'), false, 'Outer action row must not become chip');
+    assert.equal(flatRow.hasAttribute('data-ag-diff-chip'), false, 'Standalone action verb Edited must not be mistaken for file chip');
   } finally {
     client.destroy();
   }

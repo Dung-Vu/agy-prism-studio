@@ -1,4 +1,4 @@
-// Obsidian Prism Auto-Update Service (sidecars/daemon/update-service.mjs)
+// AGY Prism Studio Auto-Update Service (sidecars/daemon/update-service.mjs)
 // Pure Node >= 22 built-ins; all network traffic stays in the sidecar daemon.
 
 import fs from 'node:fs';
@@ -7,7 +7,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { spawn } from 'node:child_process';
 
-export const GITHUB_REPO = 'RMvdesi/obsidian-prism';
+export const GITHUB_REPO = 'Dung-Vu/agy-prism-studio';
 export const LATEST_RELEASE_API = `https://api.github.com/repos/${GITHUB_REPO}/releases/latest`;
 export const RELEASES_LIST_API = `https://api.github.com/repos/${GITHUB_REPO}/releases?per_page=15`;
 export const RELEASES_PAGE_URL = `https://github.com/${GITHUB_REPO}/releases`;
@@ -304,9 +304,9 @@ export class UpdateService {
   _selectReleaseAssets(rel) {
     const assets = Array.isArray(rel?.assets) ? rel.assets : [];
     const winAsset =
-      assets.find((a) => String(a?.name || '').toLowerCase() === 'obsidian-prism-installer.exe') || null;
+      assets.find((a) => String(a?.name || '').toLowerCase() === 'agy-prism-studio-installer.exe') || null;
     const macAsset =
-      assets.find((a) => String(a?.name || '') === 'Obsidian-Prism-macOS-universal.dmg') ||
+      assets.find((a) => String(a?.name || '') === 'AGY-Prism-Studio-macOS-universal.dmg') ||
       assets.find((a) => /\.dmg$/i.test(String(a?.name || ''))) ||
       null;
     const rawShaAsset = assets.find((a) => String(a?.name || '') === 'SHA256SUMS.txt') || null;
@@ -478,7 +478,7 @@ export class UpdateService {
         const res = await this._trustedFetch(apiUrl, {
           headers: {
             Accept: 'application/vnd.github+json',
-            'User-Agent': 'Obsidian-Prism-Updater',
+            'User-Agent': 'AGY-Prism-Studio-Updater',
           },
           timeoutMs: 15_000,
         });
@@ -626,7 +626,7 @@ export class UpdateService {
       return null;
     }
     const res = await this._trustedFetch(shaUrl, {
-      headers: { 'User-Agent': 'Obsidian-Prism-Updater' },
+      headers: { 'User-Agent': 'AGY-Prism-Studio-Updater' },
       timeoutMs: 15_000,
     });
     if (!res.ok) {
@@ -715,7 +715,7 @@ export class UpdateService {
           throw new Error('sha256_unavailable');
         }
         const dlRes = await this._trustedFetch(sel.downloadUrl, {
-          headers: { 'User-Agent': 'Obsidian-Prism-Updater' },
+          headers: { 'User-Agent': 'AGY-Prism-Studio-Updater' },
           timeoutMs: 120_000,
         });
         if (!dlRes.ok) {
@@ -724,7 +724,7 @@ export class UpdateService {
         }
         const buf = await readResponseBufferWithLimit(dlRes, this.maxAssetBytes);
 
-        // 写盘前先在内存中完成 SHA-256 验签，杜绝未验签二进制落盘
+        // Verify SHA-256 in memory before writing so unverified binaries never touch disk
         const actualSha256 = crypto.createHash('sha256').update(buf).digest('hex').toLowerCase();
         if (actualSha256 !== expectedSha256) {
           throw new Error('sha256_mismatch');
@@ -744,7 +744,7 @@ export class UpdateService {
           throw new Error('refused_symlink_tmpdir');
         }
 
-        const exePath = path.join(tmpDir, 'obsidian-prism-installer.exe');
+        const exePath = path.join(tmpDir, 'agy-prism-studio-installer.exe');
         const fd = fs.openSync(exePath, 'wx', 0o700);
         try {
           fs.writeFileSync(fd, buf);

@@ -906,7 +906,7 @@ test('i18n-ext-beta4 vi+en periodic picker copy removes low-power wording and la
   const i18nExt = require('../src/runtime/i18n-ext-beta4.js');
   const CANONICAL_LOCALES = ['vi', 'en'];
   const CJK_RE = /[\u3400-\u9FFF\uF900-\uFAFF]/;
-  const LOW_POWER_RE = /低功耗|low[\s-]?power|省電力|저전력|bajo\s+consumo|basse\s+conso|sparsam|düşük\s+güç/i;
+  const LOW_POWER_RE = /\u4f4e\u529f\u8017|low[\s-]?power|\u7701\u96fb\u529b|\uc800\uc804\ub825|bajo\s+consumo|basse\s+conso|sparsam|düşük\s+güç/i;
 
   assert.deepEqual([...i18nExt.LOCALES], CANONICAL_LOCALES, 'i18n-ext-beta4 must declare exact vi + en locales (0 yue)');
   assert.equal(i18nExt.LOCALES.includes('yue'), false, 'i18n-ext-beta4 must not include standalone yue');

@@ -1,4 +1,4 @@
-// Obsidian Prism — OffscreenCanvas WebGL2 Worker (glow & field) + 1x1 Probe + Perf Profiles
+// AGY Prism Studio — OffscreenCanvas WebGL2 Worker (glow & field) + 1x1 Probe + Perf Profiles
 (function (root, factory) {
   const api = factory(root);
   if (typeof module === 'object' && module.exports) module.exports = api;

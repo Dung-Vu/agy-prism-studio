@@ -1,5 +1,5 @@
-// 声明式配置单一真相源（L0 契约层，零副作用、零外部依赖）
-// 自动派生 DEFAULT_CONFIG、VALIDATORS、validateConfigEntry 与 reconcileConfigAliases。
+// Declarative configuration SSOT (L0 contract layer, 0 side effects, 0 external deps)
+// Automatically derives DEFAULT_CONFIG, VALIDATORS, validateConfigEntry, and reconcileConfigAliases.
 'use strict';
 
 const STYLE_ID = 'ag-prism-css';
@@ -52,7 +52,7 @@ function normalizeMascotConfigValue(raw) {
   return 'r:' + parts.join(',') + (minis ? '+m' : '');
 }
 
-// 声明式配置 Schema：保持字段顺序与历史 DEFAULT_CONFIG / VALIDATORS / config.example.json 100% 对齐
+// Declarative config schema: preserves field order aligned with DEFAULT_CONFIG / VALIDATORS / config.example.json
 const CONFIG_SCHEMA = Object.freeze({
   language: Object.freeze({ type: 'enum', values: CANONICAL_LANG_VALUES, default: 'vi', aliasPair: 'lang', aliasKind: 'string' }),
   lang: Object.freeze({ type: 'enum', values: CANONICAL_LANG_VALUES, default: 'vi', aliasOf: 'language' }),

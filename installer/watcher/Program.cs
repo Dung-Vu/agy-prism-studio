@@ -79,7 +79,7 @@ namespace AgyClaudeStyle.Watcher
             {
                 localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
             }
-            return Path.GetFullPath(Path.Combine(localAppData, "obsidian-prism")).TrimEnd('\\', '/');
+            return Path.GetFullPath(Path.Combine(localAppData, "agy-prism-studio")).TrimEnd('\\', '/');
         }
 
         [STAThread]
@@ -142,7 +142,12 @@ namespace AgyClaudeStyle.Watcher
             }
             else
             {
-                _pluginDir = Path.Combine(_baseDir, "obsidian-prism-plugin");
+                string parentDir = Path.GetDirectoryName(_baseDir);
+                string baseName = Path.GetFileName(_baseDir);
+                _pluginDir = Path.Combine(
+                    string.IsNullOrEmpty(parentDir) ? _baseDir : parentDir,
+                    (string.IsNullOrEmpty(baseName) ? "agy-prism-studio" : baseName) + "-native-plugin"
+                );
             }
             _logFile = Path.Combine(_baseDir, "watch.log");
             _pidFile = Path.Combine(_baseDir, ".watch.pid");
@@ -171,8 +176,8 @@ namespace AgyClaudeStyle.Watcher
         private static string BuildHelpText()
         {
             return InstallerI18n.Tr(
-                "Watcher nền Obsidian Prism (obsidian-prism-watcher)\r\n" +
-                "Cách dùng: obsidian-prism-watcher.exe [tùy chọn]\r\n\r\n" +
+                "Watcher nền AGY Prism Studio (agy-prism-studio-watcher)\r\n" +
+                "Cách dùng: agy-prism-studio-watcher.exe [tùy chọn]\r\n\r\n" +
                 "Tùy chọn:\r\n" +
                 "  --watch               Theo dõi liên tục và nạp vào cửa sổ Antigravity (mặc định)\r\n" +
                 "  --once                Nạp một lần rồi thoát\r\n" +
@@ -185,8 +190,8 @@ namespace AgyClaudeStyle.Watcher
                 "  --lang <vi|en>        Đặt ngôn ngữ giao diện/log (ghi đè AG_PRISM_LANG và hệ thống)\r\n" +
                 "  --out <file>          Ghi kết quả ra tệp chỉ định\r\n" +
                 "  --help, -h            Hiển thị thông báo trợ giúp này",
-                "Obsidian Prism Background Watcher (obsidian-prism-watcher)\r\n" +
-                "Usage: obsidian-prism-watcher.exe [options]\r\n\r\n" +
+                "AGY Prism Studio Background Watcher (agy-prism-studio-watcher)\r\n" +
+                "Usage: agy-prism-studio-watcher.exe [options]\r\n\r\n" +
                 "Options:\r\n" +
                 "  --watch               Continuously monitor and inject Antigravity windows (default)\r\n" +
                 "  --once                Inject once and exit\r\n" +
@@ -374,7 +379,7 @@ namespace AgyClaudeStyle.Watcher
             string hash = GetDirHash(dir);
             try
             {
-                using (EventWaitHandle stopEvt = EventWaitHandle.OpenExisting("Local\\ObsidianPrismStop_" + hash))
+                using (EventWaitHandle stopEvt = EventWaitHandle.OpenExisting("Local\\AgyPrismStudioStop_" + hash))
                 {
                     stopEvt.Set();
                 }
@@ -442,7 +447,7 @@ namespace AgyClaudeStyle.Watcher
         {
             string dirHash = GetDirHash(_baseDir);
             bool createdNew;
-            using (Mutex mutex = new Mutex(true, "Local\\ObsidianPrismWatcher_" + dirHash, out createdNew))
+            using (Mutex mutex = new Mutex(true, "Local\\AgyPrismStudioWatcher_" + dirHash, out createdNew))
             {
                 if (!createdNew)
                 {
@@ -479,12 +484,12 @@ namespace AgyClaudeStyle.Watcher
 
                 PluginManifest manifest = PluginManifest.Load(_baseDir);
                 Log(InstallerI18n.TrFormat(
-                    "[*] Watcher Obsidian Prism (obsidian-prism) đã khởi chạy (PID {0}), kiểm tra cửa sổ mỗi 2 giây",
-                    "[*] Obsidian Prism (obsidian-prism) watcher started (PID {0}), polling windows every 2s",
+                    "[*] Watcher AGY Prism Studio (agy-prism-studio) đã khởi chạy (PID {0}), kiểm tra cửa sổ mỗi 2 giây",
+                    "[*] AGY Prism Studio (agy-prism-studio) watcher started (PID {0}), polling windows every 2s",
                     selfPid
                 ));
 
-                // 懒加载兜底脚本：仅在确认原生 Daemon 离线、需由 Watcher 接管时才读取拼接，避免热备态无谓 I/O 与内存占用
+                // Lazy-load fallback scripts only when native daemon is offline and watcher takes over.
                 string currentExpr = "";
                 string currentOmniExpr = "";
                 string currentThoughtExpr = "";
@@ -511,7 +516,7 @@ namespace AgyClaudeStyle.Watcher
                 };
                 ConcurrentDictionary<string, AttachedEntry> attached = new ConcurrentDictionary<string, AttachedEntry>(StringComparer.Ordinal);
                 ManualResetEventSlim exitEvent = new ManualResetEventSlim(false);
-                EventWaitHandle stopSignal = new EventWaitHandle(false, EventResetMode.ManualReset, "Local\\ObsidianPrismStop_" + dirHash);
+                EventWaitHandle stopSignal = new EventWaitHandle(false, EventResetMode.ManualReset, "Local\\AgyPrismStudioStop_" + dirHash);
 
                 ThreadPool.RegisterWaitForSingleObject(stopSignal, (state, timedOut) =>
                 {
@@ -796,8 +801,8 @@ namespace AgyClaudeStyle.Watcher
                         Dictionary<string, object> res = await applyAsync(entry, exprSnapshot, omniSnapshot, thoughtSnapshot, inlineDiffSnapshot, runtimeChannelsSnapshot).ConfigureAwait(false);
                         string status = (res != null && res.ContainsKey("status")) ? Convert.ToString(res["status"]) : "ok";
                         Log(InstallerI18n.TrFormat(
-                            "[✓] Đã nạp obsidian-prism: {0} ({1})",
-                            "[✓] Injected obsidian-prism: {0} ({1})",
+                            "[✓] Đã nạp agy-prism-studio: {0} ({1})",
+                            "[✓] Injected agy-prism-studio: {0} ({1})",
                             entry.Title,
                             status
                         ));
@@ -1065,7 +1070,7 @@ namespace AgyClaudeStyle.Watcher
                                         lastDaemonBootTick = nowTick;
                                         if (CdpHelper.EnsureNativeDaemonRunning(_pluginDir, overridePort, null, Log))
                                         {
-                                            // 给足 1.5s 避让窗口等待原生 Daemon 写锁并接管，防止未压缩 codeHash 抢注引发二次全量重注
+                                            // 1.5s backoff window for native daemon to claim lock and avoid duplicate injection.
                                             for (int waitIdx = 0; waitIdx < 10 && !exitEvent.IsSet; waitIdx++)
                                             {
                                                 if (CdpHelper.IsNativeDaemonAlive(_pluginDir)) break;
@@ -1234,7 +1239,7 @@ namespace AgyClaudeStyle.Watcher
                                     BareHostProcessInfo bare = CdpHelper.FindBareAntigravityMainProcess();
                                     if (bare != null)
                                     {
-                                        // 发现裸启主进程时立即复检并自愈补齐快捷方式参数（无需干等 45 秒周期）
+                                        // Re-check and repair shortcut args immediately when a bare host process is detected.
                                         lastShortcutCheckTick = Environment.TickCount & int.MaxValue;
                                         CdpHelper.EnsureAntigravityShortcutsOptIn(
                                             _baseDir,
@@ -1282,7 +1287,7 @@ namespace AgyClaudeStyle.Watcher
                                         livePort.Value
                                     ));
                                     lastPort = livePort.Value;
-                                    // 端口切换或重连后立即复检快捷方式（应对更新覆盖 .lnk）
+                                    // Re-check shortcuts immediately after port change or reconnect (in case host update overwrote .lnk).
                                     lastShortcutCheckTick = Environment.TickCount & int.MaxValue;
                                     CdpHelper.EnsureAntigravityShortcutsOptIn(
                                         _baseDir,
@@ -1446,7 +1451,7 @@ namespace AgyClaudeStyle.Watcher
             }
             catch
             {
-                // 任何进程枚举异常一律 fail-closed，绝不冒险移动文件
+                // Fail closed on any process enumeration error; never risk moving files unsafely.
                 return true;
             }
         }

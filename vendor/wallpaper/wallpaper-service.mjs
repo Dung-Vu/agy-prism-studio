@@ -1,5 +1,5 @@
-// Obsidian Prism — Channel 7 Local Static/Dynamic Wallpaper Service (Zero-Dependency Node ESM)
-// - Persists config atomically (0o600, symlink-safe) to ~/.gemini/config/obsidian-prism-wallpaper.json
+// AGY Prism Studio — Channel 7 Local Static/Dynamic Wallpaper Service (Zero-Dependency Node ESM)
+// - Persists config atomically (0o600, symlink-safe) to ~/.gemini/config/agy-prism-studio-wallpaper.json
 // - Enforces strict path security (realpathSync, no UNC/device paths, no sensitive dirs, extension + magic bytes)
 // - Lazily runs an isolated 127.0.0.1:0 read-only HTTP media server with 256-bit random token & HTTP 206 Range streaming
 // - Supports <= 8 MB static image Blob fallback (get-media-blob) and parameterized native OS file picker (pick-media)
@@ -12,7 +12,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { resolveWindowsWatcherExePath } from '../../src/security/win-picker.mjs';
 
-export const WALLPAPER_CONFIG_FILENAME = 'obsidian-prism-wallpaper.json';
+export const WALLPAPER_CONFIG_FILENAME = 'agy-prism-studio-wallpaper.json';
+const LEGACY_WALLPAPER_CONFIG_FILENAME = 'obsidian-prism-wallpaper.json';
 export const MAX_BLOB_FALLBACK_BYTES = 8 * 1024 * 1024; // 8 MiB
 export const MAX_IMAGE_FILE_BYTES = 64 * 1024 * 1024; // 64 MiB
 export const MAX_VIDEO_FILE_BYTES = 512 * 1024 * 1024; // 512 MiB
@@ -78,7 +79,7 @@ const BLOCKED_SUBPATHS = [
   '/library/application support/antigravity',
 ];
 
-// 绝对红线：严禁写入或覆盖用户核心数据目录
+// Hard redline: never modify core user data dirs
 const REDLINE_DIR_SEGMENTS = new Set([
   'conversations_archive',
   'prism-knowledge-space',
@@ -150,7 +151,7 @@ function stripTrailingSlashes(str) {
 
 function stripExtendedWinPrefix(p) {
   const s = String(p || '');
-  // 仅剥离常规盘符长路径前缀 \\?\C:\，严禁剥离 \\?\UNC\ 或设备前缀
+  // Strip drive-letter \\?\C:\ only; never strip \\?\UNC\ or device prefixes
   if (/^\\\\\?\\[a-zA-Z]:\\/.test(s)) {
     return s.slice(4);
   }
@@ -233,14 +234,14 @@ function isSystemOrBlockedSubpath(candidatePath, opts = {}) {
   const norm = normalizePosixLower(candidatePath).replace(/\/+/g, '/');
   if (!norm) return true;
 
-  // 系统根目录前缀检查（Windows 与 POSIX 跨平台一致拦截）
+  // System root checks (Windows & POSIX)
   if (/^[a-z]:\/(?:windows|programdata|system volume information|\$recycle\.bin)(?:\/|$)/.test(norm)) {
     return true;
   }
   if (/^\/(?:etc|proc|sys|dev|boot|root|sbin|usr\/sbin|var\/run|run|private\/etc|private\/var\/db|system\/library)(?:\/|$)/.test(norm)) {
     return true;
   }
-  // 兼容 Windows 上解析 /etc/... -> c:/etc/... 的路径形态
+  // Handle Windows /etc/... -> c:/etc/... paths
   if (/^[a-z]:\/(?:etc|proc|sys|dev|boot|root)(?:\/|$)/.test(norm)) {
     return true;
   }
@@ -331,7 +332,7 @@ function resolveSafeConfigPathOverride(rawCandidate) {
   const matchedRoot = allRoots.find((root) => isWithinOrEqualDir(parentDir, root));
   if (!matchedRoot) return null;
 
-  // 禁止白名单根之内存在敏感目录段、红线目录段或未展开短名段
+  // Reject sensitive, redline, or short-name segments under allowlisted roots
   const relDir = path.relative(matchedRoot, parentDir);
   if (relDir) {
     const relSegs = relDir.split(/[\\/]+/).filter(Boolean);
@@ -346,10 +347,10 @@ function resolveSafeConfigPathOverride(rawCandidate) {
     }
   }
 
-  // 校验目标文件及祖先目录链（至白名单根）零符号链接
+  // Verify zero symlinks up to allowlisted root
   if (hasSymlinkInChain(resolved, matchedRoot)) return null;
 
-  // 校验最近已存在祖先经 realpathSync.native 展开后仍在白名单真实根内且无短名/敏感路径逃逸
+  // Verify nearest existing ancestor stays inside allowlisted real roots
   let existingCur = parentDir;
   let realExisting = '';
   for (let depth = 0; depth < 64; depth++) {
@@ -412,7 +413,7 @@ function isUncOrDevicePath(rawStr) {
   // UNC (\\server\share, //server/share), extended/device prefixes (\\?\, \\.\, //?/, //./)
   if (s.startsWith('\\\\') || s.startsWith('//')) return true;
   if (/^[\\/]{2}[?.][\\/]/.test(s)) return true;
-  // Windows 保留设备名检查
+  // Check Windows reserved device names
   const parts = s.split(/[\\/]+/).filter(Boolean);
   for (const part of parts) {
     const base = part.split('.')[0];
@@ -433,7 +434,7 @@ function isSensitiveSystemOrCredentialPath(candidatePath, opts = {}) {
     return true;
   }
 
-  // 仅取目录部分检查敏感目录段（避免误伤文件名如 my-windows-wall.png）
+  // Check directory segments only (avoid false positives on filenames)
   const lastSlash = norm.lastIndexOf('/');
   const dirPart = lastSlash >= 0 ? norm.slice(0, lastSlash) : '';
   const dirSegments = dirPart.split('/').filter(Boolean);
@@ -491,7 +492,7 @@ export function verifyMediaMagicBytes(ext, headerBuf, bytesRead = headerBuf?.len
     if (bytesRead < 12) return false;
     if (headerBuf.subarray(4, 8).toString('ascii') !== 'ftyp') return false;
     const boxSize = headerBuf.readUInt32BE(0);
-    // 畸形 ftyp boxSize（1 或 2..15）直接拒绝，绝不回退扫描后续正文
+    // Reject malformed ftyp boxSize (1 or 2..15) immediately
     if (boxSize === 1 || (boxSize >= 2 && boxSize < 16)) return false;
     const limit = boxSize === 0 ? bytesRead : Math.min(bytesRead, boxSize);
     const major = headerBuf.subarray(8, 12).toString('ascii');
@@ -502,7 +503,7 @@ export function verifyMediaMagicBytes(ext, headerBuf, bytesRead = headerBuf?.len
     if (e === '.avif') {
       return AVIF_BRANDS.has(major) || compat.some((b) => AVIF_BRANDS.has(b));
     }
-    // .mp4: 拒绝纯 avif/avis 伪装，要求命中合法 MP4/ISO-BMFF 品牌
+    // .mp4: reject avif/avis spoofing; require valid MP4/ISO-BMFF brand
     if (AVIF_BRANDS.has(major) && !compat.some((b) => MP4_BRANDS.has(b))) {
       return false;
     }
@@ -554,7 +555,7 @@ export function validateWallpaperMediaPath(rawPath, opts = {}) {
     };
   }
 
-  // 在访问文件系统之前先对原始与解析路径做敏感目录拦截
+  // Block sensitive dirs before fs access
   if (isSensitiveSystemOrCredentialPath(trimmed, opts) || isSensitiveSystemOrCredentialPath(expanded, opts)) {
     return {
       ok: false,
@@ -633,7 +634,7 @@ export function validateWallpaperMediaPath(rawPath, opts = {}) {
       : MAX_VIDEO_FILE_BYTES;
   const maxBytes = realSpec.mediaType === 'video' ? maxVideoBytes : maxImageBytes;
 
-  // 打开同一 fd 完成 fstat 与头部 64 字节二次魔数校验，消除校验窗口
+  // Single-fd fstat + 64-byte magic check (no TOCTOU window)
   const header = Buffer.alloc(64);
   let bytesRead = 0;
   let stat = null;
@@ -699,6 +700,19 @@ function sanitizeStoredConfig(raw) {
   };
 }
 
+function migrateLegacyWallpaperConfigSync(resolved) {
+  try {
+    if (path.basename(resolved).toLowerCase() !== WALLPAPER_CONFIG_FILENAME) return;
+    try { fs.lstatSync(resolved); return; } catch (e) { if (e?.code !== 'ENOENT') return; }
+    const dir = path.dirname(resolved);
+    const legacy = path.join(dir, LEGACY_WALLPAPER_CONFIG_FILENAME);
+    if (legacy === resolved || isSymlinkPathSync(dir) || isSymlinkPathSync(legacy)) return;
+    const lst = fs.lstatSync(legacy);
+    if (!lst.isFile() || lst.isSymbolicLink() || lst.size > MAX_CONFIG_FILE_BYTES) return;
+    writeConfigFileAtomicSync(resolved, sanitizeStoredConfig(JSON.parse(fs.readFileSync(legacy, 'utf8'))));
+  } catch {}
+}
+
 function readConfigFileSync(configPath) {
   try {
     const resolved = path.resolve(configPath);
@@ -706,6 +720,7 @@ function readConfigFileSync(configPath) {
     if (isSymlinkPathSync(dir) || isSymlinkPathSync(resolved)) {
       return { ...DEFAULT_WALLPAPER_CONFIG };
     }
+    migrateLegacyWallpaperConfigSync(resolved);
     const lst = fs.lstatSync(resolved);
     if (!lst.isFile() || lst.isSymbolicLink() || lst.size > MAX_CONFIG_FILE_BYTES) {
       return { ...DEFAULT_WALLPAPER_CONFIG };
@@ -736,7 +751,7 @@ export function writeConfigFileAtomicSync(configPath, cfg, fsImpl = fs) {
     throw new Error(`Refusing symbolic link wallpaper config path: ${resolved}`);
   }
   const content = JSON.stringify(sanitizeStoredConfig(cfg), null, 2) + '\n';
-  const tmpPath = path.join(dir, `.obsidian-prism-wallpaper.${process.pid}.${crypto.randomBytes(6).toString('hex')}.tmp`);
+  const tmpPath = path.join(dir, `.agy-prism-studio-wallpaper.${process.pid}.${crypto.randomBytes(6).toString('hex')}.tmp`);
   let fd = null;
   try {
     fd = fsImpl.openSync(tmpPath, 'wx', 0o600);
@@ -901,7 +916,7 @@ export function createWallpaperService(opts = {}) {
   let disposed = false;
   const activeSockets = new Set();
 
-  // 初始化时若配置中已有 mediaPath，同步校验其合法性（不启动 HTTP 服务器，保持懒启动）
+  // Validate existing mediaPath on init (keep HTTP server lazy)
   if (config.mediaPath) {
     const check = validateWallpaperMediaPath(config.mediaPath, validateOpts);
     if (check.ok) {
@@ -1000,7 +1015,7 @@ export function createWallpaperService(opts = {}) {
     const expectedHost = serverPort > 0 ? `127.0.0.1:${serverPort}` : '';
     if (!rawHost || !expectedHost || rawHost !== expectedHost) return deny(403, 'Forbidden host');
 
-    // 严格来源与 Sec-Fetch-Site 检查：绝不输出 ACAO:*，放行已校验来源及无 Origin 的 video/image 媒体加载（仍受 Host + 256-bit token 保护）
+    // Strict Origin & Sec-Fetch-Site checks (no ACAO:*; allow verified origins & Origin-less media loads)
     const reqOrigin = typeof req.headers?.origin === 'string' ? req.headers.origin.trim() : '';
     if (reqOrigin) {
       if (!ALLOWED_ORIGIN_RE.test(reqOrigin)) return deny(403, 'Forbidden origin');
@@ -1023,7 +1038,7 @@ export function createWallpaperService(opts = {}) {
     if (!token || !timingSafeStrEqual(reqToken, token) || reqRev !== String(rev)) return deny(403, 'Forbidden');
     if (!config.enabled || !activeMedia || !activeMedia.realPath) return deny(404, 'No active wallpaper');
 
-    // 读时 TOCTOU 防护：按 fd 打开并复核 native realpath、非敏感路径、fstat 大小与文件头魔数，再复用该 fd 流式输出
+    // TOCTOU guard: re-verify realpath, sensitivity, fstat, and magic on opened fd before streaming
     const targetRealPath = activeMedia.realPath;
     const targetExt = activeMedia.ext || path.extname(targetRealPath).toLowerCase();
     const targetMime = activeMedia.mimeType;
@@ -1237,7 +1252,7 @@ export function createWallpaperService(opts = {}) {
         nextActive = checked;
       }
     } else if (nextCfg.enabled && nextCfg.mediaPath) {
-      // 启用已有路径时复检一次安全性与文件存在性
+      // Re-verify safety & existence before enabling
       const checked = validateWallpaperMediaPath(nextCfg.mediaPath, validateOpts);
       if (!checked.ok) {
         activeMedia = null;
@@ -1404,7 +1419,7 @@ export function createWallpaperService(opts = {}) {
     if (disposed) {
       return Promise.resolve({ ok: false, code: 'service-disposed', error: isVi(payload) ? "Dịch vụ hình nền đã bị hủy" : 'Wallpaper service is disposed' });
     }
-    // 服务端单飞互斥锁：并发调用复用同一在途选择器 Promise，避免拉起多个模态进程
+    // Single-flight picker mutex: share active Promise across concurrent calls
     if (pickInFlightPromise) {
       return pickInFlightPromise;
     }
@@ -1538,7 +1553,7 @@ export function createWallpaperService(opts = {}) {
     if (!config.enabled) {
       return { ok: false, code: 'wallpaper-disabled', error: 'Wallpaper is disabled' };
     }
-    // 严格仅允许读取当前已保存配置的壁纸文件，杜绝通过 RPC 探测读取任意本地图片
+    // Restrict reads to the saved wallpaper file only
     if (payload && typeof payload.mediaPath === 'string' && payload.mediaPath.trim() && config.mediaPath) {
       const reqResolved = path.resolve(payload.mediaPath.trim());
       const curResolved = path.resolve(config.mediaPath);
@@ -1584,7 +1599,7 @@ export function createWallpaperService(opts = {}) {
     const reqRev = rev;
     const reqKey = `${reqRev}:${checked.realPath}`;
 
-    // 同 rev 单飞复用，跨 rev 串行排队，保证异步读盘并发上限恒为 1
+    // Coalesce same-rev reads; serialize across revs (concurrency = 1)
     if (blobInFlight && blobInFlight.key === reqKey) {
       return blobInFlight.promise;
     }

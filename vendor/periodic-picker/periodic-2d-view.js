@@ -1,4 +1,4 @@
-// Obsidian Prism - Standard 2D Periodic Table View, Astrolabe FX & I18N (vi + en)
+// AGY Prism Studio - Standard 2D Periodic Table View, Astrolabe FX & I18N (vi + en)
 (function (root, factory) {
   var api = factory();
   if (typeof module === 'object' && module && typeof module.exports === 'object') module.exports = api;
@@ -422,7 +422,7 @@
   function classifyDirectAuxBadge(rawLbl, mid, oFn) {
     var h = (String(rawLbl || '') + ' ' + String(mid || '')).toLowerCase();
     if (!h.trim()) return null;
-    if (/orchestrator|编排|调度器/.test(h)) return { kind: 'aux', auxId: 'orchestrator', shortLabel: oFn ? oFn() : '0·6C', miniKey: 'orchestrator' };
+    if (/orchestrator/.test(h)) return { kind: 'aux', auxId: 'orchestrator', shortLabel: oFn ? oFn() : '0·6C', miniKey: 'orchestrator' };
     if (/\bopus\b/.test(h)) return { kind: 'aux', auxId: 'claude-opus', shortLabel: 'OP', miniKey: 'claude' };
     if (/\bsonnet\b/.test(h)) return { kind: 'aux', auxId: 'claude-sonnet', shortLabel: 'SN', miniKey: 'claude' };
     if (/\bhaiku\b/.test(h)) return { kind: 'aux', auxId: 'claude-haiku', shortLabel: 'HK', miniKey: 'claude' };

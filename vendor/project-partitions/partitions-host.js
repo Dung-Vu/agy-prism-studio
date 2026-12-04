@@ -1,4 +1,4 @@
-// Obsidian Prism - Project Partitions Host Bridge (React/Redux catalog, conversations & navigation)
+// AGY Prism Studio - Project Partitions Host Bridge (React/Redux catalog, conversations & navigation)
 (function (root) {
   'use strict';
   const G = root || (typeof globalThis !== 'undefined' ? globalThis : typeof window !== 'undefined' ? window : null);

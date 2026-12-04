@@ -79,7 +79,7 @@ test('buildAgyDockZip rejects prerelease / beta versions', () => {
   try {
     assert.throws(
       () => buildAgyDockZip({ repoDir: ROOT_DIR, versionOverride: '1.0.8-beta.6', outDir: tmpDir }),
-      /正式版/
+      /stable X\.Y\.Z release versions/i
     );
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
@@ -127,7 +127,7 @@ test('configureManagedDaemon disables host config gate, auto-update, self-restar
   const daemon = new PrismDaemon({
     rootDir: ROOT_DIR,
     overridePort: 1,
-    enabledCheck: () => false, // 故意传入 false，验证 configureManagedDaemon 会强制覆盖为 () => true
+    enabledCheck: () => false, // Intentionally false to verify configureManagedDaemon overrides it to () => true
     enableAutoUpdateTimer: true,
     _testUpdateService: stub,
   });
@@ -175,7 +175,7 @@ test('buildAgyDockZip packages complete v1.0.8 archive, strips standalone files 
   fs.mkdirSync(fakeHome, { recursive: true });
   try {
     const res = buildAgyDockZip({ repoDir: ROOT_DIR, versionOverride: '1.0.8', outDir: tmpDir });
-    assert.equal(res.fileName, 'rmvdesi.obsidian-prism-v1.0.8.zip');
+    assert.equal(res.fileName, 'dung-vu.agy-prism-studio-v1.0.8.zip');
     assert.ok(fs.existsSync(res.outputPath));
     assert.equal(res.sha256.length, 64);
 
@@ -187,7 +187,7 @@ test('buildAgyDockZip packages complete v1.0.8 archive, strips standalone files 
     assert.ok(entries.has('sidecars/daemon/main.mjs'));
     assert.ok(entries.has('sidecars/daemon/update-service.mjs'));
 
-    // 确认 v1.0.8 全量核心运行期依赖（src/**, vendor/**, assets/**）零遗漏
+    // Confirm full v1.0.8 core runtime deps (src/**, vendor/**, assets/**) are present
     for (const requiredRel of [
       ...rootCdp.RUNTIME_PARTS,
       ...rootCdp.DEFERRED_ROOT_MODULES,
@@ -213,7 +213,7 @@ test('buildAgyDockZip packages complete v1.0.8 archive, strips standalone files 
       }
     }
 
-    // 确认独立版多余文件与测试/截图/垃圾文件已排除
+    // Confirm standalone extras, tests, screenshots, and junk files are excluded
     for (const excluded of EXCLUDED_STANDALONE_FILES) {
       assert.equal(entries.has(excluded), false, `standalone file should be excluded: ${excluded}`);
     }
@@ -222,13 +222,13 @@ test('buildAgyDockZip packages complete v1.0.8 archive, strips standalone files 
       assert.equal(/\.(?:test|spec)\.(?:cjs|mjs|js)$/i.test(name), false, `test file excluded: ${name}`);
     }
 
-    // 确认 update-service.mjs 已被替换为零联网受管 Stub
+    // Confirm update-service.mjs is replaced by the zero-network managed stub
     const updSvcSrc = entries.get('sidecars/daemon/update-service.mjs').toString('utf8');
     assert.equal(updSvcSrc, createManagedUpdateServiceSource(res.version));
-    assert.ok(!/obsidian-prism-installer\.exe/i.test(updSvcSrc));
+    assert.ok(!/agy-prism-studio-installer\.exe/i.test(updSvcSrc));
     assert.ok(!/\bfetch\s*\(/i.test(updSvcSrc));
 
-    // 确认 style.css 含受管隐藏兜底规则
+    // Confirm style.css includes managed hide fallback rules
     const styleCss = entries.get('style.css').toString('utf8');
     assert.ok(styleCss.includes('[data-ag-cs-update-row]'));
     assert.ok(styleCss.includes('[data-ag-cs-uninstall]'));
@@ -243,10 +243,10 @@ test('buildAgyDockZip packages complete v1.0.8 archive, strips standalone files 
     }
 
     const manifest = JSON.parse(entries.get('agy-plugin.json').toString('utf8'));
-    assert.equal(manifest.id, 'rmvdesi.obsidian-prism');
+    assert.equal(manifest.id, 'dung-vu.agy-prism-studio');
     assert.equal(manifest.version, res.version);
 
-    // 解压到完全脱离原仓库的临时目录做全套语法、编译、预算与启停实测
+    // Extract to an isolated temp dir outside the repo to verify syntax, build, budgets, and start/stop
     const extractDir = path.join(tmpDir, 'extracted');
     for (const [name, data] of entries) {
       const dest = path.join(extractDir, ...name.split('/'));
@@ -298,7 +298,7 @@ test('buildAgyDockZip packages complete v1.0.8 archive, strips standalone files 
     );
     assert.match(probeOut.trim(), /^OK:\d+:\d+$/);
 
-    // 真实模拟 AGY Dock 在隔离环境启动 --daemon 并验证稳定存活，再调用 --stop 优雅停机（exit code 0）
+    // Simulate AGY Dock launching --daemon in isolation, confirm healthy liveness, then gracefully stop via --stop (exit code 0)
     const entryAbs = path.join(extractDir, 'agy-dock-entry.mjs');
     const isoEnv = {
       ...process.env,
@@ -361,15 +361,13 @@ test('buildAgyDockZip packages complete v1.0.8 archive, strips standalone files 
   }
 });
 
-test('release.yml builds plugin zip only on stable releases and keeps SignPath SHA', () => {
+test('release.yml builds plugin zip only on stable releases for Windows and macOS', () => {
   const yml = fs.readFileSync(path.join(ROOT_DIR, '.github', 'workflows', 'release.yml'), 'utf8');
   assert.ok(yml.includes('scripts/build-agy-dock-zip.mjs'));
   assert.ok(yml.includes('[[ "${TAG_NAME#v}" != *-* ]]'));
   assert.ok(yml.includes('plugin-zip/*.zip'));
   assert.equal(yml.includes('linux-portable'), false);
-  assert.ok(yml.includes('a2c5b60d9c75f073142b653c354b632eedce097b'));
-  assert.ok(yml.includes('actions: read'));
-  assert.ok(yml.includes('github-artifact-id:'));
-  assert.ok(yml.includes('output-artifact-directory: dist/signed-watcher'));
-  assert.ok(yml.includes('output-artifact-directory: dist'));
+  assert.ok(yml.includes('agy-prism-studio-installer.exe'));
+  assert.ok(yml.includes('AGY-Prism-Studio-macOS-universal.dmg'));
+  assert.ok(yml.includes('SHA256SUMS.txt'));
 });

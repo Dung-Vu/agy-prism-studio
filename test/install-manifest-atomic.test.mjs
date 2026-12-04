@@ -381,8 +381,8 @@ test('applyManifestAtomicUpgrade blocks path traversal (../evil) and refuses del
 });
 
 test('Cross-platform sync parity: assets/screenshots excluded, remove.js aligns PURGE_DATA_FILES, user custom.css/wallpapers preserved on default uninstall, and packages include install-manifest.json', async () => {
-  // 1) remove.js PURGE_EXACT_FILES aligns 100% with SSOT PURGE_DATA_FILES (including obsidian-prism-storage-guard-state.json)
-  assert.ok(PURGE_DATA_FILES.includes('obsidian-prism-storage-guard-state.json'));
+  // 1) remove.js PURGE_EXACT_FILES aligns 100% with SSOT PURGE_DATA_FILES (including agy-prism-studio-storage-guard-state.json)
+  assert.ok(PURGE_DATA_FILES.includes('agy-prism-studio-storage-guard-state.json'));
   assert.deepEqual([...removeMod.PURGE_EXACT_FILES].sort(), [...PURGE_DATA_FILES].sort());
 
   // 2) build-common excludes assets/screenshots and include install-manifest.json
@@ -437,7 +437,7 @@ test('Cross-platform sync parity: assets/screenshots excluded, remove.js aligns 
 
     // 4) tools/install-plugin.cjs excludes assets/screenshots and spares user custom.css/wallpapers/ on default uninstall
     const hostCfgDir = path.join(tmpDir, '.gemini', 'config');
-    const pluginTarget = path.join(hostCfgDir, 'plugins', 'obsidian-prism');
+    const pluginTarget = path.join(hostCfgDir, 'plugins', 'agy-prism-studio');
     fs.mkdirSync(hostCfgDir, { recursive: true });
     await installPluginMod.installPlugin({
       sourceDir: ROOT,
@@ -469,7 +469,7 @@ test('Cross-platform sync parity: assets/screenshots excluded, remove.js aligns 
     assert.equal(fs.readFileSync(path.join(pluginTarget, 'wallpapers', 'user.png'), 'utf8'), 'USER-PNG');
 
     // --purge-data removes pluginTarget cleanly (including storage-guard-state.json in hostConfigDir)
-    const storageGuardFile = path.join(hostCfgDir, 'obsidian-prism-storage-guard-state.json');
+    const storageGuardFile = path.join(hostCfgDir, 'agy-prism-studio-storage-guard-state.json');
     fs.writeFileSync(storageGuardFile, '{"dismissed":true}\n', 'utf8');
     await installPluginMod.uninstallPlugin({
       targetDir: pluginTarget,
@@ -486,15 +486,15 @@ test('Cross-platform sync parity: assets/screenshots excluded, remove.js aligns 
 });
 
 test(
-  'Windows PE metadata + SignPath two-step build (--watcher-only -> --prebuilt-watcher) and installer.exe upgrade preserve custom.css & wallpapers',
+  'Windows PE metadata + two-step build (--watcher-only -> --prebuilt-watcher) and installer.exe upgrade preserve custom.css & wallpapers',
   { skip: process.platform !== 'win32' ? 'Windows-only PE & two-step build verification' : false },
   async () => {
     const tmpDir = mkTmp('prism-twostep-');
-    const watcherExe = path.join(tmpDir, 'step1', 'obsidian-prism-watcher.exe');
-    const installerExe = path.join(tmpDir, 'step2', 'obsidian-prism-installer.exe');
+    const watcherExe = path.join(tmpDir, 'step1', 'agy-prism-studio-watcher.exe');
+    const installerExe = path.join(tmpDir, 'step2', 'agy-prism-studio-installer.exe');
     const installDir = path.join(tmpDir, 'installed');
     const cfgDir = path.join(tmpDir, '.gemini', 'config');
-    const pluginDir = path.join(cfgDir, 'plugins', 'obsidian-prism');
+    const pluginDir = path.join(cfgDir, 'plugins', 'agy-prism-studio');
     const testEnv = {
       ...process.env,
       APPDATA: path.join(tmpDir, 'appdata'),
@@ -529,8 +529,8 @@ test(
         { encoding: 'utf8', windowsHide: true }
       ).trim();
       const pe = JSON.parse(peJson);
-      assert.equal(pe.w.prod, 'Obsidian Prism');
-      assert.equal(pe.i.prod, 'Obsidian Prism');
+      assert.equal(pe.w.prod, 'AGY Prism Studio');
+      assert.equal(pe.i.prod, 'AGY Prism Studio');
       assert.equal(pe.w.ver, iRes.windows4);
       assert.equal(pe.i.ver, iRes.windows4);
       assert.equal(pe.w.info, iRes.version);
@@ -739,7 +739,7 @@ test('Production sync paths (repo-sync.cjs & tools/install-plugin.cjs) execute r
 
     // 2) tools/install-plugin.cjs installPlugin & syncPluginDirWithManifest execute real atomic transactions
     const hostCfgDir = path.join(tmpDir, '.gemini', 'config');
-    const installTarget = path.join(hostCfgDir, 'plugins', 'obsidian-prism');
+    const installTarget = path.join(hostCfgDir, 'plugins', 'agy-prism-studio');
     fs.mkdirSync(path.join(installTarget, 'wallpapers'), { recursive: true });
     fs.writeFileSync(path.join(installTarget, 'config.json'), '{"palette":"nord","keep":42}\n', 'utf8');
     fs.writeFileSync(path.join(installTarget, 'custom.css'), '/* install user css */\n', 'utf8');
@@ -955,7 +955,7 @@ test('tools/install-plugin.cjs is managed by SYNC_ROOT_FILES and atomic manifest
 
     // 4) installPlugin deploys tools/install-plugin.cjs into target pluginDir with exact SHA-256 parity
     const hostCfgDir = path.join(tmpDir, '.gemini', 'config');
-    const pluginTarget = path.join(hostCfgDir, 'plugins', 'obsidian-prism');
+    const pluginTarget = path.join(hostCfgDir, 'plugins', 'agy-prism-studio');
     fs.mkdirSync(hostCfgDir, { recursive: true });
     await installPluginMod.installPlugin({
       sourceDir: ROOT,
@@ -976,50 +976,46 @@ test('tools/install-plugin.cjs is managed by SYNC_ROOT_FILES and atomic manifest
   }
 });
 
-test('GAP-2: workbench/app.js, README.en.md, CHANGELOG.md are managed in sync manifest and legacy root CONTRIBUTORS.md is safely purged', async () => {
+test('GAP-2: README.md, CHANGELOG.md, LICENSE are managed in sync manifest and legacy obsolete files are safely purged', async () => {
   const cdpMod = require(path.join(ROOT, 'cdp.js'));
 
-  // 1) SYNC_ROOT_FILES, collectNativePluginEntries & install-manifest.json include the 3 managed files
-  for (const rel of ['README.en.md', 'CHANGELOG.md', 'workbench/app.js']) {
+  // 1) SYNC_ROOT_FILES, collectNativePluginEntries & install-manifest.json include the managed docs
+  for (const rel of ['README.md', 'CHANGELOG.md', 'LICENSE']) {
     assert.equal(isSafeManagedRelPath(rel), true);
     assert.equal(isProtectedUserPath(rel, PROTECTED_USER_PATHS), false);
     assert.equal(shouldExcludeSyncRelPath(rel), false);
     assert.ok(cdpMod.SYNC_ROOT_FILES.includes(rel), `SYNC_ROOT_FILES must include ${rel}`);
   }
-  assert.ok(DEFAULT_OBSOLETE_PATHS.includes('CONTRIBUTORS.md'), 'DEFAULT_OBSOLETE_PATHS must include migrated root CONTRIBUTORS.md');
-  assert.equal(isProtectedUserPath('CONTRIBUTORS.md', PROTECTED_USER_PATHS), false);
-  assert.equal(fs.existsSync(path.join(ROOT, 'CONTRIBUTORS.md')), false, 'Root CONTRIBUTORS.md must not exist in active repo');
-  assert.equal(fs.existsSync(path.join(ROOT, 'docs', 'CONTRIBUTORS.md')), true, 'Canonical docs/CONTRIBUTORS.md must remain intact');
+  for (const obs of ['CONTRIBUTORS.md', 'README.en.md', 'THIRD_PARTY_NOTICES.md', 'workbench/app.js']) {
+    assert.ok(DEFAULT_OBSOLETE_PATHS.includes(obs), `DEFAULT_OBSOLETE_PATHS must include retired ${obs}`);
+    assert.equal(isProtectedUserPath(obs, PROTECTED_USER_PATHS), false);
+    assert.equal(fs.existsSync(path.join(ROOT, ...obs.split('/'))), false, `Retired ${obs} must not exist in active repo`);
+  }
 
   const nativeEntries = collectNativePluginEntries();
-  for (const rel of ['README.en.md', 'CHANGELOG.md', 'workbench/app.js']) {
+  for (const rel of ['README.md', 'CHANGELOG.md', 'LICENSE']) {
     assert.ok(
       nativeEntries.some((e) => e.name === `native-plugin/${rel}`),
       `collectNativePluginEntries must include native-plugin/${rel}`
     );
   }
-  const wbEntries = nativeEntries.filter((e) => e.name.startsWith('native-plugin/workbench/'));
-  assert.deepEqual(
-    wbEntries.map((e) => e.name),
-    ['native-plugin/workbench/app.js'],
-    'Only managed workbench/app.js should be bundled under workbench/'
-  );
 
-  // 2) installPlugin & copyUpdatedRuntimeFromRepo sync all 3 files, purge stale root CONTRIBUTORS.md, and preserve all protected user assets
+  // 2) installPlugin syncs managed files, purges obsolete paths, and preserves all protected user assets
   const tmpDir = mkTmp('prism-gap2-sync-');
   try {
     const hostCfgDir = path.join(tmpDir, '.gemini', 'config');
-    const pluginTarget = path.join(hostCfgDir, 'plugins', 'obsidian-prism');
+    const pluginTarget = path.join(hostCfgDir, 'plugins', 'agy-prism-studio');
     fs.mkdirSync(path.join(pluginTarget, 'wallpapers'), { recursive: true });
     fs.mkdirSync(path.join(pluginTarget, 'backups'), { recursive: true });
-    fs.mkdirSync(path.join(pluginTarget, 'docs'), { recursive: true });
+    fs.mkdirSync(path.join(pluginTarget, 'workbench'), { recursive: true });
     fs.writeFileSync(path.join(pluginTarget, 'CONTRIBUTORS.md'), '# legacy root contributors\n', 'utf8');
-    fs.writeFileSync(path.join(pluginTarget, 'docs', 'CONTRIBUTORS.md'), '# canonical docs contributors\n', 'utf8');
+    fs.writeFileSync(path.join(pluginTarget, 'README.en.md'), '# legacy redirect\n', 'utf8');
+    fs.writeFileSync(path.join(pluginTarget, 'workbench', 'app.js'), '// legacy workbench\n', 'utf8');
     fs.writeFileSync(path.join(pluginTarget, 'config.json'), '{"palette":"warm","keep":true}\n', 'utf8');
     fs.writeFileSync(path.join(pluginTarget, 'custom.css'), '/* keep custom */\n', 'utf8');
     fs.writeFileSync(path.join(pluginTarget, 'wallpapers', 'bg.webp'), 'WP-BYTES', 'utf8');
     fs.writeFileSync(path.join(pluginTarget, 'backups', 'snap.json'), '{"snap":1}\n', 'utf8');
-    fs.writeFileSync(path.join(hostCfgDir, 'obsidian-prism-thought.json'), '{"secret":"keep"}\n', 'utf8');
+    fs.writeFileSync(path.join(hostCfgDir, 'agy-prism-studio-thought.json'), '{"secret":"keep"}\n', 'utf8');
 
     const res = await installPluginMod.installPlugin({
       sourceDir: ROOT,
@@ -1029,19 +1025,233 @@ test('GAP-2: workbench/app.js, README.en.md, CHANGELOG.md are managed in sync ma
       syncShortcuts: false,
     });
     assert.equal(res.ok, true);
-    for (const rel of ['README.en.md', 'CHANGELOG.md', 'workbench/app.js']) {
+    for (const rel of ['README.md', 'CHANGELOG.md', 'LICENSE']) {
       const dst = path.join(pluginTarget, ...rel.split('/'));
       assert.equal(fs.existsSync(dst), true, `installPlugin must deploy ${rel}`);
       assert.equal(computeFileSha256(dst), computeFileSha256(path.join(ROOT, ...rel.split('/'))));
     }
-    assert.equal(fs.existsSync(path.join(pluginTarget, 'CONTRIBUTORS.md')), false, 'Legacy root CONTRIBUTORS.md must be purged');
-    assert.equal(fs.readFileSync(path.join(pluginTarget, 'docs', 'CONTRIBUTORS.md'), 'utf8'), '# canonical docs contributors\n');
+    assert.equal(fs.existsSync(path.join(pluginTarget, 'CONTRIBUTORS.md')), false, 'Legacy CONTRIBUTORS.md must be purged');
+    assert.equal(fs.existsSync(path.join(pluginTarget, 'README.en.md')), false, 'Legacy README.en.md must be purged');
+    assert.equal(fs.existsSync(path.join(pluginTarget, 'workbench', 'app.js')), false, 'Legacy workbench/app.js must be purged');
     assert.equal(fs.readFileSync(path.join(pluginTarget, 'config.json'), 'utf8'), '{"palette":"warm","keep":true}\n');
     assert.equal(fs.readFileSync(path.join(pluginTarget, 'custom.css'), 'utf8'), '/* keep custom */\n');
     assert.equal(fs.readFileSync(path.join(pluginTarget, 'wallpapers', 'bg.webp'), 'utf8'), 'WP-BYTES');
     assert.equal(fs.readFileSync(path.join(pluginTarget, 'backups', 'snap.json'), 'utf8'), '{"snap":1}\n');
-    assert.equal(fs.readFileSync(path.join(hostCfgDir, 'obsidian-prism-thought.json'), 'utf8'), '{"secret":"keep"}\n');
+    assert.equal(fs.readFileSync(path.join(hostCfgDir, 'agy-prism-studio-thought.json'), 'utf8'), '{"secret":"keep"}\n');
   } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('P0 #1: Node macOS lossless launcher recognizes, upgrades, and removes legacy obsidian-prism bundles', () => {
+  const tmpDir = mkTmp('prism-p0-launcher-');
+  try {
+    const launcherDir = path.join(tmpDir, 'Applications');
+    const appPath = path.join(launcherDir, installPluginMod.MACOS_LAUNCHER_APP_NAME);
+    const contentsDir = path.join(appPath, 'Contents');
+    const resourcesDir = path.join(contentsDir, 'Resources');
+    fs.mkdirSync(resourcesDir, { recursive: true });
+
+    // 1) Legacy obsidian-prism launcher bundle (legacy marker + legacy CFBundleIdentifier)
+    const legacyMarker = path.join(appPath, installPluginMod.LEGACY_MACOS_LAUNCHER_MARKER_REL);
+    const legacyPlist = path.join(contentsDir, 'Info.plist');
+    fs.writeFileSync(legacyMarker, JSON.stringify({ managedBy: 'obsidian-prism', version: '1.0.8' }) + '\n', 'utf8');
+    fs.writeFileSync(
+      legacyPlist,
+      '<?xml version="1.0"?><plist version="1.0"><dict><key>CFBundleIdentifier</key><string>io.github.rmvdesi.obsidian-prism.launcher</string></dict></plist>\n',
+      'utf8'
+    );
+
+    assert.equal(installPluginMod.isManagedMacosLauncherBundle(appPath), true, 'Legacy obsidian-prism launcher must be recognized');
+
+    // Upgrade in-place without throwing; stale .obsidian-prism-launcher must be deleted
+    const upgraded = installPluginMod.createMacosLosslessLauncher({
+      platformOverride: 'darwin',
+      launcherDir,
+      stopRoot: tmpDir,
+      sourceDir: ROOT,
+    });
+    assert.equal(upgraded.created, true);
+    assert.equal(upgraded.updated, true);
+    assert.equal(fs.existsSync(path.join(appPath, installPluginMod.MACOS_LAUNCHER_MARKER_REL)), true);
+    assert.equal(fs.existsSync(legacyMarker), false, 'Stale .obsidian-prism-launcher must be removed after upgrade');
+    const newPlist = fs.readFileSync(legacyPlist, 'utf8');
+    assert.ok(newPlist.includes(installPluginMod.MACOS_LAUNCHER_BUNDLE_ID));
+    assert.equal(newPlist.includes('<string>1.0.8</string>'), false, 'CFBundleVersion must use current package version fallback');
+
+    // 2) Legacy bundle identified solely by legacy Info.plist CFBundleIdentifier is cleanly removed by uninstall
+    fs.rmSync(appPath, { recursive: true, force: true });
+    fs.mkdirSync(contentsDir, { recursive: true });
+    fs.writeFileSync(
+      legacyPlist,
+      '<?xml version="1.0"?><plist version="1.0"><dict><key>CFBundleIdentifier</key><string>io.github.rmvdesi.obsidian-prism.launcher</string></dict></plist>\n',
+      'utf8'
+    );
+    assert.equal(installPluginMod.isManagedMacosLauncherBundle(appPath), true);
+    const removed = installPluginMod.removeMacosLosslessLauncher({
+      platformOverride: 'darwin',
+      launcherDir,
+      stopRoot: tmpDir,
+    });
+    assert.equal(removed.removed, true);
+    assert.equal(removed.refused, false);
+    assert.equal(fs.existsSync(appPath), false);
+
+    // 3) Unmanaged third-party bundle with same name must still be refused
+    fs.mkdirSync(contentsDir, { recursive: true });
+    fs.writeFileSync(
+      legacyPlist,
+      '<?xml version="1.0"?><plist version="1.0"><dict><key>CFBundleIdentifier</key><string>com.example.unrelated</string></dict></plist>\n',
+      'utf8'
+    );
+    assert.equal(installPluginMod.isManagedMacosLauncherBundle(appPath), false);
+    assert.throws(
+      () =>
+        installPluginMod.createMacosLosslessLauncher({
+          platformOverride: 'darwin',
+          launcherDir,
+          stopRoot: tmpDir,
+          sourceDir: ROOT,
+        }),
+      /unmanaged app bundle/i
+    );
+    const refusedRm = installPluginMod.removeMacosLosslessLauncher({
+      platformOverride: 'darwin',
+      launcherDir,
+      stopRoot: tmpDir,
+    });
+    assert.equal(refusedRm.refused, true);
+    assert.equal(refusedRm.reason, 'unmanaged-bundle');
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('P1 #2/#3/#5: installPlugin migrates legacy obsidian-prism plugin/data/registry, and runtime helpers migrate & honor telemetry env vars', async () => {
+  const { migrateLegacyFileIfMissing, migrateLegacyDirIfMissing } = await import('../src/daemon/constants.mjs');
+  const { resolveTelemetryDataDir } = await import('../src/daemon/telemetry-cache.mjs');
+  const { AddonRegistry } = await import('../sidecars/daemon/addon-registry.mjs');
+
+  const tmpDir = mkTmp('prism-p1-migrate-');
+  const prevTel = process.env.AG_PRISM_TELEMETRY_DIR;
+  const prevTelAlt = process.env.AGY_PRISM_STUDIO_TELEMETRY_DIR;
+  try {
+    const geminiDir = path.join(tmpDir, '.gemini');
+    const hostCfgDir = path.join(geminiDir, 'config');
+    const targetDir = path.join(hostCfgDir, 'plugins', 'agy-prism-studio');
+    const legacyPluginDir = path.join(hostCfgDir, 'plugins', 'obsidian-prism');
+    const legacySidecarTel = path.join(geminiDir, 'antigravity', 'sidecar_data', 'obsidian-prism', 'telemetry');
+    const legacySidecarAddons = path.join(geminiDir, 'antigravity', 'sidecar_data', 'obsidian-prism', 'addons', 'sample-ext');
+
+    fs.mkdirSync(path.join(legacyPluginDir, 'wallpapers'), { recursive: true });
+    fs.mkdirSync(path.join(legacyPluginDir, 'backups'), { recursive: true });
+    fs.mkdirSync(legacySidecarTel, { recursive: true });
+    fs.mkdirSync(legacySidecarAddons, { recursive: true });
+
+    fs.writeFileSync(path.join(legacyPluginDir, 'config.json'), JSON.stringify({ palette: 'warm', language: 'vi' }), 'utf8');
+    fs.writeFileSync(path.join(legacyPluginDir, 'custom.css'), '/* legacy css */\n', 'utf8');
+    fs.writeFileSync(path.join(legacyPluginDir, 'project-partitions.json'), '{"groups":[]}\n', 'utf8');
+    fs.writeFileSync(path.join(legacyPluginDir, 'wallpapers', 'legacy.png'), 'IMG-LEGACY', 'utf8');
+    fs.writeFileSync(path.join(legacyPluginDir, 'backups', 'snap1.json'), '{"b":1}', 'utf8');
+    fs.writeFileSync(path.join(hostCfgDir, 'obsidian-prism-thought.json'), '{"provider":"openai"}\n', 'utf8');
+    fs.writeFileSync(path.join(hostCfgDir, 'obsidian-prism-sidebar.json'), '{"pinned":["a"]}\n', 'utf8');
+    fs.writeFileSync(path.join(legacySidecarTel, 'ledger.json'), '{"tokens":42}\n', 'utf8');
+    fs.writeFileSync(path.join(legacySidecarAddons, 'manifest.json'), '{"id":"sample-ext","version":"1.0.0"}\n', 'utf8');
+    fs.writeFileSync(
+      path.join(hostCfgDir, 'config.json'),
+      JSON.stringify({
+        plugins: { 'obsidian-prism': { enabled: true }, other: { enabled: true } },
+        sidecars: { 'obsidian-prism/daemon': { enabled: true }, 'other/daemon': { enabled: true } },
+      }),
+      'utf8'
+    );
+
+    const res = await installPluginMod.installPlugin({
+      sourceDir: ROOT,
+      targetDir,
+      hostConfigDir: hostCfgDir,
+      startDaemon: false,
+      syncShortcuts: false,
+    });
+    assert.equal(res.ok, true);
+    assert.equal(res.cleanedLegacyPluginDir, true);
+    assert.equal(fs.existsSync(legacyPluginDir), false, 'Legacy plugins/obsidian-prism must be removed on upgrade');
+    assert.equal(JSON.parse(fs.readFileSync(path.join(targetDir, 'config.json'), 'utf8')).palette, 'warm');
+    assert.equal(fs.readFileSync(path.join(targetDir, 'custom.css'), 'utf8'), '/* legacy css */\n');
+    assert.equal(fs.readFileSync(path.join(targetDir, 'project-partitions.json'), 'utf8'), '{"groups":[]}\n');
+    assert.equal(fs.readFileSync(path.join(targetDir, 'wallpapers', 'legacy.png'), 'utf8'), 'IMG-LEGACY');
+    assert.equal(fs.readFileSync(path.join(targetDir, 'backups', 'snap1.json'), 'utf8'), '{"b":1}');
+    assert.equal(fs.readFileSync(path.join(hostCfgDir, 'agy-prism-studio-thought.json'), 'utf8'), '{"provider":"openai"}\n');
+    assert.equal(fs.readFileSync(path.join(hostCfgDir, 'agy-prism-studio-sidebar.json'), 'utf8'), '{"pinned":["a"]}\n');
+    assert.equal(
+      fs.readFileSync(path.join(geminiDir, 'antigravity', 'sidecar_data', 'agy-prism-studio', 'telemetry', 'ledger.json'), 'utf8'),
+      '{"tokens":42}\n'
+    );
+    assert.equal(
+      fs.readFileSync(
+        path.join(geminiDir, 'antigravity', 'sidecar_data', 'agy-prism-studio', 'addons', 'sample-ext', 'manifest.json'),
+        'utf8'
+      ),
+      '{"id":"sample-ext","version":"1.0.0"}\n'
+    );
+
+    const hostReg = JSON.parse(fs.readFileSync(path.join(hostCfgDir, 'config.json'), 'utf8'));
+    assert.equal(hostReg.plugins['agy-prism-studio'].enabled, true);
+    assert.equal('obsidian-prism' in hostReg.plugins, false, 'Legacy plugins["obsidian-prism"] must be removed on enable');
+    assert.equal('obsidian-prism/daemon' in hostReg.sidecars, false, 'Legacy sidecars["obsidian-prism/daemon"] must be removed on enable');
+    assert.equal(hostReg.plugins.other.enabled, true);
+
+    // Runtime migration helpers (idempotent & symlink-safe)
+    const migRoot = path.join(tmpDir, 'mig-helper');
+    const migLegFile = path.join(migRoot, 'obsidian-prism-storage-guard-state.json');
+    const migNewFile = path.join(migRoot, 'agy-prism-studio-storage-guard-state.json');
+    fs.mkdirSync(migRoot, { recursive: true });
+    fs.writeFileSync(migLegFile, '{"v":1}', 'utf8');
+    assert.equal(migrateLegacyFileIfMissing(migLegFile, migNewFile, migRoot), true);
+    assert.equal(fs.readFileSync(migNewFile, 'utf8'), '{"v":1}');
+    assert.equal(migrateLegacyFileIfMissing(migLegFile, migNewFile, migRoot), false, 'Second call must be idempotent no-op');
+
+    const migLegDir = path.join(migRoot, 'legacy-dir');
+    const migNewDir = path.join(migRoot, 'new-dir');
+    fs.mkdirSync(migLegDir, { recursive: true });
+    fs.writeFileSync(path.join(migLegDir, 'data.json'), '{"ok":true}', 'utf8');
+    assert.equal(migrateLegacyDirIfMissing(migLegDir, migNewDir, migRoot), true);
+    assert.equal(fs.readFileSync(path.join(migNewDir, 'data.json'), 'utf8'), '{"ok":true}');
+
+    // resolveTelemetryDataDir honors AG_PRISM_TELEMETRY_DIR and AGY_PRISM_STUDIO_TELEMETRY_DIR and rejects hijacked paths
+    const customTel1 = path.join(tmpDir, 'agy-prism-studio', 'telemetry-a');
+    const customTel2 = path.join(tmpDir, 'agy-prism-studio', 'telemetry-b');
+    process.env.AG_PRISM_TELEMETRY_DIR = customTel1;
+    delete process.env.AGY_PRISM_STUDIO_TELEMETRY_DIR;
+    const telObj1 = {};
+    assert.equal(resolveTelemetryDataDir(telObj1), path.resolve(customTel1));
+
+    delete process.env.AG_PRISM_TELEMETRY_DIR;
+    process.env.AGY_PRISM_STUDIO_TELEMETRY_DIR = customTel2;
+    const telObj2 = {};
+    assert.equal(resolveTelemetryDataDir(telObj2), path.resolve(customTel2));
+
+    process.env.AG_PRISM_TELEMETRY_DIR = path.join(tmpDir, 'evil-unowned');
+    delete process.env.AGY_PRISM_STUDIO_TELEMETRY_DIR;
+    const telObj3 = {};
+    assert.notEqual(resolveTelemetryDataDir(telObj3), path.resolve(path.join(tmpDir, 'evil-unowned')));
+
+    // AddonRegistry default-dir constructor migrates legacy sidecar_data/obsidian-prism/addons
+    const fakeHome = path.join(tmpDir, 'fake-home');
+    const fakeLegAddon = path.join(fakeHome, '.gemini', 'antigravity', 'sidecar_data', 'obsidian-prism', 'addons', 'demo-addon');
+    fs.mkdirSync(fakeLegAddon, { recursive: true });
+    fs.writeFileSync(path.join(fakeLegAddon, 'manifest.json'), '{"id":"demo-addon","version":"1.0.0","files":[]}', 'utf8');
+    const reg = new AddonRegistry({ homeDir: fakeHome, env: {} });
+    assert.equal(
+      fs.existsSync(path.join(reg.addonsDir, 'demo-addon', 'manifest.json')),
+      true,
+      'AddonRegistry must migrate legacy obsidian-prism/addons when target is missing'
+    );
+  } finally {
+    if (prevTel === undefined) delete process.env.AG_PRISM_TELEMETRY_DIR;
+    else process.env.AG_PRISM_TELEMETRY_DIR = prevTel;
+    if (prevTelAlt === undefined) delete process.env.AGY_PRISM_STUDIO_TELEMETRY_DIR;
+    else process.env.AGY_PRISM_STUDIO_TELEMETRY_DIR = prevTelAlt;
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });

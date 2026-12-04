@@ -20,7 +20,9 @@ const i18nLocales = require(path.join(ROOT, 'i18n-locales.js'));
 const CANONICAL_LOCALES = ['vi', 'en'];
 const VISIBLE_LANG_OPTIONS = ['vi'];
 const CJK_RE = /[\u3400-\u9FFF\uF900-\uFAFF]/;
-const FORBIDDEN_TERM_RE = /八方旅人|octopath/i;
+const LITERAL_CJK_RE = /[\u3000-\u30FF\u3400-\u9FFF\uAC00-\uD7AF\uF900-\uFAFF\uFF00-\uFFEF]/;
+const FORBIDDEN_TERM_RE = /\u516b\u65b9\u65c5\u4eba|octopath/i;
+const BINARY_ASSET_EXT_RE = /\.(?:png|jpe?g|gif|webp|ico|icns|bmp|tiff?|woff2?|ttf|otf|eot|zip|tar|gz|7z|dmg|pkg|exe|dll|so|dylib|bin|pdb|pdf|svg|db|sqlite|vscdb|asar)$/i;
 
 function listRepoFiles() {
   try {
@@ -106,11 +108,9 @@ test('Law 9a: Bilingual vi + en completeness, LANG_OPTIONS=[vi], 0 CJK in vi/en,
     }
   }
 
-  // 4) Sidebar client & workbench studio UI have no standalone yue dictionary/option
+  // 4) Sidebar client has no standalone yue dictionary/option
   const sidebarClientSrc = fs.readFileSync(path.join(ROOT, 'vendor/sidebar-studio/sidebar-client.js'), 'utf8');
   assert.equal(/^\s*['"]?yue['"]?\s*:/m.test(sidebarClientSrc), false, 'sidebar-client.js must not declare standalone yue dictionary');
-  const studioHtml = fs.readFileSync(path.join(ROOT, 'workbench/studio.html'), 'utf8');
-  assert.equal(/value="yue"/i.test(studioHtml), false, 'workbench/studio.html must not expose yue dropdown option');
 });
 
 test('Law 9b: Zero forbidden third-party game terms across all user-facing docs, metadata, UI copy, locales & src/', () => {
@@ -119,9 +119,7 @@ test('Law 9b: Zero forbidden third-party game terms across all user-facing docs,
   const LEGACY_INTERNAL_SYMBOL_RE = /octopath-stage-webgl\.js|__agOctopath(?:StageWebGL|TavernAtlas)\b/g;
   const userFacingTargets = new Set([
     'README.md',
-    'README.en.md',
     'CHANGELOG.md',
-    'CITATION.cff',
     'package.json',
     'plugin.json',
     'i18n-core.js',
@@ -140,8 +138,7 @@ test('Law 9b: Zero forbidden third-party game terms across all user-facing docs,
       rel.startsWith('docs/') ||
       rel.startsWith('.github/') ||
       rel.startsWith('installer/') ||
-      (rel.startsWith('vendor/host-i18n/') && rel.endsWith('.json')) ||
-      (rel.startsWith('workbench/') && rel.endsWith('.html'))
+      (rel.startsWith('vendor/host-i18n/') && rel.endsWith('.json'))
     ) {
       userFacingTargets.add(rel);
     }
@@ -162,6 +159,36 @@ test('Law 9b: Zero forbidden third-party game terms across all user-facing docs,
   }
 
   assert.deepEqual(hits, [], `Forbidden terminology detected in user-facing/src files:\n${hits.join('\n')}`);
+});
+
+test('Law 9c: Zero literal CJK characters across all tracked text files (production & tests)', () => {
+  const tracked = listRepoFiles();
+  assert.ok(tracked.length > 50, `Expected > 50 tracked repo files, got ${tracked.length}`);
+  const hits = [];
+  for (const rel of tracked) {
+    if (BINARY_ASSET_EXT_RE.test(rel)) continue;
+    const abs = path.join(ROOT, rel);
+    let buf;
+    try {
+      const st = fs.lstatSync(abs);
+      if (st.isSymbolicLink() || !st.isFile()) continue;
+      buf = fs.readFileSync(abs);
+    } catch {
+      continue;
+    }
+    if (buf.includes(0)) continue;
+    const lines = buf.toString('utf8').split(/\r?\n/);
+    for (let i = 0; i < lines.length; i++) {
+      if (LITERAL_CJK_RE.test(lines[i])) {
+        hits.push(`${rel}:${i + 1}: ${lines[i].trim().slice(0, 100)}`);
+      }
+    }
+  }
+  assert.equal(
+    hits.length,
+    0,
+    `Literal CJK characters detected in ${hits.length} line(s) across tracked files:\n${hits.slice(0, 40).join('\n')}${hits.length > 40 ? `\n... (+${hits.length - 40} more)` : ''}`
+  );
 });
 
 test('Law 3: Single version SSOT (package.json#version) matches all static anchors & CHANGELOG hygiene', () => {

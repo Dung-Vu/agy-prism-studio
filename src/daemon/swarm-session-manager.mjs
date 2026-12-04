@@ -1,4 +1,4 @@
-// Obsidian Prism Swarm 汉化独立生命周期管理器（OOPIF + 同进程子 Frame + 隔离世界 host-i18n 协调，独立组合类，无原型 Mixin）
+// AGY Prism Studio Swarm localization lifecycle manager (OOPIF + same-process child frames + isolated-world host-i18n coordination, composed class)
 import { serializeJsonForEval } from './fs-atomic.mjs';
 
 export class SwarmSessionManager {
@@ -340,7 +340,7 @@ export class SwarmSessionManager {
           }
           const exprNow = this.ensureSwarmI18nExpr(reloadCfg);
           if (!exprNow) return;
-          // 优先极轻存在性检查：Page.addScriptToEvaluateOnNewDocument 已生效或未重载时跳过 34.7KB 重复注入
+          // Fast lightweight presence check first: skip duplicate 34.7KB injection when Page.addScriptToEvaluateOnNewDocument already ran
           if (this.swarmI18nCodeHash && (await this._isSwarmI18nMounted(child, this.swarmI18nCodeHash))) {
             entry.codeHash = this.swarmI18nCodeHash;
             return;

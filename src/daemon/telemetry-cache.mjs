@@ -1,4 +1,4 @@
-// Obsidian Prism 遥测服务懒加载、闲置释放与 4MB LRU 磁盘缓存引擎（无原型 Mixin，供 TelemetrySubsystem 组合调用）
+// AGY Prism Studio telemetry lazy-load & 4MB LRU disk cache engine
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -10,6 +10,7 @@ import {
   USAGE_CACHE_MAX_TOTAL_RECORDS,
   resolveUsageCachePath,
   discoverActivePort,
+  migrateLegacyDirIfMissing,
 } from './constants.mjs';
 import {
   assertNotSymlinkSync,
@@ -60,7 +61,7 @@ export function releaseIdleTelemetry(tel, force = false) {
   tel._scopedTrajCache?.clear?.();
   tel._scopedTrajInFlight?.clear?.();
   flushUsageDiskCache(tel);
-  // 无论内存缓存是否已为空，均再次确保飞行中异步刷盘代数失效并解除引用，杜绝释后晚到覆盖
+  // Always invalidate in-flight async flush generation even if memory cache is already empty, preventing late overwrites after release
   if (tel._usageCacheFlushPromise || tel._usageCacheTimer) {
     if (tel._usageCacheTimer) {
       clearTimeout(tel._usageCacheTimer);
@@ -79,9 +80,51 @@ export function releaseIdleTelemetry(tel, force = false) {
   return true;
 }
 
+const TELEMETRY_REDLINE_SEGS = new Set(['conversations_archive', 'prism-knowledge-space', 'antigravity-spark']);
+
+function resolveSafeTelemetryEnvOverride(rawEnv, homeDir) {
+  if (typeof rawEnv !== 'string' || !rawEnv.trim() || rawEnv.includes('\0')) return null;
+  const candidate = path.resolve(rawEnv.trim());
+  const segs = candidate.split(/[\\/]+/).filter(Boolean).map((s) => s.toLowerCase());
+  if (segs.some((s) => TELEMETRY_REDLINE_SEGS.has(s))) return null;
+  if (!segs.includes('telemetry') && !segs.includes('agy-prism-studio')) return null;
+  const norm = (p) => (process.platform === 'win32' ? path.resolve(p).toLowerCase() : path.resolve(p));
+  const allowedRoots = [path.join(homeDir, '.gemini'), os.tmpdir()];
+  if (process.platform === 'darwin') allowedRoots.push('/tmp', '/private/tmp');
+  const candNorm = norm(candidate);
+  const matchedRoot = allowedRoots.find((root) => {
+    const r = norm(root);
+    if (candNorm === r) return false;
+    const pfx = r.endsWith(path.sep) ? r : r + path.sep;
+    return candNorm.startsWith(pfx);
+  });
+  if (!matchedRoot) return null;
+  let cur = candidate;
+  const stopNorm = norm(matchedRoot);
+  for (let depth = 0; depth < 64; depth += 1) {
+    try {
+      if (fs.lstatSync(cur).isSymbolicLink()) return null;
+    } catch (err) {
+      if (err && err.code !== 'ENOENT') return null;
+    }
+    if (norm(cur) === stopNorm) return candidate;
+    const up = path.dirname(cur);
+    if (!up || up === cur) break;
+    cur = up;
+  }
+  return null;
+}
+
 export function resolveTelemetryDataDir(tel) {
   if (tel._telemetryDataDir) return tel._telemetryDataDir;
-  const dir = path.join(os.homedir(), '.gemini', 'antigravity', 'sidecar_data', 'obsidian-prism', 'telemetry');
+  const home = os.homedir();
+  const rawEnv = process.env.AG_PRISM_TELEMETRY_DIR || process.env.AGY_PRISM_STUDIO_TELEMETRY_DIR || '';
+  const envDir = rawEnv ? resolveSafeTelemetryEnvOverride(rawEnv, home) : null;
+  const dir = envDir || path.join(home, '.gemini', 'antigravity', 'sidecar_data', 'agy-prism-studio', 'telemetry');
+  if (!envDir) {
+    const legacyDir = path.join(home, '.gemini', 'antigravity', 'sidecar_data', 'obsidian-prism', 'telemetry');
+    migrateLegacyDirIfMissing(legacyDir, dir, path.join(home, '.gemini'));
+  }
   try {
     fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
   } catch {}
@@ -443,7 +486,7 @@ export function putUsageDiskCache(tel, id, stepCount, lastModifiedSec, record, s
     ...(dbSize > 0 ? { dbSize } : existing?.dbSize > 0 ? { dbSize: existing.dbSize } : {}),
     record: nextRecord,
   };
-  // 字段等值 dirty diff 守卫：无变化严禁设 _usageCacheDirty 与触发 fsync 写盘
+  // Field-equality dirty-diff guard: never mark _usageCacheDirty or trigger fsync when unchanged
   if (existing && isUsageCacheEntryEqual(existing, nextEntry)) {
     return;
   }
@@ -568,7 +611,7 @@ export function flushUsageDiskCache(tel) {
   }
   const hadInFlight = Boolean(tel._usageCacheFlushPromise);
   if (!tel._usageCacheDirty && !hadInFlight) return;
-  // 先行递增 flushGen/epoch 并解绑飞行中异步刷盘，确保旧异步写在 rename/copyFile 前中止
+  // Bump flushGen/epoch and detach any in-flight async flush first so stale async writes abort before rename/copyFile
   invalidateInFlightUsageFlush(tel);
   if (!(tel._usageDiskCache instanceof Map)) {
     tel._usageCacheDirty = false;
@@ -643,7 +686,7 @@ export function flushUsageDiskCacheAsync(tel) {
           tel._lastFlushedUsageJson &&
           tel._lastFlushedUsageJson !== serialized
         ) {
-          // 极端 libuv 线程池竞态兜底：若旧 rename 已派发并在同步写之后完成，立即写回最新已确认快照
+          // Extreme libuv threadpool race fallback: if a stale rename completed after a sync write, immediately write back the latest confirmed snapshot
           const latestGen = tel._usageCacheFlushGen;
           const latestJson = tel._lastFlushedUsageJson;
           await writeFileAtomicAsync(cacheFile, latestJson, {

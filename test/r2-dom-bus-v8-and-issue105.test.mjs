@@ -1,4 +1,4 @@
-// R2 DOM 调度中枢、全仓 MO/RO 收编、V8 热路径微架构优化与 Issue #105 专项回归单测
+// R2 DOM dispatch bus, repo-wide MO/RO consolidation, V8 hot-path micro-optimizations & Issue #105 regression tests
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -650,7 +650,7 @@ test('V8 hot-path equivalence: thought-client single-pass TOOL_PROTECT_RE matche
   for (const s of [
     '',
     'a ab abc abcd XYz',
-    '中文测试 Hello world 日本語カタカナ 한국어テスト',
+    '\u4e2d\u6587\u6d4b\u8bd5 Hello world \u65e5\u672c\u8a9e\u30ab\u30bf\u30ab\u30ca \ud55c\uad6d\uc5b4\u30c6\u30b9\u30c8',
     '123!@# foo_bar-baz a1b2c3',
   ]) {
     assert.deepEqual(JSON.parse(JSON.stringify(box.countScripts(s))), legacyCountScripts(s), `countScripts mismatch on "${s}"`);
@@ -668,7 +668,7 @@ test('V8 hot-path: omni-client BARE_TOKEN_RE O(n) pre-check prunes pure prose & 
 
   // Pure natural language -> fast false
   assert.equal(box.mayContainBareToken('This is plain English prose without links or file paths.'), false);
-  assert.equal(box.mayContainBareToken('这是一段没有任何路径或网址的纯自然语言段落。'), false);
+  assert.equal(box.mayContainBareToken('Đây là một đoạn văn bản ngôn ngữ tự nhiên thuần túy không có đường dẫn hoặc liên kết.'), false);
 
   // Adversarial multi-slash string without any extension (even with trailing period) -> pruned in O(n), < 5ms
   const adversarial = `Compare ${'seg/'.repeat(1500)}tail.`;
@@ -680,7 +680,7 @@ test('V8 hot-path: omni-client BARE_TOKEN_RE O(n) pre-check prunes pure prose & 
 
   // Valid URLs & file paths -> still pass pre-check and match BARE_TOKEN_RE
   for (const valid of [
-    'Open https://github.com/RMvdesi/obsidian-prism/issues/105 now',
+    'Open https://github.com/Dung-Vu/agy-prism-studio/issues/105 now',
     'Preview at localhost:3773/api/health',
     'Edit C:\\workspace\\src\\app.ts#L10-L20',
     'Check ./src/runtime/dom-bus.js:12 and vendor/omni-viewer/omni-client.js',

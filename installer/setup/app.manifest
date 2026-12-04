@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0">
-  <assemblyIdentity version="1.0.9.2" processorArchitecture="*" name="ObsidianPrism.Installer" type="win32"/>
-  <description>Obsidian Prism Installer</description>
+  <assemblyIdentity version="1.0.9.2" processorArchitecture="*" name="AgyPrismStudio.Installer" type="win32"/>
+  <description>AGY Prism Studio Installer</description>
   <trustInfo xmlns="urn:schemas-microsoft-com:asm.v3">
     <security>
       <requestedPrivileges>

@@ -1,4 +1,4 @@
-// Obsidian Prism DOM 观察总线、三档调度器、零回流观察与双拍 Batcher
+// AGY Prism Studio DOM observation bus, 3-tier scheduler, zero-reflow observers & double-beat batcher
 (function (root, factory) {
   const api = factory(root);
   const bind = (t) => { if (t) { t.__agPrismDomBus = t.__agDomBus = api; t.__agPrismPerfCaps = api.getPerfCaps; } };
@@ -182,7 +182,7 @@
       }
       return out;
     };
-    // 仅丢弃 rootMo (slots[0])，保留根属性通道
+    // Drop rootMo (slots[0]) only; retain root attribute channel
     const drainM = () => takeAll(1), discardM = () => takeAll(0, 1), replayM = (r) => isA(r) && dispatchMo(r, false);
     const dropSl = (sl) => { if (sl.m) { T(() => sl.m.disconnect()); sl.m = null; } sl.t = null; sl.k = ''; };
     function syncSl(sl, tg, opts, MO) {

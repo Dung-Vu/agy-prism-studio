@@ -1,4 +1,4 @@
-/* Obsidian Prism — On-Demand 3D Periodic Model Picker Controller */
+/* AGY Prism Studio — On-Demand 3D Periodic Model Picker Controller */
 (function (root, factory) {
   var api = factory();
   if (typeof module === 'object' && module && typeof module.exports === 'object') {
@@ -852,7 +852,7 @@
         var hay = (txt + ' ' + mid).toLowerCase();
         if (!hay.trim()) return null;
 
-        if (/orchestrator|编排|调度器/.test(hay)) {
+        if (/orchestrator/.test(hay)) {
           var lv = btn && getLiveOrch(btn);
           return {
             kind: 'aux',
@@ -4921,7 +4921,7 @@
         attachOpenSessionSyncWatchers();
 
         if (!reusedShell) {
-          /* 阻止容器内指针/悬停事件冒泡泄漏至宿主 document/window（规避宿主 main.js 全页 UpdateLayoutTree 与底层光环误触发） */
+          /* Block pointer/hover event bubbling to host document/window to avoid full-page UpdateLayoutTree and backdrop aura triggers */
           var stopHoverBubbleToHost = function (ev) {
             if (!ev) return;
             if (ev.type === 'mouseout' && !ev.relatedTarget && !ev.toElement) return;
@@ -5357,7 +5357,7 @@
           openRafId = reqRaf(function () {
             openRafId = 0;
             if (overlayEl && !isDrawerClosing) {
-              /* 单帧内 Read-then-Write：先合并测量（16ms 内复用缓存），再统一写 data-open / canvas / scrollTop */
+              /* Single-frame Read-then-Write: batch measurements (16ms cache), then write data-open / canvas / scrollTop */
               refreshCachedLayoutRects();
               var pinnedScrollH = 0;
               if (pinnedScrollEl) {

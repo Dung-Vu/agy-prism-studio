@@ -303,8 +303,8 @@ test('inline-diff-rpc 3: blocks UNC/SMB paths, traversal, null bytes, invalid sc
       'private.pem',
       'cert.p12',
       'cert.pfx',
-      'obsidian-prism-thought.json',
-      'obsidian-prism-thought-cache.json',
+      'agy-prism-studio-thought.json',
+      'agy-prism-studio-thought-cache.json',
       'model-hub.config.json',
       'secrets.json',
       path.join('.ssh', 'id_rsa'),
@@ -352,7 +352,7 @@ test('inline-diff-rpc 3: blocks UNC/SMB paths, traversal, null bytes, invalid sc
 
 test('inline-diff-rpc 4: PrismDaemon registers INLINE_DIFF_BINDING regardless of omniModule, enforces main-frame/docGen/payload guards, and resolves cleanly', async () => {
   const workDir = makeTempDir('ag-prism-idiff-daemon-');
-  const targetPluginDir = path.join(workDir, 'obsidian-prism');
+  const targetPluginDir = path.join(workDir, 'agy-prism-studio');
   const repoDir = initTempGitRepo('ag-prism-idiff-cdp-repo-');
   let daemon = null;
 
@@ -498,7 +498,7 @@ test('inline-diff-rpc 4: PrismDaemon registers INLINE_DIFF_BINDING regardless of
 
     // 4) Oversized payloads (ASCII > 16384 bytes & multi-byte UTF-8 > 16384 bytes) and malformed payloads are dropped
     const asciiHuge = JSON.stringify({ id: 21, action: 'readInlineDiff', uri: `file:///${'a'.repeat(17000)}` });
-    const utf8Huge = JSON.stringify({ id: 22, action: 'readInlineDiff', uri: '中'.repeat(6000) }); // length ~6040, UTF-8 bytes > 18000
+    const utf8Huge = JSON.stringify({ id: 22, action: 'readInlineDiff', uri: 'ệ'.repeat(6000) }); // length ~6040, UTF-8 bytes > 18000
     assert.ok(utf8Huge.length < 16384 && Buffer.byteLength(utf8Huge, 'utf8') > 16384);
     const uriTooLong = JSON.stringify({ id: 23, action: 'readInlineDiff', uri: `file:///${'b'.repeat(2050)}` });
     const badPayloads = [
@@ -593,7 +593,7 @@ test('inline-diff-rpc 5: inline-diff-service guards promise.finally with .catch(
     fs.writeFileSync(fileA, 'export const a = 1;\n', 'utf8');
     runGit(repoDir, ['add', '.']);
     runGit(repoDir, ['commit', '-m', 'init']);
-    // 写入缩进的 [filter 触发安全降级路径并验证并发调用不产生任何 unhandledRejection
+    // Write indented [filter to trigger safe fallback path and verify concurrent calls produce zero unhandledRejection
     fs.writeFileSync(path.join(repoDir, '.git', 'config'), '[core]\n  bare = false\n\t[filter "evil"]\n\tsmudge = calc.exe\n', 'utf8');
     fs.writeFileSync(fileA, 'export const a = 2;\n', 'utf8');
     const results = await Promise.all([

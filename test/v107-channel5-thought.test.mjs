@@ -241,7 +241,7 @@ function createSimulatedDomSandbox(opts = {}) {
   const docListeners = new Map();
   doc = {
     readyState: opts.readyState || 'complete',
-    title: opts.title ?? 'Obsidian Prism - Antigravity',
+    title: opts.title ?? 'AGY Prism Studio - Antigravity',
     documentElement: html,
     head,
     body,
@@ -497,7 +497,7 @@ test('Channel 5 (4/5): zero-reload hot-plug lifecycle on already-open settings p
 
 test('Channel 5 (5/5): PrismDaemon Channel 5 lifecycle (off skip, off->ai hot-inject, _verifyAndHealEntryUnlocked self-heal, ai->off cleanup, detachAll zero orphans)', async () => {
   const workDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-prism-ch5-daemon-'));
-  const targetPluginDir = path.join(workDir, 'obsidian-prism');
+  const targetPluginDir = path.join(workDir, 'agy-prism-studio');
   await installPluginTool.installPlugin({
     targetDir: targetPluginDir,
     noCdp: true,
@@ -556,7 +556,7 @@ test('Channel 5 (5/5): PrismDaemon Channel 5 lifecycle (off skip, off->ai hot-in
           {
             id: 'page-main',
             type: 'page',
-            title: 'Obsidian Prism - Antigravity',
+            title: 'AGY Prism Studio - Antigravity',
             url: 'vscode-file://vscode-app/workbench.html',
             webSocketDebuggerUrl: `ws://127.0.0.1:${addr.port}/devtools/page/page-main`,
           },

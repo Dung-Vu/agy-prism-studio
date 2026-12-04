@@ -578,7 +578,7 @@ test('w6-3: thought-client batches all probeViewportBand reads before translatio
     localStorage: { getItem: () => null, setItem() {}, removeItem() {} },
     __agPrismThoughtBridge: {
       call: async () => ({ ok: true }),
-      translateStream: async () => ({ ok: true, text: '已分析性能瓶颈', items: ['已分析 3 个文件', '已搜索工作区运行时钩子'] }),
+      translateStream: async () => ({ ok: true, text: 'Đã phân tích nút cổ chai hiệu năng', items: ['Đã phân tích 3 tệp', 'Đã tìm hook runtime trong không gian làm việc'] }),
     },
     Set, WeakSet, Map, WeakMap, Array, Object, Number, Math, String, Boolean, JSON, Promise, RegExp,
   };

@@ -1,4 +1,4 @@
-// 零依赖词法级 CSS 压缩器、UTF-16 LZSS 压缩器与 CSS 短语字典打包器（L1 src/compiler/）
+// Zero-dependency lexical CSS minifier, UTF-16 LZSS compressor & CSS phrase-dictionary packer (L1 src/compiler/)
 'use strict';
 
 const { flattenNestedCss } = require('./css-flatten.cjs');
@@ -156,12 +156,12 @@ const LZSS_SAFE_ASCII = (() => {
   return arr; // 91 unescaped 1-byte JSON ASCII chars (no ", <, >, \)
 })();
 
-// 纯同步零-eval UTF-16 LZSS 压缩器（~2.7ms 解码，自适应大窗口覆盖全量 CSS/词典，支持完整 BMP/CJK/Emoji）
+// Pure sync zero-eval UTF-16 LZSS compressor (~2.7ms decode, adaptive large window, full BMP/CJK/Emoji support)
 function packLzssJsExpr(text, protectFirstList = []) {
   if (typeof text !== 'string' || text.length < 1024) return null;
   const n = text.length, usedLow = new Uint8Array(2048);
   for (let i = 0; i < n; i++) { const cc = text.charCodeAt(i); if (cc >= 0x00a1 && cc < 0x0800) usedLow[cc] = 1; }
-  // 寻找 0x00A1..0x07FF（全部 2 字节 UTF-8、无转义、无代理项）内最长连续空闲区间
+  // Find longest free range in 0x00A1..0x07FF (all 2-byte UTF-8, unescaped, non-surrogate)
   let bestStart = -1, bestLen = 0, curStart = -1;
   for (let cc = 0x00a1; cc <= 0x0800; cc++) {
     if (cc < 0x0800 && !usedLow[cc]) { if (curStart < 0) curStart = cc; }
@@ -306,7 +306,7 @@ function packLzssJsExpr(text, protectFirstList = []) {
   }
 
   const encoded = out.join('');
-  // 严格无损往返验证（与运行时解码器逐字节一致）
+  // Strict lossless round-trip check (byte-for-byte identical to runtime decoder)
   const o = new Uint16Array(n);
   let p = 0;
   const decG = (c) => c - 32 - (c > 34) - (c > 60) - (c > 62) - (c > 92);
@@ -580,7 +580,7 @@ const BUCKET_PREDICATES = [
   ['viewSidebar', (s) => VIEW_SIDEBAR_RE.test(s)],
 ];
 
-// 词法安全地切分顶层 CSS 规则并按主题/视图/动效归类分片
+// Lexer-safe split of top-level CSS rules into theme/view/motion shards
 function splitTopLevelCssRules(css) {
   const rules = [];
   for (let i = 0, st = 0, d = 0, n = css.length; i < n; i++) {
@@ -674,8 +674,8 @@ function assembleBucketedCss(buckets) {
 function packCssJsExpr(css, options = null) {
   const shouldFlatten = !(options && options.flatten === false);
   const flatMin = shouldFlatten ? minifyCss(flattenNestedCss(css)) : css;
-  // 默认输出单块连续扁平压缩 CSS（不切 13 桶、不插入 /*@ag:*/*/ 边界标记，保持连续 LZSS 窗口与零漏桶激活）；
-  // 仅显式传 { bucketize: true } 时保留旧分桶拼接格式供向后兼容调用
+  // Default outputs a single contiguous flattened minified CSS block (preserves LZSS window without 13-bucket markers);
+  // pass { bucketize: true } explicitly to retain legacy bucketed format for backward compatibility
   const shouldBucket = shouldFlatten && Boolean(options && options.bucketize === true) && flatMin.includes('html[data-ag-cs-style]');
   const preparedCss = shouldBucket ? assembleBucketedCss(splitCssIntoBuckets(flatMin)) : flatMin;
   const lzPacked = packLzssJsExpr(preparedCss, PROTECTED_CSS_LITERALS);

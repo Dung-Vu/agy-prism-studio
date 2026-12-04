@@ -1,4 +1,4 @@
-// 跨平台脱离宿主重启微助手：app_storage.json 3 次重试保护、回环 CDP Browser.close 与 --run-relaunch-task 执行器
+// Cross-platform detached host-relaunch micro-helper: app_storage.json 3-retry guard, loopback CDP Browser.close, and --run-relaunch-task runner
 'use strict';
 
 const crypto = require('crypto');
@@ -28,7 +28,7 @@ try {
   _runInBgRec = require('./run-in-bg-recovery.cjs');
 } catch {}
 
-// 纯 Node Windows 脱离重启引擎（零 PowerShell/WMI）
+// Pure-Node Windows detached relaunch engine (zero PowerShell / zero WMI)
 const APP_STORAGE_MAX_BYTES = 8 * 1024 * 1024;
 const APP_STORAGE_RESTORE_RETRIES = 3;
 const APP_STORAGE_RESTORE_RETRY_DELAY_MS = 50;
@@ -134,7 +134,7 @@ function isAntigravityCdpCloseTarget(target) {
   return isEligibleTarget(target);
 }
 
-// 通过本机回环 CDP 发送 Browser.close（严格双重校验 /json/version 与 /json/list 属于 Antigravity；严禁调用 timer.unref 避免 Node 22 早退）
+// Send Browser.close over loopback CDP (double-checks /json/version and /json/list belong to Antigravity; never calls timer.unref to avoid early Node 22 exit)
 async function requestLoopbackCdpBrowserClose(cdpPort, opts = {}) {
   const port = normalizeLoopbackPort(cdpPort);
   if (!port) return false;
@@ -421,7 +421,7 @@ function createRelaunchHelper({ rootDir = path.resolve(__dirname, '..', '..'), c
     }
   }
 
-  // 派生物理脱离宿主进程树与 Job Object 的独立微进程执行「温和退出 -> 等单实例锁释放 -> 带参重开」
+  // Spawn a detached micro-process outside the host process tree / Job Object to perform: graceful quit -> wait lock release -> relaunch with flags
   function spawnDetachedHostRelaunchHelper(task, opts = {}) {
     const hostPid = Number(task && task.hostPid);
     if (!Number.isInteger(hostPid) || hostPid <= 0) {
@@ -439,7 +439,7 @@ function createRelaunchHelper({ rootDir = path.resolve(__dirname, '..', '..'), c
     if (effectivePlatform === 'win32') {
       const privateStateDir = opts.stateDir
         ? path.resolve(opts.stateDir)
-        : path.join(os.homedir(), '.gemini', 'config', 'plugins', 'obsidian-prism');
+        : path.join(os.homedir(), '.gemini', 'config', 'plugins', 'agy-prism-studio');
       if (isSymlinkPathSync(privateStateDir)) {
         return { spawned: false, reason: 'symlink-state-dir' };
       }

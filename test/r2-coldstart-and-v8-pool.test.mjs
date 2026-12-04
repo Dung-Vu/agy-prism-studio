@@ -1,4 +1,4 @@
-// Round 2 性能攻坚专项回归单测：V8 .prop IC、Ch8 <2KB 轻桩按需 RPC、分片+stat 快验缓存、fs.watch 端口唤醒、CDP 并发握手与 3 级流水线、24h 零存在感驻留、Watcher 懒加载
+// Round 2 performance regression tests: V8 .prop IC, Ch8 <2KB stub on-demand RPC, sharded+stat fast cache, fs.watch port wakeup, CDP concurrent handshake & 3-stage pipeline, 24h low-footprint idle, Watcher lazy-load
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -59,9 +59,9 @@ test('R2 Task 1: allowMemberProps=false preserves native V8 .prop IC while keepi
   const defaultPacked = minifySingleSource(sample);
   const icPacked = minifySingleSource(sample, { allowMemberProps: false });
 
-  // 默认模式保持向后兼容：高频长成员属性仍会被池化改写为方括号索引
+  // Default mode remains backward-compatible: hot long member props are still pooled into bracket lookups
   assert.equal(defaultPacked.includes('.addEventListener('), false, 'Default allowMemberProps=true should pool repeated long member props');
-  // allowMemberProps=false：原生点号 .prop / ?.prop 100% 保留，且长字符串字面量仍被 let 池化
+  // allowMemberProps=false: native dot .prop / ?.prop 100% preserved while long string literals remain let-pooled
   assert.ok(icPacked.includes('.querySelector('), 'allowMemberProps=false must preserve .querySelector native IC');
   assert.ok(icPacked.includes('.addEventListener('), 'allowMemberProps=false must preserve .addEventListener native IC');
   assert.ok(icPacked.includes('?.classList'), 'allowMemberProps=false must preserve optional chaining ?.classList');
@@ -70,7 +70,7 @@ test('R2 Task 1: allowMemberProps=false preserves native V8 .prop IC while keepi
   assert.equal((icPacked.match(/\.ag-prism-long-selector-alpha-beta/g) || []).length, 1, 'Pooled long literal should appear only once in pool header');
   assert.doesNotThrow(() => new vm.Script(icPacked));
 
-  // 验证真实 Ch1 热模块与延迟通道均未退化为成员属性池化，且总预算达标
+  // Verify real Ch1 hot modules and deferred channels avoid member-prop pooling and stay within budgets
   const ch1 = cdp.buildInjectExpression(cdp.DEFAULT_CONFIG, { noDiskCache: true });
   assert.ok(Buffer.byteLength(ch1, 'utf8') < 390000, `Ch1 must stay < 390,000 B (got ${Buffer.byteLength(ch1, 'utf8')})`);
   assert.ok(ch1.includes('.addEventListener('), 'Ch1 hot DOM modules must preserve .addEventListener native IC');
@@ -95,7 +95,7 @@ test('R2 Task 2: Ch8 periodicPicker <2KB stub prewarms/intercepts, upgrades via 
   assert.equal(/[^\x00-\x7f]/.test(stubSrc), false, 'periodic-picker-stub.js must be pure ASCII');
   assert.equal(/innerHTML|outerHTML|insertAdjacentHTML/.test(stubSrc), false, 'periodic-picker-stub.js must have 0 innerHTML');
 
-  // off / false 时连桩也不注入（0 内存 0 监听）
+  // off / false skips even the stub (0 memory, 0 listeners)
   assert.equal(cdp.buildPeriodicPickerStubExpression({ ...cdp.DEFAULT_CONFIG, periodicModelPicker: 'off' }), '');
   assert.equal(cdp.buildPeriodicPickerStubExpression({ ...cdp.DEFAULT_CONFIG, periodicModelPicker: false }), '');
 
@@ -106,7 +106,7 @@ test('R2 Task 2: Ch8 periodicPicker <2KB stub prewarms/intercepts, upgrades via 
   assert.ok(full2dExpr.length > stubExpr.length * 10 && full2dExpr.length < full3dExpr.length / 3, 'Standard 2D bundle must be offloaded from boot stub yet dramatically lighter than 3D');
   assert.ok(full3dExpr.length > stubExpr.length * 50, 'Full 3D Ch8 bundle must remain offloaded from boot stub');
 
-  // VM 沙盒验证：mouseenter 预热 -> pointerdown 记录 pendingOpen 并发 RPC -> 完整 Ch8 自动接管与自清理
+  // VM sandbox: hover -> pointerdown records pendingOpen and emits RPC -> full Ch8 takes over and cleans up
   const listeners = new Map();
   const sentBindingPayloads = [];
   const triggerBtn = {
@@ -161,26 +161,26 @@ test('R2 Task 2: Ch8 periodicPicker <2KB stub prewarms/intercepts, upgrades via 
   assert.ok(win.__agPrismPeriodicStub, 'Stub instance must be mounted');
   assert.equal(win.__agPrismPeriodicPicker, undefined, 'Full Ch8 must NOT be loaded initially');
 
-  // 探针识别 stub 健康且 codeHash 匹配
+  // Probe recognizes healthy stub and matching codeHash
   const probeStub = vm.runInNewContext(PAGE_HEALTH_PROBE_EXPRESSION, win);
   assert.equal(probeStub.hasPeriodicPicker, true);
   assert.equal(probeStub.periodicPickerCodeHash, stubMountRes.codeHash);
 
-  // 悬停路过（mouseenter）严禁激进预热（0 监听器、0 RPC），仅在真实交互意图（pointerdown / click / keydown）触发按需加载
+  // Hover (mouseenter) must never eagerly preload (0 listeners, 0 RPC); only real interaction intent (pointerdown/click/keydown) triggers on-demand load
   assert.equal(listeners.get('mouseenter:true')?.size || 0, 0, 'Stub must NOT attach capture mouseenter prewarm listener');
   for (const fn of listeners.get('mouseenter:true') || []) fn({ target: triggerBtn });
   assert.equal(sentBindingPayloads.length, 0, 'Hovering model trigger must emit 0 RPCs');
 
-  // 无关按键（非 Enter/Space/ArrowDown）不触发按需注入
+  // Unrelated keys (not Enter/Space/ArrowDown) do not trigger on-demand injection
   for (const fn of listeners.get('keydown:true') || []) fn({ target: triggerBtn, key: 'Escape' });
   assert.equal(sentBindingPayloads.length, 0, 'Non-activation key must emit 0 RPCs');
 
-  // 真实键盘意图（Enter）触发一次按需加载
+  // Real keyboard intent (Enter) triggers on-demand load once
   for (const fn of listeners.get('keydown:true') || []) fn({ target: triggerBtn, key: 'Enter' });
   assert.equal(sentBindingPayloads.length, 1);
   assert.deepEqual(sentBindingPayloads[0], { action: 'request-periodic-picker', reason: 'keydown' });
 
-  // pointerdown 立即触发按需加载并记录 __agPeriodicPendingOpen（紧随其后的 click 去重不重发）
+  // pointerdown immediately triggers on-demand load and records __agPeriodicPendingOpen (subsequent click deduped)
   for (const fn of listeners.get('pointerdown:true') || []) fn({ target: triggerBtn, button: 0 });
   assert.equal(sentBindingPayloads.length, 2);
   assert.deepEqual(sentBindingPayloads[1], { action: 'request-periodic-picker', reason: 'pointerdown' });
@@ -190,7 +190,7 @@ test('R2 Task 2: Ch8 periodicPicker <2KB stub prewarms/intercepts, upgrades via 
   assert.equal(win.__agPeriodicPendingOpen?.autoOpen, true);
   assert.ok(Number.isFinite(win.__agPeriodicPendingOpen?.pointerDownAt));
 
-  // 通过真实 PrismDaemon + RpcDispatcher 测试 request-periodic-picker 按需下发闭环
+  // Verify request-periodic-picker on-demand dispatch end-to-end via real PrismDaemon + RpcDispatcher
   const openedTriggers = [];
   const evalReceived = [];
   const fakeEntry = {
@@ -208,7 +208,7 @@ test('R2 Task 2: Ch8 periodicPicker <2KB stub prewarms/intercepts, upgrades via 
       async send(method, params) {
         if (method === 'Runtime.evaluate') {
           evalReceived.push(params);
-          // 模拟完整 Ch8 接管结果（销毁 stub、置位 fullLoaded、消费 pendingOpen 并自动 open）
+          // Simulate full Ch8 takeover (destroy stub, mark fullLoaded, consume pendingOpen and auto-open)
           win.__agPrismPeriodicStub?.destroy?.();
           delete win.__agPrismPeriodicStub;
           win.__agPeriodicFullLoaded = true;
@@ -250,12 +250,12 @@ test('R2 Task 2: Ch8 periodicPicker <2KB stub prewarms/intercepts, upgrades via 
   );
   assert.deepEqual(openedTriggers, [triggerBtn], 'Pending open must auto-open on trigger after upgrade');
 
-  // 升级后探针仍上报 stubHash，防 session-heal 误判 hashMismatch 回退覆盖为 stub
+  // Probe still reports stubHash after upgrade so session-heal never treats it as hashMismatch and downgrades back to stub
   const probeFull = vm.runInNewContext(PAGE_HEALTH_PROBE_EXPRESSION, win);
   assert.equal(probeFull.hasPeriodicPicker, true);
   assert.equal(probeFull.periodicPickerCodeHash, stubMountRes.codeHash);
 
-  // Win/macOS 打包清单与安装保护清单校验
+  // Verify Win/macOS packaging manifests and install-protection lists
   const topNames = new Set(collectOptionalOmniTopEntries().map((e) => e.name));
   assert.equal(topNames.has('vendor/periodic-picker/periodic-picker-stub.js'), true, 'Win/macOS top entries must include periodic-picker-stub.js');
   const nativeEntries = collectNativePluginEntries();
@@ -269,7 +269,7 @@ test('R2 Task 2: Ch8 periodicPicker <2KB stub prewarms/intercepts, upgrades via 
 test('R2 Task 3: compile cache hook, sharded .bundle-cache/ + legacy cleanup, fast stat hit (<15ms), and 1-byte same-mtime tamper fallback', async () => {
   const mainSrc = fs.readFileSync(path.join(ROOT, 'sidecars', 'daemon', 'main.mjs'), 'utf8');
   assert.ok(mainSrc.includes('module.enableCompileCache'), 'sidecars/daemon/main.mjs must enable Node 24 compile cache');
-  assert.ok(mainSrc.includes('compile-cache'), 'Compile cache must live under sidecar_data/obsidian-prism/compile-cache');
+  assert.ok(mainSrc.includes('compile-cache'), 'Compile cache must live under sidecar_data/agy-prism-studio/compile-cache');
 
   const tmpRoot = mkTmp('prism-r2-shard-cache-');
   const pluginDir = path.join(tmpRoot, 'plugin');
@@ -300,7 +300,7 @@ test('R2 Task 3: compile cache hook, sharded .bundle-cache/ + legacy cleanup, fa
     assert.equal(fs.existsSync(legacyFile), false, 'Writing sharded cache must clean up legacy .bundle-cache.json');
     assert.equal(fs.existsSync(path.join(shardDir, 'ch-periodicPicker.json')), false, 'Full Ch8 must not be precompiled on boot');
 
-    // 模拟冷启热命中：连续 3 次刷新 require.cache 冷模块加载，验证 fast stat 通道命中、0 次子进程派生且中位数 < 15ms
+    // Simulate warm cold-start hit: reload module 3x clearing require.cache, verify fast stat hit, 0 child spawns, median < 15ms
     const cpMod = require('child_process');
     const origExecFileSync = cpMod.execFileSync;
     let warmSpawnCount = 0;
@@ -334,7 +334,7 @@ test('R2 Task 3: compile cache hook, sharded .bundle-cache/ + legacy cleanup, fa
       `Expected median Ch1 fast-stat shard hit < ${maxMedianHitMs}ms, got ${medianHitMs.toFixed(2)}ms (samples=${hitSamples.map((n) => n.toFixed(2)).join(',')})`
     );
 
-    // 验证篡改 ch1.json sourceHash 无法绕过 statsBindingSha256
+    // Tampering ch1.json sourceHash cannot bypass statsBindingSha256
     const ch1File = path.join(shardDir, 'ch1.json');
     const ch1Obj = JSON.parse(fs.readFileSync(ch1File, 'utf8'));
     fs.writeFileSync(ch1File, JSON.stringify({ ...ch1Obj, sourceHash: '0'.repeat(64) }), 'utf8');
@@ -344,7 +344,7 @@ test('R2 Task 3: compile cache hook, sharded .bundle-cache/ + legacy cleanup, fa
     assert.equal(cdpTamper.getBundleCacheStats().diskHits, 0);
     assert.equal(cdpTamper.getBundleCacheStats().diskMisses, 1);
 
-    // 验证同长度同 mtime 修改 style.css 1 字节 -> ctime 变 -> 回落全量 SHA-256 100% 检出
+    // Modifying 1 byte of style.css with same length & mtime changes ctime -> falls back to full SHA-256 and detects 100%
     const stylePath = path.join(pluginDir, 'style.css');
     const origStat = fs.statSync(stylePath);
     const origCss = fs.readFileSync(stylePath, 'utf8');
@@ -368,10 +368,10 @@ test('R2 Task 4: fs.watch port wake (<30ms target + realpathSync.native), parall
   const tmpDir = mkTmp('prism-r2-watch-');
   const portFile = path.join(tmpDir, 'DevToolsActivePort');
   try {
-    // 1) resolveSafeWatchDir 归一化验证
+    // 1) resolveSafeWatchDir normalization check
     assert.equal(resolveSafeWatchDir(tmpDir), fs.realpathSync.native(tmpDir));
 
-    // 2) fs.watch 端口文件实时唤醒（30s 长轮询下写入完整端口文件后立即唤醒，半写无 \n 不误触）
+    // 2) fs.watch instant port-file wakeup (wakes immediately on complete port file under 30s poll; ignores partial write without \n)
     const wakeTimes = [];
     const daemon = new PrismDaemon({
       rootDir: ROOT,
@@ -388,12 +388,12 @@ test('R2 Task 4: fs.watch port wake (<30ms target + realpathSync.native), parall
     daemon.daemonLoop.running = true;
     daemon.daemonLoop._startPortFileWatchers();
 
-    // 先写入不完整内容（无换行符）-> 应被忽略，不触发误唤醒
+    // Write incomplete content first (no newline) -> must be ignored without spurious wakeup
     fs.writeFileSync(portFile, '9222', 'utf8');
     await new Promise((r) => setTimeout(r, 90));
     assert.equal(wakeTimes.length, 0, 'Incomplete port file without newline must not trigger premature wake');
 
-    // 写入完整端口文件 -> 应迅速唤醒
+    // Write complete port file -> must wake promptly
     const tWrite = performance.now();
     fs.writeFileSync(portFile, '9222\n/devtools/browser/test-id\n', 'utf8');
     const deadline = Date.now() + 500;
@@ -406,7 +406,7 @@ test('R2 Task 4: fs.watch port wake (<30ms target + realpathSync.native), parall
     const wakeLatencyMs = wakeTimes[0].at - tWrite;
     assert.ok(wakeLatencyMs < 300, `Port file wake latency too high: ${wakeLatencyMs.toFixed(2)}ms`);
 
-    // 3) CDP 并发握手 + 0 重复 addBinding + 3 级关键路径流水线验证
+    // 3) CDP concurrent handshake + 0 duplicate addBinding + 3-stage critical-path pipeline
     const sendLog = [];
     let inflightHandshake = 0;
     let maxParallelHandshake = 0;
@@ -480,7 +480,7 @@ test('R2 Task 4: fs.watch port wake (<30ms target + realpathSync.native), parall
     assert.equal(tier2SawCh1Done, true, 'Tier 1 (Ch1) must finish before Tier 2 channels execute');
     assert.ok(maxTier2Parallel >= 2, `Expected Tier 2 channels to run concurrently, max concurrency was ${maxTier2Parallel}`);
 
-    // 核对每个 binding 仅调用 1 次 Runtime.addBinding（omni / thought 0 重复！）
+    // Verify each binding invokes Runtime.addBinding only once (0 duplicates for omni / thought!)
     const bindingCounts = new Map();
     for (const item of sendLog) {
       if (item.method === 'Runtime.addBinding') {
@@ -492,7 +492,7 @@ test('R2 Task 4: fs.watch port wake (<30ms target + realpathSync.native), parall
       assert.equal(cnt, 1, `Duplicate Runtime.addBinding detected for ${bName}: ${cnt}`);
     }
 
-    // 4) Fire-and-Forget Runtime.evaluate 强制 returnByValue:false, awaitPromise:false 且以 ;void 0 结尾
+    // 4) Fire-and-Forget Runtime.evaluate enforces returnByValue:false, awaitPromise:false and ends with ;void 0
     const rpcEvals = [];
     const rpcEntry = {
       mainFrameId: 'F1',
@@ -535,7 +535,7 @@ test('R2 Task 4: fs.watch port wake (<30ms target + realpathSync.native), parall
 test('R2 Task 5: 24h zero-footprint residency (telemetry dirty-diff, poll backoff 20-25s, 60s listPages fallback, storage-health exponential backoff, logger burst buffer)', async () => {
   const tmpDir = mkTmp('prism-r2-residency-');
   try {
-    // 1) telemetry-cache dirty diff 守卫：相同数据二次写入 0 dirty 0 写盘
+    // 1) telemetry-cache dirty diff guard: writing identical data twice triggers 0 dirty & 0 disk writes
     const usageFile = path.join(tmpDir, 'usage-cache.json');
     const tel = { _usageCacheFile: usageFile, _usageCacheDirty: false, _usageCacheTimer: null, _usageDiskCache: null };
     const guid = '11111111-2222-3333-4444-555555555555';
@@ -546,7 +546,7 @@ test('R2 Task 5: 24h zero-footprint residency (telemetry dirty-diff, poll backof
     assert.equal(fs.existsSync(usageFile), true);
     const stat1 = fs.statSync(usageFile);
 
-    // 重复写完全一致的记录 -> 严禁标脏或再写盘
+    // Rewriting identical record -> must never mark dirty or write disk again
     putUsageDiskCache(tel, guid, 10, 1700000000, rec, 'local');
     assert.equal(tel._usageCacheDirty, false, 'Identical usage record must NOT mark _usageCacheDirty');
     assert.equal(tel._usageCacheTimer, null, 'Identical usage record must NOT arm flush timer');
@@ -554,7 +554,7 @@ test('R2 Task 5: 24h zero-footprint residency (telemetry dirty-diff, poll backof
     const stat2 = fs.statSync(usageFile);
     assert.equal(stat2.mtimeMs, stat1.mtimeMs);
 
-    // 写盘失败时 _usageCacheDirty 必须保持 true 以便重试
+    // On write failure, _usageCacheDirty must remain true for retry
     const badFile = path.join(tmpDir, 'as-dir-conflict');
     fs.mkdirSync(badFile, { recursive: true });
     const telFail = { _usageCacheFile: badFile, _usageCacheDirty: false, _usageCacheTimer: null, _usageDiskCache: null };
@@ -563,7 +563,7 @@ test('R2 Task 5: 24h zero-footprint residency (telemetry dirty-diff, poll backof
     flushUsageDiskCache(telFail);
     assert.equal(telFail._usageCacheDirty, true, 'Failed flush must retain _usageCacheDirty=true for retry');
 
-    // 2) daemon-loop 24h 退避（MISSING_CDP -> 20s, 全窗 HEALTHY_BACKOFF -> 25s）+ listPages 60s 默认兜底
+    // 2) daemon-loop 24h backoff (MISSING_CDP -> 20s, all-windows HEALTHY_BACKOFF -> 25s) + listPages 60s default fallback
     const daemon = new PrismDaemon({
       rootDir: ROOT,
       bundleCachePath: false,
@@ -587,7 +587,7 @@ test('R2 Task 5: 24h zero-footprint residency (telemetry dirty-diff, poll backof
     });
     assert.ok(daemon.daemonLoop._computeNextPollDelayMs() >= 15000, 'Healthy subscribed windows must back off to 15-30s');
 
-    // 3) storage-guard-actions storage-health 无新对话变动指数退避至 15-30min
+    // 3) storage-guard-actions storage-health backs off exponentially to 15-30min when convDir is unchanged
     const convDir = path.join(tmpDir, 'conversations');
     const archiveDir = path.join(tmpDir, 'archive');
     fs.mkdirSync(convDir, { recursive: true });
@@ -611,22 +611,22 @@ test('R2 Task 5: 24h zero-footprint residency (telemetry dirty-diff, poll backof
     const r1 = await handleStorageAction(updMock, 'storage-health', { convDir, archiveDir, now: scanProbeNow, lsMemoryMb: 120 });
     assert.equal(r1.ok, true);
     assert.equal(r1.warn, false);
-    // 6 分钟后（首次过 5min，重新扫描一次确认 convDir 未变 -> idleStreak 升为 1 -> TTL 翻倍为 10min）
+    // After 6 min (> 5min TTL), rescan confirms convDir unchanged -> idleStreak=1 -> TTL doubles to 10min
     scanProbeNow += 6 * 60 * 1000;
     await handleStorageAction(updMock, 'storage-health', { convDir, archiveDir, now: scanProbeNow, lsMemoryMb: 120 });
     assert.equal(updMock._storageHealthIdleStreak, 1);
-    // 再过 11 分钟（确认仍未变 -> idleStreak 升为 2 -> TTL 升为 20min）
+    // After 11 more min (still unchanged -> idleStreak=2 -> TTL doubles to 20min)
     scanProbeNow += 11 * 60 * 1000;
     await handleStorageAction(updMock, 'storage-health', { convDir, archiveDir, now: scanProbeNow, lsMemoryMb: 120 });
     assert.equal(updMock._storageHealthIdleStreak, 2);
-    // 再过 16 分钟（< 20min 退避 TTL -> 直接命中缓存不重新扫描！）
+    // After 16 more min (< 20min backoff TTL -> cache hit without rescan!)
     const cachedAtBefore = updMock._storageHealthAt;
     scanProbeNow += 16 * 60 * 1000;
     const rCached = await handleStorageAction(updMock, 'storage-health', { convDir, archiveDir, now: scanProbeNow, lsMemoryMb: 120 });
     assert.equal(rCached, updMock._storageHealthCache);
     assert.equal(updMock._storageHealthAt, cachedAtBefore, 'Unchanged convDir must hit exponential backoff cache up to 15-30min');
 
-    // 4) logger 高频突发缓冲 + 错误级同步落盘
+    // 4) logger high-frequency burst buffering + synchronous flush for error level
     const logPath = path.join(tmpDir, 'daemon.log');
     const logger = new DaemonLogger({ logFile: logPath, silent: false });
     const origAppend = fs.appendFileSync;
@@ -636,12 +636,12 @@ test('R2 Task 5: 24h zero-footprint residency (telemetry dirty-diff, poll backof
       return origAppend.call(this, p, ...rest);
     };
     try {
-      logger.log('cold-first-line'); // 首行同步落盘 (1)
-      logger.log('burst-info-1');    // 突发窗内缓冲
-      logger.log('burst-info-2');    // 突发窗内缓冲
-      logger.log('burst-info-3');    // 突发窗内缓冲
+      logger.log('cold-first-line'); // first line flushes synchronously (1)
+      logger.log('burst-info-1');    // buffered inside burst window
+      logger.log('burst-info-2');    // buffered inside burst window
+      logger.log('burst-info-3');    // buffered inside burst window
       assert.equal(appendCalls, 1, 'Burst non-error log lines must be buffered instead of calling appendFileSync per line');
-      logger.log('[!] fatal-err-immediate'); // 错误级立刻同步刷盘 (2)
+      logger.log('[!] fatal-err-immediate'); // error level flushes synchronously immediately (2)
       assert.equal(appendCalls, 2, 'Error-level logs must flush synchronously immediately');
       const logContent = fs.readFileSync(logPath, 'utf8');
       assert.ok(logContent.includes('burst-info-3'));
@@ -690,7 +690,7 @@ test('Wave P3-D: compile-cache governance gates short-lived CLI/tests, prunes ol
   // 2) Path boundary & symlink guard + bounded mtime eviction
   const tmpBase = fs.mkdtempSync(path.join(os.tmpdir(), 'prism-cc-guard-'));
   try {
-    const allowedParent = path.join(tmpBase, 'sidecar_data', 'obsidian-prism');
+    const allowedParent = path.join(tmpBase, 'sidecar_data', 'agy-prism-studio');
     const cacheDir = path.join(allowedParent, 'compile-cache');
     const nestedDir = path.join(cacheDir, 'v24-old');
     const externalDir = path.join(tmpBase, 'external-user-config');
@@ -699,18 +699,18 @@ test('Wave P3-D: compile-cache governance gates short-lived CLI/tests, prunes ol
     fs.mkdirSync(externalDir, { recursive: true });
     fs.writeFileSync(externalFile, '{"secret":"must-stay"}', 'utf8');
 
-    // Reject non-compile-cache dir name, outside-base path, and realDir parent !== obsidian-prism
+    // Reject non-compile-cache dir name, outside-base path, and realDir parent !== agy-prism-studio
     assert.equal((await validateCompileCacheDir(externalDir, { allowedBaseDir: allowedParent })).ok, false);
     assert.equal((await validateCompileCacheDir(path.join(tmpBase, 'other', 'compile-cache'), { allowedBaseDir: allowedParent })).ok, false);
-    const wrongParent = path.join(tmpBase, 'not-obsidian-prism');
+    const wrongParent = path.join(tmpBase, 'not-agy-prism-studio');
     const wrongParentCache = path.join(wrongParent, 'compile-cache');
     fs.mkdirSync(wrongParentCache, { recursive: true });
     const wrongParentRes = await validateCompileCacheDir(wrongParentCache, { allowedBaseDir: wrongParent });
-    assert.equal(wrongParentRes.ok, false, 'validateCompileCacheDir must reject realDir whose parent is not obsidian-prism even when inside allowedBaseDir');
+    assert.equal(wrongParentRes.ok, false, 'validateCompileCacheDir must reject realDir whose parent is not agy-prism-studio even when inside allowedBaseDir');
     assert.equal(wrongParentRes.reason, 'realpath-invalid-parent');
 
-    // Best-effort symlinked obsidian-prism parent escaping to a non-obsidian-prism realDir parent
-    const linkParent = path.join(tmpBase, 'link-box', 'obsidian-prism');
+    // Best-effort symlinked agy-prism-studio parent escaping to a non-agy-prism-studio realDir parent
+    const linkParent = path.join(tmpBase, 'link-box', 'agy-prism-studio');
     fs.mkdirSync(path.dirname(linkParent), { recursive: true });
     let parentLinkCreated = false;
     try {
@@ -719,14 +719,14 @@ test('Wave P3-D: compile-cache governance gates short-lived CLI/tests, prunes ol
     } catch {}
     if (parentLinkCreated) {
       const escapedRes = await validateCompileCacheDir(path.join(linkParent, 'compile-cache'), { allowedBaseDir: linkParent });
-      assert.equal(escapedRes.ok, false, 'symlinked obsidian-prism parent resolving to non-obsidian-prism must fail-closed');
+      assert.equal(escapedRes.ok, false, 'symlinked agy-prism-studio parent resolving to non-agy-prism-studio must fail-closed');
       assert.equal(escapedRes.reason, 'realpath-invalid-parent');
     }
 
-    // P2-3 hardening: symlinked parent pointing to an EXTERNAL directory ALSO named "obsidian-prism" must still be rejected via lstatSync
-    const extSameNameParent = path.join(tmpBase, 'external-vault', 'obsidian-prism');
+    // P2-3 hardening: symlinked parent pointing to an EXTERNAL directory ALSO named "agy-prism-studio" must still be rejected via lstatSync
+    const extSameNameParent = path.join(tmpBase, 'external-vault', 'agy-prism-studio');
     fs.mkdirSync(path.join(extSameNameParent, 'compile-cache'), { recursive: true });
-    const symlinkSameNameParent = path.join(tmpBase, 'link-same-name', 'obsidian-prism');
+    const symlinkSameNameParent = path.join(tmpBase, 'link-same-name', 'agy-prism-studio');
     fs.mkdirSync(path.dirname(symlinkSameNameParent), { recursive: true });
     let sameNameLinkCreated = false;
     try {
@@ -737,7 +737,7 @@ test('Wave P3-D: compile-cache governance gates short-lived CLI/tests, prunes ol
       const sameNameRes = await validateCompileCacheDir(path.join(symlinkSameNameParent, 'compile-cache'), {
         allowedBaseDir: symlinkSameNameParent,
       });
-      assert.equal(sameNameRes.ok, false, 'symlinked obsidian-prism parent pointing to external obsidian-prism must fail-closed');
+      assert.equal(sameNameRes.ok, false, 'symlinked agy-prism-studio parent pointing to external agy-prism-studio must fail-closed');
       assert.equal(sameNameRes.reason, 'symlink-parent');
     }
 
@@ -749,7 +749,7 @@ test('Wave P3-D: compile-cache governance gates short-lived CLI/tests, prunes ol
       baseLinkCreated = true;
     } catch {}
     if (baseLinkCreated) {
-      const symlinkBaseRes = await validateCompileCacheDir(path.join(symlinkAllowedBase, 'obsidian-prism', 'compile-cache'), {
+      const symlinkBaseRes = await validateCompileCacheDir(path.join(symlinkAllowedBase, 'agy-prism-studio', 'compile-cache'), {
         allowedBaseDir: symlinkAllowedBase,
       });
       assert.equal(symlinkBaseRes.ok, false, 'symlinked allowedBaseDir must fail-closed');

@@ -1,4 +1,4 @@
-// Obsidian Prism Browser 级 CDP 目标发现与防 25Hz 抖动过滤辅助（Tier 2，无原型 Mixin，由 SessionRegistry 组合调用）
+// AGY Prism Studio browser-level CDP target discovery and 25Hz-jitter filtering helper (Tier 2, composed by SessionRegistry)
 import { extractScopeKeyFromTitle, extractScopeKeyFromUri } from './telemetry-scope.mjs';
 import { evaluateTargetInfoChange, isSameSpaDocumentRoute } from './session-fsm.mjs';
 
@@ -32,8 +32,8 @@ function normalizeSwarmUrlKey(rawUrl) {
 }
 
 /**
- * 判断两次 URL 变化是否属于同源 HTTP(S) SPA 内的普通对话切换（例如 /c/<id1> -> /c/<id2> 或 / <-> /c/<id>），
- * 仅在同协议、同 host、同 remoteAuthority 且同 scopeKey 时返回 true；跨 HTML 文档（如 vscode-file://）或跨源绝不放行。
+ * Check whether two URLs represent a normal conversation switch within the same HTTP(S) SPA (e.g. /c/<id1> -> /c/<id2> or / <-> /c/<id>).
+ * Returns true only when protocol, host, remoteAuthority, and scopeKey all match; never matches cross-document (e.g. vscode-file://) or cross-origin changes.
  */
 export function isSameSpaConversationRoute(prevUrl, nextUrl) {
   if (!prevUrl || !nextUrl || typeof prevUrl !== 'string' || typeof nextUrl !== 'string') return false;
