@@ -17,7 +17,7 @@ const ROOT = path.resolve(__dirname, '..');
 
 const cdp = require(path.join(ROOT, 'cdp.js'));
 const swarmRuntime = require(path.join(ROOT, 'vendor', 'host-i18n', 'swarm-i18n-runtime.js'));
-const swarmDict = JSON.parse(fs.readFileSync(path.join(ROOT, 'vendor', 'host-i18n', 'swarm-zh-CN.json'), 'utf8'));
+const swarmDict = JSON.parse(fs.readFileSync(path.join(ROOT, 'vendor', 'host-i18n', 'swarm-vi.json'), 'utf8'));
 
 function makeTempDir(prefix) {
   return fs.mkdtempSync(path.join(os.tmpdir(), prefix));
@@ -375,7 +375,7 @@ test('swarm-board-i18n 1: strict URL boundary, zero token leak across url/title/
   }
 });
 
-test('swarm-board-i18n 2: Ch1 zero byte delta, zh-CN.json intact, dictionary & runtime hygiene, on-demand disk cache', () => {
+test('swarm-board-i18n 2: Ch1 zero byte delta, vi.json intact, dictionary & runtime hygiene, on-demand disk cache', () => {
   // Channel 1 zero delta: RUNTIME_PARTS must not include any swarm i18n file
   assert.equal(
     cdp.RUNTIME_PARTS.some((p) => /swarm/i.test(p)),
@@ -383,13 +383,13 @@ test('swarm-board-i18n 2: Ch1 zero byte delta, zh-CN.json intact, dictionary & r
     'RUNTIME_PARTS must not contain swarm-i18n files'
   );
 
-  // Layer A zh-CN.json (exact=4804, patterns=466)
-  const hostDict = JSON.parse(fs.readFileSync(path.join(ROOT, 'vendor', 'host-i18n', 'zh-CN.json'), 'utf8'));
+  // Layer A vi.json (exact=4804, patterns=466)
+  const hostDict = JSON.parse(fs.readFileSync(path.join(ROOT, 'vendor', 'host-i18n', 'vi.json'), 'utf8'));
   assert.equal(Object.keys(hostDict.exact).length, 4804);
   assert.equal(hostDict.patterns.length, 466);
 
   // UTF-8 no BOM, pure LF, no new Map() in swarm-i18n-runtime.js
-  for (const rel of ['vendor/host-i18n/swarm-zh-CN.json', 'vendor/host-i18n/swarm-i18n-runtime.js']) {
+  for (const rel of ['vendor/host-i18n/swarm-vi.json', 'vendor/host-i18n/swarm-i18n-runtime.js']) {
     const buf = fs.readFileSync(path.join(ROOT, rel));
     assert.equal(buf[0] === 0xef && buf[1] === 0xbb && buf[2] === 0xbf, false, `${rel} must have no UTF-8 BOM`);
     const txt = buf.toString('utf8');
@@ -399,7 +399,7 @@ test('swarm-board-i18n 2: Ch1 zero byte delta, zh-CN.json intact, dictionary & r
   assert.equal(/new\s+Map\s*\(/.test(rtSrc), false, 'swarm-i18n-runtime.js must not use new Map()');
 
   // Dictionary completeness & safe anchored patterns & .o2-rmeta leading digit
-  assert.ok(Object.keys(swarmDict.exact).length >= 130, 'swarm-zh-CN.json must have >= 130 exact entries');
+  assert.ok(Object.keys(swarmDict.exact).length >= 130, 'swarm-vi.json must have >= 130 exact entries');
   for (const listName of ['patterns', 'optionPatterns']) {
     for (const item of swarmDict[listName]) {
       assert.ok(item.regex.startsWith('^') && item.regex.endsWith('$'), `Pattern must be ^...$ anchored: ${item.regex}`);
@@ -409,19 +409,20 @@ test('swarm-board-i18n 2: Ch1 zero byte delta, zh-CN.json intact, dictionary & r
     }
   }
   const eng = swarmRuntime.createSwarmI18nEngine(swarmDict);
-  const rmetaZh = eng.translate('2 of 5 tasks done');
-  assert.ok(rmetaZh && /^\d+/.test(rmetaZh), `.o2-rmeta translation must keep leading digits, got: ${rmetaZh}`);
-  assert.equal(rmetaZh.replace(/^\d+/, '4'), '4 / 5 项任务已完成');
-  assert.ok(swarmDict.protectedUiKeys && swarmDict.protectedUiKeys.team === 'The team');
+  const rmetaVi = eng.translate('2 of 5 tasks done');
+  assert.ok(rmetaVi && /^\d+/.test(rmetaVi), `.o2-rmeta translation must keep leading digits, got: ${rmetaVi}`);
+  assert.equal(rmetaVi.replace(/^\d+/, '4'), '4 / 5 tác vụ đã xong');
+  assert.ok(swarmDict.protectedUiKeys && swarmDict.protectedUiKeys.team === 'Nhóm');
 
-  // Gate matrix for shouldEnableSwarmI18n
-  assert.equal(cdp.shouldEnableSwarmI18n({ hostLocalization: 'off', language: 'zh-CN' }), false);
+  // Gate matrix for shouldEnableSwarmI18n (vi + en)
+  assert.equal(cdp.shouldEnableSwarmI18n({ hostLocalization: 'off', language: 'vi' }), false);
   assert.equal(cdp.shouldEnableSwarmI18n({ hostLocalization: 'on', language: 'en' }), true);
-  assert.equal(cdp.shouldEnableSwarmI18n({ hostLocalization: 'auto', language: 'zh-CN' }), true);
+  assert.equal(cdp.shouldEnableSwarmI18n({ hostLocalization: 'auto', language: 'vi' }), true);
   assert.equal(cdp.shouldEnableSwarmI18n({ hostLocalization: 'auto', language: 'en' }), false);
   assert.equal(cdp.shouldEnableSwarmI18n({ hostLocalization: 'auto', language: 'auto' }, 'en-US'), false);
-  assert.equal(cdp.shouldEnableSwarmI18n({ hostLocalization: 'auto', language: 'auto' }, 'zh-CN'), true);
-  assert.equal(cdp.buildSwarmI18nExpression({ hostLocalization: 'off', language: 'zh-CN' }), '');
+  assert.equal(cdp.shouldEnableSwarmI18n({ hostLocalization: 'auto', language: 'auto' }, 'vi-VN'), true);
+  assert.equal(cdp.shouldEnableSwarmI18n({ hostLocalization: 'auto', language: 'auto' }, 'zh-CN'), false);
+  assert.equal(cdp.buildSwarmI18nExpression({ hostLocalization: 'off', language: 'vi' }), '');
 
   // On-demand disk cache for swarmI18n + PrismDaemon.rebuildBundle() does NOT precompile swarmI18n
   const tmpDir = makeTempDir('ag-swarm-cache-');
@@ -631,50 +632,50 @@ test('swarm-board-i18n 3: sandbox DOM translation, exemptions, <option>.value sa
   assert.equal(inst.status, 'active');
   assert.equal(doc.documentElement.getAttribute('data-ag-prism-swarm-i18n'), 'active');
 
-  // Translated UI text & attrs
-  assert.equal(liveLabel.textContent, '实时');
-  assert.equal(tabOverview.textContent, '概览');
-  assert.equal(tabFeed.textContent, '消息板');
-  assert.equal(tabMembers.textContent, '成员');
-  assert.equal(tabGraph.textContent, '关系图');
-  assert.equal(tabs.getAttribute('aria-label'), '蜂群视图');
-  assert.equal(exportLbl.textContent, '导出 GIF');
-  assert.equal(exportBtn.getAttribute('title'), '将图谱回放导出为动态 GIF');
-  assert.equal(stallB.textContent, '蜂群已停滞 — 当前无成员工作');
-  assert.equal(goalLbl.textContent, '目标');
-  assert.equal(thnNowSpan.textContent, '当前');
-  assert.equal(ovFresh.textContent, '已读至 #12 · 更新于 2m ago');
-  assert.equal(chAllBtn.textContent, '全部');
-  assert.equal(chAllBtn.getAttribute('title'), '全部频道的消息');
+  // Translated UI text & attrs (Vietnamese swarm-vi.json)
+  assert.equal(liveLabel.textContent, 'Trực tiếp');
+  assert.equal(tabOverview.textContent, 'Tổng quan');
+  assert.equal(tabFeed.textContent, 'Bảng tin');
+  assert.equal(tabMembers.textContent, 'Thành viên');
+  assert.equal(tabGraph.textContent, 'Đồ thị');
+  assert.equal(tabs.getAttribute('aria-label'), 'Chế độ xem Swarm');
+  assert.equal(exportLbl.textContent, 'Xuất GIF');
+  assert.equal(exportBtn.getAttribute('title'), 'Xuất bản phát lại đồ thị thành ảnh GIF động');
+  assert.equal(stallB.textContent, 'Swarm bị đình trệ — không có Agent nào đang làm việc');
+  assert.equal(goalLbl.textContent, 'Mục tiêu');
+  assert.equal(thnNowSpan.textContent, 'Hiện tại');
+  assert.equal(ovFresh.textContent, 'đã đọc tới #12 · cập nhật 2m ago');
+  assert.equal(chAllBtn.textContent, 'Tất cả');
+  assert.equal(chAllBtn.getAttribute('title'), 'Bài đăng ở mọi kênh');
   assert.equal(chMainBtn.textContent, '#main');
-  assert.equal(chMainBtn.getAttribute('title'), 'main：整个蜂群都会收到');
-  assert.equal(mentionSpan.getAttribute('title'), '#backend 频道的所有成员');
-  assert.equal(msgChannel.getAttribute('title'), '发布于 #dev；点击仅查看 #dev');
+  assert.equal(chMainBtn.getAttribute('title'), 'main: toàn bộ Swarm đều đọc');
+  assert.equal(mentionSpan.getAttribute('title'), 'Mọi người trong #backend');
+  assert.equal(msgChannel.getAttribute('title'), 'Đăng trong #dev; nhấp để chỉ hiện #dev');
 
   // Whitelisted <select>/<option>: textContent translated, .value strictly untouched
-  assert.equal(optAgentAll.textContent, '任意发送者');
-  assert.equal(optAgent1.textContent, '来自 coder-1');
+  assert.equal(optAgentAll.textContent, 'Từ bất kỳ ai');
+  assert.equal(optAgent1.textContent, 'Từ coder-1');
   assert.equal(optAgent1.value, 'coder-1');
   assert.equal(selAgent.value, 'coder-1');
-  assert.equal(optMAll.textContent, '发送给 @all');
+  assert.equal(optMAll.textContent, 'Tới @all');
   assert.equal(optMAll.value, '@all');
-  assert.equal(optMNone.textContent, '未提及任何人');
+  assert.equal(optMNone.textContent, 'Không nhắc ai');
   assert.equal(optMNone.value, '@none');
-  assert.equal(optMUser.textContent, '发给 worker-2');
+  assert.equal(optMUser.textContent, 'Tới worker-2');
   assert.equal(optMUser.value, 'worker-2');
-  assert.equal(optChAll.textContent, '全部频道');
-  assert.equal(optChArch.textContent, '#backend（已归档）');
+  assert.equal(optChAll.textContent, 'Tất cả kênh');
+  assert.equal(optChArch.textContent, '#backend (đã lưu trữ)');
   assert.equal(optChArch.value, 'backend');
-  assert.equal(optEven.textContent, '匀速回放');
+  assert.equal(optEven.textContent, 'Nhịp đều');
   assert.equal(optEven.value, 'even');
-  assert.equal(optReal.textContent, '真实时间间隔');
+  assert.equal(optReal.textContent, 'Khoảng cách thực');
   assert.equal(optReal.value, 'real');
   assert.equal(optSpeed2.textContent, '2×');
   assert.equal(optSpeed2.value, '2');
 
   // viewCopy.ui yield: team was customized to 'Running', so teamH stayed untouched; runHB translated
   assert.equal(teamH.textContent, 'Running', 'SwarmHive.viewCopy.ui custom label must be yielded');
-  assert.equal(runHB.textContent, '进行中');
+  assert.equal(runHB.textContent, 'Đang chạy');
 
   // ALL content isolation exemptions strictly preserved
   assert.equal(titleEl.textContent, 'Running');
@@ -710,9 +711,9 @@ test('swarm-board-i18n 3: sandbox DOM translation, exemptions, <option>.value sa
   assert.equal(chCustomBtn.getAttribute('title'), 'Running');
 
   // .o2-rmeta keeps leading digit and survives hive.js in-place .replace(/^\d+/, f.done)
-  assert.equal(rmetaP.textContent, '2 / 5 项任务已完成');
+  assert.equal(rmetaP.textContent, '2 / 5 tác vụ đã xong');
   rmetaP.childNodes[0].nodeValue = rmetaP.childNodes[0].nodeValue.replace(/^\d+/, '4');
-  assert.equal(rmetaP.textContent, '4 / 5 项任务已完成');
+  assert.equal(rmetaP.textContent, '4 / 5 tác vụ đã xong');
 
   // 0fps hibernation when hidden or blurred
   doc.hidden = true;
@@ -791,7 +792,7 @@ test('swarm-board-i18n 3: sandbox DOM translation, exemptions, <option>.value sa
   const res1 = vm.runInContext(expr, ctx);
   assert.equal(res1.ok, true);
   assert.equal(res1.status, 'active');
-  assert.equal(vmBtn.textContent, '消息板');
+  assert.equal(vmBtn.textContent, 'Bảng tin');
   const res2 = vm.runInContext(expr, ctx);
   assert.equal(res2.reused, true);
   const resRm = vm.runInContext(cdp.SWARM_I18N_REMOVE_EXPRESSION, ctx);
@@ -852,7 +853,7 @@ test('swarm-board-i18n 4: CdpSession flattened child session multiplexing and Da
   const tmpDir = makeTempDir('ag-swarm-daemon-');
   let daemon = null;
   try {
-    let liveCfg = { ...cdp.DEFAULT_CONFIG, omniModule: 'off', sidebarStudio: 'off', hostLocalization: 'on', language: 'zh-CN' };
+    let liveCfg = { ...cdp.DEFAULT_CONFIG, omniModule: 'off', sidebarStudio: 'off', hostLocalization: 'on', language: 'vi' };
     const cdpCalls = [];
     const browserEventMap = new Map();
     const childSessionEventMap = new Map();
@@ -1144,20 +1145,22 @@ test('Battle 5: detectExternalSwarmI18n yields to Antigravity-Hans, 3169657175, 
   assert.equal(swarmRuntime.detectExternalSwarmI18n(envLangEn.win, envLangEn.doc), null);
 });
 
-test('Turkish (tr) Swarm localization: locale gating, single-dictionary isolation, VM translation & restore', () => {
-  const trSwarmDict = JSON.parse(fs.readFileSync(path.join(ROOT, 'vendor/host-i18n/swarm-tr.json'), 'utf8'));
-  assert.ok(trSwarmDict.exact && trSwarmDict.exact.Board, 'swarm-tr.json must contain Board translation');
-  assert.equal(cdp.shouldEnableSwarmI18n({ hostLocalization: 'auto', language: 'tr' }), true);
-  assert.equal(cdp.shouldEnableSwarmI18n({ hostLocalization: 'auto', language: 'auto' }, 'tr-TR'), true);
-  assert.equal(cdp.shouldEnableSwarmI18n({ hostLocalization: 'off', language: 'tr' }), false);
-  assert.equal(path.basename(cdp.getSwarmI18nDictionaryPath({ language: 'tr' })), 'swarm-tr.json');
-  assert.equal(path.basename(cdp.getSwarmI18nDictionaryPath({ language: 'zh-CN' })), 'swarm-zh-CN.json');
-  assert.equal(path.basename(cdp.getSwarmI18nDictionaryPath({ language: 'auto' }, 'tr-TR')), 'swarm-tr.json');
+test('Vietnamese (vi) Swarm localization & retired locale fallback: locale gating, 0 CJK isolation, VM translation & restore', () => {
+  const CJK_RE = /[\u3400-\u9FFF\uF900-\uFAFF]/;
+  const viSwarmDict = JSON.parse(fs.readFileSync(path.join(ROOT, 'vendor/host-i18n/swarm-vi.json'), 'utf8'));
+  assert.ok(viSwarmDict.exact && viSwarmDict.exact.Board, 'swarm-vi.json must contain Board translation');
+  assert.equal(CJK_RE.test(JSON.stringify(viSwarmDict)), false, 'swarm-vi.json must contain 0 CJK chars');
+  assert.equal(cdp.shouldEnableSwarmI18n({ hostLocalization: 'auto', language: 'vi' }), true);
+  assert.equal(cdp.shouldEnableSwarmI18n({ hostLocalization: 'auto', language: 'auto' }, 'vi-VN'), true);
+  assert.equal(cdp.shouldEnableSwarmI18n({ hostLocalization: 'auto', language: 'tr' }), false);
+  assert.equal(cdp.shouldEnableSwarmI18n({ hostLocalization: 'off', language: 'vi' }), false);
+  assert.equal(path.basename(cdp.getSwarmI18nDictionaryPath({ language: 'vi' })), 'swarm-vi.json');
+  assert.equal(path.basename(cdp.getSwarmI18nDictionaryPath({ language: 'en' })), 'swarm-vi.json');
+  assert.equal(path.basename(cdp.getSwarmI18nDictionaryPath({ language: 'auto' }, 'vi-VN')), 'swarm-vi.json');
 
-  const trExpr = cdp.buildSwarmI18nExpression({ hostLocalization: 'auto', language: 'tr' }, { noDiskCache: true });
-  assert.ok(Buffer.byteLength(trExpr, 'utf8') > 5000 && Buffer.byteLength(trExpr, 'utf8') <= 49152);
-  // Single-dictionary isolation: tr bundle must not embed zh-CN dictionary entries
-  assert.equal(trExpr.includes('留言板'), false, 'Turkish Swarm payload must not bundle zh-CN dictionary');
+  const viExpr = cdp.buildSwarmI18nExpression({ hostLocalization: 'auto', language: 'vi' }, { noDiskCache: true });
+  assert.ok(Buffer.byteLength(viExpr, 'utf8') > 5000 && Buffer.byteLength(viExpr, 'utf8') <= 49152);
+  assert.equal(CJK_RE.test(viExpr), false, 'Vietnamese Swarm payload must contain 0 CJK characters');
 
   const vmEnv = createSwarmTestDom();
   const vmTabs = vmEnv.makeEl('nav', { attrs: { 'data-testid': 'swarm-tabs' } });
@@ -1174,10 +1177,10 @@ test('Turkish (tr) Swarm localization: locale gating, single-dictionary isolatio
   });
   vmEnv.win.window = vmEnv.win;
   vmEnv.win.globalThis = vmEnv.win;
-  const res = vm.runInContext(trExpr, ctx);
+  const res = vm.runInContext(viExpr, ctx);
   assert.equal(res.ok, true);
   assert.equal(res.status, 'active');
-  assert.equal(vmBtn.textContent, trSwarmDict.exact.Board);
+  assert.equal(vmBtn.textContent, viSwarmDict.exact.Board);
   vm.runInContext(cdp.SWARM_I18N_REMOVE_EXPRESSION, ctx);
   assert.equal(vmBtn.textContent, 'Board');
 });
@@ -1196,8 +1199,8 @@ test('swarm-board-i18n dirtyNodes incremental queue (PR #120): scans targeted mu
 
   const inst = swarmRuntime.mountSwarmI18n({ root: win, doc, dict: swarmDict });
   assert.equal(inst.status, 'active');
-  assert.equal(tabOverview.textContent, '概览');
-  assert.equal(untouchedLate.textContent, '消息板');
+  assert.equal(tabOverview.textContent, 'Tổng quan');
+  assert.equal(untouchedLate.textContent, 'Bảng tin');
 
   // Quietly reset untouchedLate without firing MO so any unexpected full-DOM scan would re-translate it
   untouchedLate.childNodes[0]._val = 'Board';
@@ -1213,8 +1216,8 @@ test('swarm-board-i18n dirtyNodes incremental queue (PR #120): scans targeted mu
   ]);
   win.flushRaf();
 
-  assert.equal(addedBtn.textContent, '成员', 'Incremental dirty node must translate');
-  assert.equal(addedBtn.getAttribute('title'), '将图谱回放导出为动态 GIF');
+  assert.equal(addedBtn.textContent, 'Thành viên', 'Incremental dirty node must translate');
+  assert.equal(addedBtn.getAttribute('title'), 'Xuất bản phát lại đồ thị thành ảnh GIF động');
   assert.equal(untouchedLate.textContent, 'Board', 'Incremental batch must not redundantly full-scan unrelated subtrees');
   assert.equal(codeChild.textContent, 'Board', 'Node added inside skipped <code> ancestor must stay untouched');
   assert.equal(codeChild.getAttribute('title'), 'Export graph replay as an animated GIF', 'Attrs inside skipped <code> ancestor must stay untouched');
@@ -1223,7 +1226,7 @@ test('swarm-board-i18n dirtyNodes incremental queue (PR #120): scans targeted mu
   addedBtn.childNodes[0]._val = 'Graph';
   observers[0].cb([{ type: 'characterData', target: addedBtn.childNodes[0] }]);
   win.flushRaf();
-  assert.equal(addedBtn.textContent, '关系图');
+  assert.equal(addedBtn.textContent, 'Đồ thị');
   assert.equal(untouchedLate.textContent, 'Board');
 
   // 3) >= 128 dirty nodes escalates to full scan so untouchedLate gets caught up
@@ -1235,8 +1238,8 @@ test('swarm-board-i18n dirtyNodes incremental queue (PR #120): scans targeted mu
   }
   observers[0].cb([{ type: 'childList', target: dynBox, addedNodes: burst }]);
   win.flushRaf();
-  assert.equal(untouchedLate.textContent, '消息板', '>=128 dirty nodes must escalate to full scan');
-  assert.equal(burst[129].textContent, '实时');
+  assert.equal(untouchedLate.textContent, 'Bảng tin', '>=128 dirty nodes must escalate to full scan');
+  assert.equal(burst[129].textContent, 'Trực tiếp');
 
   inst.destroy();
   assert.equal(addedBtn.textContent, 'Graph');
@@ -1263,7 +1266,7 @@ test('Wave P3-D: Swarm OOPIF skips 34KB re-injection when presence probe confirm
         const expr = String(params.expression || '');
         const isProbe = expr.length < 1000 && expr.includes('__agPrismSwarmI18n');
         evals.push({ sessionId, isProbe, len: expr.length, contextId: params.contextId || null });
-        if (isProbe) return { result: { value: { mounted, lang: 'zh-CN', hash: currentHash } } };
+        if (isProbe) return { result: { value: { mounted, lang: 'vi', hash: currentHash } } };
         mounted = true;
         return { result: { value: { ok: true, status: 'active' } } };
       }
@@ -1289,7 +1292,7 @@ test('Wave P3-D: Swarm OOPIF skips 34KB re-injection when presence probe confirm
       isSwarmSidecarUrl: cdp.isSwarmSidecarUrl,
       shouldEnableSwarmI18n: () => true,
       buildSwarmI18nExpression: () => makeBigExpr(codeHash),
-      readConfig: () => ({ hostLocalization: 'on', language: 'zh-CN' }),
+      readConfig: () => ({ hostLocalization: 'on', language: 'vi' }),
       redactSensitiveUrl: (u) => u,
     }),
     log() {},

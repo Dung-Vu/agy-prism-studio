@@ -27,7 +27,7 @@ const PERIODIC_PICKER_ALL_GLOBALS_STR =
   '__agPeriodicAudioFx,__agPeriodicModelCatalog,__agPeriodicHostBridge,__agPeriodicOrchLiveBadge,__agPeriodicBentoUi,' +
   '__agPeriodicPbrGrainAssets,__agPeriodicOledScreen,__agPeriodicKeyboard3D';
 
-function normalizeChannelLocale9(raw, detectSystemUiLocale) {
+function normalizeChannelLocale(raw, detectSystemUiLocale) {
   const s0 = String(raw || 'auto').trim().toLowerCase().replace(/_/g, '-');
   const eff =
     !s0 || s0 === 'auto'
@@ -37,15 +37,17 @@ function normalizeChannelLocale9(raw, detectSystemUiLocale) {
           .toLowerCase()
           .replace(/_/g, '-')
       : s0;
-  if (eff === 'yue' || eff.startsWith('yue-') || eff === 'zh-yue' || eff.includes('cantonese')) return 'zh-CN';
-  if (/^zh-(?:tw|hant|hk|mo)/.test(eff)) return 'zh-TW';
-  if (/^zh(?:$|-)/.test(eff)) return 'zh-CN';
-  if (/^(?:ja|jp)(?:$|-)/.test(eff)) return 'ja';
-  if (/^(?:ko|kr)(?:$|-)/.test(eff)) return 'ko';
-  if (/^es(?:$|-)/.test(eff)) return 'es';
-  if (/^fr(?:$|-)/.test(eff)) return 'fr';
-  if (/^de(?:$|-)/.test(eff)) return 'de';
-  if (/^tr(?:$|-)/.test(eff) || eff === 'turkish' || eff === 'türkçe' || eff === 'turkce') return 'tr';
+  if (
+    eff === 'vi' ||
+    eff.startsWith('vi-') ||
+    eff === 'vietnamese' ||
+    eff === 'tieng viet' ||
+    eff === 'tieng-viet' ||
+    eff === 'tiếng việt' ||
+    eff === 'tiếng-việt'
+  ) {
+    return 'vi';
+  }
   return 'en';
 }
 
@@ -316,7 +318,7 @@ ${CHANNEL_MAIN_FRAME_HOST_GUARD}
   function readCompiledPeriodicPickerAssets(opts = null, mode = 'standard', targetLang = 'en') {
     const resolvedMode = mode === 'keyboard3d' || mode === '3d' ? 'keyboard3d' : 'standard';
     const is3d = resolvedMode === 'keyboard3d';
-    const resolvedLang = is3d ? normalizeChannelLocale9(targetLang, detectSystemUiLocale) : '';
+    const resolvedLang = is3d ? normalizeChannelLocale(targetLang, detectSystemUiLocale) : '';
     const moduleList = is3d ? PERIODIC_PICKER_MODULE_FILES : PERIODIC_PICKER_2D_MODULE_FILES;
     const entryFile = is3d ? 'periodic-picker.js' : 'periodic-2d-picker.js';
     const cacheChannelName = is3d ? 'periodicPicker' : 'periodicPicker2d';

@@ -13,7 +13,7 @@ const WALLPAPER_BINDING = '__agPrismWallpaperCall';
 const SUGGESTER_BINDING = '__agPrismSuggestCall';
 const PARTITIONS_BINDING = '__agPrismPartitionsCall';
 
-const CANONICAL_LANG_VALUES = Object.freeze(['auto', 'zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'es', 'fr', 'de', 'tr']);
+const CANONICAL_LANG_VALUES = Object.freeze(['auto', 'vi', 'en']);
 const ON_OFF_VALUES = Object.freeze(['on', 'off']);
 const AUTO_ON_OFF_VALUES = Object.freeze(['auto', 'on', 'off']);
 
@@ -54,8 +54,8 @@ function normalizeMascotConfigValue(raw) {
 
 // 声明式配置 Schema：保持字段顺序与历史 DEFAULT_CONFIG / VALIDATORS / config.example.json 100% 对齐
 const CONFIG_SCHEMA = Object.freeze({
-  language: Object.freeze({ type: 'enum', values: CANONICAL_LANG_VALUES, default: 'auto', aliasPair: 'lang', aliasKind: 'string' }),
-  lang: Object.freeze({ type: 'enum', values: CANONICAL_LANG_VALUES, default: 'auto', aliasOf: 'language' }),
+  language: Object.freeze({ type: 'enum', values: CANONICAL_LANG_VALUES, default: 'vi', aliasPair: 'lang', aliasKind: 'string' }),
+  lang: Object.freeze({ type: 'enum', values: CANONICAL_LANG_VALUES, default: 'vi', aliasOf: 'language' }),
   palette: Object.freeze({ type: 'enum', values: Object.freeze(['host', 'obsidian', 'warm', 'claude']), default: 'obsidian', legacyMap: Object.freeze({ claude: 'warm' }) }),
   lightPreset: Object.freeze({ type: 'enum', values: Object.freeze(['crystal', 'alabaster']), default: 'crystal' }),
   darkAuraStyle: Object.freeze({ type: 'enum', values: Object.freeze(['prism', 'neon']), default: 'prism' }),
@@ -202,14 +202,6 @@ function reconcileConfigAliases(raw) {
       out[alias] = out[primary];
     } else if (has(alias)) {
       out[primary] = out[alias];
-    }
-  }
-
-  if (typeof out.language === 'string') {
-    const lowLang = out.language.trim().toLowerCase().replace(/_/g, '-');
-    if (lowLang === 'yue' || lowLang.startsWith('yue-') || lowLang === 'zh-yue' || lowLang.includes('cantonese')) {
-      out.language = 'zh-CN';
-      out.lang = 'zh-CN';
     }
   }
 

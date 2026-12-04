@@ -1274,18 +1274,14 @@ test('OP-5.2 / HS-8.3 / UX-9 & <31,000B gate: light+warm alabaster alignment, ta
     assert.equal(toggleBtn.textContent, 'Vial', 'auto without Chinese navigator.language must stay clean English');
 
     for (const [langAttr, expToggle, expSplitRe, expToolRe] of [
-      ['zh-CN', '实体试管', /主会话 .* Swarm\/子代理\(3\)/, /工具输出/],
-      ['yue', '实体试管', /主会话 .* Swarm\/子代理\(3\)/, /工具输出/],
-      ['zh-TW', '實體試管', /主會話 .* Swarm\/子代理\(3\)/, /工具輸出/],
-      ['zh-HK', '實體試管', /主會話 .* Swarm\/子代理\(3\)/, /工具輸出/],
+      ['vi', 'Vial', /Chính .* Swarm\/Sub\(3\)/, /Đầu ra công cụ/],
+      ['vi-VN', 'Vial', /Chính .* Swarm\/Sub\(3\)/, /Đầu ra công cụ/],
       ['en', 'Vial', /Main .* Swarm\/Sub\(3\)/, /Tool Output/],
-      ['ja', '試験管', /メイン .* Swarm\/サブ\(3\)/, /ツール出力/],
-      ['ko', '시험관', /메인 .* Swarm\/서브\(3\)/, /도구 출력/],
-      ['es', 'Tubo', /Principal .* Swarm\/Sub\(3\)/, /Salida/],
-      ['fr', 'Fiole', /Principal .* Swarm\/Sous\(3\)/, /Outils/],
-      ['de', 'Gefäß', /Haupt .* Swarm\/Sub\(3\)/, /Ausgabe/],
-      ['tr', 'Tüp', /Ana .* Swarm\/Alt\(3\)/, /Araç Çıktısı/],
-      ['tr-TR', 'Tüp', /Ana .* Swarm\/Alt\(3\)/, /Araç Çıktısı/],
+      ['en-US', 'Vial', /Main .* Swarm\/Sub\(3\)/, /Tool Output/],
+      ['zh-CN', 'Vial', /Main .* Swarm\/Sub\(3\)/, /Tool Output/],
+      ['yue', 'Vial', /Main .* Swarm\/Sub\(3\)/, /Tool Output/],
+      ['ja', 'Vial', /Main .* Swarm\/Sub\(3\)/, /Tool Output/],
+      ['tr', 'Vial', /Main .* Swarm\/Sub\(3\)/, /Tool Output/],
     ]) {
       env.doc.documentElement.setAttribute('data-ag-cs-lang', langAttr);
       for (const rec of observerRecords) rec.cb([]);
@@ -1502,7 +1498,7 @@ test('inline-fallback mounts isolated #ag-prism-pulse-bar invisible to external 
 
   const ctrl = inlineMod.createTelemetryController({ window: env.win, document: env.doc });
   try {
-    const st = ctrl.sync({ telemetryModule: 'on', language: 'zh-CN' });
+    const st = ctrl.sync({ telemetryModule: 'on', language: 'vi' });
     assert.equal(st.mountedFallback, true);
     assert.equal(extBar.getAttribute('data-ag-prism-hidden'), '1', 'telemetryModule=on must hide external bar');
 
@@ -1533,7 +1529,7 @@ test('inline-fallback mounts isolated #ag-prism-pulse-bar invisible to external 
       shadowStyle.includes('.card{position:absolute;right:0;left:auto;bottom:calc(100% + 10px);width:min(304px'),
       'Fallback .card must anchor right:0 inward above the trigger bar instead of viewport right:18px'
     );
-    assert.equal(prismBar.shadowRoot.getElementById('context-card')?.querySelector('[data-fb-i18n="ctxHeading"]')?.textContent, '上下文窗口');
+    assert.equal(prismBar.shadowRoot.getElementById('context-card')?.querySelector('[data-fb-i18n="ctxHeading"]')?.textContent, 'Cửa sổ Context');
     assert.equal(prismBar.shadowRoot.getElementById('context-note')?.hidden, true, '#256: meaningless "Prism 实时遥测同步" footnote must stay hidden');
 
     // Switch route to New Conversation ('/' + .agy-home) -> must unmount #ag-prism-pulse-bar & suppress external bar
@@ -1904,7 +1900,7 @@ test('inline-fallback renders 5h and weekly quota chips in composer bar, hides u
 
   const ctrl = inlineMod.createTelemetryController({ window: env.win, document: env.doc });
   try {
-    ctrl.sync({ telemetryModule: 'on', language: 'zh-CN' });
+    ctrl.sync({ telemetryModule: 'on', language: 'vi' });
     await ctrl.refresh();
 
     const bar = env.doc.getElementById('ag-prism-pulse-bar');
@@ -1928,12 +1924,12 @@ test('inline-fallback renders 5h and weekly quota chips in composer bar, hides u
     assert.equal(wChip.hidden, false);
     assert.equal(sr.getElementById('week-balance').textContent, '34%');
     assert.equal(wChip.getAttribute('data-warn'), '1', '<= 35% must mark data-warn="1"');
-    assert.ok((wChip.getAttribute('title') || '').includes('周 34%'));
+    assert.ok((wChip.getAttribute('title') || '').includes('Tuần 34%'));
     assert.match(sr.getElementById('context-five-quota').textContent, /^92% · /);
     assert.match(sr.getElementById('context-week-quota').textContent, /^34% · /);
 
     // telemetryQuotaMode='both' displays both 5h and weekly chips simultaneously
-    ctrl.sync({ telemetryModule: 'on', telemetryQuotaMode: 'both', language: 'zh-CN' });
+    ctrl.sync({ telemetryModule: 'on', telemetryQuotaMode: 'both', language: 'vi' });
     assert.equal(fChip.hidden, false, 'both mode shows 5h chip');
     assert.equal(wChip.hidden, false, 'both mode shows weekly chip');
 
@@ -1945,7 +1941,7 @@ test('inline-fallback renders 5h and weekly quota chips in composer bar, hides u
     assert.equal(wChip.getAttribute('aria-expanded'), 'true');
 
     // Switch active model to Claude (critical 5h 14%, unavailable weekly) in compact mode
-    ctrl.sync({ telemetryModule: 'on', telemetryQuotaMode: 'compact', language: 'zh-CN' });
+    ctrl.sync({ telemetryModule: 'on', telemetryQuotaMode: 'compact', language: 'vi' });
     mockModel = 'Claude Opus';
     await ctrl.refresh();
     assert.equal(fChip.hidden, false, 'compact mode shows sole available 5h chip');
@@ -1964,7 +1960,7 @@ test('inline-fallback renders 5h and weekly quota chips in composer bar, hides u
   }
 });
 
-test('Turkish (tr / tr-TR) 9th locale in pulse-vial-bridge: full 19-row coverage, auto navigator fallback, 0 CJK & 0 forbidden terms', async () => {
+test('Vietnamese (vi / vi-VN) & English (en) 2-locale table in pulse-vial-bridge: full 19-row coverage, auto navigator fallback, 0 CJK & 0 forbidden terms', async () => {
   const CJK_RE = /[\u3400-\u9FFF\uF900-\uFAFF]/;
   const FORBIDDEN_RE = /八方旅人|octopath/i;
   const src = fs.readFileSync(BRIDGE_PATH, 'utf8');
@@ -1976,11 +1972,13 @@ test('Turkish (tr / tr-TR) 9th locale in pulse-vial-bridge: full 19-row coverage
   });
   assert.equal(rows.length, 19, 'L0 must contain all 19 localization rows');
   for (let i = 0; i < rows.length; i++) {
-    assert.equal(rows[i].length, 9, `L0 row ${i} must have exactly 9 locale columns`);
-    const trText = rows[i][8];
-    assert.ok(typeof trText === 'string' && trText.length > 0, `L0[${i}][tr] must be non-empty`);
-    assert.equal(CJK_RE.test(trText), false, `L0[${i}][tr] must contain 0 CJK chars: "${trText}"`);
-    assert.equal(FORBIDDEN_RE.test(trText), false, `L0[${i}][tr] must contain 0 forbidden terms: "${trText}"`);
+    assert.equal(rows[i].length, 2, `L0 row ${i} must have exactly 2 locale columns (vi, en)`);
+    for (let col = 0; col < 2; col++) {
+      const cell = rows[i][col];
+      assert.ok(typeof cell === 'string' && cell.length > 0, `L0[${i}][${col}] must be non-empty`);
+      assert.equal(CJK_RE.test(cell), false, `L0[${i}][${col}] must contain 0 CJK chars: "${cell}"`);
+      assert.equal(FORBIDDEN_RE.test(cell), false, `L0[${i}][${col}] must contain 0 forbidden terms: "${cell}"`);
+    }
   }
 
   const env = createPulseMockEnv();
@@ -1993,7 +1991,7 @@ test('Turkish (tr / tr-TR) 9th locale in pulse-vial-bridge: full 19-row coverage
   let remainingWk = 0.80;
   let groupId = 'gemini';
   let groupName = 'Gemini';
-  env.win.navigator = { language: 'tr-TR' };
+  env.win.navigator = { language: 'vi-VN' };
   env.win.agPulseHost = {
     getMetrics: async () => ({
       connection: 'live',
@@ -2043,7 +2041,7 @@ test('Turkish (tr / tr-TR) 9th locale in pulse-vial-bridge: full 19-row coverage
   });
 
   try {
-    // 1) auto + navigator.language='tr-TR' resolves cleanly to Turkish (index 8)
+    // 1) auto + navigator.language='vi-VN' resolves cleanly to Vietnamese (index 0)
     env.doc.documentElement.setAttribute('data-ag-cs-lang', 'auto');
     await bridge.sync();
 
@@ -2055,13 +2053,13 @@ test('Turkish (tr / tr-TR) 9th locale in pulse-vial-bridge: full 19-row coverage
     const segs = sr.querySelectorAll('[data-layer-slice]');
     const telReadout = sr.querySelector('[data-ag-pulse-telemetry="1"]');
 
-    assert.equal(toggleBtn.textContent, 'Tüp');
-    assert.equal(cmpBtn.getAttribute('title'), '/compact ekle');
-    assert.equal(paceBadge.textContent, 'Yeterli');
-    assert.deepEqual(qLabels, ['5s', 'Haftalık']);
-    assert.match(taskSplit.textContent, /Ana .* Swarm\/Alt\(2\)/);
+    assert.equal(toggleBtn.textContent, 'Vial');
+    assert.equal(cmpBtn.getAttribute('title'), 'Chèn /compact');
+    assert.equal(paceBadge.textContent, 'Dồi dào');
+    assert.deepEqual(qLabels, ['Khung 5h', 'Hằng tuần']);
+    assert.match(taskSplit.textContent, /Chính .* Swarm\/Sub\(2\)/);
 
-    const expectedSlices = [/Sistem ve Kurallar/, /Mesajlar/, /Araç Çıktısı/];
+    const expectedSlices = [/Hệ thống & quy tắc/, /Tin nhắn/, /Đầu ra công cụ/];
     const renderedTexts = [toggleBtn.textContent, cmpBtn.getAttribute('title'), paceBadge.textContent, ...qLabels, taskSplit.textContent];
     for (let i = 0; i < 3; i++) {
       segs[i].dispatchEvent({ type: 'pointerenter' });
@@ -2070,29 +2068,29 @@ test('Turkish (tr / tr-TR) 9th locale in pulse-vial-bridge: full 19-row coverage
       segs[i].dispatchEvent({ type: 'pointerleave' });
     }
 
-    // 2) Explicit tr-TR & tight/low quota badges + /compact click feedback + Bar mode label
-    env.doc.documentElement.setAttribute('data-ag-cs-lang', 'tr-TR');
+    // 2) Explicit vi-VN & tight/low quota badges + /compact click feedback + Bar mode label
+    env.doc.documentElement.setAttribute('data-ag-cs-lang', 'vi-VN');
     remaining5h = 0.25;
     await bridge.sync();
-    assert.equal(paceBadge.textContent, 'Azalıyor');
+    assert.equal(paceBadge.textContent, 'Còn ít');
     renderedTexts.push(paceBadge.textContent);
 
     remaining5h = 0.10;
     await bridge.sync();
-    assert.equal(paceBadge.textContent, 'Düşük Kota');
+    assert.equal(paceBadge.textContent, 'Quota thấp');
     renderedTexts.push(paceBadge.textContent);
 
     cmpBtn.dispatchEvent({ type: 'click' });
-    assert.equal(cmpBtn.textContent, '✓ Eklendi');
+    assert.equal(cmpBtn.textContent, '✓ Đã chèn');
     renderedTexts.push(cmpBtn.textContent);
 
     toggleBtn.dispatchEvent({ type: 'click' });
-    assert.equal(toggleBtn.textContent, 'Çubuk');
+    assert.equal(toggleBtn.textContent, 'Thanh');
     renderedTexts.push(toggleBtn.textContent);
 
     for (const txt of renderedTexts) {
-      assert.equal(CJK_RE.test(txt), false, `Turkish UI leaked CJK: "${txt}"`);
-      assert.equal(FORBIDDEN_RE.test(txt), false, `Turkish UI leaked forbidden term: "${txt}"`);
+      assert.equal(CJK_RE.test(txt), false, `Vietnamese UI leaked CJK: "${txt}"`);
+      assert.equal(FORBIDDEN_RE.test(txt), false, `Vietnamese UI leaked forbidden term: "${txt}"`);
     }
   } finally {
     bridge.destroy();

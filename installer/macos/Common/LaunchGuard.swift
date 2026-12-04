@@ -347,9 +347,8 @@ enum LaunchGuard {
                     if CdpHelper.hasRemoteDebuggingPortFlag(cmd) {
                         if launchGuardPolicy.recordCdpConfirmed() {
                             log(InstallerI18n.tr(
-                                "[✓] 检测到带调试端口的 Antigravity (PID \(pid))，已复位自动重开冷却",
-                                "[✓] Detected CDP-enabled Antigravity (PID \(pid)); cleared auto-relaunch cooldown"
-                            ))
+                                "[✓] Phát hiện Antigravity có bật CDP (PID \(pid)); đã đặt lại thời gian chờ tự động mở lại",
+                                "[✓] Detected CDP-enabled Antigravity (PID \(pid)); cleared auto-relaunch cooldown"))
                         }
                         return
                     }
@@ -365,27 +364,24 @@ enum LaunchGuard {
                     }
                     if CdpHelper.isHostPluginExplicitlyDisabled(pluginDir: pluginDir) {
                         log(InstallerI18n.tr(
-                            "[~] 宿主配置已禁用 obsidian-prism，跳过裸启自动重开 (PID \(pid))",
-                            "[~] obsidian-prism is disabled in host config; skipping bare-launch auto-relaunch (PID \(pid))"
-                        ))
+                            "[~] obsidian-prism đang bị tắt trong cấu hình Host; bỏ qua tự động mở lại khi chạy không cờ (PID \(pid))",
+                            "[~] obsidian-prism is disabled in host config; skipping bare-launch auto-relaunch (PID \(pid))"))
                         return
                     }
 
                     if let existingCdpPid = CdpHelper.findRunningAntigravityWithCdp(appPath: bundlePath),
                        existingCdpPid != pid {
                         log(InstallerI18n.tr(
-                            "[~] 检测到已有健康带调试端口的 Antigravity 实例 (PID \(existingCdpPid))，跳过对辅助裸启进程 (PID \(pid)) 的自动重开",
-                            "[~] Healthy CDP-enabled Antigravity instance (PID \(existingCdpPid)) is already running; skipping bare-launch auto-relaunch for PID \(pid)"
-                        ))
+                            "[~] Đã có instance Antigravity bật CDP hoạt động ổn định (PID \(existingCdpPid)); bỏ qua tự động mở lại tiến trình chạy không cờ PID \(pid)",
+                            "[~] Healthy CDP-enabled Antigravity instance (PID \(existingCdpPid)) is already running; skipping bare-launch auto-relaunch for PID \(pid)"))
                         return
                     }
 
                     let uptimeMs = CdpHelper.processElapsedMsForPid(pid) ?? 0
                     if uptimeMs > BareLaunchRelaunchPolicy.defaultMaxColdStartUptimeMs {
                         log(InstallerI18n.tr(
-                            "[~] Antigravity (PID \(pid)) 运行时长已超出冷启动窗口，跳过静默重开",
-                            "[~] Antigravity (PID \(pid)) exceeded cold-start window; skipping silent auto-relaunch"
-                        ))
+                            "[~] Antigravity (PID \(pid)) đã vượt quá ngưỡng khởi động nguội; bỏ qua tự động mở lại ngầm",
+                            "[~] Antigravity (PID \(pid)) exceeded cold-start window; skipping silent auto-relaunch"))
                         return
                     }
 
@@ -396,15 +392,13 @@ enum LaunchGuard {
                     case .skipUnconfirmedCooldown(let elapsed):
                         let elapsedStr = String(format: "%.1f", elapsed)
                         log(InstallerI18n.tr(
-                            "[~] 距上次未确认重开仅 \(elapsedStr)s，跳过裸启自动重开以防死循环 (PID \(pid))",
-                            "[~] Bare Antigravity (PID \(pid)) detected \(elapsedStr)s after unconfirmed relaunch; skipping to prevent loop"
-                        ))
+                            "[~] Phát hiện Antigravity chạy không cờ (PID \(pid)) sau \(elapsedStr)s kể từ lần mở lại chưa xác nhận; bỏ qua để tránh lặp vô hạn",
+                            "[~] Bare Antigravity (PID \(pid)) detected \(elapsedStr)s after unconfirmed relaunch; skipping to prevent loop"))
                         return
                     case .skipBurstLimit(let count, let windowSeconds):
                         log(InstallerI18n.tr(
-                            "[~] \(Int(windowSeconds))s 内已连续重开 \(count) 次，触发限流保护跳过自动重开 (PID \(pid))",
-                            "[~] Hit auto-relaunch burst limit (\(count) within \(Int(windowSeconds))s); skipping (PID \(pid))"
-                        ))
+                            "[~] Chạm giới hạn tần suất tự động mở lại (\(count) lần trong \(Int(windowSeconds))s); bỏ qua (PID \(pid))",
+                            "[~] Hit auto-relaunch burst limit (\(count) within \(Int(windowSeconds))s); skipping (PID \(pid))"))
                         return
                     }
 
@@ -413,9 +407,8 @@ enum LaunchGuard {
                     defer { setAutoRelaunchInFlight(false) }
 
                     log(InstallerI18n.tr(
-                        "[↻] 检测到 Antigravity 无参冷启动 (PID \(pid))，正在自动以 --remote-debugging-port=0 温和重开",
-                        "[↻] Detected bare Antigravity cold launch (PID \(pid)); gracefully relaunching with --remote-debugging-port=0"
-                    ))
+                        "[↻] Phát hiện Antigravity khởi chạy nguội không cờ (PID \(pid)); đang mở lại an toàn kèm --remote-debugging-port=0",
+                        "[↻] Detected bare Antigravity cold launch (PID \(pid)); gracefully relaunching with --remote-debugging-port=0"))
                     let nowMs = Int64(Date().timeIntervalSince1970 * 1000.0)
                     let bareHost = BareHostAppInfo(
                         pid: pid,

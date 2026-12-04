@@ -203,26 +203,26 @@ ${CHANNEL_MAIN_FRAME_HOST_GUARD}
     if (!fs.existsSync(locPath) || !fs.existsSync(setPath)) {
       return { sig: '', minRuntime: '', codeHash: '' };
     }
-    const locTrPath = path.join(rootDir, 'src', 'runtime', 'i18n-tr-locale.js');
+    const locViPath = path.join(rootDir, 'src', 'runtime', 'i18n-vi-locale.js');
     const brandPath = path.join(rootDir, 'assets', 'brand-mark-svg.js');
     const atlasPath = path.join(rootDir, 'vendor', 'clawd-mascot', 'tavern-atlas-data.js');
     const stageGlPath = path.join(rootDir, 'vendor', 'clawd-mascot', 'octopath-stage-webgl.js');
     const i18nExtPath = path.join(rootDir, 'src', 'runtime', 'i18n-ext-beta4.js');
     const setExtPath = path.join(rootDir, 'src', 'runtime', 'settings-ext-beta4.js');
-    const hasLocTr = fs.existsSync(locTrPath);
+    const hasLocVi = fs.existsSync(locViPath);
     const hasBrand = fs.existsSync(brandPath);
     const hasAtlas = fs.existsSync(atlasPath);
     const hasStageGl = fs.existsSync(stageGlPath);
     const hasI18nExt = fs.existsSync(i18nExtPath);
     const hasSetExt = fs.existsSync(setExtPath);
-    const sig = `${hasLocTr ? getFileSig(locTrPath) : '0'}|${getFileSig(locPath)}|${hasBrand ? getFileSig(brandPath) : '0'}|${hasAtlas ? getFileSig(atlasPath) : '0'}|${hasStageGl ? getFileSig(stageGlPath) : '0'}|${getFileSig(setPath)}|${hasI18nExt ? getFileSig(i18nExtPath) : '0'}|${hasSetExt ? getFileSig(setExtPath) : '0'}`;
+    const sig = `${hasLocVi ? getFileSig(locViPath) : '0'}|${getFileSig(locPath)}|${hasBrand ? getFileSig(brandPath) : '0'}|${hasAtlas ? getFileSig(atlasPath) : '0'}|${hasStageGl ? getFileSig(stageGlPath) : '0'}|${getFileSig(setPath)}|${hasI18nExt ? getFileSig(i18nExtPath) : '0'}|${hasSetExt ? getFileSig(setExtPath) : '0'}`;
     const cachePath = resolveBundleCachePathOption(opts);
     const curMem = bundleCache.getChannelMemCache('settings');
     if (!cachePath && curMem && curMem.sig === sig && curMem.codeHash) {
       return curMem;
     }
     const fileEntries = [];
-    if (hasLocTr) fileEntries.push({ rel: 'src/runtime/i18n-tr-locale.js', fullPath: locTrPath });
+    if (hasLocVi) fileEntries.push({ rel: 'src/runtime/i18n-vi-locale.js', fullPath: locViPath });
     fileEntries.push({ rel: 'i18n-locales.js', fullPath: locPath });
     if (hasBrand) fileEntries.push({ rel: 'assets/brand-mark-svg.js', fullPath: brandPath });
     if (hasAtlas) fileEntries.push({ rel: 'vendor/clawd-mascot/tavern-atlas-data.js', fullPath: atlasPath });
@@ -237,12 +237,12 @@ ${CHANNEL_MAIN_FRAME_HOST_GUARD}
       opts,
       compileFn: () => {
         const parts = [];
-        if (hasLocTr) {
-          try { delete require.cache[require.resolve(locTrPath)]; } catch {}
-          const trData = require(locTrPath);
-          const trJson = JSON.stringify(trData).replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029');
-          const packedTr = packTextJsExpr(trJson, 5600);
-          parts.push(`globalThis.__agPrismI18nTr=JSON.parse(${packedTr});if(typeof window!=="undefined")window.__agPrismI18nTr=globalThis.__agPrismI18nTr`);
+        if (hasLocVi) {
+          try { delete require.cache[require.resolve(locViPath)]; } catch {}
+          const viData = require(locViPath);
+          const viJson = JSON.stringify(viData).replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029');
+          const packedVi = packTextJsExpr(viJson, 5600);
+          parts.push(`globalThis.__agPrismI18nVi=JSON.parse(${packedVi});if(typeof window!=="undefined")window.__agPrismI18nVi=globalThis.__agPrismI18nVi`);
         }
         parts.push(minifySingleSource(fs.readFileSync(locPath, 'utf8'), { allowMemberProps: false }));
         if (hasBrand) parts.push(minifySingleSource(fs.readFileSync(brandPath, 'utf8'), { allowMemberProps: false }));
@@ -253,7 +253,7 @@ ${CHANNEL_MAIN_FRAME_HOST_GUARD}
           const extMod = require(i18nExtPath);
           const extJson = JSON.stringify(extMod.TABLE).replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029');
           const packedExt = packTextJsExpr(extJson, 5600);
-          parts.push(`(()=>{const L=['zh-CN','zh-TW','en','ja','ko','es','fr','de','tr'],I=Object.fromEntries(L.map((l,i)=>[l,i])),T=JSON.parse(${packedExt}),n=l=>{const r=typeof l==='string'?l.trim().toLowerCase().replace(/_/g,'-'):'';if(!r||r==='auto')return'en';if(r==='zh-tw'||r==='zh-hk'||r==='zh-mo'||r==='zh-hant'||r.startsWith('zh-hant-'))return'zh-TW';if(r==='zh'||r==='zh-cn'||r==='zh-hans'||r.startsWith('zh-')||r==='yue'||r.startsWith('yue-'))return'zh-CN';if(r==='tr'||r.startsWith('tr-')||r==='turkish'||r==='t\\u00fcrk\\u00e7e'||r==='turkce')return'tr';for(const c of['ja','ko','es','fr','de'])if(r===c||r.startsWith(c+'-'))return c;return'en'},g=l=>{const x=I[n(l)]??2,o={};for(const k of Object.keys(T))o[k]=T[k][x];return o},a={LOCALES:L,TABLE:T,normalizeLocale:n,getStrings:g,mergeIntoUiStrings:(b,l)=>Object.assign({},b||{},g(l))};globalThis.__agPrismI18nExtBeta4=a;if(typeof window!=='undefined')window.__agPrismI18nExtBeta4=a})()`);
+          parts.push(`(()=>{const L=['vi','en'],I={vi:0,en:1},T=JSON.parse(${packedExt}),n=l=>{const r=typeof l==='string'?l.trim().toLowerCase().replace(/_/g,'-'):'';return r==='vi'||r.startsWith('vi-')||r==='vietnamese'||r==='tieng viet'||r==='tieng-viet'||r==='ti\\u1ebfng vi\\u1ec7t'||r==='ti\\u1ebfng-vi\\u1ec7t'?'vi':'en'},g=l=>{const x=I[n(l)]??1,o={};for(const k of Object.keys(T))o[k]=T[k][x];return o},a={LOCALES:L,TABLE:T,normalizeLocale:n,getStrings:g,mergeIntoUiStrings:(b,l)=>Object.assign({},b||{},g(l))};globalThis.__agPrismI18nExtBeta4=a;if(typeof window!=='undefined')window.__agPrismI18nExtBeta4=a})()`);
         }
         parts.push(minifySingleSource(fs.readFileSync(setPath, 'utf8'), { allowMemberProps: false }));
         if (hasSetExt) parts.push(minifySingleSource(fs.readFileSync(setExtPath, 'utf8'), { allowMemberProps: false }));

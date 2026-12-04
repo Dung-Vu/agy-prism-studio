@@ -1876,7 +1876,7 @@ test('perf guard 21: Issues #2/#3/#5/#7/#8 + PR #6 + #35 queued-message 3-gears 
   const dlg = makeDomNode('div', { role: 'dialog' });
   const dlgBody = makeDomNode('div', { class: 'p-6' });
   const h2 = makeDomNode('h2');
-  h2.textContent = '外观';
+  h2.textContent = 'Giao diện';
   const hostSec = makeDomNode('div', { class: 'space-y-2' });
   dlgBody.appendChild(h2);
   dlgBody.appendChild(hostSec);
@@ -1925,7 +1925,7 @@ test('perf guard 21: Issues #2/#3/#5/#7/#8 + PR #6 + #35 queued-message 3-gears 
       dispatchEvent() {},
     },
     localStorage: storageObj,
-    navigator: { language: 'zh-CN' },
+    navigator: { language: 'vi-VN' },
     location: { pathname: '/' },
     performance: { now: () => 100 },
     MutationObserver: class {

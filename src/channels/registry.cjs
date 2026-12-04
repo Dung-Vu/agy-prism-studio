@@ -50,14 +50,17 @@ function resolveChannelLocaleSig(cfg) {
   if (!s) return '';
   const lo = s.toLowerCase().replace(/_/g, '-');
   if (lo === 'auto') return '';
-  if (lo === 'zh-tw' || lo === 'zh-hk' || lo === 'zh-mo' || lo === 'zh-hant' || lo.startsWith('zh-hant')) return 'zh-TW';
-  if (lo === 'yue' || lo.startsWith('yue-') || lo === 'zh-yue' || lo.includes('cantonese') || lo.startsWith('zh')) return 'zh-CN';
-  if (lo.startsWith('ja')) return 'ja';
-  if (lo.startsWith('ko')) return 'ko';
-  if (lo.startsWith('es')) return 'es';
-  if (lo.startsWith('fr')) return 'fr';
-  if (lo.startsWith('de')) return 'de';
-  if (lo.startsWith('tr') || lo === 'turkish' || lo === 'türkçe') return 'tr';
+  if (
+    lo === 'vi' ||
+    lo.startsWith('vi-') ||
+    lo === 'vietnamese' ||
+    lo === 'tieng viet' ||
+    lo === 'tieng-viet' ||
+    lo === 'tiếng việt' ||
+    lo === 'tiếng-việt'
+  ) {
+    return 'vi';
+  }
   return 'en';
 }
 
@@ -165,7 +168,7 @@ const CHANNEL_STATIC_SPECS = Object.freeze([
   defineSpec({
     id: 'hostI18n', cacheFormat: 'runtimeAndDict', channelNumber: 4, order: 40, tier: 'i18n',
     label: 'Host UI Localization', configKeys: ['hostLocalization', 'language'],
-    files: ['vendor/host-i18n/reverse-patterns.js', 'vendor/host-i18n/host-i18n-runtime.js', 'vendor/host-i18n/zh-CN.json', 'vendor/host-i18n/tr.json'],
+    files: ['vendor/host-i18n/reverse-patterns.js', 'vendor/host-i18n/host-i18n-runtime.js', 'vendor/host-i18n/vi.json'],
     mountGlobal: '__agPrismHostI18n', respectSkippedByLiveCfg: true, budgetBytes: 560 * 1024,
     probeLines: [
       'hasHostI18n: Boolean(window.__agPrismHostI18n)',
@@ -183,7 +186,7 @@ const CHANNEL_STATIC_SPECS = Object.freeze([
     id: 'swarmI18n', cacheFormat: 'runtimeAndDict', channelNumber: 4.5, order: 45, tier: 'i18n',
     injectMode: 'oopif-swarm', precompileOnBoot: false,
     label: 'Swarm Board Localization', configKeys: ['hostLocalization', 'language'],
-    files: ['vendor/host-i18n/swarm-i18n-runtime.js', 'vendor/host-i18n/swarm-zh-CN.json', 'vendor/host-i18n/swarm-tr.json'],
+    files: ['vendor/host-i18n/swarm-i18n-runtime.js', 'vendor/host-i18n/swarm-vi.json'],
     mountGlobal: '__agPrismSwarmI18n', probeKey: '', probeHashKey: '', probeExpr: '', budgetBytes: 48 * 1024,
     fieldOverrides: {
       hashSrcField: '', scriptField: '', mountedField: '', sigField: '', scriptSigField: '',
@@ -286,7 +289,7 @@ const CHANNEL_STATIC_SPECS = Object.freeze([
     label: 'Settings Panel & Full Locales',
     configKeys: ['language', 'performanceMode', 'ignoreReducedMotion', 'chatFont', 'chatFontCustom', 'codeFont', 'codeFontCustom', 'telemetryQuotaMode', 'homeGlow', 'projectPartitions'],
     files: [
-      'src/runtime/i18n-tr-locale.js', 'i18n-locales.js', 'assets/brand-mark-svg.js', 'vendor/clawd-mascot/tavern-atlas-data.js',
+      'src/runtime/i18n-vi-locale.js', 'i18n-locales.js', 'assets/brand-mark-svg.js', 'vendor/clawd-mascot/tavern-atlas-data.js',
       'vendor/clawd-mascot/octopath-stage-webgl.js', 'src/runtime/i18n-ext-beta4.js',
       'settings-panel.js', 'src/runtime/settings-ext-beta4.js',
     ],

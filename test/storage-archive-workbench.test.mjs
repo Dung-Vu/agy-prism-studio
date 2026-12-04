@@ -309,26 +309,26 @@ test('conversation-archive: topConsumers Top-5 sort, strong secret redaction (gh
     assert.equal(scan.archivableOldMainCount, 1);
     assert.equal(scan.archivableOldMainMb, 5.5);
 
-    // 3) 8-language parity, zero yue dictionary, fallback to en (NOT zh-CN), 0 CJK leak in en/es/fr/de
-    assert.deepEqual(arch.WORKBENCH_SUPPORTED_LANGS, SUPPORTED_8);
+    // 3) vi + en parity, zero yue dictionary, fallback to en (NOT vi), 0 CJK leak
+    const EXPECTED_LOCALES = ['vi', 'en'];
+    assert.deepEqual(arch.WORKBENCH_SUPPORTED_LANGS, EXPECTED_LOCALES);
     assert.equal(arch.WORKBENCH_SUPPORTED_LANGS.includes('yue'), false);
-    assert.equal(arch.normalizeWorkbenchLang('yue'), 'zh-CN');
+    assert.equal(arch.normalizeWorkbenchLang('yue'), 'en');
+    assert.equal(arch.normalizeWorkbenchLang('zh-CN'), 'en');
     assert.equal(arch.normalizeWorkbenchLang('pt-BR'), 'en');
     assert.equal(arch.normalizeWorkbenchLang('unknown-xx'), 'en');
 
-    for (const lang of SUPPORTED_8) {
+    for (const lang of EXPECTED_LOCALES) {
       const labels = arch.getStorageWorkbenchLabels(lang);
       assert.ok(labels.summary && labels.archiveOldMain && labels.restoreBtn && labels.refreshBtn && labels.oldMainReadyTpl);
       const txt = arch.formatStorageDetailReport({ ...scan, batches: [] }, lang);
       assert.ok(txt.includes('Legacy Main Session'), `Detail report (${lang}) should include top consumer title`);
       assert.ok(txt.includes(labels.topTitle), `Detail report (${lang}) should include localized Top-5 heading`);
       assert.ok(txt.includes('0.5 MB'), `Detail report (${lang}) should include WAL size`);
-      if (NON_CJK_4.includes(lang)) {
-        for (const [k, v] of Object.entries(labels)) {
-          assert.equal(CJK_RE.test(v), false, `CJK leak in STORAGE_WB_I18N[${lang}].${k}: ${v}`);
-        }
-        assert.equal(CJK_RE.test(txt), false, `CJK leak in formatStorageDetailReport(${lang}): ${txt}`);
+      for (const [k, v] of Object.entries(labels)) {
+        assert.equal(CJK_RE.test(v), false, `CJK leak in STORAGE_WB_I18N[${lang}].${k}: ${v}`);
       }
+      assert.equal(CJK_RE.test(txt), false, `CJK leak in formatStorageDetailReport(${lang}): ${txt}`);
     }
     const fallbackTxt = arch.formatStorageDetailReport({ ...scan, batches: [] }, 'pt-BR');
     assert.equal(CJK_RE.test(fallbackTxt), false, 'Unknown locale fallback must be en with 0 CJK');

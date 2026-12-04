@@ -433,13 +433,14 @@ test('tools/install-plugin.cjs overwrites read-only files cleanly, preserves sym
     assert.ok(fs.readFileSync(roMain, 'utf8').includes('PrismDaemon'));
     assert.equal(JSON.parse(fs.readFileSync(roHostCfg, 'utf8')).plugins['obsidian-prism'].enabled, true);
 
-    // Self-check summary surfaces skipped shortcuts and registry warning cleanly
+    // Self-check summary surfaces skipped shortcuts and registry warning cleanly (vi + en)
     const summary = cliInstaller.formatInstallSelfCheckSummary({
       ...res,
       registrySynced: false,
       shortcuts: { supported: true, patched: [], alreadySet: [], skipped: ['C:\\ProgramData\\Antigravity.lnk'] },
     });
-    assert.ok(summary.includes('权限不足跳过 1 个'));
+    assert.ok(summary.includes('bỏ qua 1 mục do thiếu quyền'));
+    assert.ok(summary.includes('skipped 1 due to permissions'));
     assert.ok(summary.includes('config.json'));
 
     // Symlink targetDir must still be refused (zero security regression)
@@ -484,7 +485,7 @@ test('Windows CdpClient and macOS Setup main.swift contain v1.0.7-beta.3 install
   assert.ok(macSwift.includes('clearReadOnlyPermissionsNoSymlink'), 'main.swift must clear readonly permissions safely');
   assert.ok(macSwift.includes('copyItemSafelyWithRetry'), 'main.swift must retry locked/readonly copies and block symlinks');
   assert.ok(macSwift.includes('cleanupLegacySiblingPluginDir'), 'main.swift must clean legacy antigravity-prism sibling');
-  assert.ok(macSwift.includes('配置 LaunchAgent 登录自启失败（非致命'), 'main.swift must degrade non-fatally when LaunchAgent fails');
+  assert.ok(macSwift.includes('Cấu hình tự khởi chạy LaunchAgent thất bại (không nghiêm trọng'), 'main.swift must degrade non-fatally when LaunchAgent fails');
   assert.match(
     macSwift,
     /static func runInstall[\s\S]*?isDangerousRootPath\(installDir\)/,
@@ -892,6 +893,7 @@ test(
           '/r:System.Windows.Forms.dll',
           path.join(ROOT_DIR, 'installer', 'common', 'MiniJson.cs'),
           path.join(ROOT_DIR, 'installer', 'common', 'CdpClient.cs'),
+          path.join(ROOT_DIR, 'installer', 'common', 'InstallerStrings.cs'),
           path.join(ROOT_DIR, 'installer', 'common', 'InstallManifest.cs'),
           path.join(ROOT_DIR, 'installer', 'setup', 'Program.cs'),
           probeCs,

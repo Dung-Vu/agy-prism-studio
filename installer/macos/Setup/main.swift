@@ -183,9 +183,8 @@ enum InstallerCore {
             if CdpHelper.isExpectedDaemonProcess(pid: pid, pluginDir: pluginDir) && terminatePid(pid) {
                 stoppedPids.insert(pid)
                 log?(InstallerI18n.tr(
-                    "已停止本地守护服务 (PID \(pid))",
-                    "Stopped local background daemon (PID \(pid))"
-                ))
+                    "Đã dừng daemon nền cục bộ (PID \(pid))",
+                    "Stopped local background daemon (PID \(pid))"))
             }
         }
         // 清理命令行精确指向当前 pluginDir 入口脚本的残留孤儿 daemon（组合完整路径 + argv[0] 白名单 + 排除自身与父进程）
@@ -240,9 +239,8 @@ enum InstallerCore {
                 if terminatePid(pid) {
                     stoppedPids.insert(pid)
                     log?(InstallerI18n.tr(
-                        "已清理残留守护服务 (PID \(pid))",
-                        "Cleaned up lingering background daemon (PID \(pid))"
-                    ))
+                        "Đã dọn dẹp daemon nền còn sót lại (PID \(pid))",
+                        "Cleaned up lingering background daemon (PID \(pid))"))
                 }
             }
         }
@@ -418,9 +416,8 @@ enum InstallerCore {
                pid > 0 {
                 if CdpHelper.isExpectedDaemonProcess(pid: pid) && terminatePid(pid) {
                     log?(InstallerI18n.tr(
-                        "已停止运行中的守护进程 (PID \(pid))",
-                        "Stopped running watcher process (PID \(pid))"
-                    ))
+                        "Đã dừng tiến trình Watcher đang chạy (PID \(pid))",
+                        "Stopped running watcher process (PID \(pid))"))
                 }
             }
             if fm.fileExists(atPath: pidFile) {
@@ -473,9 +470,8 @@ enum InstallerCore {
                 cmd.contains("--watch") {
                 if terminatePid(pid) {
                     log?(InstallerI18n.tr(
-                        "已替换旧版 Node 守护进程 (PID \(pid))",
-                        "Replaced legacy Node watcher process (PID \(pid))"
-                    ))
+                        "Đã thay thế tiến trình Watcher Node cũ (PID \(pid))",
+                        "Replaced legacy Node watcher process (PID \(pid))"))
                 }
             }
         }
@@ -593,22 +589,19 @@ enum InstallerCore {
     private static func copyItemSafelyWithRetry(from src: String, to dest: String) throws {
         if isSymbolicLink(src) {
             throw CdpError(InstallerI18n.tr(
-                "检测到源文件为符号链接，已拒绝复制: \(src)",
-                "Source path is a symbolic link; copy refused: \(src)"
-            ))
+                "Đường dẫn nguồn là liên kết tượng trưng; từ chối sao chép: \(src)",
+                "Source path is a symbolic link; copy refused: \(src)"))
         }
         let destParent = (dest as NSString).deletingLastPathComponent
         if !destParent.isEmpty && isSymbolicLink(destParent) {
             throw CdpError(InstallerI18n.tr(
-                "检测到目标父目录为符号链接，已拒绝覆盖: \(destParent)",
-                "Destination parent directory is a symbolic link; overwrite refused: \(destParent)"
-            ))
+                "Thư mục cha đích là liên kết tượng trưng; từ chối ghi đè: \(destParent)",
+                "Destination parent directory is a symbolic link; overwrite refused: \(destParent)"))
         }
         if isSymbolicLink(dest) {
             throw CdpError(InstallerI18n.tr(
-                "检测到目标路径为符号链接，已拒绝覆盖: \(dest)",
-                "Destination path is a symbolic link; overwrite refused: \(dest)"
-            ))
+                "Đường dẫn đích là liên kết tượng trưng; từ chối ghi đè: \(dest)",
+                "Destination path is a symbolic link; overwrite refused: \(dest)"))
         }
         let fm = FileManager.default
         let backoffs: [TimeInterval] = [0.06, 0.12, 0.25, 0.4]
@@ -619,22 +612,19 @@ enum InstallerCore {
             do {
                 if isSymbolicLink(dest) {
                     throw CdpError(InstallerI18n.tr(
-                        "检测到目标路径为符号链接，已拒绝覆盖: \(dest)",
-                        "Destination path is a symbolic link; overwrite refused: \(dest)"
-                    ))
+                        "Đường dẫn đích là liên kết tượng trưng; từ chối ghi đè: \(dest)",
+                        "Destination path is a symbolic link; overwrite refused: \(dest)"))
                 }
                 if isSymbolicLink(tmpPath) {
                     throw CdpError(InstallerI18n.tr(
-                        "检测到临时目标为符号链接，已拒绝写入: \(tmpPath)",
-                        "Temporary destination is a symbolic link; write refused: \(tmpPath)"
-                    ))
+                        "Đường dẫn tạm đích là liên kết tượng trưng; từ chối ghi: \(tmpPath)",
+                        "Temporary destination is a symbolic link; write refused: \(tmpPath)"))
                 }
                 var srcIsDir: ObjCBool = false
                 guard fm.fileExists(atPath: src, isDirectory: &srcIsDir) else {
                     throw CdpError(InstallerI18n.tr(
-                        "源文件不存在: \(src)",
-                        "Source file does not exist: \(src)"
-                    ))
+                        "Tệp nguồn không tồn tại: \(src)",
+                        "Source file does not exist: \(src)"))
                 }
                 // 先拷贝至同目录唯一临时路径再原子替换，复制失败绝不丢失原目标
                 try fm.copyItem(atPath: src, toPath: tmpPath)
@@ -645,9 +635,8 @@ enum InstallerCore {
                 if !destExists {
                     if isSymbolicLink(dest) {
                         throw CdpError(InstallerI18n.tr(
-                            "检测到目标路径为符号链接，已拒绝覆盖: \(dest)",
-                            "Destination path is a symbolic link; overwrite refused: \(dest)"
-                        ))
+                            "Đường dẫn đích là liên kết tượng trưng; từ chối ghi đè: \(dest)",
+                            "Destination path is a symbolic link; overwrite refused: \(dest)"))
                     }
                     if rename(tmpPath, dest) != 0 {
                         try fm.moveItem(atPath: tmpPath, toPath: dest)
@@ -658,9 +647,8 @@ enum InstallerCore {
                 if !srcIsDir.boolValue && !destIsDir.boolValue {
                     if isSymbolicLink(dest) {
                         throw CdpError(InstallerI18n.tr(
-                            "检测到目标路径为符号链接，已拒绝覆盖: \(dest)",
-                            "Destination path is a symbolic link; overwrite refused: \(dest)"
-                        ))
+                            "Đường dẫn đích là liên kết tượng trưng; từ chối ghi đè: \(dest)",
+                            "Destination path is a symbolic link; overwrite refused: \(dest)"))
                     }
                     if rename(tmpPath, dest) == 0 {
                         return
@@ -671,9 +659,8 @@ enum InstallerCore {
                 clearReadOnlyPermissionsNoSymlink(dest)
                 if isSymbolicLink(dest) {
                     throw CdpError(InstallerI18n.tr(
-                        "检测到目标路径为符号链接，已拒绝覆盖: \(dest)",
-                        "Destination path is a symbolic link; overwrite refused: \(dest)"
-                    ))
+                        "Đường dẫn đích là liên kết tượng trưng; từ chối ghi đè: \(dest)",
+                        "Destination path is a symbolic link; overwrite refused: \(dest)"))
                 }
                 let backupPath = "\(dest).old.\(getpid()).\(UUID().uuidString)"
                 var movedOld = false
@@ -707,7 +694,7 @@ enum InstallerCore {
 
     private static func copyNativePluginAssets(from srcRoot: String, to pluginDir: String, preserveConfig: Bool, relPrefix: String = "", protectedPaths: [String] = InstallManifestHelper.defaultProtectedUserPaths) throws {
         let fm = FileManager.default
-        if isSymbolicLink(pluginDir) { throw CdpError(InstallerI18n.tr("检测到插件目录为符号链接，已拒绝写入: \(pluginDir)", "Plugin directory is a symbolic link; write refused: \(pluginDir)")) }
+        if isSymbolicLink(pluginDir) { throw CdpError(InstallerI18n.tr("Thư mục plugin là liên kết tượng trưng; từ chối ghi: \(pluginDir)", "Plugin directory is a symbolic link; write refused: \(pluginDir)")) }
         if fm.fileExists(atPath: pluginDir) { clearReadOnlyPermissionsNoSymlink(pluginDir) }
         try fm.createDirectory(atPath: pluginDir, withIntermediateDirectories: true, attributes: nil)
         for name in try fm.contentsOfDirectory(atPath: srcRoot) {
@@ -715,8 +702,8 @@ enum InstallerCore {
             if InstallManifestHelper.shouldSkipNativeAsset(name, relPath: rel) { continue }
             let src = (srcRoot as NSString).appendingPathComponent(name)
             let dest = (pluginDir as NSString).appendingPathComponent(name)
-            if isSymbolicLink(src) { throw CdpError(InstallerI18n.tr("检测到插件源条目为符号链接，已拒绝部署: \(src)", "Plugin source entry is a symbolic link; deployment refused: \(src)")) }
-            if isSymbolicLink(dest) { throw CdpError(InstallerI18n.tr("检测到插件目标路径为符号链接，已拒绝覆盖: \(dest)", "Plugin target path is a symbolic link; overwrite refused: \(dest)")) }
+            if isSymbolicLink(src) { throw CdpError(InstallerI18n.tr("Mục nguồn plugin là liên kết tượng trưng; từ chối triển khai: \(src)", "Plugin source entry is a symbolic link; deployment refused: \(src)")) }
+            if isSymbolicLink(dest) { throw CdpError(InstallerI18n.tr("Đường dẫn đích plugin là liên kết tượng trưng; từ chối ghi đè: \(dest)", "Plugin target path is a symbolic link; overwrite refused: \(dest)")) }
             var isDir: ObjCBool = false
             guard fm.fileExists(atPath: src, isDirectory: &isDir) else { continue }
             if preserveConfig && fm.fileExists(atPath: dest) && InstallManifestHelper.isProtectedUserPath(rel, manifestProtectedPaths: protectedPaths) { continue }
@@ -747,9 +734,8 @@ enum InstallerCore {
         clearReadOnlyPermissionsNoSymlink(legacyDir)
         if (try? fm.removeItem(atPath: legacyDir)) != nil {
             log?(InstallerI18n.tr(
-                "已清理旧临时插件目录: \(legacyDir)",
-                "Cleaned up legacy temporary plugin directory: \(legacyDir)"
-            ))
+                "Đã dọn thư mục plugin tạm cũ: \(legacyDir)",
+                "Cleaned up legacy temporary plugin directory: \(legacyDir)"))
         }
     }
 
@@ -814,30 +800,27 @@ enum InstallerCore {
 
     private static func atomicWriteFileNoFollow(data: Data, toFile path: String, mode: mode_t) throws {
         guard !path.isEmpty else {
-            throw CdpError(InstallerI18n.tr("目标文件路径为空", "Target file path is empty"))
+            throw CdpError(InstallerI18n.tr("Đường dẫn tệp đích bị trống", "Target file path is empty"))
         }
         let parentDir = (path as NSString).deletingLastPathComponent
         let stopRoot = resolveInstallChainStopRoot(parentDir)
         if hasSymbolicLinkInChain(parentDir, stopRoot: stopRoot) || isUnsafeSymlinkPath(parentDir) {
             throw CdpError(InstallerI18n.tr(
-                "目标父目录链路包含符号链接或无法验证，已拒绝写入: \(parentDir)",
-                "Target parent directory chain contains a symbolic link or cannot be verified; write refused: \(parentDir)"
-            ))
+                "Chuỗi thư mục cha đích chứa liên kết tượng trưng hoặc không thể xác minh; từ chối ghi: \(parentDir)",
+                "Target parent directory chain contains a symbolic link or cannot be verified; write refused: \(parentDir)"))
         }
         if isUnsafeSymlinkPath(path) {
             throw CdpError(InstallerI18n.tr(
-                "目标路径为符号链接或无法验证，已拒绝写入: \(path)",
-                "Target path is a symbolic link or cannot be verified; write refused: \(path)"
-            ))
+                "Đường dẫn đích là liên kết tượng trưng hoặc không thể xác minh; từ chối ghi: \(path)",
+                "Target path is a symbolic link or cannot be verified; write refused: \(path)"))
         }
         let tmpPath = "\(path).tmp.\(getpid()).\(UUID().uuidString)"
         let fd = open(tmpPath, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, mode)
         if fd < 0 {
             let errCode = errno
             throw CdpError(InstallerI18n.tr(
-                "无法安全创建临时文件 \(tmpPath) (errno=\(errCode))",
-                "Failed to safely create temporary file \(tmpPath) (errno=\(errCode))"
-            ))
+                "Không thể tạo tệp tạm an toàn \(tmpPath) (errno=\(errCode))",
+                "Failed to safely create temporary file \(tmpPath) (errno=\(errCode))"))
         }
         var closed = false
         var committed = false
@@ -856,15 +839,13 @@ enum InstallerCore {
                         if errno == EINTR { continue }
                         let errCode = errno
                         throw CdpError(InstallerI18n.tr(
-                            "写入临时文件失败 \(tmpPath) (errno=\(errCode))",
-                            "Failed to write temporary file \(tmpPath) (errno=\(errCode))"
-                        ))
+                            "Ghi tệp tạm thất bại \(tmpPath) (errno=\(errCode))",
+                            "Failed to write temporary file \(tmpPath) (errno=\(errCode))"))
                     }
                     if written == 0 {
                         throw CdpError(InstallerI18n.tr(
-                            "写入临时文件提前结束: \(tmpPath)",
-                            "Short write while writing temporary file: \(tmpPath)"
-                        ))
+                            "Ghi chưa đủ dữ liệu khi ghi tệp tạm: \(tmpPath)",
+                            "Short write while writing temporary file: \(tmpPath)"))
                     }
                     totalWritten += written
                 }
@@ -877,22 +858,19 @@ enum InstallerCore {
         if closeRc != 0 {
             let errCode = errno
             throw CdpError(InstallerI18n.tr(
-                "关闭临时文件失败 \(tmpPath) (errno=\(errCode))",
-                "Failed to close temporary file \(tmpPath) (errno=\(errCode))"
-            ))
+                "Đóng tệp tạm thất bại \(tmpPath) (errno=\(errCode))",
+                "Failed to close temporary file \(tmpPath) (errno=\(errCode))"))
         }
         if isUnsafeSymlinkPath(path) {
             throw CdpError(InstallerI18n.tr(
-                "目标路径为符号链接或无法验证，已拒绝覆盖: \(path)",
-                "Target path is a symbolic link or cannot be verified; overwrite refused: \(path)"
-            ))
+                "Đường dẫn đích là liên kết tượng trưng hoặc không thể xác minh; từ chối ghi đè: \(path)",
+                "Target path is a symbolic link or cannot be verified; overwrite refused: \(path)"))
         }
         if rename(tmpPath, path) != 0 {
             let errCode = errno
             throw CdpError(InstallerI18n.tr(
-                "原子替换目标文件失败 \(path) (errno=\(errCode))",
-                "Failed to atomically replace target file \(path) (errno=\(errCode))"
-            ))
+                "Thay thế nguyên tử tệp đích thất bại \(path) (errno=\(errCode))",
+                "Failed to atomically replace target file \(path) (errno=\(errCode))"))
         }
         committed = true
     }
@@ -933,51 +911,15 @@ enum InstallerCore {
         let safeShort = xmlEscape(version.isEmpty ? "1.0.9-beta.2" : version)
         let numericParts = version.split(separator: "-").first.map(String.init) ?? "1.0.9"
         let safeBundleVer = xmlEscape(numericParts.isEmpty ? "1.0.9" : numericParts)
-        return """
-        <?xml version="1.0" encoding="UTF-8"?>
-        <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-        <plist version="1.0">
-        <dict>
-          <key>CFBundleDevelopmentRegion</key>
-          <string>en</string>
-          <key>CFBundleDisplayName</key>
-          <string>Antigravity Prism</string>
-          <key>CFBundleExecutable</key>
-          <string>launch</string>
-          <key>CFBundleIconFile</key>
-          <string>AppIcon</string>
-          <key>CFBundleIdentifier</key>
-          <string>\(xmlEscape(launcherBundleId))</string>
-          <key>CFBundleInfoDictionaryVersion</key>
-          <string>6.0</string>
-          <key>CFBundleName</key>
-          <string>Antigravity Prism</string>
-          <key>CFBundlePackageType</key>
-          <string>APPL</string>
-          <key>CFBundleShortVersionString</key>
-          <string>\(safeShort)</string>
-          <key>CFBundleSignature</key>
-          <string>????</string>
-          <key>CFBundleVersion</key>
-          <string>\(safeBundleVer)</string>
-          <key>LSMinimumSystemVersion</key>
-          <string>12.0</string>
-          <key>LSUIElement</key>
-          <false/>
-          <key>NSHighResolutionCapable</key>
-          <true/>
-        </dict>
-        </plist>
-        """ + "\n"
+        return InstallerStrings.buildLauncherInfoPlist(safeShort: safeShort, safeBundleVer: safeBundleVer, safeBundleId: xmlEscape(launcherBundleId))
     }
 
     static func generateLauncherShellScript(targetApp: String) -> String {
         let normalizedTarget = CdpHelper.normalizeAntigravityAppPath(targetApp)
         let quotedTarget = shellSingleQuote(normalizedTarget)
         let notFoundMsg = InstallerI18n.tr(
-            "未在 /Applications 或 ~/Applications 中找到 Antigravity.app。",
-            "Antigravity.app was not found in /Applications or ~/Applications."
-        )
+            "Không tìm thấy Antigravity.app trong /Applications hoặc ~/Applications.",
+            "Antigravity.app was not found in /Applications or ~/Applications.")
         let quotedNotFoundMsg = shellSingleQuote(notFoundMsg)
         let lines: [String] = [
             "#!/bin/sh",
@@ -1092,11 +1034,11 @@ enum InstallerCore {
             "    LOCALE_HINT=\"$(/usr/bin/defaults read -g AppleLanguages 2>/dev/null | /usr/bin/head -n 3 | /usr/bin/tr '\\n' ' ' || true)\"",
             "  fi",
             "  case \"$LOCALE_HINT\" in",
-            "    *zh*|*ZH*|*cn*|*CN*)",
-            "      PROMPT_BTN=\"立即重启并开启\"",
-            "      KEEP_BTN=\"保持现状\"",
+            "    *vi*|*VI*)",
+            "      PROMPT_BTN=\"Mở lại với Prism\"",
+            "      KEEP_BTN=\"Tiếp tục chạy\"",
             "      PROMPT_TITLE=\"Antigravity Prism\"",
-            "      PROMPT_MSG=\"$(printf '检测到 Antigravity 当前正在运行，但未开启光学桥接端口（--remote-debugging-port=0）。\\n\\n是否温和重启 Antigravity 以激活 Obsidian Prism？')\"",
+            "      PROMPT_MSG=\"$(printf 'Antigravity hiện đang chạy nhưng chưa bật --remote-debugging-port=0.\\n\\nMở lại Antigravity an toàn ngay để bật Obsidian Prism?')\"",
             "      ;;",
             "    *)",
             "      PROMPT_BTN=\"Relaunch with Prism\"",
@@ -1169,38 +1111,34 @@ enum InstallerCore {
         let normAppPath = URL(fileURLWithPath: appPath).standardizedFileURL.path
         let parentDir = (normAppPath as NSString).deletingLastPathComponent
         guard !parentDir.isEmpty else {
-            throw CdpError(InstallerI18n.tr("无损启动器目标路径无效", "Invalid lossless launcher path"))
+            throw CdpError(InstallerI18n.tr("Đường dẫn trình khởi chạy bảo toàn gốc không hợp lệ", "Invalid lossless launcher path"))
         }
         let stopRoot = resolveInstallChainStopRoot(parentDir)
         if hasSymbolicLinkInChain(parentDir, stopRoot: stopRoot) || isUnsafeSymlinkPath(parentDir) {
             throw CdpError(InstallerI18n.tr(
-                "启动器目录链路包含符号链接，已拒绝创建: \(parentDir)",
-                "Launcher directory chain contains a symbolic link; creation refused: \(parentDir)"
-            ))
+                "Chuỗi thư mục trình khởi chạy chứa liên kết tượng trưng; từ chối tạo: \(parentDir)",
+                "Launcher directory chain contains a symbolic link; creation refused: \(parentDir)"))
         }
         if isUnsafeSymlinkPath(normAppPath) {
             throw CdpError(InstallerI18n.tr(
-                "目标启动器路径为符号链接，已拒绝覆盖: \(normAppPath)",
-                "Target launcher path is a symbolic link; overwrite refused: \(normAppPath)"
-            ))
+                "Đường dẫn trình khởi chạy đích là liên kết tượng trưng; từ chối ghi đè: \(normAppPath)",
+                "Target launcher path is a symbolic link; overwrite refused: \(normAppPath)"))
         }
 
         let fm = FileManager.default
         if fm.fileExists(atPath: normAppPath) {
             guard isManagedLauncherBundle(at: normAppPath) else {
                 throw CdpError(InstallerI18n.tr(
-                    "检测到同名但非 Obsidian Prism 托管的应用，已拒绝覆盖: \(normAppPath)",
-                    "Refused to overwrite existing unmanaged app with the same name: \(normAppPath)"
-                ))
+                    "Từ chối ghi đè ứng dụng trùng tên không do Obsidian Prism quản lý: \(normAppPath)",
+                    "Refused to overwrite existing unmanaged app with the same name: \(normAppPath)"))
             }
         }
 
         try fm.createDirectory(atPath: parentDir, withIntermediateDirectories: true, attributes: nil)
         if hasSymbolicLinkInChain(parentDir, stopRoot: stopRoot) || isUnsafeSymlinkPath(normAppPath) {
             throw CdpError(InstallerI18n.tr(
-                "启动器目录校验失败，已拒绝写入: \(normAppPath)",
-                "Launcher directory verification failed; write refused: \(normAppPath)"
-            ))
+                "Xác minh thư mục trình khởi chạy thất bại; từ chối ghi: \(normAppPath)",
+                "Launcher directory verification failed; write refused: \(normAppPath)"))
         }
 
         let contentsDir = (normAppPath as NSString).appendingPathComponent("Contents")
@@ -1209,16 +1147,14 @@ enum InstallerCore {
         for dir in [normAppPath, contentsDir, macosDir, resourcesDir] {
             if isUnsafeSymlinkPath(dir) {
                 throw CdpError(InstallerI18n.tr(
-                    "启动器子目录为符号链接，已拒绝写入: \(dir)",
-                    "Launcher subdirectory is a symbolic link; write refused: \(dir)"
-                ))
+                    "Thư mục con của trình khởi chạy là liên kết tượng trưng; từ chối ghi: \(dir)",
+                    "Launcher subdirectory is a symbolic link; write refused: \(dir)"))
             }
             try fm.createDirectory(atPath: dir, withIntermediateDirectories: true, attributes: nil)
             if isUnsafeSymlinkPath(dir) {
                 throw CdpError(InstallerI18n.tr(
-                    "启动器子目录为符号链接，已拒绝写入: \(dir)",
-                    "Launcher subdirectory is a symbolic link; write refused: \(dir)"
-                ))
+                    "Thư mục con của trình khởi chạy là liên kết tượng trưng; từ chối ghi: \(dir)",
+                    "Launcher subdirectory is a symbolic link; write refused: \(dir)"))
             }
         }
 
@@ -1257,9 +1193,8 @@ enum InstallerCore {
         }
 
         log?(InstallerI18n.tr(
-            "已创建无损启动器: \(normAppPath)（可拖进 Dock 一键启动）",
-            "Created lossless launcher: \(normAppPath) (drag to Dock for 1-click launch)"
-        ))
+            "Đã tạo trình khởi chạy bảo toàn gốc: \(normAppPath) (kéo vào Dock để mở nhanh 1 nhấp)",
+            "Created lossless launcher: \(normAppPath) (drag to Dock for 1-click launch)"))
         return normAppPath
     }
 
@@ -1274,25 +1209,22 @@ enum InstallerCore {
         let stopRoot = resolveInstallChainStopRoot(parentDir)
         if hasSymbolicLinkInChain(parentDir, stopRoot: stopRoot) || isUnsafeSymlinkPath(normAppPath) {
             log?(InstallerI18n.tr(
-                "[!] 检测到无损启动器路径或父目录为符号链接，已拒绝删除: \(normAppPath)",
-                "[!] Launcher path or parent directory is a symbolic link; removal refused: \(normAppPath)"
-            ))
+                "[!] Đường dẫn trình khởi chạy hoặc thư mục cha là liên kết tượng trưng; từ chối gỡ bỏ: \(normAppPath)",
+                "[!] Launcher path or parent directory is a symbolic link; removal refused: \(normAppPath)"))
             return false
         }
         guard isManagedLauncherBundle(at: normAppPath) else {
             log?(InstallerI18n.tr(
-                "[!] 跳过移除 \(normAppPath)：未检测到 Obsidian Prism 启动器托管标记",
-                "[!] Skipping removal of \(normAppPath): missing Obsidian Prism launcher marker"
-            ))
+                "[!] Bỏ qua gỡ bỏ \(normAppPath): thiếu dấu hiệu quản lý của trình khởi chạy Obsidian Prism",
+                "[!] Skipping removal of \(normAppPath): missing Obsidian Prism launcher marker"))
             return false
         }
         clearReadOnlyPermissionsNoSymlink(normAppPath)
         do {
             try FileManager.default.removeItem(atPath: normAppPath)
             log?(InstallerI18n.tr(
-                "已安全移除无损启动器: \(normAppPath)",
-                "Safely removed lossless launcher: \(normAppPath)"
-            ))
+                "Đã gỡ bỏ an toàn trình khởi chạy bảo toàn gốc: \(normAppPath)",
+                "Safely removed lossless launcher: \(normAppPath)"))
             return true
         } catch {
             return false
@@ -1311,16 +1243,14 @@ enum InstallerCore {
             currentTargetPath = installDir
             if isDangerousRootPath(installDir) {
                 throw CdpError(InstallerI18n.tr(
-                    "已拒绝将受保护的系统或用户根目录作为安装目录: \(installDir)",
-                    "Refused to use a protected system or user root directory as install directory: \(installDir)"
-                ))
+                    "Từ chối dùng thư mục hệ thống được bảo vệ hoặc thư mục gốc người dùng làm thư mục cài đặt: \(installDir)",
+                    "Refused to use a protected system or user root directory as install directory: \(installDir)"))
             }
             if !pluginDir.isEmpty && isDangerousRootPath(pluginDir) {
                 currentTargetPath = pluginDir
                 throw CdpError(InstallerI18n.tr(
-                    "已拒绝将受保护的系统或用户根目录作为插件目录: \(pluginDir)",
-                    "Refused to use a protected system or user root directory as plugin directory: \(pluginDir)"
-                ))
+                    "Từ chối dùng thư mục hệ thống được bảo vệ hoặc thư mục gốc người dùng làm thư mục plugin: \(pluginDir)",
+                    "Refused to use a protected system or user root directory as plugin directory: \(pluginDir)"))
             }
             result.installDir = installDir
             result.pluginDir = pluginDir
@@ -1332,31 +1262,27 @@ enum InstallerCore {
             currentStep = "detect-host"
             currentTargetPath = ""
             report(10, InstallerI18n.tr(
-                "正在检测本机 Antigravity Desktop 环境...",
-                "Detecting local Antigravity Desktop environment..."
-            ))
+                "Đang kiểm tra môi trường Antigravity Desktop cục bộ...",
+                "Detecting local Antigravity Desktop environment..."))
             let ag = detectAntigravityDesktop()
             result.antigravityApp = ag.appPath
             result.antigravityVersion = ag.version
             if let appPath = ag.appPath {
                 let verPart = (ag.version?.isEmpty == false) ? " (\(ag.version!))" : ""
                 report(18, InstallerI18n.tr(
-                    "已发现 Antigravity Desktop\(verPart): \(appPath)",
-                    "Found Antigravity Desktop\(verPart): \(appPath)"
-                ))
+                    "Đã tìm thấy Antigravity Desktop\(verPart): \(appPath)",
+                    "Found Antigravity Desktop\(verPart): \(appPath)"))
             } else {
                 report(18, InstallerI18n.tr(
-                    "未在默认目录检测到 Antigravity.app，仍将安装并启用 CDP 自动监听",
-                    "Antigravity.app not found in default locations; installing anyway with automatic CDP monitoring"
-                ))
+                    "Không tìm thấy Antigravity.app ở vị trí mặc định; vẫn tiếp tục cài đặt và bật giám sát CDP tự động",
+                    "Antigravity.app not found in default locations; installing anyway with automatic CDP monitoring"))
             }
 
             currentStep = "stop-legacy"
             currentTargetPath = installDir
             report(28, InstallerI18n.tr(
-                "正在停止旧版守护进程（如存在）...",
-                "Stopping existing watcher/daemon processes (if any)..."
-            ))
+                "Đang dừng các tiến trình Watcher/daemon hiện có (nếu có)...",
+                "Stopping existing watcher/daemon processes (if any)..."))
             stopWatcherInDir(installDir, noAutostart: opts.noAutostart) { msg in
                 report(32, msg)
             }
@@ -1371,17 +1297,15 @@ enum InstallerCore {
 
             currentStep = "prepare-dirs"
             report(45, InstallerI18n.tr(
-                "正在部署本地插件与独立守护资源...",
-                "Deploying local plugin and standalone watcher assets..."
-            ))
+                "Đang triển khai tài nguyên plugin cục bộ và Watcher độc lập...",
+                "Deploying local plugin and standalone watcher assets..."))
             let fm = FileManager.default
             currentTargetPath = installDir
             let installStopRoot = resolveInstallChainStopRoot(installDir)
             if isSymbolicLink(installDir) || hasSymbolicLinkInChain(installDir, stopRoot: installStopRoot) {
                 throw CdpError(InstallerI18n.tr(
-                    "检测到安装目录或其父目录链路包含符号链接，已拒绝操作: \(installDir)",
-                    "Install directory or its parent chain contains a symbolic link; operation refused: \(installDir)"
-                ))
+                    "Thư mục cài đặt hoặc chuỗi thư mục cha chứa liên kết tượng trưng; từ chối thao tác: \(installDir)",
+                    "Install directory or its parent chain contains a symbolic link; operation refused: \(installDir)"))
             }
             try fm.createDirectory(atPath: installDir, withIntermediateDirectories: true, attributes: nil)
             if !pluginDir.isEmpty {
@@ -1389,9 +1313,8 @@ enum InstallerCore {
                 let pluginStopRoot = resolveInstallChainStopRoot(pluginDir)
                 if isSymbolicLink(pluginDir) || hasSymbolicLinkInChain(pluginDir, stopRoot: pluginStopRoot) {
                     throw CdpError(InstallerI18n.tr(
-                        "检测到插件目录或其父目录链路包含符号链接，已拒绝操作: \(pluginDir)",
-                        "Plugin directory or its parent chain contains a symbolic link; operation refused: \(pluginDir)"
-                    ))
+                        "Thư mục plugin hoặc chuỗi thư mục cha chứa liên kết tượng trưng; từ chối thao tác: \(pluginDir)",
+                        "Plugin directory or its parent chain contains a symbolic link; operation refused: \(pluginDir)"))
                 }
                 try fm.createDirectory(atPath: pluginDir, withIntermediateDirectories: true, attributes: nil)
                 cleanupLegacySiblingPluginDir(pluginDir) { msg in report(46, msg) }
@@ -1399,15 +1322,13 @@ enum InstallerCore {
 
             guard let payloadDir = resolvePayloadDir() else {
                 throw CdpError(InstallerI18n.tr(
-                    "安装包内置资源 payload 缺失",
-                    "Embedded installer payload resources are missing"
-                ))
+                    "Thiếu tài nguyên payload tích hợp trong trình cài đặt",
+                    "Embedded installer payload resources are missing"))
             }
             guard let watcherSrc = resolveWatcherBinarySource() else {
                 throw CdpError(InstallerI18n.tr(
-                    "安装包内置守护程序 \(watcherExeName) 缺失",
-                    "Embedded watcher binary \(watcherExeName) is missing"
-                ))
+                    "Thiếu tệp thực thi Watcher tích hợp \(watcherExeName)",
+                    "Embedded watcher binary \(watcherExeName) is missing"))
             }
 
             let installCfgPath = (installDir as NSString).appendingPathComponent("config.json")
@@ -1460,9 +1381,8 @@ enum InstallerCore {
                 let regOk = CdpHelper.syncHostPluginRegistry(pluginDir: pluginDir, enable: true)
                 if !regOk {
                     let warn = InstallerI18n.tr(
-                        "[!] 未能自动写入 ~/.gemini/config/config.json 插件注册项（非致命），请确认目标文件可写",
-                        "[!] Failed to auto-update ~/.gemini/config/config.json plugin registry (non-fatal); please verify write permissions"
-                    )
+                        "[!] Không thể tự động cập nhật mục đăng ký plugin trong ~/.gemini/config/config.json (không nghiêm trọng); kiểm tra lại quyền ghi",
+                        "[!] Failed to auto-update ~/.gemini/config/config.json plugin registry (non-fatal); please verify write permissions")
                     result.warnings.append(warn)
                     report(60, warn)
                 }
@@ -1484,13 +1404,11 @@ enum InstallerCore {
             result.preservedExistingConfig = preservedConfig
             report(62, preservedConfig
                 ? InstallerI18n.tr(
-                    "已保留本机现有 config.json 用户配置并同步部署本地插件",
-                    "Preserved existing config.json and deployed local plugin"
-                )
+                    "Đã giữ nguyên config.json hiện có và triển khai plugin cục bộ",
+                    "Preserved existing config.json and deployed local plugin")
                 : InstallerI18n.tr(
-                    "已部署本地插件并写入默认配置 config.json",
-                    "Deployed local plugin and wrote default config.json"
-                )
+                    "Đã triển khai plugin cục bộ và ghi config.json mặc định",
+                    "Deployed local plugin and wrote default config.json")
             )
 
             currentStep = "load-manifest"
@@ -1502,9 +1420,8 @@ enum InstallerCore {
             let motion = activeCfg["motionLevel"]?.stringValue ?? "standard"
             let omni = activeCfg["omniModule"]?.stringValue ?? "on"
             result.configSummary = InstallerI18n.tr(
-                "语言=\(lang) | 配色=\(palette) | 动效=\(motion) | Omni=\(omni)",
-                "Lang=\(lang) | Theme=\(palette) | Motion=\(motion) | Omni=\(omni)"
-            )
+                "Ngôn ngữ=\(lang) | Bảng màu=\(palette) | Chuyển động=\(motion) | Omni=\(omni)",
+                "Lang=\(lang) | Theme=\(palette) | Motion=\(motion) | Omni=\(omni)")
 
             currentStep = "create-launcher"
             if opts.createLauncher && shouldManageHostLauncher(opts: opts, installDir: installDir) {
@@ -1521,9 +1438,8 @@ enum InstallerCore {
                     result.launcherPath = createdPath
                 } catch {
                     let warn = InstallerI18n.tr(
-                        "[!] 创建无损启动器失败（非致命）: \(error.localizedDescription)",
-                        "[!] Failed to create lossless launcher (non-fatal): \(error.localizedDescription)"
-                    )
+                        "[!] Tạo trình khởi chạy bảo toàn gốc thất bại (không nghiêm trọng): \(error.localizedDescription)",
+                        "[!] Failed to create lossless launcher (non-fatal): \(error.localizedDescription)")
                     result.warnings.append(warn)
                     report(65, warn)
                 }
@@ -1533,9 +1449,8 @@ enum InstallerCore {
             currentTargetPath = pluginDir
             if !opts.noNativeDaemon && result.nativePluginDeployed {
                 report(68, InstallerI18n.tr(
-                    "正在通过内置运行时启动本地守护服务...",
-                    "Starting local background daemon via bundled runtime..."
-                ))
+                    "Đang khởi chạy daemon nền cục bộ qua runtime tích hợp...",
+                    "Starting local background daemon via bundled runtime..."))
                 result.nativeDaemonStarted = CdpHelper.ensureNativeDaemonRunning(
                     pluginDir: pluginDir,
                     cdpPort: opts.cdpPort,
@@ -1549,9 +1464,8 @@ enum InstallerCore {
             var needDirectWatcherSpawn = opts.noAutostart
             if !opts.noAutostart {
                 report(74, InstallerI18n.tr(
-                    "正在配置 macOS LaunchAgent 登录自启...",
-                    "Configuring macOS LaunchAgent auto-start..."
-                ))
+                    "Đang cấu hình tự khởi chạy macOS LaunchAgent...",
+                    "Configuring macOS LaunchAgent auto-start..."))
                 do {
                     try registerLaunchAgent(
                         installDir: installDir,
@@ -1569,25 +1483,22 @@ enum InstallerCore {
                     }
                 } catch {
                     let warn = InstallerI18n.tr(
-                        "[!] 配置 LaunchAgent 登录自启失败（非致命，已降级直接启动后台守护）: \(error.localizedDescription)",
-                        "[!] Failed to configure LaunchAgent auto-start (non-fatal; falling back to direct background watcher): \(error.localizedDescription)"
-                    )
+                        "[!] Cấu hình tự khởi chạy LaunchAgent thất bại (không nghiêm trọng; chuyển sang chạy Watcher nền trực tiếp): \(error.localizedDescription)",
+                        "[!] Failed to configure LaunchAgent auto-start (non-fatal; falling back to direct background watcher): \(error.localizedDescription)")
                     result.warnings.append(warn)
                     report(78, warn)
                     needDirectWatcherSpawn = true
                 }
             } else {
                 report(74, InstallerI18n.tr(
-                    "已按参数跳过 LaunchAgent 登录自启注册",
-                    "Skipped LaunchAgent auto-start registration per CLI flag"
-                ))
+                    "Đã bỏ qua đăng ký tự khởi chạy LaunchAgent theo cờ CLI",
+                    "Skipped LaunchAgent auto-start registration per CLI flag"))
             }
 
             if needDirectWatcherSpawn {
                 report(82, InstallerI18n.tr(
-                    "正在启动后台静默守护进程...",
-                    "Starting silent background watcher process..."
-                ))
+                    "Đang khởi chạy tiến trình Watcher nền ngầm...",
+                    "Starting silent background watcher process..."))
                 var spawnErr: Error? = nil
                 var spawned = false
                 let startBackoffs: [TimeInterval] = [0.15, 0.3, 0.5]
@@ -1613,11 +1524,10 @@ enum InstallerCore {
                 }
                 if !spawned {
                     if result.nativeDaemonStarted {
-                        let errDesc = spawnErr?.localizedDescription ?? InstallerI18n.tr("未知错误", "Unknown error")
+                        let errDesc = spawnErr?.localizedDescription ?? InstallerI18n.tr("Lỗi không xác định", "Unknown error")
                         let warn = InstallerI18n.tr(
-                            "[!] 启动独立守护 obsidian-prism-watcher 失败（非致命，本地守护服务已运行）: \(errDesc)",
-                            "[!] Failed to launch standalone obsidian-prism-watcher (non-fatal; local background daemon is running): \(errDesc)"
-                        )
+                            "[!] Khởi chạy obsidian-prism-watcher độc lập thất bại (không nghiêm trọng; daemon nền cục bộ vẫn đang chạy): \(errDesc)",
+                            "[!] Failed to launch standalone obsidian-prism-watcher (non-fatal; local background daemon is running): \(errDesc)")
                         result.warnings.append(warn)
                         report(84, warn)
                     } else if let err = spawnErr {
@@ -1629,9 +1539,8 @@ enum InstallerCore {
             currentStep = "verify-cdp"
             currentTargetPath = ""
             report(90, InstallerI18n.tr(
-                "正在检查 Antigravity Desktop 实时注入状态...",
-                "Verifying live Antigravity Desktop injection status..."
-            ))
+                "Đang kiểm tra trạng thái nạp trực tiếp Antigravity Desktop...",
+                "Verifying live Antigravity Desktop injection status..."))
             let port = CdpHelper.readPort(overridePort: opts.cdpPort)
             var cdpReachable = false
             let watchLogPath = (installDir as NSString).appendingPathComponent("watch.log")
@@ -1641,7 +1550,7 @@ enum InstallerCore {
                     if let pages = try? CdpHelper.listPages(port: port) {
                         cdpReachable = true
                         let logContent = (try? String(contentsOfFile: watchLogPath, encoding: .utf8)) ?? ""
-                        let watcherInjected = logContent.contains("[✓] 已注入 obsidian-prism:") ||
+                        let watcherInjected = logContent.contains("[✓] Đã nạp obsidian-prism:") ||
                             logContent.contains("[✓] Injected obsidian-prism:") ||
                             (!pluginDir.isEmpty && CdpHelper.isNativeDaemonAlive(pluginDir: pluginDir))
                         if !pages.isEmpty && watcherInjected {
@@ -1678,54 +1587,45 @@ enum InstallerCore {
             result.ok = true
             if !result.injectedPages.isEmpty {
                 result.headline = InstallerI18n.tr(
-                    "安装成功！已实时激活 \(result.injectedPages.count) 个 Antigravity 窗口",
-                    "Installed! Activated \(result.injectedPages.count) Antigravity window(s)"
-                )
+                    "Đã cài đặt! Đã kích hoạt \(result.injectedPages.count) cửa sổ Antigravity",
+                    "Installed! Activated \(result.injectedPages.count) Antigravity window(s)")
                 result.detail = InstallerI18n.tr(
-                    "已部署本地插件与后台守护服务，并配置登录自启。后续打开新窗口或更新 Antigravity 后也会自动生效。",
-                    "Deployed the local plugin, standby watcher, and auto-start. New windows and future Antigravity updates will apply automatically."
-                )
+                    "Đã triển khai plugin cục bộ, Watcher dự phòng và tự khởi chạy. Cửa sổ mới và các bản cập nhật Antigravity sau này sẽ tự động áp dụng.",
+                    "Deployed the local plugin, standby watcher, and auto-start. New windows and future Antigravity updates will apply automatically.")
                 for title in result.injectedPages {
                     report(98, InstallerI18n.tr(
-                        "已注入窗口: \(title)",
-                        "Injected window: \(title)"
-                    ))
+                        "Đã nạp cửa sổ: \(title)",
+                        "Injected window: \(title)"))
                 }
             } else if cdpReachable, let port = port {
                 result.headline = InstallerI18n.tr(
-                    "已安装本地插件并启动守护！等待 Antigravity 窗口就绪",
-                    "Local plugin installed & watcher running! Waiting for Antigravity window"
-                )
+                    "Đã cài plugin cục bộ & Watcher đang chạy! Chờ cửa sổ Antigravity",
+                    "Local plugin installed & watcher running! Waiting for Antigravity window")
                 result.detail = InstallerI18n.tr(
-                    "已部署本地插件并启动后台守护。检测到调试端口 \(port)，窗口就绪后将自动完成激活。",
-                    "Deployed local plugin and background watcher. Debug port \(port) is reachable; activation will complete automatically once a window is ready."
-                )
+                    "Đã triển khai plugin cục bộ và Watcher nền. Cổng gỡ lỗi \(port) đã sẵn sàng; kích hoạt sẽ tự hoàn tất khi có cửa sổ.",
+                    "Deployed local plugin and background watcher. Debug port \(port) is reachable; activation will complete automatically once a window is ready.")
             } else if opts.cdpPort == nil, CdpHelper.findBareAntigravityMainProcess() != nil {
                 result.bareHostDetected = true
                 result.headline = InstallerI18n.tr(
-                    "安装完成！重新打开一次 Antigravity 即可激活界面",
-                    "Installed! Relaunch Antigravity once to activate Obsidian Prism"
-                )
+                    "Đã cài đặt! Mở lại Antigravity một lần để bật Obsidian Prism",
+                    "Installed! Relaunch Antigravity once to activate Obsidian Prism")
                 result.detail = InstallerI18n.tr(
-                    "检测到当前 Antigravity (v2.33.0+) 未开启本地光学桥接端口（--remote-debugging-port=0），带参重新打开即可立即生效。",
-                    "Antigravity (v2.33.0+) is currently running without the local optical bridge flag (--remote-debugging-port=0). Relaunch with the flag to activate immediately."
-                )
+                    "Antigravity (v2.33.0+) đang chạy nhưng chưa có cờ cổng cầu nối CDP (--remote-debugging-port=0). Mở lại kèm cờ này để kích hoạt ngay.",
+                    "Antigravity (v2.33.0+) is currently running without the local optical bridge flag (--remote-debugging-port=0). Relaunch with the flag to activate immediately.")
             } else {
                 result.headline = InstallerI18n.tr(
-                    "安装成功！本地插件与后台守护已就绪",
-                    "Installed! Local plugin & background watcher ready"
-                )
+                    "Đã cài đặt! Plugin cục bộ & Watcher nền đã sẵn sàng",
+                    "Installed! Local plugin & background watcher ready")
                 result.detail = InstallerI18n.tr(
-                    "当前未检测到运行中的 Antigravity Desktop；原生插件与守护进程已就绪，打开 Antigravity Desktop 后会自动立即生效。",
-                    "No running Antigravity Desktop detected. The native plugin and watcher are ready and will activate as soon as Antigravity opens."
-                )
+                    "Không thấy Antigravity Desktop đang chạy. Plugin gốc và Watcher đã sẵn sàng, sẽ tự kích hoạt ngay khi mở Antigravity.",
+                    "No running Antigravity Desktop detected. The native plugin and watcher are ready and will activate as soon as Antigravity opens.")
             }
             report(100, result.headline)
             return result
         } catch {
             let pathPart = currentTargetPath.isEmpty
                 ? ""
-                : InstallerI18n.tr(" | 路径: \(currentTargetPath)", " | Path: \(currentTargetPath)")
+                : InstallerI18n.tr(" | Đường dẫn: \(currentTargetPath)", " | Path: \(currentTargetPath)")
             throw CdpError("[\(currentStep)] \(error.localizedDescription)\(pathPart)")
         }
     }
@@ -2199,13 +2099,11 @@ enum InstallerCore {
         if isDangerousRootPath(installDir) || (!pluginDir.isEmpty && isDangerousRootPath(pluginDir)) {
             result.ok = false
             result.headline = InstallerI18n.tr(
-                "已拒绝在受保护目录执行卸载",
-                "Refused to uninstall a protected directory"
-            )
+                "Từ chối gỡ cài đặt thư mục được bảo vệ",
+                "Refused to uninstall a protected directory")
             result.detail = InstallerI18n.tr(
-                "目标路径受保护: \(installDir)",
-                "Protected target path: \(installDir)"
-            )
+                "Đường dẫn đích được bảo vệ: \(installDir)",
+                "Protected target path: \(installDir)")
             return result
         }
         result.installDir = installDir
@@ -2217,9 +2115,8 @@ enum InstallerCore {
 
         let cleanLaunchAgent = !opts.noAutostart || shouldCleanHostLaunchAgent(installDir: installDir)
         report(15, InstallerI18n.tr(
-            "正在停止后台守护进程...",
-            "Stopping background watcher and daemon processes..."
-        ))
+            "Đang dừng các tiến trình Watcher và daemon nền...",
+            "Stopping background watcher and daemon processes..."))
         stopWatcherInDir(installDir, noAutostart: !cleanLaunchAgent) { msg in
             report(25, msg)
         }
@@ -2228,9 +2125,8 @@ enum InstallerCore {
         }
 
         report(40, InstallerI18n.tr(
-            "正在通过 CDP 清理运行中的 Antigravity Desktop 界面...",
-            "Restoring active Antigravity Desktop windows via CDP..."
-        ))
+            "Đang khôi phục các cửa sổ Antigravity Desktop đang mở qua CDP...",
+            "Restoring active Antigravity Desktop windows via CDP..."))
         let port = CdpHelper.readPort(overridePort: opts.cdpPort)
         result.cdpPort = port
 
@@ -2253,9 +2149,8 @@ enum InstallerCore {
                         let title = redactSensitiveUrl(CdpHelper.shortTitle(page))
                         result.injectedPages.append(title)
                         report(55, InstallerI18n.tr(
-                            "已恢复原生界面: \(title)",
-                            "Restored native UI: \(title)"
-                        ))
+                            "Đã khôi phục giao diện gốc: \(title)",
+                            "Restored native UI: \(title)"))
                     }
                 }
             }
@@ -2268,9 +2163,8 @@ enum InstallerCore {
                     if (try? session.evaluate(swarmRemoveExpr, awaitPromise: false)) != nil {
                         let title = redactSensitiveUrl(CdpHelper.shortTitle(target))
                         report(62, InstallerI18n.tr(
-                            "已恢复原生 Swarm 面板: \(title)",
-                            "Restored native Swarm pane: \(title)"
-                        ))
+                            "Đã khôi phục khung Swarm gốc: \(title)",
+                            "Restored native Swarm pane: \(title)"))
                     }
                 }
             }
@@ -2278,9 +2172,8 @@ enum InstallerCore {
 
         if cleanLaunchAgent {
             report(70, InstallerI18n.tr(
-                "正在移除 LaunchAgent 登录自启项...",
-                "Removing LaunchAgent auto-start item..."
-            ))
+                "Đang gỡ mục tự khởi chạy LaunchAgent...",
+                "Removing LaunchAgent auto-start item..."))
             unloadLaunchAgent()
             let plistPath = getLaunchAgentPlistPath()
             if FileManager.default.fileExists(atPath: plistPath) {
@@ -2296,7 +2189,7 @@ enum InstallerCore {
             _ = CdpHelper.syncHostPluginRegistry(pluginDir: pluginDir, enable: false)
         }
         if !pluginDir.isEmpty && FileManager.default.fileExists(atPath: pluginDir) && !isSymbolicLink(pluginDir) {
-            report(78, InstallerI18n.tr("正在清理本地插件目录: \(pluginDir)", "Removing local plugin directory: \(pluginDir)"))
+            report(78, InstallerI18n.tr("Đang xóa thư mục plugin cục bộ: \(pluginDir)", "Removing local plugin directory: \(pluginDir)"))
             InstallManifestHelper.uninstallDirPreservingUserAssets(pluginDir, purgeData: opts.purgeData, isSymbolicLink: isSymbolicLink)
         }
 
@@ -2309,35 +2202,30 @@ enum InstallerCore {
         }
 
         report(86, InstallerI18n.tr(
-            "正在清理安装目录: \(installDir)",
-            "Removing installation directory: \(installDir)"
-        ))
+            "Đang xóa thư mục cài đặt: \(installDir)",
+            "Removing installation directory: \(installDir)"))
         if FileManager.default.fileExists(atPath: installDir) && !isSymbolicLink(installDir) {
             try? FileManager.default.removeItem(atPath: installDir)
         }
 
         if opts.purgeData {
             report(92, InstallerI18n.tr(
-                "正在清除插件配置与遥测缓存...",
-                "Purging plugin configuration and telemetry caches..."
-            ))
+                "Đang xóa sạch cấu hình plugin và cache telemetry...",
+                "Purging plugin configuration and telemetry caches..."))
             purgeUserPluginData(pluginDir: pluginDir)
         }
 
         result.ok = true
         result.headline = InstallerI18n.tr(
-            "已卸载并恢复 Antigravity Desktop 原生界面",
-            "Uninstalled and restored native Antigravity Desktop UI"
-        )
+            "Đã gỡ và khôi phục giao diện gốc Antigravity Desktop",
+            "Uninstalled and restored native Antigravity Desktop UI")
         result.detail = !result.injectedPages.isEmpty
             ? InstallerI18n.tr(
-                "已停止守护、移除自启，并立即还原了 \(result.injectedPages.count) 个打开的窗口。",
-                "Stopped background processes, removed auto-start, and immediately restored \(result.injectedPages.count) open window(s)."
-            )
+                "Đã dừng tiến trình nền, gỡ tự khởi chạy và khôi phục ngay \(result.injectedPages.count) cửa sổ đang mở.",
+                "Stopped background processes, removed auto-start, and immediately restored \(result.injectedPages.count) open window(s).")
             : InstallerI18n.tr(
-                "已停止守护、移除登录自启并清理安装目录。",
-                "Stopped background processes, removed auto-start, and cleaned up installation files."
-            )
+                "Đã dừng tiến trình nền, gỡ tự khởi chạy và dọn sạch tệp cài đặt.",
+                "Stopped background processes, removed auto-start, and cleaned up installation files.")
         report(100, result.headline)
         return result
     }
@@ -2382,7 +2270,7 @@ final class InstallerAppDelegate: NSObject, NSApplicationDelegate, NSWindowDeleg
         mainMenu.addItem(appMenuItem)
         let appMenu = NSMenu()
         appMenu.addItem(NSMenuItem(
-            title: InstallerI18n.tr("退出 Obsidian Prism", "Quit Obsidian Prism"),
+            title: InstallerI18n.tr("Thoát Obsidian Prism", "Quit Obsidian Prism"),
             action: #selector(NSApplication.terminate(_:)),
             keyEquivalent: "q"
         ))
@@ -2390,14 +2278,14 @@ final class InstallerAppDelegate: NSObject, NSApplicationDelegate, NSWindowDeleg
 
         let editMenuItem = NSMenuItem()
         mainMenu.addItem(editMenuItem)
-        let editMenu = NSMenu(title: InstallerI18n.tr("编辑", "Edit"))
+        let editMenu = NSMenu(title: InstallerI18n.tr("Sửa", "Edit"))
         editMenu.addItem(NSMenuItem(
-            title: InstallerI18n.tr("复制", "Copy"),
+            title: InstallerI18n.tr("Sao chép", "Copy"),
             action: #selector(NSText.copy(_:)),
             keyEquivalent: "c"
         ))
         editMenu.addItem(NSMenuItem(
-            title: InstallerI18n.tr("全选", "Select All"),
+            title: InstallerI18n.tr("Chọn tất cả", "Select All"),
             action: #selector(NSText.selectAll(_:)),
             keyEquivalent: "a"
         ))
@@ -2420,9 +2308,8 @@ final class InstallerAppDelegate: NSObject, NSApplicationDelegate, NSWindowDeleg
             defer: false
         )
         win.title = InstallerI18n.tr(
-            "Obsidian Prism 安装与配置工具",
-            "Obsidian Prism Installer"
-        )
+            "Trình cài đặt Obsidian Prism",
+            "Obsidian Prism Installer")
         win.appearance = NSAppearance(named: .aqua)
         win.backgroundColor = Self.srgb(248, 246, 243)
         win.isReleasedWhenClosed = false
@@ -2443,18 +2330,16 @@ final class InstallerAppDelegate: NSObject, NSApplicationDelegate, NSWindowDeleg
         header.addSubview(iconView)
 
         let titleLabel = NSTextField(labelWithString: InstallerI18n.tr(
-            "Obsidian Prism · 安装与配置工具",
-            "Obsidian Prism Installer"
-        ))
+            "Trình cài đặt Obsidian Prism",
+            "Obsidian Prism Installer"))
         titleLabel.frame = NSRect(x: 76, y: 15, width: 492, height: 24)
         titleLabel.textColor = Self.srgb(250, 248, 245)
         titleLabel.font = NSFont.systemFont(ofSize: 17, weight: .bold)
         header.addSubview(titleLabel)
 
         let subtitleLabel = NSTextField(labelWithString: InstallerI18n.tr(
-            "Antigravity Desktop 无损实时界面增强、思考滑块与 Token HUD",
-            "Lossless real-time UI enhancements, effort slider & Token HUD for Antigravity Desktop"
-        ))
+            "Nâng cấp UI tức thì bảo toàn gốc, thanh trượt Effort & Token HUD cho Antigravity Desktop",
+            "Lossless real-time UI enhancements, effort slider & Token HUD for Antigravity Desktop"))
         subtitleLabel.frame = NSRect(x: 76, y: 45, width: 492, height: 18)
         subtitleLabel.textColor = Self.srgb(217, 119, 87)
         subtitleLabel.font = NSFont.systemFont(ofSize: 12, weight: .regular)
@@ -2470,8 +2355,8 @@ final class InstallerAppDelegate: NSObject, NSApplicationDelegate, NSWindowDeleg
         root.addSubview(card)
 
         statusHeadline = NSTextField(labelWithString: opts.uninstall
-            ? InstallerI18n.tr("准备卸载并恢复原版界面...", "Preparing to uninstall and restore native UI...")
-            : InstallerI18n.tr("正在检测本地 Antigravity 环境...", "Detecting local Antigravity environment..."))
+            ? InstallerI18n.tr("Đang chuẩn bị gỡ cài đặt và khôi phục giao diện gốc...", "Preparing to uninstall and restore native UI...")
+            : InstallerI18n.tr("Đang kiểm tra môi trường Antigravity cục bộ...", "Detecting local Antigravity environment..."))
         statusHeadline.frame = NSRect(x: 14, y: 12, width: 520, height: 24)
         statusHeadline.textColor = Self.srgb(28, 25, 23)
         statusHeadline.font = NSFont.systemFont(ofSize: 14, weight: .bold)
@@ -2480,13 +2365,11 @@ final class InstallerAppDelegate: NSObject, NSApplicationDelegate, NSWindowDeleg
 
         statusDetail = NSTextField(wrappingLabelWithString: opts.uninstall
             ? InstallerI18n.tr(
-                "请确认是否卸载 Obsidian Prism、停止后台守护并恢复原生界面。",
-                "Please confirm uninstalling Obsidian Prism, stopping background processes, and restoring the native UI."
-            )
+                "Xác nhận gỡ cài đặt Obsidian Prism, dừng các tiến trình nền và khôi phục giao diện gốc.",
+                "Please confirm uninstalling Obsidian Prism, stopping background processes, and restoring the native UI.")
             : InstallerI18n.tr(
-                "正在只读检测 Antigravity Desktop 与安装状态，等待你确认后再开始安装...",
-                "Running read-only preflight checks on Antigravity Desktop; waiting for your confirmation..."
-            ))
+                "Đang kiểm tra sơ bộ chỉ đọc trên Antigravity Desktop; chờ xác nhận...",
+                "Running read-only preflight checks on Antigravity Desktop; waiting for your confirmation..."))
         statusDetail.frame = NSRect(x: 14, y: 40, width: 520, height: 40)
         statusDetail.textColor = Self.srgb(87, 83, 78)
         statusDetail.font = NSFont.systemFont(ofSize: 12, weight: .regular)
@@ -2494,9 +2377,8 @@ final class InstallerAppDelegate: NSObject, NSApplicationDelegate, NSWindowDeleg
         card.addSubview(statusDetail)
 
         metaLabel = NSTextField(labelWithString: InstallerI18n.tr(
-            "插件目录: \(activePluginDir)",
-            "Plugin Dir: \(activePluginDir)"
-        ))
+            "Thư mục plugin: \(activePluginDir)",
+            "Plugin Dir: \(activePluginDir)"))
         metaLabel.frame = NSRect(x: 14, y: 88, width: 520, height: 18)
         metaLabel.textColor = Self.srgb(120, 113, 108)
         metaLabel.font = NSFont.systemFont(ofSize: 11, weight: .regular)
@@ -2532,9 +2414,8 @@ final class InstallerAppDelegate: NSObject, NSApplicationDelegate, NSWindowDeleg
         // Optional lossless wrapper launcher checkbox (checked by default)
         launcherCheckbox = NSButton(
             checkboxWithTitle: InstallerI18n.tr(
-                "创建无损启动器（~/Applications/Antigravity Prism.app，可拖进 Dock 一键开启）",
-                "Create lossless launcher (~/Applications/Antigravity Prism.app, pin to Dock)"
-            ),
+                "Tạo trình khởi chạy bảo toàn gốc (~/Applications/Antigravity Prism.app, ghim Dock)",
+                "Create lossless launcher (~/Applications/Antigravity Prism.app, pin to Dock)"),
             target: self,
             action: #selector(handleLauncherToggle)
         )
@@ -2546,7 +2427,7 @@ final class InstallerAppDelegate: NSObject, NSApplicationDelegate, NSWindowDeleg
 
         // Buttons
         uninstallBtn = NSButton(
-            title: InstallerI18n.tr("卸载并恢复原版", "Uninstall & Restore"),
+            title: InstallerI18n.tr("Gỡ & khôi phục", "Uninstall & Restore"),
             target: self,
             action: #selector(handleUninstallClick)
         )
@@ -2556,7 +2437,7 @@ final class InstallerAppDelegate: NSObject, NSApplicationDelegate, NSWindowDeleg
         root.addSubview(uninstallBtn)
 
         openDirBtn = NSButton(
-            title: InstallerI18n.tr("打开配置目录", "Open Config Dir"),
+            title: InstallerI18n.tr("Mở cấu hình", "Open Config Dir"),
             target: self,
             action: #selector(handleOpenDirClick)
         )
@@ -2566,7 +2447,7 @@ final class InstallerAppDelegate: NSObject, NSApplicationDelegate, NSWindowDeleg
         root.addSubview(openDirBtn)
 
         installBtn = NSButton(
-            title: InstallerI18n.tr("立即安装", "Install Now"),
+            title: InstallerI18n.tr("Cài đặt ngay", "Install Now"),
             target: self,
             action: #selector(handleInstallClick)
         )
@@ -2578,7 +2459,7 @@ final class InstallerAppDelegate: NSObject, NSApplicationDelegate, NSWindowDeleg
         root.addSubview(installBtn)
 
         launchAgBtn = NSButton(
-            title: InstallerI18n.tr("启动 Antigravity", "Launch Antigravity"),
+            title: InstallerI18n.tr("Mở Antigravity", "Launch Antigravity"),
             target: self,
             action: #selector(handleLaunchAgClick)
         )
@@ -2589,7 +2470,7 @@ final class InstallerAppDelegate: NSObject, NSApplicationDelegate, NSWindowDeleg
         root.addSubview(launchAgBtn)
 
         closeBtn = NSButton(
-            title: InstallerI18n.tr("取消", "Cancel"),
+            title: InstallerI18n.tr("Hủy", "Cancel"),
             target: self,
             action: #selector(handleCloseClick)
         )
@@ -2657,14 +2538,13 @@ final class InstallerAppDelegate: NSObject, NSApplicationDelegate, NSWindowDeleg
     private func startInitialAction() {
         if opts.uninstall {
             let alert = NSAlert()
-            alert.messageText = InstallerI18n.tr("卸载确认", "Confirm Uninstall")
+            alert.messageText = InstallerI18n.tr("Xác nhận gỡ cài đặt", "Confirm Uninstall")
             alert.informativeText = InstallerI18n.tr(
-                "确认要卸载 Obsidian Prism 并恢复 Antigravity Desktop 原生界面吗？",
-                "Are you sure you want to uninstall Obsidian Prism and restore the native Antigravity Desktop UI?"
-            )
+                "Xác nhận gỡ cài đặt Obsidian Prism và khôi phục giao diện gốc Antigravity Desktop?",
+                "Are you sure you want to uninstall Obsidian Prism and restore the native Antigravity Desktop UI?")
             alert.alertStyle = .informational
-            alert.addButton(withTitle: InstallerI18n.tr("确认卸载", "Uninstall"))
-            alert.addButton(withTitle: InstallerI18n.tr("取消", "Cancel"))
+            alert.addButton(withTitle: InstallerI18n.tr("Gỡ cài đặt", "Uninstall"))
+            alert.addButton(withTitle: InstallerI18n.tr("Hủy", "Cancel"))
             if alert.runModal() == .alertFirstButtonReturn {
                 executeUninstall()
             } else {
@@ -2693,61 +2573,54 @@ final class InstallerAppDelegate: NSObject, NSApplicationDelegate, NSWindowDeleg
                 self.antigravityApp = ag.appPath
                 if alreadyInstalled {
                     self.statusHeadline.stringValue = InstallerI18n.tr(
-                        "已检测到本地 Obsidian Prism · 请选择操作",
-                        "Existing Obsidian Prism Installation Found"
-                    )
+                        "Đã phát hiện bản cài đặt Obsidian Prism",
+                        "Existing Obsidian Prism Installation Found")
                     self.statusHeadline.textColor = Self.srgb(28, 25, 23)
                     self.statusDetail.stringValue = InstallerI18n.tr(
-                        "点击「重新安装 / 升级」可覆盖更新插件并保留现有配置；点击「卸载并恢复原版」可彻底卸载并还原原生界面。",
-                        "Click \"Reinstall / Upgrade\" to update while keeping your settings, or \"Uninstall & Restore\" to remove and restore the native UI."
-                    )
-                    self.installBtn.title = InstallerI18n.tr("重新安装 / 升级", "Reinstall / Upgrade")
+                        "Nhấp \"Cài lại / Nâng cấp\" để cập nhật giữ nguyên cấu hình, hoặc \"Gỡ & khôi phục\" để gỡ bỏ và khôi phục giao diện gốc.",
+                        "Click \"Reinstall / Upgrade\" to update while keeping your settings, or \"Uninstall & Restore\" to remove and restore the native UI.")
+                    self.installBtn.title = InstallerI18n.tr("Cài lại / Nâng cấp", "Reinstall / Upgrade")
                 } else {
                     self.statusHeadline.stringValue = InstallerI18n.tr(
-                        "是否安装 Obsidian Prism · 黑曜棱镜？",
-                        "Install Obsidian Prism?"
-                    )
+                        "Cài đặt Obsidian Prism?",
+                        "Install Obsidian Prism?")
                     self.statusHeadline.textColor = Self.srgb(28, 25, 23)
                     self.statusDetail.stringValue = InstallerI18n.tr(
-                        "将部署本地插件与 LaunchAgent 守护（不修改 Antigravity 核心程序文件）。请点击「立即安装」开始，或点击「取消」退出。",
-                        "Deploys the local plugin and LaunchAgent watcher without modifying Antigravity.app binaries. Click \"Install Now\" to proceed."
-                    )
-                    self.installBtn.title = InstallerI18n.tr("立即安装", "Install Now")
+                        "Triển khai plugin cục bộ và Watcher LaunchAgent mà không sửa tệp gốc Antigravity.app. Nhấp \"Cài đặt ngay\" để tiếp tục.",
+                        "Deploys the local plugin and LaunchAgent watcher without modifying Antigravity.app binaries. Click \"Install Now\" to proceed.")
+                    self.installBtn.title = InstallerI18n.tr("Cài đặt ngay", "Install Now")
                 }
 
                 let agSummary: String
                 if let appPath = ag.appPath, !appPath.isEmpty {
                     let ver = (ag.version?.isEmpty == false)
                         ? "v\(ag.version!)"
-                        : InstallerI18n.tr("已检测到", "Detected")
+                        : InstallerI18n.tr("Đã phát hiện", "Detected")
                     let runState: String
                     if ag.isRunning {
                         runState = port != nil
-                            ? InstallerI18n.tr("运行中 · 端口 \(port!)", "Running · Port \(port!)")
-                            : InstallerI18n.tr("运行中", "Running")
+                            ? InstallerI18n.tr("Đang chạy · Cổng \(port!)", "Running · Port \(port!)")
+                            : InstallerI18n.tr("Đang chạy", "Running")
                     } else {
-                        runState = InstallerI18n.tr("未运行", "Not Running")
+                        runState = InstallerI18n.tr("Không chạy", "Not Running")
                     }
                     agSummary = "Antigravity: \(ver) (\(runState))"
                 } else {
                     agSummary = InstallerI18n.tr(
-                        "未检测到运行中的 Antigravity（支持预先安装）",
-                        "Antigravity not detected (pre-install supported)"
-                    )
+                        "Chưa thấy Antigravity (hỗ trợ cài đặt trước)",
+                        "Antigravity not detected (pre-install supported)")
                 }
                 self.metaLabel.stringValue = "\(agSummary) | \(pluginDir)"
 
                 self.appendLog(InstallerI18n.tr(
-                    "环境只读预检完成，当前未对本机做任何修改，等待你确认操作。",
-                    "Read-only preflight check completed; no changes have been made yet."
-                ))
-                self.appendLog(InstallerI18n.tr("原生插件目录: \(pluginDir)", "Native plugin dir: \(pluginDir)"))
-                self.appendLog(InstallerI18n.tr("后台守护目录: \(installDir)", "Watcher install dir: \(installDir)"))
+                    "Kiểm tra sơ bộ chỉ đọc hoàn tất; chưa thực hiện thay đổi nào.",
+                    "Read-only preflight check completed; no changes have been made yet."))
+                self.appendLog(InstallerI18n.tr("Thư mục plugin gốc: \(pluginDir)", "Native plugin dir: \(pluginDir)"))
+                self.appendLog(InstallerI18n.tr("Thư mục cài đặt Watcher: \(installDir)", "Watcher install dir: \(installDir)"))
                 if let appPath = ag.appPath, !appPath.isEmpty {
                     self.appendLog(InstallerI18n.tr(
-                        "检测到 Antigravity Desktop: \(appPath)",
-                        "Detected Antigravity Desktop: \(appPath)"
-                    ))
+                        "Đã phát hiện Antigravity Desktop: \(appPath)",
+                        "Detected Antigravity Desktop: \(appPath)"))
                 }
 
                 self.progressBar.doubleValue = 0
@@ -2759,7 +2632,7 @@ final class InstallerAppDelegate: NSObject, NSApplicationDelegate, NSWindowDeleg
                 self.launcherCheckbox.isEnabled = true
                 self.uninstallBtn.isEnabled = alreadyInstalled
                 self.openDirBtn.isEnabled = hasDir
-                self.closeBtn.title = InstallerI18n.tr("取消", "Cancel")
+                self.closeBtn.title = InstallerI18n.tr("Hủy", "Cancel")
                 self.closeBtn.keyEquivalent = "\u{1b}"
                 self.closeBtn.isEnabled = true
             }
@@ -2775,14 +2648,12 @@ final class InstallerAppDelegate: NSObject, NSApplicationDelegate, NSWindowDeleg
         busy = true
         opts.createLauncher = (launcherCheckbox.state == .on)
         statusHeadline.stringValue = InstallerI18n.tr(
-            "正在安装并配置本机 Antigravity Desktop...",
-            "Installing and configuring Antigravity Desktop..."
-        )
+            "Đang cài đặt và cấu hình Antigravity Desktop...",
+            "Installing and configuring Antigravity Desktop...")
         statusHeadline.textColor = Self.srgb(28, 25, 23)
         statusDetail.stringValue = InstallerI18n.tr(
-            "正在部署本地插件与后台守护服务，请稍候...",
-            "Deploying local plugin and background watcher, please wait..."
-        )
+            "Đang triển khai plugin cục bộ và Watcher nền, vui lòng chờ...",
+            "Deploying local plugin and background watcher, please wait...")
         progressBar.doubleValue = 5
         setButtonsEnabled(false)
         DispatchQueue.global(qos: .userInitiated).async {
@@ -2798,9 +2669,8 @@ final class InstallerAppDelegate: NSObject, NSApplicationDelegate, NSWindowDeleg
                     self.statusHeadline.textColor = Self.srgb(21, 128, 61)
                     self.statusDetail.stringValue = res.detail
                     self.metaLabel.stringValue = InstallerI18n.tr(
-                        "配置: \(res.configSummary)",
-                        "Config: \(res.configSummary)"
-                    )
+                        "Cấu hình: \(res.configSummary)",
+                        "Config: \(res.configSummary)")
                     self.openDirBtn.isEnabled = FileManager.default.fileExists(atPath: self.activePluginDir) || FileManager.default.fileExists(atPath: self.activeInstallDir)
                     self.uninstallBtn.isEnabled = true
                     self.launcherCheckbox.isEnabled = true
@@ -2809,12 +2679,12 @@ final class InstallerAppDelegate: NSObject, NSApplicationDelegate, NSWindowDeleg
                     self.launchAgBtn.isEnabled = showLaunch
                     self.installBtn.isHidden = showLaunch
                     if !showLaunch {
-                        self.installBtn.title = InstallerI18n.tr("重新安装", "Reinstall")
+                        self.installBtn.title = InstallerI18n.tr("Cài đặt lại", "Reinstall")
                         self.installBtn.isEnabled = true
                         self.installBtn.keyEquivalent = ""
                     }
                     self.busy = false
-                    self.closeBtn.title = InstallerI18n.tr("完成并关闭", "Done & Close")
+                    self.closeBtn.title = InstallerI18n.tr("Xong & Đóng", "Done & Close")
                     self.closeBtn.keyEquivalent = "\r"
                     self.closeBtn.isEnabled = true
 
@@ -2826,17 +2696,11 @@ final class InstallerAppDelegate: NSObject, NSApplicationDelegate, NSWindowDeleg
                        env["AG_PRISM_NO_RELAUNCH_PROMPT"] != "1",
                        let bare = CdpHelper.findBareAntigravityMainProcess() {
                         let alert = NSAlert()
-                        alert.messageText = InstallerI18n.tr(
-                            "立即激活 Obsidian Prism",
-                            "Activate Obsidian Prism Now"
-                        )
-                        alert.informativeText = InstallerI18n.tr(
-                            "检测到正在运行的 Antigravity (v2.33.0+) 未开启本地光学桥接端口（--remote-debugging-port=0）。\n\n是否立即重新打开 Antigravity 使黑曜棱镜（Obsidian Prism）界面当场生效？",
-                            "Antigravity (v2.33.0+) is currently running without the local optical bridge flag (--remote-debugging-port=0).\n\nRelaunch Antigravity now to activate the Obsidian Prism UI immediately?"
-                        )
+                        alert.messageText = InstallerStrings.bareRelaunchPromptTitle()
+                        alert.informativeText = InstallerStrings.bareRelaunchPromptMessage()
                         alert.alertStyle = .informational
-                        alert.addButton(withTitle: InstallerI18n.tr("立即重新打开", "Relaunch Now"))
-                        alert.addButton(withTitle: InstallerI18n.tr("稍后手动重开", "Later"))
+                        alert.addButton(withTitle: InstallerI18n.tr("Mở lại ngay", "Relaunch Now"))
+                        alert.addButton(withTitle: InstallerI18n.tr("Để sau", "Later"))
                         let confirmed = (alert.runModal() == .alertFirstButtonReturn)
                         CdpHelper.recordPromptedForHost(
                             pid: bare.pid,
@@ -2849,9 +2713,8 @@ final class InstallerAppDelegate: NSObject, NSApplicationDelegate, NSWindowDeleg
                             self.busy = true
                             self.closeBtn.isEnabled = false
                             self.statusHeadline.stringValue = InstallerI18n.tr(
-                                "正在带参重新打开 Antigravity 并激活界面...",
-                                "Relaunching Antigravity with optical bridge flag..."
-                            )
+                                "Đang mở lại Antigravity kèm cờ cổng cầu nối CDP...",
+                                "Relaunching Antigravity with optical bridge flag...")
                             DispatchQueue.global(qos: .userInitiated).async {
                                 let ok = CdpHelper.relaunchAntigravityWithCdp(host: bare, waitExitMs: 15000) { m in
                                     self.appendLog(m)
@@ -2874,13 +2737,11 @@ final class InstallerAppDelegate: NSObject, NSApplicationDelegate, NSWindowDeleg
                                 DispatchQueue.main.async {
                                     if ok {
                                         self.statusHeadline.stringValue = InstallerI18n.tr(
-                                            "安装成功！已带参重开并激活 Antigravity 界面",
-                                            "Installed! Antigravity relaunched and activated"
-                                        )
+                                            "Đã cài đặt! Đã mở lại và kích hoạt Antigravity",
+                                            "Installed! Antigravity relaunched and activated")
                                         self.statusDetail.stringValue = InstallerI18n.tr(
-                                            "已带 --remote-debugging-port=0 重新打开 Antigravity 并激活本地插件与后台守护服务。",
-                                            "Relaunched Antigravity with --remote-debugging-port=0 and activated the local plugin and background daemon."
-                                        )
+                                            "Đã mở lại Antigravity với --remote-debugging-port=0 và kích hoạt plugin cục bộ cùng daemon nền.",
+                                            "Relaunched Antigravity with --remote-debugging-port=0 and activated the local plugin and background daemon.")
                                     }
                                     self.busy = false
                                     self.closeBtn.isEnabled = true
@@ -2891,21 +2752,20 @@ final class InstallerAppDelegate: NSObject, NSApplicationDelegate, NSWindowDeleg
                 }
             } catch {
                 self.appendLog(InstallerI18n.tr(
-                    "[✗] 错误: \(error.localizedDescription)",
-                    "[✗] Error: \(error.localizedDescription)"
-                ))
+                    "[✗] Lỗi: \(error.localizedDescription)",
+                    "[✗] Error: \(error.localizedDescription)"))
                 DispatchQueue.main.async {
-                    self.statusHeadline.stringValue = InstallerI18n.tr("安装失败", "Installation Failed")
+                    self.statusHeadline.stringValue = InstallerI18n.tr("Cài đặt thất bại", "Installation Failed")
                     self.statusHeadline.textColor = Self.srgb(185, 28, 28)
                     self.statusDetail.stringValue = error.localizedDescription
                     self.launchAgBtn.isHidden = true
                     self.installBtn.isHidden = false
-                    self.installBtn.title = InstallerI18n.tr("重试安装", "Retry Install")
+                    self.installBtn.title = InstallerI18n.tr("Thử cài lại", "Retry Install")
                     self.installBtn.isEnabled = true
                     self.installBtn.keyEquivalent = "\r"
                     self.launcherCheckbox.isEnabled = true
                     self.busy = false
-                    self.closeBtn.title = InstallerI18n.tr("关闭", "Close")
+                    self.closeBtn.title = InstallerI18n.tr("Đóng", "Close")
                     self.closeBtn.keyEquivalent = "\u{1b}"
                     self.closeBtn.isEnabled = true
                 }
@@ -2915,14 +2775,13 @@ final class InstallerAppDelegate: NSObject, NSApplicationDelegate, NSWindowDeleg
 
     @objc private func handleUninstallClick() {
         let alert = NSAlert()
-        alert.messageText = InstallerI18n.tr("卸载并恢复原版", "Uninstall & Restore Native UI")
+        alert.messageText = InstallerI18n.tr("Gỡ cài đặt & khôi phục giao diện gốc", "Uninstall & Restore Native UI")
         alert.informativeText = InstallerI18n.tr(
-            "确认卸载 Obsidian Prism、停止后台守护并立即恢复 Antigravity 原生界面？",
-            "Confirm uninstalling Obsidian Prism, stopping background processes, and immediately restoring the native Antigravity UI?"
-        )
+            "Xác nhận gỡ cài đặt Obsidian Prism, dừng các tiến trình nền và khôi phục ngay giao diện gốc Antigravity?",
+            "Confirm uninstalling Obsidian Prism, stopping background processes, and immediately restoring the native Antigravity UI?")
         alert.alertStyle = .warning
-        alert.addButton(withTitle: InstallerI18n.tr("确认卸载", "Uninstall"))
-        alert.addButton(withTitle: InstallerI18n.tr("取消", "Cancel"))
+        alert.addButton(withTitle: InstallerI18n.tr("Gỡ cài đặt", "Uninstall"))
+        alert.addButton(withTitle: InstallerI18n.tr("Hủy", "Cancel"))
         if alert.runModal() == .alertFirstButtonReturn {
             executeUninstall()
         }
@@ -2932,14 +2791,12 @@ final class InstallerAppDelegate: NSObject, NSApplicationDelegate, NSWindowDeleg
         if busy { return }
         busy = true
         statusHeadline.stringValue = InstallerI18n.tr(
-            "正在卸载 Obsidian Prism 并恢复原版界面...",
-            "Uninstalling Obsidian Prism and restoring native UI..."
-        )
+            "Đang gỡ Obsidian Prism và khôi phục giao diện gốc...",
+            "Uninstalling Obsidian Prism and restoring native UI...")
         statusHeadline.textColor = Self.srgb(28, 25, 23)
         statusDetail.stringValue = InstallerI18n.tr(
-            "正在停止后台守护并清理插件文件，请稍候...",
-            "Stopping background processes and cleaning up plugin files, please wait..."
-        )
+            "Đang dừng tiến trình nền và dọn tệp plugin, vui lòng chờ...",
+            "Stopping background processes and cleaning up plugin files, please wait...")
         progressBar.doubleValue = 5
         setButtonsEnabled(false)
         DispatchQueue.global(qos: .userInitiated).async {
@@ -2951,19 +2808,18 @@ final class InstallerAppDelegate: NSObject, NSApplicationDelegate, NSWindowDeleg
                 self.statusHeadline.textColor = Self.srgb(3, 105, 161)
                 self.statusDetail.stringValue = res.detail
                 self.metaLabel.stringValue = InstallerI18n.tr(
-                    "已清理目录: \(res.installDir)",
-                    "Cleaned directory: \(res.installDir)"
-                )
+                    "Đã dọn thư mục: \(res.installDir)",
+                    "Cleaned directory: \(res.installDir)")
                 self.openDirBtn.isEnabled = false
                 self.uninstallBtn.isEnabled = false
                 self.launchAgBtn.isHidden = true
                 self.installBtn.isHidden = false
-                self.installBtn.title = InstallerI18n.tr("重新安装", "Reinstall")
+                self.installBtn.title = InstallerI18n.tr("Cài đặt lại", "Reinstall")
                 self.installBtn.isEnabled = true
                 self.installBtn.keyEquivalent = ""
                 self.launcherCheckbox.isEnabled = true
                 self.busy = false
-                self.closeBtn.title = InstallerI18n.tr("完成并关闭", "Done & Close")
+                self.closeBtn.title = InstallerI18n.tr("Xong & Đóng", "Done & Close")
                 self.closeBtn.keyEquivalent = "\r"
                 self.closeBtn.isEnabled = true
             }
@@ -3147,9 +3003,8 @@ func runInstallerMain() -> Int32 {
                 let alert = NSAlert()
                 alert.alertStyle = .critical
                 alert.messageText = InstallerI18n.tr(
-                    "Obsidian Prism 操作失败",
-                    "Obsidian Prism Operation Failed"
-                )
+                    "Thao tác Obsidian Prism thất bại",
+                    "Obsidian Prism Operation Failed")
                 alert.informativeText = error.localizedDescription
                 alert.runModal()
             }

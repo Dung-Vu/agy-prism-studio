@@ -1448,31 +1448,37 @@ test('Shared-with-code Spark project non-destructive protection (0 global & 0 pr
   }
 });
 
-test('Chat-only move-chat-session (drag/drop into folders, running Knowledge move allowed, cross-project BUSY), strict Code<->Chat non-interop, and 5-locale GREETING_POOLS', async () => {
+test('Chat-only move-chat-session (drag/drop into folders, running Knowledge move allowed, cross-project BUSY), strict Code<->Chat non-interop, and vi + en GREETING_POOLS', async () => {
   const svc = createStudioSandboxService();
   try {
     const s0 = svc.getState().snapshot;
     const storeId = s0.storeId;
 
-    // 1. 8 语随机问候词库校验（移除独立 yue，保留 legacy yue -> zh-CN 迁移）
-    for (const lang of ['zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'es', 'fr', 'de']) {
+    // 1. vi + en GREETING_POOLS validation (0 CJK, 0 yue, retired locales normalize to en)
+    const CJK_RE = /[\u3400-\u9FFF\uF900-\uFAFF]/;
+    for (const lang of ['vi', 'en']) {
       assert.ok(Array.isArray(GREETING_POOLS[lang].withUser) && GREETING_POOLS[lang].withUser.length > 0);
       assert.ok(Array.isArray(GREETING_POOLS[lang].anonymous) && GREETING_POOLS[lang].anonymous.length > 0);
       const named = formatGreeting(lang, 'Alex', 0);
-      assert.equal(named.includes('Alex'), true, `${lang} 带用户名问候必须替换 {user}`);
+      assert.equal(named.includes('Alex'), true, `${lang} named greeting must replace {user}`);
+      assert.equal(CJK_RE.test(named), false, `${lang} named greeting must have 0 CJK`);
       const anon = formatGreeting(lang, '', 0);
-      assert.equal(anon.includes('{user}'), false, `${lang} 无用户名兜底不得残留占位符`);
+      assert.equal(anon.includes('{user}'), false, `${lang} anonymous greeting must not leak placeholder`);
+      assert.equal(CJK_RE.test(anon), false, `${lang} anonymous greeting must have 0 CJK`);
     }
     assert.equal(GREETING_POOLS.yue, undefined, 'Legacy yue greeting pool must be removed');
-    assert.equal(normalizeGreetingLang('zh-HK'), 'zh-TW');
-    assert.equal(normalizeGreetingLang('yue'), 'zh-CN');
-    assert.equal(normalizeGreetingLang('zh-yue'), 'zh-CN');
+    assert.equal(normalizeGreetingLang('vi-VN'), 'vi');
+    assert.equal(normalizeGreetingLang('vi'), 'vi');
     assert.equal(normalizeGreetingLang('en-US'), 'en');
-    assert.equal(normalizeGreetingLang('ja-JP'), 'ja');
-    assert.equal(normalizeGreetingLang('ko-KR'), 'ko');
-    assert.equal(normalizeGreetingLang('es-ES'), 'es');
-    assert.equal(normalizeGreetingLang('fr-FR'), 'fr');
-    assert.equal(normalizeGreetingLang('de-DE'), 'de');
+    assert.equal(normalizeGreetingLang('zh-HK'), 'en');
+    assert.equal(normalizeGreetingLang('yue'), 'en');
+    assert.equal(normalizeGreetingLang('zh-yue'), 'en');
+    assert.equal(normalizeGreetingLang('zh-CN'), 'en');
+    assert.equal(normalizeGreetingLang('ja-JP'), 'en');
+    assert.equal(normalizeGreetingLang('ko-KR'), 'en');
+    assert.equal(normalizeGreetingLang('es-ES'), 'en');
+    assert.equal(normalizeGreetingLang('fr-FR'), 'en');
+    assert.equal(normalizeGreetingLang('de-DE'), 'en');
 
     // 2. 在 Chat 创建 2 个 Knowledge 文件夹 + 1 个独立 Spark 项目，并在 Knowledge 根目录首发会话
     const toChat = await svc.handleRpc({
@@ -4412,11 +4418,12 @@ test('PR #154: lock unavailable/zero-quota models, auto-pick first available, to
     draftRev: 1,
   };
 
+  const sidebarI18n = require(path.join(ROOT_DIR, 'vendor', 'sidebar-studio', 'sidebar-i18n.json'));
   const sandbox = {
     window: null,
     globalThis: null,
     document: doc,
-    navigator: { language: 'zh-CN' },
+    navigator: { language: 'vi-VN' },
     location: { href: 'https://127.0.0.1:8686/', pathname: '/' },
     MutationObserver: class { observe() {} disconnect() {} },
     setTimeout,
@@ -4424,11 +4431,12 @@ test('PR #154: lock unavailable/zero-quota models, auto-pick first available, to
     requestAnimationFrame: (fn) => setTimeout(fn, 0),
     cancelAnimationFrame: (t) => clearTimeout(t),
     getComputedStyle: () => ({ position: 'static' }),
+    __agPrismSidebarI18n: sidebarI18n,
     __agPrismSidebarBridge: {
       isOnline: () => true,
       call: async () => ({ ok: true, snapshot: snap }),
     },
-    __agPrism: { getState: () => ({ cfg: { sidebarStudio: 'on', language: 'zh-CN' } }) },
+    __agPrism: { getState: () => ({ cfg: { sidebarStudio: 'on', language: 'vi' } }) },
   };
   sandbox.window = sandbox;
   sandbox.globalThis = sandbox;
@@ -4476,15 +4484,15 @@ test('PR #154: lock unavailable/zero-quota models, auto-pick first available, to
     assert.equal(bodyEl.querySelector('[data-testid="prism-chat-home-model-menu"]'), null);
     assert.ok(modelLbl.textContent.includes('Gemini 3.8 Flash'));
 
-    // 5) Running session model switch respects zh-CN vs en toast copy
+    // 5) Running session model switch respects vi vs en toast copy
     snap.currentView = '/c/chat-1';
     fakeRouter.state.location.pathname = '/c/chat-1';
     doc.dispatch('click', { target: runningTrig });
-    const runPopZh = bodyEl.querySelector('[data-testid="prism-chat-running-model-menu"]');
-    assert.ok(runPopZh, 'Clicking running model trigger must open prism-chat-running-model-menu');
-    runPopZh.querySelectorAll('.ag-prism-model-opt').find((o) => o.getAttribute('data-model-id') === 'Gemini 4 Hydrogen').dispatch('click');
-    const toastZh = bodyEl.querySelector('.ag-prism-sb-toast');
-    assert.ok(toastZh && toastZh.textContent === '已切换为 Gemini 4 Hydrogen', `zh-CN toast must stay Chinese, got: ${toastZh?.textContent}`);
+    const runPopVi = bodyEl.querySelector('[data-testid="prism-chat-running-model-menu"]');
+    assert.ok(runPopVi, 'Clicking running model trigger must open prism-chat-running-model-menu');
+    runPopVi.querySelectorAll('.ag-prism-model-opt').find((o) => o.getAttribute('data-model-id') === 'Gemini 4 Hydrogen').dispatch('click');
+    const toastVi = bodyEl.querySelector('.ag-prism-sb-toast');
+    assert.ok(toastVi && toastVi.textContent === 'Đã chuyển sang Gemini 4 Hydrogen', `vi toast must stay Vietnamese, got: ${toastVi?.textContent}`);
     assert.ok(dispatched.some((a) => a.type === 'modelSelection/modelPicked' && a.payload.model === 104));
 
     sandbox.__agPrismSidebar.sync({ sidebarStudio: 'on', language: 'en' });

@@ -27,14 +27,7 @@
   ]);
 
   const TOOL_STEP_VERB_LOCALES = Object.freeze({
-    'zh-CN': '已分析|已搜索|已运行|正在运行|已编辑|已查看|已探索|已创建|已更新|已删除|已列出|已检查|已读取|已终止|已发布|等待中|正在询问',
-    'zh-TW': '已分析|已搜尋|已執行|執行中|已編輯|已檢視|已探索|已建立|已更新|已刪除|已列出|已檢查|已讀取|已終止|已發佈|等待中|正在詢問',
-    ja: '分析済み|検索済み|実行済み|実行中|編集済み|閲覧済み|探索済み|作成済み|更新済み|削除済み|一覧取得|確認済み|読込済み|終了済み|投稿済み|待機中|質問中',
-    ko: '분석함|검색함|실행함|실행 중|편집함|조회함|탐색함|생성함|업데이트함|삭제함|목록 조회|확인함|읽음|종료함|게시함|대기 중|질문 중',
-    es: 'Analizado|Buscado|Ejecutado|Ejecutando|Editado|Visto|Explorado|Creado|Actualizado|Eliminado|Listado|Verificado|Leído|Detenido|Publicado|Esperando|Preguntando',
-    fr: 'Analysé|Recherché|Exécuté|Exécution|Modifié|Consulté|Exploré|Créé|Mis à jour|Supprimé|Listé|Vérifié|Lu|Arrêté|Publié|En attente|Demande',
-    de: 'Analysiert|Gesucht|Ausgeführt|Läuft|Bearbeitet|Angesehen|Erkundet|Erstellt|Aktualisiert|Gelöscht|Aufgelistet|Geprüft|Gelesen|Beendet|Gepostet|Wartet|Fragt',
-    tr: 'İncelendi|Arandı|Çalıştırıldı|Çalışıyor|Düzenlendi|Görüntülendi|Keşfedildi|Oluşturuldu|Güncellendi|Silindi|Listelendi|Kontrol edildi|Okundu|Sonlandırıldı|Gönderildi|Bekleniyor|Soruluyor',
+    vi: "Đã phân tích|Đã tìm kiếm|Đã chạy|Đang chạy|Đã chỉnh sửa|Đã xem|Đã khám phá|Đã tạo|Đã cập nhật|Đã xóa|Đã liệt kê|Đã kiểm tra|Đã đọc|Đã ngắt|Đã đăng|Đang chờ|Đang hỏi",
   });
 
   const TOOL_STEP_VERB_MAP = Object.create(null);
@@ -50,15 +43,8 @@
   function normalizeVerbLang(raw) {
     const s = String(raw || '').trim().toLowerCase().replace(/_/g, '-');
     if (!s || s === 'auto') return '';
-    if (s === 'zh-tw' || s === 'zh-hk' || s === 'zh-mo' || s.startsWith('zh-hant')) return 'zh-TW';
-    if (s === 'zh-cn' || s === 'zh' || s === 'yue' || s === 'zh-yue' || s.startsWith('zh-hans')) return 'zh-CN';
-    if (s === 'ja' || s.startsWith('ja-')) return 'ja';
-    if (s === 'ko' || s.startsWith('ko-')) return 'ko';
-    if (s === 'es' || s.startsWith('es-')) return 'es';
-    if (s === 'fr' || s.startsWith('fr-')) return 'fr';
-    if (s === 'de' || s.startsWith('de-')) return 'de';
-    if (s === 'tr' || s.startsWith('tr-') || s === 'turkish' || s === 'türkçe' || s === 'turkce') return 'tr';
-    if (s === 'en' || s.startsWith('en-')) return 'en';
+    if (s === 'vi' || s.startsWith('vi-') || s === 'vietnamese' || s === 'tieng viet' || s === 'tiếng việt') return 'vi';
+    if (s === 'en' || s.startsWith('en-') || s === 'english') return 'en';
     return '';
   }
 

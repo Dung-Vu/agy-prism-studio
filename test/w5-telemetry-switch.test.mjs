@@ -617,7 +617,7 @@ test('W5-3 (domBus attribute switch + LRU 32 cap): detects data-cascade-id mutat
   }
 });
 
-test('W5-4 (Issue #110 i18n): periodic-picker 8-locale tierNonPlanner & unrelNonPlanner clearly guide unlocking #0 Orch with 0 CJK leaks in non-CJK locales', () => {
+test('W5-4 (Issue #110 i18n): periodic-picker vi + en tierNonPlanner & unrelNonPlanner clearly guide unlocking #0 Orch with 0 CJK leaks', () => {
   const pickerSrc = fs.readFileSync(path.join(ROOT, 'vendor', 'periodic-picker', 'periodic-picker.js'), 'utf8');
   const startIdx = pickerSrc.indexOf('var PP_I18N = ');
   assert.ok(startIdx >= 0, 'PP_I18N dictionary must exist in periodic-picker.js');
@@ -626,11 +626,10 @@ test('W5-4 (Issue #110 i18n): periodic-picker 8-locale tierNonPlanner & unrelNon
   const block = pickerSrc.slice(startIdx, endIdx);
   const PP_I18N = new Function(`${block}; return PP_I18N;`)();
 
-  const CANONICAL_9 = ['zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'es', 'fr', 'de', 'tr'];
-  const NON_CJK = new Set(['en', 'ko', 'es', 'fr', 'de', 'tr']);
+  const CANONICAL_2 = ['vi', 'en'];
   const CJK_RE = /[\u3400-\u9FFF\uF900-\uFAFF]/;
 
-  for (const loc of CANONICAL_9) {
+  for (const loc of CANONICAL_2) {
     const pack = PP_I18N[loc];
     assert.ok(pack, `PP_I18N missing locale ${loc}`);
     for (const key of ['tierNonPlanner', 'unrelNonPlanner']) {
@@ -639,14 +638,12 @@ test('W5-4 (Issue #110 i18n): periodic-picker 8-locale tierNonPlanner & unrelNon
       assert.ok(val.includes('#0'), `PP_I18N[${loc}].${key} must mention #0 unlock hint (got "${val}")`);
       assert.ok(/orch/i.test(val), `PP_I18N[${loc}].${key} must mention Orch (got "${val}")`);
       assert.equal(/NON-PLANNER/i.test(val), false, `PP_I18N[${loc}].${key} should replace cryptic NON-PLANNER label (got "${val}")`);
-      if (NON_CJK.has(loc)) {
-        assert.equal(CJK_RE.test(val), false, `PP_I18N[${loc}].${key} must have 0 CJK chars (got "${val}")`);
-      }
+      assert.equal(CJK_RE.test(val), false, `PP_I18N[${loc}].${key} must have 0 CJK chars (got "${val}")`);
     }
   }
 });
 
-test('W6-Footer-UX: decoupled footerTier/barTier 6-tier layout, compact vs both quota mode, 180ms hover preview + click pin coexistence, 9-locale settings & 0 leaks', async () => {
+test('W6-Footer-UX: decoupled footerTier/barTier 6-tier layout, compact vs both quota mode, 180ms hover preview + click pin coexistence, vi + en settings & 0 leaks', async () => {
   const cdp = require(path.join(ROOT, 'cdp.js'));
   const i18nExt = require(path.join(ROOT, 'src', 'runtime', 'i18n-ext-beta4.js'));
   const settingsExt = require(path.join(ROOT, 'src', 'runtime', 'settings-ext-beta4.js'));
@@ -660,14 +657,13 @@ test('W6-Footer-UX: decoupled footerTier/barTier 6-tier layout, compact vs both 
   assert.equal(cdp.validateConfigEntry('telemetryQuotaMode', 'both'), true);
   assert.equal(cdp.validateConfigEntry('telemetryQuotaMode', 'invalid'), false);
 
-  const CANONICAL_9 = ['zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'es', 'fr', 'de', 'tr'];
-  const NON_CJK = new Set(['en', 'ko', 'es', 'fr', 'de', 'tr']);
+  const CANONICAL_2 = ['vi', 'en'];
   const CJK_RE = /[\u3400-\u9FFF\uF900-\uFAFF]/;
-  for (const loc of CANONICAL_9) {
+  for (const loc of CANONICAL_2) {
     const d = i18nExt.getStrings(loc);
     for (const k of ['setTelemetryQuotaModeTitle', 'setTelemetryQuotaModeDesc', 'optQuotaCompact', 'optQuotaBoth']) {
       assert.ok(typeof d[k] === 'string' && d[k].trim().length > 0, `i18n-ext-beta4[${loc}].${k} must be non-empty`);
-      if (NON_CJK.has(loc)) assert.equal(CJK_RE.test(d[k]), false, `i18n-ext-beta4[${loc}].${k} leaked CJK: ${d[k]}`);
+      assert.equal(CJK_RE.test(d[k]), false, `i18n-ext-beta4[${loc}].${k} leaked CJK: ${d[k]}`);
     }
   }
 
@@ -685,7 +681,7 @@ test('W6-Footer-UX: decoupled footerTier/barTier 6-tier layout, compact vs both 
 
   const ctrl = inlineMod.createTelemetryController({ window: env.win, document: env.doc });
   try {
-    ctrl.sync({ telemetryModule: 'on', language: 'zh-CN' });
+    ctrl.sync({ telemetryModule: 'on', language: 'vi' });
     await ctrl.refresh();
 
     const bar = env.doc.getElementById('ag-prism-pulse-bar');
@@ -742,7 +738,7 @@ test('W6-Footer-UX: decoupled footerTier/barTier 6-tier layout, compact vs both 
     assert.match(sr.getElementById('context-five-quota').textContent, /^88% · /);
     assert.match(sr.getElementById('context-week-quota').textContent, /^62% · /);
     assert.match(sr.getElementById('context-speed').textContent, /73\.5 tok\/s · TTFT 0\.65s/);
-    assert.equal(sr.getElementById('context-cache').textContent, '96.9% · 24代理');
+    assert.equal(sr.getElementById('context-cache').textContent, '96.9% · 24 sub');
     assert.equal(sr.getElementById('context-percent').textContent, '88%');
 
     // 3) Hover preview (180ms open / 220ms leave close) + click pin coexistence
@@ -805,7 +801,7 @@ test('W6-Footer-UX: decoupled footerTier/barTier 6-tier layout, compact vs both 
     settingsExt.sync(sec, {
       doc: env.doc,
       win: env.win,
-      lang: 'zh-CN',
+      lang: 'vi',
       ui: {},
       effVal: (k) => cfgState[k],
       saveSetting: (k, v) => { cfgState[k] = v; saved.push([k, v]); },

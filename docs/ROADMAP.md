@@ -28,7 +28,7 @@
 - **Core Focus / 核心聚焦**:
   1. **Optical Craft & Motion Order**: 4 dark & daylight themes, damped spring choreography, lightweight WebGL2 optical accents, and isolated Shadow DOM / `#ag-prism-overlay-portal` overlays. *(光学质感与动效秩序：4 套深浅配色、弹簧动效与隔离浮层)*
   2. **Zero-Degradation Lightweight Performance**: Keep 300Hz fluidity and frosted glass intact in default tiers via compile-time flattening, on-demand channels (`0 B` when off), `OffscreenCanvas` workers, and hot-path pruning. *(性能轻量与零负优化：默认档坚守 300Hz 与毛玻璃质感，关闭态 0 B)*
-  3. **9-Locale First-Class Support**: Full-stack synchronized coverage across `en` / `zh-CN` / `zh-TW` / `ja` / `ko` / `es` / `fr` / `de` / `tr` (`0` CJK characters in non-CJK locales). *(9 语种一等公民体验，非 CJK 语种 0 汉字)*
+  3. **Vietnamese-Primary (`vi + en`) Support**: Full-stack synchronized coverage for `vi` (default & sole visible UI locale) and `en` (source, fallback, and native host restoration), with `0` CJK characters in UI/dictionaries (see [`ADR-007`](./adr/ADR-007-vietnamese-primary-locale-vi-en.md)). *(越南语主语言 `vi` + 英文 `en` 双语覆盖，严格 0 汉字)*
   4. **Telemetry & Core Workbench Interaction**: 512K context vial, dual-window quota forecasts, effort slider, 2D/3D periodic model picker, Omni viewer, thought translator, slash commands, and workbench enhancements. *(上下文遥测与核心工作台增效)*
 
 - **Non-Goals / 明确不做的事** (Proposals crossing these boundaries stay outside the main repository; downstream `GPL-3.0-only` forks or independent companion tools are welcome):
@@ -43,7 +43,7 @@
 
 To prevent channel collisions and core bundle bloat, every injected module is governed by [`src/channels/registry.cjs`](../src/channels/registry.cjs) as the single source of truth and enforced by [`test/gates/bundle-budget.test.mjs`](../test/gates/bundle-budget.test.mjs):
 
-- **Core Entry `Ch1` (Core Runtime)**: Hard ceiling **`< 390,000 B`** (W6 ratchet `<= 389,200 B`; `crystal-prism-core.js` resides in `Ch14`, current baseline `auto = 378,896 B`). Non-first-paint heavy modules must never be added to `Ch1`. *(主入口硬上限 `< 390,000 B`，严禁塞入非首屏重模块)*
+- **Core Entry `Ch1` (Core Runtime)**: Hard ceiling **`< 390,000 B`** (W6 ratchet `<= 389,200 B`; `crystal-prism-core.js` resides in `Ch14`, current baseline `auto = 381,291 B`, `vi = 381,493 B`, `en = 381,287 B`). Non-first-paint heavy modules must never be added to `Ch1`. *(主入口硬上限 `< 390,000 B`，严禁塞入非首屏重模块)*
 - **Allocated On-Demand / Deferred Channels (17 channels total: `Ch2`–`Ch17`, incl. `Ch4.5`)**:
 
 | Channel | ID | Module Label | Tier | Primary Config Keys | Budget (`budgetBytes`) | Default State |

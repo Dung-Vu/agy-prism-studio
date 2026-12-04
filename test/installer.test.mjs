@@ -1141,6 +1141,7 @@ test(
         setupAsm,
         path.join(ROOT_DIR, 'installer', 'common', 'MiniJson.cs'),
         path.join(ROOT_DIR, 'installer', 'common', 'CdpClient.cs'),
+        path.join(ROOT_DIR, 'installer', 'common', 'InstallerStrings.cs'),
         path.join(ROOT_DIR, 'installer', 'common', 'RuntimeChannels.cs'),
         path.join(ROOT_DIR, 'installer', 'common', 'InstallManifest.cs'),
         path.join(ROOT_DIR, 'installer', 'setup', 'Program.cs'),
@@ -1299,7 +1300,7 @@ test('interactive GUI installers require explicit user confirmation before insta
   );
   assert.match(winInitMatch[0], /PrepareInstallChoiceAsync\s*\(/);
   assert.match(winSrc, /_installBtn\.Click\s*\+=\s*async\s*\(s,\s*e\)\s*=>\s*await\s+ExecuteInstallAsync\(\)/);
-  assert.match(winSrc, /_closeBtn\.Text\s*=\s*InstallerI18n\.Tr\("取消",\s*"Cancel"\)/);
+  assert.match(winSrc, /_closeBtn\.Text\s*=\s*InstallerI18n\.Tr\("Hủy",\s*"Cancel"\)/);
 
   const macSrc = fs.readFileSync(path.join(ROOT_DIR, 'installer', 'macos', 'Setup', 'main.swift'), 'utf8');
   const macInitMatch = macSrc.match(/private\s+func\s+startInitialAction\(\)[\s\S]*?\n\s{4}\}/);
@@ -1311,7 +1312,7 @@ test('interactive GUI installers require explicit user confirmation before insta
   );
   assert.match(macInitMatch[0], /prepareInstallChoice\s*\(/);
   assert.match(macSrc, /#selector\(handleInstallClick\)/);
-  assert.match(macSrc, /closeBtn\s*=\s*NSButton\(\s*title:\s*(?:"取消"|InstallerI18n\.tr\("取消",\s*"Cancel"\))/);
+  assert.match(macSrc, /closeBtn\s*=\s*NSButton\(\s*title:\s*(?:"Hủy"|InstallerI18n\.tr\("Hủy",\s*"Cancel"\))/);
 });
 
 test('Windows InstallerForm configures 96-DPI AutoScaleDimensions with AutoScaleMode.Dpi and safe button margins (#28)', () => {
@@ -1903,17 +1904,18 @@ test(
   }
 );
 
-test('Windows C# installer & watcher bilingual i18n coverage: InstallerI18n contract, key UI/dialog English pairs, and zero untranslated CJK literals (#37)', () => {
+test('Windows C# installer & watcher bilingual vi/en i18n coverage: InstallerI18n contract, key UI/dialog English+Vietnamese pairs, and zero CJK string literals (#37)', () => {
   const cdpCs = fs.readFileSync(path.join(ROOT_DIR, 'installer', 'common', 'CdpClient.cs'), 'utf8');
+  const installerStringsCs = fs.readFileSync(path.join(ROOT_DIR, 'installer', 'common', 'InstallerStrings.cs'), 'utf8');
   const setupCs = fs.readFileSync(path.join(ROOT_DIR, 'installer', 'setup', 'Program.cs'), 'utf8');
   const watcherCs = fs.readFileSync(path.join(ROOT_DIR, 'installer', 'watcher', 'Program.cs'), 'utf8');
 
   // 1. Unified InstallerI18n engine contract
   assert.ok(cdpCs.includes('public static class InstallerI18n'));
-  assert.ok(cdpCs.includes('public static bool IsZhUi'));
+  assert.ok(cdpCs.includes('public static bool IsViUi'));
   assert.ok(cdpCs.includes('public static void SetPreferredLang(string lang)'));
-  assert.ok(cdpCs.includes('public static string Tr(string zh, string en)'));
-  assert.ok(cdpCs.includes('public static string TrFormat(string zhFormat, string enFormat, params object[] args)'));
+  assert.ok(cdpCs.includes('public static string Tr(string vi, string en)'));
+  assert.ok(cdpCs.includes('public static string TrFormat(string viFormat, string enFormat, params object[] args)'));
   assert.ok(cdpCs.includes('public static bool TryParseLangArg('));
   assert.ok(cdpCs.includes('AG_PRISM_LANG'));
   assert.ok(cdpCs.includes('CultureInfo.CurrentUICulture'));
@@ -1921,9 +1923,9 @@ test('Windows C# installer & watcher bilingual i18n coverage: InstallerI18n cont
   assert.ok(cdpCs.includes('GetCdpRelaunchPromptText()'));
 
   // 2. CLI --lang / --help & WinForms UseMnemonic safety
-  assert.ok(setupCs.includes('InstallerI18n.TryParseLangArg('), 'Setup ParseArgs must support --lang en|zh and --lang=en|zh');
+  assert.ok(setupCs.includes('InstallerI18n.TryParseLangArg('), 'Setup ParseArgs must support --lang en|vi and --lang=en|vi');
   assert.ok(setupCs.includes('BuildHelpText()'), 'Setup must provide bilingual --help output');
-  assert.ok(watcherCs.includes('InstallerI18n.TryParseLangArg('), 'Watcher Main must support --lang en|zh and --lang=en|zh');
+  assert.ok(watcherCs.includes('InstallerI18n.TryParseLangArg('), 'Watcher Main must support --lang en|vi and --lang=en|vi');
   assert.ok(watcherCs.includes('BuildHelpText()'), 'Watcher must provide bilingual --help output');
   assert.ok(setupCs.includes('_uninstallBtn.UseMnemonic = false;'), 'WinForms buttons with & must disable mnemonic prefix');
   assert.ok(setupCs.includes('_closeBtn.UseMnemonic = false;'), 'WinForms buttons with & must disable mnemonic prefix');
@@ -1946,15 +1948,8 @@ test('Windows C# installer & watcher bilingual i18n coverage: InstallerI18n cont
   assert.ok(cdpCs.includes('"Obsidian Prism · Restore UI Connection"'));
   assert.ok(cdpCs.includes('Reopen Antigravity now to restore the Obsidian Prism interface?'));
 
-  // 4. Static audit: every non-comment CJK string literal in the 3 C# files must be inside InstallerI18n.Tr/TrFormat
-  // (except explicit CJK keyword matching in IndexOf), and every Tr/TrFormat call must have a clean non-CJK English second arg.
-  const allowedMatchKeywords = new Set([
-    '符号链接',
-    '重解析点',
-    '正由另一进程使用',
-    '拒绝访问',
-    '[✓] 已注入 obsidian-prism:',
-  ]);
+  // 4. Static audit: zero CJK string literals across all 4 C# files, and every Tr/TrFormat call has clean vi + en arguments.
+  const allowedMatchKeywords = new Set();
 
   function stripCommentsPreserveLines(src) {
     let out = '';
@@ -2082,6 +2077,7 @@ test('Windows C# installer & watcher bilingual i18n coverage: InstallerI18n cont
 
   for (const [label, rawSrc] of [
     ['installer/common/CdpClient.cs', cdpCs],
+    ['installer/common/InstallerStrings.cs', installerStringsCs],
     ['installer/setup/Program.cs', setupCs],
     ['installer/watcher/Program.cs', watcherCs],
   ]) {
@@ -2090,7 +2086,9 @@ test('Windows C# installer & watcher bilingual i18n coverage: InstallerI18n cont
     assert.ok(trCalls.length > 0, `${label} must contain InstallerI18n.Tr/TrFormat calls`);
     for (const c of trCalls) {
       assert.ok(c.args.length >= 2, `${label} Tr call missing English arg: ${c.args[0]}`);
+      assert.ok(c.args[0].length > 2, `${label} Tr call has empty Vietnamese arg for: ${c.args[1]}`);
       assert.ok(c.args[1].length > 2, `${label} Tr call has empty English arg for: ${c.args[0]}`);
+      assert.equal(/[\u4e00-\u9fa5]/.test(c.args[0]), false, `${label} Vietnamese branch must not contain CJK: ${c.args[0]}`);
       assert.equal(/[\u4e00-\u9fa5]/.test(c.args[1]), false, `${label} English branch must not contain CJK: ${c.args[1]}`);
     }
 
@@ -2163,27 +2161,27 @@ test(
           '    res["cultureJa"] = InstallerI18n.EffectiveLang;',
           '    Thread.CurrentThread.CurrentUICulture = new CultureInfo("zh-CN");',
           '    res["cultureZhCn"] = InstallerI18n.EffectiveLang;',
-          '    res["captionZh"] = CdpHelper.GetCdpRelaunchPromptCaption();',
-          '    res["textZh"] = CdpHelper.GetCdpRelaunchPromptText();',
-          '    Thread.CurrentThread.CurrentUICulture = new CultureInfo("zh-TW");',
-          '    res["cultureZhTw"] = InstallerI18n.EffectiveLang;',
+          '    Thread.CurrentThread.CurrentUICulture = new CultureInfo("vi-VN");',
+          '    res["cultureViVn"] = InstallerI18n.EffectiveLang;',
+          '    res["captionVi"] = CdpHelper.GetCdpRelaunchPromptCaption();',
+          '    res["textVi"] = CdpHelper.GetCdpRelaunchPromptText();',
           '    Environment.SetEnvironmentVariable("AG_PRISM_LANG", "en");',
-          '    res["envEnOverZh"] = InstallerI18n.EffectiveLang;',
+          '    res["envEnOverVi"] = InstallerI18n.EffectiveLang;',
           '    Thread.CurrentThread.CurrentUICulture = new CultureInfo("en-US");',
-          '    Environment.SetEnvironmentVariable("AG_PRISM_LANG", "zh-CN");',
-          '    res["envZhOverEn"] = InstallerI18n.EffectiveLang;',
+          '    Environment.SetEnvironmentVariable("AG_PRISM_LANG", "vi-VN");',
+          '    res["envViOverEn"] = InstallerI18n.EffectiveLang;',
           '    InstallerI18n.SetPreferredLang("en");',
-          '    res["explicitEnOverEnvZh"] = InstallerI18n.EffectiveLang;',
+          '    res["explicitEnOverEnvVi"] = InstallerI18n.EffectiveLang;',
           '    Environment.SetEnvironmentVariable("AG_PRISM_LANG", "en");',
-          '    InstallerI18n.SetPreferredLang("zh");',
-          '    res["explicitZhOverEnvEn"] = InstallerI18n.EffectiveLang;',
+          '    InstallerI18n.SetPreferredLang("vi");',
+          '    res["explicitViOverEnvEn"] = InstallerI18n.EffectiveLang;',
           '    string parsed1 = null, parsed2 = null;',
           '    string[] a1 = new string[] { "--lang", "en" }; int i1 = 0;',
           '    bool ok1 = InstallerI18n.TryParseLangArg(a1, ref i1, out parsed1);',
-          '    string[] a2 = new string[] { "--lang=zh-CN" }; int i2 = 0;',
+          '    string[] a2 = new string[] { "--lang=vi-VN" }; int i2 = 0;',
           '    bool ok2 = InstallerI18n.TryParseLangArg(a2, ref i2, out parsed2);',
           '    res["parsePairOk"] = ok1 && i1 == 1 && parsed1 == "en";',
-          '    res["parseEqOk"] = ok2 && i2 == 0 && parsed2 == "zh-CN";',
+          '    res["parseEqOk"] = ok2 && i2 == 0 && parsed2 == "vi-VN";',
           '    var widths = new Dictionary<string, object>(StringComparer.Ordinal);',
           '    widths["uninstallEn"] = MeasureNoPrefix("Uninstall & Reset", "Segoe UI", 9.5f, false);',
           '    widths["openDirEn"] = MeasureNoPrefix("Open Config Dir", "Segoe UI", 9.5f, false);',
@@ -2222,12 +2220,12 @@ test(
       const out = JSON.parse(execFileSync(probeExe, [], { encoding: 'utf8' }));
       assert.equal(out.cultureEn, 'en');
       assert.equal(out.cultureJa, 'en');
-      assert.equal(out.cultureZhCn, 'zh');
-      assert.equal(out.cultureZhTw, 'zh');
-      assert.equal(out.envEnOverZh, 'en');
-      assert.equal(out.envZhOverEn, 'zh');
-      assert.equal(out.explicitEnOverEnvZh, 'en');
-      assert.equal(out.explicitZhOverEnvEn, 'zh');
+      assert.equal(out.cultureZhCn, 'en');
+      assert.equal(out.cultureViVn, 'vi');
+      assert.equal(out.envEnOverVi, 'en');
+      assert.equal(out.envViOverEn, 'vi');
+      assert.equal(out.explicitEnOverEnvVi, 'en');
+      assert.equal(out.explicitViOverEnvEn, 'vi');
       assert.equal(out.parsePairOk, true);
       assert.equal(out.parseEqOk, true);
 
@@ -2236,8 +2234,10 @@ test(
       assert.equal(/[\u4e00-\u9fa5]/.test(out.textEn), false);
       assert.ok(out.textEn.includes('--remote-debugging-port=0'));
       assert.ok(out.textEn.includes('Obsidian Prism'));
-      assert.ok(out.captionZh.includes('恢复界面连接'));
-      assert.ok(out.textZh.includes('--remote-debugging-port=0'));
+      assert.equal(/[\u4e00-\u9fa5]/.test(out.captionVi), false);
+      assert.equal(/[\u4e00-\u9fa5]/.test(out.textVi), false);
+      assert.ok(out.captionVi.includes('Khôi phục kết nối giao diện'));
+      assert.ok(out.textVi.includes('--remote-debugging-port=0'));
 
       // Verify English WinForms button labels fit comfortably inside 96-DPI button widths with >= 12px horizontal padding
       assert.ok(out.widths.uninstallEn <= 136 - 12, `Uninstall & Reset width ${out.widths.uninstallEn}px exceeds safe fit in 136px`);
@@ -2252,7 +2252,7 @@ test(
 );
 
 test(
-  'Windows installer.exe & watcher.exe E2E bilingual CLI (--lang en|zh, AG_PRISM_LANG, --help, English install/uninstall/watch.log) (#37)',
+  'Windows installer.exe & watcher.exe E2E bilingual CLI (--lang en|vi, AG_PRISM_LANG, --help, English install/uninstall/watch.log) (#37)',
   { skip: process.platform !== 'win32' ? 'Windows-only installer.exe bilingual E2E test' : false },
   async () => {
     const workDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-prism-i18n-e2e-'));
@@ -2260,9 +2260,9 @@ test(
     const installDir = path.join(workDir, 'installed');
     const nativePluginDir = path.join(workDir, 'plugins', 'obsidian-prism');
     const outHelpEn = path.join(workDir, 'help-en.txt');
-    const outHelpZh = path.join(workDir, 'help-zh.txt');
+    const outHelpVi = path.join(workDir, 'help-vi.txt');
     const outStatusEnvEn = path.join(workDir, 'status-env-en.json');
-    const outStatusCliZh = path.join(workDir, 'status-cli-zh.json');
+    const outStatusCliVi = path.join(workDir, 'status-cli-vi.json');
     const outStatusCliEn = path.join(workDir, 'status-cli-en.json');
     const outInstallEn = path.join(workDir, 'install-en.json');
     const outUninstallEn = path.join(workDir, 'uninstall-en.json');
@@ -2273,15 +2273,16 @@ test(
       buildInstaller({ outputPath: installerExe });
       const port = await mockCdp.start();
 
-      // 1. --help in English and Chinese
+      // 1. --help in English and Vietnamese
       await runExe(installerExe, ['--help', '--lang', 'en', '--out', outHelpEn], 10000);
-      await runExe(installerExe, ['--help', '--lang=zh', '--out', outHelpZh], 10000);
+      await runExe(installerExe, ['--help', '--lang=vi', '--out', outHelpVi], 10000);
       const helpEn = fs.readFileSync(outHelpEn, 'utf8');
-      const helpZh = fs.readFileSync(outHelpZh, 'utf8');
+      const helpVi = fs.readFileSync(outHelpVi, 'utf8');
       assert.equal(/[\u4e00-\u9fa5]/.test(helpEn), false, `English --help must not contain CJK: ${helpEn}`);
+      assert.equal(/[\u4e00-\u9fa5]/.test(helpVi), false, `Vietnamese --help must not contain CJK: ${helpVi}`);
       assert.ok(helpEn.includes('Obsidian Prism Installer for Windows'));
-      assert.ok(helpEn.includes('--lang <zh|en>'));
-      assert.ok(helpZh.includes('黑曜棱镜') && helpZh.includes('--lang <zh|en>'));
+      assert.ok(helpEn.includes('--lang <vi|en>'));
+      assert.ok(helpVi.includes('Trình cài đặt Obsidian Prism cho Windows') && helpVi.includes('--lang <vi|en>'));
 
       // 2. Priority check via --status: CLI --lang overrides AG_PRISM_LANG
       await runExe(
@@ -2294,21 +2295,21 @@ test(
 
       await runExe(
         installerExe,
-        ['--status', '--lang=zh', '--install-dir', installDir, '--plugin-dir', nativePluginDir, '--out', outStatusCliZh],
+        ['--status', '--lang=vi', '--install-dir', installDir, '--plugin-dir', nativePluginDir, '--out', outStatusCliVi],
         10000,
         { ...process.env, AG_PRISM_LANG: 'en' }
       );
-      assert.equal(JSON.parse(fs.readFileSync(outStatusCliZh, 'utf8')).uiLang, 'zh');
+      assert.equal(JSON.parse(fs.readFileSync(outStatusCliVi, 'utf8')).uiLang, 'vi');
 
       await runExe(
         installerExe,
         ['--status', '--lang', 'en', '--install-dir', installDir, '--plugin-dir', nativePluginDir, '--out', outStatusCliEn],
         10000,
-        { ...process.env, AG_PRISM_LANG: 'zh' }
+        { ...process.env, AG_PRISM_LANG: 'vi' }
       );
       assert.equal(JSON.parse(fs.readFileSync(outStatusCliEn, 'utf8')).uiLang, 'en');
 
-      // 3. Silent install in English mode (--lang=en overriding AG_PRISM_LANG=zh) -> English result & English watch.log
+      // 3. Silent install in English mode (--lang=en overriding AG_PRISM_LANG=vi) -> English result & English watch.log
       await runExe(
         installerExe,
         [
@@ -2327,7 +2328,7 @@ test(
           outInstallEn,
         ],
         20000,
-        { ...process.env, AG_PRISM_LANG: 'zh' }
+        { ...process.env, AG_PRISM_LANG: 'vi' }
       );
 
       const installEnRes = JSON.parse(fs.readFileSync(outInstallEn, 'utf8'));
@@ -2349,7 +2350,7 @@ test(
 
       // 4. Watcher --help --lang en
       const watcherExe = path.join(installDir, 'obsidian-prism-watcher.exe');
-      await runExe(watcherExe, ['--help', '--lang', 'en', '--out', outWatcherHelpEn], 10000, { ...process.env, AG_PRISM_LANG: 'zh' });
+      await runExe(watcherExe, ['--help', '--lang', 'en', '--out', outWatcherHelpEn], 10000, { ...process.env, AG_PRISM_LANG: 'vi' });
       const watcherHelpEn = fs.readFileSync(outWatcherHelpEn, 'utf8');
       assert.equal(/[\u4e00-\u9fa5]/.test(watcherHelpEn), false);
       assert.ok(watcherHelpEn.includes('Obsidian Prism Background Watcher'));
@@ -2707,9 +2708,9 @@ test(
       assert.equal(res.manifestDefaultCount, Object.keys(cdp.DEFAULT_CONFIG).length);
       assert.equal(res.manifestValidatorCount, Object.keys(cdp.VALIDATORS).length);
 
-      // Reconcile & tolerance checks on readBefore
-      assert.equal(res.readBefore.language, 'zh-CN');
-      assert.equal(res.readBefore.lang, 'zh-CN');
+      // Reconcile & tolerance checks on readBefore (retired yue ignored -> manifest default 'auto')
+      assert.equal(res.readBefore.language, 'auto');
+      assert.equal(res.readBefore.lang, 'auto');
       assert.equal(res.readBefore.palette, 'warm');
       assert.equal(res.readBefore.performanceMode, 'performance');
       assert.equal(res.readBefore.ignoreReducedMotion, true);

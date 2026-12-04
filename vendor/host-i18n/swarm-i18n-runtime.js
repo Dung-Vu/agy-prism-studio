@@ -42,7 +42,7 @@
  var SAFE_ATTR_ONLY_CLASSES = { 'msg-channel': 1, mention: 1, 'o2-sttag': 1, 'hv-row': 1 };
  var BUILTIN_THREAD_TITLES = { Other: 1, Tasks: 1, 'Needs you': 1, Stuck: 1, 'Waiting on @coordinator': 1 };
   var RE_RMETA_EN = /^(\d+) of (\d+) tasks done$/;
-  var RE_RMETA_ZH = /^(\d+) \/ (\d+) 项任务已完成$/;
+  var RE_RMETA_VI = /^(\d+) \/ (\d+) tác vụ đã xong$/;
   function hasClass(el, cls) {
     if (!el || el.nodeType !== 1) return false;
     if (el.classList && typeof el.classList.contains === 'function') {
@@ -823,10 +823,9 @@
     try {
       if (node.nodeValue === rec.translated) {
        node.nodeValue = rec.orig;
-      } else if (rec.isRmeta && typeof node.nodeValue === 'string' && RE_RMETA_ZH.test(node.nodeValue) && RE_RMETA_EN.test(rec.orig)) {
-       // 兼容 hive.js:742 对 .o2-rmeta 执行过 .replace(/^\d+/, f.done) 原位更新
-       node.nodeValue = node.nodeValue.replace(RE_RMETA_ZH, '$1 of $2 tasks done');
-  }
+      } else if (rec.isRmeta && typeof node.nodeValue === 'string' && RE_RMETA_VI.test(node.nodeValue) && RE_RMETA_EN.test(rec.orig)) {
+       node.nodeValue = node.nodeValue.replace(RE_RMETA_VI, '$1 of $2 tasks done');
+      }
         } catch (_) {}
      origTextByNode.delete(node);
   }

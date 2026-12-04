@@ -22,8 +22,7 @@ const i18nCore = require(path.join(ROOT, 'i18n-core.js'));
 const motionEngine = require(path.join(ROOT, 'motion-engine.js'));
 const pulseVialBridge = require(path.join(ROOT, 'pulse-vial-bridge.js'));
 
-const CANONICAL_9_LOCALES = ['zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'es', 'fr', 'de', 'tr'];
-const NON_CJK_LOCALES = ['en', 'ko', 'es', 'fr', 'de', 'tr'];
+const CANONICAL_LOCALES = ['vi', 'en'];
 const CJK_RE = /[\u3400-\u9FFF\uF900-\uFAFF]/;
 const FORBIDDEN_TERM_RE = /八方旅人|octopath/i;
 
@@ -393,34 +392,33 @@ test('Issue #101 in-page ignoreReducedMotion honors motionLevel="off" top priori
   }
 });
 
-test('9-locale i18n-ext-beta4 completeness: 0 CJK leakage in non-CJK locales, 0 yue, 0 forbidden terms', () => {
-  assert.deepEqual([...i18nExt.LOCALES], CANONICAL_9_LOCALES);
+test('vi + en i18n-ext-beta4 completeness: 0 CJK leakage in vi/en, 0 yue, 0 forbidden terms', () => {
+  assert.deepEqual([...i18nExt.LOCALES], CANONICAL_LOCALES);
   const keys = Object.keys(i18nExt.TABLE);
   assert.ok(keys.length >= 16);
 
   for (const k of keys) {
-    assert.equal(i18nExt.TABLE[k].length, 9, `Key ${k} must have exactly 9 locale entries`);
+    assert.equal(i18nExt.TABLE[k].length, CANONICAL_LOCALES.length, `Key ${k} must have exactly 2 locale entries [vi, en]`);
   }
 
-  for (const loc of CANONICAL_9_LOCALES) {
+  for (const loc of CANONICAL_LOCALES) {
     const dict = i18nExt.getStrings(loc);
     for (const k of keys) {
       assert.ok(typeof dict[k] === 'string' && dict[k].trim().length > 0, `i18n-ext-beta4[${loc}].${k} must be non-empty`);
       assert.equal(FORBIDDEN_TERM_RE.test(dict[k]), false, `Forbidden term in ${loc}.${k}`);
-      if (NON_CJK_LOCALES.includes(loc)) {
-        assert.equal(CJK_RE.test(dict[k]), false, `CJK char leaked into non-CJK locale ${loc}.${k}: "${dict[k]}"`);
-      }
+      assert.equal(CJK_RE.test(dict[k]), false, `CJK char leaked into ${loc}.${k}: "${dict[k]}"`);
     }
   }
-  assert.equal(i18nExt.normalizeLocale('yue'), 'zh-CN');
-  assert.equal(i18nExt.normalizeLocale('tr-TR'), 'tr');
+  assert.equal(i18nExt.normalizeLocale('vi-VN'), 'vi');
+  assert.equal(i18nExt.normalizeLocale('yue'), 'en');
+  assert.equal(i18nExt.normalizeLocale('tr-TR'), 'en');
 });
 
 test('Settings panel beta.4 extension mounts ignoreReducedMotion, chatFont & codeFont custom controls with opt-in local font probe and live persistence', async () => {
   const { doc } = createSettingsMiniDom();
   const state = {
     ...settingsPanel.getDefaultSettingsPatch(),
-    language: 'zh-CN',
+    language: 'vi',
     ignoreReducedMotion: false,
     chatFont: 'default',
     chatFontCustom: '',

@@ -171,20 +171,20 @@ namespace AgyClaudeStyle.Watcher
         private static string BuildHelpText()
         {
             return InstallerI18n.Tr(
-                "Obsidian Prism 后台守护进程 (obsidian-prism-watcher)\r\n" +
-                "用法: obsidian-prism-watcher.exe [选项]\r\n\r\n" +
-                "选项:\r\n" +
-                "  --watch               持续监听并自动注入 Antigravity 窗口（默认）\r\n" +
-                "  --once                立即执行一次注入并退出\r\n" +
-                "  --remove              移除已注入界面并停止守护进程\r\n" +
-                "  --dir <目录>          指定守护资源目录\r\n" +
-                "  --plugin-dir <目录>   指定原生插件目录\r\n" +
-                "  --cdp-port <端口>     指定 CDP 调试端口\r\n" +
-                "  --no-native-daemon    禁用自动拉起本地守护服务\r\n" +
-                "  --no-relaunch-prompt  禁用裸启重开提示弹窗\r\n" +
-                "  --lang <zh|en>        指定界面/日志语言（覆盖 AG_PRISM_LANG 与系统语言）\r\n" +
-                "  --out <文件>          将结果输出到指定文件\r\n" +
-                "  --help, -h            显示此帮助信息",
+                "Watcher nền Obsidian Prism (obsidian-prism-watcher)\r\n" +
+                "Cách dùng: obsidian-prism-watcher.exe [tùy chọn]\r\n\r\n" +
+                "Tùy chọn:\r\n" +
+                "  --watch               Theo dõi liên tục và nạp vào cửa sổ Antigravity (mặc định)\r\n" +
+                "  --once                Nạp một lần rồi thoát\r\n" +
+                "  --remove              Gỡ giao diện đã nạp và dừng Watcher đang chạy\r\n" +
+                "  --dir <dir>           Chỉ định thư mục Watcher\r\n" +
+                "  --plugin-dir <dir>    Chỉ định thư mục plugin gốc\r\n" +
+                "  --cdp-port <port>     Chỉ định cổng gỡ lỗi CDP\r\n" +
+                "  --no-native-daemon    Không tự động khởi chạy daemon nền cục bộ\r\n" +
+                "  --no-relaunch-prompt  Tắt hộp thoại nhắc mở lại khi khởi chạy thiếu cờ CDP\r\n" +
+                "  --lang <vi|en>        Đặt ngôn ngữ giao diện/log (ghi đè AG_PRISM_LANG và hệ thống)\r\n" +
+                "  --out <file>          Ghi kết quả ra tệp chỉ định\r\n" +
+                "  --help, -h            Hiển thị thông báo trợ giúp này",
                 "Obsidian Prism Background Watcher (obsidian-prism-watcher)\r\n" +
                 "Usage: obsidian-prism-watcher.exe [options]\r\n\r\n" +
                 "Options:\r\n" +
@@ -196,7 +196,7 @@ namespace AgyClaudeStyle.Watcher
                 "  --cdp-port <port>     Specify CDP debug port\r\n" +
                 "  --no-native-daemon    Do not auto-start local background daemon\r\n" +
                 "  --no-relaunch-prompt  Disable bare-launch relaunch prompt\r\n" +
-                "  --lang <zh|en>        Set UI/log language (overrides AG_PRISM_LANG and OS locale)\r\n" +
+                "  --lang <vi|en>        Set UI/log language (overrides AG_PRISM_LANG and OS locale)\r\n" +
                 "  --out <file>          Write result to the specified file\r\n" +
                 "  --help, -h            Show this help message"
             );
@@ -281,9 +281,8 @@ namespace AgyClaudeStyle.Watcher
                     outFile,
                     false,
                     InstallerI18n.Tr(
-                        "未找到调试端口文件，Antigravity 可能未运行",
-                        "Debug port file not found; Antigravity may not be running"
-                    ),
+                        "Không tìm thấy tệp cổng gỡ lỗi; Antigravity có thể chưa chạy",
+                        "Debug port file not found; Antigravity may not be running"),
                     null
                 );
                 return 1;
@@ -296,9 +295,8 @@ namespace AgyClaudeStyle.Watcher
                     outFile,
                     false,
                     InstallerI18n.Tr(
-                        "未找到 Antigravity 窗口页面",
-                        "No Antigravity window pages found"
-                    ),
+                        "Không tìm thấy trang cửa sổ Antigravity nào",
+                        "No Antigravity window pages found"),
                     null
                 );
                 return 1;
@@ -481,7 +479,7 @@ namespace AgyClaudeStyle.Watcher
 
                 PluginManifest manifest = PluginManifest.Load(_baseDir);
                 Log(InstallerI18n.TrFormat(
-                    "[*] Obsidian Prism (obsidian-prism) 守护模式启动 (PID {0})，每 2 秒检查一次窗口",
+                    "[*] Watcher Obsidian Prism (obsidian-prism) đã khởi chạy (PID {0}), kiểm tra cửa sổ mỗi 2 giây",
                     "[*] Obsidian Prism (obsidian-prism) watcher started (PID {0}), polling windows every 2s",
                     selfPid
                 ));
@@ -618,7 +616,7 @@ namespace AgyClaudeStyle.Watcher
                             AttachedEntry ignored;
                             attached.TryRemove(page.Id, out ignored);
                             Log(InstallerI18n.TrFormat(
-                                "[-] 窗口已关闭: {0}",
+                                "[-] Cửa sổ đã đóng: {0}",
                                 "[-] Window closed: {0}",
                                 entry.Title
                             ));
@@ -736,7 +734,7 @@ namespace AgyClaudeStyle.Watcher
                                             try { CdpHelper.UpdateConfigBatch(_pluginDir, manifest, entriesDict); } catch { }
                                         }
                                         Log(InstallerI18n.TrFormat(
-                                            "[⚙] 批量设置已保存 ({0} 项)",
+                                            "[⚙] Đã lưu hàng loạt cài đặt ({0} mục)",
                                             "[⚙] Batch settings saved ({0} item(s))",
                                             entriesDict.Count
                                         ));
@@ -755,7 +753,7 @@ namespace AgyClaudeStyle.Watcher
                                             try { CdpHelper.UpdateConfigSetting(_pluginDir, manifest, key, vObj); } catch { }
                                         }
                                         Log(InstallerI18n.TrFormat(
-                                            "[⚙] 设置已保存: {0} = {1}",
+                                            "[⚙] Đã lưu cài đặt: {0} = {1}",
                                             "[⚙] Setting saved: {0} = {1}",
                                             key,
                                             MiniJson.Stringify(vObj, false)
@@ -798,7 +796,7 @@ namespace AgyClaudeStyle.Watcher
                         Dictionary<string, object> res = await applyAsync(entry, exprSnapshot, omniSnapshot, thoughtSnapshot, inlineDiffSnapshot, runtimeChannelsSnapshot).ConfigureAwait(false);
                         string status = (res != null && res.ContainsKey("status")) ? Convert.ToString(res["status"]) : "ok";
                         Log(InstallerI18n.TrFormat(
-                            "[✓] 已注入 obsidian-prism: {0} ({1})",
+                            "[✓] Đã nạp obsidian-prism: {0} ({1})",
                             "[✓] Injected obsidian-prism: {0} ({1})",
                             entry.Title,
                             status
@@ -816,7 +814,7 @@ namespace AgyClaudeStyle.Watcher
                             try { session.Close(); } catch { }
                         }
                         Log(InstallerI18n.TrFormat(
-                            "[!] 注入失败，稍后重试: {0} — {1}",
+                            "[!] Nạp thất bại, sẽ thử lại: {0} — {1}",
                             "[!] Injection failed, will retry: {0} — {1}",
                             CdpHelper.ShortTitle(page),
                             ex.Message
@@ -964,7 +962,7 @@ namespace AgyClaudeStyle.Watcher
                                             catch { }
                                         }
                                         Log(InstallerI18n.TrFormat(
-                                            "[↻] {0} 已变更，已热更新 {1} 个窗口",
+                                            "[↻] {0} đã thay đổi; đã nạp nóng {1} cửa sổ",
                                             "[↻] {0} changed; hot-reloaded {1} window(s)",
                                             changedName,
                                             n
@@ -973,7 +971,7 @@ namespace AgyClaudeStyle.Watcher
                                     catch (Exception ex)
                                     {
                                         Log(InstallerI18n.TrFormat(
-                                            "[!] 读取文件失败: {0}",
+                                            "[!] Đọc tệp thất bại: {0}",
                                             "[!] Failed to read file: {0}",
                                             ex.Message
                                         ));
@@ -1116,9 +1114,8 @@ namespace AgyClaudeStyle.Watcher
                                     {
                                         yieldingToDaemon = true;
                                         Log(InstallerI18n.Tr(
-                                            "[~] 检测到本地守护服务运行中，Watcher 进入热备避让态",
-                                            "[~] Local background daemon detected; Watcher entering standby mode"
-                                        ));
+                                            "[~] Đã phát hiện daemon nền cục bộ; Watcher chuyển sang chế độ dự phòng",
+                                            "[~] Local background daemon detected; Watcher entering standby mode"));
                                     }
                                 }
                                 exitEvent.Wait(750);
@@ -1128,9 +1125,8 @@ namespace AgyClaudeStyle.Watcher
                             {
                                 yieldingToDaemon = false;
                                 Log(InstallerI18n.Tr(
-                                    "[+] 本地守护服务已离线，Watcher 接管实时注入",
-                                    "[+] Local background daemon offline; Watcher taking over live injection"
-                                ));
+                                    "[+] Daemon nền cục bộ ngoại tuyến; Watcher tiếp quản nạp trực tiếp",
+                                    "[+] Local background daemon offline; Watcher taking over live injection"));
                             }
 
                             if (portProbe == null)
@@ -1160,7 +1156,7 @@ namespace AgyClaudeStyle.Watcher
                                 {
                                     lastLoggedStalePort = portProbe.RawPort.Value;
                                     Log(InstallerI18n.TrFormat(
-                                        "[!] 检测到残留无效调试端口 {0}（连接被拒绝/超时），视作无有效端口并转入裸启恢复检测",
+                                        "[!] Phát hiện cổng gỡ lỗi cũ {0} (kết nối bị từ chối/quá hạn); xem như không hoạt động và kiểm tra khôi phục khi chạy không cờ",
                                         "[!] Detected stale debug port {0} (connection refused/timed out); treating as inactive and checking bare-launch recovery",
                                         portProbe.RawPort.Value
                                     ));
@@ -1262,7 +1258,7 @@ namespace AgyClaudeStyle.Watcher
                                             if (confirmed)
                                             {
                                                 Log(InstallerI18n.TrFormat(
-                                                    "[*] 用户确认带 --remote-debugging-port=0 重新打开 Antigravity (旧 PID {0})",
+                                                    "[*] Người dùng đã xác nhận mở lại Antigravity với --remote-debugging-port=0 (PID cũ {0})",
                                                     "[*] User confirmed relaunching Antigravity with --remote-debugging-port=0 (old PID {0})",
                                                     bare.Pid
                                                 ));
@@ -1281,7 +1277,7 @@ namespace AgyClaudeStyle.Watcher
                                 {
                                     closeAllAttached();
                                     Log(InstallerI18n.TrFormat(
-                                        "[+] 连接到调试端口 {0}",
+                                        "[+] Đã kết nối tới cổng gỡ lỗi {0}",
                                         "[+] Connected to debug port {0}",
                                         livePort.Value
                                     ));
@@ -1620,7 +1616,7 @@ namespace AgyClaudeStyle.Watcher
                 if (!File.Exists(pendingPath)) return;
                 if (CdpHelper.IsUnsafeReparsePoint(pendingPath))
                 {
-                    Log(InstallerI18n.Tr("[storage-guard] 检测到不安全的待执行归档移交路径（重解析点），已拒绝执行", "[storage-guard] Refusing unsafe pending archive handoff path (reparse point)"));
+                    Log(InstallerI18n.Tr("[storage-guard] Từ chối đường dẫn bàn giao lưu trữ chờ xử lý không an toàn (reparse point)", "[storage-guard] Refusing unsafe pending archive handoff path (reparse point)"));
                     return;
                 }
                 if (!HasPendingArchiveTask()) { try { File.Delete(pendingPath); } catch { } return; }
@@ -1643,21 +1639,21 @@ namespace AgyClaudeStyle.Watcher
         {
             try
             {
-                Log(InstallerI18n.Tr("[storage-guard] Watcher 已接管离线归档/还原任务（完全脱离宿主 Job Object）", "[storage-guard] Watcher claimed offline archive/restore task (outside host Job Object)"));
+                Log(InstallerI18n.Tr("[storage-guard] Watcher đã tiếp nhận tác vụ lưu trữ/khôi phục ngoại tuyến (ngoài Job Object của Host)", "[storage-guard] Watcher claimed offline archive/restore task (outside host Job Object)"));
                 int exitCode;
                 bool timedOut;
                 string errMsg;
                 if (!TryRunConversationArchiveScript("\"--run-task=" + claimedPath + "\"", 180000, exitEvent, out exitCode, out timedOut, out errMsg))
                 {
-                    Log(InstallerI18n.TrFormat("[storage-guard] Watcher 接管离线归档/还原任务失败: {0}", "[storage-guard] Watcher archive/restore handoff failed: {0}", errMsg ?? "unknown"));
+                    Log(InstallerI18n.TrFormat("[storage-guard] Tác vụ lưu trữ/khôi phục bàn giao cho Watcher thất bại: {0}", "[storage-guard] Watcher archive/restore handoff failed: {0}", errMsg ?? "unknown"));
                 }
                 else if (timedOut)
                 {
-                    Log(InstallerI18n.Tr("[storage-guard] Watcher 接管离线归档/还原任务等待超过 180 秒，已释放协调锁", "[storage-guard] Watcher archive/restore handoff wait exceeded 180s; releasing lock"));
+                    Log(InstallerI18n.Tr("[storage-guard] Chờ bàn giao tác vụ lưu trữ/khôi phục cho Watcher quá 180 giây; đã giải phóng khóa", "[storage-guard] Watcher archive/restore handoff wait exceeded 180s; releasing lock"));
                 }
                 else
                 {
-                    Log(InstallerI18n.TrFormat("[storage-guard] Watcher 接管离线归档/还原任务完成 (exitCode={0})", "[storage-guard] Watcher archive/restore handoff finished (exitCode={0})", exitCode));
+                    Log(InstallerI18n.TrFormat("[storage-guard] Watcher đã hoàn tất tác vụ lưu trữ/khôi phục được bàn giao (exitCode={0})", "[storage-guard] Watcher archive/restore handoff finished (exitCode={0})", exitCode));
                 }
             }
             finally
@@ -1817,14 +1813,14 @@ namespace AgyClaudeStyle.Watcher
             {
                 if (!timedOut)
                 {
-                    Log(InstallerI18n.TrFormat("[storage-guard] Watcher 退出兜底自动归档已执行 (exitCode={0})", "[storage-guard] Watcher auto-archive on exit finished (exitCode={0})", exitCode));
+                    Log(InstallerI18n.TrFormat("[storage-guard] Watcher hoàn tất tự động lưu trữ khi thoát (exitCode={0})", "[storage-guard] Watcher auto-archive on exit finished (exitCode={0})", exitCode));
                 }
             }
             else if (!string.IsNullOrEmpty(errMsg) &&
                      !string.Equals(errMsg, "conversation-archive.mjs not found", StringComparison.Ordinal) &&
                      !string.Equals(errMsg, "no usable Node/Electron runtime", StringComparison.Ordinal))
             {
-                Log(InstallerI18n.TrFormat("[storage-guard] Watcher 退出兜底自动归档异常: {0}", "[storage-guard] Watcher auto-archive on exit error: {0}", errMsg));
+                Log(InstallerI18n.TrFormat("[storage-guard] Lỗi tự động lưu trữ khi thoát của Watcher: {0}", "[storage-guard] Watcher auto-archive on exit error: {0}", errMsg));
             }
         }
     }

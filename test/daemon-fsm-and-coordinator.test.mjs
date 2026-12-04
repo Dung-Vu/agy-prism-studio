@@ -388,7 +388,7 @@ test('FSM 3: SHA-256 config fingerprint suppresses delayed self-write echoes (10
     daemon._syncConfigFingerprintFromDisk(cfgPath);
 
     // 1) 内部 updateConfigBatch 写盘
-    const ok = daemon.updateConfigBatch({ language: 'zh-CN' });
+    const ok = daemon.updateConfigBatch({ language: 'vi' });
     assert.equal(ok, true);
     const seqAfterSelfWrite = daemon._configSeq;
 

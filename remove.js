@@ -325,12 +325,12 @@ async function stopPidFile(filePath, label, opts = {}) {
         const res = await terminatePidAndWait(pid, opts);
         if (res.signaled) {
           stoppedPid = pid;
-          console.log(`[✓] 已停止${label} (PID ${pid})`);
+          console.log(`[✓] Đã dừng ${label} (PID ${pid})`);
         } else {
-          console.log(`[i] ${label}未在运行`);
+          console.log(`[i] ${label} hiện không chạy`);
         }
       } catch {
-        console.log(`[i] ${label}未在运行`);
+        console.log(`[i] ${label} hiện không chạy`);
       }
     }
     try {
@@ -343,8 +343,8 @@ async function stopPidFile(filePath, label, opts = {}) {
 async function stopWatcher(opts = {}) {
   const watchPidFile = opts.watchPidFile || PID_FILE;
   const daemonPidFile = opts.daemonPidFile || path.join(__dirname, '.daemon.pid');
-  const stoppedWatchPid = await stopPidFile(watchPidFile, '守护进程', opts);
-  const stoppedDaemonPid = await stopPidFile(daemonPidFile, 'Sidecar 守护进程', opts);
+  const stoppedWatchPid = await stopPidFile(watchPidFile, 'Daemon Watcher', opts);
+  const stoppedDaemonPid = await stopPidFile(daemonPidFile, 'Daemon Sidecar', opts);
   return { stoppedWatchPid, stoppedDaemonPid };
 }
 
@@ -353,13 +353,13 @@ async function main(argv = process.argv.slice(2), opts = {}) {
   await stopWatcher(opts);
   const port = opts.noCdp ? null : readPort();
   if (!port) {
-    console.log('[i] Antigravity 未运行，无需清理窗口');
+    console.log('[i] Antigravity hiện không chạy, không cần dọn cửa sổ');
   } else {
     let pages = null;
     try {
       pages = await listPages(port);
     } catch {
-      console.log(`[i] 端口 ${port} 无响应，无需清理窗口`);
+      console.log(`[i] Cổng ${port} không phản hồi, không cần dọn cửa sổ`);
     }
     if (Array.isArray(pages)) {
       for (const page of pages) {
@@ -367,7 +367,7 @@ async function main(argv = process.argv.slice(2), opts = {}) {
         try {
           const res = await session.evaluate(REMOVE_EXPRESSION);
           const safeTitle = redactSensitiveUrl(page.title || page.url || '');
-          console.log(`[✓] 已恢复原生界面: ${safeTitle} (清理节点 ${res?.removed ?? 0})`);
+          console.log(`[✓] Đã khôi phục giao diện gốc: ${safeTitle} (đã dọn ${res?.removed ?? 0} node)`);
         } finally {
           session.close();
         }
@@ -384,7 +384,7 @@ async function main(argv = process.argv.slice(2), opts = {}) {
           session = await CdpSession.connect(target.webSocketDebuggerUrl, 2000);
           await session.evaluate(SWARM_I18N_REMOVE_EXPRESSION);
           const safeTitle = redactSensitiveUrl(target.title || target.url || 'Swarm');
-          console.log(`[✓] 已恢复原生 Swarm 面板: ${safeTitle}`);
+          console.log(`[✓] Đã khôi phục bảng Swarm gốc: ${safeTitle}`);
         } catch {
         } finally {
           if (session) session.close();
@@ -395,7 +395,7 @@ async function main(argv = process.argv.slice(2), opts = {}) {
 
   if (cli.purgeData) {
     const purged = purgeUserPluginData(opts);
-    console.log(`[✓] 已彻底清理用户插件配置与缓存 (${purged.length} 项)`);
+    console.log(`[✓] Đã dọn sạch cấu hình và cache plugin của người dùng (${purged.length} mục)`);
   }
 }
 

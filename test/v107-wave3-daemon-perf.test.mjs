@@ -442,7 +442,7 @@ test('Wave3 P1-6b & P2-7a: Channel 2~5 share .bundle-cache.json, detect same-len
     // 4) Same-length, same-mtime 1-byte source edits invalidate each channel cleanly via SHA-256
     const omniPath = path.join(snap.pluginDir, 'vendor', 'omni-viewer', 'omni-client.js');
     const sidebarPath = path.join(snap.pluginDir, 'vendor', 'sidebar-studio', 'sidebar-client.js');
-    const hostDictPath = path.join(snap.pluginDir, 'vendor', 'host-i18n', 'zh-CN.json');
+    const hostDictPath = path.join(snap.pluginDir, 'vendor', 'host-i18n', 'vi.json');
     const thoughtClientPath = path.join(snap.pluginDir, 'vendor', 'thought-translator', 'thought-client.js');
 
     const flipFirstAsciiInLiteral = (src) => {
@@ -460,7 +460,7 @@ test('Wave3 P1-6b & P2-7a: Channel 2~5 share .bundle-cache.json, detect same-len
     mutateSameLengthSameMtime(sidebarPath, flipFirstAsciiInLiteral);
     mutateSameLengthSameMtime(hostDictPath, (raw) => {
       const idx = raw.indexOf('Settings');
-      assert.ok(idx >= 0, 'Expected Settings key in zh-CN.json');
+      assert.ok(idx >= 0, 'Expected Settings key in vi.json');
       return raw.slice(0, idx) + 'Settin9s' + raw.slice(idx + 8);
     });
     mutateSameLengthSameMtime(thoughtClientPath, flipFirstAsciiInLiteral);
@@ -846,7 +846,7 @@ test('Wave3 P1-6a & P2-7b: async OS proxy probe deduplicates concurrent calls wi
 
     // 3) P2-7b: _ensureCacheLoadedAsync avoids fs.readFileSync on first translateThought and deduplicates concurrent loads
     const thoughtSample = 'Inspecting asynchronous cache hydration behavior without blocking the Node sidecar event loop.';
-    const cacheKey = hashThoughtKey(thoughtSample, 'mt');
+    const cacheKey = hashThoughtKey(thoughtSample, 'mt_vi');
     const cacheFile = path.join(tmpDir, 'async-thought-cache.json');
     fs.writeFileSync(
       cacheFile,
@@ -1198,7 +1198,7 @@ test('SetFix #5/#6/#7b/#7d: legacy alias normalization, thoughtView off removal,
           },
         },
       },
-      navigator: { language: 'zh-CN' },
+      navigator: { language: 'vi-VN' },
     };
     const offRes = vm.runInNewContext(offRefreshExpr, refreshCtx);
     assert.equal(offRes.refreshed, true);

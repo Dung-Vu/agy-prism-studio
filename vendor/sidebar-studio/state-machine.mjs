@@ -1,5 +1,5 @@
 // Obsidian Prism 双极工作台共享纯状态机（零 DOM/IO 纯函数）
-import { TR_GREETING_POOL, TR_HERO_GREETING_POOL } from './greetings-tr.mjs';
+import { VI_GREETING_POOL, VI_HERO_GREETING_POOL } from './greetings-vi.mjs';
 
 export const SCHEMA_VERSION = 2;
 
@@ -89,35 +89,9 @@ export const DEFAULT_CHAT_POLICY = Object.freeze({
 });
 
 /**
- * 8 语随机问候词库（带用户名与无用户名兜底，绝不硬编码特定人名）
+ * 2-locale random greeting pools (vi + en; never hardcode personal names).
  */
 export const GREETING_POOLS = Object.freeze({
-  'zh-CN': Object.freeze({
-    withUser: Object.freeze([
-      '{user}，你来啦！',
-      '嗨，{user}！',
-      '今天想聊点什么，{user}？',
-      '随时开始，{user}。',
-    ]),
-    anonymous: Object.freeze([
-      '你来啦！',
-      '今天想聊点什么？',
-      '随时开始。',
-    ]),
-  }),
-  'zh-TW': Object.freeze({
-    withUser: Object.freeze([
-      '{user}，你來啦！',
-      '嗨，{user}！',
-      '今天想聊些什麼，{user}？',
-      '隨時開始，{user}。',
-    ]),
-    anonymous: Object.freeze([
-      '你來啦！',
-      '今天想聊些什麼？',
-      '隨時開始。',
-    ]),
-  }),
   en: Object.freeze({
     withUser: Object.freeze([
       'Hi, {user}!',
@@ -131,91 +105,18 @@ export const GREETING_POOLS = Object.freeze({
       "What's on your mind?",
     ]),
   }),
-  ja: Object.freeze({
-    withUser: Object.freeze([
-      '{user}さん、おかえり！',
-      'こんにちは、{user}さん。',
-      '今日は何を話しましょうか、{user}さん？',
-      'いつでも始められます、{user}さん。',
-    ]),
-    anonymous: Object.freeze([
-      'おかえりなさい！',
-      '今日は何を話しましょうか？',
-      'いつでも始められます。',
-    ]),
-  }),
-  ko: Object.freeze({
-    withUser: Object.freeze([
-      '안녕하세요, {user}님!',
-      '{user}님, 어서 오세요!',
-      '오늘은 무엇을 이야기해 볼까요, {user}님?',
-      '언제든 시작하세요, {user}님.',
-    ]),
-    anonymous: Object.freeze([
-      '어서 오세요!',
-      '오늘은 무엇을 이야기해 볼까요?',
-      '언제든 시작하세요.',
-    ]),
-  }),
-  es: Object.freeze({
-    withUser: Object.freeze([
-      '¡Hola, {user}!',
-      '¡Qué bueno verte, {user}!',
-      '¿Qué tienes en mente hoy, {user}?',
-      'Listo cuando quieras, {user}.',
-    ]),
-    anonymous: Object.freeze([
-      '¡Hola!',
-      '¿Qué tienes en mente hoy?',
-      'Listo cuando quieras.',
-    ]),
-  }),
-  fr: Object.freeze({
-    withUser: Object.freeze([
-      'Bonjour, {user} !',
-      'Ravi de vous revoir, {user} !',
-      'De quoi souhaitez-vous discuter, {user} ?',
-      'Prêt quand vous voulez, {user}.',
-    ]),
-    anonymous: Object.freeze([
-      'Bonjour !',
-      'De quoi souhaitez-vous discuter ?',
-      'Prêt quand vous voulez.',
-    ]),
-  }),
-  de: Object.freeze({
-    withUser: Object.freeze([
-      'Hallo, {user}!',
-      'Schön, dass du da bist, {user}!',
-      'Worüber möchtest du heute sprechen, {user}?',
-      'Bereit, wann immer du willst, {user}.',
-    ]),
-    anonymous: Object.freeze([
-      'Hallo!',
-      'Worüber möchtest du heute sprechen?',
-      'Bereit, wann immer du willst.',
-    ]),
-  }),
-  tr: TR_GREETING_POOL,
+  vi: VI_GREETING_POOL,
 });
 
 export function normalizeGreetingLang(rawLang) {
-  const s = String(rawLang || 'zh-CN').trim().toLowerCase();
-  if (s === 'zh-tw' || s === 'zh-hk' || s === 'zh-mo' || s === 'zh-hant' || s.startsWith('zh-hant')) return 'zh-TW';
-  if (s === 'yue' || s.startsWith('yue-') || s === 'zh-yue' || s.includes('cantonese')) return 'zh-CN';
-  if (s.startsWith('ja')) return 'ja';
-  if (s.startsWith('ko')) return 'ko';
-  if (s.startsWith('es')) return 'es';
-  if (s.startsWith('fr')) return 'fr';
-  if (s.startsWith('de')) return 'de';
-  if (s.startsWith('tr') || s === 'turkish' || s === 'türkçe') return 'tr';
-  if (s.startsWith('en')) return 'en';
-  return 'zh-CN';
+  const s = String(rawLang || '').trim().toLowerCase();
+  if (s === 'vi' || s.startsWith('vi-') || s === 'vietnamese' || s === 'tieng viet' || s === 'tieng-viet' || s === 'tiếng việt' || s === 'tiếng-việt') return 'vi';
+  return 'en';
 }
 
-export function formatGreeting(lang = 'zh-CN', userName = '', seedIndex = 0) {
+export function formatGreeting(lang = 'en', userName = '', seedIndex = 0) {
   const key = normalizeGreetingLang(lang);
-  const pool = GREETING_POOLS[key] || GREETING_POOLS['zh-CN'];
+  const pool = GREETING_POOLS[key] || GREETING_POOLS.en;
   const cleanUser = typeof userName === 'string' && !hasControlChars(userName) && !hasLoneSurrogate(userName)
     ? Array.from(userName.trim()).slice(0, 48).join('') : '';
   const list = cleanUser ? pool.withUser : pool.anonymous;
@@ -225,46 +126,9 @@ export function formatGreeting(lang = 'zh-CN', userName = '', seedIndex = 0) {
 }
 
 /**
- * Gemini 官方双层居中问候语池（第一行：图标 + 轻柔副标；第二行：轻字重主问候）。
- * 100% 开源中性，支持 8 语言按种子随机组合，零私密硬编码、采用中性自然表达。
+ * Bilingual centered hero greeting pools (vi + en).
  */
 export const HERO_GREETING_POOLS = Object.freeze({
-  'zh-CN': Object.freeze({
-    eyebrowWithUser: Object.freeze([
-      '你好，{user}',
-      '嗨，{user}',
-      '欢迎回来，{user}',
-      '{user}，很高兴见到你',
-    ]),
-    eyebrowAnonymous: Object.freeze([
-      '你好',
-      '欢迎回来',
-      '随时开始',
-    ]),
-    headlines: Object.freeze([
-      '今天需要我为你做些什么？',
-      '想从哪里开始探索？',
-      '随时聊聊你的新想法。',
-      '有什么我可以帮你的？',
-    ]),
-  }),
-  'zh-TW': Object.freeze({
-    eyebrowWithUser: Object.freeze([
-      '你好，{user}',
-      '嗨，{user}',
-      '歡迎回來，{user}',
-    ]),
-    eyebrowAnonymous: Object.freeze([
-      '你好',
-      '歡迎回來',
-      '隨時開始',
-    ]),
-    headlines: Object.freeze([
-      '今天需要我為你做些什麼？',
-      '想從哪裡開始探索？',
-      '隨時聊聊你的新想法。',
-    ]),
-  }),
   en: Object.freeze({
     eyebrowWithUser: Object.freeze([
       'Hi, {user}',
@@ -282,93 +146,12 @@ export const HERO_GREETING_POOLS = Object.freeze({
       'What would you like to explore?',
     ]),
   }),
-  ja: Object.freeze({
-    eyebrowWithUser: Object.freeze([
-      'こんにちは、{user}さん',
-      'おかえりなさい、{user}さん',
-      '{user}さん、準備はいいですか',
-    ]),
-    eyebrowAnonymous: Object.freeze([
-      'こんにちは',
-      'おかえりなさい',
-      'いつでも始められます',
-    ]),
-    headlines: Object.freeze([
-      '今日は何をお手伝いしましょうか？',
-      'どこから始めましょうか？',
-      'どんなアイデアでも気軽にどうぞ。',
-    ]),
-  }),
-  ko: Object.freeze({
-    eyebrowWithUser: Object.freeze([
-      '안녕하세요, {user}님',
-      '다시 오셨군요, {user}님',
-    ]),
-    eyebrowAnonymous: Object.freeze([
-      '안녕하세요',
-      '다시 오셨군요',
-      '언제든 시작할 수 있어요',
-    ]),
-    headlines: Object.freeze([
-      '오늘은 무엇을 도와드릴까요?',
-      '어디서부터 시작해 볼까요?',
-      '새로운 아이디어를 편하게 들려주세요.',
-    ]),
-  }),
-  es: Object.freeze({
-    eyebrowWithUser: Object.freeze([
-      'Hola, {user}',
-      'Bienvenido de nuevo, {user}',
-    ]),
-    eyebrowAnonymous: Object.freeze([
-      'Hola',
-      'Bienvenido de nuevo',
-      'Listo cuando quieras',
-    ]),
-    headlines: Object.freeze([
-      '¿Por dónde empezamos?',
-      '¿En qué puedo ayudarte hoy?',
-      '¿Qué te gustaría explorar?',
-    ]),
-  }),
-  fr: Object.freeze({
-    eyebrowWithUser: Object.freeze([
-      'Bonjour, {user}',
-      'Bon retour, {user}',
-    ]),
-    eyebrowAnonymous: Object.freeze([
-      'Bonjour',
-      'Bon retour',
-      'Prêt quand vous l’êtes',
-    ]),
-    headlines: Object.freeze([
-      'Par où commençons-nous ?',
-      'Comment puis-je vous aider aujourd’hui ?',
-      'Que souhaitez-vous explorer ?',
-    ]),
-  }),
-  de: Object.freeze({
-    eyebrowWithUser: Object.freeze([
-      'Hallo, {user}',
-      'Willkommen zurück, {user}',
-    ]),
-    eyebrowAnonymous: Object.freeze([
-      'Hallo',
-      'Willkommen zurück',
-      'Bereit, wann immer du bist',
-    ]),
-    headlines: Object.freeze([
-      'Womit sollen wir anfangen?',
-      'Wie kann ich dir heute helfen?',
-      'Was möchtest du erkunden?',
-    ]),
-  }),
-  tr: TR_HERO_GREETING_POOL,
+  vi: VI_HERO_GREETING_POOL,
 });
 
-export function formatHeroGreeting(lang = 'zh-CN', userName = '', seedIndex = 0) {
+export function formatHeroGreeting(lang = 'en', userName = '', seedIndex = 0) {
   const key = normalizeGreetingLang(lang);
-  const pool = HERO_GREETING_POOLS[key] || HERO_GREETING_POOLS['zh-CN'];
+  const pool = HERO_GREETING_POOLS[key] || HERO_GREETING_POOLS.en;
   const cleanUser = typeof userName === 'string' && !hasControlChars(userName) && !hasLoneSurrogate(userName)
     ? Array.from(userName.trim()).slice(0, 48).join('') : '';
   const n = Number.isFinite(Number(seedIndex)) ? Math.abs(Math.trunc(Number(seedIndex))) : 0;

@@ -81,17 +81,9 @@
   const SAFE_TRUNCATE_BUDGET = 46000;
   const INFLIGHT_TTL_MS = 185000;
 
-  const ZH_TW_PACK = '原文|收起原文|機翻降級|AI 未就緒，已降級機翻|重新轉譯|轉譯未完成|↻ 重試|機翻中…|AI 轉譯中…|思考輸出中…|收束中…|代理或網路不可達|請求限流冷卻中|金鑰或權限異常|轉譯逾時|後台服務未連線|代理失敗 · 重試|限流冷卻 · 重試|驗證失敗 · 重試|逾時 · 重試|服務離線 · 重試|轉譯失敗 · 重試|已安全分段譯前 {0}k 字（共 {1}k）|免費機翻出口限流（可換節點或切直連）|機翻限流 · 重試'.split('|');
   const CLIENT_I18N = {
-    'zh-CN': '原文|收起原文|机翻降级|AI 未就绪，已降级机翻|重新转译|转译未完成|↻ 重试|机翻中…|AI 转译中…|思考输出中…|收束中…|代理或网络不可达|请求限流冷却中|密钥或权限异常|转译超时|后台服务未连接|代理失败 · 重试|限流冷却 · 重试|鉴权失败 · 重试|超时 · 重试|服务离线 · 重试|转译失败 · 重试|已安全分段译前 {0}k 字（共 {1}k）|免费机翻出口限流（可换节点或切直连）|机翻限流 · 重试'.split('|'),
-    'zh-TW': ZH_TW_PACK,
     en: 'Raw|Hide Raw|Fallback|AI unavailable; machine fallback|Retranslate|Translation incomplete|↻ Retry|Translating…|AI polishing…|Streaming…|Settling…|Proxy or network unreachable|Rate-limited (cooling down)|API key or auth error|Translation timed out|Daemon service offline|Proxy error · Retry|Rate limit · Retry|Auth error · Retry|Timed out · Retry|Offline · Retry|Failed · Retry|Translated first {0}k / {1}k chars|Free MT exit rate-limited (switch proxy or use direct)|MT limit · Retry'.split('|'),
-    ja: '原文|原文を隠す|機械翻訳代替|AI未設定・機械翻訳代替|再翻訳|翻訳未完了|↻ 再試行|翻訳中…|AI翻訳中…|出力中…|整理中…|プロキシまたは接続不可|レート制限クールダウン中|APIキーまたは認証エラー|翻訳タイムアウト|バックグラウンド未接続|プロキシ失敗 · 再試行|制限中 · 再試行|認証エラー · 再試行|タイムアウト · 再試行|オフライン · 再試行|失敗 · 再試行|先頭 {0}k 字を翻訳済（全 {1}k 字）|無料機械翻訳が制限中（ノード変更か直結へ切替）|機翻制限 · 再試行'.split('|'),
-    ko: '원문|원문 숨기기|기계 번역 대체|AI 미준비로 기계 번역 사용|재번역|번역 미완료|↻ 재시도|번역 중…|AI 다듬는 중…|출력 중…|정리 중…|프록시 또는 네트워크 연결 불가|요청 제한 대기 중|API 키 또는 인증 오류|번역 시간 초과|백그라운드 서비스 오프라인|프록시 오류 · 재시도|요청 제한 · 재시도|인증 실패 · 재시도|시간 초과 · 재시도|오프라인 · 재시도|번역 실패 · 재시도|앞부분 {0}k / 전체 {1}k자 번역 완료|무료 기계 번역 속도 제한(노드 변경 또는 직접 연결)|기계 번역 제한 · 재시도'.split('|'),
-    es: 'Original|Ocultar original|Respaldo MT|IA no disponible; traducción automática|Retraducir|Traducción incompleta|↻ Reintentar|Traduciendo…|Puliendo con IA…|Transmitiendo…|Finalizando…|Proxy o red inaccesible|Límite de tasa (en espera)|Error de clave API o autenticación|Tiempo de espera agotado|Servicio en segundo plano desconectado|Error de proxy · Reintentar|Límite · Reintentar|Error auth · Reintentar|Tiempo agotado · Reintentar|Sin conexión · Reintentar|Error · Reintentar|Primeros {0}k / {1}k caracteres traducidos|Límite en MT gratuita (cambia de nodo o usa conexión directa)|Límite MT · Reintentar'.split('|'),
-    fr: 'Original|Masquer l’original|Secours MT|IA indisponible ; traduction auto|Retraduire|Traduction incomplète|↻ Réessayer|Traduction…|Affinage IA…|Diffusion…|Finalisation…|Proxy ou réseau inaccessible|Limite atteinte (refroidissement)|Erreur de clé API ou d’authentification|Délai dépassé|Service d’arrière-plan hors ligne|Erreur proxy · Réessayer|Limite · Réessayer|Erreur auth · Réessayer|Délai · Réessayer|Hors ligne · Réessayer|Échec · Réessayer|Premiers {0}k / {1}k caractères traduits|Limite sur la MT gratuite (changez de nœud ou passez en direct)|Limite MT · Réessayer'.split('|'),
-    de: 'Original|Original ausblenden|MT-Fallback|KI nicht verfügbar; maschineller Fallback|Neu übersetzen|Übersetzung unvollständig|↻ Erneut|Übersetze…|KI-Feinschliff…|Streaming…|Abschluss…|Proxy oder Netzwerk nicht erreichbar|Rate-Limit (Abkühlung)|API-Schlüssel- oder Auth-Fehler|Zeitüberschreitung|Hintergrunddienst offline|Proxy-Fehler · Erneut|Rate-Limit · Erneut|Auth-Fehler · Erneut|Zeitlimit · Erneut|Offline · Erneut|Fehlgeschlagen · Erneut|Erste {0}k / {1}k Zeichen übersetzt|Gratis-MT-Limit erreicht (Proxy wechseln oder Direktverbindung)|MT-Limit · Erneut'.split('|'),
-    tr: 'Ham|Ham Gizle|Yedek|YZ kullanılamıyor; makine yedeği|Yeniden çevir|Çeviri tamamlanmadı|↻ Tekrar|Çevriliyor…|YZ iyileştiriyor…|Akışta…|Sonlanıyor…|Proxy veya ağ erişilemiyor|Hız sınırı (beklemede)|API anahtarı veya kimlik hatası|Çeviri zaman aşımına uğradı|Arka plan servisi çevrimdışı|Proxy hatası · Tekrar|Hız sınırı · Tekrar|Kimlik hatası · Tekrar|Zaman aşımı · Tekrar|Çevrimdışı · Tekrar|Başarısız · Tekrar|İlk {0}k / {1}k karakter çevrildi|Ücretsiz MT hız sınırı (düğümü değiştirin veya doğrudan bağlanın)|MT sınırı · Tekrar'.split('|'),
+    vi: "Bản gốc|Ẩn bản gốc|Dự phòng|AI chưa sẵn sàng; tạm dùng dịch máy|Dịch lại|Bản dịch chưa hoàn tất|↻ Thử lại|Đang dịch…|AI đang dịch…|Đang xuất suy nghĩ…|Đang ổn định…|Không thể kết nối proxy hoặc mạng|Bị giới hạn tốc độ (đang chờ)|Lỗi API key hoặc xác thực|Dịch quá thời gian chờ|Dịch vụ daemon ngoại tuyến|Lỗi proxy · Thử lại|Quá giới hạn · Thử lại|Lỗi xác thực · Thử lại|Quá thời gian · Thử lại|Ngoại tuyến · Thử lại|Thất bại · Thử lại|Đã dịch {0}k / {1}k ký tự đầu|Đầu ra dịch máy miễn phí bị giới hạn (đổi proxy hoặc dùng trực tiếp)|Giới hạn MT · Thử lại".split('|'),
   };
 
   const memCache = new Map();
@@ -326,15 +318,7 @@
   function normalizeLangCode(raw) {
     const s = String(raw || '').trim().toLowerCase().replace(/_/g, '-');
     if (!s || s === 'auto') return '';
-    if (s === 'yue' || s.startsWith('yue-') || s === 'zh-yue' || s.includes('cantonese')) return 'zh-CN';
-    if (/^zh-(tw|hk|mo|hant)/.test(s) || s === 'tw' || s === 'hant') return 'zh-TW';
-    if (/^zh(?:\b|-)/.test(s)) return 'zh-CN';
-    if (/^(ja|jp)(?:\b|-)/.test(s) || s === 'japanese') return 'ja';
-    if (/^(ko|kr)(?:\b|-)/.test(s) || s === 'korean') return 'ko';
-    if (/^es(?:\b|-)/.test(s) || s === 'spanish') return 'es';
-    if (/^fr(?:\b|-)/.test(s) || s === 'french') return 'fr';
-    if (/^de(?:\b|-)/.test(s) || s === 'german') return 'de';
-    if (/^tr(?:\b|-)/.test(s) || s === 'turkish' || s === 'türkçe') return 'tr';
+    if (/^vi(?:\b|-)/.test(s) || s === 'vietnamese' || s === 'tieng viet' || s === 'tiếng việt') return 'vi';
     if (/^en(?:\b|-)/.test(s) || s === 'english') return 'en';
     return '';
   }
@@ -363,7 +347,7 @@
       const navLang = normalizeLangCode(navObj?.language || '');
       if (navLang) return navLang;
     } catch (_) {}
-    return 'zh-CN';
+    return 'vi';
   }
 
   function getClientPack(explicitLang) {
@@ -572,13 +556,9 @@ trackedWaitPanels.delete(panel);
       const para = paras[i].trim();
       if (!para) continue;
       const c = countScripts(para);
-      if (tl === 'ja') {
-        if ((c.lw >= 6 && c.kana < c.lw * 1.5) || (c.cjk >= 12 && c.kana === 0)) return true;
-      } else if (tl === 'ko') {
-        if ((c.lw >= 6 && c.han < c.lw * 1.5) || (c.cjk >= 12 && c.han === 0) || c.kana >= 6) return true;
-      } else if (tl === 'en') {
+      if (tl === 'en') {
         if (c.cjk + c.kana + c.han >= 4) return true;
-      } else if ((c.lw >= 6 && c.cjk < c.lw * 1.5) || c.kana >= 6 || c.han >= 6) {
+      } else if (c.lw >= 4 || c.cjk + c.kana + c.han >= 4) {
         return true;
       }
     }
@@ -608,25 +588,7 @@ trackedWaitPanels.delete(panel);
 
     if (totalAlpha < 10) return true;
 
-    if (tl === 'ja') {
-      if (c.lw >= 8 || hasForeignProseParagraph(prose, 'ja')) return false;
-      return c.kana >= 8;
-    }
-
-    if (tl === 'ko') {
-      if (c.lw >= 8 || hasForeignProseParagraph(prose, 'ko')) return false;
-      return c.han >= 8;
-    }
-
-    if (tl === 'es' || tl === 'fr' || tl === 'de' || tl === 'tr') return false;
-
-    if (c.lw >= 8 || c.kana >= 6 || c.han >= 6 || hasForeignProseParagraph(prose, tl)) {
-      return false;
-    }
-
-    if (tl === 'zh-TW') return false;
-
-    return c.lw < 6 && c.kana < 4 && c.han < 4 && c.cjk >= 6;
+    return false;
   }
 
   function sliceThoughtForSafeSend(rawText) {
@@ -674,7 +636,7 @@ trackedWaitPanels.delete(panel);
   const TITLE_PATH_OR_URL_RE = /^(?:(?:https?|file):\/\/\S+|[A-Za-z]:[\\/]\S+|(?:~\/|\.\.?\/|\/)\S+|[A-Za-z0-9_.-]+\.[A-Za-z][A-Za-z0-9]{0,7}(?:#L\d+(?:-L?\d+)?|:\d+(?:-\d+)?)?)$/i;
   const TITLE_SLUG_RE = /^[A-Za-z0-9]+(?:[-_/][A-Za-z0-9.]+)+$/;
 
-  function isShortProseTranslatable(norm, targetLang, skipZhCn) {
+  function isShortProseTranslatable(norm, targetLang) {
     const tl = normalizeLangCode(targetLang) || resolveActiveLang();
     const { masked, tokens } = protectToolSummaryTokens(norm);
     const prose = masked.replace(/__OPID_\d+__/g, ' ').replace(/\s+/g, ' ').trim();
@@ -685,10 +647,7 @@ trackedWaitPanels.delete(panel);
     const han = (prose.match(/[\uac00-\ud7af]/g) || []).length;
     if (tl === 'en') return cjk + kana + han >= 2;
     const hasLatin = latinWords >= 2 || (latinWords === 1 && tokens.length > 0 && TOOL_VERB_RE.test(prose));
-    if (tl === 'ja') return hasLatin || (cjk >= 4 && kana === 0);
-    if (tl === 'ko') return hasLatin || cjk >= 4 || kana >= 3;
-    if (skipZhCn && tl === 'zh-CN' && cjk >= 2 && latinWords < 2 && kana === 0 && han === 0) return false;
-    return hasLatin || kana >= 3 || han >= 3 || ((tl === 'es' || tl === 'fr' || tl === 'de' || tl === 'tr') && cjk >= 2);
+    return hasLatin || cjk >= 2 || kana >= 3 || han >= 3;
   }
 
   function isTitleCandidate(raw, targetLang = currentLang) {
@@ -2338,7 +2297,7 @@ trackedWaitPanels.delete(panel);
 
   function withLangSuffix(baseTag, lang = currentLang) {
     const tl = normalizeLangCode(lang) || resolveActiveLang();
-    return tl === 'zh-CN' ? baseTag : `${baseTag}_${tl}`;
+    return `${baseTag}_${tl}`;
   }
 
   const sigFromBody = (kb, mode, lang = currentLang) => {

@@ -237,7 +237,7 @@ test('Inline Diff UX 1: fixed top header sits outside scrollable body with non-o
     }));
   };
 
-  const client = inlineDiff.createInlineDiffClient({ win, doc, getLang: () => 'zh-CN' });
+  const client = inlineDiff.createInlineDiffClient({ win, doc, getLang: () => 'vi' });
   try {
     assert.equal(client.toggleInlineDiffPreview(cumBadge, { noAnim: true }), true);
     assert.equal(client.toggleInlineDiffPreview(exactBadge, { noAnim: true }), true);
@@ -479,7 +479,7 @@ test('Inline Diff UX 3: #ag-prism-overlay-portal lazy creation, reuse, contain:l
   col.appendChild(row);
   body.appendChild(col);
 
-  const client = inlineDiff.createInlineDiffClient({ win, doc, getLang: () => 'zh-CN' });
+  const client = inlineDiff.createInlineDiffClient({ win, doc, getLang: () => 'vi' });
   try {
     // 1) First right-click lazily creates #ag-prism-overlay-portal with contain: layout style and mounts menu inside it
     let prevented = false;
@@ -548,17 +548,15 @@ test('Inline Diff UX 4: 300Hz anti-degradation redline (no win-blur/scroll backd
     'Backdrop-filter disable must be scoped to performance/eco/motion=off'
   );
 
-  // 9-locale completeness & 0 CJK in non-CJK locales for new inlineDiffStepBadge
+  // 2-locale completeness (vi + en) & 0 CJK in both locales for new inlineDiffStepBadge
   const src = fs.readFileSync(path.join(ROOT, 'vendor/inline-diff/inline-diff-client.js'), 'utf8');
   const m = /inlineDiffStepBadge\s*:\s*\{([^\n]+)\}/.exec(src);
   assert.ok(m, 'DIFF_FALLBACK must define inlineDiffStepBadge');
   const CJK_RE = /[\u3400-\u9FFF\uF900-\uFAFF]/;
-  for (const loc of ['zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'es', 'fr', 'de', 'tr']) {
-    const lm = new RegExp(`['"]?${loc}['"]?\\s*:\\s*'([^']+)'`).exec(m[1]);
+  for (const loc of ['vi', 'en']) {
+    const lm = new RegExp(`['"]?${loc}['"]?\\s*:\\s*['"]([^'"]+)['"]`).exec(m[1]);
     assert.ok(lm && lm[1].length > 0, `inlineDiffStepBadge[${loc}] missing`);
-    if (['en', 'ko', 'es', 'fr', 'de', 'tr'].includes(loc)) {
-      assert.equal(CJK_RE.test(lm[1]), false, `inlineDiffStepBadge[${loc}] leaked CJK: ${lm[1]}`);
-    }
+    assert.equal(CJK_RE.test(lm[1]), false, `inlineDiffStepBadge[${loc}] leaked CJK: ${lm[1]}`);
   }
 
   // Channel 6 compiled budget <= 57,344 B & source file <= 69,394 B ratchet
@@ -570,7 +568,7 @@ test('Inline Diff UX 4: 300Hz anti-degradation redline (no win-blur/scroll backd
 });
 
 test('Inline Diff UX 5: window pointerover executes strictly 0 getComputedStyle and 0 getBoundingClientRect while prefetching conversation diff badges', async () => {
-  const { win, doc, body, makeNode } = createInlineDiffTestDom('zh-CN');
+  const { win, doc, body, makeNode } = createInlineDiffTestDom('vi');
   let gcsCalls = 0;
   let rectCalls = 0;
   let prefetchCalls = 0;
@@ -616,7 +614,7 @@ test('Inline Diff UX 5: window pointerover executes strictly 0 getComputedStyle 
     queueMicrotask(() => win.__agPrismInlineDiffResolve?.(req.id, { ok: true, mode: 'git-diff', fileName: 'fast.js', additions: 3, deletions: 1, totalLines: 1, lines: [] }));
   };
 
-  const client = inlineDiff.createInlineDiffClient({ win, doc, getLang: () => 'zh-CN' });
+  const client = inlineDiff.createInlineDiffClient({ win, doc, getLang: () => 'vi' });
   try {
     // Hover over 20-level deep ordinary prose repeatedly -> 0 getComputedStyle, 0 getBoundingClientRect, 0 prefetch
     for (let i = 0; i < 10; i++) {

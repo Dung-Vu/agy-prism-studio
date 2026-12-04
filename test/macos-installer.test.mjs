@@ -1053,7 +1053,7 @@ test('macOS Swift Setup lossless launcher & Issue #37 100% bilingual i18n contra
   assert.ok(setupSwift.includes('"--create-launcher"'), 'Setup supports --create-launcher CLI flag');
   assert.ok(setupSwift.includes('"--no-launcher"'), 'Setup supports --no-launcher CLI flag');
   assert.ok(setupSwift.includes('NSButton(\n            checkboxWithTitle:'), 'Setup GUI adds default-checked checkbox for lossless launcher');
-  assert.ok(setupSwift.includes('创建无损启动器（~/Applications/Antigravity Prism.app，可拖进 Dock 一键开启）'), 'Setup GUI checkbox has Chinese label');
+  assert.ok(setupSwift.includes('Tạo trình khởi chạy bảo toàn gốc (~/Applications/Antigravity Prism.app, ghim Dock)'), 'Setup GUI checkbox has Vietnamese label');
   assert.ok(setupSwift.includes('Create lossless launcher (~/Applications/Antigravity Prism.app, pin to Dock)'), 'Setup GUI checkbox has English label');
   assert.ok(setupSwift.includes('O_NOFOLLOW'), 'Swift launcher uses O_NOFOLLOW atomic writes');
   assert.ok(setupSwift.includes('io.github.rmvdesi.obsidian-prism.launcher'), 'Swift launcher uses canonical CFBundleIdentifier');
@@ -1069,7 +1069,7 @@ test('macOS Swift Setup lossless launcher & Issue #37 100% bilingual i18n contra
   const envPos = i18nBlock.indexOf('environment["AG_PRISM_LANG"]');
   const localePos = i18nBlock.indexOf('preferredLanguages.first');
   assert.ok(cliPos > 0 && envPos > cliPos && localePos > envPos, 'InstallerI18n priority must be CLI --lang > AG_PRISM_LANG > Locale.preferredLanguages');
-  assert.ok(i18nBlock.includes('static func tr(_ zh: String, _ en: String) -> String'), 'InstallerI18n exposes tr(_:_:)');
+  assert.ok(i18nBlock.includes('static func tr(_ vi: String, _ en: String) -> String'), 'InstallerI18n exposes tr(_:_:)');
 
   // Verify Setup & Watcher parse both `--lang <val>` and `--lang=<val>`
   assert.ok(setupSwift.includes('a == "--lang"') && setupSwift.includes('a.hasPrefix("--lang=")'), 'Setup parses --lang and --lang=');
@@ -1079,83 +1079,34 @@ test('macOS Swift Setup lossless launcher & Issue #37 100% bilingual i18n contra
   const promptMatch = cdpSwift.match(/static func promptUserForCdpRelaunch\(\) -> Bool \{[\s\S]*?\n    \}/);
   assert.ok(promptMatch, 'CdpClient.swift must define promptUserForCdpRelaunch');
   const promptBody = promptMatch[0];
-  assert.ok(promptBody.includes('let relaunchBtn = InstallerI18n.tr("立即重新打开", "Relaunch Now")'));
+  assert.ok(promptBody.includes('let relaunchBtn = InstallerI18n.tr("Mở lại ngay", "Relaunch Now")'));
   assert.ok(promptBody.includes('default button \\"\\(escRelaunch)\\"'), 'AppleScript default button uses escaped relaunchBtn');
-  assert.ok(promptBody.includes('return out.contains(relaunchBtn)'), 'osascript output matching dynamically checks relaunchBtn (never hardcoded Chinese)');
+  assert.ok(promptBody.includes('return out.contains(relaunchBtn)'), 'osascript output matching dynamically checks relaunchBtn');
 
-  // Verify Setup verify-cdp recognizes both Chinese and English watcher injection log lines
+  // Verify Setup verify-cdp recognizes both Vietnamese and English watcher injection log lines
   assert.ok(
-    setupSwift.includes('logContent.contains("[✓] 已注入 obsidian-prism:")') &&
+    setupSwift.includes('logContent.contains("[✓] Đã nạp obsidian-prism:")') &&
       setupSwift.includes('logContent.contains("[✓] Injected obsidian-prism:")'),
-    'Setup verify-cdp must recognize both Chinese and English watcher injection log entries'
+    'Setup verify-cdp must recognize both Vietnamese and English watcher injection log entries'
   );
 
-  // 4) Zero unwrapped Chinese user-visible strings across all 4 Swift files
+  // 4) Zero CJK characters across all 4 Swift files + InstallerStrings.swift (excluding comments)
   for (const [name, src] of [
     ['CdpClient.swift', cdpSwift],
     ['LaunchGuard.swift', launchGuardSwift],
     ['Setup/main.swift', setupSwift],
     ['Watcher/main.swift', watcherSwift],
+    ['InstallerStrings.swift', fs.readFileSync(path.join(ROOT_DIR, 'installer', 'macos', 'Common', 'InstallerStrings.swift'), 'utf8')],
   ]) {
     const lines = src.split('\n');
-    let insideTr = false;
-    let insideShellGen = false;
-    let trDepth = 0;
-    const unwrapped = [];
+    const cjkInCode = [];
     for (let i = 0; i < lines.length; i++) {
-      const line = lines[i];
-      const trimmed = line.trim();
-      if (trimmed.startsWith('//')) continue;
-      if (line.includes('func generateLauncherShellScript')) insideShellGen = true;
-      if (insideShellGen && trimmed.startsWith('return lines.joined')) {
-        insideShellGen = false;
-        continue;
-      }
-      const codePart = line.replace(/\/\/.*$/, '');
-      if (!insideTr && codePart.includes('InstallerI18n.tr(')) {
-        const idx = codePart.indexOf('InstallerI18n.tr(');
-        const rest = codePart.slice(idx + 'InstallerI18n.tr'.length);
-        trDepth = 0;
-        let inStr = false;
-        for (let k = 0; k < rest.length; k++) {
-          const c = rest[k];
-          if (inStr) {
-            if (c === '\\') { k++; continue; }
-            if (c === '"') inStr = false;
-          } else {
-            if (c === '"') inStr = true;
-            else if (c === '(') trDepth++;
-            else if (c === ')') { trDepth--; if (trDepth === 0) break; }
-          }
-        }
-        if (trDepth > 0) insideTr = true;
-        continue;
-      }
-      if (insideTr) {
-        let inStr = false;
-        for (let k = 0; k < codePart.length; k++) {
-          const c = codePart[k];
-          if (inStr) {
-            if (c === '\\') { k++; continue; }
-            if (c === '"') inStr = false;
-          } else {
-            if (c === '"') inStr = true;
-            else if (c === '(') trDepth++;
-            else if (c === ')') { trDepth--; if (trDepth === 0) { insideTr = false; break; } }
-          }
-        }
-        continue;
-      }
-      if (insideShellGen) continue;
-      // Allow the bilingual log-match line in Setup/main.swift that checks both ZH & EN watcher output
-      if (name === 'Setup/main.swift' && codePart.includes('logContent.contains("[✓] 已注入 obsidian-prism:")')) {
-        continue;
-      }
+      const codePart = lines[i].replace(/\/\/.*$/, '');
       if (/[\u4e00-\u9fff]/.test(codePart)) {
-        unwrapped.push(`${name}:${i + 1}: ${trimmed}`);
+        cjkInCode.push(`${name}:${i + 1}: ${codePart.trim()}`);
       }
     }
-    assert.deepEqual(unwrapped, [], `Found unwrapped Chinese strings in ${name}: ${unwrapped.join('; ')}`);
+    assert.deepEqual(cjkInCode, [], `Found unexpected CJK strings in ${name}: ${cjkInCode.join('; ')}`);
   }
 });
 

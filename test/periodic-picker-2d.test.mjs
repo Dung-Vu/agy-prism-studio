@@ -27,8 +27,7 @@ const LOAD_ORDER_2D = [
   path.join(PP_DIR, 'periodic-2d-picker.js'),
 ];
 
-const CANONICAL_9_LOCALES = ['zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'es', 'fr', 'de', 'tr'];
-const NON_CJK_LOCALES = ['en', 'ko', 'es', 'fr', 'de', 'tr'];
+const CANONICAL_2_LOCALES = ['vi', 'en'];
 const CJK_RE = /[\u3400-\u9FFF\uF900-\uFAFF]/;
 const FORBIDDEN_TERM_RE = /八方旅人|octopath/i;
 
@@ -562,26 +561,26 @@ test('Static Hygiene: <= 800 lines, <= 40 KB, UTF-8 no BOM, LF, 0 innerHTML, 0 :
   assertCssHygiene(sb.win.__agPeriodic2dStyle.buildPicker2dCss(), 'periodic-2d-style CSS');
 });
 
-test('9-Locale I18N completeness: non-CJK 0 CJK chars, 0 standalone yue, legacy yue -> zh-CN', () => {
+test('2-Locale (vi + en) I18N completeness: 0 CJK chars, 0 standalone yue, retired locales -> en fallback', () => {
   const sb = createDomSandbox();
   const viewApi = sb.win.__agPeriodic2dView;
   assert.equal(viewApi.I18N_PACKS.yue, undefined, 'Must not declare standalone yue dictionary');
-  assert.equal(viewApi.normalizePeriodicLang('yue'), 'zh-CN');
-  assert.equal(viewApi.normalizePeriodicLang('zh-yue'), 'zh-CN');
-  assert.equal(viewApi.normalizePeriodicLang('tr-TR'), 'tr');
+  assert.equal(viewApi.normalizePeriodicLang('vi-VN'), 'vi');
+  assert.equal(viewApi.normalizePeriodicLang('en-US'), 'en');
+  assert.equal(viewApi.normalizePeriodicLang('yue'), '');
+  assert.equal(viewApi.normalizePeriodicLang('zh-CN'), '');
+  assert.equal(viewApi.getI18nPack('yue'), viewApi.I18N_PACKS.en);
 
   const enKeys = Object.keys(viewApi.I18N_PACKS.en);
-  for (const loc of CANONICAL_9_LOCALES) {
+  for (const loc of CANONICAL_2_LOCALES) {
     const pack = viewApi.I18N_PACKS[loc];
     assert.ok(pack, `Missing locale pack: ${loc}`);
     for (const k of enKeys) {
       const val = pack[k];
       assert.ok(val !== undefined, `Missing key ${k} in ${loc}`);
       if (k !== 'grpPre' && k !== 'grpSuf') assert.ok(val !== '', `Empty key ${k} in ${loc}`);
-      if (NON_CJK_LOCALES.includes(loc)) {
-        const serialized = typeof val === 'string' ? val : JSON.stringify(val);
-        assert.equal(CJK_RE.test(serialized), false, `CJK char leaked into ${loc}.${k}: ${serialized}`);
-      }
+      const serialized = typeof val === 'string' ? val : JSON.stringify(val);
+      assert.equal(CJK_RE.test(serialized), false, `CJK char leaked into ${loc}.${k}: ${serialized}`);
     }
   }
 });
@@ -687,8 +686,8 @@ test('Never-show-missing-models rule: unavailable AUX/#0 ORCH hidden, missing Go
   ctrlEmpty.destroy();
 });
 
-test('Click-to-switch keeps open, single-tier AUX gentle note, blind element easter egg (ZH/EN) & #0 ORCH gentle hover hints', () => {
-  const sb = createDomSandbox({ lang: 'zh-CN' });
+test('Click-to-switch keeps open, single-tier AUX gentle note, blind element easter egg (VI/EN) & #0 ORCH gentle hover hints', () => {
+  const sb = createDomSandbox({ lang: 'vi' });
   const { commits } = attachMockHost(sb.win, sb.triggerBtn);
   const ctrl = sb.win.__agPrismPeriodicPickerFactory.mountPeriodicPicker({ root: sb.win, doc: sb.doc, mode: 'on' });
   ctrl.open(sb.triggerBtn);
@@ -717,13 +716,13 @@ test('Click-to-switch keeps open, single-tier AUX gentle note, blind element eas
   sonnetBtn.dispatchEvent(new sb.PointerEvent('pointerenter', { bubbles: false }));
   assert.equal(effortBar.hidden, true, 'Single-tier AUX must hide multi-tier cursor bar');
   assert.equal(effortNote.hidden, false);
-  assert.ok(effortNote.textContent.includes('自适应推理'));
+  assert.ok(effortNote.textContent.includes('Suy luận thích ứng'));
 
-  /* Hover blind element 79Au in zh-CN -> pure 2-line scientific easter egg (never mentions non-existent models) */
+  /* Hover blind element 79Au in vi -> pure 2-line scientific easter egg (never mentions non-existent models) */
   const auBtn = rootEl.querySelector('[data-z="79"]');
   auBtn.dispatchEvent(new sb.PointerEvent('pointerenter', { bubbles: false }));
-  assert.ok(titleEl.textContent.includes('79') && titleEl.textContent.includes('Au') && titleEl.textContent.includes('金') && titleEl.textContent.includes('Gold'));
-  assert.ok(subEl.textContent.includes('196.97') && subEl.textContent.includes('11') && subEl.textContent.includes('过渡金属'));
+  assert.ok(titleEl.textContent.includes('79') && titleEl.textContent.includes('Au') && titleEl.textContent.includes('Gold'));
+  assert.ok(subEl.textContent.includes('196.97') && subEl.textContent.includes('11') && subEl.textContent.includes('Kim loại chuyển tiếp'));
   assert.equal(effortBar.hidden, true, 'Blind element hover must hide thinking tier bar');
   assert.equal(effortNote.hidden, true, 'Blind element hover must hide third-line note and never mention missing models');
 
@@ -1070,19 +1069,20 @@ test('Cold-start zero-prewarm first click on trigger text: mid-click handoff nev
   }
 });
 
-test('Phase 2 v4: zero low-power badge/copy across 9 locales, top prism reflection contract, 0fr<->1fr paired drawer timings, mid-close revive anti-race & 420/560 narrow tiers', () => {
+test('Phase 2 v4: zero low-power badge/copy across vi + en, top prism reflection contract, 0fr<->1fr paired drawer timings, mid-close revive anti-race & 420/560 narrow tiers', () => {
   const LOW_POWER_RE = /低功耗|low-power|省電力|저전력|bajo consumo|basse conso|energiespar|dusuk guc/i;
-  const sb = createDomSandbox({ lang: 'zh-CN', width: 1024, height: 800 });
+  const sb = createDomSandbox({ lang: 'vi', width: 1024, height: 800 });
   const rimSyncs = [];
   sb.win.__agPrismRimSync = () => rimSyncs.push(sb.getNow());
   attachMockHost(sb.win, sb.triggerBtn);
 
-  /* 1) 9-locale I18N must contain 0 low-power wording & no modePill field */
+  /* 1) vi + en I18N must contain 0 low-power wording, 0 CJK & no modePill field */
   const viewApi = sb.win.__agPeriodic2dView;
-  for (const loc of CANONICAL_9_LOCALES) {
+  for (const loc of CANONICAL_2_LOCALES) {
     const pack = viewApi.I18N_PACKS[loc];
     assert.equal(pack.modePill, undefined, `${loc} must not expose legacy modePill`);
     assert.equal(LOW_POWER_RE.test(JSON.stringify(pack)), false, `Low-power wording leaked in ${loc}`);
+    assert.equal(CJK_RE.test(JSON.stringify(pack)), false, `CJK leaked in ${loc}`);
   }
 
   /* 2) CSS must remove legacy top monochrome bar / mode-pill and ship paired 0fr<->1fr drawer timings */

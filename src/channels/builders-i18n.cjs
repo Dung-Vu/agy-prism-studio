@@ -18,47 +18,44 @@ const { CHANNEL_MAIN_FRAME_HOST_GUARD } = require('./host-guard.cjs');
 const DICT_COMPRESS_THRESHOLD_BYTES = 470000;
 
 function createI18nChannelBuilders({ rootDir, readConfig, detectSystemUiLocale, bundleCache }) {
-  function resolveHostI18nLocale(language, hostLocaleHint = null) {
-    const raw = String(language || 'auto').trim().toLowerCase().replace(/_/g, '-');
-    const effective =
-      raw === 'auto'
-        ? String(hostLocaleHint || detectSystemUiLocale() || '').trim().split(/[.@]/)[0].toLowerCase().replace(/_/g, '-')
-        : raw;
-    return effective === 'tr' || effective.startsWith('tr-') || effective === 'turkish' || effective === 'türkçe' || effective === 'turkce'
-      ? 'tr'
-      : 'zh-CN';
+  const isViLocaleTag = (raw) => {
+    const norm = String(raw || '').trim().toLowerCase().replace(/_/g, '-');
+    return (
+      norm === 'vi' ||
+      norm.startsWith('vi-') ||
+      norm === 'vietnamese' ||
+      norm === 'tieng-viet' ||
+      norm === 'tieng viet' ||
+      norm === 'tiếng việt' ||
+      norm === 'tiếng-việt'
+    );
+  };
+
+  function resolveHostI18nLocale() {
+    return 'vi';
   }
 
-  function getHostI18nDictionaryPath(config, hostLocaleHint = null) {
-    const cfg = config && typeof config === 'object' ? reconcileConfigAliases(config) : readConfig();
-    const effective = resolveHostI18nLocale(cfg.language || cfg.lang || 'auto', hostLocaleHint);
-    return path.join(rootDir, 'vendor', 'host-i18n', effective === 'tr' ? 'tr.json' : 'zh-CN.json');
+  function getHostI18nDictionaryPath() {
+    return path.join(rootDir, 'vendor', 'host-i18n', 'vi.json');
   }
 
-  function getSwarmI18nDictionaryPath(config, hostLocaleHint = null) {
-    const cfg = config && typeof config === 'object' ? reconcileConfigAliases(config) : readConfig();
-    const effective = resolveHostI18nLocale(cfg.language || cfg.lang || 'auto', hostLocaleHint);
-    return path.join(rootDir, 'vendor', 'host-i18n', effective === 'tr' ? 'swarm-tr.json' : 'swarm-zh-CN.json');
+  function getSwarmI18nDictionaryPath() {
+    return path.join(rootDir, 'vendor', 'host-i18n', 'swarm-vi.json');
   }
 
   function shouldEnableHostI18n(config, hostLocaleHint = null) {
     const cfg = config && typeof config === 'object' ? reconcileConfigAliases(config) : readConfig();
     const mode = cfg.hostLocalization || 'auto';
     const lang = cfg.language || cfg.lang || 'auto';
-    const effective = resolveHostI18nLocale(lang, hostLocaleHint);
-    if (effective === 'tr') {
-      if (mode === 'off') return false;
-      return fs.existsSync(path.join(rootDir, 'vendor', 'host-i18n', 'tr.json'));
-    }
     // off 模式挂载第四通道进入反向英文还原（温和压制外部运行时 DOM 汉化，零 app.asar 修改）
     if (mode === 'off') return true;
-    if (mode === 'on') return true;
-    if (lang === 'zh-CN') return true;
-    if (lang === 'auto') {
+    const viExists = fs.existsSync(getHostI18nDictionaryPath());
+    if (mode === 'on') return viExists;
+    if (isViLocaleTag(lang)) return viExists;
+    if (String(lang).trim().toLowerCase() === 'auto') {
       const sysLocale = hostLocaleHint || detectSystemUiLocale();
       const stripped = String(sysLocale || '').trim().split(/[.@]/)[0];
-      const norm = stripped.toLowerCase().replace(/_/g, '-');
-      return norm === 'zh' || /^zh-(?:cn|hans|sg)(?:-|$)/.test(norm);
+      return viExists && isViLocaleTag(stripped);
     }
     return false;
   }
@@ -96,10 +93,7 @@ function createI18nChannelBuilders({ rootDir, readConfig, detectSystemUiLocale, 
         const minRuntime = minRev ? `${minRev};\n${minRt}` : minRt;
         const parsedDict = JSON.parse(fs.readFileSync(dictPath, 'utf8'));
         const plainJson = JSON.stringify(parsedDict).replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029');
-        const dictRaw =
-          effectiveLang === 'tr' || Buffer.byteLength(plainJson, 'utf8') > DICT_COMPRESS_THRESHOLD_BYTES
-            ? `JSON.parse(${packTextJsExpr(plainJson, 5600)})`
-            : plainJson;
+        const dictRaw = `JSON.parse(${packTextJsExpr(plainJson, 5600)})`;
         const codeHash = computeHash(`${minRuntime}:${dictRaw}`);
         return { minRuntime, dictRaw, codeHash };
       },
@@ -142,8 +136,7 @@ function createI18nChannelBuilders({ rootDir, readConfig, detectSystemUiLocale, 
     }
     const mode = cfg.hostLocalization === 'on' ? 'on' : cfg.hostLocalization === 'off' ? 'off' : 'auto';
     const modeJson = serializeJsonForEval(mode);
-    const localeOption = effectiveHostLang === 'tr' ? 'locale: "tr",' : '';
-    const effectiveLangJson = serializeJsonForEval(effectiveHostLang);
+    const localeOption = `locale: ${JSON.stringify(effectiveHostLang)},`;
     const hashJson = serializeJsonForEval(codeHash);
 
     return `(() => {
@@ -161,28 +154,23 @@ ${CHANNEL_MAIN_FRAME_HOST_GUARD}
         } else {
           targetMode = 'auto';
           const liveLang = liveCfg.language || liveCfg.lang || '';
-          if (${effectiveLangJson} === 'tr') {
-            if (liveLang && liveLang !== 'tr' && liveLang !== 'auto') {
+          const lowLive = String(liveLang).trim().toLowerCase().replace(/_/g, '-');
+          const isLiveVi = lowLive === 'vi' || lowLive.startsWith('vi-') || lowLive === 'vietnamese' || lowLive === 'tieng-viet' || lowLive === 'tieng viet' || lowLive === 'ti\\u1ebfng vi\\u1ec7t' || lowLive === 'ti\\u1ebfng-vi\\u1ec7t';
+          if (liveLang && !isLiveVi && lowLive !== 'auto') {
+            try { window.__agPrismHostI18n?.destroy?.(); document.documentElement?.removeAttribute?.('data-ag-prism-host-i18n'); } catch {}
+            return { ok: true, status: 'off', skippedByLiveCfg: true };
+          }
+          if (!liveLang || lowLive === 'auto') {
+            const navLang = String(
+              (typeof navigator !== 'undefined' && ((navigator.languages && navigator.languages[0]) || navigator.language)) || ''
+            )
+              .trim()
+              .split(/[.@]/)[0]
+              .toLowerCase()
+              .replace(/_/g, '-');
+            if (navLang && navLang !== 'vi' && !navLang.startsWith('vi-')) {
               try { window.__agPrismHostI18n?.destroy?.(); document.documentElement?.removeAttribute?.('data-ag-prism-host-i18n'); } catch {}
               return { ok: true, status: 'off', skippedByLiveCfg: true };
-            }
-          } else {
-            if (liveLang && liveLang !== 'zh-CN' && liveLang !== 'auto') {
-              try { window.__agPrismHostI18n?.destroy?.(); document.documentElement?.removeAttribute?.('data-ag-prism-host-i18n'); } catch {}
-              return { ok: true, status: 'off', skippedByLiveCfg: true };
-            }
-            if (!liveLang || liveLang === 'auto') {
-              const navLang = String(
-                (typeof navigator !== 'undefined' && ((navigator.languages && navigator.languages[0]) || navigator.language)) || ''
-              )
-                .trim()
-                .split(/[.@]/)[0]
-                .toLowerCase()
-                .replace(/_/g, '-');
-              if (navLang && navLang !== 'zh' && !/^zh-(?:cn|hans|sg)(?:-|$)/.test(navLang)) {
-                try { window.__agPrismHostI18n?.destroy?.(); document.documentElement?.removeAttribute?.('data-ag-prism-host-i18n'); } catch {}
-                return { ok: true, status: 'off', skippedByLiveCfg: true };
-              }
             }
           }
         }

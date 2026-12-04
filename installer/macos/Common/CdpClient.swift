@@ -29,8 +29,8 @@ enum InstallerI18n {
 
     static func normalizeLangCode(_ raw: String?) -> String? {
         guard let s = raw?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(), !s.isEmpty else { return nil }
-        if s == "zh" || s.hasPrefix("zh-") || s.hasPrefix("zh_") || s == "cn" { return "zh" }
-        if s == "en" || s.hasPrefix("en-") || s.hasPrefix("en_") { return "en" }
+        if s == "vi" || s.hasPrefix("vi-") || s.hasPrefix("vi_") || s == "vn" || s == "vietnamese" { return "vi" }
+        if s == "en" || s.hasPrefix("en-") || s.hasPrefix("en_") || s == "english" { return "en" }
         return nil
     }
 
@@ -55,7 +55,9 @@ enum InstallerI18n {
     ) -> String {
         if let cli = parseCliLang(args) { return cli }
         if let envVal = normalizeLangCode(environment["AG_PRISM_LANG"]) { return envVal }
-        if let first = preferredLanguages.first?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(), first.hasPrefix("zh") { return "zh" }
+        if let first = preferredLanguages.first?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(), first.hasPrefix("vi") {
+            return "vi"
+        }
         return "en"
     }
 
@@ -73,8 +75,8 @@ enum InstallerI18n {
         return resolved
     }
 
-    static var isChinese: Bool { return currentLanguage == "zh" }
-    static func tr(_ zh: String, _ en: String) -> String { return isChinese ? zh : en }
+    static var isVietnamese: Bool { return currentLanguage == "vi" }
+    static func tr(_ vi: String, _ en: String) -> String { return isVietnamese ? vi : en }
 }
 
 final class PluginManifest {
@@ -557,14 +559,14 @@ enum CdpHelper {
         return String(h, radix: 36)
     }
 
-    private static let canonicalLangValues = ["auto", "zh-CN", "zh-TW", "en", "ja", "ko", "es", "fr", "de", "tr"]
+    private static let canonicalLangValues = ["auto", "vi", "en"]
     private static let onOffValues = ["on", "off"]
     private static let autoOnOffValues = ["auto", "on", "off"]
     private static let strictOnBoolKeys = ["ignoreReducedMotion", "sidebarCompact", "codeLigatures", "autoArchiveOnExit"]
     private static let notOffBoolKeys = ["homeGlow", "smoothCaret", "contextMenu"]
 
     private static let enumSchemaSpecs: [(String, String, String)] = [
-        ("language", "auto", "L"), ("lang", "auto", "L"),
+        ("language", "vi", "L"), ("lang", "vi", "L"),
         ("palette", "obsidian", "host,obsidian,warm,claude"), ("lightPreset", "crystal", "crystal,alabaster"),
         ("darkAuraStyle", "prism", "prism,neon"), ("motionLevel", "ultra", "off,subtle,standard,ultra"),
         ("performanceMode", "balanced", "balanced,performance,quality,auto,eco"), ("targetFps", "180", "60,120,180,native"),
@@ -704,14 +706,6 @@ enum CdpHelper {
         var out = raw
         if let lang = out["language"] { out["lang"] = lang }
         else if let lang = out["lang"] { out["language"] = lang }
-
-        if let langStr = out["language"]?.stringValue {
-            let lowLang = langStr.trimmingCharacters(in: .whitespacesAndNewlines).lowercased().replacingOccurrences(of: "_", with: "-")
-            if lowLang == "yue" || lowLang.hasPrefix("yue-") || lowLang == "zh-yue" || lowLang.contains("cantonese") {
-                out["language"] = .string("zh-CN")
-                out["lang"] = .string("zh-CN")
-            }
-        }
 
         if let hl = out["homeLayout"] { out["homeMode"] = hl }
         else if let hm = out["homeMode"] { out["homeLayout"] = hm }
@@ -1102,20 +1096,18 @@ enum CdpHelper {
 
     private static func atomicWriteJsonObject(_ obj: [String: JsonValue], toFile path: String) throws {
         guard !path.isEmpty else {
-            throw CdpError(InstallerI18n.tr("目标文件路径为空", "Target file path is empty"))
+            throw CdpError(InstallerI18n.tr("Đường dẫn tệp đích bị trống", "Target file path is empty"))
         }
         let parentDir = (path as NSString).deletingLastPathComponent
         if hasSymbolicLinkInHostConfigChain(parentDir) {
             throw CdpError(InstallerI18n.tr(
-                "目标目录链路包含符号链接或无法安全验证，已拒绝写入: \(parentDir)",
-                "Target directory chain contains a symbolic link or cannot be safely verified; write refused: \(parentDir)"
-            ))
+                "Chuỗi thư mục đích chứa liên kết tượng trưng hoặc không thể xác minh an toàn; từ chối ghi: \(parentDir)",
+                "Target directory chain contains a symbolic link or cannot be safely verified; write refused: \(parentDir)"))
         }
         if isSymbolicLinkOrUnsafePath(path) {
             throw CdpError(InstallerI18n.tr(
-                "目标文件为符号链接或无法安全验证，已拒绝覆盖: \(path)",
-                "Target file is a symbolic link or cannot be safely verified; overwrite refused: \(path)"
-            ))
+                "Tệp đích là liên kết tượng trưng hoặc không thể xác minh an toàn; từ chối ghi đè: \(path)",
+                "Target file is a symbolic link or cannot be safely verified; overwrite refused: \(path)"))
         }
         let tmpPath = "\(path).tmp.\(getpid()).\(UUID().uuidString)"
         let content = MiniJson.stringify(.object(obj), pretty: true) + "\n"
@@ -1125,9 +1117,8 @@ enum CdpHelper {
         if fd < 0 {
             let errCode = errno
             throw CdpError(InstallerI18n.tr(
-                "无法安全创建临时文件 \(tmpPath) (errno=\(errCode))",
-                "Failed to safely create temporary file \(tmpPath) (errno=\(errCode))"
-            ))
+                "Không thể tạo tệp tạm an toàn \(tmpPath) (errno=\(errCode))",
+                "Failed to safely create temporary file \(tmpPath) (errno=\(errCode))"))
         }
         var closed = false
         var committed = false
@@ -1150,15 +1141,13 @@ enum CdpHelper {
                         if errno == EINTR { continue }
                         let errCode = errno
                         throw CdpError(InstallerI18n.tr(
-                            "写入临时文件失败 \(tmpPath) (errno=\(errCode))",
-                            "Failed to write temporary file \(tmpPath) (errno=\(errCode))"
-                        ))
+                            "Ghi tệp tạm thất bại \(tmpPath) (errno=\(errCode))",
+                            "Failed to write temporary file \(tmpPath) (errno=\(errCode))"))
                     }
                     if written == 0 {
                         throw CdpError(InstallerI18n.tr(
-                            "写入临时文件提前结束: \(tmpPath)",
-                            "Short write while writing temporary file: \(tmpPath)"
-                        ))
+                            "Ghi chưa đủ dữ liệu khi ghi tệp tạm: \(tmpPath)",
+                            "Short write while writing temporary file: \(tmpPath)"))
                     }
                     totalWritten += written
                 }
@@ -1170,28 +1159,24 @@ enum CdpHelper {
         if closeRc != 0 {
             let errCode = errno
             throw CdpError(InstallerI18n.tr(
-                "关闭临时文件失败 \(tmpPath) (errno=\(errCode))",
-                "Failed to close temporary file \(tmpPath) (errno=\(errCode))"
-            ))
+                "Đóng tệp tạm thất bại \(tmpPath) (errno=\(errCode))",
+                "Failed to close temporary file \(tmpPath) (errno=\(errCode))"))
         }
         if hasSymbolicLinkInHostConfigChain(parentDir) {
             throw CdpError(InstallerI18n.tr(
-                "目标目录链路包含符号链接或无法安全验证，已拒绝替换: \(parentDir)",
-                "Target directory chain contains a symbolic link or cannot be safely verified; replace refused: \(parentDir)"
-            ))
+                "Chuỗi thư mục đích chứa liên kết tượng trưng hoặc không thể xác minh an toàn; từ chối thay thế: \(parentDir)",
+                "Target directory chain contains a symbolic link or cannot be safely verified; replace refused: \(parentDir)"))
         }
         if isSymbolicLinkOrUnsafePath(path) {
             throw CdpError(InstallerI18n.tr(
-                "目标文件为符号链接或无法安全验证，已拒绝覆盖: \(path)",
-                "Target file is a symbolic link or cannot be safely verified; overwrite refused: \(path)"
-            ))
+                "Tệp đích là liên kết tượng trưng hoặc không thể xác minh an toàn; từ chối ghi đè: \(path)",
+                "Target file is a symbolic link or cannot be safely verified; overwrite refused: \(path)"))
         }
         if rename(tmpPath, path) != 0 {
             let errCode = errno
             throw CdpError(InstallerI18n.tr(
-                "原子替换目标文件失败 \(path) (errno=\(errCode))",
-                "Failed to atomically replace target file \(path) (errno=\(errCode))"
-            ))
+                "Thay thế nguyên tử tệp đích thất bại \(path) (errno=\(errCode))",
+                "Failed to atomically replace target file \(path) (errno=\(errCode))"))
         }
         committed = true
     }
@@ -1378,9 +1363,8 @@ enum CdpHelper {
             while Date() < deadline {
                 if isNativeDaemonAlive(pluginDir: pluginDir) {
                     log?(InstallerI18n.tr(
-                        "已自举启动五通道原生 Sidecar Daemon (\(rtLabel))",
-                        "Bootstrapped native 5-channel Sidecar Daemon (\(rtLabel))"
-                    ))
+                        "Đã khởi chạy Sidecar Daemon gốc 5 kênh (\(rtLabel))",
+                        "Bootstrapped native 5-channel Sidecar Daemon (\(rtLabel))"))
                     return true
                 }
                 if !proc.isRunning { break }
@@ -1663,16 +1647,14 @@ enum CdpHelper {
             return mockDec.caseInsensitiveCompare("yes") == .orderedSame || mockDec == "1"
         }
         #endif
-        let laterBtn = InstallerI18n.tr("稍后手动重开", "Later")
-        let relaunchBtn = InstallerI18n.tr("立即重新打开", "Relaunch Now")
+        let laterBtn = InstallerI18n.tr("Để sau", "Later")
+        let relaunchBtn = InstallerI18n.tr("Mở lại ngay", "Relaunch Now")
         let dialogTitle = InstallerI18n.tr(
-            "Obsidian Prism · 恢复界面连接",
-            "Obsidian Prism · Restore UI Connection"
-        )
+            "Obsidian Prism · Khôi phục kết nối giao diện",
+            "Obsidian Prism · Restore UI Connection")
         let dialogMessage = InstallerI18n.tr(
-            "检测到 Antigravity 已升级或无参启动，尚未开启本地光学桥接端口（--remote-debugging-port=0）。\n\n是否立即重新打开 Antigravity 以恢复 Obsidian Prism（黑曜棱镜）界面？",
-            "Antigravity appears to have updated or launched without the local optical bridge flag (--remote-debugging-port=0).\n\nRelaunch Antigravity now to restore the Obsidian Prism interface?"
-        )
+            "Antigravity có vẻ vừa cập nhật hoặc khởi chạy chưa có cờ cổng cầu nối CDP cục bộ (--remote-debugging-port=0).\n\nMở lại Antigravity ngay để khôi phục giao diện Obsidian Prism?",
+            "Antigravity appears to have updated or launched without the local optical bridge flag (--remote-debugging-port=0).\n\nRelaunch Antigravity now to restore the Obsidian Prism interface?")
         let escMsg = escapeAppleScriptString(dialogMessage)
         let escTitle = escapeAppleScriptString(dialogTitle)
         let escLater = escapeAppleScriptString(laterBtn)
@@ -1758,15 +1740,13 @@ enum CdpHelper {
         if !aliveFamilyPids.isEmpty || lockHeld {
             if abortIfStillAlive {
                 log?(InstallerI18n.tr(
-                    "等待 Antigravity 退净超时（残留进程数=\(aliveFamilyPids.count)，SingletonLock占用=\(lockHeld)），已安全中止自动重开",
-                    "Timed out waiting for Antigravity to exit (remaining=\(aliveFamilyPids.count), SingletonLockHeld=\(lockHeld)); aborting auto-relaunch safely"
-                ))
+                    "Hết thời gian chờ Antigravity thoát hoàn toàn (còn lại=\(aliveFamilyPids.count), SingletonLockHeld=\(lockHeld)); hủy tự động mở lại an toàn",
+                    "Timed out waiting for Antigravity to exit (remaining=\(aliveFamilyPids.count), SingletonLockHeld=\(lockHeld)); aborting auto-relaunch safely"))
                 return false
             }
             log?(InstallerI18n.tr(
-                "等待 Antigravity 退净超时（残留进程数=\(aliveFamilyPids.count)，SingletonLock占用=\(lockHeld)），仍将尝试以新实例拉起",
-                "Timed out waiting for Antigravity to fully exit (remaining=\(aliveFamilyPids.count), SingletonLockHeld=\(lockHeld)); proceeding with new instance launch"
-            ))
+                "Hết thời gian chờ Antigravity thoát hoàn toàn (còn lại=\(aliveFamilyPids.count), SingletonLockHeld=\(lockHeld)); vẫn tiếp tục khởi chạy instance mới",
+                "Timed out waiting for Antigravity to fully exit (remaining=\(aliveFamilyPids.count), SingletonLockHeld=\(lockHeld)); proceeding with new instance launch"))
         }
 
         Thread.sleep(forTimeInterval: 0.5)
@@ -1785,9 +1765,8 @@ enum CdpHelper {
             openProc.waitUntilExit()
             guard openProc.terminationStatus == 0 else {
                 log?(InstallerI18n.tr(
-                    "重新打开 \(normalizedAppPath) 失败（open 退出码 \(openProc.terminationStatus)）",
-                    "Failed to relaunch \(normalizedAppPath) (open exited with code \(openProc.terminationStatus))"
-                ))
+                    "Mở lại \(normalizedAppPath) thất bại (lệnh open thoát với mã \(openProc.terminationStatus))",
+                    "Failed to relaunch \(normalizedAppPath) (open exited with code \(openProc.terminationStatus))"))
                 return false
             }
 
@@ -1814,26 +1793,22 @@ enum CdpHelper {
 
             if let p = confirmedPort {
                 log?(InstallerI18n.tr(
-                    "已带 \(cdpOptInFlag) 以新实例重新打开 \(normalizedAppPath)（检测到 DevToolsActivePort=\(p)）",
-                    "Relaunched new instance of \(normalizedAppPath) with \(cdpOptInFlag) (DevToolsActivePort=\(p) ready)"
-                ))
+                    "Đã mở lại instance mới của \(normalizedAppPath) kèm \(cdpOptInFlag) (DevToolsActivePort=\(p) đã sẵn sàng)",
+                    "Relaunched new instance of \(normalizedAppPath) with \(cdpOptInFlag) (DevToolsActivePort=\(p) ready)"))
             } else if let cdpPid = confirmedPid {
                 log?(InstallerI18n.tr(
-                    "已带 \(cdpOptInFlag) 以新实例重新打开 \(normalizedAppPath)（新进程 PID \(cdpPid) 已存活）",
-                    "Relaunched new instance of \(normalizedAppPath) with \(cdpOptInFlag) (new process PID \(cdpPid) alive)"
-                ))
+                    "Đã mở lại instance mới của \(normalizedAppPath) kèm \(cdpOptInFlag) (tiến trình mới PID \(cdpPid) đang chạy)",
+                    "Relaunched new instance of \(normalizedAppPath) with \(cdpOptInFlag) (new process PID \(cdpPid) alive)"))
             } else {
                 log?(InstallerI18n.tr(
-                    "已带 \(cdpOptInFlag) 发起新实例启动 \(normalizedAppPath)，正在等待调试端口就绪",
-                    "Dispatched new instance launch for \(normalizedAppPath) with \(cdpOptInFlag); waiting for DevToolsActivePort"
-                ))
+                    "Đã gửi lệnh khởi chạy instance mới cho \(normalizedAppPath) kèm \(cdpOptInFlag); đang chờ DevToolsActivePort",
+                    "Dispatched new instance launch for \(normalizedAppPath) with \(cdpOptInFlag); waiting for DevToolsActivePort"))
             }
             return true
         } catch {
             log?(InstallerI18n.tr(
-                "重新打开 \(normalizedAppPath) 异常: \(error.localizedDescription)",
-                "Exception while relaunching \(normalizedAppPath): \(error.localizedDescription)"
-            ))
+                "Lỗi ngoại lệ khi mở lại \(normalizedAppPath): \(error.localizedDescription)",
+                "Exception while relaunching \(normalizedAppPath): \(error.localizedDescription)"))
             return false
         }
     }
@@ -1875,7 +1850,7 @@ enum CdpHelper {
             "      try { window.__agPrismSidebar?.destroy?.(); } catch {}\n      try { delete window.__agPrismSidebar; } catch {}\n" +
             "      try { if (document.documentElement) ['data-ag-prism-mode', 'data-ag-prism-chat-kind', 'data-ag-prism-chat-telemetry', 'data-ag-cs-space', 'data-ag-cs-space-palette', 'data-ag-cs-space-accent'].forEach((a) => document.documentElement.removeAttribute(a)); } catch {}\n" +
             "    } else { try { window.__agPrismSidebar?.sync?.(effectiveCfg, window.__agPrismSidebarMeta || null); } catch {} }\n" +
-            "    try { const hiMode = effectiveCfg.hostLocalization; const hiLang = effectiveCfg.language; const navL = String((typeof navigator !== 'undefined' && ((navigator.languages && navigator.languages[0]) || navigator.language)) || '').trim(); if (hiMode === 'off') window.__agPrismHostI18n?.setMode?.('off'); else if (hiMode === 'on') window.__agPrismHostI18n?.setMode?.('on'); else if ((hiLang && hiLang !== 'zh-CN' && hiLang !== 'tr' && hiLang !== 'auto') || ((!hiLang || hiLang === 'auto') && navL && !/^(?:zh(?:$|-(?:cn|hans|sg)(?:-|$))|tr(?:$|-))/i.test(navL))) window.__agPrismHostI18n?.destroy?.(); else window.__agPrismHostI18n?.setMode?.('auto'); } catch {}\n" +
+            "    try { const hiMode = effectiveCfg.hostLocalization; const hiLang = effectiveCfg.language; const navL = String((typeof navigator !== 'undefined' && ((navigator.languages && navigator.languages[0]) || navigator.language)) || '').trim(); if (hiMode === 'off') window.__agPrismHostI18n?.setMode?.('off'); else if (hiMode === 'on') window.__agPrismHostI18n?.setMode?.('on'); else if ((hiLang && hiLang !== 'vi' && hiLang !== 'auto') || ((!hiLang || hiLang === 'auto') && navL && !/^vi(?:$|-)/i.test(navL))) window.__agPrismHostI18n?.destroy?.(); else window.__agPrismHostI18n?.setMode?.('auto'); } catch {}\n" +
             "    if (document.documentElement) {\n" +
             "      if (effectiveCfg && effectiveCfg.thoughtTranslate && effectiveCfg.thoughtTranslate !== 'off') document.documentElement.setAttribute('data-ag-prism-thought-view', effectiveCfg.thoughtView === 'bilingual' ? 'bilingual' : 'immersive');\n" +
             "      else document.documentElement.removeAttribute('data-ag-prism-thought-view');\n" +

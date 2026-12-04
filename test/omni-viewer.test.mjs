@@ -717,7 +717,7 @@ test('Engine 1 (Video & Audio): frame stepping, A-B loop, PNG frame capture, mar
   // Part A: Video Workbench driven via client URL query parameters on empty renderWorkbenchHtml({})
   const videoHtml = renderWorkbenchHtml({});
   const videoEnv = bootRenderedWorkbenchInVm(videoHtml, {
-    locationHref: 'http://127.0.0.1:43199/viewer?token=tok1&path=%2Fmedia%2Fdemo.mp4&theme=dark&lang=zh-CN',
+    locationHref: 'http://127.0.0.1:43199/viewer?token=tok1&path=%2Fmedia%2Fdemo.mp4&theme=dark&lang=vi',
     onFetch: async (url) => {
       if (url.includes('/meta')) {
         return {
@@ -746,33 +746,33 @@ test('Engine 1 (Video & Audio): frame stepping, A-B loop, PNG frame capture, mar
 
   // Frame stepping (+1F / -1F = 1/30s)
   videoEl.currentTime = 1.0;
-  findBtn('1帧 >').click();
+  findBtn('+1F').click();
   assert.ok(Math.abs(videoEl.currentTime - (1.0 + 1 / 30)) < 1e-6);
-  findBtn('< 1帧').click();
+  findBtn('-1F').click();
   assert.ok(Math.abs(videoEl.currentTime - 1.0) < 1e-6);
 
   // A-B Loop wraparound
   videoEl.currentTime = 2.0;
-  findBtn('设 A 点').click();
+  findBtn('Đặt A').click();
   videoEl.currentTime = 4.0;
-  findBtn('设 B 点').click();
+  findBtn('Đặt B').click();
   videoEl.currentTime = 4.25;
   videoEl.dispatchEvent('timeupdate');
   assert.equal(videoEl.currentTime, 2.0, 'reaching B point should loop back to A point');
 
   // Frame PNG download & clipboard copy
-  findBtn('下载帧 PNG').click();
+  findBtn('Lưu khung hình').click();
   assert.equal(videoEnv.downloads.length, 1);
   assert.match(videoEnv.downloads[0].download, /^frame-.*\.png$/);
 
-  findBtn('复制帧').click();
+  findBtn('Sao chép khung hình').click();
   await videoEnv.settle();
   assert.equal(videoEnv.clipboardLog.items.length, 1);
 
   // Markers add & copy
   videoEl.currentTime = 5.123;
-  findBtn('+ 打点').click();
-  findBtn('复制时间点').click();
+  findBtn('+ Đánh dấu').click();
+  findBtn('Sao chép timecode').click();
   await videoEnv.settle();
   assert.ok(videoEnv.clipboardLog.texts.includes('00:05.123'));
 
@@ -831,15 +831,15 @@ test('Engine 1 (Video & Audio): frame stepping, A-B loop, PNG frame capture, mar
 test('Engine 2 & 5 (SVG & Mermaid Vector Lens): XSS sanitization, wheel zoom, drag pan, PNG export & postMessage sync', async () => {
   const html = renderWorkbenchHtml({
     kind: 'mermaid',
-    lang: 'zh-CN',
+    lang: 'vi',
   });
   const env = bootRenderedWorkbenchInVm(html);
   await env.settle();
 
   // Initially waiting for diagram payload
-  assert.match(env.stageEl.textContent, /等待传入图表数据/);
+  assert.match(env.stageEl.textContent, /Đang chờ dữ liệu biểu đồ…/);
 
-  // Inject SVG with malicious script & onload via ag-prism-workbench-sync and switch to Japanese + Alabaster
+  // Inject SVG with malicious script & onload via ag-prism-workbench-sync and switch to English + Alabaster
   env.win.postMessageToSelf({
     type: 'ag-prism-workbench-sync',
     theme: 'light',
@@ -847,7 +847,7 @@ test('Engine 2 & 5 (SVG & Mermaid Vector Lens): XSS sanitization, wheel zoom, dr
     lightPreset: 'alabaster',
     accent: 'iris',
     corners: 'soft',
-    lang: 'ja',
+    lang: 'en',
     kind: 'mermaid',
     title: 'Architecture Flow',
     rawContent:
@@ -860,7 +860,7 @@ test('Engine 2 & 5 (SVG & Mermaid Vector Lens): XSS sanitization, wheel zoom, dr
   assert.equal(env.htmlEl.getAttribute('data-wb-light-preset'), 'alabaster');
   assert.equal(env.htmlEl.getAttribute('data-wb-accent'), 'iris');
   assert.equal(env.htmlEl.getAttribute('data-wb-corners'), 'soft');
-  assert.equal(env.htmlEl.getAttribute('lang'), 'ja');
+  assert.equal(env.htmlEl.getAttribute('lang'), 'en');
   assert.equal(env.titleEl.textContent, 'Architecture Flow');
   assert.match(env.pillsEl.textContent, /400×200/);
 
@@ -1091,8 +1091,8 @@ test('Engine 4 (CSV/JSONL Table & Font Waterfall): filter, numeric sort, chunked
   assert.match(samples[0].style.fontFeatureSettings, /"liga" 0/);
 });
 
-test('Bitmap Image pan-zoom, JSONL grid mounting & 5-locale + host theme-change postMessage compatibility', async () => {
-  // Bitmap image natural dimensions & 1:1 zoom
+test('Bitmap Image pan-zoom, JSONL grid mounting & vi + en + host theme-change postMessage compatibility', async () => {
+  // Bitmap image natural dimensions & 1:1 zoom (retired yue falls back cleanly to en)
   const imgHtml = renderWorkbenchHtml({
     baseUrl: 'http://127.0.0.1:43199',
     token: 'tok-img',
@@ -1118,7 +1118,7 @@ test('Bitmap Image pan-zoom, JSONL grid mounting & 5-locale + host theme-change 
   assert.equal(imgEnv.badgeEl.textContent, 'IMAGE');
   assert.match(imgEnv.pillsEl.textContent, /1024×512/);
   const btns = imgEnv.toolsEl.querySelectorAll('button');
-  assert.ok(btns.some((b) => b.textContent === '棋盘格'), 'Legacy yue locale must migrate smoothly to zh-CN label');
+  assert.ok(btns.some((b) => b.textContent === 'Checker'), 'Legacy retired yue locale must fall back cleanly to English label');
   btns.find((b) => b.textContent === '1:1').click();
   assert.match(imgEnv.toolsEl.textContent, /100%/);
 
@@ -1133,10 +1133,10 @@ test('Bitmap Image pan-zoom, JSONL grid mounting & 5-locale + host theme-change 
   assert.equal(imgEnv.htmlEl.getAttribute('data-wb-theme'), 'light');
   assert.equal(imgEnv.htmlEl.style.getPropertyValue('--wb-accent'), '#2563EB');
 
-  // Switch to zh-TW JSONL grid via ag-prism-workbench-sync
+  // Switch to Vietnamese JSONL grid via ag-prism-workbench-sync
   imgEnv.win.postMessageToSelf({
     type: 'ag-prism-workbench-sync',
-    lang: 'zh-TW',
+    lang: 'vi',
     kind: 'table',
     path: '/logs/trace.jsonl',
     rawContent: '{"id":1,"msg":"init"}\n{"id":2,"msg":"ready"}\n',
@@ -1145,8 +1145,8 @@ test('Bitmap Image pan-zoom, JSONL grid mounting & 5-locale + host theme-change 
   assert.equal(imgEnv.badgeEl.textContent, 'TABLE');
   assert.match(imgEnv.stageEl.textContent, /ready/);
   assert.ok(
-    imgEnv.toolsEl.querySelectorAll('button').some((b) => b.textContent === '純文字'),
-    'Traditional Chinese (zh-TW) locale label should render'
+    imgEnv.toolsEl.querySelectorAll('button').some((b) => b.textContent === 'Văn bản thô'),
+    'Vietnamese (vi) locale label should render'
   );
 });
 
@@ -1155,7 +1155,7 @@ test('Plain text fallback stage supports line-wrap toggle, clipboard copy & chun
     baseUrl: 'http://127.0.0.1:43199',
     token: 'tok-txt',
     path: '/logs/daemon.log',
-    lang: 'zh-CN',
+    lang: 'vi',
   });
   const txtEnv = bootRenderedWorkbenchInVm(txtHtml, {
     onFetch: async (url) => {
@@ -1191,10 +1191,10 @@ test('Plain text fallback stage supports line-wrap toggle, clipboard copy & chun
   const pre = txtEnv.stageEl.querySelector('pre');
   assert.equal(pre.getAttribute('data-wrap'), '1');
   const btns = txtEnv.toolsEl.querySelectorAll('button');
-  btns.find((b) => b.textContent === '自动换行').click();
+  btns.find((b) => b.textContent === 'Ngắt dòng').click();
   assert.equal(pre.getAttribute('data-wrap'), '0');
 
-  const moreBtn = btns.find((b) => b.textContent === '加载更多切片');
+  const moreBtn = btns.find((b) => b.textContent === 'Tải thêm');
   await moreBtn.onclick();
   await txtEnv.settle();
   assert.equal(pre.textContent, 'line-1\nline-2\n');
@@ -1505,7 +1505,7 @@ test('Battle 3: strict HTML sandbox="allow-scripts", srcdoc CSP meta, /sandbox-i
     baseUrl: 'http://127.0.0.1:43199',
     token: 'tok-svg',
     path: '/assets/logo.svg',
-    lang: 'zh-CN',
+    lang: 'vi',
   });
   const svgEnv = bootRenderedWorkbenchInVm(svgPage, {
     onFetch: async (url) => {
@@ -1541,7 +1541,7 @@ test('Battle 3: strict HTML sandbox="allow-scripts", srcdoc CSP meta, /sandbox-i
   assert.ok(svgLayer.innerHTML.includes('<rect'), 'Safe SVG geometry must remain');
   const svgBadge = svgEnv.toolsEl.querySelector('.wb-sandbox-badge');
   assert.ok(svgBadge);
-  assert.equal(svgBadge.textContent, '沙盒隔离');
+  assert.equal(svgBadge.textContent, 'Cách ly Sandbox');
 
   const svgBtns = svgEnv.toolsEl.querySelectorAll('button');
   for (const bgId of ['checker-light', 'checker-dark', 'dark', 'light', 'checker']) {
@@ -1559,7 +1559,7 @@ test('Battle 3: strict HTML sandbox="allow-scripts", srcdoc CSP meta, /sandbox-i
   assert.notEqual(svgLayer.style.transform, tfAfterZoomIn, '− zoom button must update transform');
   svgBtns.find((b) => b.textContent === '1:1').click();
   assert.match(svgEnv.toolsEl.textContent, /100%/);
-  svgBtns.find((b) => b.textContent === '适应窗口').click();
+  svgBtns.find((b) => b.textContent === 'Vừa khung').click();
 
   // Visible-state reload message refreshes once; hidden-state skips refresh
   const callsBeforeReload = svgMetaCalls;
@@ -1572,25 +1572,20 @@ test('Battle 3: strict HTML sandbox="allow-scripts", srcdoc CSP meta, /sandbox-i
   await svgEnv.settle();
   assert.equal(svgMetaCalls, callsBeforeReload + 1, 'Visible document must reload on parent reload message');
 
-  // 5. Full 9 locales coverage (zero yue column) & strict 0 CJK in non-CJK locales (en/ko/es/fr/de/tr)
+  // 5. Full vi + en coverage (zero yue column) & strict 0 CJK in both locales
   const cjkRe = /[\u3400-\u9FFF\uF900-\uFAFF]/;
-  const localeCols = ['zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'es', 'fr', 'de', 'tr'];
+  const localeCols = ['vi', 'en'];
   for (const [key, row] of Object.entries(WORKBENCH_I18N)) {
-    assert.equal(row.length, localeCols.length, `WORKBENCH_I18N.${key} must provide all 9 locale columns`);
+    assert.equal(row.length, localeCols.length, `WORKBENCH_I18N.${key} must provide vi + en columns`);
     for (let i = 0; i < localeCols.length; i++) {
       assert.ok(typeof row[i] === 'string' && row[i].length > 0, `WORKBENCH_I18N.${key}[${localeCols[i]}] must be non-empty`);
-      if (['en', 'ko', 'es', 'fr', 'de', 'tr'].includes(localeCols[i])) {
-        assert.equal(cjkRe.test(row[i]), false, `WORKBENCH_I18N.${key}[${localeCols[i]}] must contain 0 CJK chars: ${row[i]}`);
-      }
+      assert.equal(cjkRe.test(row[i]), false, `WORKBENCH_I18N.${key}[${localeCols[i]}] must contain 0 CJK chars: ${row[i]}`);
     }
   }
 
   for (const [lang, expectedBadge, expectedLightChecker] of [
-    ['ko', '샌드박스 격리', '밝은 체커'],
-    ['es', 'Aislado en sandbox', 'Damero claro'],
-    ['fr', 'Isolé en sandbox', 'Damier clair'],
-    ['de', 'Sandbox-isoliert', 'Helles Raster'],
-    ['tr', 'Yalıtılmış sandbox', 'Açık dama'],
+    ['vi', 'Cách ly Sandbox', 'Bàn cờ sáng'],
+    ['en', 'Sandbox Isolated', 'Light Checker'],
   ]) {
     const p = renderWorkbenchHtml({
       kind: 'svg',

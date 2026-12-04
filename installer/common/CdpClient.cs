@@ -28,8 +28,9 @@ namespace AgyClaudeStyle
             if (string.IsNullOrEmpty(raw)) return null;
             string s = raw.Trim().ToLowerInvariant();
             if (s.Length == 0 || s == "auto" || s == "system" || s == "default") return null;
-            if (s == "zh" || s.StartsWith("zh-", StringComparison.Ordinal) || s.StartsWith("zh_", StringComparison.Ordinal) || s == "cn" || s == "chinese") return "zh";
-            return "en";
+            if (s == "vi" || s.StartsWith("vi-", StringComparison.Ordinal) || s.StartsWith("vi_", StringComparison.Ordinal) || s == "vn" || s == "vietnamese") return "vi";
+            if (s == "en" || s.StartsWith("en-", StringComparison.Ordinal) || s.StartsWith("en_", StringComparison.Ordinal) || s == "english") return "en";
+            return null;
         }
 
         public static void SetPreferredLang(string lang)
@@ -59,23 +60,23 @@ namespace AgyClaudeStyle
                     if (ui != null && !string.IsNullOrEmpty(ui.Name)) uiName = ui.Name;
                 }
                 catch { }
-                return uiName.StartsWith("zh", StringComparison.OrdinalIgnoreCase) ? "zh" : "en";
+                return uiName.StartsWith("vi", StringComparison.OrdinalIgnoreCase) ? "vi" : "en";
             }
         }
 
-        public static bool IsZhUi
+        public static bool IsViUi
         {
-            get { return string.Equals(EffectiveLang, "zh", StringComparison.Ordinal); }
+            get { return string.Equals(EffectiveLang, "vi", StringComparison.Ordinal); }
         }
 
-        public static string Tr(string zh, string en)
+        public static string Tr(string vi, string en)
         {
-            return IsZhUi ? (zh ?? "") : (en ?? "");
+            return IsViUi ? (vi ?? "") : (en ?? "");
         }
 
-        public static string TrFormat(string zhFormat, string enFormat, params object[] args)
+        public static string TrFormat(string viFormat, string enFormat, params object[] args)
         {
-            string fmt = IsZhUi ? (zhFormat ?? "") : (enFormat ?? "");
+            string fmt = IsViUi ? (viFormat ?? "") : (enFormat ?? "");
             if (args == null || args.Length == 0) return fmt;
             return string.Format(CultureInfo.InvariantCulture, fmt, args);
         }
@@ -827,7 +828,7 @@ namespace AgyClaudeStyle
             return pages;
         }
 
-        private static readonly string[] CanonicalLangValues = new string[] { "auto", "zh-CN", "zh-TW", "en", "ja", "ko", "es", "fr", "de", "tr" };
+        private static readonly string[] CanonicalLangValues = new string[] { "auto", "vi", "en" };
         private static readonly string[] OnOffValues = new string[] { "on", "off" };
         private static readonly string[] AutoOnOffValues = new string[] { "auto", "on", "off" };
         private static readonly string[] StrictOnBoolKeys = new string[] { "ignoreReducedMotion", "sidebarCompact", "codeLigatures", "autoArchiveOnExit" };
@@ -838,7 +839,7 @@ namespace AgyClaudeStyle
 
         private static readonly string[,] EnumSchemaSpecs = new string[,]
         {
-            { "language", "auto", "L" }, { "lang", "auto", "L" },
+            { "language", "vi", "L" }, { "lang", "vi", "L" },
             { "palette", "obsidian", "host,obsidian,warm,claude" }, { "lightPreset", "crystal", "crystal,alabaster" },
             { "darkAuraStyle", "prism", "prism,neon" }, { "motionLevel", "ultra", "off,subtle,standard,ultra" },
             { "performanceMode", "balanced", "balanced,performance,quality,auto,eco" }, { "targetFps", "180", "60,120,180,native" },
@@ -984,17 +985,6 @@ namespace AgyClaudeStyle
                 : new Dictionary<string, object>(StringComparer.Ordinal);
             if (res.ContainsKey("language")) res["lang"] = res["language"];
             else if (res.ContainsKey("lang")) res["language"] = res["lang"];
-
-            object langObj;
-            if (res.TryGetValue("language", out langObj) && langObj is string)
-            {
-                string lowLang = ((string)langObj).Trim().ToLowerInvariant().Replace('_', '-');
-                if (lowLang == "yue" || lowLang.StartsWith("yue-", StringComparison.Ordinal) || lowLang == "zh-yue" || lowLang.IndexOf("cantonese", StringComparison.Ordinal) >= 0)
-                {
-                    res["language"] = "zh-CN";
-                    res["lang"] = "zh-CN";
-                }
-            }
 
             if (res.ContainsKey("homeLayout")) res["homeMode"] = res["homeLayout"];
             else if (res.ContainsKey("homeMode")) res["homeLayout"] = res["homeMode"];
@@ -1544,7 +1534,7 @@ namespace AgyClaudeStyle
                 if (HasUnsafeReparsePointInChain(parentDir, out badDir, out badTag))
                 {
                     throw new InvalidOperationException(InstallerI18n.TrFormat(
-                        isFallback ? "目标目录链路包含符号链接或重解析点 [{0}]，已拒绝回退写入: {1}" : "目标目录链路包含符号链接或重解析点 [{0}]，已拒绝写入: {1}",
+                        isFallback ? "Chuỗi thư mục đích chứa liên kết tượng trưng hoặc reparse point [{0}]; từ chối ghi dự phòng: {1}" : "Chuỗi thư mục đích chứa liên kết tượng trưng hoặc reparse point [{0}]; từ chối ghi: {1}",
                         isFallback ? "Target directory chain contains a symbolic link or reparse point [{0}]; fallback write refused: {1}" : "Target directory chain contains a symbolic link or reparse point [{0}]; write refused: {1}",
                         DescribeReparseTag(badTag),
                         badDir
@@ -1554,7 +1544,7 @@ namespace AgyClaudeStyle
             if (IsUnsafeReparsePoint(cfgPath))
             {
                 throw new InvalidOperationException(InstallerI18n.TrFormat(
-                    isFallback ? "目标文件为符号链接或重解析点，已拒绝回退覆盖: {0}" : "目标文件为符号链接或重解析点，已拒绝覆盖: {0}",
+                    isFallback ? "Tệp đích là liên kết tượng trưng hoặc reparse point; từ chối ghi đè dự phòng: {0}" : "Tệp đích là liên kết tượng trưng hoặc reparse point; từ chối ghi đè: {0}",
                     isFallback ? "Target file is a symbolic link or reparse point; fallback overwrite refused: {0}" : "Target file is a symbolic link or reparse point; overwrite refused: {0}",
                     cfgPath
                 ));
@@ -1580,7 +1570,7 @@ namespace AgyClaudeStyle
                     if (IsUnsafeReparsePoint(tmpPath))
                     {
                         throw new InvalidOperationException(InstallerI18n.TrFormat(
-                            "临时文件为符号链接或重解析点，已拒绝写入: {0}",
+                            "Tệp tạm là liên kết tượng trưng hoặc reparse point; từ chối ghi: {0}",
                             "Temporary file is a symbolic link or reparse point; write refused: {0}",
                             tmpPath
                         ));
@@ -2088,9 +2078,8 @@ namespace AgyClaudeStyle
             if (string.IsNullOrEmpty(cfgDir))
             {
                 reason = InstallerI18n.Tr(
-                    "未解析到宿主 .gemini/config 目录",
-                    "Could not resolve host .gemini/config directory"
-                );
+                    "Không thể xác định thư mục .gemini/config của Host",
+                    "Could not resolve host .gemini/config directory");
                 return false;
             }
             string cfgPath = Path.Combine(cfgDir, "config.json");
@@ -2101,7 +2090,7 @@ namespace AgyClaudeStyle
                 if (HasUnsafeReparsePointInChain(cfgDir, out badDir, out dirTag))
                 {
                     reason = InstallerI18n.TrFormat(
-                        "宿主配置目录链路包含 {0}，已按安全策略跳过自动写入: {1}",
+                        "Chuỗi thư mục cấu hình Host chứa {0}; đã bỏ qua tự động ghi theo chính sách bảo mật: {1}",
                         "Host config directory chain contains {0}; auto-write skipped by security policy: {1}",
                         DescribeReparseTag(dirTag),
                         badDir
@@ -2112,7 +2101,7 @@ namespace AgyClaudeStyle
                 if (IsUnsafeReparsePoint(cfgPath, out cfgTag))
                 {
                     reason = InstallerI18n.TrFormat(
-                        "宿主 config.json 为 {0}（如 dotfiles 软链接），已保护原链接未覆盖: {1}",
+                        "Tệp config.json của Host là {0} (ví dụ symlink dotfiles); đã giữ nguyên liên kết gốc, không ghi đè: {1}",
                         "Host config.json is a {0} (e.g. dotfiles symlink); original link preserved without overwriting: {1}",
                         DescribeReparseTag(cfgTag),
                         cfgPath
@@ -2125,7 +2114,7 @@ namespace AgyClaudeStyle
                     if (HasUnsafeReparsePointInChain(cfgDir, out badDir, out dirTag))
                     {
                         reason = InstallerI18n.TrFormat(
-                            "宿主配置目录链路包含 {0}，已按安全策略跳过自动写入: {1}",
+                            "Chuỗi thư mục cấu hình Host chứa {0}; đã bỏ qua tự động ghi theo chính sách bảo mật: {1}",
                             "Host config directory chain contains {0}; auto-write skipped by security policy: {1}",
                             DescribeReparseTag(dirTag),
                             badDir
@@ -2135,7 +2124,7 @@ namespace AgyClaudeStyle
                     if (IsUnsafeReparsePoint(cfgPath, out cfgTag))
                     {
                         reason = InstallerI18n.TrFormat(
-                            "宿主 config.json 为 {0}（如 dotfiles 软链接），已保护原链接未覆盖: {1}",
+                            "Tệp config.json của Host là {0} (ví dụ symlink dotfiles); đã giữ nguyên liên kết gốc, không ghi đè: {1}",
                             "Host config.json is a {0} (e.g. dotfiles symlink); original link preserved without overwriting: {1}",
                             DescribeReparseTag(cfgTag),
                             cfgPath
@@ -2152,9 +2141,8 @@ namespace AgyClaudeStyle
                             if (parsed == null)
                             {
                                 reason = InstallerI18n.Tr(
-                                    "宿主 config.json JSON 格式异常，已保护原文件未覆盖",
-                                    "Host config.json has invalid JSON syntax; original file preserved without overwriting"
-                                );
+                                    "Tệp config.json của Host có cú pháp JSON không hợp lệ; đã giữ nguyên tệp gốc, không ghi đè",
+                                    "Host config.json has invalid JSON syntax; original file preserved without overwriting");
                                 return false;
                             }
                             rootObj = parsed;
@@ -2536,7 +2524,7 @@ namespace AgyClaudeStyle
                         if (log != null)
                         {
                             log(InstallerI18n.TrFormat(
-                                "[✓] 已拉起原生五通道 Sidecar Daemon ({0})",
+                                "[✓] Đã khởi chạy Sidecar Daemon gốc 5 kênh ({0})",
                                 "[✓] Started native 5-channel Sidecar Daemon ({0})",
                                 useElectronAsNode ? "ELECTRON_RUN_AS_NODE=1" : "node"
                             ));
@@ -2946,7 +2934,7 @@ namespace AgyClaudeStyle
                 if (log != null)
                 {
                     log(InstallerI18n.TrFormat(
-                        "[!] 快捷方式扫描异常（非致命，已跳过）: {0}",
+                        "[!] Cảnh báo quét lối tắt (không nghiêm trọng, đã bỏ qua): {0}",
                         "[!] Shortcut scan warning (non-fatal, skipped): {0}",
                         ex.Message
                     ));
@@ -2959,7 +2947,7 @@ namespace AgyClaudeStyle
                 if (log != null)
                 {
                     log(InstallerI18n.TrFormat(
-                        "已自动维护 {0} 个 Antigravity 快捷方式开启 --remote-debugging-port=0",
+                        "Đã cập nhật {0} lối tắt Antigravity với --remote-debugging-port=0",
                         "Updated {0} Antigravity shortcut(s) with --remote-debugging-port=0",
                         patchedCount
                     ));
@@ -2968,7 +2956,7 @@ namespace AgyClaudeStyle
             if (skippedCount > 0 && log != null)
             {
                 log(InstallerI18n.TrFormat(
-                    "[!] 已跳过 {0} 个受保护或只读的系统级 Antigravity 快捷方式（不影响安装，需提权或手动追加参数）: {1}",
+                    "[!] Đã bỏ qua {0} lối tắt Antigravity hệ thống được bảo vệ/chỉ đọc (không nghiêm trọng; chạy với quyền Quản trị hoặc tự thêm tham số): {1}",
                     "[!] Skipped {0} protected/read-only system Antigravity shortcut(s) (non-fatal; run as Administrator or append flag manually): {1}",
                     skippedCount,
                     localSkipped[0]
@@ -3066,7 +3054,7 @@ namespace AgyClaudeStyle
             if (restoredCount > 0 && log != null)
             {
                 log(InstallerI18n.TrFormat(
-                    "已还原 {0} 个 Antigravity 快捷方式启动参数",
+                    "Đã khôi phục tham số khởi chạy cho {0} lối tắt Antigravity",
                     "Restored launch arguments for {0} Antigravity shortcut(s)",
                     restoredCount
                 ));
@@ -3354,21 +3342,17 @@ namespace AgyClaudeStyle
         public static string GetCdpRelaunchPromptCaption()
         {
             return InstallerI18n.Tr(
-                "Obsidian Prism · 恢复界面连接",
-                "Obsidian Prism · Restore UI Connection"
-            );
+                "Obsidian Prism · Khôi phục kết nối giao diện",
+                "Obsidian Prism · Restore UI Connection");
         }
 
         public static string GetCdpRelaunchPromptText()
         {
             return InstallerI18n.Tr(
-                "检测到 Antigravity 已升级或无参启动，尚未开启本地光学桥接端口（--remote-debugging-port=0）。\r\n" +
-                "快捷方式参数已自动维护完毕。\r\n\r\n" +
-                "是否立即重新打开 Antigravity 以恢复 Obsidian Prism（黑曜棱镜）界面？",
+                "Antigravity có vẻ đã được cập nhật hoặc khởi chạy mà không có cờ cầu nối CDP cục bộ (--remote-debugging-port=0).\r\nCác lối tắt đã được tự động cập nhật.\r\n\r\nMở lại Antigravity ngay để khôi phục giao diện Obsidian Prism?",
                 "Antigravity appears to have updated or launched without the local optical bridge flag (--remote-debugging-port=0).\r\n" +
                 "Your shortcuts have been automatically updated.\r\n\r\n" +
-                "Reopen Antigravity now to restore the Obsidian Prism interface?"
-            );
+                "Reopen Antigravity now to restore the Obsidian Prism interface?");
         }
 
         public static bool PromptUserForCdpRelaunch()
@@ -3417,7 +3401,7 @@ namespace AgyClaudeStyle
                 finally { if (target != null) { try { target.Dispose(); } catch { } } }
                 if (!exitedCleanly)
                 {
-                    if (log != null) log(InstallerI18n.TrFormat("Antigravity (PID {0}) 退出超时，已中止重开", "Antigravity (PID {0}) exit timed out; relaunch aborted", host.Pid));
+                    if (log != null) log(InstallerI18n.TrFormat("Antigravity (PID {0}) thoát quá thời gian; đã hủy mở lại", "Antigravity (PID {0}) exit timed out; relaunch aborted", host.Pid));
                     return false;
                 }
 
@@ -3447,7 +3431,7 @@ namespace AgyClaudeStyle
                     if (log != null)
                     {
                         log(InstallerI18n.TrFormat(
-                            "已带 {0} 重新打开 Antigravity (PID {1})",
+                            "Đã mở lại Antigravity với {0} (PID {1})",
                             "Relaunched Antigravity with {0} (PID {1})",
                             CdpOptInFlag,
                             spawned.Id
@@ -3538,7 +3522,7 @@ namespace AgyClaudeStyle
                     "    } else {\n" +
                     "      try { w.__agPrismSidebar?.sync?.(e, w.__agPrismSidebarMeta || null); } catch {}\n" +
                     "    }\n" +
-                    "    try { const hiMode = e.hostLocalization; const hiLang = e.language; const navL = String((typeof navigator !== 'undefined' && ((navigator.languages && navigator.languages[0]) || navigator.language)) || '').trim(); if (hiMode === 'off') window.__agPrismHostI18n?.setMode?.('off'); else if (hiMode === 'on') w.__agPrismHostI18n?.setMode?.('on'); else if ((hiLang && hiLang !== 'zh-CN' && hiLang !== 'tr' && hiLang !== 'auto') || ((!hiLang || hiLang === 'auto') && navL && !/^(?:zh(?:$|-(?:cn|hans|sg)(?:-|$))|tr(?:$|-))/i.test(navL))) w.__agPrismHostI18n?.destroy?.(); else w.__agPrismHostI18n?.setMode?.('auto'); } catch {}\n" +
+                    "    try { const hiMode = e.hostLocalization; const hiLang = e.language; const navL = String((typeof navigator !== 'undefined' && ((navigator.languages && navigator.languages[0]) || navigator.language)) || '').trim(); if (hiMode === 'off') window.__agPrismHostI18n?.setMode?.('off'); else if (hiMode === 'on') w.__agPrismHostI18n?.setMode?.('on'); else if ((hiLang && hiLang !== 'vi' && hiLang !== 'auto') || ((!hiLang || hiLang === 'auto') && navL && !/^vi(?:$|-)/i.test(navL))) w.__agPrismHostI18n?.destroy?.(); else w.__agPrismHostI18n?.setMode?.('auto'); } catch {}\n" +
                     "    if (de) {\n" +
                     "      if (e && e.thoughtTranslate && e.thoughtTranslate !== 'off') de.setAttribute('data-ag-prism-thought-view', e.thoughtView === 'bilingual' ? 'bilingual' : 'immersive');\n" +
                     "      else de.removeAttribute('data-ag-prism-thought-view');\n" +

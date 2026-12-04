@@ -74,7 +74,7 @@
     sysPureCapEnd: '', sysSparkSandbox: '', sysPureId: '', sysSparkId: '',
     modelDescFallback: 'Google Gemini conversational model', attDefaultPrompt: 'Analyze the attached content.',
   };
-  const SB_I18N_ZH_FB = { switchedTo: '已切换为 {0}' };
+  const SB_I18N_VI_FB = {"phAskShort":"Hỏi bất cứ điều gì…","phAskHome":"Hỏi bất cứ điều gì…","phSpark":"Giao việc để tôi xử lý…","sysCapTpl":"Các khả năng khả dụng: {0}.","attDefaultPrompt":"Hãy phân tích nội dung đính kèm."};
 
   const CHAT_PULSE_MINIMAL_STYLE_ID = 'ag-prism-chat-pulse-minimal-css';
   const CHAT_PULSE_MINIMAL_SHADOW_CSS = [
@@ -112,17 +112,10 @@
 
   const EFFORT_RANK = { Low: 0, Medium: 1, High: 2, XHigh: 3 };
 
-  // 9 语中性双层居中问候词库
+  // 2-locale hero greeting pools (vi + en)
   const HERO_GREETINGS = {
-    'zh-CN': { eyeUser: ['你好，{user}', '嗨，{user}', '欢迎回来，{user}', '{user}，很高兴见到你'], eyeAnon: ['你好', '欢迎回来', '随时开始'], heads: ['今天需要我为你做些什么？', '想从哪里开始探索？', '随时聊聊你的新想法。', '有什么我可以帮你的？'] },
-    'zh-TW': { eyeUser: ['你好，{user}', '嗨，{user}', '歡迎回來，{user}'], eyeAnon: ['你好', '歡迎回來', '隨時開始'], heads: ['今天需要我為你做些什麼？', '想從哪裡開始探索？', '隨時聊聊你的新想法。'] },
     en: { eyeUser: ['Hi, {user}', 'Hello, {user}', 'Welcome back, {user}'], eyeAnon: ['Hello', 'Welcome back', 'Ready when you are'], heads: ['Where should we start?', 'What can I help you with today?', 'What would you like to explore?'] },
-    ja: { eyeUser: ['こんにちは、{user}さん', 'おかえりなさい、{user}さん'], eyeAnon: ['こんにちは', 'おかえりなさい', 'いつでも始められます'], heads: ['今日は何をお手伝いしましょうか？', 'どこから始めましょうか？', 'どんなアイデアでも気軽にどうぞ。'] },
-    ko: { eyeUser: ['안녕하세요, {user}님', '다시 오셨군요, {user}님'], eyeAnon: ['안녕하세요', '다시 오셨군요', '언제든 시작할 수 있어요'], heads: ['오늘은 무엇을 도와드릴까요?', '어디서부터 시작해 볼까요?', '새로운 아이디어를 편하게 들려주세요.'] },
-    es: { eyeUser: ['Hola, {user}', 'Bienvenido de nuevo, {user}'], eyeAnon: ['Hola', 'Bienvenido de nuevo', 'Listo cuando quieras'], heads: ['¿Por dónde empezamos?', '¿En qué puedo ayudarte hoy?', '¿Qué te gustaría explorar?'] },
-    fr: { eyeUser: ['Bonjour, {user}', 'Bon retour, {user}'], eyeAnon: ['Bonjour', 'Bon retour', 'Prêt quand vous l’êtes'], heads: ['Par où commençons-nous ?', 'Comment puis-je vous aider aujourd’hui ?', 'Que souhaitez-vous explorer ?'] },
-    de: { eyeUser: ['Hallo, {user}', 'Willkommen zurück, {user}'], eyeAnon: ['Hallo', 'Willkommen zurück', 'Bereit, wann immer du bist'], heads: ['Womit sollen wir anfangen?', 'Wie kann ich dir heute helfen?', 'Was möchtest du erkunden?'] },
-    tr: { eyeUser: ['Merhaba, {user}', 'Tekrar hoş geldin, {user}'], eyeAnon: ['Merhaba', 'Tekrar hoş geldin', 'Hazır olduğunda başla'], heads: ['Nereden başlayalım?', 'Bugün sana nasıl yardımcı olabilirim?', 'Neyi keşfetmek istersin?'] },
+    vi: {"eyeUser":["Chào {user}","Xin chào, {user}","Chào mừng trở lại, {user}","Rất vui được gặp bạn, {user}"],"eyeAnon":["Xin chào","Chào mừng trở lại","Sẵn sàng khi bạn muốn"],"heads":["Bắt đầu từ đâu nhỉ?","Hôm nay tôi có thể giúp gì cho bạn?","Bạn muốn khám phá điều gì?","Tôi có thể giúp gì cho bạn?"]},
   };
 
   // M3 Expressive styles
@@ -482,21 +475,13 @@
   }
 
   function normalizeLang(raw) {
-    const s = String(raw || 'zh-CN').trim().toLowerCase();
-    if (s === 'zh-tw' || s === 'zh-hk' || s === 'zh-mo' || s === 'zh-hant' || s.startsWith('zh-hant')) return 'zh-TW';
-    if (s === 'yue' || s.startsWith('yue-') || s === 'zh-yue' || s.includes('cantonese')) return 'zh-CN';
-    if (s.startsWith('ja')) return 'ja';
-    if (s.startsWith('ko')) return 'ko';
-    if (s.startsWith('es')) return 'es';
-    if (s.startsWith('fr')) return 'fr';
-    if (s.startsWith('de')) return 'de';
-    if (s.startsWith('tr') || s === 'turkish' || s === 'türkçe') return 'tr';
-    if (s.startsWith('en')) return 'en';
-    return 'zh-CN';
+    const s = String(raw || '').trim().toLowerCase();
+    if (s === 'vi' || s.startsWith('vi-') || s === 'vietnamese' || s === 'tieng viet' || s === 'tieng-viet' || s === 'tiếng việt' || s === 'tiếng-việt') return 'vi';
+    return 'en';
   }
 
   function formatHero(lang, userName, seed) {
-    const pool = HERO_GREETINGS[normalizeLang(lang)] || HERO_GREETINGS['zh-CN'];
+    const pool = HERO_GREETINGS[normalizeLang(lang)] || HERO_GREETINGS.en;
     const cleanUser = typeof userName === 'string' ? userName.trim().slice(0, 40) : '';
     const n = Math.abs(Math.trunc(Number(seed) || 0));
     const eyes = cleanUser ? pool.eyeUser : pool.eyeAnon;
@@ -703,7 +688,7 @@
       if (cfgLang && cfgLang !== 'auto') return normalizeLang(cfgLang);
       const htmlLang = document.documentElement && document.documentElement.getAttribute('data-ag-cs-lang');
       if (htmlLang) return normalizeLang(htmlLang);
-      return normalizeLang((typeof navigator !== 'undefined' && navigator.language) || 'zh-CN');
+      return normalizeLang((typeof navigator !== 'undefined' && navigator.language) || 'en');
     }
 
     function getExtKeyIdx(ext) {
@@ -730,8 +715,8 @@
           v = ext[lang][key];
         }
       }
-      if (v === undefined && lang === 'zh-CN' && SB_I18N_ZH_FB[key] !== undefined) {
-        v = SB_I18N_ZH_FB[key];
+      if (v === undefined && lang === 'vi' && SB_I18N_VI_FB[key] !== undefined) {
+        v = SB_I18N_VI_FB[key];
       }
       if (v === undefined && ext && typeof ext === 'object') {
         if (Array.isArray(ext.e) && idx !== undefined && ext.e[idx] !== undefined) v = ext.e[idx];
@@ -1103,7 +1088,7 @@
             parsed.sort((a, b) => {
               if (a.disabled !== b.disabled) return a.disabled ? 1 : -1;
               if (a.isBuiltin !== b.isBuiltin) return a.isBuiltin ? 1 : -1;
-              return a.displayName.localeCompare(b.displayName, 'zh-CN');
+              return a.displayName.localeCompare(b.displayName);
             });
             hostCapabilities.plugins = parsed;
           }

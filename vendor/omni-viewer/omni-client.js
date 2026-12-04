@@ -30,40 +30,33 @@
   const HL_PATH_NAME = 'ag-omni-path';
   const GUID_RE = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
 
-  // Compact 9-locale fallback table [zh-CN, zh-TW, en, ja, ko, es, fr, de, tr]; primary source is `window.__agCsLocales`
-  const LANG_INDEX = { 'zh-CN': 0, 'zh-TW': 1, en: 2, ja: 3, ko: 4, es: 5, fr: 6, de: 7, tr: 8 };
+  // Compact 2-locale fallback table [vi, en]; primary source is `window.__agCsLocales`
+  const LANG_INDEX = { vi: 0, en: 1 };
   const FALLBACK_ROWS = {
-    omniOpenBuiltin: ['在右侧面板打开', '在右側面板開啟', 'Open in Side Pane', '右パネルで開く', '오른쪽 패널에서 열기', 'Abrir en panel lateral', 'Ouvrir dans le panneau latéral', 'Im Seitenbereich öffnen', 'Yan panelde aç'],
-    omniOpenPreview: ['在右侧检视台预览', '在右側檢視台預覽', 'Preview in Workbench', 'ワークベンチでプレビュー', '워크벤치에서 미리보기', 'Previsualizar en Workbench', 'Aperçu dans Workbench', 'In Workbench vorschauen', 'Çalışma alanında önizle'],
-    omniOpenExternal: ['使用系统默认程序打开', '使用系統預設程式開啟', 'Open in Default App', '既定のアプリで開く', '기본 앱으로 열기', 'Abrir en app predeterminada', 'Ouvrir avec l’app par défaut', 'In Standard-App öffnen', 'Varsayılan uygulamada aç'],
-    omniOpenBrowser: ['在系统浏览器中打开', '在系統瀏覽器中開啟', 'Open in System Browser', '標準ブラウザで開く', '시스템 브라우저에서 열기', 'Abrir en el navegador', 'Ouvrir dans le navigateur', 'Im Systembrowser öffnen', 'Sistem tarayıcısında aç'],
-    omniRevealFolder: ['在文件夹中显示', '在資料夾中顯示', 'Reveal in Folder', 'フォルダに表示', '폴더에서 보기', 'Mostrar en carpeta', 'Afficher dans le dossier', 'Im Ordner anzeigen', 'Klasörde göster'],
-    omniInsertMention: ['作为 @引用 填入输入框', '作為 @引用 填入輸入框', 'Insert as @Mention', '@参照として入力欄へ挿入', '@멘션으로 입력창에 삽입', 'Insertar como @mención', 'Insérer comme @mention', 'Als @Erwähnung einfügen', '@Bahsetme olarak ekle'],
-    omniCopyLink: ['复制链接地址', '複製連結位址', 'Copy Link URL', 'リンクURLをコピー', '링크 URL 복사', 'Copiar enlace', 'Copier le lien', 'Link-URL kopieren', 'Bağlantı adresini kopyala'],
-    omniCopyAbsPath: ['复制绝对路径', '複製絕對路徑', 'Copy Absolute Path', '絶対パスをコピー', '절대 경로 복사', 'Copiar ruta absoluta', 'Copier le chemin absolu', 'Absoluten Pfad kopieren', 'Mutlak yolu kopyala'],
-    omniCopyRelPath: ['复制相对路径', '複製相對路徑', 'Copy Relative Path', '相対パスをコピー', '상대 경로 복사', 'Copiar ruta relativa', 'Copier le chemin relatif', 'Relativen Pfad kopieren', 'Göreli yolu kopyala'],
-    omniCopyText: ['复制文本', '複製文字', 'Copy Text', 'テキストをコピー', '텍스트 복사', 'Copiar texto', 'Copier le texte', 'Text kopieren', 'Metni kopyala'],
-    omniZoomDiagram: ['放大查看图表', '放大檢視圖表', 'Zoom Diagram', '図を拡大表示', '다이어그램 확대', 'Ampliar diagrama', 'Agrandir le diagramme', 'Diagramm vergrößern', 'Diyagramı yakınlaştır'],
-    omniViewWorkbench: ['检视台视图', '檢視台檢視', 'Workbench View', 'プレビュー表示', '워크벤치 보기', 'Vista Workbench', 'Vue Workbench', 'Workbench-Ansicht', 'Çalışma alanı görünümü'],
-    omniViewRaw: ['原始视图', '原始檢視', 'Raw View', 'ソース表示', '원본 보기', 'Vista sin formato', 'Vue brute', 'Rohansicht', 'Ham görünüm'],
-    omniViewPreview: ['预览', '預覽', 'Preview', 'プレビュー', '미리보기', 'Vista previa', 'Aperçu', 'Vorschau', 'Önizleme'],
-    omniViewSource: ['源码', '原始碼', 'Source', 'ソース', '소스', 'Código fuente', 'Code source', 'Quelltext', 'Kaynak'],
-    omniSandboxIsolated: ['沙盒隔离', '沙盒隔離', 'Sandbox Isolated', 'サンドボックス隔離', '샌드박스 격리', 'Aislado en sandbox', 'Isolé en sandbox', 'Sandbox-isoliert', 'Yalıtılmış sandbox'],
-    omniCopied: ['已复制', '已複製', 'Copied', 'コピー済', '복사됨', 'Copiado', 'Copié', 'Kopiert', 'Kopyalandı'],
-    omniMermaidDiagram: ['Mermaid 图表', 'Mermaid 圖表', 'Mermaid Diagram', 'Mermaid 図', 'Mermaid 다이어그램', 'Diagrama Mermaid', 'Diagramme Mermaid', 'Mermaid-Diagramm', 'Mermaid Diyagramı'],
-    omniMermaidSvg: ['Mermaid SVG 图表', 'Mermaid SVG 圖表', 'Mermaid SVG', 'Mermaid SVG', 'Mermaid SVG', 'Mermaid SVG', 'Mermaid SVG', 'Mermaid SVG', 'Mermaid SVG'],
-    omniHintClick: ['单击', '單擊', 'Click', 'クリック', '클릭', 'Clic', 'Clic', 'Klick', 'Tıkla'],
-    omniHintCtrlClick: ['Ctrl+单击', 'Ctrl+單擊', 'Ctrl+Click', 'Ctrl+クリック', 'Ctrl+클릭', 'Ctrl+Clic', 'Ctrl+Clic', 'Strg+Klick', 'Ctrl+Tıkla'],
+    omniOpenBuiltin: ['Mở ở khung bên', 'Open in Side Pane'],
+    omniOpenPreview: ['Xem trước trong Workbench', 'Preview in Workbench'],
+    omniOpenExternal: ['Mở bằng ứng dụng mặc định', 'Open in Default App'],
+    omniOpenBrowser: ['Mở bằng trình duyệt hệ thống', 'Open in System Browser'],
+    omniRevealFolder: ['Hiện trong thư mục', 'Reveal in Folder'],
+    omniInsertMention: ['Chèn dạng @Mention', 'Insert as @Mention'],
+    omniCopyLink: ['Sao chép URL', 'Copy Link URL'],
+    omniCopyAbsPath: ['Sao chép đường dẫn tuyệt đối', 'Copy Absolute Path'],
+    omniCopyRelPath: ['Sao chép đường dẫn tương đối', 'Copy Relative Path'],
+    omniCopyText: ['Sao chép văn bản', 'Copy Text'],
+    omniZoomDiagram: ['Phóng to biểu đồ', 'Zoom Diagram'],
+    omniViewWorkbench: ['Xem Workbench', 'Workbench View'],
+    omniViewRaw: ['Xem dạng thô', 'Raw View'],
+    omniViewPreview: ['Xem trước', 'Preview'],
+    omniViewSource: ['Mã nguồn', 'Source'],
+    omniSandboxIsolated: ['Cách ly Sandbox', 'Sandbox Isolated'],
+    omniCopied: ['Đã sao chép', 'Copied'],
+    omniMermaidDiagram: ['Biểu đồ Mermaid', 'Mermaid Diagram'],
+    omniMermaidSvg: ['Mermaid SVG', 'Mermaid SVG'],
+    omniHintClick: ['Click', 'Click'],
+    omniHintCtrlClick: ['Ctrl+Click', 'Ctrl+Click'],
     omniLargeAutoPreviewSkipped: [
-      '文件较大 (>128KB)，已跳过自动预览',
-      '檔案較大 (>128KB)，已略過自動預覽',
+      'Tệp lớn (>128KB), đã bỏ qua xem trước tự động',
       'Large file (>128KB), auto-preview skipped',
-      '大きなファイル (>128KB) のため自動プレビューを省略',
-      '대용량 파일 (>128KB), 자동 미리보기 건너뜀',
-      'Archivo grande (>128KB), vista previa omitida',
-      'Fichier volumineux (>128KB), aperçu auto ignoré',
-      'Große Datei (>128KB), Auto-Vorschau übersprungen',
-      'Büyük dosya (>128KB), otomatik önizleme atlandı',
     ],
   };
 
@@ -168,21 +161,13 @@
   }
 
   const LANG_RULES = [
-    [/^(?:zh-(?:tw|hk|mo|hant)|tw|hant)$/, 'zh-TW'],
-    [/^zh\b/, 'zh-CN'],
-    [/^(?:ja|jp)\b|^japanese$/, 'ja'],
-    [/^(?:ko|kr)\b|^korean$/, 'ko'],
-    [/^es\b|^spanish$/, 'es'],
-    [/^fr\b|^french$/, 'fr'],
-    [/^de\b|^german$/, 'de'],
-    [/^tr\b|^turkish$|^türkçe$|^turkce$/, 'tr'],
+    [/^vi\b|^vietnamese$|^tieng[- ]viet$|^tiếng[- ]việt$/, 'vi'],
     [/^en\b|^english$/, 'en'],
   ];
 
   function normalizeLangCode(raw) {
     const s = String(raw || '').trim().toLowerCase().replace(/_/g, '-');
     if (!s || s === 'auto') return '';
-    if (s === 'yue' || s.startsWith('yue-') || s === 'zh-yue' || s.includes('cantonese')) return 'zh-CN';
     for (let i = 0; i < LANG_RULES.length; i++) {
       if (LANG_RULES[i][0].test(s)) return LANG_RULES[i][1];
     }
@@ -748,10 +733,10 @@
 
     function getStrings() {
       const lang = resolveLang();
-      const idx = LANG_INDEX[lang] ?? 2;
+      const idx = LANG_INDEX[lang] ?? 1;
       const base = {};
       for (const k of Object.keys(FALLBACK_ROWS)) {
-        base[k] = FALLBACK_ROWS[k][idx] ?? FALLBACK_ROWS[k][2];
+        base[k] = FALLBACK_ROWS[k][idx] ?? FALLBACK_ROWS[k][1];
       }
       try {
         const shared = W?.__agCsLocales?.getUiStrings?.(lang);

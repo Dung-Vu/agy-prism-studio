@@ -534,6 +534,7 @@
               expanded: isProjExpanded(proj.id),
               activeCid,
               showAll: showAllConvsFor.has(proj.id),
+              lang,
               labels,
               onToggleExpand: toggleProjectExpanded,
               onProjectOptions: openProjectOptionsMenu,

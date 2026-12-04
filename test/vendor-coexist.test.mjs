@@ -359,8 +359,9 @@ test('Obsidian Prism brand compliance, GPL-3.0 LICENSE, NOTICE, CITATION.cff, TH
   }
 });
 
-test('i18n-locales.js covers all 8 languages (zh-CN, zh-TW, en, ja, ko, es, fr, de) + legacy yue fallback with Obsidian Prism brand, fold hints, coexistence & About keys', () => {
-  const langs = ['zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'es', 'fr', 'de'];
+test('i18n-locales.js covers vi + en cleanly with Obsidian Prism brand, fold hints, coexistence & About keys', () => {
+  const langs = ['vi', 'en'];
+  const CJK_RE = /[\u3400-\u9FFF\uF900-\uFAFF]/;
   const requiredKeys = [
     'sectionTitle',
     'sectionSubtitle',
@@ -398,20 +399,21 @@ test('i18n-locales.js covers all 8 languages (zh-CN, zh-TW, en, ja, ko, es, fr, 
     const ui = locales.getUiStrings(lang);
     for (const k of requiredKeys) {
       assert.ok(typeof ui[k] === 'string' && ui[k].length > 0, `Missing ${k} for ${lang}`);
+      assert.equal(CJK_RE.test(ui[k]), false, `Leaked CJK in ${lang}.${k}: ${ui[k]}`);
     }
     assert.ok(/B[eê]ta/i.test(ui.setSidebarStudioTitle), `Chat module title must mark Beta for ${lang}`);
   }
-  const zh = locales.getUiStrings('zh-CN');
-  assert.equal(zh.sectionTitle, 'Obsidian Prism · 黑曜棱镜');
-  assert.equal(zh.optWarm, 'Alabaster 暖岩');
-  assert.equal(zh.optClaude, 'Alabaster 暖岩');
-  assert.equal(zh.setLightPresetTitle, '浅色表面质感');
-  assert.equal(zh.optLightCrystal, '白昼冷晶');
-  assert.equal(zh.optLightAlabaster, '暖白画册');
-  assert.equal(zh.groupModules, '实用功能模块');
-  assert.equal(zh.grpBeta, 'Beta 内容');
-  assert.equal(zh.optAutoCoexist, '智能兼容');
-  assert.ok(zh.aboutDisclaimer.includes('Google LLC'));
+  const vi = locales.getUiStrings('vi');
+  assert.equal(vi.sectionTitle, 'Obsidian Prism');
+  assert.equal(vi.optWarm, 'Alabaster Warm');
+  assert.equal(vi.optClaude, 'Alabaster Warm');
+  assert.equal(vi.setLightPresetTitle, 'Preset bề mặt sáng');
+  assert.equal(vi.optLightCrystal, 'Daylight Crystal');
+  assert.equal(vi.optLightAlabaster, 'Warm Alabaster');
+  assert.equal(vi.groupModules, 'Mô-đun tiện ích');
+  assert.equal(vi.grpBeta, 'Tính năng Beta');
+  assert.equal(vi.optAutoCoexist, 'Tự động');
+  assert.ok(vi.aboutDisclaimer.includes('Google LLC'));
 });
 
 test('vendor/pulse-dashboard/inline-fallback.js politely yields to external Pulse plugin and mounts 8+ native IDs when standalone', async () => {
@@ -1099,7 +1101,7 @@ test('PrismDaemon & install-plugin.cjs: obsidian-prism target, legacy antigravit
         name: '__agPrismSetting',
         payload: JSON.stringify({
           action: 'patch-batch',
-          entries: { palette: 'warm', motionLevel: 'subtle', targetFps: '120', homeRipple: false, language: 'ja' },
+          entries: { palette: 'warm', motionLevel: 'subtle', targetFps: '120', homeRipple: false, language: 'en' },
         }),
       },
     });
@@ -1107,7 +1109,7 @@ test('PrismDaemon & install-plugin.cjs: obsidian-prism target, legacy antigravit
     const savedCfgAfterBatch = await waitUntil(() => {
       try {
         const parsed = JSON.parse(fs.readFileSync(cfgPath, 'utf8'));
-        return parsed && parsed.palette === 'warm' && parsed.language === 'ja' ? parsed : null;
+        return parsed && parsed.palette === 'warm' && parsed.language === 'en' ? parsed : null;
       } catch {
         return null;
       }
@@ -1118,8 +1120,8 @@ test('PrismDaemon & install-plugin.cjs: obsidian-prism target, legacy antigravit
     assert.equal(savedCfgAfterBatch.targetFps, '120');
     assert.equal(savedCfgAfterBatch.homeRipple, false);
     assert.equal(savedCfgAfterBatch.ripple, 'off', 'Expected legacy twin key ripple synced on disk');
-    assert.equal(savedCfgAfterBatch.language, 'ja');
-    assert.equal(savedCfgAfterBatch.lang, 'ja', 'Expected legacy twin key lang synced on disk');
+    assert.equal(savedCfgAfterBatch.language, 'en');
+    assert.equal(savedCfgAfterBatch.lang, 'en', 'Expected legacy twin key lang synced on disk');
     assert.equal(touchedForeignPreview, false, 'PrismDaemon must never connect or expose RPC bindings to non-host preview pages');
 
     // Trigger on-demand metrics request as well (reset metricsResolveExpr so only the real RPC resolve matches)
@@ -2583,20 +2585,23 @@ test('host-i18n runtime skips ag-pp- class prefix and #ag-prism-periodic-picker-
   }
 });
 
-test('Battle 5: usage-core.js full 8-locale coverage (ko/es/fr/de zero zh-CN fallback, yue->zh-CN, unknown->en)', () => {
+test('Battle 5: usage-core.js vi + en locale coverage (0 CJK fallback, retired locales -> en)', () => {
   const usageCore = require(path.join(ROOT_DIR, 'usage-core.js'));
-  assert.equal(usageCore.resolveLang(true), 'zh-CN');
+  assert.equal(usageCore.resolveLang(true), 'vi');
   assert.equal(usageCore.resolveLang(false), 'en');
   assert.equal(usageCore.resolveLang(null), 'en');
   assert.equal(usageCore.resolveLang(undefined), 'en');
   assert.equal(usageCore.resolveLang('unknown-xx'), 'en');
-  assert.equal(usageCore.resolveLang('yue'), 'zh-CN');
-  assert.equal(usageCore.resolveLang('yue-HK'), 'zh-CN');
-  assert.equal(usageCore.resolveLang('zh-HK'), 'zh-TW');
-  assert.equal(usageCore.resolveLang('ko-KR'), 'ko');
-  assert.equal(usageCore.resolveLang('es-ES'), 'es');
-  assert.equal(usageCore.resolveLang('fr-FR'), 'fr');
-  assert.equal(usageCore.resolveLang('de-DE'), 'de');
+  assert.equal(usageCore.resolveLang('vi'), 'vi');
+  assert.equal(usageCore.resolveLang('vi-VN'), 'vi');
+  assert.equal(usageCore.resolveLang('yue'), 'en');
+  assert.equal(usageCore.resolveLang('yue-HK'), 'en');
+  assert.equal(usageCore.resolveLang('zh-CN'), 'en');
+  assert.equal(usageCore.resolveLang('zh-TW'), 'en');
+  assert.equal(usageCore.resolveLang('ko-KR'), 'en');
+  assert.equal(usageCore.resolveLang('es-ES'), 'en');
+  assert.equal(usageCore.resolveLang('fr-FR'), 'en');
+  assert.equal(usageCore.resolveLang('de-DE'), 'en');
 
   const HAN_RE = /[\u4e00-\u9fff]/;
   const now = new Date(2026, 10, 14, 12, 0, 0);
@@ -2609,7 +2614,7 @@ test('Battle 5: usage-core.js full 8-locale coverage (ko/es/fr/de zero zh-CN fal
   const nowMs = Date.UTC(2026, 10, 14, 12, 0, 0);
   const grp = { id: 'custom-pool', windows: { '5h': { available: true, remaining: 0.45, resetAt: new Date(nowMs + 2 * 3600 * 1000).toISOString() } } };
 
-  for (const lang of ['en', 'ko', 'es', 'fr', 'de']) {
+  for (const lang of ['vi', 'en']) {
     const rAll = usageCore.homeRangeLabel('all', lang);
     const r30 = usageCore.homeRangeLabel('30d', lang);
     const hr = usageCore.formatHomeHour(14, lang);
@@ -2625,11 +2630,11 @@ test('Battle 5: usage-core.js full 8-locale coverage (ko/es/fr/de zero zh-CN fal
       assert.equal(HAN_RE.test(piece), false, `${lang} leaked Han CJK char in "${piece}"`);
     }
   }
-  assert.equal(usageCore.homeRangeLabel('all', 'ko'), '전체');
-  assert.equal(usageCore.homeRangeLabel('30d', 'fr'), '30j');
-  assert.equal(usageCore.homeRangeLabel('7d', 'de'), '7T');
-  assert.equal(usageCore.homeRangeLabel('all', 'es'), 'Todo');
-  assert.match(usageCore.aggregateUsageRollup(recs, 'all', 0, 'ko', now).funBook, /토큰/);
+  assert.equal(usageCore.homeRangeLabel('all', 'vi'), 'Tất cả');
+  assert.equal(usageCore.homeRangeLabel('30d', 'vi'), '30 ngày');
+  assert.equal(usageCore.homeRangeLabel('7d', 'vi'), '7 ngày');
+  assert.equal(usageCore.homeRangeLabel('all', 'en'), 'All');
+  assert.match(usageCore.aggregateUsageRollup(recs, 'all', 0, 'vi', now).funBook, /token/);
 });
 
 test('Battle 5: pulse-dashboard metrics.mjs BigInt/cadence drift guards & store.mjs GetUserStatus quotaInfo fallback', async () => {

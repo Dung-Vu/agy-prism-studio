@@ -838,18 +838,19 @@ test('hardening-regression 10: periodic-picker.js and periodic-2d-picker.js bail
   }
 });
 
-// 11) i18n-tr-locale.js: fixed foldCollapseHint & uninstallDone + 0 CJK characters
-test('hardening-regression 11: i18n-tr-locale.js has accurate Turkish foldCollapseHint & uninstallDone with 0 CJK chars', () => {
-  const trSrc = fs.readFileSync(path.join(ROOT_DIR, 'src', 'runtime', 'i18n-tr-locale.js'), 'utf8');
+// 11) i18n-vi-locale.js: fixed foldCollapseHint & uninstallDone + 0 CJK characters (retired i18n-tr-locale.js removed)
+test('hardening-regression 11: i18n-vi-locale.js has accurate Vietnamese foldCollapseHint & uninstallDone with 0 CJK chars', () => {
+  assert.equal(fs.existsSync(path.join(ROOT_DIR, 'src', 'runtime', 'i18n-tr-locale.js')), false, 'Retired i18n-tr-locale.js must remain absent');
+  const viSrc = fs.readFileSync(path.join(ROOT_DIR, 'src', 'runtime', 'i18n-vi-locale.js'), 'utf8');
   const g = {};
-  vm.runInNewContext(trSrc, { globalThis: g, window: g });
-  const tr = g.__agPrismI18nTr;
-  assert.ok(tr && typeof tr === 'object', 'Expected __agPrismI18nTr dictionary');
-  assert.equal(tr.foldCollapseHint, 'Ayarlar panelini daraltmak için tıklayın');
-  assert.equal(tr.uninstallDone, 'Kaldırılıyor; arayüz geri yükleniyor');
-  for (const [k, v] of Object.entries(tr)) {
+  vm.runInNewContext(viSrc, { globalThis: g, window: g });
+  const vi = g.__agPrismI18nVi;
+  assert.ok(vi && typeof vi === 'object', 'Expected __agPrismI18nVi dictionary');
+  assert.equal(vi.foldCollapseHint, 'Nhấp để thu gọn bảng cài đặt');
+  assert.equal(vi.uninstallDone, 'Đang gỡ cài đặt; khôi phục giao diện gốc');
+  for (const [k, v] of Object.entries(vi)) {
     if (typeof v === 'string') {
-      assert.equal(/[\u4e00-\u9fff]/.test(v), false, `Turkish locale key "${k}" must contain 0 CJK chars: ${v}`);
+      assert.equal(/[\u4e00-\u9fff]/.test(v), false, `Vietnamese locale key "${k}" must contain 0 CJK chars: ${v}`);
     }
   }
 });

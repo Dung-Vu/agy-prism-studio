@@ -15,10 +15,10 @@ test('formatCompactTokens matches expected units and rounding', () => {
   assert.equal(usageCore.formatCompactTokens(2500000000), '2.5B');
 });
 
-test('formatHomeHour formats AM/PM in zh and en', () => {
-  assert.equal(usageCore.formatHomeHour(0, true), '上午 12 点');
-  assert.equal(usageCore.formatHomeHour(12, true), '下午 12 点');
-  assert.equal(usageCore.formatHomeHour(15, true), '下午 3 点');
+test('formatHomeHour formats AM/PM in vi and en', () => {
+  assert.equal(usageCore.formatHomeHour(0, true), '12 SA');
+  assert.equal(usageCore.formatHomeHour(12, true), '12 CH');
+  assert.equal(usageCore.formatHomeHour(15, true), '3 CH');
   assert.equal(usageCore.formatHomeHour(0, false), '12 AM');
   assert.equal(usageCore.formatHomeHour(14, false), '2 PM');
 });
@@ -124,9 +124,9 @@ test('aggregateUsageRollup excludes subagents from sessions, filters ranges, and
   assert.equal(all.calls, 6);
   assert.equal(all.tokens, 58000);
   assert.equal(all.activeDays, 3);
-  assert.equal(all.peakHour, '下午 3 点');
+  assert.equal(all.peakHour, '3 CH');
   assert.equal(all.model, 'Gemini 4 Argon');
-  assert.match(all.funBook, /《道德经》/);
+  assert.match(all.funBook, /Đạo Đức Kinh/);
 
   const seven = usageCore.aggregateUsageRollup(records, '7d', 0.0, true, now);
   assert.equal(seven.sessions, 1);
@@ -366,10 +366,10 @@ test('v0.9.1 quota helpers: Argon weekly pool matching, linear depletion forecas
   assert.equal(fcExhaust.endRemaining, 0);
   assert.ok(Math.abs(fcExhaust.forecastDrop - 0.2) < 0.01);
 
-  const paceZh = usageCore.groupQuotaPace(groups[1], 'zh-CN', nowMs);
-  assert.equal(paceZh.status, 'exhaust');
-  assert.equal(paceZh.label, '提前耗尽');
-  assert.match(paceZh.detail, /预计 .*后耗尽/);
+  const paceVi = usageCore.groupQuotaPace(groups[1], 'vi', nowMs);
+  assert.equal(paceVi.status, 'exhaust');
+  assert.equal(paceVi.label, 'Sắp cạn sớm');
+  assert.match(paceVi.detail, /Dự kiến hết sau /);
 
   const paceEn = usageCore.groupQuotaPace(groups[0], 'en', nowMs);
   assert.equal(paceEn.status, 'ok');
@@ -684,16 +684,27 @@ test('UX-4 & UX-9 Effort Slider off-mode trigger tint cleanup and 5-language tit
   assert.equal(hostBox.children[0].getAttribute('aria-label'), 'Reasoning Effort');
   mountedEn.unmount();
 
-  curSliderLang = 'ja';
-  const hostBoxJa = makeNode('div');
-  const mountedJa = upstreamSlider.mountCodexEffortSlider({
-    container: hostBoxJa,
+  curSliderLang = 'vi';
+  const hostBoxVi = makeNode('div');
+  const mountedVi = upstreamSlider.mountCodexEffortSlider({
+    container: hostBoxVi,
     document: sliderDoc,
     window: { document: sliderDoc },
     seat: { getLevels: () => ['low', 'medium', 'high'], getIndex: () => 1, setIndex() {} },
   });
-  assert.equal(hostBoxJa.children[0].getAttribute('aria-label'), '推論レベル');
-  mountedJa.unmount();
+  assert.equal(hostBoxVi.children[0].getAttribute('aria-label'), 'Mức độ suy luận');
+  mountedVi.unmount();
+
+  curSliderLang = 'ja';
+  const hostBoxRetired = makeNode('div');
+  const mountedRetired = upstreamSlider.mountCodexEffortSlider({
+    container: hostBoxRetired,
+    document: sliderDoc,
+    window: { document: sliderDoc },
+    seat: { getLevels: () => ['low', 'medium', 'high'], getIndex: () => 1, setIndex() {} },
+  });
+  assert.equal(hostBoxRetired.children[0].getAttribute('aria-label'), 'Reasoning Effort');
+  mountedRetired.unmount();
   ctl.destroy();
 });
 
@@ -2201,7 +2212,7 @@ test('Redteam #192 [P0-1 & P2-4]: unverified SSH window bypasses local HTTP LS, 
     try {
       await assert.rejects(
         () => sshOnlyDaemon._lazyStore.client.rendererRpc('Probe', {}),
-        /等待 Antigravity 主窗口连接|Waiting for Antigravity main window connection/,
+        /Đang chờ kết nối cửa sổ chính Antigravity|Waiting for Antigravity main window connection/,
         'MetricsStore local-pinned rendererRpc must reject when only SSH window is open'
       );
       assert.equal(explicitSshScrapes, 0, 'MetricsStore must make 0 RPCs to SSH window');
@@ -2293,8 +2304,8 @@ test('Redteam #193 [P0-2, P1-3, P2-1]: style hot-upgrade overwrite, data-ag-pris
     // Pre-seed stale data-ag-prism-scope attribute on <html> to verify self-lock removal
     dom1.doc.documentElement.setAttribute('data-ag-prism-scope', 'ssh:stale-host');
 
-    let activeLang = 'ja';
-    let activeName = '太郎';
+    let activeLang = 'en';
+    let activeName = 'Nam';
     let bridgeScope = 'local';
     let bridgeOnline = true;
     let shouldThrowBatch = false;
@@ -2364,14 +2375,14 @@ test('Redteam #193 [P0-2, P1-3, P2-1]: style hot-upgrade overwrite, data-ag-pris
     assert.equal(ctl.getScopeKey(), 'local');
     assert.equal(dom1.doc.documentElement.getAttribute('data-ag-prism-scope'), null);
 
-    // 3) [P2-1] Japanese greeting uses Japanese ideographic comma '、' while zh-CN uses '，'
+    // 3) [P2-1] English and Vietnamese greetings format user names cleanly with ASCII punctuation
     ctl.syncGreeting(true);
     const h1 = dom1.doc.querySelector('[data-testid="home-greeting"] h1');
-    assert.equal(h1.textContent, '次は何をしますか、太郎？', 'Japanese greeting must use Japanese comma 、');
-    activeLang = 'zh-CN';
-    activeName = '小明';
+    assert.equal(h1.textContent, "What's up next, Nam?");
+    activeLang = 'vi';
+    activeName = 'Minh';
     ctl.syncGreeting(true);
-    assert.equal(h1.textContent, '接下来做什么，小明？', 'zh-CN greeting must use Chinese comma ，');
+    assert.equal(h1.textContent, 'Làm gì tiếp theo, Minh?');
 
     // 4) [P0-2] canPrune tightened to bridgeOnline only (missing bridge never prunes archived cache)
     storeMem.set('test:rt193:prune', JSON.stringify({ 'archived-port-1': makeRec('archived-port-1', 88000) }));
@@ -4244,7 +4255,7 @@ test('PR #41: Home Studio distinguishes cumulative vs active-only sessions with 
   assert.equal(allAgg.tokens, 5100);
   assert.equal(allAgg.calls, 8);
 
-  const actAgg = usageCore.aggregateUsageRollup([liveMain, selfRefMain, archMain, archSub], 'all', 0.1, 'zh-CN', new Date(nowSec * 1000), { includeArchived: false });
+  const actAgg = usageCore.aggregateUsageRollup([liveMain, selfRefMain, archMain, archSub], 'all', 0.1, 'vi', new Date(nowSec * 1000), { includeArchived: false });
   assert.equal(actAgg.sessions, 2, 'Active-only mode must count only non-archived main sessions (including self-parent healed main)');
   assert.equal(actAgg.activeSessions, 2);
   assert.equal(actAgg.archivedSessions, 1, 'archivedSessions count must stay available when active-only is enabled');
@@ -4252,25 +4263,18 @@ test('PR #41: Home Studio distinguishes cumulative vs active-only sessions with 
   assert.equal(actAgg.tokens, 1600, 'Active-only mode must exclude both archived main and its inherited subagent');
   assert.equal(actAgg.calls, 3);
 
-  const EXPECTED_8 = {
-    'zh-CN': { all: '含归档', active: '仅当前', kA: '当前', kH: '归档' },
-    'zh-TW': { all: '含歸檔', active: '僅當前', kA: '當前', kH: '歸檔' },
+  const EXPECTED_2 = {
+    vi: { all: 'Cả lưu trữ', active: 'Hiện tại', kA: 'Hiện có', kH: 'Lưu trữ' },
     en: { all: 'All', active: 'Current', kA: 'Active', kH: 'Archived' },
-    ja: { all: '履歴含む', active: '現在のみ', kA: '現在', kH: 'アーカイブ' },
-    ko: { all: '보관 포함', active: '현재만', kA: '현재', kH: '보관' },
-    es: { all: 'Todo', active: 'Actuales', kA: 'Activas', kH: 'Archiv.' },
-    fr: { all: 'Tout', active: 'Actuelles', kA: 'Actives', kH: 'Archiv.' },
-    de: { all: 'Alle', active: 'Aktuell', kA: 'Aktiv', kH: 'Archiv.' },
   };
-  const NON_CJK = new Set(['en', 'es', 'fr', 'de']);
   const HAN_RE = /[\u4E00-\u9FFF]/;
 
   const prevWin = globalThis.window;
   const prevDoc = globalThis.document;
   const prevLs = globalThis.localStorage;
   try {
-    // 2) Panel stamping/clearing of archived flag, SVG toggle, focus restoration, persistence, and 8-language verification
-    for (const [lang, exp] of Object.entries(EXPECTED_8)) {
+    // 2) Panel stamping/clearing of archived flag, SVG toggle, focus restoration, persistence, and vi + en verification
+    for (const [lang, exp] of Object.entries(EXPECTED_2)) {
       const storeMem = new Map();
       const key = `test:scope-toggle:rollup:${lang}`;
       storeMem.set(key, JSON.stringify({
@@ -4307,7 +4311,7 @@ test('PR #41: Home Studio distinguishes cumulative vs active-only sessions with 
         isDestroyed: () => false,
         getHomeLayout: () => 'studio',
         getLang: () => lang,
-        // Verify STUDIO_FB fallback directly for zh-CN/en/de and i18nLocales uiText for all others
+        // Verify STUDIO_FB fallback directly for en and i18nLocales uiText for vi
         uiText: (l) => (lang === 'en' ? {} : i18nLocales.getUiStrings(l)),
         getDisplayName: () => 'Dev',
         ensureHooks: () => ({ store: { getState: () => ({ trajectorySummaries: { summaries: { [liveMain.cascadeId]: { stepCount: 10, lastModifiedTime: { seconds: nowSec } } } } }) }, svc: {} }),
@@ -4340,11 +4344,9 @@ test('PR #41: Home Studio distinguishes cumulative vs active-only sessions with 
       const sub1 = dom.doc.querySelector('[data-stat="sessions"] .ag-cs-home-stat-sub');
       assert.equal(sub1?.tagName, 'SPAN', 'Sessions KPI subtitle must be a static <span>');
       assert.equal(sub1?.textContent, `${exp.kA} 1 · ${exp.kH} 1`, `Sessions breakdown subtitle mismatch for ${lang}`);
-      if (NON_CJK.has(lang)) {
-        assert.equal(HAN_RE.test(tg1.textContent), false, `Toggle text must have zero Han chars in ${lang}`);
-        assert.equal(HAN_RE.test(tg1.getAttribute('aria-label') || ''), false, `Toggle aria-label must have zero Han chars in ${lang}`);
-        assert.equal(HAN_RE.test(sub1.textContent), false, `Sessions subtitle must have zero Han chars in ${lang}`);
-      }
+      assert.equal(HAN_RE.test(tg1.textContent), false, `Toggle text must have zero Han chars in ${lang}`);
+      assert.equal(HAN_RE.test(tg1.getAttribute('aria-label') || ''), false, `Toggle aria-label must have zero Han chars in ${lang}`);
+      assert.equal(HAN_RE.test(sub1.textContent), false, `Sessions subtitle must have zero Han chars in ${lang}`);
 
       tg1.focus();
       tg1.click();
@@ -4353,7 +4355,7 @@ test('PR #41: Home Studio distinguishes cumulative vs active-only sessions with 
       assert.equal(tg2?.textContent, exp.active, `Active-only toggle label mismatch for ${lang}`);
       assert.equal(storeMem.get('ag-prism:homeSessionScope.v1'), 'active');
       assert.equal(dom.doc.activeElement, tg2, `Focus must be restored across re-render (${lang})`);
-      if (NON_CJK.has(lang)) assert.equal(HAN_RE.test(tg2.textContent), false, `Active toggle text must have zero Han chars in ${lang}`);
+      assert.equal(HAN_RE.test(tg2.textContent), false, `Active toggle text must have zero Han chars in ${lang}`);
 
       const modelsTab = dom.doc.querySelector('[data-tab="models"]');
       modelsTab.click();
@@ -4385,24 +4387,17 @@ test('PR #41: Home Studio distinguishes cumulative vs active-only sessions with 
   }
 });
 
-test('PR #49: Home Studio clarifies local-sessions-only scope across all 8 languages without crowding Sessions/Tokens subtitles', async () => {
+test('PR #49: Home Studio clarifies local-sessions-only scope across vi + en without crowding Sessions/Tokens subtitles', async () => {
   const i18nLocales = require('../i18n-locales.js');
   const homeStudioPanel = require('../home-studio-panel.js');
   const prevWin = globalThis.window;
   const prevDoc = globalThis.document;
   const prevStorage = globalThis.localStorage;
 
-  const EXPECTED_LOCAL_8 = {
-    'zh-CN': ['仅本地', '仅统计本机已保存会话（不含云端）'],
-    'zh-TW': ['僅本機', '僅統計本機已儲存工作階段（不含雲端）'],
+  const EXPECTED_LOCAL_2 = {
+    vi: ['Chỉ cục bộ', 'Chỉ đếm các phiên đã lưu cục bộ (không gồm đám mây)'],
     en: ['Local only', 'Counts saved local sessions only (excludes cloud)'],
-    ja: ['ローカルのみ', 'ローカル保存済みセッションのみ集計（クラウド除く）'],
-    ko: ['로컬만', '로컬 저장 세션만 집계 (클라우드 제외)'],
-    es: ['Solo local', 'Solo sesiones locales guardadas (sin nube)'],
-    fr: ['Local', 'Sessions locales enregistrées uniquement (hors cloud)'],
-    de: ['Nur lokal', 'Nur lokal gespeicherte Sitzungen (ohne Cloud)'],
   };
-  const NON_CJK = new Set(['en', 'es', 'fr', 'de']);
   const HAN_RE = /[\u4E00-\u9FFF]/;
 
   const sec = 1763400900;
@@ -4416,7 +4411,7 @@ test('PR #49: Home Studio clarifies local-sessions-only scope across all 8 langu
 
   try {
     const runScenario = async (lang, withSubagent, withArchived = false) => {
-      const [expTag, expNote] = EXPECTED_LOCAL_8[lang];
+      const [expTag, expNote] = EXPECTED_LOCAL_2[lang];
       const ui = i18nLocales.getUiStrings(lang);
       assert.equal(ui.homeLocalOnlyTag, expTag, `i18n homeLocalOnlyTag mismatch for ${lang}`);
       assert.equal(ui.homeLocalScopeNote, expNote, `i18n homeLocalScopeNote mismatch for ${lang}`);
@@ -4537,7 +4532,7 @@ test('PR #49: Home Studio clarifies local-sessions-only scope across all 8 langu
       assert.ok(noteOverview);
       assert.equal(noteOverview.getAttribute('data-local-scope-note'), '1');
       assert.equal(noteOverview.textContent, expNote);
-      if (NON_CJK.has(lang)) {
+      if (lang === 'en' || lang === 'vi') {
         assert.equal(HAN_RE.test(cacheSub.textContent), false, `Local tag must have zero Han chars in ${lang}`);
         assert.equal(HAN_RE.test(noteOverview.textContent), false, `Local scope note must have zero Han chars in ${lang}`);
       }
@@ -4557,12 +4552,12 @@ test('PR #49: Home Studio clarifies local-sessions-only scope across all 8 langu
       assert.equal(dom.doc.querySelector('.ag-cs-home-local-note'), null, 'Quotas tab must not render local-scope note');
     };
 
-    for (const lang of Object.keys(EXPECTED_LOCAL_8)) {
+    for (const lang of Object.keys(EXPECTED_LOCAL_2)) {
       await runScenario(lang, false, false);
     }
     await runScenario('en', true, false);
     await runScenario('en', true, true);
-    await runScenario('zh-CN', true, true);
+    await runScenario('vi', true, true);
 
     // Empty Models tab also displays local-scope note
     const emptyDom = createMockStudioDom('obsidian-prism — Antigravity');
@@ -4573,7 +4568,7 @@ test('PR #49: Home Studio clarifies local-sessions-only scope across all 8 langu
       storageUsageCacheKey: 'test:local-note:empty',
       isDestroyed: () => false,
       getHomeLayout: () => 'studio',
-      getLang: () => 'de',
+      getLang: () => 'vi',
       uiText: () => ({}),
       getDisplayName: () => 'Dev',
       ensureHooks: () => null,
@@ -4587,7 +4582,7 @@ test('PR #49: Home Studio clarifies local-sessions-only scope across all 8 langu
     assert.ok(emptyDom.doc.querySelector('.ag-cs-home-models-empty'));
     const emptyNote = emptyDom.doc.querySelector('.ag-cs-home-local-note');
     assert.ok(emptyNote, 'Empty Models tab must still render local-scope note');
-    assert.equal(emptyNote.textContent, EXPECTED_LOCAL_8.de[1]);
+    assert.equal(emptyNote.textContent, EXPECTED_LOCAL_2.vi[1]);
   } finally {
     if (prevWin === undefined) delete globalThis.window;
     else globalThis.window = prevWin;

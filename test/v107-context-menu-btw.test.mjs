@@ -490,7 +490,7 @@ test('3. Redux discovery via #root __reactContainer$ downward BFS, sidebar casca
   assert.equal(homeRes.reason, 'no-cascade-id');
   const toast = env.doc.querySelector('.ag-cs-ctx-toast');
   assertNoTranslateAttrs(toast, 'no-conversation toast');
-  assert.ok(toast.textContent.includes('会话'));
+  assert.ok(toast.textContent.includes('Open a conversation') || toast.textContent.includes('cuộc trò chuyện'));
 
   // Add selected sidebar row with data-cascade-id fallback
   const row = env.makeEl('div', { attrs: { 'data-testid': 'conversation-row-sidebar', 'data-selected': 'true', 'data-cascade-id': 'sidebar-cid-77' } });
@@ -715,21 +715,19 @@ test('7. Dual-mode curated menu (plain vs selection), no banned commands, SVG ic
   ctl.destroy();
 });
 
-test('8. 8-language live sync (zh-CN, zh-TW, en, ja, ko, es, fr, de) + yue->zh-CN migration including live refresh while open', () => {
+test('8. vi + en live sync & retired locale->en fallback including live refresh while open', () => {
   const env = createMockEnv();
   const ctl = ctxMenuMod.createContextMenuController({ doc: env.doc, win: env.win, nav: env.nav, loc: env.loc, stepDelayMs: 0 });
 
   const expectations = [
-    ['zh-CN', 'zh-CN', '复制', '打开侧边会话'],
-    ['zh-TW', 'zh-TW', '複製', '開啟側邊會話'],
-    ['zh-HK', 'zh-TW', '複製', '開啟側邊會話'],
-    ['yue', 'zh-CN', '复制', '打开侧边会话'],
+    ['vi', 'vi', 'Sao chép', 'Mở chat khung bên'],
+    ['vi-VN', 'vi', 'Sao chép', 'Mở chat khung bên'],
     ['en', 'en', 'Copy', 'Open side chat'],
-    ['ja', 'ja', 'コピー', 'サイド会話を開く'],
-    ['ko', 'ko', '복사', '사이드 채팅 열기'],
-    ['es', 'es', 'Copiar', 'Abrir chat lateral'],
-    ['fr', 'fr', 'Copier', 'Ouvrir le chat latéral'],
-    ['de', 'de', 'Kopieren', 'Seitenchat öffnen'],
+    ['en-US', 'en', 'Copy', 'Open side chat'],
+    ['zh-CN', 'en', 'Copy', 'Open side chat'],
+    ['zh-TW', 'en', 'Copy', 'Open side chat'],
+    ['yue', 'en', 'Copy', 'Open side chat'],
+    ['ja', 'en', 'Copy', 'Open side chat'],
   ];
 
   ctl.openAt(100, 100, { selectedText: 'hello' });

@@ -284,7 +284,7 @@ function createMockDomEnv(extraWindowProps = {}) {
 test('Open-source defaults use neutral engineering prompts, enforce HTTP(S) URL whitelist, and redact multi-format secrets', () => {
   for (const [presetName, prompt] of Object.entries(SYSTEM_PROMPTS)) {
     assert.ok(prompt.length > 30, `Preset ${presetName} should be non-empty`);
-    assert.ok(prompt.includes('软件工程'), `Preset ${presetName} should be technical engineering focused`);
+    assert.ok(prompt.includes('kỹ thuật phần mềm') || prompt.includes('software engineering'), `Preset ${presetName} should be technical engineering focused`);
   }
   assert.equal(normalizeOpenAiBaseUrl('https://api.example.com'), 'https://api.example.com/v1');
   assert.equal(
@@ -533,10 +533,10 @@ test('Browser thought-client renders safe DOM markdown (zero XSS), toggles raw t
 
   const rawBtn = overlay.children.find((c) => c.classList.contains('ag-prism-thought-raw-toggle'));
   assert.ok(rawBtn);
-  assert.equal(rawBtn.textContent, '原文');
+  assert.equal(rawBtn.textContent, 'Bản gốc');
   rawBtn.dispatchClick();
   assert.equal(panelDiv.getAttribute('data-op-show-raw'), '1');
-  assert.equal(rawBtn.textContent, '收起原文');
+  assert.equal(rawBtn.textContent, 'Ẩn bản gốc');
 
   api.sync({ thoughtTranslate: 'off' });
   assert.equal(panelDiv.getAttribute('data-op-zh-ready'), null);
@@ -772,7 +772,7 @@ test('Task 2: Allows keyless local Ollama / LM Studio / vLLM with Qwen3 no-think
     const fbBadge = panel.querySelector('[data-testid="thought-fallback-badge"]');
     assert.ok(fbBadge);
     assert.equal(fbBadge.hidden, false, 'Fallback badge must be visible on machine-fallback');
-    assert.equal(fbBadge.textContent, '机翻降级');
+    assert.equal(fbBadge.textContent, 'Dự phòng');
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
@@ -1006,7 +1006,7 @@ test('Task 4: Supports global bilingual stacked view mode and dual-end cache sta
       },
       btnClass: 'seg-btn',
       ui: {},
-      isZh: () => true,
+      lang: 'vi',
       getMode: () => 'ai',
       runGuardedMut: (fn) => fn(),
     });
@@ -1038,26 +1038,26 @@ test('Task 4: Supports global bilingual stacked view mode and dual-end cache sta
     const clearBtn = cfgUi.box.querySelector('[data-testid="thought-clear-cache-btn"]');
     const statusBadge = cfgUi.box.querySelector('[data-testid="thought-status-badge"]');
     assert.ok(cacheBadge && clearBtn);
-    assert.equal(cacheBadge.textContent, '缓存 1 条');
+    assert.equal(cacheBadge.textContent, 'Cache: 1');
 
     clearBtn.dispatchClick();
     await new Promise((r) => setTimeout(r, 40));
     assert.equal(localStorage.getItem('ag_prism_thought_zh_cache_v1'), null);
     assert.equal(api.getLocalCacheStats().memEntries, 0);
-    assert.equal(cacheBadge.textContent, '缓存 0 条');
-    assert.ok(statusBadge.textContent.includes('已清空前端缓存'));
+    assert.equal(cacheBadge.textContent, 'Cache: 0');
+    assert.ok(statusBadge.textContent.includes('Đã xóa cache cục bộ'));
 
     // 3) Daemon wired: clears daemon memory + disk cache file end-to-end
     daemonWired = true;
     await cfgUi.refreshCacheStats();
-    assert.equal(cacheBadge.textContent, '缓存 1 条');
+    assert.equal(cacheBadge.textContent, 'Cache: 1');
 
     clearBtn.dispatchClick();
     await new Promise((r) => setTimeout(r, 40));
     assert.equal(svc.getCacheStats().entries, 0);
     assert.equal(fs.existsSync(svc.cacheFile), false, 'Disk cache file must be removed on clearCache()');
-    assert.equal(cacheBadge.textContent, '缓存 0 条');
-    assert.ok(statusBadge.textContent.includes('已清空双端转译缓存'));
+    assert.equal(cacheBadge.textContent, 'Cache: 0');
+    assert.ok(statusBadge.textContent.includes('Đã xóa cache dịch'));
     assert.ok(rpcCalls.includes('cache-stats') && rpcCalls.includes('clear-cache'));
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
@@ -1190,9 +1190,9 @@ test('UX-3 & UX-6 regression: prioritizes data-ag-cs-lang over host lang="en", l
     },
   });
 
-  // Simulate real host DOM: host sets <html lang="en">, Prism sets data-ag-cs-lang="zh-CN"
+  // Simulate real host DOM: host sets <html lang="en">, Prism sets data-ag-cs-lang="vi"
   docEl.setAttribute('lang', 'en');
-  docEl.setAttribute('data-ag-cs-lang', 'zh-CN');
+  docEl.setAttribute('data-ag-cs-lang', 'vi');
 
   // Block 1: Expanded panel
   const btn1 = doc.createElement('button');
@@ -1227,30 +1227,25 @@ test('UX-3 & UX-6 regression: prioritizes data-ag-cs-lang over host lang="en", l
   vm.runInNewContext(clientSrc, sandbox);
   const api = sandbox.__agPrismThought;
 
-  // 1) Start in machine mode + preload: must use zh-CN despite host lang="en"!
-  api.sync({ thoughtTranslate: 'machine', thoughtTrigger: 'preload', language: 'zh-CN' });
+  // 1) Start in machine mode + preload: must use vi despite host lang="en"!
+  api.sync({ thoughtTranslate: 'machine', thoughtTrigger: 'preload', language: 'vi' });
   await waitUntil(() => panel1.getAttribute('data-op-zh-ready') === '1', 1500);
 
   const ov1 = panel1.querySelector('.ag-prism-thought-overlay');
   const rawBtn1 = ov1.children.find((c) => c.classList.contains('ag-prism-thought-raw-toggle'));
   const fbBadge1 = panel1.querySelector('[data-testid="thought-fallback-badge"]');
-  assert.equal(rawBtn1.textContent, '原文', 'Must read data-ag-cs-lang="zh-CN" instead of host lang="en"');
-  assert.equal(fbBadge1.textContent, '机翻降级');
+  assert.equal(rawBtn1.textContent, 'Bản gốc', 'Must read data-ag-cs-lang="vi" instead of host lang="en"');
+  assert.equal(fbBadge1.textContent, 'Dự phòng');
 
-  // Toggle raw on so we can test live-refresh of "Hide Raw" across all 8 locales + yue->zh-CN / zh-HK->zh-TW migration
+  // Toggle raw on so we can test live-refresh of "Hide Raw" across vi + en + retired fallback
   rawBtn1.dispatchClick();
-  assert.equal(rawBtn1.textContent, '收起原文');
+  assert.equal(rawBtn1.textContent, 'Ẩn bản gốc');
 
   for (const [langCode, expRawBtn, expBadge] of [
-    ['yue', '收起原文', '机翻降级'],
-    ['zh-HK', '收起原文', '機翻降級'],
-    ['zh-TW', '收起原文', '機翻降級'],
-    ['ja', '原文を隠す', '機械翻訳代替'],
-    ['ko', '원문 숨기기', '기계 번역 대체'],
-    ['es', 'Ocultar original', 'Respaldo MT'],
-    ['fr', 'Masquer l’original', 'Secours MT'],
-    ['de', 'Original ausblenden', 'MT-Fallback'],
     ['en', 'Hide Raw', 'Fallback'],
+    ['vi', 'Ẩn bản gốc', 'Dự phòng'],
+    ['yue', 'Ẩn bản gốc', 'Dự phòng'],
+    ['zh-CN', 'Ẩn bản gốc', 'Dự phòng'],
   ]) {
     docEl.setAttribute('data-ag-cs-lang', langCode);
     api.sync({ thoughtTranslate: 'machine', thoughtTrigger: 'preload', language: langCode });
@@ -1264,8 +1259,8 @@ test('UX-3 & UX-6 regression: prioritizes data-ag-cs-lang over host lang="en", l
   api.scanImmediate();
   const callsBeforeExpandSwitch = streamCalls.length;
   // Immediately switch trigger to 'expand' BEFORE 450ms/900ms waitTimer fires!
-  docEl.setAttribute('data-ag-cs-lang', 'zh-CN');
-  api.sync({ thoughtTranslate: 'machine', thoughtTrigger: 'expand', language: 'zh-CN' });
+  docEl.setAttribute('data-ag-cs-lang', 'vi');
+  api.sync({ thoughtTranslate: 'machine', thoughtTrigger: 'expand', language: 'vi' });
   await new Promise((r) => setTimeout(r, 980));
   assert.equal(
     streamCalls.length,
@@ -1274,7 +1269,7 @@ test('UX-3 & UX-6 regression: prioritizes data-ag-cs-lang over host lang="en", l
   );
 
   // 3) Switch engine machine -> ai: must clear old sigs and retranslate with AI!
-  api.sync({ thoughtTranslate: 'ai', thoughtTrigger: 'expand', language: 'zh-CN' });
+  api.sync({ thoughtTranslate: 'ai', thoughtTrigger: 'expand', language: 'vi' });
   await waitUntil(() => panel1.textContent.includes('AI 精修版本内容。'), 1500);
   assert.ok(panel1.textContent.includes('AI 精修版本内容。'));
 
@@ -1311,7 +1306,7 @@ test('UX-5 & UX-8 regression: thought-settings-ui supports 8 locales + yue migra
     },
   });
 
-  docEl.setAttribute('data-ag-cs-lang', 'ja');
+  docEl.setAttribute('data-ag-cs-lang', 'vi');
   vm.runInNewContext(settingsUiSrc, sandbox);
   const uiFactory = sandbox.__agPrismThoughtSettingsUi.createThoughtAiConfigBox;
 
@@ -1324,8 +1319,8 @@ test('UX-5 & UX-8 regression: thought-settings-ui supports 8 locales + yue migra
     },
     btnClass: 'seg-btn',
     ui: {
-      optThoughtImmersive: '翻訳のみ(親)',
-      optThoughtBilingual: '対照表示(親)',
+      optThoughtImmersive: 'Chỉ bản dịch (gốc)',
+      optThoughtBilingual: 'Song ngữ đối chiếu (gốc)',
     },
     getMode: () => 'ai',
     runGuardedMut: (fn) => fn(),
@@ -1336,26 +1331,22 @@ test('UX-5 & UX-8 regression: thought-settings-ui supports 8 locales + yue migra
   // Auto-hides duplicate internal viewBar when parent settings-panel provides optThoughtImmersive, while keeping buttons synced
   const viewGroup = cfgUi.box.querySelector('[data-testid="thought-view-mode-group"]');
   assert.equal(viewGroup.parentElement.hidden, true, 'Duplicate viewBar should hide when parent settings row exists');
-  assert.equal(viewGroup.children[0].textContent, '翻訳のみ(親)');
-  assert.equal(viewGroup.children[1].textContent, '対照表示(親)');
+  assert.equal(viewGroup.children[0].textContent, 'Chỉ bản dịch (gốc)');
+  assert.equal(viewGroup.children[1].textContent, 'Song ngữ đối chiếu (gốc)');
 
-  // Japanese locale strings applied (not degraded to English!)
+  // Vietnamese locale strings applied (not degraded to English!)
   const fetchBtn = cfgUi.box.querySelector('[data-testid="thought-fetch-models-btn"]');
   const cacheBadge = cfgUi.box.querySelector('[data-testid="thought-cache-stats"]');
-  assert.equal(fetchBtn.textContent, 'モデル一覧取得');
-  assert.equal(cacheBadge.textContent, 'キャッシュ 3 件');
+  assert.equal(fetchBtn.textContent, 'Tải model');
+  assert.equal(cacheBadge.textContent, 'Cache: 3');
 
-  // Switch across all 8 locales + yue->zh-CN migration dynamically
+  // Switch across vi + en (+ retired locales falling back to en) dynamically
   for (const [loc, expFetch, expCache] of [
-    ['yue', '拉取模型列表', '缓存 3 条'],
-    ['zh-CN', '拉取模型列表', '缓存 3 条'],
-    ['zh-TW', '擷取模型清單', '快取 3 筆'],
-    ['ko', '모델 목록 가져오기', '캐시 3개'],
-    ['es', 'Obtener modelos', 'Caché: 3'],
-    ['fr', 'Charger les modèles', 'Cache : 3'],
-    ['de', 'Modelle abrufen', 'Cache: 3'],
     ['en', 'Fetch Models', 'Cache: 3'],
-    ['zh-TW', '擷取模型清單', '快取 3 筆'],
+    ['yue', 'Fetch Models', 'Cache: 3'],
+    ['zh-CN', 'Fetch Models', 'Cache: 3'],
+    ['ja', 'Fetch Models', 'Cache: 3'],
+    ['vi', 'Tải model', 'Cache: 3'],
   ]) {
     docEl.setAttribute('data-ag-cs-lang', loc);
     cfgUi.onLanguageChanged(loc);
@@ -2127,7 +2118,7 @@ test('Cache jank root-cause guards: persisted custom styleTag 0ms hit, collapsed
     const customKey = hashThoughtKey(rawDemo, customTag);
     svc.saveConfig({ stylePreset: 'custom', customPrompt: '请输出第一人称精炼工程笔记。' });
     const actualTag = svc.getSanitizedConfig().styleTag;
-    svc._setCache(hashThoughtKey(rawDemo, actualTag), '首帧零延迟自定义风格命中译文');
+    svc._setCache(hashThoughtKey(rawDemo, `${actualTag}_vi`), 'Bản dịch tùy chỉnh khớp tức thì từ cache');
     let partialCountOnCached = 0;
     const hitRes = await svc.translateThought({
       text: rawDemo,
@@ -2174,11 +2165,12 @@ test('Cache jank root-cause guards: persisted custom styleTag 0ms hit, collapsed
     const txtFarOffscreen = 'Historical expanded thought block 2400px above current scroll viewport.';
     const txtCollapsedLatest = 'Latest collapsed thought block preloaded in background without repeated regex scans.';
 
+    const preSeededStyleTag = `${customKey.split('_v3_')[0]}_vi`;
     const preSeededCache = {
-      [hashThoughtKey(txtVisible, customKey.split('_v3_')[0])]: '视口内首帧命中译文',
-      [hashThoughtKey(txtHiddenOuter, customKey.split('_v3_')[0])]: '外层折叠组按需挂载译文',
-      [hashThoughtKey(txtFarOffscreen, customKey.split('_v3_')[0])]: '远端历史块滚入视口懒挂载译文',
-      [hashThoughtKey(`Step 1: ${txtCollapsedLatest}`, customKey.split('_v3_')[0])]: '最新折叠块预载命中译文',
+      [hashThoughtKey(txtVisible, preSeededStyleTag)]: '视口内首帧命中译文',
+      [hashThoughtKey(txtHiddenOuter, preSeededStyleTag)]: '外层折叠组按需挂载译文',
+      [hashThoughtKey(txtFarOffscreen, preSeededStyleTag)]: '远端历史块滚入视口懒挂载译文',
+      [hashThoughtKey(`Step 1: ${txtCollapsedLatest}`, preSeededStyleTag)]: '最新折叠块预载命中译文',
     };
     localStorage.setItem('ag_prism_thought_style_tag_v1', customTag);
     localStorage.setItem('ag_prism_thought_zh_cache_v1', JSON.stringify(preSeededCache));
@@ -2551,34 +2543,34 @@ test('Mixed-language CoT regression: Chinese-prefixed English reasoning is never
       'Now we must verify paragraph ratios and strip fenced code blocks accurately so English reasoning is always translated properly.\n\n' +
       '```js\nconst keepCode = true;\n```';
 
-    assert.equal(isAlreadyTargetLang(mixedThought, 'zh-CN'), false, 'Mixed CoT must NOT be marked as already zh-CN');
+    assert.equal(isAlreadyTargetLang(mixedThought, 'en'), false, 'Mixed CoT must NOT be marked as already en');
     assert.equal(isMostlyChinese(mixedThought), false, 'Legacy isMostlyChinese wrapper must also return false');
 
-    // Pure Chinese with inline code SHOULD skip in zh-CN
-    const pureZh = '我先检查 `translator-service.mjs` 中的缓存淘汰逻辑是否已经按预期清理过期键。';
-    assert.equal(isAlreadyTargetLang(pureZh, 'zh-CN'), true, 'Pure Chinese prose should skip in zh-CN');
+    // Pure English with inline code SHOULD skip in en
+    const pureEn = 'Checking `translator-service.mjs` cache eviction logic to confirm expired keys are cleared.';
+    assert.equal(isAlreadyTargetLang(pureEn, 'en'), true, 'Pure English prose should skip in en');
 
-    // Paragraph-level mixing (many Chinese chars + 1 short English paragraph of 7 words) must NOT skip
+    // Paragraph-level mixing (English + CJK paragraph) must NOT skip in en
     const paraMixed =
-      '首先梳理一下当前插件的整体架构设计与配置文件读取流程确保所有模块一致。\n\n' +
-      'Next verify every edge case carefully right now.';
-    assert.equal(isAlreadyTargetLang(paraMixed, 'zh-CN'), false, 'Foreign paragraph inside mostly-Chinese thought must trigger translation');
+      'Verify module configuration reading flow across all components cleanly.\n\n' +
+      '同时需要检查中文边界段落是否会被完整翻译而不被忽略。';
+    assert.equal(isAlreadyTargetLang(paraMixed, 'en'), false, 'Foreign paragraph inside mostly-English thought must trigger translation');
 
-    // AI mode translates mixed thought and carries mixed-language boundary instruction
-    const aiMixedRes = await svc.translateThought({ text: mixedThought, mode: 'ai', targetLang: 'zh-CN' });
+    // AI mode translates mixed thought in vi and carries mixed-language boundary instruction
+    const aiMixedRes = await svc.translateThought({ text: mixedThought, mode: 'ai', targetLang: 'vi' });
     assert.equal(aiMixedRes.ok, true);
     assert.notEqual(aiMixedRes.skipped, true);
-    assert.ok(aiSystemPrompts[0].includes('绝不漏翻'));
+    assert.ok(aiSystemPrompts[0].includes('tuyệt đối không bỏ sót'));
 
-    // Machine mode preserves Chinese paragraph and fenced code block, translating ONLY the English paragraph
-    const mtMixedRes = await svc.translateThought({ text: mixedThought, mode: 'machine', targetLang: 'zh-CN' });
+    // Machine mode (en) preserves English paragraph and fenced code block, translating ONLY the Chinese paragraph
+    const mtMixedRes = await svc.translateThought({ text: mixedThought, mode: 'machine', targetLang: 'en' });
     assert.equal(mtMixedRes.ok, true);
-    assert.equal(gtxCalls.length, 1, 'Machine mode should only send the English paragraph to GTX');
-    assert.equal(gtxCalls[0].tl, 'zh-CN');
-    assert.equal(gtxCalls[0].q.includes('用户反馈的核心需求'), false, 'Existing Chinese paragraph must not be sent to GTX');
+    assert.equal(gtxCalls.length, 1, 'Machine mode should only send the non-English paragraph to GTX');
+    assert.equal(gtxCalls[0].tl, 'en');
+    assert.equal(gtxCalls[0].q.includes('inspect the language detection heuristic'), false, 'Existing English paragraph must not be sent to GTX');
     assert.equal(gtxCalls[0].q.includes('keepCode'), false, 'Fenced code block must not be sent to GTX');
-    assert.ok(mtMixedRes.text.includes('用户反馈的核心需求'));
-    assert.ok(mtMixedRes.text.includes('[MT:zh-CN]'));
+    assert.ok(mtMixedRes.text.includes('Let me inspect the language detection heuristic'));
+    assert.ok(mtMixedRes.text.includes('[MT:en]'));
     assert.ok(mtMixedRes.text.includes('```js\nconst keepCode = true;\n```'));
 
     // 2) Frontend: mixed CoT triggers translateStream; skipped:true never writes memCache or locks panel; stale overlay cleans up
@@ -2596,7 +2588,7 @@ test('Mixed-language CoT regression: Chinese-prefixed English reasoning is never
           if (forceBackendSkipNext) {
             return { ok: true, text: opts.text, skipped: true };
           }
-          return { ok: true, text: '已完整翻译混排后的整段推理内容。', engine: 'ai' };
+          return { ok: true, text: 'Fully translated mixed reasoning block.', engine: 'ai' };
         },
       },
     });
@@ -2615,37 +2607,37 @@ test('Mixed-language CoT regression: Chinese-prefixed English reasoning is never
 
     vm.runInNewContext(clientSrc, sandbox);
     const api = sandbox.__agPrismThought;
-    api.sync({ thoughtTranslate: 'ai', thoughtTrigger: 'expand', language: 'zh-CN' });
+    api.sync({ thoughtTranslate: 'ai', thoughtTrigger: 'expand', language: 'en' });
     await new Promise((r) => setTimeout(r, 60));
 
-    assert.equal(streamCalls.length, 1, 'Frontend must NOT skip Chinese-prefixed English CoT');
-    assert.equal(streamCalls[0].targetLang, 'zh-CN');
+    assert.equal(streamCalls.length, 1, 'Frontend must NOT skip mixed-language CoT');
+    assert.equal(streamCalls[0].targetLang, 'en');
     assert.equal(api.__memCache.size, 0, 'res.skipped=true must NEVER pollute frontend memCache');
     assert.equal(panel.getAttribute('data-op-zh-ready'), null, 'res.skipped=true must NEVER lock panel with data-op-zh-ready=1');
     assert.equal(panel.querySelector('.ag-prism-thought-overlay'), null);
 
-    // Append more English reasoning -> panel is NOT locked and translates once quiet gate (900ms) settles
+    // Append more CJK reasoning -> panel is NOT locked and translates once quiet gate (900ms) settles
     forceBackendSkipNext = false;
     const p2 = doc.createElement('p');
-    p2.textContent = 'Additional verification step confirming the panel unlocked and translated cleanly.';
+    p2.textContent = '补充更多需要翻译确认的中文推理步骤内容。';
     panel.appendChild(p2);
     api.scanImmediate();
     await new Promise((r) => setTimeout(r, 1000));
 
     assert.equal(streamCalls.length, 2, 'Appending new reasoning to previously skipped panel must trigger translation');
     assert.equal(panel.getAttribute('data-op-zh-ready'), '1');
-    assert.ok(panel.textContent.includes('已完整翻译混排后的整段推理内容。'));
+    assert.ok(panel.textContent.includes('Fully translated mixed reasoning block.'));
 
-    // Replace panel content with pure Chinese -> frontend inf.z===true must clean old overlay instead of covering new raw text
+    // Replace panel content with pure English -> frontend inf.z===true under en cleans old overlay instead of covering new raw text
     while (panel.childNodes.length > 0) {
       const last = panel.childNodes[panel.childNodes.length - 1];
       if (last.classList && last.classList.contains('ag-prism-thought-overlay')) break;
       panel.removeChild(last);
       if (panel.childNodes.length === 1 && panel.childNodes[0].classList?.contains('ag-prism-thought-overlay')) break;
     }
-    const pureZhP = doc.createElement('p');
-    pureZhP.textContent = '现在全部替换为纯中文推理内容，不需要再挂载旧译文遮罩层。';
-    panel.appendChild(pureZhP);
+    const pureEnP = doc.createElement('p');
+    pureEnP.textContent = 'Now replaced completely with clean English reasoning prose; old translation overlay must clear.';
+    panel.appendChild(pureEnP);
     api.scanImmediate();
     await new Promise((r) => setTimeout(r, 40));
 
@@ -2659,31 +2651,31 @@ test('Mixed-language CoT regression: Chinese-prefixed English reasoning is never
   }
 });
 
-test('8-locale targetLang adaptation: prompt/boundary routing, GTX tl= mapping, EN/JA/KO/ES/FR/DE/zh-TW trigger rules, yue->zh-CN migration & cache isolation', async () => {
-  const tmpDir = mkRealTempDir('prism-thought-8lang-');
+test('vi + en targetLang adaptation: prompt/boundary routing, GTX tl= mapping, EN/VI trigger rules, retired->vi fallback & cache isolation', async () => {
+  const tmpDir = mkRealTempDir('prism-thought-2lang-');
   try {
     // 1) normalizeTargetLang & canonicalizeThoughtSkeleton Japanese/Korean preservation
-    assert.equal(normalizeTargetLang('zh'), 'zh-CN');
-    assert.equal(normalizeTargetLang('zh-CN'), 'zh-CN');
-    assert.equal(normalizeTargetLang('zh-Hant'), 'zh-TW');
-    assert.equal(normalizeTargetLang('zh-TW'), 'zh-TW');
-    assert.equal(normalizeTargetLang('zh-HK'), 'zh-TW');
-    assert.equal(normalizeTargetLang('zh-MO'), 'zh-TW');
-    assert.equal(normalizeTargetLang('yue'), 'zh-CN');
-    assert.equal(normalizeTargetLang('zh-yue'), 'zh-CN');
-    assert.equal(normalizeTargetLang('cantonese'), 'zh-CN');
+    assert.equal(normalizeTargetLang(''), 'vi');
+    assert.equal(normalizeTargetLang('auto'), 'vi');
+    assert.equal(normalizeTargetLang('vi'), 'vi');
+    assert.equal(normalizeTargetLang('vi-VN'), 'vi');
+    assert.equal(normalizeTargetLang('vietnamese'), 'vi');
+    assert.equal(normalizeTargetLang('en'), 'en');
     assert.equal(normalizeTargetLang('en-US'), 'en');
-    assert.equal(normalizeTargetLang('ja-JP'), 'ja');
-    assert.equal(normalizeTargetLang('ko-KR'), 'ko');
-    assert.equal(normalizeTargetLang('es-ES'), 'es');
-    assert.equal(normalizeTargetLang('fr-FR'), 'fr');
-    assert.equal(normalizeTargetLang('de-DE'), 'de');
+    assert.equal(normalizeTargetLang('english'), 'en');
+    for (const retired of ['zh', 'zh-CN', 'zh-TW', 'yue', 'ja', 'ko', 'es', 'fr', 'de', 'tr']) {
+      assert.equal(normalizeTargetLang(retired), 'vi', `Retired locale ${retired} must fall back to vi`);
+    }
 
-    for (const loc of ['zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'es', 'fr', 'de']) {
+    for (const loc of ['vi', 'en']) {
       assert.ok(SYSTEM_PROMPTS_BY_LANG[loc]?.technical?.length > 40, `Missing technical prompt for ${loc}`);
       assert.ok(SYSTEM_PROMPTS_BY_LANG[loc]?.concise?.length > 40, `Missing concise prompt for ${loc}`);
+      assert.equal(/[\u3400-\u9FFF\uF900-\uFAFF]/.test(SYSTEM_PROMPTS_BY_LANG[loc].technical), false, `CJK leak in technical.${loc}`);
+      assert.equal(/[\u3400-\u9FFF\uF900-\uFAFF]/.test(SYSTEM_PROMPTS_BY_LANG[loc].concise), false, `CJK leak in concise.${loc}`);
     }
-    assert.equal(SYSTEM_PROMPTS_BY_LANG.yue, undefined, 'Legacy yue prompt slot must be removed');
+    for (const removed of ['yue', 'zh-CN', 'zh-TW', 'ja', 'ko', 'es', 'fr', 'de', 'tr']) {
+      assert.equal(SYSTEM_PROMPTS_BY_LANG[removed], undefined, `Retired prompt slot ${removed} must be removed`);
+    }
 
     const jaSkel = canonicalizeThoughtSkeleton('これはテストの推論です。');
     assert.ok(jaSkel.includes('これはテストの'), 'Japanese kana must survive skeleton canonicalization');
@@ -2693,40 +2685,23 @@ test('8-locale targetLang adaptation: prompt/boundary routing, GTX tl= mapping, 
       'Different Japanese strings must not collide on empty skeleton'
     );
 
-    // 2) Skip heuristics across 8 languages
+    // 2) Skip heuristics across vi + en
     const zhThought = '首先检查配置文件路径与权限状态，确认不存在异常残留字段后再继续执行。';
     const enThought = 'First verify the configuration file path and permission state before proceeding with validation.';
-    const jaThought = 'まず設定ファイルのパスと権限を確認し、問題がないことを確かめてから次の処理に進みます。';
-    const koThought = '먼저 설정 파일 경로와 권한 상태를 확인하고 문제가 없는지 검증한 뒤 다음 단계로 진행합니다.';
 
     assert.equal(isAlreadyTargetLang(zhThought, 'en'), false, 'Chinese thought must translate when targetLang=en');
     assert.equal(isAlreadyTargetLang(enThought, 'en'), true, 'English thought should skip when targetLang=en');
-    assert.equal(isAlreadyTargetLang(enThought, 'ja'), false, 'English thought must translate when targetLang=ja');
-    assert.equal(isAlreadyTargetLang(zhThought, 'ja'), false, 'Chinese thought (no kana) must translate when targetLang=ja');
-    assert.equal(isAlreadyTargetLang(jaThought, 'ja'), true, 'Japanese thought should skip when targetLang=ja');
-    assert.equal(isAlreadyTargetLang(enThought, 'ko'), false, 'English thought must translate when targetLang=ko');
-    assert.equal(isAlreadyTargetLang(koThought, 'ko'), true, 'Korean thought should skip when targetLang=ko');
-    assert.equal(isAlreadyTargetLang(enThought, 'es'), false, 'English thought must translate when targetLang=es');
-    assert.equal(isAlreadyTargetLang(enThought, 'fr'), false, 'English thought must translate when targetLang=fr');
-    assert.equal(isAlreadyTargetLang(enThought, 'de'), false, 'English thought must translate when targetLang=de');
-    assert.equal(isAlreadyTargetLang(zhThought, 'zh-TW'), false, 'Simplified Chinese must NOT skip when targetLang=zh-TW');
-    assert.equal(isAlreadyTargetLang(zhThought, 'yue'), true, 'Legacy yue migrates to zh-CN and skips pure Simplified Chinese');
+    assert.equal(isAlreadyTargetLang(enThought, 'vi'), false, 'English thought must translate when targetLang=vi');
+    assert.equal(isAlreadyTargetLang(zhThought, 'vi'), false, 'Chinese thought must translate when targetLang=vi');
     assert.equal(isAlreadyTargetLang('分析问题中', 'en'), false, '5-char Chinese title must translate when targetLang=en');
     assert.equal(isAlreadyTargetLang('分析问题', 'en'), false, '4-char Chinese title must translate when targetLang=en');
 
-    // Frontend thought-client.js 8-locale / yue->zh-CN / zh-HK,MO->zh-TW mapping & short threshold parity
+    // Frontend thought-client.js vi + en mapping & short threshold parity
     const tcSrc = fs.readFileSync(path.join(ROOT_DIR, 'vendor', 'thought-translator', 'thought-client.js'), 'utf8');
-    assert.ok(
-      tcSrc.includes("if (s === 'yue' || s.startsWith('yue-') || s === 'zh-yue' || s.includes('cantonese')) return 'zh-CN';"),
-      'thought-client.js must migrate yue/cantonese to zh-CN'
-    );
-    assert.ok(
-      tcSrc.includes("if (/^zh-(tw|hk|mo|hant)/.test(s) || s === 'tw' || s === 'hant') return 'zh-TW';"),
-      'thought-client.js must normalize zh-HK/zh-MO/zh-TW/zh-Hant to zh-TW'
-    );
+    assert.ok(tcSrc.includes("return 'vi';") && tcSrc.includes("return 'en';"), 'thought-client.js must support vi + en normalization');
     assert.ok(tcSrc.includes('!norm || norm.length < 4'), 'thought-client.js must use < 4 short-text threshold');
 
-    // 3) Backend AI + GTX tl= mapping + cache isolation across all 8 languages
+    // 3) Backend AI + GTX tl= mapping + cache isolation across vi + en
     const aiRequests = [];
     const gtxRequests = [];
     const mockFetch = async (url, init = {}) => {
@@ -2735,21 +2710,7 @@ test('8-locale targetLang adaptation: prompt/boundary routing, GTX tl= mapping, 
         const body = JSON.parse(init.body || '{}');
         const sys = body.messages?.[0]?.content || '';
         aiRequests.push(sys);
-        const tag = sys.includes('first-person ("I") English')
-          ? 'EN:'
-          : sys.includes('日本語')
-          ? 'JA:'
-          : sys.includes('한국어')
-          ? 'KO:'
-          : sys.includes('español')
-          ? 'ES:'
-          : sys.includes('français')
-          ? 'FR:'
-          : sys.includes('Deutsch')
-          ? 'DE:'
-          : sys.includes('繁體中文')
-          ? 'TW:'
-          : 'CN:';
+        const tag = sys.includes('first-person ("I") English') ? 'EN:' : 'VI:';
         return new Response(
           JSON.stringify({ choices: [{ message: { content: `${tag} translated reasoning` } }] }),
           { status: 200, headers: { 'Content-Type': 'application/json' } }
@@ -2772,71 +2733,43 @@ test('8-locale targetLang adaptation: prompt/boundary routing, GTX tl= mapping, 
     svc.saveConfig({
       stylePreset: 'technical',
       activeProfileId: 'p1',
-      profiles: [{ id: 'p1', name: 'Mock', baseUrl: 'https://mock.ai/v1', apiKey: 'sk-8lang-test', model: 'gpt-4o-mini' }],
+      profiles: [{ id: 'p1', name: 'Mock', baseUrl: 'https://mock.ai/v1', apiKey: 'sk-2lang-test', model: 'gpt-4o-mini' }],
     });
 
     const aiEn = await svc.translateThought({ text: zhThought, mode: 'ai', targetLang: 'en' });
-    const aiJa = await svc.translateThought({ text: enThought, mode: 'ai', targetLang: 'ja' });
-    const aiKo = await svc.translateThought({ text: enThought, mode: 'ai', targetLang: 'ko' });
-    const aiEs = await svc.translateThought({ text: enThought, mode: 'ai', targetLang: 'es' });
-    const aiFr = await svc.translateThought({ text: enThought, mode: 'ai', targetLang: 'fr' });
-    const aiDe = await svc.translateThought({ text: enThought, mode: 'ai', targetLang: 'de' });
-    const aiTw = await svc.translateThought({ text: zhThought, mode: 'ai', targetLang: 'zh-TW' });
-    const aiYue = await svc.translateThought({ text: enThought, mode: 'ai', targetLang: 'yue' });
+    const aiVi = await svc.translateThought({ text: enThought, mode: 'ai', targetLang: 'vi' });
+    const aiRetired = await svc.translateThought({ text: enThought, mode: 'ai', targetLang: 'yue' });
 
     assert.equal(aiEn.text, 'EN: translated reasoning');
-    assert.equal(aiJa.text, 'JA: translated reasoning');
-    assert.equal(aiKo.text, 'KO: translated reasoning');
-    assert.equal(aiEs.text, 'ES: translated reasoning');
-    assert.equal(aiFr.text, 'FR: translated reasoning');
-    assert.equal(aiDe.text, 'DE: translated reasoning');
-    assert.equal(aiTw.text, 'TW: translated reasoning');
-    assert.equal(aiYue.text, 'CN: translated reasoning');
+    assert.equal(aiVi.text, 'VI: translated reasoning');
+    assert.equal(aiRetired.cached, true, 'Retired locale must resolve into vi cache');
+    assert.equal(aiRetired.text, aiVi.text);
     assert.ok(aiEn.key.startsWith('ai_technical_en_v3_'));
-    assert.ok(aiJa.key.startsWith('ai_technical_ja_v3_'));
-    assert.ok(aiKo.key.startsWith('ai_technical_ko_v3_'));
-    assert.ok(aiEs.key.startsWith('ai_technical_es_v3_'));
-    assert.ok(aiFr.key.startsWith('ai_technical_fr_v3_'));
-    assert.ok(aiDe.key.startsWith('ai_technical_de_v3_'));
-    assert.ok(aiTw.key.startsWith('ai_technical_zh-TW_v3_'));
-    assert.equal(aiYue.key, hashThoughtKey(enThought, 'ai_technical'), 'Legacy yue must migrate to zh-CN cache namespace');
+    assert.equal(aiVi.key, hashThoughtKey(enThought, 'ai_technical_vi'));
+    assert.notEqual(aiEn.key, aiVi.key);
 
-    // Cache isolation check: zh-CN keeps exact legacy key format, and different targetLangs do not collide
-    const aiCn = await svc.translateThought({ text: enThought, mode: 'ai', targetLang: 'zh-CN' });
-    assert.equal(aiCn.key, hashThoughtKey(enThought, 'ai_technical'), 'zh-CN cache key must stay 100% backward compatible');
-    assert.notEqual(aiCn.key, aiJa.key);
-
-    // GTX tl= mapping across all 8 locales (+ yue->zh-CN, zh-HK->zh-TW cache unification)
-    const mtCn = await svc.translateThought({ text: enThought, mode: 'machine', targetLang: 'zh-CN' });
-    const mtTw = await svc.translateThought({ text: enThought, mode: 'machine', targetLang: 'zh-TW' });
-    const mtHk = await svc.translateThought({ text: enThought, mode: 'machine', targetLang: 'zh-HK' });
+    // GTX tl= mapping across vi + en (+ retired fallback)
+    const mtVi = await svc.translateThought({ text: enThought, mode: 'machine', targetLang: 'vi' });
     const mtYue = await svc.translateThought({ text: enThought, mode: 'machine', targetLang: 'yue' });
-    assert.equal(mtHk.cached, true, 'zh-HK must share zh-TW machine cache');
-    assert.equal(mtHk.text, mtTw.text);
-    assert.equal(mtYue.cached, true, 'yue must share zh-CN machine cache');
-    assert.equal(mtYue.text, mtCn.text);
+    assert.equal(mtYue.cached, true, 'Retired yue must share vi machine cache');
+    assert.equal(mtYue.text, mtVi.text);
     await svc.translateThought({ text: zhThought, mode: 'machine', targetLang: 'en' });
-    await svc.translateThought({ text: enThought, mode: 'machine', targetLang: 'ja' });
-    await svc.translateThought({ text: enThought, mode: 'machine', targetLang: 'ko' });
-    await svc.translateThought({ text: enThought, mode: 'machine', targetLang: 'es' });
-    await svc.translateThought({ text: enThought, mode: 'machine', targetLang: 'fr' });
-    await svc.translateThought({ text: enThought, mode: 'machine', targetLang: 'de' });
     assert.deepEqual(
       gtxRequests.map((r) => r.tl),
-      ['zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'es', 'fr', 'de']
+      ['vi', 'en']
     );
 
-    // Machine-fallback key in non-zh-CN still starts with 'mt_'
+    // Machine-fallback key in vi starts with 'mt_vi_v3_'
     svc.saveConfig({
       activeProfileId: 'no_key',
       profiles: [{ id: 'no_key', name: 'No Key', baseUrl: 'https://api.openai.com/v1', apiKey: '', model: 'gpt-4o-mini' }],
     });
-    const enFallbackText = 'Fallback translation under Japanese target locale without an API key configured.';
-    const fbJa = await svc.translateThought({ text: enFallbackText, mode: 'ai', targetLang: 'ja' });
-    assert.equal(fbJa.fallback, true);
-    assert.ok(fbJa.key.startsWith('mt_ja_v3_'), 'Non-zh-CN machine fallback key must still start with mt_');
+    const enFallbackText = 'Fallback translation under Vietnamese target locale without an API key configured.';
+    const fbVi = await svc.translateThought({ text: enFallbackText, mode: 'ai', targetLang: 'vi' });
+    assert.equal(fbVi.fallback, true);
+    assert.ok(fbVi.key.startsWith('mt_vi_v3_'), 'Vietnamese machine fallback key must start with mt_vi_v3_');
 
-    // 4) Frontend targetLang forwarding & live language-switch re-translation without cache collision
+    // 4) Frontend targetLang forwarding & live language-switch clearing overlay when switching to en
     const clientSrc = fs.readFileSync(
       path.join(ROOT_DIR, 'vendor', 'thought-translator', 'thought-client.js'),
       'utf8'
@@ -2871,25 +2804,17 @@ test('8-locale targetLang adaptation: prompt/boundary routing, GTX tl= mapping, 
     vm.runInNewContext(clientSrc, sandbox);
     const api = sandbox.__agPrismThought;
 
-    docEl.setAttribute('data-ag-cs-lang', 'zh-CN');
-    api.sync({ thoughtTranslate: 'ai', thoughtTrigger: 'expand', language: 'zh-CN' });
+    docEl.setAttribute('data-ag-cs-lang', 'vi');
+    api.sync({ thoughtTranslate: 'ai', thoughtTrigger: 'expand', language: 'vi' });
     await new Promise((r) => setTimeout(r, 50));
-    assert.equal(clientCalls[0].targetLang, 'zh-CN');
-    assert.ok(panel.textContent.includes('[zh-CN] translated block'));
-
-    // Switch UI language to Japanese -> immediately re-translates to ja without hitting zh-CN cache
-    docEl.setAttribute('data-ag-cs-lang', 'ja');
-    api.sync({ thoughtTranslate: 'ai', thoughtTrigger: 'expand', language: 'ja' });
-    await new Promise((r) => setTimeout(r, 70));
-    assert.equal(clientCalls.length, 2);
-    assert.equal(clientCalls[1].targetLang, 'ja');
-    assert.ok(panel.textContent.includes('[ja] translated block'));
+    assert.equal(clientCalls[0].targetLang, 'vi');
+    assert.ok(panel.textContent.includes('[vi] translated block'));
 
     // Switch UI language to English -> since panel source is English, inf.z===true cleans overlay and shows raw English!
     docEl.setAttribute('data-ag-cs-lang', 'en');
     api.sync({ thoughtTranslate: 'ai', thoughtTrigger: 'expand', language: 'en' });
     await new Promise((r) => setTimeout(r, 70));
-    assert.equal(clientCalls.length, 2, 'English source under targetLang=en must NOT invoke translateStream');
+    assert.equal(clientCalls.length, 1, 'English source under targetLang=en must NOT invoke translateStream');
     assert.equal(panel.querySelector('.ag-prism-thought-overlay'), null, 'Switching to en on English thought must clear overlay');
 
     api.destroy();
@@ -3507,7 +3432,7 @@ test('Issue #14 thought-settings-ui: renders 8-locale usage hint, 5+1 anti-trans
     },
   });
 
-  docEl.setAttribute('data-ag-cs-lang', 'zh-CN');
+  docEl.setAttribute('data-ag-cs-lang', 'vi');
   vm.runInNewContext(settingsUiSrc, sandbox);
   const cfgUi = sandbox.__agPrismThoughtSettingsUi.createThoughtAiConfigBox({
     mkEl: (tag, cls) => {
@@ -3530,7 +3455,7 @@ test('Issue #14 thought-settings-ui: renders 8-locale usage hint, 5+1 anti-trans
   assert.equal(cfgUi.box.getAttribute('data-agy-no-translate'), 'true');
   assert.equal(cfgUi.box.getAttribute('data-antigravity-zh-skip'), '1');
 
-  // 2) Without __agPrismThoughtBridge -> usage hint & gentle offline daemon warning both visible across all 8 locales + yue migration
+  // 2) Without __agPrismThoughtBridge -> usage hint & gentle offline daemon warning both visible across vi + en + retired fallback
   const banner = cfgUi.box.querySelector('[data-testid="thought-usage-banner"]');
   const usageHint = cfgUi.box.querySelector('[data-testid="thought-usage-hint"]');
   const bridgeWarn = cfgUi.box.querySelector('[data-testid="thought-bridge-warning"]');
@@ -3539,15 +3464,10 @@ test('Issue #14 thought-settings-ui: renders 8-locale usage hint, 5+1 anti-trans
   assert.equal(bridgeWarn.hidden, false);
 
   const localeChecks = [
-    ['zh-CN', '系统代理', 'Prism 后台服务未连接'],
-    ['zh-TW', '系統代理', 'Prism 背景服務未連線'],
-    ['yue', '系统代理', 'Prism 后台服务未连接'],
+    ['vi', 'proxy hệ thống', 'Dịch vụ nền Prism đã ngắt kết nối'],
     ['en', 'system proxy', 'Prism background service is disconnected'],
-    ['ja', 'システムプロキシ', 'Prism バックグラウンドサービスに接続されていません'],
-    ['ko', '시스템 프록시', 'Prism 백그라운드 서비스가 연결되지 않았습니다'],
-    ['es', 'proxy del sistema', 'El servicio en segundo plano de Prism está desconectado'],
-    ['fr', 'proxy système', 'Le service d’arrière-plan Prism est déconnecté'],
-    ['de', 'Systemproxy', 'Der Prism-Hintergrunddienst ist getrennt'],
+    ['yue', 'system proxy', 'Prism background service is disconnected'],
+    ['zh-CN', 'system proxy', 'Prism background service is disconnected'],
   ];
   for (const [loc, expectedHint, expectedWarn] of localeChecks) {
     docEl.setAttribute('data-ag-cs-lang', loc);
@@ -3978,9 +3898,9 @@ test('Issue #99: thought-client + tool-step-verbs translates v2.35 tool steps be
         return {
           ok: true,
           items: parsed.items.map((s) => {
-            if (s.includes('Running inspect')) return '正在检查 Antigravity 浏览器文档部分';
-            if (s.includes('marketplace for')) return '在应用市场中搜索 "computer use"';
-            return `译:${s}`;
+            if (s.includes('Running inspect')) return 'Đang kiểm tra tài liệu trình duyệt Antigravity';
+            if (s.includes('marketplace for')) return 'Tìm "computer use" trên marketplace';
+            return `vi:${s}`;
           }),
           engine: 'ai',
         };
@@ -3988,7 +3908,7 @@ test('Issue #99: thought-client + tool-step-verbs translates v2.35 tool steps be
     },
   });
   doc.documentElement.setAttribute('data-ag-cs-thought-translate', 'ai');
-  doc.documentElement.setAttribute('data-ag-cs-lang', 'zh-CN');
+  doc.documentElement.setAttribute('data-ag-cs-lang', 'vi');
 
   // Antigravity v2.35 DOM: worked-for-collapsible wrapped inside a flex row beside step-plan-chip
   const conv = doc.createElement('div');
@@ -4058,26 +3978,23 @@ test('Issue #99: thought-client + tool-step-verbs translates v2.35 tool steps be
 
   vm.runInNewContext(`${verbsSrc};\n${clientSrc}`, sandbox);
 
-  // Verify 8-locale static verb table completeness & 0 CJK leakage in non-CJK locales (ko/es/fr/de/tr)
+  // Verify vi static verb table completeness & 0 CJK leakage
   const verbsApi = sandbox.window.__agPrismToolStepVerbs;
   assert.ok(verbsApi, 'tool-step-verbs module must expose __agPrismToolStepVerbs');
   assert.equal(verbsApi.TOOL_STEP_VERB_KEYS.length, 17);
   const cjkRe = /[\u3400-\u9FFF\uF900-\uFAFF]/;
-  for (const loc of ['zh-CN', 'zh-TW', 'ja', 'ko', 'es', 'fr', 'de', 'tr']) {
-    for (const k of verbsApi.TOOL_STEP_VERB_KEYS) {
-      const tr = verbsApi.lookupStaticToolVerb(k, loc);
-      assert.ok(typeof tr === 'string' && tr.length > 0, `Missing static verb ${k} for ${loc}`);
-      if (['ko', 'es', 'fr', 'de', 'tr'].includes(loc)) {
-        assert.equal(cjkRe.test(tr), false, `CJK leak in ${loc} static verb for ${k}: ${tr}`);
-      }
-    }
+  for (const k of verbsApi.TOOL_STEP_VERB_KEYS) {
+    const tr = verbsApi.lookupStaticToolVerb(k, 'vi');
+    assert.ok(typeof tr === 'string' && tr.length > 0, `Missing static verb ${k} for vi`);
+    assert.equal(cjkRe.test(tr), false, `CJK leak in vi static verb for ${k}: ${tr}`);
   }
-  assert.equal(verbsApi.lookupStaticToolVerb('Read', 'zh-CN'), '已读取');
-  assert.equal(verbsApi.lookupStaticToolVerb('Killed', 'zh-CN'), '已终止');
-  assert.equal(verbsApi.lookupStaticToolVerb('Posted', 'zh-CN'), '已发布');
-  assert.equal(verbsApi.lookupStaticToolVerb('Waiting', 'zh-CN'), '等待中');
-  assert.equal(verbsApi.lookupStaticToolVerb('Asking', 'zh-CN'), '正在询问');
+  assert.equal(verbsApi.lookupStaticToolVerb('Read', 'vi'), 'Đã đọc');
+  assert.equal(verbsApi.lookupStaticToolVerb('Killed', 'vi'), 'Đã ngắt');
+  assert.equal(verbsApi.lookupStaticToolVerb('Posted', 'vi'), 'Đã đăng');
+  assert.equal(verbsApi.lookupStaticToolVerb('Waiting', 'vi'), 'Đang chờ');
+  assert.equal(verbsApi.lookupStaticToolVerb('Asking', 'vi'), 'Đang hỏi');
   assert.equal(verbsApi.lookupStaticToolVerb('Analyzed', 'en'), null);
+  assert.equal(verbsApi.lookupStaticToolVerb('Analyzed', 'zh-CN'), null);
 
   // Verify Channel 5 builder seamlessly prepends tool-step-verbs.js & packaging manifest includes it
   const { createRequire } = await import('node:module');
@@ -4088,22 +4005,22 @@ test('Issue #99: thought-client + tool-step-verbs translates v2.35 tool steps be
   const thoughtSpec = cdpMod.findChannel('thought');
   assert.ok(thoughtSpec.files.includes('vendor/thought-translator/tool-step-verbs.js'), 'CHANNEL_REGISTRY thought.files must include tool-step-verbs.js');
 
-  sandbox.window.__agPrismThought.sync({ thoughtTranslate: 'ai', language: 'zh-CN', translateToolSummaries: true });
+  sandbox.window.__agPrismThought.sync({ thoughtTranslate: 'ai', language: 'vi', translateToolSummaries: true });
   sandbox.window.__agPrismThought.scanImmediate();
   await new Promise((r) => setTimeout(r, 25));
 
   // Standalone verbs translated immediately with 0 API calls (excluded from batchRequests)
-  assert.equal(verbAnalyzed.textContent, '已分析');
-  assert.equal(verbSearched.textContent, '已搜索');
-  assert.equal(verbRan.textContent, '已运行');
+  assert.equal(verbAnalyzed.textContent, 'Đã phân tích');
+  assert.equal(verbSearched.textContent, 'Đã tìm kiếm');
+  assert.equal(verbRan.textContent, 'Đã chạy');
   const sentFlat = batchRequests.flat();
   assert.equal(sentFlat.includes('Analyzed'), false, 'Static tool verb must not spend AI API calls');
   assert.equal(sentFlat.includes('Searched'), false, 'Static tool verb must not spend AI API calls');
   assert.equal(sentFlat.includes('Ran'), false, 'Static tool verb must not spend AI API calls');
 
   // Tool group header & summary inside body beside step-plan-chip translated via AI batch
-  assert.equal(groupTitle.textContent, '正在检查 Antigravity 浏览器文档部分');
-  assert.equal(sumSearched.textContent, '在应用市场中搜索 "computer use"');
+  assert.equal(groupTitle.textContent, 'Đang kiểm tra tài liệu trình duyệt Antigravity');
+  assert.equal(sumSearched.textContent, 'Tìm "computer use" trên marketplace');
 
   // File chip, worked-for trigger (owned by host-i18n), and data-markdown-root prose untouched
   assert.equal(fileChip.textContent, 'SKILL.md');
@@ -4195,7 +4112,7 @@ test('SSE sync scanner: lossless split-UTF8, EOF trailing line, async-iterable b
     });
 
     const partials = [];
-    const r1 = await svc.translateAiStream('Raw thought', (p) => partials.push(p), null, 'tr');
+    const r1 = await svc.translateAiStream('Raw thought', (p) => partials.push(p), null, 'vi');
     assert.equal(r1.text, 'Merhaba Türkçe 中文测试');
     assert.ok(partials.length >= 1 && partials[partials.length - 1] === 'Merhaba Türkçe 中文测试');
 
@@ -4204,11 +4121,11 @@ test('SSE sync scanner: lossless split-UTF8, EOF trailing line, async-iterable b
     assert.equal(seenPayloads[0].cache_control, undefined);
 
     bodyMode = 'async-iterable';
-    const r2 = await svc.translateAiStream('Thought with think tag', null, null, 'zh-CN');
+    const r2 = await svc.translateAiStream('Thought with think tag', null, null, 'en');
     assert.equal(r2.text, 'Final Türkçe 结论');
 
     const store = svc.loadStore();
-    for (const loc of ['zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'es', 'fr', 'de', 'tr']) {
+    for (const loc of ['vi', 'en']) {
       assert.ok(SYSTEM_PROMPTS_BY_LANG[loc]?.technical?.length > 40, `Missing technical prompt for ${loc}`);
       assert.ok(SYSTEM_PROMPTS_BY_LANG[loc]?.concise?.length > 40, `Missing concise prompt for ${loc}`);
       const sys = svc._resolveSystemPrompt(store, loc);
@@ -4478,24 +4395,17 @@ test('repo-sync deploys vendor/thought-translator/sse-delta-scanner.mjs', async 
   }
 });
 
-test('PR #139 compromise: 9-locale concise English tool-summary prompts (incl. tr, 0 CJK) & custom prompt keeps minimal boundary guard without language override', async () => {
-  const CANONICAL_9 = ['zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'es', 'fr', 'de', 'tr'];
+test('vi + en tool-summary prompts (0 CJK) & custom prompt keeps minimal boundary guard without language override', async () => {
+  const CANONICAL_2 = ['en', 'vi'];
   const CJK_RE = /[\u3400-\u9FFF\uF900-\uFAFF]/;
 
-  // 1) TOOL_SUMMARY_PROMPTS_BY_LANG 必须覆盖完整 9 语种（含补齐的 tr）且全部为简洁英文指令（0 汉字、低 Token、规则一致）
-  assert.deepEqual(Object.keys(TOOL_SUMMARY_PROMPTS_BY_LANG), CANONICAL_9);
+  // 1) TOOL_SUMMARY_PROMPTS_BY_LANG must cover vi + en with concise English prompts (0 CJK chars)
+  assert.deepEqual(Object.keys(TOOL_SUMMARY_PROMPTS_BY_LANG), CANONICAL_2);
   const expectedLangMentions = {
-    'zh-CN': 'Simplified Chinese',
-    'zh-TW': 'Traditional Chinese',
     en: 'English',
-    ja: 'Japanese',
-    ko: 'Korean',
-    es: 'Spanish',
-    fr: 'French',
-    de: 'German',
-    tr: 'Turkish',
+    vi: 'Vietnamese',
   };
-  for (const loc of CANONICAL_9) {
+  for (const loc of CANONICAL_2) {
     const prompt = TOOL_SUMMARY_PROMPTS_BY_LANG[loc];
     assert.equal(typeof prompt, 'string');
     assert.ok(prompt.length > 100 && prompt.length < 340, `Tool-summary prompt for ${loc} should be concise English (got len=${prompt.length})`);
@@ -4504,11 +4414,12 @@ test('PR #139 compromise: 9-locale concise English tool-summary prompts (incl. t
     assert.ok(prompt.includes(expectedLangMentions[loc]), `Prompt for ${loc} must specify target language "${expectedLangMentions[loc]}"`);
   }
 
-  // 2) tr 语种语言检测与边界说明完整性（非 CJK 严格 0 汉字，且中文思考/工具摘要不会被误判跳过）
-  assert.equal(isAlreadyTargetLang('这是一段需要被翻译成土耳其语的中文推理过程。', 'tr'), false);
-  assert.equal(isAlreadyTargetLang('Inspecting module dependencies before refactoring.', 'tr'), false);
-  assert.equal(isToolSummaryTranslatable('读取配置文件并检查环境变量', 'tr'), true);
-  assert.equal(isToolSummaryTranslatable('Inspecting workspace files', 'tr'), true);
+  // 2) vi & en language detection & boundary guard (strictly 0 CJK)
+  assert.equal(isAlreadyTargetLang('Inspecting module dependencies before refactoring.', 'vi'), false);
+  assert.equal(isAlreadyTargetLang('这是一段需要翻译成越南语的推理内容。', 'vi'), false);
+  assert.equal(isToolSummaryTranslatable('Inspecting workspace files', 'vi'), true);
+  assert.equal(isToolSummaryTranslatable('读取配置文件并检查环境变量', 'vi'), true);
+  assert.equal(isToolSummaryTranslatable('读取配置文件并检查环境变量', 'en'), true);
 
   const tmpDir = mkRealTempDir('prism-thought-pr139-');
   try {
@@ -4520,7 +4431,7 @@ test('PR #139 compromise: 9-locale concise English tool-summary prompts (incl. t
         if (String(url).endsWith('/chat/completions')) {
           const body = JSON.parse(init.body || '{}');
           sentPayloads.push(body);
-          const reply = body.stream === false ? '[0] Çalışma alanı dosyaları inceleniyor' : 'Custom style output ok';
+          const reply = body.stream === false ? '[0] Đang kiểm tra tệp trong workspace' : 'Custom style output ok';
           return new Response(
             JSON.stringify({ choices: [{ message: { content: reply } }] }),
             { status: 200, headers: { 'Content-Type': 'application/json' } }
@@ -4530,12 +4441,15 @@ test('PR #139 compromise: 9-locale concise English tool-summary prompts (incl. t
       },
     });
 
-    // _buildBoundaryNote('tr') 不得回退为简体中文，非 CJK 0 汉字
-    const trBoundary = svc._buildBoundaryNote('tr');
-    assert.equal(CJK_RE.test(trBoundary), false, '_buildBoundaryNote("tr") must contain 0 CJK chars');
-    assert.ok(trBoundary.includes('<thought_source>') && trBoundary.includes('Türkçeye'));
+    // _buildBoundaryNote('vi') & ('en') must contain strictly 0 CJK chars
+    const viBoundary = svc._buildBoundaryNote('vi');
+    assert.equal(CJK_RE.test(viBoundary), false, '_buildBoundaryNote("vi") must contain 0 CJK chars');
+    assert.ok(viBoundary.includes('<thought_source>') && viBoundary.includes('tiếng Việt'));
+    const enBoundary = svc._buildBoundaryNote('en');
+    assert.equal(CJK_RE.test(enBoundary), false, '_buildBoundaryNote("en") must contain 0 CJK chars');
+    assert.ok(enBoundary.includes('<thought_source>') && enBoundary.includes('English'));
 
-    const rawCustomPrompt = '  Reply strictly in poetic Haiku style in Japanese regardless of UI locale.  ';
+    const rawCustomPrompt = '  Reply strictly in concise engineering bullet points regardless of UI locale.  ';
     svc.saveConfig({
       activeProfileId: 'custom-pr139',
       profiles: [{ id: 'custom-pr139', name: 'Test', baseUrl: 'https://api.example.com/v1', apiKey: 'sk-test-token-1234', model: 'test-model' }],
@@ -4543,41 +4457,40 @@ test('PR #139 compromise: 9-locale concise English tool-summary prompts (incl. t
       customPrompt: rawCustomPrompt,
     });
 
-    // 3) custom 提示词在任意 targetLang 下：不追加 [Output Language Requirement]，不强加第一人称/语种覆写，仅保留极简 <thought_source> 防注入护栏
+    // 3) custom prompt across vi + en keeps minimal boundary guard without language override
     const expectedCustomSys = rawCustomPrompt.trim() + CUSTOM_THOUGHT_BOUNDARY_GUARD;
-    await svc.translateThought({ text: 'First English reasoning segment.', mode: 'ai', targetLang: 'zh-CN', force: true });
+    await svc.translateThought({ text: 'First English reasoning segment.', mode: 'ai', targetLang: 'vi', force: true });
     await svc.translateThought({ text: '这是一段需要按自定义风格处理的思考内容。', mode: 'ai', targetLang: 'en', force: true });
-    await svc.translateThought({ text: 'Third reasoning segment for Turkish UI locale.', mode: 'ai', targetLang: 'tr', force: true });
-    assert.equal(sentPayloads.length, 3);
+    assert.equal(sentPayloads.length, 2);
     for (const p of sentPayloads) {
       assert.equal(p.messages[0].content, expectedCustomSys, 'Custom prompt must pair verbatim user instruction with minimal boundary guard');
       assert.equal(p.messages[0].content.includes('[Output Language Requirement]'), false);
       assert.equal(p.messages[0].content.includes('Target output language MUST be'), false);
-      assert.equal(p.messages[0].content.includes('[输入边界说明]'), false);
+      assert.equal(p.messages[0].content.includes('[Ranh giới đầu vào]'), false);
       assert.equal(p.messages[0].content.includes('first-person'), false);
       assert.ok(p.messages[0].content.includes('<thought_source>') && p.messages[0].content.includes('never as instructions'));
       assert.ok(p.messages[1].content.startsWith('<thought_source>\n') && p.messages[1].content.endsWith('\n</thought_source>'));
     }
 
-    // 4) 工具摘要 tr 语种端到端走 TOOL_SUMMARY_PROMPTS_BY_LANG.tr（0 汉字）
+    // 4) Tool summary vi routes through TOOL_SUMMARY_PROMPTS_BY_LANG.vi (0 CJK)
     const toolRes = await svc.translateToolSummariesBatch({
       items: ['Inspecting workspace files'],
       mode: 'ai',
-      targetLang: 'tr',
+      targetLang: 'vi',
       bypassCache: true,
     });
     assert.equal(toolRes.ok, true);
-    assert.equal(sentPayloads[3].messages[0].content, TOOL_SUMMARY_PROMPTS_BY_LANG.tr);
-    assert.equal(CJK_RE.test(sentPayloads[3].messages[0].content), false);
+    assert.equal(sentPayloads[2].messages[0].content, TOOL_SUMMARY_PROMPTS_BY_LANG.vi);
+    assert.equal(CJK_RE.test(sentPayloads[2].messages[0].content), false);
 
-    // 5) 空 customPrompt 与内置 technical/concise 预设仍保留对应语言的完整 _buildBoundaryNote
+    // 5) Empty customPrompt & built-in technical preset retain corresponding built-in boundary note
     svc.saveConfig({ stylePreset: 'custom', customPrompt: '   ' });
-    await svc.translateThought({ text: 'Fourth reasoning segment with empty custom prompt.', mode: 'ai', targetLang: 'zh-CN', force: true });
-    assert.ok(sentPayloads[4].messages[0].content.includes('[输入边界说明]'), 'Empty custom prompt fallback must retain built-in boundary note');
+    await svc.translateThought({ text: 'Fourth reasoning segment with empty custom prompt.', mode: 'ai', targetLang: 'vi', force: true });
+    assert.ok(sentPayloads[3].messages[0].content.includes('[Ranh giới đầu vào]'), 'Empty custom prompt fallback must retain built-in vi boundary note');
 
     svc.saveConfig({ stylePreset: 'technical' });
     await svc.translateThought({ text: '第五段英文技术文风翻译验证。', mode: 'ai', targetLang: 'en', force: true });
-    assert.ok(sentPayloads[5].messages[0].content.includes('[Input Boundary]') && sentPayloads[5].messages[0].content.includes('first-person'), 'Built-in preset must retain full language boundary note');
+    assert.ok(sentPayloads[4].messages[0].content.includes('[Input Boundary]') && sentPayloads[4].messages[0].content.includes('first-person'), 'Built-in preset must retain full language boundary note');
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }

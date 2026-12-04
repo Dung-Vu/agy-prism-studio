@@ -53,6 +53,14 @@ const DEFAULT_OBSOLETE_PATHS = Object.freeze([
   'src/channels/inject-runtime-channels.cjs',
   // 历史已迁移至 docs/CONTRIBUTORS.md 的根目录旧副本（安全清理老插件目录残留）
   'CONTRIBUTORS.md',
+  // 已退役的旧版 tr / zh-CN 语言包与词典（热同步安全清理）
+  'src/runtime/i18n-tr-locale.js',
+  'vendor/host-i18n/zh-CN.json',
+  'vendor/host-i18n/tr.json',
+  'vendor/host-i18n/swarm-zh-CN.json',
+  'vendor/host-i18n/swarm-tr.json',
+  'vendor/sidebar-studio/greetings-tr.mjs',
+  'vendor/omni-viewer/workbench-i18n-tr.mjs',
 ]);
 const ATOMIC_UPGRADE_RETRY_BACKOFFS_MS = Object.freeze([100, 250, 500]);
 

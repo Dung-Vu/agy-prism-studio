@@ -845,8 +845,8 @@ test('v1.0.7-beta.2 Task 6 (/btw context menu capture phase): beats host #root s
   }
 });
 
-test('v1.0.7-beta.2 Task 7 (Issue #18 Layer A): vendor/host-i18n/zh-CN.json covers all 6 builtin Swarm host strings, preserves Swarm, and restores losslessly', () => {
-  const dict = JSON.parse(fs.readFileSync(path.join(ROOT, 'vendor', 'host-i18n', 'zh-CN.json'), 'utf8'));
+test('v1.0.7-beta.2 Task 7 (Issue #18 Layer A): vendor/host-i18n/vi.json covers all 6 builtin Swarm host strings, preserves Swarm, and restores losslessly', () => {
+  const dict = JSON.parse(fs.readFileSync(path.join(ROOT, 'vendor', 'host-i18n', 'vi.json'), 'utf8'));
   const expectedKeys = [
     'Unlock the power of agent swarms.',
     "Live view of the native swarm board, roster and @mention graph for the current conversation's swarm.",
@@ -858,8 +858,9 @@ test('v1.0.7-beta.2 Task 7 (Issue #18 Layer A): vendor/host-i18n/zh-CN.json cove
   for (const key of expectedKeys) {
     const val = dict.exact[key];
     assert.equal(typeof val, 'string', `Missing Swarm host-i18n key: ${key}`);
-    assert.ok(val.includes('Swarm'), `Translation must preserve "Swarm": ${val}`);
-    assert.ok(/[\u4e00-\u9fff]/.test(val), `Translation must contain Simplified Chinese text: ${val}`);
+    assert.ok(/swarm/i.test(val), `Translation must preserve "Swarm": ${val}`);
+    assert.equal(/[\u4e00-\u9fff]/.test(val), false, `Vietnamese translation must contain 0 CJK text: ${val}`);
+    assert.notEqual(val, key, `Vietnamese translation must translate key: ${key}`);
   }
   assert.ok(typeof i18nRuntime.createHostI18nEngine === 'function');
   const eng = i18nRuntime.createHostI18nEngine(dict);

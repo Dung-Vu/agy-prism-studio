@@ -18,8 +18,7 @@ const partitionsHost = require(path.join(ROOT, 'vendor', 'project-partitions', '
 const i18nExtBeta4 = require(path.join(ROOT, 'src', 'runtime', 'i18n-ext-beta4.js'));
 const settingsExtBeta4 = require(path.join(ROOT, 'src', 'runtime', 'settings-ext-beta4.js'));
 
-const CANONICAL_9_LOCALES = ['zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'es', 'fr', 'de', 'tr'];
-const NON_CJK_LOCALES = ['en', 'ko', 'es', 'fr', 'de', 'tr'];
+const CANONICAL_2_LOCALES = ['vi', 'en'];
 const CJK_RE = /[\u3400-\u9FFF\uF900-\uFAFF]/;
 
 function createPartitionsMiniDom({ projects = [], summaries = {} } = {}) {
@@ -340,7 +339,7 @@ test('microkernel channel: projectPartitions defaults to off (0 B), builds with 
   assert.ok(PAGE_HEALTH_PROBE_EXPRESSION.includes('projectPartitionsCodeHash:'));
 });
 
-test('hygiene & 9 locales: pure ASCII CSS, 0 :has(, 0 backdrop-filter, 9 locales with tr and 0 standalone yue', () => {
+test('hygiene & 2 locales (vi + en): pure ASCII CSS, 0 :has(, 0 backdrop-filter, 0 CJK & 0 standalone yue', () => {
   const css = partitionsFactory.PARTITIONS_CSS;
   assert.ok(css.length > 500);
   assert.equal(/[^\x00-\x7F]/.test(css), false, 'PARTITIONS_CSS must be pure ASCII');
@@ -348,29 +347,26 @@ test('hygiene & 9 locales: pure ASCII CSS, 0 :has(, 0 backdrop-filter, 9 locales
   assert.equal(/backdrop-filter/i.test(css), false, 'PARTITIONS_CSS must avoid GPU backdrop-filter');
   assert.equal((css.match(/\{/g) || []).length, (css.match(/\}/g) || []).length, 'PARTITIONS_CSS braces must be balanced');
 
-  assert.deepEqual(Object.keys(partitionsFactory.I18N).sort(), [...CANONICAL_9_LOCALES].sort());
+  assert.deepEqual(Object.keys(partitionsFactory.I18N).sort(), [...CANONICAL_2_LOCALES].sort());
   assert.equal(partitionsFactory.I18N.yue, undefined);
-  assert.equal(partitionsFactory.resolveLang('yue'), 'zh-CN');
-  assert.equal(partitionsFactory.resolveLang('zh-yue'), 'zh-CN');
-  assert.equal(partitionsFactory.resolveLang('tr-TR'), 'tr');
-  for (const loc of CANONICAL_9_LOCALES) {
+  assert.equal(partitionsFactory.resolveLang('yue'), 'en');
+  assert.equal(partitionsFactory.resolveLang('zh-yue'), 'en');
+  assert.equal(partitionsFactory.resolveLang('zh-CN'), 'en');
+  assert.equal(partitionsFactory.resolveLang('vi-VN'), 'vi');
+  for (const loc of CANONICAL_2_LOCALES) {
     const dict = partitionsFactory.I18N[loc];
     for (const [k, v] of Object.entries(dict)) {
       assert.ok(typeof v === 'string' && v.length > 0, `partitions I18N[${loc}].${k} must be non-empty`);
-      if (NON_CJK_LOCALES.includes(loc)) {
-        assert.equal(CJK_RE.test(v), false, `partitions I18N[${loc}].${k} leaked CJK: "${v}"`);
-      }
+      assert.equal(CJK_RE.test(v), false, `partitions I18N[${loc}].${k} leaked CJK: "${v}"`);
     }
   }
 
   for (const key of ['setProjectPartitionsLabel', 'setProjectPartitionsDesc']) {
     const row = i18nExtBeta4.TABLE[key];
-    assert.ok(Array.isArray(row) && row.length === CANONICAL_9_LOCALES.length, `i18n-ext-beta4.${key} must have 9 locales`);
-    CANONICAL_9_LOCALES.forEach((loc, i) => {
+    assert.ok(Array.isArray(row) && row.length === CANONICAL_2_LOCALES.length, `i18n-ext-beta4.${key} must have 2 locales (vi, en)`);
+    CANONICAL_2_LOCALES.forEach((loc, i) => {
       assert.ok(typeof row[i] === 'string' && row[i].length > 0);
-      if (NON_CJK_LOCALES.includes(loc)) {
-        assert.equal(CJK_RE.test(row[i]), false, `i18n-ext-beta4.${key}[${loc}] leaked CJK: "${row[i]}"`);
-      }
+      assert.equal(CJK_RE.test(row[i]), false, `i18n-ext-beta4.${key}[${loc}] leaked CJK: "${row[i]}"`);
     });
   }
 });
@@ -387,7 +383,7 @@ test('settings-ext-beta4: mounts projectPartitions toggle after sidebarNavFold a
   dom.doc.body.appendChild(sec);
 
   const saved = [];
-  const cfgState = { sidebarNavFold: 'off', projectPartitions: 'off', language: 'tr' };
+  const cfgState = { sidebarNavFold: 'off', projectPartitions: 'off', language: 'vi' };
   const origI18nExt = globalThis.__agPrismI18nExtBeta4;
   globalThis.__agPrismI18nExtBeta4 = i18nExtBeta4;
   try {
@@ -395,7 +391,7 @@ test('settings-ext-beta4: mounts projectPartitions toggle after sidebarNavFold a
       doc: dom.doc,
       win: dom.win,
       lang: cfgState.language,
-      ui: { onLabel: 'Açık', offLabel: 'Kapalı' },
+      ui: { onLabel: 'Bật', offLabel: 'Tắt' },
       effVal: (k) => cfgState[k],
       saveSetting: (k, v) => { cfgState[k] = v; saved.push([k, v]); },
       runGuardedMut: (fn) => fn(),
@@ -403,7 +399,7 @@ test('settings-ext-beta4: mounts projectPartitions toggle after sidebarNavFold a
 
     const row = sec.querySelector('[data-ag-cs-row="projectPartitions"]');
     assert.ok(row, 'settings-ext-beta4 must mount projectPartitions row after sidebarNavFold');
-    assert.equal(row.querySelector('[data-k="t"]').textContent, 'Proje Bölümleri');
+    assert.equal(row.querySelector('[data-k="t"]').textContent, 'Phân vùng dự án');
     const onBtn = row.querySelector('button[data-ag-cs-ext-key="projectPartitions"][data-ag-cs-ext-role="on"]');
     const offBtn = row.querySelector('button[data-ag-cs-ext-key="projectPartitions"][data-ag-cs-ext-role="off"]');
     assert.ok(onBtn && offBtn, 'projectPartitions switch must render On and Off buttons');

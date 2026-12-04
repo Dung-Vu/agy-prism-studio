@@ -112,16 +112,13 @@ function createLocaleDialog() {
   function buildRelaunchDialogCopy(lang = 'auto') {
     const rawLang = !lang || String(lang).trim().toLowerCase() === 'auto' ? detectSystemUiLocale() : lang;
     const low = String(rawLang || 'en').toLowerCase();
-    const isZh = low.startsWith('zh') || low === 'yue';
-    if (isZh) {
+    if (low === 'vi' || low.startsWith('vi-') || low.startsWith('vi_') || low === 'vietnamese' || low === 'tieng viet' || low === 'tieng-viet' || low === 'tiếng việt' || low === 'tiếng-việt') {
       return {
-        title: 'Obsidian Prism',
+        title: "Obsidian Prism",
         body:
-          '检测到 Antigravity 已启动或完成更新，但未开启本地调试桥接参数（--remote-debugging-port=0），导致 Obsidian Prism 界面无法挂载。\n\n' +
-          '是否立即重新打开 Antigravity 以恢复 Obsidian Prism 界面？\n' +
-          '（若当前正在进行对话或有未保存内容，请选择“否 / 稍后”，下次通过快捷方式启动将自动生效。）',
-        laterBtn: '稍后',
-        relaunchBtn: '立即重开',
+          "Antigravity đã khởi động hoặc cập nhật mà không có --remote-debugging-port=0, nên Obsidian Prism không thể gắn kết.\n\nMở lại Antigravity ngay để khôi phục Obsidian Prism?\n(Chọn \"Không / Để sau\" nếu đang có tác vụ chạy; các lối tắt đã được cập nhật cho lần mở tiếp theo.)",
+        laterBtn: "Để sau",
+        relaunchBtn: "Mở lại ngay",
       };
     }
     return {

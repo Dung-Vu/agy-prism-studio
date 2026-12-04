@@ -77,7 +77,7 @@
   };
 
   const createModelGlyphCrystalController = ({
-    animatedIcons, crystalPrismCore, getCrystalPrismCore, isDestroyed, isComposerRestyleEnabled, isZh, isDarkTheme,
+    animatedIcons, crystalPrismCore, getCrystalPrismCore, isDestroyed, isComposerRestyleEnabled, isZh, getLang, isDarkTheme,
     motionReduced, getMinFrameGapMs, canMountRealCanvas, getLastPointerPos, setAttrIfChanged, getCfg,
   }) => {
     // 优先通过动态 getter 读取由 Ch14（effortSlider）按需加载的 __agCrystalPrismCore，同时兼容旧单测直接传 crystalPrismCore 入参
@@ -362,10 +362,11 @@
       if (!bar) {
         bar = markNoTr(mk('div', 'ces-ag-effort-row ag-cs-orch-row')); sa(bar, 'data-testid', 'orchestrator-effort-bar'); sa(bar, A_NI); sa(bar, A_OW, '1');
         const hd = markNoTr(mk('div', 'ces-ag-effort-head ag-cs-orch-head'));
-        hd.appendChild(markNoTr(mk('span', 'ces-ag-effort-title', isZh() ? '推理等级' : 'Reasoning Effort')));
+        const curLg = typeof getLang === 'function' ? String(getLang() || '').toLowerCase() : String(getCfg?.()?.language || '').toLowerCase();
+        hd.appendChild(markNoTr(mk('span', 'ces-ag-effort-title', /^(?:vi(?:\b|-)|vietnamese$|tieng[- ]viet$|tiếng[- ]việt$)/i.test(curLg) ? 'Mức độ suy luận' : 'Reasoning Effort')));
         hd.appendChild(markNoTr(mk('span', 'ces-ag-effort-value ag-cs-orch-value', 'Auto')));
         const inl = markNoTr(mk('div', 'ces-inline')), trk = mk('div', C_OT), cv = mk('canvas', 'ag-cs-orch-canvas');
-        sa(trk, 'role', 'status'); sa(trk, 'aria-label', 'Orchestrator Auto'); sa(cv, A_OC, 'true'); sa(cv, A_AH, 'true');
+        sa(trk, 'role', 'status'); sa(trk, 'aria-label', "Orchestrator Auto"); sa(cv, A_OC, 'true'); sa(cv, A_AH, 'true');
         trk.appendChild(cv); inl.appendChild(trk); bar.appendChild(hd); bar.appendChild(inl); slot.appendChild(bar);
       } else if (bar[K_PE] !== slot) slot.appendChild(bar);
       const sR = qs(p, EFF_ROW_SEL), sT = sR && qs(sR, '.ces-track'), useSP = !!(isO && isOT && sR && sT), useA = !!(isO && !useSP);

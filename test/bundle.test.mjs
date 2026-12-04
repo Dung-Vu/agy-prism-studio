@@ -263,12 +263,12 @@ test('inject expression mounts cleanly without model-button or telemetry conflic
   // Simulated Settings dialog containing General BEFORE Appearance
   const dialog = makeNode('div', { attrs: { role: 'dialog' } });
   const generalPanel = makeNode('div', { className: 'p-6 flex flex-col gap-4' });
-  const generalH2 = makeNode('h2', { text: '常规' });
+  const generalH2 = makeNode('h2', { text: 'Tổng quát' });
   const generalSec = makeNode('div', { className: 'space-y-2' });
   generalPanel.appendChild(generalH2);
   generalPanel.appendChild(generalSec);
   const appearancePanel = makeNode('div', { className: 'p-6 flex flex-col gap-4' });
-  const appearanceH2 = makeNode('h2', { text: '外观' });
+  const appearanceH2 = makeNode('h2', { text: 'Giao diện' });
   const appearanceWrap = makeNode('div', { className: 'flex flex-col gap-8' });
   const appearanceSec = makeNode('div', { className: 'space-y-2' });
   appearanceWrap.appendChild(appearanceSec);
@@ -364,8 +364,8 @@ test('inject expression mounts cleanly without model-button or telemetry conflic
     assert.equal(html.getAttribute('data-ag-cs-style'), '1');
     assert.equal(html.getAttribute('data-ag-cs-palette'), 'obsidian');
     assert.equal(html.getAttribute('data-ag-cs-home'), 'studio');
-    assert.equal(h1.textContent, '接下来做什么？');
-    assert.equal(placeholder.getAttribute('data-ag-cs-placeholder'), '描述任务或提出问题');
+    assert.equal(h1.textContent, 'Làm gì tiếp theo?');
+    assert.equal(placeholder.getAttribute('data-ag-cs-placeholder'), 'Mô tả tác vụ hoặc đặt câu hỏi');
 
     // Coexistence & zero-interference guarantees
     assert.equal(sandbox.window.__agCsI18n, undefined);
@@ -449,7 +449,7 @@ test('inject expression mounts cleanly without model-button or telemetry conflic
     assert.equal(generalPanel.querySelector('#ag-cs-settings-sec'), null);
     const settingsSec = appearancePanel.querySelector('#ag-cs-settings-sec');
     assert.ok(settingsSec);
-    assert.equal(settingsSec.querySelector('h3')?.textContent, 'Obsidian Prism · 黑曜棱镜');
+    assert.equal(settingsSec.querySelector('h3')?.textContent, 'Obsidian Prism');
     assert.equal(settingsSec.querySelector('.ag-cs-settings-ver')?.textContent, `v${cdp.PLUGIN_VERSION}`);
     const brandMarkEl = settingsSec.querySelector('.ag-cs-settings-brand-mark');
     const brandSvgEl = brandMarkEl?.querySelector?.('svg') || brandMarkEl?.children?.[0];
@@ -522,7 +522,7 @@ test('inject expression mounts cleanly without model-button or telemetry conflic
     assert.ok(licPreText.includes('RMvdesi'));
     assert.ok(licPreText.includes('MIT License'));
     assert.ok(
-      aboutBox.querySelector('.ag-cs-about-disclaimer')?.textContent?.includes('not affiliated with or endorsed by Google LLC')
+      aboutBox.querySelector('.ag-cs-about-disclaimer')?.textContent?.includes('Google LLC')
     );
     assert.ok(aboutBox.querySelector('button[data-ag-cs-repo-sync]'), 'Expected Git sync button in About box');
 
@@ -597,41 +597,29 @@ test('inject expression mounts cleanly without model-button or telemetry conflic
       assert.equal(placeholder.getAttribute('data-ag-cs-placeholder'), expectedPlaceholder);
     };
 
-    // Verify all 9 language buttons switch dashboard, greeting, placeholder & settings copy + emit CDP binding (no yue)
-    assert.equal(getLangBtns().length, 9, 'Expected exactly 9 language buttons');
+    // Verify vi-only visible language button (0 retired locales, 0 yue) + en/vi live sync via refreshConfig & button click
+    assert.equal(getLangBtns().length, 1, 'Expected exactly 1 visible language button (vi)');
     assert.equal(getLangBtns().some((b) => b.getAttribute('data-ag-cs-val') === '"yue"'), false, 'yue button must be removed');
-    checkLangSwitch('zh-TW', '外觀', '介面語言', '概覽', '接下來做什麼？', '描述任務或提出問題');
-    checkLangSwitch('ko', 'Appearance', 'UI 언어', '개요', '다음은 무엇을 할까요?', '작업 설명이나 질문을 입력하세요');
-    assert.equal(html.getAttribute('data-ag-cs-cjk'), '1');
-    checkLangSwitch('es', 'Appearance', 'Idioma de la interfaz', 'Resumen', '¿Qué hacemos ahora?', 'Describe una tarea o haz una pregunta');
+    assert.equal(getLangBtns().some((b) => b.getAttribute('data-ag-cs-val') === '"zh-CN"'), false, 'retired locales must not appear');
+
+    sandbox.window.__agPrism.refreshConfig({ ...cdp.DEFAULT_CONFIG, language: 'en' });
+    appearanceH2.textContent = 'Appearance';
+    assert.equal(html.getAttribute('data-ag-cs-lang'), 'en');
     assert.equal(html.hasAttribute('data-ag-cs-cjk'), false);
-    checkLangSwitch('fr', 'Appearance', 'Langue de l’interface', 'Aperçu', 'Que faisons-nous ensuite ?', 'Décrivez une tâche ou posez une question');
+    assert.equal(appearancePanel.querySelector('#ag-cs-settings-sec')?.querySelector('[data-ag-cs-row="language"] [data-k="t"]')?.textContent, 'UI Language');
+    assert.equal(home.querySelector('.ag-cs-home-tab[data-tab="overview"]')?.textContent, 'Overview');
+    assert.equal(h1.textContent, "What's up next?");
+    assert.equal(placeholder.getAttribute('data-ag-cs-placeholder'), 'How can I help you today?');
+
+    const callsBeforeViClick = bindingCalls.length;
+    checkLangSwitch('vi', 'Giao diện', 'Ngôn ngữ giao diện', 'Tổng quan', 'Làm gì tiếp theo?', 'Mô tả tác vụ hoặc đặt câu hỏi');
     assert.equal(html.hasAttribute('data-ag-cs-cjk'), false);
-    checkLangSwitch('de', 'Appearance', 'UI-Sprache', 'Übersicht', 'Was steht als Nächstes an?', 'Aufgabe beschreiben oder Frage stellen');
-    assert.equal(html.hasAttribute('data-ag-cs-cjk'), false);
-    checkLangSwitch('tr', 'Appearance', 'Arayüz dili', 'Genel bakış', 'Sırada ne var?', 'Bir görev açıklayın veya soru sor...');
-    assert.equal(html.hasAttribute('data-ag-cs-cjk'), false);
-    checkLangSwitch('en', 'Appearance', 'UI Language', 'Overview', "What's up next?", 'How can I help you today?');
-    assert.equal(html.hasAttribute('data-ag-cs-cjk'), false);
-    checkLangSwitch('ja', '外観', '表示言語', '概要', '次は何をしますか？', 'タスクの説明や質問を入力してください');
-    assert.equal(html.getAttribute('data-ag-cs-cjk'), '1');
-    checkLangSwitch('zh-CN', '外观', '界面语言', '概览', '接下来做什么？', '描述任务或提出问题');
 
     assert.deepEqual(
-      bindingCalls.map((c) => [c.key, c.value]),
-      [
-        ['language', 'zh-TW'],
-        ['language', 'ko'],
-        ['language', 'es'],
-        ['language', 'fr'],
-        ['language', 'de'],
-        ['language', 'tr'],
-        ['language', 'en'],
-        ['language', 'ja'],
-        ['language', 'zh-CN'],
-      ]
+      bindingCalls.slice(callsBeforeViClick).map((c) => [c.key, c.value]),
+      [['language', 'vi']]
     );
-    appearanceH2.textContent = '外观';
+    appearanceH2.textContent = 'Giao diện';
 
     // Switching palette/mascot externally syncs root attrs & setting button active state immediately (claude alias normalized to warm)
     sandbox.window.__agPrism.refreshConfig({ ...cdp.DEFAULT_CONFIG, palette: 'claude' });
@@ -640,7 +628,7 @@ test('inject expression mounts cleanly without model-button or telemetry conflic
       .querySelectorAll('#ag-cs-settings-sec button')
       .find((b) => b.getAttribute('data-ag-cs-key') === 'palette' && b.getAttribute('data-ag-cs-val') === '"warm"');
     assert.ok(warmBtn, 'Expected Alabaster Warm palette button');
-    assert.equal(warmBtn.textContent, 'Alabaster 暖岩');
+    assert.equal(warmBtn.textContent, 'Alabaster Warm');
     assert.equal(warmBtn.getAttribute('aria-pressed'), 'true');
     assert.equal(warmBtn.hasAttribute('data-pressed'), true);
 
@@ -2322,10 +2310,9 @@ test('v3.7 orchestrates 4-tier motionLevel, Hero A~E optical transitions, dual-t
   stageShell.appendChild(home);
   body.appendChild(stageShell);
 
-  // Settings dialog for motionLevel & group glide test
   const dialog = makeNode('div', { attrs: { role: 'dialog' }, rect: { left: 320, top: 100, right: 960, bottom: 700, width: 640, height: 600 } });
   const appPanel = makeNode('div', { className: 'p-6' });
-  appPanel.appendChild(makeNode('h2', { text: '外观' }));
+  appPanel.appendChild(makeNode('h2', { text: 'Giao diện' }));
   appPanel.appendChild(makeNode('div', { className: 'space-y-2' }));
   dialog.appendChild(appPanel);
   body.appendChild(dialog);
@@ -2889,10 +2876,9 @@ test('Prism v1.0 regression guard: Thought Translator overlay (.ag-prism-thought
   stageShell.appendChild(convView);
   body.appendChild(stageShell);
 
-  // Settings dialog for lightPreset & absorbed module switches
   const dialog = makeNode('div', { attrs: { role: 'dialog' } });
   const appPanel = makeNode('div', { className: 'p-6' });
-  appPanel.appendChild(makeNode('h2', { text: '外观' }));
+  appPanel.appendChild(makeNode('h2', { text: 'Giao diện' }));
   appPanel.appendChild(makeNode('div', { className: 'space-y-2' }));
   dialog.appendChild(appPanel);
   body.appendChild(dialog);

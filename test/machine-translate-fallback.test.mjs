@@ -22,8 +22,7 @@ const require = createRequire(import.meta.url);
 const ROOT_DIR = path.resolve(import.meta.dirname, '..');
 const { copyUpdatedRuntimeFromRepo } = require(path.join(ROOT_DIR, 'src', 'platform', 'repo-sync.cjs'));
 
-const CANONICAL_9_LOCALES = ['zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'es', 'fr', 'de', 'tr'];
-const NON_CJK_LOCALES = ['en', 'ko', 'es', 'fr', 'de', 'tr'];
+const CANONICAL_2_LOCALES = ['en', 'vi'];
 const CJK_RE = /[\u3400-\u9FFF\uF900-\uFAFF]/;
 
 function mkTempDir(prefix) {
@@ -266,26 +265,24 @@ test('1) HTTPS allowlist (anti-SSRF), exact 9-locale Bing/GTX maps & safe Bing b
     assert.throws(() => assertAllowedMtUrl(bad), /Blocked/i, `Must reject non-allowlisted URL: ${bad}`);
   }
 
-  assert.deepEqual(Object.keys(BING_TARGET_LANG_MAP), CANONICAL_9_LOCALES);
-  assert.deepEqual(Object.keys(GTX_TARGET_LANG_MAP), CANONICAL_9_LOCALES);
+  assert.deepEqual(Object.keys(BING_TARGET_LANG_MAP), CANONICAL_2_LOCALES);
+  assert.deepEqual(Object.keys(GTX_TARGET_LANG_MAP), CANONICAL_2_LOCALES);
   const expectedBing = {
-    'zh-CN': 'zh-Hans',
-    'zh-TW': 'zh-Hant',
     en: 'en',
-    ja: 'ja',
-    ko: 'ko',
-    es: 'es',
-    fr: 'fr',
-    de: 'de',
-    tr: 'tr',
+    vi: 'vi',
   };
   for (const [loc, code] of Object.entries(expectedBing)) {
     assert.equal(mapBingTargetLang(loc), code);
     assert.equal(mapGtxTargetLang(loc), loc);
   }
-  assert.equal(mapBingTargetLang('zh-HK'), 'zh-Hant');
-  assert.equal(mapBingTargetLang('yue'), 'zh-Hans');
-  assert.equal(mapBingTargetLang('tr-TR'), 'tr');
+  assert.equal(mapBingTargetLang('vi-VN'), 'vi');
+  assert.equal(mapBingTargetLang('en-US'), 'en');
+  assert.equal(mapBingTargetLang('yue'), 'vi');
+  assert.equal(mapBingTargetLang('zh-CN'), 'vi');
+  assert.equal(mapBingTargetLang('tr-TR'), 'vi');
+  assert.equal(mapGtxTargetLang('vi-VN'), 'vi');
+  assert.equal(mapGtxTargetLang('en-US'), 'en');
+  assert.equal(mapGtxTargetLang('zh-CN'), 'vi');
 
   // Chunking preserves separators and respects both maxChars and maxItems
   const longText = Array.from({ length: 40 }, (_, i) => `Paragraph ${i}: ${'word '.repeat(35).trim()}`).join('\n\n');
@@ -432,8 +429,8 @@ test('2) google:proxy 429 cools down only google:proxy, seamlessly falls back to
     });
 
     // Request 1: google:proxy returns 429 -> seamless fallback to bing:proxy
-    const out1 = await svc.translateMachine('Check `translateBatch` fallback pipeline carefully.', null, 'zh-CN');
-    assert.equal(out1, '[BING:zh-Hans] Check `translateBatch` fallback pipeline carefully.');
+    const out1 = await svc.translateMachine('Check `translateBatch` fallback pipeline carefully.', null, 'vi');
+    assert.equal(out1, '[BING:vi] Check `translateBatch` fallback pipeline carefully.');
     assert.equal(bingAuthCalls, 1, 'First Bing request must fetch page token once');
 
     const cooldowns = svc._mtClient.getRouteCooldowns();
@@ -445,8 +442,8 @@ test('2) google:proxy 429 cools down only google:proxy, seamlessly falls back to
     // Request 2 within 60s cooldown: must skip google:proxy completely AND reuse cached Bing token
     now += 15_000;
     const prevGoogleProxyCalls = routeCalls.filter((c) => c.routeId === 'google:proxy').length;
-    const out2 = await svc.translateMachine('Verify Traditional Chinese mapping via Bing fallback.', null, 'zh-TW');
-    assert.equal(out2, '[BING:zh-Hant] Verify Traditional Chinese mapping via Bing fallback.');
+    const out2 = await svc.translateMachine('请通过 Bing 回退验证英文映射。', null, 'en');
+    assert.equal(out2, '[BING:en] 请通过 Bing 回退验证英文映射。');
     assert.equal(
       routeCalls.filter((c) => c.routeId === 'google:proxy').length,
       prevGoogleProxyCalls,
@@ -456,8 +453,8 @@ test('2) google:proxy 429 cools down only google:proxy, seamlessly falls back to
 
     // Advance past token refresh margin (TTL - 60s) & past google:proxy cooldown (60s)
     now += 550_000;
-    const out3 = await svc.translateMachine('Confirm cooldown expiry and Bing token refresh.', null, 'ja');
-    assert.equal(out3, '[BING:ja] Confirm cooldown expiry and Bing token refresh.');
+    const out3 = await svc.translateMachine('Confirm cooldown expiry and Bing token refresh.', null, 'zh-TW');
+    assert.equal(out3, '[BING:vi] Confirm cooldown expiry and Bing token refresh.');
     assert.equal(
       routeCalls.filter((c) => c.routeId === 'google:proxy').length,
       prevGoogleProxyCalls + 1,
@@ -468,8 +465,8 @@ test('2) google:proxy 429 cools down only google:proxy, seamlessly falls back to
     // Status 205 from ttranslatev3 triggers token refresh & retry, and >900 char payload is safely chunked
     forceStale205Once = true;
     const longSample = `${'Sentence alpha. '.repeat(45)}\n\n${'Sentence beta. '.repeat(45)}`;
-    const out4 = await svc.translateMachine(longSample, null, 'ko');
-    assert.ok(out4.includes('[BING:ko] Sentence alpha.') && out4.includes('[BING:ko] Sentence beta.'));
+    const out4 = await svc.translateMachine(longSample, null, 'ja');
+    assert.ok(out4.includes('[BING:vi] Sentence alpha.') && out4.includes('[BING:vi] Sentence beta.'));
     assert.equal(bingAuthCalls, 3, 'statusCode 205 must invalidate cache and fetch fresh Bing token');
 
     svc.dispose();
@@ -687,7 +684,7 @@ test('5) diagnose({ mode: "machine" }) reports winning route and clear 429 prefi
   }
 });
 
-test('6) thought-client.js sync(cfg) clears stale failure cooldowns on mode/lang/proxyMode switch & distinguishes 9-locale mt_ratelimit', async () => {
+test('6) thought-client.js sync(cfg) clears stale failure cooldowns on mode/lang/proxyMode switch & distinguishes vi + en mt_ratelimit', async () => {
   const clientSrc = fs.readFileSync(path.join(ROOT_DIR, 'vendor', 'thought-translator', 'thought-client.js'), 'utf8');
   let nextStreamResponse = { ok: false, error: 'AI HTTP 429: upstream quota rate limit' };
   const streamModesSeen = [];
@@ -717,13 +714,13 @@ test('6) thought-client.js sync(cfg) clears stale failure cooldowns on mode/lang
   const api = sandbox.__agPrismThought;
 
   // Step 1: AI mode returns AI 429 -> reason must be 'ratelimit' (not mt_ratelimit)
-  api.sync({ thoughtTranslate: 'ai', thoughtTrigger: 'expand', language: 'zh-CN', proxyMode: 'auto' });
+  api.sync({ thoughtTranslate: 'ai', thoughtTrigger: 'expand', language: 'vi', proxyMode: 'auto' });
   await new Promise((r) => setTimeout(r, 70));
 
   const aiErrBar = panel.querySelector('.ag-prism-thought-error-bar');
   assert.ok(aiErrBar, 'AI failure must render error bar');
   assert.equal(aiErrBar.getAttribute('data-fail-reason'), 'ratelimit');
-  const aiErrTextZh = aiErrBar.querySelector('.ag-prism-thought-error-text').textContent;
+  const aiErrTextVi = aiErrBar.querySelector('.ag-prism-thought-error-text').textContent;
 
   // Seed toolSummary & title failure cooldown maps too
   api.__toolSummaryFailedUntil.set('ts:key', Date.now() + 60000);
@@ -733,7 +730,7 @@ test('6) thought-client.js sync(cfg) clears stale failure cooldowns on mode/lang
 
   // Step 2: Switch mode ai -> machine: must IMMEDIATELY clear all failure cooldown maps & re-scan
   nextStreamResponse = { ok: false, error: 'Machine translate rate-limited (HTTP 429): google:proxy:HTTP 429, bing:proxy:HTTP 429' };
-  api.sync({ thoughtTranslate: 'machine', thoughtTrigger: 'expand', language: 'zh-CN', proxyMode: 'auto' });
+  api.sync({ thoughtTranslate: 'machine', thoughtTrigger: 'expand', language: 'vi', proxyMode: 'auto' });
   assert.equal(api.__toolSummaryFailedUntil.size, 0, 'Mode switch must clear toolSummaryFailedUntil immediately');
   assert.equal(api.__titleFailedUntil.size, 0, 'Mode switch must clear titleFailedUntil immediately');
   await new Promise((r) => setTimeout(r, 70));
@@ -741,13 +738,13 @@ test('6) thought-client.js sync(cfg) clears stale failure cooldowns on mode/lang
   const mtErrBar = panel.querySelector('.ag-prism-thought-error-bar');
   assert.ok(mtErrBar, 'Machine 429 must render error bar');
   assert.equal(mtErrBar.getAttribute('data-fail-reason'), 'mt_ratelimit', 'Machine 429 must classify as mt_ratelimit');
-  const mtErrTextZh = mtErrBar.querySelector('.ag-prism-thought-error-text').textContent;
-  assert.notEqual(mtErrTextZh, aiErrTextZh, 'Machine 429 copy must be clearly distinct from AI 429 copy');
-  assert.ok(mtErrTextZh.includes('免费机翻'), `Expected machine-specific zh-CN hint, got: ${mtErrTextZh}`);
+  const mtErrTextVi = mtErrBar.querySelector('.ag-prism-thought-error-text').textContent;
+  assert.notEqual(mtErrTextVi, aiErrTextVi, 'Machine 429 copy must be clearly distinct from AI 429 copy');
+  assert.ok(mtErrTextVi.includes('dịch máy'), `Expected machine-specific vi hint, got: ${mtErrTextVi}`);
 
-  // Step 3: Verify all 9 locales have distinct, non-empty mt_ratelimit copy and 0 CJK chars in non-CJK locales
+  // Step 3: Verify vi + en have distinct, non-empty mt_ratelimit copy and 0 CJK chars in both locales
   const mtTextsByLocale = {};
-  for (const loc of CANONICAL_9_LOCALES) {
+  for (const loc of CANONICAL_2_LOCALES) {
     nextStreamResponse = { ok: false, error: 'Machine translate rate-limited (HTTP 429): all routes rate-limited' };
     api.sync({ thoughtTranslate: 'machine', thoughtTrigger: 'expand', language: loc, proxyMode: 'auto' });
     await new Promise((r) => setTimeout(r, 60));
@@ -760,19 +757,16 @@ test('6) thought-client.js sync(cfg) clears stale failure cooldowns on mode/lang
     assert.ok(txt && txt.length >= 6, `mt_ratelimit text missing for ${loc}`);
     assert.ok(badgeTxt && badgeTxt.length >= 4, `mt_ratelimit badge missing for ${loc}`);
     mtTextsByLocale[loc] = txt;
-    if (NON_CJK_LOCALES.includes(loc)) {
-      assert.equal(CJK_RE.test(txt), false, `Non-CJK locale ${loc} mt_ratelimit leaked CJK: "${txt}"`);
-      assert.equal(CJK_RE.test(badgeTxt), false, `Non-CJK locale ${loc} mt_ratelimit badge leaked CJK: "${badgeTxt}"`);
-    }
+    assert.equal(CJK_RE.test(txt), false, `Locale ${loc} mt_ratelimit leaked CJK: "${txt}"`);
+    assert.equal(CJK_RE.test(badgeTxt), false, `Locale ${loc} mt_ratelimit badge leaked CJK: "${badgeTxt}"`);
   }
-  assert.notEqual(mtTextsByLocale['zh-CN'], mtTextsByLocale['zh-TW']);
-  assert.notEqual(mtTextsByLocale.en, mtTextsByLocale.de);
+  assert.notEqual(mtTextsByLocale.vi, mtTextsByLocale.en);
 
   // Step 4: proxyMode change alone clears cooldowns and triggers rescan
   api.__toolSummaryFailedUntil.set('ts:proxy', Date.now() + 60000);
   api.__titleFailedUntil.set('title:proxy', Date.now() + 60000);
-  nextStreamResponse = { ok: true, text: '直连切回后译文成功。', engine: 'machine' };
-  api.sync({ thoughtTranslate: 'machine', thoughtTrigger: 'expand', language: 'zh-CN', proxyMode: 'direct' });
+  nextStreamResponse = { ok: true, text: 'Dịch trực tiếp thành công sau khi chuyển.', engine: 'machine' };
+  api.sync({ thoughtTranslate: 'machine', thoughtTrigger: 'expand', language: 'vi', proxyMode: 'direct' });
   assert.equal(api.__toolSummaryFailedUntil.size, 0, 'proxyMode change must clear toolSummaryFailedUntil');
   assert.equal(api.__titleFailedUntil.size, 0, 'proxyMode change must clear titleFailedUntil');
   await new Promise((r) => setTimeout(r, 70));

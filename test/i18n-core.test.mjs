@@ -236,49 +236,41 @@ function createMiniDom() {
   };
 }
 
-test('normalizeLanguage, LANG_OPTIONS, and UI_TABLE support all 9 required languages + yue migration', () => {
+test('normalizeLanguage, LANG_OPTIONS, and UI_TABLE support vi + en with yue/legacy fallback to en', () => {
   assert.deepEqual(
     i18nCore.LANG_OPTIONS.map((o) => [o.id, o.label]),
     [
-      ['zh-CN', '简体中文'],
-      ['zh-TW', '繁體中文'],
-      ['en', 'English'],
-      ['ja', '日本語'],
-      ['ko', '한국어'],
-      ['es', 'Español'],
-      ['fr', 'Français'],
-      ['de', 'Deutsch'],
-      ['tr', 'Türkçe'],
+      ['vi', 'Tiếng Việt'],
     ]
   );
 
-  assert.equal(i18nCore.normalizeLanguage('zh-CN'), 'zh-CN');
-  assert.equal(i18nCore.normalizeLanguage('zh_TW'), 'zh-TW');
-  assert.equal(i18nCore.normalizeLanguage('zh-Hant'), 'zh-TW');
-  assert.equal(i18nCore.normalizeLanguage('zh-HK'), 'zh-TW');
-  assert.equal(i18nCore.normalizeLanguage('zh-MO'), 'zh-TW');
-  assert.equal(i18nCore.normalizeLanguage('yue'), 'zh-CN');
-  assert.equal(i18nCore.normalizeLanguage('zh-yue'), 'zh-CN');
-  assert.equal(i18nCore.normalizeLanguage('cantonese'), 'zh-CN');
+  assert.equal(i18nCore.normalizeLanguage('vi'), 'vi');
+  assert.equal(i18nCore.normalizeLanguage('vi-VN'), 'vi');
+  assert.equal(i18nCore.normalizeLanguage('en'), 'en');
   assert.equal(i18nCore.normalizeLanguage('en-US'), 'en');
-  assert.equal(i18nCore.normalizeLanguage('ja-JP'), 'ja');
-  assert.equal(i18nCore.normalizeLanguage('ko-KR'), 'ko');
-  assert.equal(i18nCore.normalizeLanguage('es-ES'), 'es');
-  assert.equal(i18nCore.normalizeLanguage('fr-FR'), 'fr');
-  assert.equal(i18nCore.normalizeLanguage('de-DE'), 'de');
-  assert.equal(i18nCore.normalizeLanguage('tr-TR'), 'tr');
-  assert.equal(i18nCore.normalizeLanguage('turkish'), 'tr');
-  assert.equal(i18nCore.normalizeLanguage('türkçe'), 'tr');
-  assert.equal(i18nCore.normalizeLanguage(true), 'zh-CN');
+  assert.equal(i18nCore.normalizeLanguage('zh-CN'), 'en');
+  assert.equal(i18nCore.normalizeLanguage('zh_TW'), 'en');
+  assert.equal(i18nCore.normalizeLanguage('zh-Hant'), 'en');
+  assert.equal(i18nCore.normalizeLanguage('zh-HK'), 'en');
+  assert.equal(i18nCore.normalizeLanguage('zh-MO'), 'en');
+  assert.equal(i18nCore.normalizeLanguage('yue'), 'en');
+  assert.equal(i18nCore.normalizeLanguage('zh-yue'), 'en');
+  assert.equal(i18nCore.normalizeLanguage('cantonese'), 'en');
+  assert.equal(i18nCore.normalizeLanguage('ja-JP'), 'en');
+  assert.equal(i18nCore.normalizeLanguage('ko-KR'), 'en');
+  assert.equal(i18nCore.normalizeLanguage('es-ES'), 'en');
+  assert.equal(i18nCore.normalizeLanguage('fr-FR'), 'en');
+  assert.equal(i18nCore.normalizeLanguage('de-DE'), 'en');
+  assert.equal(i18nCore.normalizeLanguage('tr-TR'), 'en');
+  assert.equal(i18nCore.normalizeLanguage('turkish'), 'en');
+  assert.equal(i18nCore.normalizeLanguage('türkçe'), 'en');
+  assert.equal(i18nCore.normalizeLanguage(true), 'vi');
   assert.equal(i18nCore.normalizeLanguage(false), 'en');
-  for (const cjkLang of ['zh-CN', 'zh-TW', 'ja', 'ko']) {
-    assert.equal(i18nCore.isCjkLanguage(cjkLang), true, `isCjkLanguage(${cjkLang}) must be true`);
-  }
-  for (const latinLang of ['en', 'es', 'fr', 'de', 'tr']) {
-    assert.equal(i18nCore.isCjkLanguage(latinLang), false, `isCjkLanguage(${latinLang}) must be false`);
+  for (const lang of ['vi', 'en', 'zh-CN', 'zh-TW', 'ja', 'ko']) {
+    assert.equal(i18nCore.isCjkLanguage(lang), false, `isCjkLanguage(${lang}) must be false`);
   }
 
-  for (const lang of ['zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'es', 'fr', 'de', 'tr']) {
+  for (const lang of ['vi', 'en']) {
     const ui = i18nLocales.getUiStrings(lang);
     assert.ok(ui.setLanguageTitle);
     assert.ok(ui.setLanguageDesc);
@@ -289,16 +281,14 @@ test('normalizeLanguage, LANG_OPTIONS, and UI_TABLE support all 9 required langu
     assert.ok(ui.tabModels);
     assert.ok(ui.studioPlaceholder);
   }
-  const trUi = i18nLocales.getUiStrings('tr');
-  assert.equal(trUi.showMoreN(11), '11 tane daha göster');
-  assert.equal(trUi.swarmSplitSub(72, 28), 'Ana 72% · Swarm 28%');
+  const viUi = i18nLocales.getUiStrings('vi');
+  assert.equal(typeof viUi.showMoreN(11), 'string');
+  assert.ok(viUi.showMoreN(11).includes('11'));
+  assert.ok(viUi.swarmSplitSub(72, 28).includes('72') && viUi.swarmSplitSub(72, 28).includes('28'));
 
   assert.deepEqual(i18nLocales.DICT_ROWS, []);
-  const zhBundle = i18nLocales.resolveLocaleBundle('zh-CN');
-  assert.ok(zhBundle);
-  assert.deepEqual(zhBundle.rules, []);
-  assert.deepEqual(zhBundle.timeRules, []);
-  assert.deepEqual(zhBundle.sentences, []);
+  assert.equal(i18nLocales.resolveLocaleBundle('vi'), null);
+  assert.equal(i18nLocales.resolveLocaleBundle('zh-CN'), null);
   assert.equal(i18nLocales.resolveLocaleBundle('en'), null);
 });
 
@@ -531,9 +521,9 @@ test('settings-panel schema, scene presets, strict apiKey-stripping JSON export,
   assert.equal(boolAlias.settings.sidebarNavFold, 'on');
   assert.equal(boolAlias.settings.linkTarget, 'builtin');
   assert.equal(boolAlias.settings.mascot, 'crab');
-  assert.ok(['zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'es', 'fr', 'de'].includes(boolAlias.settings.language));
+  assert.ok(['vi', 'en'].includes(boolAlias.settings.language));
 
-  assert.equal(i18nLocales.getUiStrings('zh-CN').presetUltra, '完整光效');
+  assert.equal(typeof i18nLocales.getUiStrings('vi').presetUltra, 'string');
   assert.equal(i18nLocales.getUiStrings('en').presetUltra, 'Full Visuals');
 
   assert.equal(validateImportedConfigJson('not-json').ok, false);
@@ -562,13 +552,11 @@ test('settings-panel schema, scene presets, strict apiKey-stripping JSON export,
   for (const ck of convI18nKeys) {
     assert.equal(runtimeKeySetCr.has(ck), false, `${ck} must NOT be in RUNTIME_UI_KEYS`);
   }
-  for (const lang of ['zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'es', 'fr', 'de']) {
+  for (const lang of ['vi', 'en']) {
     const ui = i18nLocales.getUiStrings(lang);
     for (const ck of convI18nKeys) {
       assert.ok(typeof ui[ck] === 'string' && ui[ck].trim().length > 0, `Missing ${ck} for ${lang}`);
-      if (['en', 'es', 'fr', 'de'].includes(lang)) {
-        assert.equal(CJK_RE_CR.test(ui[ck]), false, `CJK leak in ${ck} (${lang})`);
-      }
+      assert.equal(CJK_RE_CR.test(ui[ck]), false, `CJK leak in ${ck} (${lang})`);
     }
   }
   assert.equal(SCENE_PRESETS.ultra.homeRipple, true);
@@ -625,14 +613,14 @@ test('UX-1 / OP-5 / UX-4 / UX-9 regressions: async thought config export, tech->
   }
 });
 
-test('PR #50 & PR #41/#49: DEFAULT_CONFIG & config.example.json default to auto, 8-lang runtime resolves navigator.languages[0] with en fallback, and 6 new home keys registered cleanly', () => {
-  assert.equal(cdp.DEFAULT_CONFIG.language, 'auto');
-  assert.equal(cdp.DEFAULT_CONFIG.lang, 'auto');
+test('DEFAULT_CONFIG & config.example.json default to vi, vi+en runtime resolves auto/navigator.languages[0] with en fallback, and 6 new home keys registered cleanly', () => {
+  assert.equal(cdp.DEFAULT_CONFIG.language, 'vi');
+  assert.equal(cdp.DEFAULT_CONFIG.lang, 'vi');
   const exCfg = JSON.parse(fs.readFileSync(path.join(ROOT, 'config.example.json'), 'utf8'));
-  assert.equal(exCfg.language, 'auto');
-  assert.equal(exCfg.lang, 'auto');
+  assert.equal(exCfg.language, 'vi');
+  assert.equal(exCfg.lang, 'vi');
 
-  // PR #41 & PR #49: 6 new runtime UI keys present in i18n-locales (8-lang, 0 CJK in en/es/fr/de) AND in Channel 1 __uiSlice
+  // 6 runtime UI keys present in i18n-locales (vi + en, 0 CJK) AND in Channel 1 __uiSlice
   const homeKeys = [
     'homeScopeAll',
     'homeScopeActive',
@@ -642,15 +630,13 @@ test('PR #50 & PR #41/#49: DEFAULT_CONFIG & config.example.json default to auto,
     'homeLocalScopeNote',
   ];
   const CJK_RE = /[\u4e00-\u9fff\u3400-\u4dbf]/;
-  for (const lang of ['zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'es', 'fr', 'de']) {
+  for (const lang of ['vi', 'en']) {
     const ui = i18nLocales.getUiStrings(lang);
     const slice = i18nLocales.getRuntimeUiSlice(lang);
     for (const k of homeKeys) {
       assert.ok(typeof ui[k] === 'string' && ui[k].trim().length > 0, `Missing ${k} in UI_TABLE for ${lang}`);
       assert.equal(slice.strings[k], ui[k], `Missing ${k} in getRuntimeUiSlice(${lang})`);
-      if (lang === 'en' || lang === 'es' || lang === 'fr' || lang === 'de') {
-        assert.equal(CJK_RE.test(ui[k]), false, `CJK leak in ${k} (${lang}): ${ui[k]}`);
-      }
+      assert.equal(CJK_RE.test(ui[k]), false, `CJK leak in ${k} (${lang}): ${ui[k]}`);
     }
   }
   const ch1Expr = cdp.buildInjectExpression(cdp.DEFAULT_CONFIG);
@@ -854,41 +840,45 @@ test('PR #50 & PR #41/#49: DEFAULT_CONFIG & config.example.json default to auto,
     return { langAttr, hasCjkAttr, langTitle, overviewTab, greetingText };
   };
 
-  // English Windows (en-US primary, zh-Hans-CN secondary) -> English UI
-  const enRes = runRuntimeWithNav(null, { language: 'en-US', languages: ['en-US', 'zh-Hans-CN'] });
+  // Default config uses vi even when navigator.language is en-US
+  const defaultViRes = runRuntimeWithNav(null, { language: 'en-US', languages: ['en-US'] });
+  assert.equal(defaultViRes.langAttr, 'vi');
+  assert.equal(defaultViRes.hasCjkAttr, false);
+
+  // auto + English Windows (en-US primary, vi-VN secondary) -> English UI
+  const enRes = runRuntimeWithNav({ language: 'auto', lang: 'auto' }, { language: 'en-US', languages: ['en-US', 'vi-VN'] });
   assert.equal(enRes.langAttr, 'en');
   assert.equal(enRes.hasCjkAttr, false);
   assert.equal(enRes.langTitle, 'UI Language');
   assert.equal(enRes.overviewTab, 'Overview');
   assert.equal(enRes.greetingText, "What's up next?");
 
-  // Unsupported locale (pt-BR) -> falls back to English, NOT zh-CN
-  const ptRes = runRuntimeWithNav(null, { language: 'pt-BR' });
+  // Unsupported or retired locales -> fall back to English under auto
+  const ptRes = runRuntimeWithNav({ language: 'auto', lang: 'auto' }, { language: 'pt-BR' });
   assert.equal(ptRes.langAttr, 'en');
   assert.equal(ptRes.hasCjkAttr, false);
   assert.equal(ptRes.langTitle, 'UI Language');
 
-  // Supported 8 locales (fr-FR -> fr, zh-HK -> zh-TW, zh-CN -> zh-CN, ja-JP -> ja)
-  assert.equal(runRuntimeWithNav(null, { language: 'fr-FR' }).langAttr, 'fr');
-  assert.equal(runRuntimeWithNav(null, { language: 'zh-CN' }).langAttr, 'zh-CN');
-  assert.equal(runRuntimeWithNav(null, { language: 'ja-JP' }).langAttr, 'ja');
-  assert.equal(runRuntimeWithNav(null, { language: 'zh-HK' }).langAttr, 'zh-TW');
+  assert.equal(runRuntimeWithNav({ language: 'auto', lang: 'auto' }, { language: 'vi-VN' }).langAttr, 'vi');
+  assert.equal(runRuntimeWithNav({ language: 'auto', lang: 'auto' }, { language: 'fr-FR' }).langAttr, 'en');
+  assert.equal(runRuntimeWithNav({ language: 'auto', lang: 'auto' }, { language: 'zh-CN' }).langAttr, 'en');
+  assert.equal(runRuntimeWithNav({ language: 'auto', lang: 'auto' }, { language: 'ja-JP' }).langAttr, 'en');
 
   // Explicit user overrides ignore navigator.language
-  assert.equal(runRuntimeWithNav({ language: 'zh-CN', lang: 'zh-CN' }, { language: 'en-US' }).langAttr, 'zh-CN');
-  assert.equal(runRuntimeWithNav({ language: 'en', lang: 'en' }, { language: 'zh-CN' }).langAttr, 'en');
+  assert.equal(runRuntimeWithNav({ language: 'vi', lang: 'vi' }, { language: 'en-US' }).langAttr, 'vi');
+  assert.equal(runRuntimeWithNav({ language: 'en', lang: 'en' }, { language: 'vi-VN' }).langAttr, 'en');
 
   // settingsPanel.validateImportedConfigJson({ language: 'auto' }) prioritizes navigator.languages[0] & falls back to 'en'
   const origNavDesc = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
   try {
-    Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { language: 'zh-CN', languages: ['en-US', 'zh-CN'] } });
+    Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { language: 'vi-VN', languages: ['en-US', 'vi-VN'] } });
     assert.equal(settingsPanel.validateImportedConfigJson('{"language":"auto"}').settings.language, 'en');
     Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { language: 'pt-BR' } });
     assert.equal(settingsPanel.validateImportedConfigJson('{"language":"auto"}').settings.language, 'en');
     Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { language: 'fr-FR' } });
-    assert.equal(settingsPanel.validateImportedConfigJson('{"language":"auto"}').settings.language, 'fr');
-    Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { language: 'zh-CN' } });
-    assert.equal(settingsPanel.validateImportedConfigJson('{"language":"auto"}').settings.language, 'zh-CN');
+    assert.equal(settingsPanel.validateImportedConfigJson('{"language":"auto"}').settings.language, 'en');
+    Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { language: 'vi-VN' } });
+    assert.equal(settingsPanel.validateImportedConfigJson('{"language":"auto"}').settings.language, 'vi');
     assert.equal(settingsPanel.buildSanitizedConfigExport({ language: 'auto' }).settings.language, 'auto');
     assert.equal(settingsPanel.buildSanitizedConfigExport({ language: 'AUTO' }).settings.language, 'auto');
   } finally {
@@ -898,12 +888,12 @@ test('PR #50 & PR #41/#49: DEFAULT_CONFIG & config.example.json default to auto,
 
   // pulse inline-fallback: prioritizes navigator.languages[0] & resets expLang when switching back to 'auto'
   const fbWin = {
-    navigator: { language: 'zh-CN', languages: ['en-US', 'zh-CN'] },
+    navigator: { language: 'vi-VN', languages: ['en-US', 'vi-VN'] },
     location: { pathname: '/' },
     document: { documentElement: { getAttribute: () => null }, querySelector: () => null, querySelectorAll: () => [] },
   };
   const fbCtrl = pulseInlineFallback.createTelemetryController({ window: fbWin, document: fbWin.document });
-  fbCtrl.sync({ language: 'ja', telemetryModule: 'auto' });
+  fbCtrl.sync({ language: 'zh-CN', telemetryModule: 'auto' });
   fbCtrl.sync({ language: 'auto', telemetryModule: 'auto' });
   assert.ok(fbWin.agPulseHost && typeof fbWin.agPulseHost.getPreferences === 'function');
   return fbWin.agPulseHost.getPreferences().then((prefs) => {
@@ -912,30 +902,27 @@ test('PR #50 & PR #41/#49: DEFAULT_CONFIG & config.example.json default to auto,
   });
 });
 
-test('i18n-ext-beta4 9-locale periodic picker copy removes low-power wording and labels 3D as high-load (0 CJK in non-CJK, 0 yue)', () => {
+test('i18n-ext-beta4 vi+en periodic picker copy removes low-power wording and labels 3D as high-load (0 CJK, 0 yue)', () => {
   const i18nExt = require('../src/runtime/i18n-ext-beta4.js');
-  const CANONICAL_9 = ['zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'es', 'fr', 'de', 'tr'];
-  const NON_CJK = new Set(['en', 'ko', 'es', 'fr', 'de', 'tr']);
+  const CANONICAL_LOCALES = ['vi', 'en'];
   const CJK_RE = /[\u3400-\u9FFF\uF900-\uFAFF]/;
   const LOW_POWER_RE = /低功耗|low[\s-]?power|省電力|저전력|bajo\s+consumo|basse\s+conso|sparsam|düşük\s+güç/i;
 
-  assert.deepEqual([...i18nExt.LOCALES], CANONICAL_9, 'i18n-ext-beta4 must declare exact 9 canonical locales (0 yue)');
+  assert.deepEqual([...i18nExt.LOCALES], CANONICAL_LOCALES, 'i18n-ext-beta4 must declare exact vi + en locales (0 yue)');
   assert.equal(i18nExt.LOCALES.includes('yue'), false, 'i18n-ext-beta4 must not include standalone yue');
 
-  for (const loc of CANONICAL_9) {
+  for (const loc of CANONICAL_LOCALES) {
     const s = i18nExt.getStrings(loc);
     for (const k of ['setPeriodicPickerDesc', 'optPeriodicOff', 'optPeriodicStandard', 'optPeriodic3d']) {
       assert.ok(typeof s[k] === 'string' && s[k].trim().length > 0, `i18n-ext-beta4[${loc}].${k} must be non-empty`);
       assert.equal(LOW_POWER_RE.test(s[k]), false, `i18n-ext-beta4[${loc}].${k} must not contain low-power wording: "${s[k]}"`);
-      if (NON_CJK.has(loc)) {
-        assert.equal(CJK_RE.test(s[k]), false, `i18n-ext-beta4[${loc}].${k} must contain 0 CJK chars: "${s[k]}"`);
-      }
+      assert.equal(CJK_RE.test(s[k]), false, `i18n-ext-beta4[${loc}].${k} must contain 0 CJK chars: "${s[k]}"`);
     }
     assert.ok(s.optPeriodic3d.includes('3D'), `optPeriodic3d[${loc}] must retain 3D identifier`);
   }
 
-  assert.equal(i18nExt.getStrings('zh-CN').optPeriodicStandard, '标准（默认）');
-  assert.equal(i18nExt.getStrings('zh-CN').optPeriodic3d, '3D 键盘（高占用）');
+  assert.equal(i18nExt.getStrings('vi').optPeriodicStandard, 'Tiêu chuẩn (Mặc định)');
+  assert.equal(i18nExt.getStrings('vi').optPeriodic3d, 'Bàn phím 3D (Tải cao)');
   assert.equal(i18nExt.getStrings('en').optPeriodicStandard, 'Standard (Default)');
   assert.equal(i18nExt.getStrings('en').optPeriodic3d, '3D Keyboard (High Load)');
 });

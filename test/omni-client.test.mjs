@@ -1351,13 +1351,13 @@ test('auto-previews normal .html/.htm/.svg in aux-pane-split without error banne
   assert.equal(editorBox.style.display, undefined, 'Native source editor style must never be mutated');
   assert.match(iframe.src, /^http:\/\/127\.0\.0\.1:46600\/viewer\?token=tok_b3.*landing%2Findex\.html/);
   assert.match(iframe.src, /kind=html/);
-  assert.equal(switcher.children[0].textContent, '预览', 'children[0] must remain Preview button');
-  assert.equal(switcher.children[1].textContent, '源码', 'children[1] must remain Source button');
+  assert.equal(switcher.children[0].textContent, 'Preview', 'children[0] must remain Preview button');
+  assert.equal(switcher.children[1].textContent, 'Source', 'children[1] must remain Source button');
 
   // 3) Sandbox badge carries full 5+1 anti-translate attributes
   assert.ok(badge, 'Sandbox isolation badge must render for .html/.htm/.svg');
   assert.equal(badge.className, 'ag-omni-sandbox-badge');
-  assert.equal(badge.textContent, '沙盒隔离');
+  assert.equal(badge.textContent, 'Sandbox Isolated');
   for (const [attr, expected] of [
     ['translate', 'no'],
     ['data-no-translate', 'true'],
@@ -1370,30 +1370,23 @@ test('auto-previews normal .html/.htm/.svg in aux-pane-split without error banne
     assert.equal(switcher.getAttribute(attr), expected, `Aux bar must set ${attr}="${expected}"`);
   }
 
-  // 4) All 9 locales update switcher & badge cleanly with 0 CJK in non-CJK locales
+  // 4) vi + en update switcher & badge cleanly with 0 CJK in both locales
   const cjkRe = /[\u3400-\u9FFF\uF900-\uFAFF]/;
-  const expectedBadges = {
-    'zh-CN': '沙盒隔离',
-    'zh-TW': '沙盒隔離',
-    en: 'Sandbox Isolated',
-    ja: 'サンドボックス隔離',
-    ko: '샌드박스 격리',
-    es: 'Aislado en sandbox',
-    fr: 'Isolé en sandbox',
-    de: 'Sandbox-isoliert',
-    tr: 'Yalıtılmış sandbox',
+  const expectedLocales = {
+    vi: { badge: 'Cách ly Sandbox', preview: 'Xem trước', source: 'Mã nguồn' },
+    en: { badge: 'Sandbox Isolated', preview: 'Preview', source: 'Source' },
   };
-  for (const [lang, expectedBadge] of Object.entries(expectedBadges)) {
+  for (const [lang, exp] of Object.entries(expectedLocales)) {
     document.documentElement.setAttribute('data-ag-cs-lang', lang);
     client.sync({ omniModule: 'on' });
-    assert.equal(badge.textContent, expectedBadge, `Badge text mismatch for ${lang}`);
-    if (['en', 'ko', 'es', 'fr', 'de', 'tr'].includes(lang)) {
-      assert.equal(cjkRe.test(badge.textContent), false, `${lang} badge must contain 0 CJK chars`);
-      assert.equal(cjkRe.test(switcher.children[0].textContent), false, `${lang} preview btn must contain 0 CJK chars`);
-      assert.equal(cjkRe.test(switcher.children[1].textContent), false, `${lang} source btn must contain 0 CJK chars`);
-    }
+    assert.equal(badge.textContent, exp.badge, `Badge text mismatch for ${lang}`);
+    assert.equal(switcher.children[0].textContent, exp.preview, `Preview button mismatch for ${lang}`);
+    assert.equal(switcher.children[1].textContent, exp.source, `Source button mismatch for ${lang}`);
+    assert.equal(cjkRe.test(badge.textContent), false, `${lang} badge must contain 0 CJK chars`);
+    assert.equal(cjkRe.test(switcher.children[0].textContent), false, `${lang} preview btn must contain 0 CJK chars`);
+    assert.equal(cjkRe.test(switcher.children[1].textContent), false, `${lang} source btn must contain 0 CJK chars`);
   }
-  document.documentElement.setAttribute('data-ag-cs-lang', 'zh-CN');
+  document.documentElement.setAttribute('data-ag-cs-lang', 'vi');
   client.sync({ omniModule: 'on' });
 
   // 5) Clicking Source button hides iframe without blocking pointer; clicking Preview restores iframe

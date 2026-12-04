@@ -592,11 +592,11 @@ test('盲区 2 (tools/install-plugin.cjs): --status 升级字段、中英文自�
     assert.equal(statusWithWatcher.watcherInstalled, true);
     assert.equal(statusWithWatcher.bareAntigravityRunning, false);
 
-    // 自检摘要同时包含中文与英文指引（默认关闭思考翻译 + 裸启重开提示）
+    // 自检摘要同时包含越语与英文指引（默认关闭思考翻译 + 裸启重开提示）
     const summary = installTool.formatInstallSelfCheckSummary(installRes);
-    assert.ok(summary.includes('思考过程翻译默认处于关闭态'));
+    assert.ok(summary.includes('Dịch suy nghĩ mặc định đang TẮT'));
     assert.ok(summary.includes('Thought Translator is OFF by default'));
-    assert.ok(summary.includes('裸启'));
+    assert.ok(summary.includes('--remote-debugging-port=0'));
     assert.ok(summary.includes('Action Required'));
 
     // CLI --status 输出纯合法 JSON
@@ -716,7 +716,7 @@ test('盲区 5 (macOS Watcher): 版本+PID+startTime 感知重开提示自动复
 
   // 死端口探活（盲区 1 macOS 对齐）
   assert.ok(watcherSwift.includes('if let probed = try? CdpHelper.listPages(port: rp)'), 'macOS Watcher must actively probe DevToolsActivePort');
-  assert.ok(watcherSwift.includes('检测到残留无效调试端口'), 'macOS Watcher logs stale port once');
+  assert.ok(watcherSwift.includes('Phát hiện cổng gỡ lỗi cũ'), 'macOS Watcher logs stale port once');
   assert.ok(watcherSwift.includes('if livePort == nil && overridePort == nil'), 'macOS Watcher enters bare host flow when port is dead');
 
   // 盲区 5：版本 + PID + startTime 记录与自动复位

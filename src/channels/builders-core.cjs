@@ -22,23 +22,26 @@ const {
   CHANNEL_MAIN_FRAME_HOST_GUARD,
 } = require('./host-guard.cjs');
 
-const SIDEBAR_LOCALES_9 = new Set(['zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'es', 'fr', 'de', 'tr']);
-function normalizeSidebarLocale9(raw, detectSystemUiLocale) {
+const SIDEBAR_LOCALES_2 = new Set(['vi', 'en']);
+function normalizeSidebarLocale(raw, detectSystemUiLocale) {
   let s = String(raw || '').trim();
   if (!s || s.toLowerCase() === 'auto') {
     s = typeof detectSystemUiLocale === 'function' ? String(detectSystemUiLocale() || 'en') : 'en';
   }
-  const lo = s.toLowerCase();
-  if (lo === 'zh-tw' || lo === 'zh-hk' || lo === 'zh-mo' || lo === 'zh-hant' || lo.startsWith('zh-hant')) return 'zh-TW';
-  if (lo === 'yue' || lo.startsWith('yue-') || lo === 'zh-yue' || lo.includes('cantonese') || lo.startsWith('zh')) return 'zh-CN';
-  if (lo.startsWith('ja')) return 'ja';
-  if (lo.startsWith('ko')) return 'ko';
-  if (lo.startsWith('es')) return 'es';
-  if (lo.startsWith('fr')) return 'fr';
-  if (lo.startsWith('de')) return 'de';
-  if (lo.startsWith('tr') || lo === 'turkish' || lo === 'türkçe') return 'tr';
-  if (lo.startsWith('en')) return 'en';
-  return SIDEBAR_LOCALES_9.has(s) ? s : 'en';
+  const lo = s.toLowerCase().replace(/_/g, '-');
+  if (
+    lo === 'vi' ||
+    lo.startsWith('vi-') ||
+    lo === 'vietnamese' ||
+    lo === 'tieng viet' ||
+    lo === 'tieng-viet' ||
+    lo === 'tiếng việt' ||
+    lo === 'tiếng-việt'
+  ) {
+    return 'vi';
+  }
+  if (lo.startsWith('en') || lo === 'english') return 'en';
+  return SIDEBAR_LOCALES_2.has(s) ? s : 'en';
 }
 
 function isSafeV2SidebarClientSource(src) {
@@ -283,7 +286,7 @@ ${CHANNEL_OMNI_SIDEBAR_HOST_GUARD}
     const cfg = resolvedOpts && resolvedOpts.config && typeof resolvedOpts.config === 'object'
       ? reconcileConfigAliases(resolvedOpts.config)
       : readConfig();
-    const targetLang = normalizeSidebarLocale9(cfg?.language || cfg?.lang || 'auto', detectSystemUiLocale);
+    const targetLang = normalizeSidebarLocale(cfg?.language || cfg?.lang || 'auto', detectSystemUiLocale);
     let minCode = '';
     let codeHash = '';
     if (typeof customClientSource === 'string') {

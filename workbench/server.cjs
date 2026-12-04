@@ -130,12 +130,11 @@ function parseReplicaPrismConfig(searchParams) {
     homeLayout: ['studio', 'classic', 'off'],
     telemetryModule: ['auto', 'on', 'off'],
     effortSliderModule: ['auto', 'on', 'off'],
-    language: ['zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'es', 'fr', 'de', 'tr'],
+    language: ['vi', 'en'],
     codeFont: ['default', 'jetbrains', 'cascadia', 'sfmono'],
   };
   for (const [k, vals] of Object.entries(allow)) {
-    const raw = searchParams.get(k);
-    const v = k === 'language' && raw && /^(?:yue(?:$|[-_])|zh-yue$)/i.test(raw) ? 'zh-CN' : raw;
+    const v = searchParams.get(k);
     if (v && vals.includes(v)) cfg[k] = v;
   }
   const cornersAlias = searchParams.get('corners');

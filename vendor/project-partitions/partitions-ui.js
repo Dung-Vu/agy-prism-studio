@@ -108,15 +108,8 @@
     'duplicateName', 'emptyName', 'untitled', 'now',
   ];
   const I18N_PACKS = {
-    'zh-CN': '分区|新建分区|重命名分区|删除分区|上移分区|下移分区|移出分区|暂无分区|暂无项目|暂无会话|复制项目名称|项目配置|在文件资源管理器中显示|删除项目|在项目中新建会话|项目选项|分区选项|显示更多|收起|输入分区名称|确定|取消|已复制项目名称|已归入分区「{0}」|已移回 Projects|已创建分区「{0}」|已重命名为「{0}」|已删除分区，项目已移回 Projects|已存在同名分区|分区名称不能为空|未命名会话|刚刚',
-    'zh-TW': '分區|新建分區|重新命名分區|刪除分區|上移分區|下移分區|移出分區|暫無分區|暫無專案|暫無會話|複製專案名稱|專案設定|在檔案總管中顯示|刪除專案|在專案中新建會話|專案選項|分區選項|顯示更多|收起|輸入分區名稱|確定|取消|已複製專案名稱|已歸入分區「{0}」|已移回 Projects|已建立分區「{0}」|已重新命名為「{0}」|已刪除分區，專案已移回 Projects|已存在同名分區|分區名稱不能為空|未命名會話|剛剛',
     en: 'Partition|New Partition|Rename Partition|Delete Partition|Move Up|Move Down|Remove from Partition|No partitions yet|No projects|No conversations|Copy Project Name|Project Settings|Show in File Explorer|Delete Project|New Conversation in Project|Project options|Partition options|Show more|Show less|Partition name|Confirm|Cancel|Project name copied|Moved to "{0}"|Moved back to Projects|Created partition "{0}"|Renamed to "{0}"|Partition deleted; projects returned to Projects|Partition name already exists|Partition name cannot be empty|Untitled|now',
-    ja: 'セクション|新しいセクション|名前を変更|セクションを削除|上へ移動|下へ移動|セクションから外す|セクションなし|プロジェクトなし|会話なし|プロジェクト名をコピー|プロジェクト設定|エクスプローラーで表示|プロジェクトを削除|新しい会話を開始|プロジェクトオプション|セクションオプション|もっと見る|折りたたむ|セクション名を入力|確定|キャンセル|プロジェクト名をコピーしました|「{0}」へ移動しました|Projects に戻しました|「{0}」を作成しました|「{0}」に変更しました|セクションを削除しました|同名のセクションが存在します|名前を入力してください|無題の会話|今',
-    ko: '섹션|새 섹션|이름 변경|섹션 삭제|위로 이동|아래로 이동|섹션에서 제거|섹션 없음|프로젝트 없음|대화 없음|프로젝트 이름 복사|프로젝트 설정|탐색기에서 표시|프로젝트 삭제|프로젝트에서 새 대화|프로젝트 옵션|섹션 옵션|더 보기|접기|섹션 이름 입력|확인|취소|프로젝트 이름을 복사했습니다|"{0}" 섹션으로 이동됨|Projects로 이동됨|"{0}" 섹션 생성됨|"{0}"(으)로 변경됨|섹션이 삭제되었습니다|같은 이름의 섹션이 있습니다|이름을 입력하세요|제목 없음|방금',
-    es: 'Sección|Nueva sección|Renombrar sección|Eliminar sección|Subir|Bajar|Quitar de la sección|Sin secciones|Sin proyectos|Sin conversaciones|Copiar nombre|Configuración|Mostrar en explorador|Eliminar proyecto|Nueva conversación|Opciones del proyecto|Opciones de sección|Mostrar más|Mostrar menos|Nombre de sección|Aceptar|Cancelar|Nombre copiado|Movido a "{0}"|Devuelto a Projects|Sección "{0}" creada|Renombrado a "{0}"|Sección eliminada|Ya existe esa sección|El nombre no puede estar vacío|Sin título|ahora',
-    fr: 'Section|Nouvelle section|Renommer|Supprimer la section|Monter|Descendre|Retirer de la section|Aucune section|Aucun projet|Aucune conversation|Copier le nom|Paramètres du projet|Afficher dans l\'explorateur|Supprimer le projet|Nouvelle conversation|Options du projet|Options de section|Afficher plus|Réduire|Nom de la section|Confirmer|Annuler|Nom copié|Déplacé vers "{0}"|Replacé dans Projects|Section "{0}" créée|Renommé en "{0}"|Section supprimée|Cette section existe déjà|Le nom ne peut pas être vide|Sans titre|maintenant',
-    de: 'Bereich|Neuer Bereich|Umbenennen|Bereich löschen|Nach oben|Nach unten|Aus Bereich entfernen|Keine Bereiche|Keine Projekte|Keine Unterhaltungen|Projektname kopieren|Projekteinstellungen|Im Explorer anzeigen|Projekt löschen|Neue Unterhaltung|Projektoptionen|Bereichsoptionen|Mehr anzeigen|Weniger|Bereichsname|Bestätigen|Abbrechen|Name kopiert|Nach "{0}" verschoben|Zurück in Projects|Bereich "{0}" erstellt|Umbenannt in "{0}"|Bereich gelöscht|Bereich existiert bereits|Name darf nicht leer sein|Unbenannt|jetzt',
-    tr: 'Bölüm|Yeni Bölüm|Bölümü Yeniden Adlandır|Bölümü Sil|Yukarı Taşı|Aşağı Taşı|Bölümden Çıkar|Henüz bölüm yok|Proje yok|Sohbet yok|Proje Adını Kopyala|Proje Ayarları|Dosya Gezgininde Göster|Projeyi Sil|Projede Yeni Sohbet|Proje seçenekleri|Bölüm seçenekleri|Daha fazla göster|Daha az göster|Bölüm adı|Onayla|İptal|Proje adı kopyalandı|"{0}" bölümüne taşındı|Projects listesine geri taşındı|"{0}" bölümü oluşturuldu|"{0}" olarak yeniden adlandırıldı|Bölüm silindi; projeler Projects listesine döndü|Bu bölüm adı zaten var|Bölüm adı boş olamaz|Adsız|şimdi',
+    vi: "Phân vùng|Phân vùng mới|Đổi tên phân vùng|Xóa phân vùng|Chuyển lên|Chuyển xuống|Gỡ khỏi phân vùng|Chưa có phân vùng|Chưa có dự án|Chưa có hội thoại|Sao chép tên dự án|Cài đặt dự án|Hiện trong File Explorer|Xóa dự án|Cuộc trò chuyện mới trong dự án|Tùy chọn dự án|Tùy chọn phân vùng|Hiện thêm|Thu gọn|Tên phân vùng|Xác nhận|Hủy|Đã sao chép tên dự án|Đã chuyển vào \"{0}\"|Đã chuyển về Projects|Đã tạo phân vùng \"{0}\"|Đã đổi tên thành \"{0}\"|Đã xóa phân vùng; các dự án đã trở về Projects|Tên phân vùng đã tồn tại|Tên phân vùng không được để trống|Chưa đặt tên|vừa xong",
   };
   const I18N = {};
   for (const [k, raw] of Object.entries(I18N_PACKS)) {
@@ -152,14 +145,7 @@
 
   function resolveLang(raw) {
     const s = String(raw || '').trim().toLowerCase().replace(/_/g, '-');
-    if (s.startsWith('zh-tw') || s.startsWith('zh-hk') || s.startsWith('zh-mo') || s.startsWith('zh-hant')) return 'zh-TW';
-    if (s.startsWith('zh') || s === 'yue' || s.startsWith('yue-') || s.includes('cantonese')) return 'zh-CN';
-    if (s.startsWith('ja')) return 'ja';
-    if (s.startsWith('ko')) return 'ko';
-    if (s.startsWith('es')) return 'es';
-    if (s.startsWith('fr')) return 'fr';
-    if (s.startsWith('de')) return 'de';
-    if (s.startsWith('tr') || s === 'turkish') return 'tr';
+    if (s === 'vi' || s.startsWith('vi-') || s === 'vietnamese' || s === 'tieng viet' || s === 'tieng-viet' || s === 'tiếng việt' || s === 'tiếng-việt') return 'vi';
     return 'en';
   }
 
@@ -211,14 +197,15 @@
     return b;
   }
 
-  function formatRelativeTime(tsMs, nowLabel) {
+  function formatRelativeTime(tsMs, nowLabel, relUnits) {
     if (!tsMs) return '';
     const diffSec = Math.max(0, Math.floor((Date.now() - tsMs) / 1000));
     if (diffSec < 60) return nowLabel || 'now';
+    const [mu, hu, du] = (relUnits || 'm|h|d').split('|');
     const mins = Math.floor(diffSec / 60);
-    if (mins < 60) return `${mins}m`;
+    if (mins < 60) return `${mins}${mu || 'm'}`;
     const hrs = Math.floor(mins / 60);
-    return hrs < 24 ? `${hrs}h` : `${Math.floor(hrs / 24)}d`;
+    return hrs < 24 ? `${hrs}${hu || 'h'}` : `${Math.floor(hrs / 24)}${du || 'd'}`;
   }
 
   function buildRunningDots(doc) {
@@ -351,7 +338,7 @@
     return overlay;
   }
 
-  function buildProjectBranch(doc, { proj, convs, expanded, activeCid, showAll, labels, onToggleExpand, onProjectOptions, onNewConv, onOpenConv, onToggleShowAll }) {
+  function buildProjectBranch(doc, { proj, convs, expanded, activeCid, showAll, lang = '', labels, onToggleExpand, onProjectOptions, onNewConv, onOpenConv, onToggleShowAll }) {
     const wrap = el(doc, 'div', 'ag-prism-part-project', null, { 'data-project-id': proj.id, 'data-expanded': expanded ? '1' : '0' });
     const row = el(doc, 'div', 'ag-prism-part-proj-row');
     const btn = el(doc, 'button', 'ag-prism-part-proj-btn', null, { 'aria-expanded': expanded ? 'true' : 'false' });
@@ -392,7 +379,7 @@
               pin.appendChild(makeIcon(doc, 'pin', 11));
               meta.appendChild(pin);
             }
-            const timeStr = formatRelativeTime(c.updatedAt, labels.now);
+            const timeStr = formatRelativeTime(c.updatedAt, labels?.now, labels?.relUnits || (resolveLang(lang) === 'vi' ? 'p|g|ng' : ''));
             if (timeStr) meta.appendChild(el(doc, 'span', 'ag-prism-part-conv-time', timeStr));
           }
           cBtn.appendChild(meta);

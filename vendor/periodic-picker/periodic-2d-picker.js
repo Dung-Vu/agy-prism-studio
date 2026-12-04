@@ -185,7 +185,7 @@
       var lang = vw.resolveLocale(doc, rt);
       var mEl = hasOpts ? cat.matchGoogleElementModels(mOpts, eIdx) : [];
       fullEls = mEl.slice(); fullByZ = mEl.byZ || new Map();
-      var mAux = hasOpts ? cat.matchHostAuxModels(mOpts, eIdx, hostCtx && hostCtx.orchestratorPlanners, { zh: lang === 'zh-CN' || lang === 'zh-TW' }) : [];
+      var mAux = hasOpts ? cat.matchHostAuxModels(mOpts, eIdx, hostCtx && hostCtx.orchestratorPlanners, lang === 'vi' ? 'vi' : 'en') : [];
       fullAux = (Array.isArray(mAux.allAuxModels) ? mAux.allAuxModels : []).filter(function (s) { return s && s.available && s.id && String(s.id).indexOf('blind-') !== 0; });
       orchReg = sy.buildOrchestratorRegistry(hostCtx, cat);
 

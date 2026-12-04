@@ -39,6 +39,7 @@ namespace AgyClaudeStyle.Watcher
                 else if (a == "--filter" && i + 1 < args.Length) filter = args[++i];
                 else if (a == "--initial-dir" && i + 1 < args.Length) initialDir = args[++i];
                 else if (a == "--out" && i + 1 < args.Length) outFile = args[++i];
+                else { string pl; if (AgyClaudeStyle.Common.InstallerI18n.TryParseLangArg(args, ref i, out pl)) AgyClaudeStyle.Common.InstallerI18n.SetPreferredLang(pl); }
             }
 
             if (string.IsNullOrEmpty(mode)) return false;
@@ -64,7 +65,7 @@ namespace AgyClaudeStyle.Watcher
                 {
                     using (Stream stderr = Console.OpenStandardError())
                     {
-                        byte[] errBytes = new UTF8Encoding(false).GetBytes(ex.Message ?? "picker failed");
+                        byte[] errBytes = new UTF8Encoding(false).GetBytes(ex.Message ?? AgyClaudeStyle.Common.InstallerI18n.Tr("trình chọn tệp thất bại", "picker failed"));
                         stderr.Write(errBytes, 0, errBytes.Length);
                         stderr.Flush();
                     }
@@ -137,8 +138,8 @@ namespace AgyClaudeStyle.Watcher
 
                 using (OpenFileDialog dlg = new OpenFileDialog())
                 {
-                    dlg.Title = string.IsNullOrEmpty(title) ? "Select Wallpaper (Image / Video)" : title;
-                    dlg.Filter = string.IsNullOrEmpty(filter) ? DefaultMediaFilter : filter;
+                    dlg.Title = string.IsNullOrEmpty(title) ? AgyClaudeStyle.Common.InstallerI18n.Tr("Chọn hình nền (Hình ảnh / Video)", "Select Wallpaper (Image / Video)") : title;
+                    dlg.Filter = string.IsNullOrEmpty(filter) ? AgyClaudeStyle.Common.InstallerI18n.Tr("Hình nền (*.jpg;*.jpeg;*.png;*.webp;*.gif;*.avif;*.mp4;*.webm)|*.jpg;*.jpeg;*.png;*.webp;*.gif;*.avif;*.mp4;*.webm|Hình ảnh (*.jpg;*.jpeg;*.png;*.webp;*.gif;*.avif)|*.jpg;*.jpeg;*.png;*.webp;*.gif;*.avif|Video (*.mp4;*.webm)|*.mp4;*.webm", DefaultMediaFilter) : filter;
                     if (!string.IsNullOrEmpty(initialDir) && Directory.Exists(initialDir))
                     {
                         dlg.InitialDirectory = initialDir;

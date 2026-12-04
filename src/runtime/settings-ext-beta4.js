@@ -205,14 +205,14 @@
       hint.hidden = false;
       ra(hint, 'hidden');
       if (!fc || typeof fc.listLocalFontFamilies !== 'function') {
-        hint.textContent = s.fontLocalUnsupported || 'Local font enumeration is unavailable here';
+        hint.textContent = s.fontLocalUnsupported || (box.__extIsVi ? "Không thể liệt kê font cục bộ tại đây" : 'Local font enumeration is unavailable here');
         return;
       }
       const res = await fc.listLocalFontFamilies(ctx.win);
       if (res && res.ok) {
         const dl = ensureLocalFontDatalist(doc, box.__extRootEl);
         populateDatalist(doc, dl, res.families);
-        hint.textContent = String(s.fontLocalLoaded || 'Loaded {n} local fonts').replace('{n}', String(res.families.length));
+        hint.textContent = String(s.fontLocalLoaded || (box.__extIsVi ? "Đã tải {n} font cục bộ" : 'Loaded {n} local fonts')).replace('{n}', String(res.families.length));
       } else if (res && res.denied) {
         hint.textContent = s.fontLocalDenied || 'Font permission was declined; you can still enter font names manually';
       } else {
@@ -493,6 +493,7 @@
     const win = (rawCtx && rawCtx.win) || doc.defaultView || (typeof window !== 'undefined' ? window : G);
     const lang = (rawCtx && rawCtx.lang) || ga(rootEl, 'data-ag-cs-lang') || 'en';
     const extUi = getExtStrings(lang, rawCtx && rawCtx.ui);
+    const isViUi = /^vi(?:\b|-)|^vietnamese$|^tieng[- ]viet$|^tiếng[- ]việt$/i.test(String(lang || '').trim());
     const ctx = Object.assign({}, rawCtx || {}, { doc, win, lang, ui: extUi });
     const runMut = typeof ctx.runGuardedMut === 'function' ? ctx.runGuardedMut : (fn) => fn();
 
@@ -613,6 +614,7 @@
         const cUi = chatRow.__extCustomUi;
         if (cUi) {
           cUi.box.__extStrings = extUi;
+          cUi.box.__extIsVi = isViUi;
           cUi.box.__extResync = resyncNow;
           const showCustom = chatFont === 'custom';
           cUi.box.hidden = !showCustom;
@@ -622,7 +624,7 @@
           if (doc.activeElement !== cUi.inp && cUi.inp.value !== chatFontCustom) {
             cUi.inp.value = chatFontCustom;
           }
-          sa(cUi.inp, 'placeholder', extUi.chatFontCustomPlaceholder || 'Font family names, comma-separated');
+          sa(cUi.inp, 'placeholder', extUi.chatFontCustomPlaceholder || (isViUi ? "Tên họ font, phân tách bằng dấu phẩy" : 'Font family names, comma-separated'));
           cUi.loadBtn.textContent = extUi.btnLoadLocalFonts || 'Load Local Fonts';
           cUi.resetBtn.textContent = extUi.btnResetFontDefault || 'Reset Default';
         }
@@ -643,6 +645,7 @@
         const cUi = codeExt.customUi;
         if (cUi) {
           cUi.box.__extStrings = extUi;
+          cUi.box.__extIsVi = isViUi;
           cUi.box.__extResync = resyncNow;
           const showCustom = codeFont === 'custom';
           cUi.box.hidden = !showCustom;
@@ -652,7 +655,7 @@
           if (doc.activeElement !== cUi.inp && cUi.inp.value !== codeFontCustom) {
             cUi.inp.value = codeFontCustom;
           }
-          sa(cUi.inp, 'placeholder', extUi.codeFontCustomPlaceholder || 'Monospace font families, comma-separated');
+          sa(cUi.inp, 'placeholder', extUi.codeFontCustomPlaceholder || (isViUi ? "Các họ font monospace, phân tách bằng dấu phẩy" : 'Monospace font families, comma-separated'));
           cUi.loadBtn.textContent = extUi.btnLoadLocalFonts || 'Load Local Fonts';
           cUi.resetBtn.textContent = extUi.btnResetFontDefault || 'Reset Default';
         }

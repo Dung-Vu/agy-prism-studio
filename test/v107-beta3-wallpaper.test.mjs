@@ -1132,8 +1132,9 @@ test('wallpaper-settings-ui.js: 0 innerHTML, 8 locales + yue migration, 5+1 anti
   const uiSrc = fs.readFileSync(path.join(ROOT, 'vendor', 'wallpaper', 'wallpaper-settings-ui.js'), 'utf8');
   assert.equal(/\.innerHTML\s*=/.test(uiSrc), false, 'wallpaper-settings-ui.js must have 0 innerHTML assignments');
 
-  // Verify 8 locale packs exist, mark Beta explicitly, and have distinct titles
-  const locales = ['zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'es', 'fr', 'de'];
+  // Verify 2 locale packs (vi + en) exist, mark Beta explicitly, contain 0 CJK, and have distinct titles
+  const CJK_RE = /[\u3400-\u9FFF\uF900-\uFAFF]/;
+  const locales = ['vi', 'en'];
   const titles = new Set();
   for (const loc of locales) {
     const pack = wallpaperSettingsUiMod.WALLPAPER_I18N[loc];
@@ -1141,9 +1142,10 @@ test('wallpaper-settings-ui.js: 0 innerHTML, 8 locales + yue migration, 5+1 anti
     assert.ok(pack.title && pack.pickBtn && pack.opacityLabel && pack.errUnsupportedExt);
     assert.ok(pack.title.includes('(Beta)'), `Locale ${loc} wallpaper title must clearly show (Beta)`);
     assert.ok(/Beta/i.test(pack.desc), `Locale ${loc} wallpaper description must clearly mention Beta`);
+    assert.equal(CJK_RE.test(JSON.stringify(pack)), false, `WALLPAPER_I18N[${loc}] must have 0 CJK chars`);
     titles.add(pack.title);
   }
-  assert.equal(titles.size, 8, 'All 8 locales must provide distinct localized titles');
+  assert.equal(titles.size, 2, 'Both vi and en locales must provide distinct localized titles');
 
   const env = createDomSandbox();
   const rpcLog = [];
@@ -1174,13 +1176,13 @@ test('wallpaper-settings-ui.js: 0 innerHTML, 8 locales + yue migration, 5+1 anti
   env.sandbox.__agPrismWallpaper = client;
   env.sandbox.__prismMountWallpaperUi = wallpaperSettingsUiMod.mountWallpaperUi;
 
-  // Mount slot and test all 8 locales + yue->zh-CN migration + interactions
+  // Mount slot and test vi + en + retired locale->en fallback + interactions
   const slot = env.makeNode('div', { 'data-testid': 'prism-wallpaper-slot' });
   env.body.appendChild(slot);
   const handle = wallpaperSettingsUiMod.mountWallpaperUi(slot, {
     window: env.sandbox,
     document: env.doc,
-    lang: 'zh-CN',
+    lang: 'vi',
   });
   assert.ok(handle && handle.root);
   for (const [k, v] of NO_TR_ATTRS) {
@@ -1193,8 +1195,8 @@ test('wallpaper-settings-ui.js: 0 innerHTML, 8 locales + yue migration, 5+1 anti
     assert.equal(handle.root.querySelector('.ag-prism-wp-title').textContent, wallpaperSettingsUiMod.WALLPAPER_I18N[loc].title);
   }
   handle.updateLang('yue');
-  assert.equal(handle.root.getAttribute('data-ag-cs-lang'), 'zh-CN');
-  assert.equal(handle.root.querySelector('.ag-prism-wp-title').textContent, wallpaperSettingsUiMod.WALLPAPER_I18N['zh-CN'].title);
+  assert.equal(handle.root.getAttribute('data-ag-cs-lang'), 'en');
+  assert.equal(handle.root.querySelector('.ag-prism-wp-title').textContent, wallpaperSettingsUiMod.WALLPAPER_I18N.en.title);
 
   // Click pick button -> manual path input hint shown
   handle.updateLang('en');
@@ -1270,13 +1272,13 @@ test('wallpaper-settings-ui.js: 0 innerHTML, 8 locales + yue migration, 5+1 anti
       assert.ok(betaNotice && /experimental/i.test(betaNotice.textContent), 'Beta group must render explicit experimental notice');
       assert.equal(lastMountLang, 'en');
 
-      // Switch language en -> ja and verify wallpaper UI remounts/syncs with ja locale
-      activeLang = 'ja';
+      // Switch language en -> vi and verify wallpaper UI remounts/syncs with vi locale
+      activeLang = 'vi';
       mountPanel();
-      assert.equal(lastMountLang, 'ja');
+      assert.equal(lastMountLang, 'vi');
       assert.equal(
         capturedSlot.querySelector('.ag-prism-wp-title').textContent,
-        wallpaperSettingsUiMod.WALLPAPER_I18N.ja.title
+        wallpaperSettingsUiMod.WALLPAPER_I18N.vi.title
       );
     } finally {
       globalThis.document = origDoc;
@@ -1325,11 +1327,11 @@ test('cdp.js Channel 7: WALLPAPER_BINDING, 0 in RUNTIME_PARTS, vm.Script parse, 
   // Verify minified Channel 7 __prismMountWallpaperUi renders cleanly across locales
   const packedSlot = env.makeNode('div', { 'data-testid': 'prism-wallpaper-slot' });
   env.body.appendChild(packedSlot);
-  const packedUiHandle = env.sandbox.__prismMountWallpaperUi(packedSlot, { lang: 'zh-CN' });
+  const packedUiHandle = env.sandbox.__prismMountWallpaperUi(packedSlot, { lang: 'vi' });
   assert.ok(packedUiHandle && packedUiHandle.root);
-  assert.equal(packedSlot.querySelector('.ag-prism-wp-title').textContent, wallpaperSettingsUiMod.WALLPAPER_I18N['zh-CN'].title);
-  packedUiHandle.updateLang('ja');
-  assert.equal(packedSlot.querySelector('.ag-prism-wp-title').textContent, wallpaperSettingsUiMod.WALLPAPER_I18N.ja.title);
+  assert.equal(packedSlot.querySelector('.ag-prism-wp-title').textContent, wallpaperSettingsUiMod.WALLPAPER_I18N.vi.title);
+  packedUiHandle.updateLang('en');
+  assert.equal(packedSlot.querySelector('.ag-prism-wp-title').textContent, wallpaperSettingsUiMod.WALLPAPER_I18N.en.title);
 
   // Activate a video then run WALLPAPER_REMOVE_EXPRESSION
   env.sandbox.__agPrismWallpaper.applyConfig({
@@ -1875,11 +1877,11 @@ test('red-team #229 [P1-2] & #230 [P0-1, P1-7, P2-3, P2-4]: no bootWpCfg token i
   const langHandle = wallpaperSettingsUiMod.mountWallpaperUi(langSlot, {
     window: env.sandbox,
     document: env.doc,
-    lang: 'ja',
+    lang: 'vi',
     getLang: () => 'en',
   });
-  assert.equal(langHandle.root.getAttribute('data-ag-cs-lang'), 'ja');
-  assert.equal(langHandle.root.querySelector('.ag-prism-wp-title').textContent, wallpaperSettingsUiMod.WALLPAPER_I18N.ja.title);
+  assert.equal(langHandle.root.getAttribute('data-ag-cs-lang'), 'vi');
+  assert.equal(langHandle.root.querySelector('.ag-prism-wp-title').textContent, wallpaperSettingsUiMod.WALLPAPER_I18N.vi.title);
   langHandle.destroy();
 
   // 5) #230 [P2-4]: settings-panel.js destroys old wpSlot handle before existing.remove() on lang switch
@@ -1926,7 +1928,7 @@ test('red-team #229 [P1-2] & #230 [P0-1, P1-7, P2-3, P2-4]: no bootWpCfg token i
       });
     mountPanel();
     assert.equal(destroyCount, 0);
-    activeLang = 'zh-CN';
+    activeLang = 'vi';
     mountPanel();
     assert.equal(destroyCount, 1, 'Language switch rebuild must call old wpSlot.__agPrismWpUiHandle.destroy() before existing.remove()');
   } finally {

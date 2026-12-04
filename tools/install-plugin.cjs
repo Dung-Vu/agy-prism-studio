@@ -650,8 +650,8 @@ function generateMacosLauncherScript(targetApp = "/Applications/Antigravity.app"
     "    LOCALE_HINT=\"$(/usr/bin/defaults read -g AppleLanguages 2>/dev/null | /usr/bin/head -n 3 | /usr/bin/tr '\\n' ' ' || true)\"",
     "  fi",
     '  case "$LOCALE_HINT" in',
-    "    *zh*|*ZH*|*cn*|*CN*)",
-    "      NOT_FOUND_MSG=\"$(printf '未在 /Applications 或 ~/Applications 中找到 Antigravity.app。')\"",
+    "    *vi*|*VI*)",
+    "      NOT_FOUND_MSG=\"$(printf 'Không tìm thấy Antigravity.app trong /Applications hoặc ~/Applications.')\"",
     "      ;;",
     "    *)",
     "      NOT_FOUND_MSG=\"$(printf 'Antigravity.app was not found in /Applications or ~/Applications.')\"",
@@ -744,11 +744,11 @@ function generateMacosLauncherScript(targetApp = "/Applications/Antigravity.app"
     "    LOCALE_HINT=\"$(/usr/bin/defaults read -g AppleLanguages 2>/dev/null | /usr/bin/head -n 3 | /usr/bin/tr '\\n' ' ' || true)\"",
     "  fi",
     '  case "$LOCALE_HINT" in',
-    "    *zh*|*ZH*|*cn*|*CN*)",
-    '      PROMPT_BTN="立即重启并开启"',
-    '      KEEP_BTN="保持现状"',
+    "    *vi*|*VI*)",
+    '      PROMPT_BTN="Mở lại với Prism"',
+    '      KEEP_BTN="Tiếp tục chạy"',
     '      PROMPT_TITLE="Antigravity Prism"',
-    "      PROMPT_MSG=\"$(printf '检测到 Antigravity 当前正在运行，但未开启光学桥接端口（--remote-debugging-port=0）。\\n\\n是否温和重启 Antigravity 以激活 Obsidian Prism？')\"",
+    "      PROMPT_MSG=\"$(printf 'Antigravity hiện đang chạy mà không có --remote-debugging-port=0.\\n\\nMở lại Antigravity an toàn ngay để kích hoạt Obsidian Prism?')\"",
     "      ;;",
     "    *)",
     '      PROMPT_BTN="Relaunch with Prism"',
@@ -1840,15 +1840,24 @@ function parseCliArgs(argv) {
 const CLI_USAGE =
   "Usage: node tools/install-plugin.cjs [--install | --uninstall | --status | --help]\n" +
   "Options: --target <dir> --no-daemon --no-cdp --cdp-port <port> --no-shortcuts --purge-data --create-launcher|--no-launcher --lang <code>";
+const CLI_USAGE_VI = "Cách dùng: node tools/install-plugin.cjs [--install | --uninstall | --status | --help]\nTùy chọn: --target <dir> --no-daemon --no-cdp --cdp-port <port> --no-shortcuts --purge-data --create-launcher|--no-launcher --lang <code>";
+function resolveCliLocale(langArg) {
+  try {
+    const { resolveServiceLocale, detectSystemServiceLocale } = require("../src/utils/service-locale.cjs");
+    return langArg ? resolveServiceLocale(langArg, "en") : detectSystemServiceLocale({ fallback: "en" });
+  } catch { return "en"; }
+}
 
 if (require.main === module) {
   const cli = parseCliArgs(process.argv);
+  const cliUsage = resolveCliLocale(cli.lang) === "vi" ? CLI_USAGE_VI : CLI_USAGE;
   if (cli.action === "help") {
-    console.log(CLI_USAGE);
+    console.log(cliUsage);
     process.exit(0);
   }
   if (cli.action === "unknown") {
-    console.error(`Unknown or incomplete argument(s): ${cli.unknownArgs.join(" ")}\n${CLI_USAGE}`);
+    const unkMsg = resolveCliLocale(cli.lang) === "vi" ? `Tham số không xác định hoặc chưa đầy đủ: ${cli.unknownArgs.join(" ")}` : `Unknown or incomplete argument(s): ${cli.unknownArgs.join(" ")}`;
+    console.error(`${unkMsg}\n${cliUsage}`);
     process.exit(1);
   }
   (async () => {

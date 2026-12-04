@@ -13,8 +13,7 @@ const domBusMod = require(path.join(ROOT, 'src/runtime/dom-bus.js'));
 const THOUGHT_CLIENT_SRC = fs.readFileSync(path.join(ROOT, 'vendor/thought-translator/thought-client.js'), 'utf8');
 const THOUGHT_UI_SRC = fs.readFileSync(path.join(ROOT, 'vendor/thought-translator/thought-settings-ui.js'), 'utf8');
 
-const CANONICAL_9_LOCALES = ['zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'es', 'fr', 'de', 'tr'];
-const NON_CJK_LOCALES = ['en', 'ko', 'es', 'fr', 'de', 'tr'];
+const CANONICAL_2_LOCALES = ['vi', 'en'];
 const CJK_RE = /[\u3400-\u9FFF\uF900-\uFAFF]/;
 
 function createDomSandbox(opts = {}) {
@@ -528,7 +527,7 @@ test('3) Issue #184: accurate 9-locale no-thought-body notice & diagnostics with
   worked.setAttribute('data-testid', 'worked-for-collapsible');
   conv.appendChild(worked);
 
-  let curLang = 'zh-CN';
+  let curLang = 'vi';
   const hostWrap = doc.createElement('div');
   doc.body.appendChild(hostWrap);
   const uiHandle = createThoughtAiConfigBox({
@@ -554,32 +553,29 @@ test('3) Issue #184: accurate 9-locale no-thought-body notice & diagnostics with
 
   assert.equal(banner.getAttribute('data-thought-body-state'), 'missing');
   assert.equal(notice.hidden, false);
-  const expectedZh =
-    '当前会话或所选模型未向界面输出可展开的思考正文（仅显示状态耗时），因此无思考正文可译；工具步骤摘要与会话标题翻译仍正常工作。';
-  assert.equal(notice.textContent, expectedZh);
+  const expectedVi =
+    'Cuộc trò chuyện này hoặc model đã chọn không xuất nội dung suy nghĩ có thể mở rộng ra giao diện (chỉ hiển thị trạng thái/thời lượng), nên không có nội dung suy nghĩ để dịch; phần dịch tóm tắt bước công cụ và tiêu đề hội thoại vẫn hoạt động bình thường.';
+  assert.equal(notice.textContent, expectedVi);
 
   // One-click diagnose surfaces the same accurate notice without showing error-recovery command
   await uiHandle.runDiagnostics();
   assert.equal(remItem.getAttribute('data-state'), 'warn');
-  assert.ok(remItem.textContent.includes(expectedZh));
+  assert.ok(remItem.textContent.includes(expectedVi));
   assert.equal(cmdWrap.hidden, true, 'No-thought-body state is informational and must not show daemon error command');
 
-  // Verify all 9 locales are non-empty, distinct, accurate, and 0 CJK in non-CJK locales
+  // Verify vi + en are non-empty, distinct, accurate, and 0 CJK
   const seenNotices = new Set();
-  for (const loc of CANONICAL_9_LOCALES) {
+  for (const loc of CANONICAL_2_LOCALES) {
     curLang = loc;
     doc.documentElement.setAttribute('data-ag-cs-lang', loc);
     uiHandle.onLanguageChanged(loc);
     const txt = notice.textContent.trim();
     assert.ok(txt.length > 20, `${loc} noThoughtBodyHint must be non-empty`);
     assert.ok(remItem.textContent.includes(txt), `${loc} diagnose remedy must reflect noThoughtBodyHint`);
-    assert.equal(/当前宿主版本不显示思考正文/.test(txt), false, 'Must never blame the entire host version');
-    if (NON_CJK_LOCALES.includes(loc)) {
-      assert.equal(CJK_RE.test(txt), false, `Non-CJK locale ${loc} must have 0 CJK chars: "${txt}"`);
-    }
+    assert.equal(CJK_RE.test(txt), false, `Locale ${loc} must have 0 CJK chars: "${txt}"`);
     seenNotices.add(txt);
   }
-  assert.equal(seenNotices.size, 9, 'All 9 locales must have dedicated localized noThoughtBodyHint strings');
+  assert.equal(seenNotices.size, 2, 'Both vi and en must have dedicated localized noThoughtBodyHint strings');
 
   // (d) Once a thinking-collapsible-trigger exists (e.g. Neon model), notice MUST hide and diagnose returns healthy ok
   const trig = doc.createElement('button');
@@ -587,15 +583,15 @@ test('3) Issue #184: accurate 9-locale no-thought-body notice & diagnostics with
   conv.appendChild(trig);
   assert.equal(probeConvThoughtBodyState(doc).noThoughtBody, false);
 
-  curLang = 'zh-CN';
-  uiHandle.onLanguageChanged('zh-CN');
+  curLang = 'vi';
+  uiHandle.onLanguageChanged('vi');
   assert.equal(banner.getAttribute('data-thought-body-state'), 'available');
   assert.equal(notice.hidden, true);
   assert.equal(notice.textContent, '');
 
   await uiHandle.runDiagnostics();
   assert.equal(remItem.getAttribute('data-state'), 'ok');
-  assert.equal(remItem.textContent.includes(expectedZh), false);
+  assert.equal(remItem.textContent.includes(expectedVi), false);
   assert.ok(diagBtn);
 });
 
@@ -606,7 +602,7 @@ test('4) Budget & isolation: Ch5 stays within 160 KiB budget and Ch1 stays untou
   const ch5Bytes = Buffer.byteLength(ch5Expr, 'utf8');
   assert.ok(ch5Bytes > 0 && ch5Bytes <= ch5.budgetBytes, `Ch5 ${ch5Bytes} B exceeds budget ${ch5.budgetBytes} B`);
 
-  const ch1Expr = cdp.buildInjectExpression({ ...cdp.DEFAULT_CONFIG, language: 'zh-CN' });
+  const ch1Expr = cdp.buildInjectExpression({ ...cdp.DEFAULT_CONFIG, language: 'vi' });
   const ch1Bytes = Buffer.byteLength(ch1Expr, 'utf8');
   assert.ok(ch1Bytes < 390000, `Ch1 ${ch1Bytes} B exceeds hard limit 390,000 B`);
   assert.equal(ch1Expr.includes('thought-no-body-notice'), false, 'Issue #184 notice must live strictly in Ch5, never Ch1');

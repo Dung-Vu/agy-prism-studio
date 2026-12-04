@@ -483,7 +483,7 @@ test('security-sidecar 2: workbench-page /sandbox-init failure renders .wb-empty
         path: '/tmp/untrusted.html',
         baseUrl: 'http://127.0.0.1:43210',
         token: 'tok-test',
-        lang: 'zh-CN',
+        lang: 'vi',
       });
       const scriptSrc = extractInlineWorkbenchScript(html);
       const { win, stage } = createWorkbenchMockDom({
@@ -529,7 +529,7 @@ test('security-sidecar 2: workbench-page /sandbox-init failure renders .wb-empty
       assert.ok(frameWrap, 'Sandbox frame wrapper must exist');
       const emptyErr = frameWrap.querySelector('.wb-empty');
       assert.ok(emptyErr, 'showSandboxFail must render div.wb-empty');
-      assert.equal(emptyErr.textContent, '加载失败');
+      assert.equal(emptyErr.textContent, 'Không thể tải tệp');
       assert.equal(frameWrap.querySelector('iframe'), null, 'Iframe must be replaced on sandbox failure');
     } finally {
       process.off('unhandledRejection', onUnhandled);
@@ -743,9 +743,9 @@ test('security-sidecar 3: sidebar-service disables pick-folder in sandboxMode, r
     const openRes = await realSvc.revealFolder({ path: badPath });
     assert.equal(openRes.ok, false);
     assert.match(String(openRes.error || ''), /Invalid directory path/i);
-    const openResZh = await realSvc.revealFolder({ path: badPath, lang: 'zh-CN' });
-    assert.equal(openResZh.ok, false);
-    assert.match(String(openResZh.error || ''), /无效/);
+    const openResVi = await realSvc.revealFolder({ path: badPath, lang: 'vi' });
+    assert.equal(openResVi.ok, false);
+    assert.match(String(openResVi.error || ''), /không hợp lệ/i);
   }
 
   // 4) On Windows, _persistState retries transient EBUSY up to 4 attempts (3 retries) with backoff

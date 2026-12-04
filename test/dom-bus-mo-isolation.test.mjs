@@ -562,7 +562,7 @@ test('swarm-i18n: WeakMap node miss cache + engine miss cache avoids re-running 
   doc.body.appendChild(sentinel);
   doc.body.appendChild(missBox);
 
-  const dict = JSON.parse(fs.readFileSync(path.join(ROOT, 'vendor', 'host-i18n', 'swarm-zh-CN.json'), 'utf8'));
+  const dict = JSON.parse(fs.readFileSync(path.join(ROOT, 'vendor', 'host-i18n', 'swarm-vi.json'), 'utf8'));
   assert.ok(Array.isArray(dict.patterns) && dict.patterns.length >= 20, 'Real swarm dictionary should contain pattern list');
 
   let regexTestCount = 0;

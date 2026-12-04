@@ -39,7 +39,7 @@ function generateInfoPlist(version = cdp.PLUGIN_VERSION) {
 <plist version="1.0">
 <dict>
   <key>CFBundleDevelopmentRegion</key>
-  <string>zh_CN</string>
+  <string>vi_VN</string>
   <key>CFBundleDisplayName</key>
   <string>Obsidian Prism</string>
   <key>CFBundleExecutable</key>
@@ -184,6 +184,7 @@ function buildMacosApp({
     const commonLaunchGuard = path.join(ROOT_DIR, 'installer', 'macos', 'Common', 'LaunchGuard.swift');
     const commonRuntimeChannels = path.join(ROOT_DIR, 'installer', 'macos', 'Common', 'RuntimeChannels.swift');
     const commonInstallManifest = path.join(ROOT_DIR, 'installer', 'macos', 'Common', 'InstallManifest.swift');
+    const commonInstallerStrings = path.join(ROOT_DIR, 'installer', 'macos', 'Common', 'InstallerStrings.swift');
     const watcherMain = path.join(ROOT_DIR, 'installer', 'macos', 'Watcher', 'main.swift');
     const setupMain = path.join(ROOT_DIR, 'installer', 'macos', 'Setup', 'main.swift');
 
@@ -192,7 +193,7 @@ function buildMacosApp({
       swiftc,
       lipo,
       sdkPath,
-      sources: [commonMiniJson, commonCdpClient, commonLaunchGuard, commonRuntimeChannels, watcherMain],
+      sources: [commonMiniJson, commonCdpClient, commonLaunchGuard, commonRuntimeChannels, commonInstallerStrings, watcherMain],
       frameworks: ['AppKit'],
       outputPath: watcherOut,
       stageDir,
@@ -204,7 +205,7 @@ function buildMacosApp({
       swiftc,
       lipo,
       sdkPath,
-      sources: [commonMiniJson, commonCdpClient, commonLaunchGuard, commonRuntimeChannels, commonInstallManifest, setupMain],
+      sources: [commonMiniJson, commonCdpClient, commonLaunchGuard, commonRuntimeChannels, commonInstallManifest, commonInstallerStrings, setupMain],
       frameworks: ['Cocoa'],
       outputPath: setupOut,
       stageDir,

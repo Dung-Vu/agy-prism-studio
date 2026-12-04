@@ -479,37 +479,39 @@ test('mountOrSyncSettingsSection mounts all 27 settings (including omniModule, l
     assert.equal(statusAfterImport.getAttribute('data-tone'), 'ok', 'Green toast must survive cross-language panel rebuild');
     assert.equal(statusAfterImport.textContent, i18nLocales.getUiStrings('en').cfgImportOk);
 
-    // 6. Cross-language Reset Defaults (en -> auto -> zh-CN) restores defaults & preserves green 'ok' toast in zh-CN
+    // 6. Cross-language Reset Defaults (en -> auto -> vi) restores defaults & preserves green 'ok' toast
     sec.querySelector('button[data-ag-cs-cfg-action="reset"]').click();
     sec = doc.getElementById(settingsPanel.SETTINGS_SEC_ID);
-    assert.equal(state.language, 'auto');
-    assert.equal(sec.getAttribute('data-ag-cs-lang'), 'zh-CN');
+    assert.equal(state.language, 'vi');
+    assert.equal(sec.getAttribute('data-ag-cs-lang'), 'vi');
     assert.equal(state.omniModule, 'on');
     assert.equal(state.linkTarget, 'builtin');
     const statusAfterReset = sec.querySelector('[data-ag-cs-cfg-status]');
     assert.equal(statusAfterReset.getAttribute('data-tone'), 'ok');
-    assert.equal(statusAfterReset.textContent, i18nLocales.getUiStrings('zh-CN').cfgResetOk);
+    assert.equal(statusAfterReset.textContent, i18nLocales.getUiStrings('vi').cfgResetOk);
 
     // 7. Dynamic lightPreset context hints across dark, light+warm, light+host, light+obsidian
     const getLpDesc = () => doc.getElementById(settingsPanel.SETTINGS_SEC_ID).querySelector('[data-ag-cs-row="lightPreset"] [data-k="d"]').textContent;
-    const zhUi = i18nLocales.getUiStrings('zh-CN');
-    assert.equal(getLpDesc(), zhUi.lightPresetHintDark);
+    const viUi = i18nLocales.getUiStrings('vi');
+    state.language = 'vi';
+    remountOrSync();
+    assert.equal(getLpDesc(), viUi.lightPresetHintDark);
 
     doc.documentElement.setAttribute('data-ag-cs-theme', 'light');
     state.palette = 'warm';
     remountOrSync();
-    assert.equal(getLpDesc(), zhUi.lightPresetHintWarm);
+    assert.equal(getLpDesc(), viUi.lightPresetHintWarm);
 
     state.palette = 'host';
     remountOrSync();
-    assert.equal(getLpDesc(), zhUi.lightPresetHintHost);
+    assert.equal(getLpDesc(), viUi.lightPresetHintHost);
 
     state.palette = 'obsidian';
     remountOrSync();
-    assert.equal(getLpDesc(), zhUi.setLightPresetDesc);
+    assert.equal(getLpDesc(), viUi.setLightPresetDesc);
 
-    // 8. Verify all 5 languages render Omni & Link Target titles cleanly
-    for (const lang of ['zh-CN', 'zh-TW', 'yue', 'en', 'ja']) {
+    // 8. Verify vi + en render Omni & Link Target titles cleanly
+    for (const lang of ['vi', 'en']) {
       state.language = lang;
       remountOrSync();
       const curSec = doc.getElementById(settingsPanel.SETTINGS_SEC_ID);
@@ -692,7 +694,7 @@ test('settings-panel lazy foldBody deferral on collapsed mount, memoized syncRoo
     // Updating state while collapsed updates fold summary in O(1) without building or scanning buttons
     state.palette = 'warm';
     mountOrSync();
-    assert.equal(summaryEl.textContent, 'auto:warm:ultra');
+    assert.equal(summaryEl.textContent, 'vi:warm:ultra');
     assert.equal(foldBody.children.length, 0);
     assert.equal(matchCalls, 0);
 
@@ -1211,7 +1213,7 @@ test('settings-panel export/import/reset regression for ext-beta4 settings and p
   assert.equal(importedInvalid.error, 'no-valid-keys');
 });
 
-test('mountOrSyncSettingsSection mounts via Turkish Görünüm fallback and prioritizes data-prism-anchor="appearance"', () => {
+test('mountOrSyncSettingsSection mounts via Vietnamese Giao diện fallback and prioritizes data-prism-anchor="appearance"', () => {
   const prevDoc = globalThis.document;
   const prevWin = globalThis.window;
   const prevStorage = globalThis.localStorage;
@@ -1223,14 +1225,14 @@ test('mountOrSyncSettingsSection mounts via Turkish Görünüm fallback and prio
     globalThis.localStorage = storage;
     setupDialog(doc);
     const state = settingsPanel.getDefaultSettingsPatch();
-    state.language = 'tr';
+    state.language = 'vi';
     settingsPanel.mountOrSyncSettingsSection({
       version: '1.0.9-beta.1',
-      getLang: () => 'tr',
+      getLang: () => 'vi',
       uiText: (l) => i18nLocales.getUiStrings(l),
       isZh: () => false,
       i18nCore,
-      formatSettingsSummary: () => 'tr',
+      formatSettingsSummary: () => 'vi',
       resolveSettingRowActiveValue: (k) => state[k],
       isSettingButtonMatch: () => false,
       saveSetting: (k, v) => { state[k] = v; },
@@ -1244,12 +1246,12 @@ test('mountOrSyncSettingsSection mounts via Turkish Görünüm fallback and prio
   };
 
   try {
-    // 1) Ch4 off / fallback title match with Turkish 'Görünüm'
-    const docTr = runMount((doc) => {
+    // 1) Ch4 off / fallback title match with Vietnamese 'Giao diện'
+    const docVi = runMount((doc) => {
       const h2 = doc.querySelector('[role="dialog"] h2');
-      h2.textContent = 'Görünüm';
+      h2.textContent = 'Giao diện';
     });
-    assert.ok(docTr.getElementById(settingsPanel.SETTINGS_SEC_ID), 'Settings panel must mount on Turkish Görünüm heading');
+    assert.ok(docVi.getElementById(settingsPanel.SETTINGS_SEC_ID), 'Settings panel must mount on Vietnamese Giao diện heading');
 
     // 2) Stable anchor attribute priority beats earlier title-matched panel and arbitrary future wordings
     const docAnchored = runMount((doc) => {

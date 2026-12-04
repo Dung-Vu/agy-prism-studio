@@ -15,8 +15,7 @@ const __dirname = path.dirname(__filename);
 const ROOT = path.resolve(__dirname, '..');
 const require = createRequire(import.meta.url);
 
-const LOCALES_9 = ['zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'es', 'fr', 'de', 'tr'];
-const NON_CJK_6 = ['en', 'ko', 'es', 'fr', 'de', 'tr'];
+const LOCALES_2 = ['vi', 'en'];
 const CJK_RE = /[\u3400-\u9FFF\uF900-\uFAFF]/;
 const BANNED_RE = /八方旅人|octopath/i;
 
@@ -290,12 +289,11 @@ function makeMiniDoc() {
   return doc;
 }
 
-// ── P0-1: host-i18n-runtime.js 土耳其语零中文注入守卫 ──
-test('P0-1: host-i18n-runtime.js injects 0 Chinese into tr locale while preserving zh-CN', () => {
+// ── P0-1: host-i18n-runtime.js 越语/英语 0 CJK 注入与 cross-TextNode 改写守卫 ──
+test('P0-1: host-i18n-runtime.js injects 0 Chinese into vi locale with Type/Also-includes localization', () => {
   const revSrc = fs.readFileSync(path.join(ROOT, 'vendor', 'host-i18n', 'reverse-patterns.js'), 'utf8');
   const rtSrc = fs.readFileSync(path.join(ROOT, 'vendor', 'host-i18n', 'host-i18n-runtime.js'), 'utf8');
-  const trDict = JSON.parse(fs.readFileSync(path.join(ROOT, 'vendor', 'host-i18n', 'tr.json'), 'utf8'));
-  const zhDict = JSON.parse(fs.readFileSync(path.join(ROOT, 'vendor', 'host-i18n', 'zh-CN.json'), 'utf8'));
+  const viDict = JSON.parse(fs.readFileSync(path.join(ROOT, 'vendor', 'host-i18n', 'vi.json'), 'utf8'));
 
   const runForLocale = (locale, dict) => {
     const doc = makeMiniDoc();
@@ -348,19 +346,15 @@ test('P0-1: host-i18n-runtime.js injects 0 Chinese into tr locale while preservi
     return out;
   };
 
-  const trOut = runForLocale('tr', trDict);
-  assert.equal(CJK_RE.test(trOut.alertText), false, `tr plan-command-fyi-alert leaked Chinese: ${trOut.alertText}`);
-  assert.equal(CJK_RE.test(trOut.incText), false, `tr Also-includes leaked Chinese: ${trOut.incText}`);
-  assert.ok(trOut.alertText.includes('Yazın'), `tr alert should translate Type -> Yazın, got: ${trOut.alertText}`);
-  assert.equal(trOut.incText.includes('在此项目中工作时'), false, 'tr must not receive Chinese sandwich rewrite');
-
-  const zhOut = runForLocale('zh-CN', zhDict);
-  assert.ok(zhOut.alertText.includes('输入'), `zh-CN alert must still inject 输入, got: ${zhOut.alertText}`);
-  assert.ok(zhOut.incText.includes('在此项目中工作时，也包含'), `zh-CN sandwich rewrite must stay intact, got: ${zhOut.incText}`);
+  const viOut = runForLocale('vi', viDict);
+  assert.equal(CJK_RE.test(viOut.alertText), false, `vi plan-command-fyi-alert leaked Chinese: ${viOut.alertText}`);
+  assert.equal(CJK_RE.test(viOut.incText), false, `vi Also-includes leaked Chinese: ${viOut.incText}`);
+  assert.ok(viOut.alertText.includes('Nhập'), `vi alert should translate Type -> Nhập, got: ${viOut.alertText}`);
+  assert.ok(viOut.incText.includes('Cũng bao gồm') && viOut.incText.includes('khi làm việc trong dự án này.'), `vi sandwich rewrite missing, got: ${viOut.incText}`);
 });
 
-// ── P0-2: settings-panel.js STORAGE_WB_UI 9 语完备（含 tr）──
-test('P0-2: settings-panel.js STORAGE_WB_UI supports all 9 locales with 0 CJK in non-CJK locales', () => {
+// ── P0-2: settings-panel.js STORAGE_WB_UI vi + en 完备 ──
+test('P0-2: settings-panel.js STORAGE_WB_UI supports vi + en with 0 CJK', () => {
   const src = fs.readFileSync(path.join(ROOT, 'settings-panel.js'), 'utf8');
   const m = src.match(/const STORAGE_WB_UI = O\.freeze\(\{[\s\S]*?\n  \}\);\s*\n\s*const getStorageWbUi = [\s\S]*?\n  \};/);
   assert.ok(m, 'STORAGE_WB_UI and getStorageWbUi must exist in settings-panel.js');
@@ -370,22 +364,20 @@ test('P0-2: settings-panel.js STORAGE_WB_UI supports all 9 locales with 0 CJK in
   assert.equal(Object.prototype.hasOwnProperty.call(ui, 'yue'), false, 'no standalone yue in STORAGE_WB_UI');
   const baseKeys = Object.keys(ui.en).sort();
   assert.ok(baseKeys.length >= 10);
-  for (const lang of LOCALES_9) {
+  for (const lang of LOCALES_2) {
     assert.ok(ui[lang], `STORAGE_WB_UI missing ${lang}`);
     assert.deepEqual(Object.keys(ui[lang]).sort(), baseKeys, `STORAGE_WB_UI keys mismatch for ${lang}`);
     const dumped = JSON.stringify(ui[lang]);
     assert.equal(BANNED_RE.test(dumped), false, `banned word in STORAGE_WB_UI.${lang}`);
-    if (NON_CJK_6.includes(lang)) {
-      assert.equal(CJK_RE.test(dumped), false, `CJK leak in STORAGE_WB_UI.${lang}: ${dumped}`);
-    }
+    assert.equal(CJK_RE.test(dumped), false, `CJK leak in STORAGE_WB_UI.${lang}: ${dumped}`);
     assert.strictEqual(ctx.getStorageWbUi(lang), ui[lang], `getStorageWbUi(${lang}) must resolve to ui[${lang}]`);
   }
-  assert.notEqual(ui.tr.summary, ui.en.summary, 'tr STORAGE_WB_UI.summary must be localized Turkish');
-  assert.ok(ui.tr.summary.includes('Depolama'), 'tr STORAGE_WB_UI.summary should be Turkish');
+  assert.notEqual(ui.vi.summary, ui.en.summary, 'vi STORAGE_WB_UI.summary must be localized Vietnamese');
+  assert.ok(ui.vi.summary.includes('lưu trữ'), 'vi STORAGE_WB_UI.summary should be Vietnamese');
 });
 
-// ── P0-3: usage-core.js 9 语全覆盖（含 tr）且 Ch12 不超预算 ──
-test('P0-3: usage-core.js covers all 9 locales including tr with 0 CJK in non-CJK locales', () => {
+// ── P0-3: usage-core.js vi + en 全覆盖且 Ch12 不超预算 ──
+test('P0-3: usage-core.js covers vi + en with 0 CJK', () => {
   const usageCore = require('../usage-core.js');
   const cdp = require('../cdp.js');
   const nowMs = Date.UTC(2026, 4, 10, 12, 0, 0);
@@ -403,7 +395,7 @@ test('P0-3: usage-core.js covers all 9 locales including tr with 0 CJK in non-CJ
   const okGroup = { id: 'g', windows: { '5h': { remaining: 0.85, resetAt: nowMs + 7200000 } } };
   const idleGroup = { id: 'g', windows: { '5h': { remaining: 1, resetAt: nowMs + 7200000 } } };
 
-  for (const lang of LOCALES_9) {
+  for (const lang of LOCALES_2) {
     assert.equal(usageCore.resolveLang(lang), lang);
     const vals = [
       usageCore.homeRangeLabel('all', lang),
@@ -425,52 +417,44 @@ test('P0-3: usage-core.js covers all 9 locales including tr with 0 CJK in non-CJ
     for (const v of vals) {
       assert.ok(typeof v === 'string' && v.length > 0, `usage-core empty string for ${lang}`);
       assert.equal(BANNED_RE.test(v), false, `banned word in usage-core (${lang}): ${v}`);
-      if (NON_CJK_6.includes(lang)) {
-        assert.equal(CJK_RE.test(v), false, `CJK leak in usage-core (${lang}): ${v}`);
-      }
+      assert.equal(CJK_RE.test(v), false, `CJK leak in usage-core (${lang}): ${v}`);
     }
   }
-  // Confirm tr is genuinely Turkish, not English fallback
-  assert.equal(usageCore.homeRangeLabel('all', 'tr'), 'Tümü');
-  assert.notEqual(usageCore.quotaGroupLabel({}, 'tr'), usageCore.quotaGroupLabel({}, 'en'));
-  assert.notEqual(usageCore.shortEta(0, 'tr'), usageCore.shortEta(0, 'en'));
-  assert.ok(usageCore.shortEta(3720000, 'tr').includes('sa'), 'tr ETA should use sa');
-  assert.ok(usageCore.aggregateUsageRollup(sampleRecs, 'all', 0.01, 'tr', new Date(nowMs)).funBook.includes('token kullandınız'));
+  assert.equal(usageCore.homeRangeLabel('all', 'vi'), 'Tất cả');
+  assert.notEqual(usageCore.quotaGroupLabel({}, 'vi'), usageCore.quotaGroupLabel({}, 'en'));
+  assert.notEqual(usageCore.shortEta(0, 'vi'), usageCore.shortEta(0, 'en'));
+  assert.ok(usageCore.shortEta(3720000, 'vi').includes('giờ'), 'vi ETA should use giờ');
+  assert.ok(usageCore.aggregateUsageRollup(sampleRecs, 'all', 0.01, 'vi', new Date(nowMs)).funBook.includes('lượng token'));
 
-  const ch12 = cdp.buildHomeStudioChannelExpression({ language: 'tr' }, { noDiskCache: true });
+  const ch12 = cdp.buildHomeStudioChannelExpression({ language: 'vi' }, { noDiskCache: true });
   assert.ok(Buffer.byteLength(ch12, 'utf8') <= 57344, `Ch12 homeStudio exceeded 57,344 B: ${Buffer.byteLength(ch12, 'utf8')}`);
 });
 
-// ── P0-4: sidebar-client.js + sidebar-i18n.json + Ch3 全 9 语独立切换不掉简中 ──
-test('P0-4: sidebar-client + sidebar-i18n.json + Ch3 support all 9 locales independently with 0 CJK leaks', async () => {
+// ── P0-4: sidebar-client.js + sidebar-i18n.json + Ch3 vi + en 独立切换 ──
+test('P0-4: sidebar-client + sidebar-i18n.json + Ch3 support vi + en independently with 0 CJK leaks', async () => {
   const cdp = require('../cdp.js');
   const dictPath = path.join(ROOT, 'vendor', 'sidebar-studio', 'sidebar-i18n.json');
   const clientSrc = fs.readFileSync(path.join(ROOT, 'vendor', 'sidebar-studio', 'sidebar-client.js'), 'utf8');
   const dict = JSON.parse(fs.readFileSync(dictPath, 'utf8'));
 
   assert.equal(Object.prototype.hasOwnProperty.call(dict, 'yue'), false, 'no standalone yue in sidebar-i18n.json');
-  assert.equal(/const\s+isEn\s*=\s*getCurrentLang\(\)\s*===\s*['"]en['"]/.test(clientSrc), false, 'isEn binary check must be removed');
   assert.equal(/content:"[^"]*[\u3400-\u9FFF]/.test(clientSrc), false, 'CLIENT_CSS must not contain hardcoded Chinese content');
 
   const baseKeys = Object.keys(dict.en).sort();
   assert.ok(baseKeys.length >= 200);
-  for (const lang of LOCALES_9) {
+  for (const lang of LOCALES_2) {
     assert.ok(dict[lang], `sidebar-i18n.json missing ${lang}`);
     assert.deepEqual(Object.keys(dict[lang]).sort(), baseKeys, `sidebar-i18n.json key mismatch for ${lang}`);
     const dumped = JSON.stringify(dict[lang]);
     assert.equal(BANNED_RE.test(dumped), false, `banned word in sidebar-i18n.json.${lang}`);
-    if (NON_CJK_6.includes(lang)) {
-      assert.equal(CJK_RE.test(dumped), false, `CJK leak in sidebar-i18n.json.${lang}`);
-    }
-    if (lang !== 'zh-CN') {
-      assert.notEqual(dict[lang].newChat, dict['zh-CN'].newChat, `${lang} newChat must not fall back to zh-CN`);
-      assert.notEqual(dict[lang].polTitle, dict['zh-CN'].polTitle, `${lang} polTitle must not fall back to zh-CN`);
-    }
+    assert.equal(CJK_RE.test(dumped), false, `CJK leak in sidebar-i18n.json.${lang}`);
   }
+  assert.notEqual(dict.vi.newChat, dict.en.newChat, 'vi newChat must be localized');
+  assert.notEqual(dict.vi.polTitle, dict.en.polTitle, 'vi polTitle must be localized');
 
-  // Runtime test across all 9 locales via real Ch3 expression
+  // Runtime test across vi & en via real Ch3 expression
   const { SIDEBAR_BINDING } = require('../src/config/schema.cjs');
-  for (const lang of LOCALES_9) {
+  for (const lang of LOCALES_2) {
     const ch3 = cdp.buildSidebarStudioExpression(null, null, { noDiskCache: true, config: { sidebarStudio: 'on', language: lang } });
     const bytes = Buffer.byteLength(ch3, 'utf8');
     assert.ok(bytes > 20000 && bytes <= 147456, `Ch3 (${lang}) out of budget: ${bytes} B`);
@@ -569,61 +553,47 @@ test('P0-4: sidebar-client + sidebar-i18n.json + Ch3 support all 9 locales indep
     assert.ok(modal.textContent.includes(dict[lang].polTitle), `Ch3 (${lang}) modal missing polTitle "${dict[lang].polTitle}"`);
     const styleEl = doc.head.querySelector('#ag-prism-sidebar-studio-css');
     assert.ok(styleEl && styleEl.textContent.includes(JSON.stringify(dict[lang].phAskShort)), `Ch3 (${lang}) CSS var missing localized placeholder`);
-    if (NON_CJK_6.includes(lang)) {
-      assert.equal(CJK_RE.test(renderedText), false, `Ch3 (${lang}) rendered DOM leaked Chinese:\n${renderedText.slice(0, 300)}`);
-    }
-    if (lang !== 'zh-CN') {
-      assert.equal(pane.textContent.includes('新建对话'), false, `Ch3 (${lang}) must not fall back to zh-CN`);
-      assert.equal(modal.textContent.includes('Chat 能力与扩展'), false, `Ch3 (${lang}) modal must not fall back to zh-CN`);
+    assert.equal(CJK_RE.test(renderedText), false, `Ch3 (${lang}) rendered DOM leaked Chinese:\n${renderedText.slice(0, 300)}`);
+    if (lang === 'en') {
+      assert.equal(pane.textContent.includes('Chat mới'), false, 'Ch3 (en) must not fall back to vi');
+      assert.equal(modal.textContent.includes('Khả năng & Tiện ích Chat'), false, 'Ch3 (en) modal must not fall back to vi');
     }
     sandbox.__agPrismSidebar?.destroy?.();
   }
 });
 
 // ── P1-5: periodic-2d-view.js & periodic-picker.js + periodic-i18n-9loc.js ──
-test('P1-5: periodic-2d-view & 3D periodic-picker support all 9 locales, accents, and zh-TW Traditional elements', () => {
+test('P1-5: periodic-2d-view & 3D periodic-picker support vi + en with 0 CJK', () => {
   const cdp = require('../cdp.js');
   const p2dSrc = fs.readFileSync(path.join(ROOT, 'vendor', 'periodic-picker', 'periodic-2d-view.js'), 'utf8');
   const i18n9 = require('../vendor/periodic-picker/periodic-i18n-9loc.js');
 
-  // 1) periodic-2d-view.js accents, localized mkEff & zh-TW element map
-  assert.equal(p2dSrc.includes('EFF_EN'), false, 'periodic-2d-view.js must not reuse English EFF_EN for es/fr');
-  assert.ok(p2dSrc.includes('Periódica') && p2dSrc.includes('Mín.') && p2dSrc.includes('Máx.') && p2dSrc.includes('rápido'), 'es must include proper accents');
-  assert.ok(p2dSrc.includes('Sélecteur') && p2dSrc.includes('réflexion') && p2dSrc.includes('Arrêt'), 'fr must include proper accents');
-  assert.ok(p2dSrc.includes('schließen') && p2dSrc.includes('Übergangsmetall') && p2dSrc.includes('Prüfung'), 'de must include proper umlauts/eszett');
-  assert.ok(p2dSrc.includes('Düşük') && p2dSrc.includes('Yüksek') && p2dSrc.includes('Kapalı'), 'tr must include Turkish diacritics');
-  assert.ok(p2dSrc.includes('ZH_TW_EL_MAP') && p2dSrc.includes('矽') && p2dSrc.includes('氫'), '2D view must map Traditional element names for zh-TW');
+  // 1) periodic-2d-view.js vi accents & copy
+  assert.ok(p2dSrc.includes('Bảng tuần hoàn') && p2dSrc.includes('Mức độ suy nghĩ'), 'periodic-2d-view.js must include Vietnamese copy');
+  assert.ok(p2dSrc.includes('Phi kim hoạt động') && p2dSrc.includes('Kim loại chuyển tiếp'), 'periodic-2d-view.js must include Vietnamese element groups');
 
-  // 2) periodic-i18n-9loc.js all 9 locales + 0 CJK in non-CJK + zh-TW Traditional element conversion
+  // 2) periodic-i18n-9loc.js vi + en + 0 CJK
   assert.equal(Object.prototype.hasOwnProperty.call(i18n9.PACKS, 'yue'), false);
-  assert.equal(i18n9.toZhTwElement('氢'), '氫');
-  assert.equal(i18n9.toZhTwElement('硅'), '矽');
-  assert.equal(i18n9.toZhTwElement('铁'), '鐵');
-  for (const lang of LOCALES_9) {
+  for (const lang of LOCALES_2) {
     const pk = i18n9.getPack(lang);
     assert.ok(pk && pk.groups && pk.eff && pk.elTag && pk.elLore && pk.elScenes && pk.auxTag && pk.auxScenes, `missing pack fields for ${lang}`);
     const dumped = JSON.stringify(pk);
     assert.equal(BANNED_RE.test(dumped), false, `banned word in periodic-i18n-9loc.${lang}`);
-    if (NON_CJK_6.includes(lang)) {
-      assert.equal(CJK_RE.test(dumped), false, `CJK leak in periodic-i18n-9loc.${lang}`);
-    }
+    assert.equal(CJK_RE.test(dumped), false, `CJK leak in periodic-i18n-9loc.${lang}`);
     // Verify sliceRuntimeScript works and Ch8 3D fits budget
     const sliceJs = i18n9.sliceRuntimeScript(lang);
     const sb = {};
     sb.globalThis = sb;
     sb.window = sb;
     vm.runInNewContext(sliceJs, sb);
-    assert.ok(sb.__agPeriodicI18n9Loc && typeof sb.__agPeriodicI18n9Loc.toZhTwElement === 'function');
-    if (lang === 'zh-TW') {
-      assert.equal(sb.__agPeriodicI18n9Loc.toZhTwElement('硅'), '矽');
-    }
+    assert.ok(sb.__agPeriodicI18n9Loc && typeof sb.__agPeriodicI18n9Loc.getPack === 'function');
     const ch8 = cdp.buildPeriodicPickerExpression({ language: lang, periodicModelPicker: 'keyboard3d' }, { noDiskCache: true });
     assert.ok(Buffer.byteLength(ch8, 'utf8') <= 839680, `Ch8 3D (${lang}) exceeded 839,680 B: ${Buffer.byteLength(ch8, 'utf8')}`);
   }
 });
 
-// ── P1-6: effort-slider/effort-i18n.js & upstream-client.js 9 语全覆盖 ──
-test('P1-6: effort-slider supports all 9 locales in settings panel with 0 CJK in non-CJK locales', () => {
+// ── P1-6: effort-slider/effort-i18n.js & upstream-client.js vi + en ──
+test('P1-6: effort-slider supports vi + en in settings panel with 0 CJK', () => {
   const effortI18n = require('../vendor/effort-slider/effort-i18n.js');
   const upstreamSrc = fs.readFileSync(path.join(ROOT, 'vendor', 'effort-slider', 'upstream-client.js'), 'utf8');
   const cdp = require('../cdp.js');
@@ -633,24 +603,18 @@ test('P1-6: effort-slider supports all 9 locales in settings panel with 0 CJK in
   assert.equal(Object.prototype.hasOwnProperty.call(table, 'yue'), false);
   const baseKeys = Object.keys(table.en).sort();
   assert.ok(baseKeys.length >= 16);
-  for (const lang of LOCALES_9) {
+  for (const lang of LOCALES_2) {
     const pk = effortI18n.getPack(lang);
     assert.ok(pk, `effort-i18n missing ${lang}`);
     assert.deepEqual(Object.keys(pk).sort(), baseKeys, `effort-i18n key mismatch for ${lang}`);
     const dumped = JSON.stringify(pk);
     assert.equal(BANNED_RE.test(dumped), false, `banned word in effort-i18n.${lang}`);
-    if (NON_CJK_6.includes(lang)) {
-      assert.equal(CJK_RE.test(dumped), false, `CJK leak in effort-i18n.${lang}`);
-    }
-    if (lang !== 'zh-CN' && lang !== 'en') {
-      assert.notEqual(pk.closeBtn, table.en.closeBtn, `${lang} effort-i18n.closeBtn must be localized`);
-      assert.notEqual(pk.closeBtn, table['zh-CN'].closeBtn, `${lang} effort-i18n.closeBtn must not fall back to zh-CN`);
-      assert.notEqual(pk.resetBtn, table['zh-CN'].resetBtn, `${lang} effort-i18n.resetBtn must not fall back to zh-CN`);
-      assert.notEqual(pk.motionLbl, table['zh-CN'].motionLbl, `${lang} effort-i18n.motionLbl must not fall back to zh-CN`);
-    }
+    assert.equal(CJK_RE.test(dumped), false, `CJK leak in effort-i18n.${lang}`);
   }
-  assert.equal(/function openSettingsPanel[\s\S]*?const zh = isZh\(\);/.test(upstreamSrc), false, 'openSettingsPanel must not use binary zh check');
-  const ch14 = cdp.buildEffortSliderChannelExpression({ language: 'tr' }, { noDiskCache: true });
+  assert.notEqual(table.vi.closeBtn, table.en.closeBtn, 'vi effort-i18n.closeBtn must be localized');
+  assert.notEqual(table.vi.resetBtn, table.en.resetBtn, 'vi effort-i18n.resetBtn must be localized');
+  assert.notEqual(table.vi.motionLbl, table.en.motionLbl, 'vi effort-i18n.motionLbl must be localized');
+  const ch14 = cdp.buildEffortSliderChannelExpression({ language: 'vi' }, { noDiskCache: true });
   assert.ok(Buffer.byteLength(ch14, 'utf8') <= 131072, `Ch14 effortSlider exceeded 131,072 B: ${Buffer.byteLength(ch14, 'utf8')}`);
 });
 
@@ -662,15 +626,15 @@ test('Hot-switch language cfgSig convergence, disk/mem cache isolation, and keyb
   assert.ok(sbSpec && ppSpec);
 
   // 1) cfgSig 必须随语言变化（兼容未传 language 的旧单测调用）
-  assert.equal(sbSpec.cfgSig({ sidebarStudio: 'off', language: 'ja' }), 'off');
+  assert.equal(sbSpec.cfgSig({ sidebarStudio: 'off', language: 'vi' }), 'off');
   assert.equal(sbSpec.cfgSig({ sidebarStudio: 'on' }), 'on');
-  assert.equal(ppSpec.cfgSig({ periodicModelPicker: 'off', language: 'ja' }), 'off');
-  assert.equal(ppSpec.cfgSig({ periodicModelPicker: 'standard', language: 'ja' }), 'standard');
+  assert.equal(ppSpec.cfgSig({ periodicModelPicker: 'off', language: 'vi' }), 'off');
+  assert.equal(ppSpec.cfgSig({ periodicModelPicker: 'standard', language: 'vi' }), 'standard');
   assert.equal(ppSpec.cfgSig({ periodicModelPicker: 'keyboard3d' }), 'keyboard3d');
 
   const sbSigs = new Set();
   const ppSigs = new Set();
-  for (const lang of [...LOCALES_9, 'auto']) {
+  for (const lang of [...LOCALES_2, 'auto']) {
     const sSig = sbSpec.cfgSig({ sidebarStudio: 'on', language: lang });
     const pSig = ppSpec.cfgSig({ periodicModelPicker: 'keyboard3d', language: lang });
     assert.equal(sSig, lang === 'auto' ? 'on' : `on:${lang}`);
@@ -678,8 +642,8 @@ test('Hot-switch language cfgSig convergence, disk/mem cache isolation, and keyb
     sbSigs.add(sSig);
     ppSigs.add(pSig);
   }
-  assert.equal(sbSigs.size, 10, 'sidebar.cfgSig must distinguish all 9 locales + auto');
-  assert.equal(ppSigs.size, 10, 'periodicPicker.cfgSig (keyboard3d) must distinguish all 9 locales + auto');
+  assert.equal(sbSigs.size, 3, 'sidebar.cfgSig must distinguish vi, en, and auto');
+  assert.equal(ppSigs.size, 3, 'periodicPicker.cfgSig (keyboard3d) must distinguish vi, en, and auto');
 
   // 2) 同盘缓存路径 + 内存缓存跨语言连续编译绝不串语
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'prism-i18n-cache-'));
@@ -687,7 +651,7 @@ test('Hot-switch language cfgSig convergence, disk/mem cache isolation, and keyb
   try {
     const sbHashes = new Map();
     const ppHashes = new Map();
-    for (const lang of ['zh-CN', 'ja', 'tr', 'zh-TW', 'en', 'zh-CN']) {
+    for (const lang of ['vi', 'en', 'vi']) {
       const sbExpr = cdp.buildSidebarStudioExpression(null, null, { cachePath, config: { sidebarStudio: 'on', language: lang } });
       const sbHash = (sbExpr.match(/const sidebarHash = "([^"]+)"/) || [])[1] || '';
       assert.ok(sbHash, `Ch3 (${lang}) must emit sidebarHash`);
@@ -718,10 +682,10 @@ test('Hot-switch language cfgSig convergence, disk/mem cache isolation, and keyb
   }
 
   // 3) 端到端验证 runBroadcastConfigRefresh：3D 全量已投递状态下热切 language 必须拆旧全量、复位 periodicPickerFullDelivered 并重挂轻桩
-  const stubExpr = cdp.buildPeriodicPickerStubExpression({ periodicModelPicker: 'keyboard3d', language: 'zh-CN' }, { noDiskCache: true });
+  const stubExpr = cdp.buildPeriodicPickerStubExpression({ periodicModelPicker: 'keyboard3d', language: 'vi' }, { noDiskCache: true });
   const stubHash = (stubExpr.match(/const targetHash = "([^"]+)"/) || [])[1] || 'stubhash';
-  const prevSig = computeSpecCfgSig(ppSpec, { periodicModelPicker: 'keyboard3d', language: 'zh-CN' }, stubHash);
-  const nextCfg = { ...cdp.DEFAULT_CONFIG, periodicModelPicker: 'keyboard3d', language: 'ja', sidebarStudio: 'off', hostLocalization: 'off' };
+  const prevSig = computeSpecCfgSig(ppSpec, { periodicModelPicker: 'keyboard3d', language: 'vi' }, stubHash);
+  const nextCfg = { ...cdp.DEFAULT_CONFIG, periodicModelPicker: 'keyboard3d', language: 'en', sidebarStudio: 'off', hostLocalization: 'off' };
   const evalCalls = [];
   const entry = {
     session: {
@@ -779,7 +743,7 @@ test('Hot-switch language cfgSig convergence, disk/mem cache isolation, and keyb
   await runBroadcastConfigRefresh(orch);
 
   assert.equal(entry.periodicPickerFullDelivered, false, 'Hot-switching language in keyboard3d must reset periodicPickerFullDelivered');
-  assert.equal(entry.lastPeriodicPickerSig, `keyboard3d:ja:${stubHash}`, 'lastPeriodicPickerSig must update to new language ja');
+  assert.equal(entry.lastPeriodicPickerSig, `keyboard3d:en:${stubHash}`, 'lastPeriodicPickerSig must update to new language en');
   const cleanupCallIdx = evalCalls.findIndex((s) => s.includes('__agPeriodicFullLoaded') && s.includes('__agPeriodicI18n9Loc') && s.includes("status: 'off'"));
   const stubReevalIdx = evalCalls.findIndex((s, i) => i > cleanupCallIdx && s.includes('__agPrismPeriodicStub'));
   assert.ok(cleanupCallIdx >= 0, 'Must evaluate Ch8 full cleanup expression before re-arming stub on 3D language hot-switch');

@@ -16,8 +16,7 @@ const ROOT = path.resolve(import.meta.dirname, '..');
 const wallpaperClientMod = require(path.join(ROOT, 'vendor', 'wallpaper', 'wallpaper-client.js'));
 const wallpaperSettingsUiMod = require(path.join(ROOT, 'vendor', 'wallpaper', 'wallpaper-settings-ui.js'));
 
-const CANONICAL_9_LOCALES = ['zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'es', 'fr', 'de', 'tr'];
-const NON_CJK_LOCALES = ['en', 'ko', 'es', 'fr', 'de', 'tr'];
+const CANONICAL_2_LOCALES = ['vi', 'en'];
 const CJK_RE = /[\u3400-\u9FFF\uF900-\uFAFF]/;
 
 function makeValidMp4Buffer(payloadLen = 256) {
@@ -291,13 +290,11 @@ test('Wallpaper conversation scrim (convOverlay): default preserves 52%/66% them
   client.applyConfig({ enabled: true, mediaPath: 'C:/wp.png', mediaType: 'image', mediaUrl: 'http://127.0.0.1:45555/wallpaper/aa/1', convOverlay: 0.18, rev: 1 });
   assert.equal(env.body.style.getPropertyValue('--ag-prism-wp-conv-scrim'), '18%');
 
-  // 3) Settings UI 9-locale completeness (0 CJK in non-CJK locales) + slider interaction to 0%
-  for (const loc of CANONICAL_9_LOCALES) {
+  // 3) Settings UI 2-locale completeness (vi + en, 0 CJK in both locales) + slider interaction to 0%
+  for (const loc of CANONICAL_2_LOCALES) {
     const pack = wallpaperSettingsUiMod.WALLPAPER_I18N[loc];
     assert.ok(pack && typeof pack.convOverlayLabel === 'string' && pack.convOverlayLabel.length > 0, `Missing convOverlayLabel in locale ${loc}`);
-    if (NON_CJK_LOCALES.includes(loc)) {
-      assert.equal(CJK_RE.test(pack.convOverlayLabel), false, `Non-CJK locale ${loc} convOverlayLabel must have 0 CJK: ${pack.convOverlayLabel}`);
-    }
+    assert.equal(CJK_RE.test(pack.convOverlayLabel), false, `Locale ${loc} convOverlayLabel must have 0 CJK: ${pack.convOverlayLabel}`);
   }
 
   const savedPatches = [];
@@ -314,7 +311,7 @@ test('Wallpaper conversation scrim (convOverlay): default preserves 52%/66% them
   };
   const slot = env.mk('div', { 'data-testid': 'prism-wallpaper-slot' });
   env.body.appendChild(slot);
-  const ui = wallpaperSettingsUiMod.mountWallpaperUi(slot, { window: env.win, document: env.doc, lang: 'zh-CN' });
+  const ui = wallpaperSettingsUiMod.mountWallpaperUi(slot, { window: env.win, document: env.doc, lang: 'vi' });
   const slider = ui.root.querySelector('[data-testid="prism-wp-conv-overlay"]');
   assert.ok(slider, 'Wallpaper settings UI must render prism-wp-conv-overlay slider');
   assert.equal(slider.min, '0');

@@ -6,10 +6,10 @@ import crypto from 'node:crypto';
 export const ALLOWED_MT_HOSTS = Object.freeze(
   new Set(['translate.googleapis.com', 'www.bing.com'])
 );
-export const GTX_TARGET_LANG_MAP = Object.freeze({ 'zh-CN': 'zh-CN', 'zh-TW': 'zh-TW', en: 'en', ja: 'ja', ko: 'ko', es: 'es', fr: 'fr', de: 'de', tr: 'tr' });
-export const BING_TARGET_LANG_MAP = Object.freeze({ 'zh-CN': 'zh-Hans', 'zh-TW': 'zh-Hant', en: 'en', ja: 'ja', ko: 'ko', es: 'es', fr: 'fr', de: 'de', tr: 'tr' });
+export const GTX_TARGET_LANG_MAP = Object.freeze({ en: 'en', vi: 'vi' });
+export const BING_TARGET_LANG_MAP = Object.freeze({ en: 'en', vi: 'vi' });
 
-const GTX_PROBE = 'https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=zh-CN&dt=t&q=ok';
+const GTX_PROBE = 'https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=vi&dt=t&q=ok';
 const BING_PAGE = 'https://www.bing.com/translator';
 const BING_TR = 'https://www.bing.com/ttranslatev3';
 const UA = Object.freeze({ 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36 Edg/131.0.0.0' });
@@ -17,17 +17,14 @@ const REQ_MS = 9000;
 
 function normLang(lang) {
   const s = String(lang || '').trim().toLowerCase().replace(/_/g, '-');
-  if (!s || s === 'auto' || s === 'yue' || s.startsWith('yue-') || s === 'zh-yue' || s.includes('cantonese')) return 'zh-CN';
-  if (/^zh-(tw|hk|mo|hant)/.test(s) || s === 'tw' || s === 'hant') return 'zh-TW';
-  if (/^zh(?:\b|-)/.test(s)) return 'zh-CN';
-  for (const [re, code] of [[/^(ja|jp)(?:\b|-)|^japanese$/, 'ja'], [/^(ko|kr)(?:\b|-)|^korean$/, 'ko'], [/^es(?:\b|-)|^spanish$/, 'es'], [/^fr(?:\b|-)|^french$/, 'fr'], [/^de(?:\b|-)|^german$/, 'de'], [/^tr(?:\b|-)|^turkish$|^türkçe$/, 'tr'], [/^en(?:\b|-)|^english$/, 'en']]) {
-    if (re.test(s)) return code;
-  }
-  return 'zh-CN';
+  if (!s || s === 'auto') return 'vi';
+  if (/^vi(?:\b|-)|^vietnamese$|^tieng[- ]viet$|^tiếng[- ]việt$/.test(s)) return 'vi';
+  if (/^en(?:\b|-)|^english$/.test(s)) return 'en';
+  return 'vi';
 }
 
-export const mapGtxTargetLang = (lang) => GTX_TARGET_LANG_MAP[normLang(lang)] || 'zh-CN';
-export const mapBingTargetLang = (lang) => BING_TARGET_LANG_MAP[normLang(lang)] || 'zh-Hans';
+export const mapGtxTargetLang = (lang) => GTX_TARGET_LANG_MAP[normLang(lang)] || 'vi';
+export const mapBingTargetLang = (lang) => BING_TARGET_LANG_MAP[normLang(lang)] || 'vi';
 
 export function assertAllowedMtUrl(rawUrl) {
   let u;
@@ -318,7 +315,7 @@ export class MachineTranslateClient {
     return Object.assign(new Error(`Machine translate failed: ${last?.error || sum || 'no available route'}`), { status: last?.status || 0, routeErrors: rows });
   }
 
-  async translateBatch(text, targetLang = 'zh-CN', sig = null) {
+  async translateBatch(text, targetLang = 'vi', sig = null) {
     if (sig?.aborted) throw new Error('Translation aborted');
     const { masked, spans, tag } = maskCode(String(text || ''));
     if (!masked.trim()) return '';

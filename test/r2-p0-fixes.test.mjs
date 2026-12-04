@@ -216,24 +216,22 @@ test('P0 Bug B (Filter & RPC): .gemini code/doc subtrees are allowed while all c
   }
 });
 
-test('P0 Bug B (Client UI): inline-diff-client renders explicit 8-locale privacy hint on blocked_sensitive with 0 CJK leaks in non-CJK locales & 0 innerHTML', async () => {
+test('P0 Bug B (Client UI): inline-diff-client renders explicit vi + en privacy hint on blocked_sensitive with 0 CJK leaks & 0 innerHTML', async () => {
   const clientSrc = fs.readFileSync(path.join(ROOT, 'vendor', 'inline-diff', 'inline-diff-client.js'), 'utf8');
   assert.equal(clientSrc.includes('innerHTML'), false, 'inline-diff-client.js must contain 0 innerHTML');
 
-  // Verify 8-locale completeness & 0 CJK in non-CJK locales for inlineDiffSensitive
+  // Verify vi + en completeness & 0 CJK for inlineDiffSensitive
   const m = /inlineDiffSensitive\s*:\s*\{([\s\S]*?)\},/.exec(clientSrc);
   assert.ok(m, 'inlineDiffSensitive must be declared in DIFF_FALLBACK');
   const block = m[1];
   const CJK_RE = /[\u3400-\u9FFF\uF900-\uFAFF]/;
-  for (const loc of ['zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'es', 'fr', 'de']) {
-    const lm = new RegExp(`['"]?${loc}['"]?\\s*:\\s*'([^']+)'`).exec(block);
-    assert.ok(lm && lm[1].length > 8, `inlineDiffSensitive[${loc}] missing or empty`);
-    if (['en', 'ko', 'es', 'fr', 'de'].includes(loc)) {
-      assert.equal(CJK_RE.test(lm[1]), false, `inlineDiffSensitive[${loc}] must contain 0 CJK chars: ${lm[1]}`);
-    }
+  for (const loc of ['vi', 'en']) {
+    const lm = new RegExp(`['"]?${loc}['"]?\\s*:\\s*(['"])((?:\\\\.|(?!\\1)[^\\\\])+)\\1`).exec(block);
+    assert.ok(lm && lm[2].length > 8, `inlineDiffSensitive[${loc}] missing or empty`);
+    assert.equal(CJK_RE.test(lm[2]), false, `inlineDiffSensitive[${loc}] must contain 0 CJK chars: ${lm[2]}`);
   }
 
-  // Runtime DOM test: blocked_sensitive RPC response renders explicit Chinese privacy notice instead of generic noPreview
+  // Runtime DOM test: blocked_sensitive RPC response renders explicit Vietnamese privacy notice instead of generic noPreview
   const makeNode = (tag, attrs = {}) => {
     const am = new Map(Object.entries(attrs));
     const kids = [];
@@ -279,7 +277,7 @@ test('P0 Bug B (Client UI): inline-diff-client renders explicit 8-locale privacy
     };
     return n;
   };
-  const html = makeNode('html', { 'data-ag-cs-lang': 'zh-CN' });
+  const html = makeNode('html', { 'data-ag-cs-lang': 'vi' });
   const head = makeNode('head');
   const body = makeNode('body');
   html.appendChild(head);
@@ -302,7 +300,7 @@ test('P0 Bug B (Client UI): inline-diff-client renders explicit 8-locale privacy
     },
   };
 
-  const client = inlineDiffClientMod.createInlineDiffClient({ win, doc, getLang: () => 'zh-CN' });
+  const client = inlineDiffClientMod.createInlineDiffClient({ win, doc, getLang: () => 'vi' });
   const col = makeNode('div', { class: 'flex flex-col' });
   const row = makeNode('div', {
     class: 'group flex w-full',
@@ -321,7 +319,7 @@ test('P0 Bug B (Client UI): inline-diff-client renders explicit 8-locale privacy
   assert.ok(emptyMsg, 'Expected .ag-cs-inline-diff-empty notice');
   assert.equal(
     emptyMsg.textContent,
-    '该文件受隐私安全规则保护，已跳过行内预览（可右键在侧栏查看）',
+    'Được bảo vệ bởi quy tắc riêng tư; đã bỏ qua xem trước trực tiếp (nhấp phải để xem ở thanh bên).',
     'blocked_sensitive must render explicit privacy-protection message'
   );
   client.destroy();

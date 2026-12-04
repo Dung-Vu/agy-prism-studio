@@ -44,20 +44,7 @@ const BRACKET_PLACEHOLDER_RE =
 const SELF_NARRATION_RE =
   /^(?:我(?:先|去|先去|现在去|去打开|去看看|去看下|去试下|去试试|自己去)|让我(?:先)?(?:去|自己去)|(?:let\s+me|i\s+will|i'll)\s+go\s+(?:check|look|test|try|open)\b)/i;
 
-// 严格互斥的简/繁高频特征字集合（不含简繁共用字）
-const SIMP_ONLY_RE = /[这们个说请让给对发会时过还开关验证设档实际显处点线与为么仅没记认种现动页选闭体国语]/g;
-const TRAD_ONLY_RE = /[這們個說請讓給對發會時過還開關驗證設檔實際顯處點線與為麼僅沒記認種現動頁選閉體國語]/g;
-
-// 西/法/德拉丁语系特征字符与常用词，避免西/法/德对话被误判覆写为英文
-const DE_DIACRITIC_RE = /[äöüßÄÖÜ]/g;
-const DE_WORD_RE =
-  /\b(?:der|die|das|und|oder|nicht|bitte|für|mit|von|den|dem|ein|eine|einen|ist|sind|wir|ich|kann|prüfe|prüfen|führe|ausführen|behebe|beheben|fehler|datei|änderungen|weiter)\b/gi;
-const FR_DIACRITIC_RE = /[çœæàâèêëîïôùûüÇŒÆÀÂÈÊËÎÏÔÙÛÜ]/g;
-const FR_WORD_RE =
-  /\b(?:le|la|les|des|du|une|pour|avec|dans|sur|pas|est|sont|nous|vous|merci|vérifie|vérifier|exécute|exécuter|corrige|corriger|fichier|erreur|cette|ceci|continue|continuer)\b/gi;
-const ES_DIACRITIC_RE = /[¿¡ñÑáéíóúÁÉÍÓÚ]/g;
-const ES_WORD_RE =
-  /\b(?:el|la|los|las|del|una|para|por|con|sin|pero|que|qué|cómo|esto|esta|este|favor|ejecuta|ejecutar|revisa|revisar|corrige|corregir|archivo|pruebas|prueba|código|errores|continúa|continuar)\b/gi;
+const VI_DIACRITIC_RE = /[\u0102\u0103\u0110\u0111\u0128\u0129\u0168\u0169\u01a0-\u01b0\u1ea0-\u1ef9]/g;
 
 // 过滤非对话专用模型（嵌入、语音、图像/视频生成、审核等），并优先排序低延迟轻量对话模型
 const NON_CHAT_MODEL_RE = new RegExp(
@@ -76,19 +63,11 @@ const NON_CHAT_MODEL_RE = new RegExp(
 );
 const FAST_CHAT_MODEL_RE = /(?:^|[-_/:.])(?:flash|mini|nano|haiku|deepseek-chat|turbo|lite)(?:$|[-_/:.\d])/i;
 
-// 规范 9 语语言码（zh-CN/zh-TW/en/ja/ko/es/fr/de/tr）
+// Normalize language code (vi / en)
 function normalizeSuggesterLang(raw, defaultLang = 'en') {
   const s = String(raw || '').trim().toLowerCase().replace(/_/g, '-');
   if (!s || s === 'auto') return defaultLang;
-  if (s === 'yue' || s.startsWith('yue-') || s === 'zh-yue' || s.includes('cantonese')) return 'zh-CN';
-  if (/^zh-(tw|hk|mo|hant)/.test(s) || s === 'tw' || s === 'hant') return 'zh-TW';
-  if (/^zh(?:\b|-)/.test(s)) return 'zh-CN';
-  if (/^(ja|jp)(?:\b|-)/.test(s) || s === 'japanese') return 'ja';
-  if (/^(ko|kr)(?:\b|-)/.test(s) || s === 'korean') return 'ko';
-  if (/^es(?:\b|-)/.test(s) || s === 'spanish') return 'es';
-  if (/^fr(?:\b|-)/.test(s) || s === 'french') return 'fr';
-  if (/^de(?:\b|-)/.test(s) || s === 'german') return 'de';
-  if (/^tr(?:\b|-)/.test(s) || s === 'turkish' || s === 'türkçe') return 'tr';
+  if (/^vi(?:\b|-)/.test(s) || s === 'vietnamese' || s === 'tieng viet' || s === 'tiếng việt') return 'vi';
   if (/^en(?:\b|-)/.test(s) || s === 'english') return 'en';
   return defaultLang;
 }
@@ -227,45 +206,10 @@ export function detectConversationLang(turns = [], fallbackLang = 'en') {
       .trim();
     if (!s) continue;
 
-    // 1) 日文假名检测
-    const kana = (s.match(/[\u3040-\u30ff]/g) || []).length;
-    if (kana >= 2) return 'ja';
-
-    // 2) 韩文谚文检测
-    const hangul = (s.match(/[\uac00-\ud7af\u1100-\u11ff\u3130-\u318f]/g) || []).length;
-    if (hangul >= 2) return 'ko';
-
-    // 3) 汉字简繁检测（不返回 yue）
-    const cjk = (s.match(/[\u4e00-\u9fff]/g) || []).length;
-    if (cjk >= 2) {
-      const simpHits = (s.match(SIMP_ONLY_RE) || []).length;
-      const tradHits = (s.match(TRAD_ONLY_RE) || []).length;
-      if (tradHits >= 2 && tradHits > simpHits * 2) return 'zh-TW';
-      if (simpHits >= 1) return 'zh-CN';
-      if (normFallback === 'zh-TW') return 'zh-TW';
-      return 'zh-CN';
-    }
-
-    // 4) 拉丁语系检测：识别西/法/德特征，并避免把 es/fr/de 兜底强行覆写为 en
-    const latinWords = (s.match(/[A-Za-z\u00c0-\u00d6\u00d8-\u00f6\u00f8-\u00ff]{2,}/g) || []).length;
+    if ((s.match(VI_DIACRITIC_RE) || []).length >= 2) return 'vi';
+    const latinWords = (s.match(/[A-Za-z]{2,}/g) || []).length;
     if (latinWords >= 2) {
-      const deScore = (s.match(DE_DIACRITIC_RE) || []).length * 2 + (s.match(DE_WORD_RE) || []).length;
-      const frScore = (s.match(FR_DIACRITIC_RE) || []).length * 2 + (s.match(FR_WORD_RE) || []).length;
-      const esScore = (s.match(ES_DIACRITIC_RE) || []).length * 2 + (s.match(ES_WORD_RE) || []).length;
-      const scores = [
-        ['de', deScore],
-        ['fr', frScore],
-        ['es', esScore],
-      ].sort((a, b) => b[1] - a[1]);
-      if (scores[0][1] >= 2) {
-        if (scores[0][1] > scores[1][1]) return scores[0][0];
-        if (normFallback === scores[0][0] || normFallback === scores[1][0]) return normFallback;
-        return scores[0][0];
-      }
-      if (normFallback === 'es' || normFallback === 'fr' || normFallback === 'de') {
-        return normFallback;
-      }
-      return 'en';
+      return normFallback === 'vi' ? 'vi' : 'en';
     }
   }
   return normFallback;
@@ -376,15 +320,8 @@ export function parseSingleSuggestion(rawText = '') {
 
 function buildSamplingInstruction(lang = 'en') {
   const langLabelMap = {
-    'zh-CN': 'Simplified Chinese (简体中文 — strictly Simplified characters, NEVER Traditional Chinese)',
-    'zh-TW': 'Traditional Chinese (繁體中文)',
     en: 'English',
-    ja: 'Japanese (日本語)',
-    ko: 'Korean (한국어)',
-    es: 'Spanish (Español)',
-    fr: 'French (Français)',
-    de: 'German (Deutsch)',
-    tr: 'Turkish (Türkçe)',
+    vi: "Vietnamese (Tiếng Việt — tự nhiên, súc tích theo ngữ cảnh lập trình)",
   };
   const normLang = normalizeSuggesterLang(lang, 'en');
   const langLabel = langLabelMap[normLang] || langLabelMap.en;
@@ -395,8 +332,8 @@ function buildSamplingInstruction(lang = 'en') {
     'THE TEST: Would the user see it and think "I was just about to type that"?',
     '',
     'WHEN TO SUGGEST (be specific, crisp, and natural):',
-    '- Assistant asked a confirmation/choice question at the end -> phrase the natural decision aligned with the user\'s prior intent (e.g., "按这个方案改", "好，把这部分补齐").',
-    '- User asked for a multi-step goal and an earlier step just finished -> prompt the remaining step they already asked for (e.g., user asked "fix bug and run tests", bug is fixed -> "跑一下测试验证"; diagnosis finished -> "按这个原因修复").',
+    '- Assistant asked a confirmation/choice question at the end -> phrase the natural decision aligned with the user\'s prior intent (e.g., "Apply this fix", "Sure, finish the rest").',
+    '- User asked for a multi-step goal and an earlier step just finished -> prompt the remaining step they already asked for (e.g., user asked "fix bug and run tests", bug is fixed -> "Run the tests to verify"; diagnosis finished -> "Fix based on that root cause").',
     '- Code was just written/modified but not yet verified or committed -> suggest the immediate verification or commit only if clearly expected in this workflow.',
     '',
     'WHEN TO STAY SILENT (reply with NOTHING):',
@@ -404,12 +341,12 @@ function buildSamplingInstruction(lang = 'en') {
     '- After an ambiguous error or open-ended design trade-off where the user needs to think or inspect -> reply NOTHING.',
     '',
     'NEVER SUGGEST:',
-    '- New feature ideas, extra audits, or tangential checks the user never asked about (e.g., do NOT invent "检查不同分辨率适配" or "优化性能").',
-    '- Self-action monologues ("我去设置里看下", "我先试试", "Let me check").',
-    '- Evaluative/flattery filler ("太棒了", "好的谢谢", "looks good", "thanks").',
-    '- Assistant-voice ("我来...", "Let me...", "I\'ll...") or multiple sentences.',
+    '- New feature ideas, extra audits, or tangential checks the user never asked about (e.g., do NOT invent "check responsive layout" or "optimize performance").',
+    '- Self-action monologues ("Let me check settings", "Let me try this first").',
+    '- Evaluative/flattery filler ("looks good", "thanks", "great").',
+    '- Assistant-voice ("Let me...", "I\'ll...") or multiple sentences.',
     '',
-    `Format: ONE short, direct phrase in ${langLabel} (4-22 CJK characters or 2-12 Latin words), matching the user's concise tone, with no quotes and no trailing period. Or reply with NOTHING.`,
+    `Format: ONE short, direct phrase in ${langLabel} (2-12 words), matching the user's concise tone, with no quotes and no trailing period. Or reply with NOTHING.`,
   ].join('\n');
 }
 

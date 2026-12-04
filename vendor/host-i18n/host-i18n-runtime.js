@@ -188,7 +188,7 @@
  }
  var STEP_ARG_CLASS_MAP = toLookupMap(['font-mono', 'monospace', 'file-path', 'file-name', 'cmd-arg', 'command-text']);
  var STEP_ARG_ATTRS = ['data-path', 'data-filename', 'data-command', 'data-symbol', 'data-arg'];
- var STEP_VERB_SET = toLookupMap(['Read', 'Edited', 'Analyzed', 'Searched', 'Ran', 'Running', 'Viewed', 'Explored', 'Created', 'Updated', 'Deleted', 'Listed', 'Checked', 'Posted', 'Killed', '已读取', '已编辑', '已分析', '已搜索', '已运行', '正在运行', '已查看', '已探索', '已创建', '创建于', '已更新', '更新于', '已删除', '已列出', '已检查', '已发布', '已终止', 'Okundu', 'Düzenlendi', 'Analiz edildi', 'Arandı', 'Çalıştırıldı', 'Çalışıyor', 'Görüntülendi', 'Keşfedildi', 'Oluşturuldu', 'Güncellendi', 'Silindi', 'Listelendi', 'Kontrol edildi', 'Gönderildi', 'Sonlandırıldı', 'İncelendi']);
+ var STEP_VERB_SET = toLookupMap(['Read', 'Edited', 'Analyzed', 'Searched', 'Ran', 'Running', 'Viewed', 'Explored', 'Created', 'Updated', 'Deleted', 'Listed', 'Checked', 'Posted', 'Killed', '已读取', '已编辑', '已分析', '已搜索', '已运行', '正在运行', '已查看', '已探索', '已创建', '创建于', '已更新', '更新于', '已删除', '已列出', '已检查', '已发布', '已终止', 'Đã đọc', 'Đã chỉnh sửa', 'Đã sửa', 'Đã phân tích', 'Đang phân tích', 'Đã tìm kiếm', 'Đang tìm kiếm', 'Đã chạy', 'Đang chạy', 'Đã xem', 'Đã khám phá', 'Đã tạo', 'Đang tạo', 'Đã cập nhật', 'Đã xóa', 'Đã liệt kê', 'Đã kiểm tra', 'Đã đăng', 'Đã ngắt', 'Đã xử lý']);
  function isStepPathSegChar(c) {
  return (c >= 97 && c <= 122) || (c >= 65 && c <= 90) || (c >= 48 && c <= 57) || c === 95 || c === 46 || c === 45;
  }
@@ -218,7 +218,7 @@
  }
  return false;
  }
- var STEP_SAFE_SUFFIX_RE = /^(?:Task Log|任务日志|Görev günlüğü|finished|Finished)$|(?:^|\s)finished$|(?:^|\s|·\s*)Exited\s+with\s+code\s+-?\d+$|:\s*Notification\s+timeout\s+reached$|^Notification\s+timeout\s+reached$/;
+ var STEP_SAFE_SUFFIX_RE = /^(?:Task Log|任务日志|Log tác vụ|finished|Finished|đã hoàn tất)$|(?:^|\s)(?:finished|đã hoàn tất)$|(?:^|\s|·\s*)Exited\s+with\s+code\s+-?\d+$|:\s*Notification\s+timeout\s+reached$|^Notification\s+timeout\s+reached$/;
  var STEP_PLAIN_TEXT_PREFIX_RE = /^(?:(?:Thought|Worked)\s+for\b|Thinking(?:\.\.\.|…)?$|Thought\s+process$|Asking(?:\s|$)|Waiting(?:\s|$)|Explored(?:\s|,|$)|Ran(?:\s|$)|Running(?:\s|$)|Edited(?:\s|$)|Read(?:\s|$)|Analyzed(?:\s|$)|Searched(?:\s|$)|Viewed(?:\s|$)|Listed(?:\s|$)|Checked(?:\s|$)|Deleted(?:\s|$)|Posted(?:\s|$)|Killed(?:\s|$)|Worked$|Timed\s+\d+|Timer\s+has\s+expired$|\d+(?:\s*\/\s*\d+)?\s+steps?$|\d+\s+tasks?\s+running$|(?:Outside|Inside)\s+of\s+Project$|Task\s+Logs?$|Agent\s+finished|Process\s+exited|Exited\s+with\s+code\s+-?\d+$|Notification\s+timeout\s+reached$|finished$|Finished$)/;
  var STEP_TAIL_EXITED_RE = /^\s*Exited\s+with\s+code\s+-?\d+$/;
  var STEP_TAIL_TIMEOUT_RE = /^\s*Notification\s+timeout\s+reached$/;
@@ -229,6 +229,10 @@
  if (len >= 9 && trimmed.slice(len - 8) === 'finished') {
  var prevCh = trimmed.charAt(len - 9);
  if (isStepWhitespaceChar(prevCh.charCodeAt(0)) || /\s/.test(prevCh)) return true;
+ }
+ if (len >= 13 && trimmed.slice(len - 11) === 'đã hoàn tất') {
+ var prevChVi = trimmed.charAt(len - 12);
+ if (isStepWhitespaceChar(prevChVi.charCodeAt(0)) || /\s/.test(prevChVi)) return true;
  }
  var dotIdx = trimmed.lastIndexOf('·');
  if (dotIdx !== -1 && STEP_TAIL_EXITED_RE.test(trimmed.slice(dotIdx + 1))) return true;
@@ -261,7 +265,7 @@
  if (tag !== 'BUTTON' && tag !== 'SPAN' && role !== 'button') return false;
  if (getChildElementCount(el) > 2) return false;
  var txt = String(el.textContent || '').trim();
- return txt === 'Task Log' || txt === '任务日志' || txt === 'Görev günlüğü';
+ return txt === 'Task Log' || txt === '任务日志' || txt === 'Log tác vụ';
  }
  function isUserContentBoundarySelf(el, preTokens, preTid) {
  if (!el || el.nodeType !== 1) return false;
@@ -699,7 +703,6 @@
  };
  }
  function detectExternalLocalization(rootObj, doc, options) {
- if (options && options.locale === 'tr') return { detected: false, layer: 0, reason: null, provider: null, detail: null };
  var l1 = detectLayer1External(rootObj, doc);
  if (l1.hit) return { detected: true, layer: 1, reason: 'external-ui-zh', provider: l1.provider || 'generic-external', detail: l1.detail };
  var l2 = detectLayer2ChromeZh(doc, options);
@@ -1059,6 +1062,7 @@
  var engOpts = engineOptions || {};
  var direction = engOpts.direction === 'reverse' ? 'reverse' : 'forward';
  var data = dictData || {};
+ var engLocale = engOpts.locale || data.locale || '';
  var exactDict = data.exact || {};
  var revModule = null;
  var revExactOverrides = null;
@@ -1259,8 +1263,9 @@
  }
  return { direction: 'reverse', translate: translateReverseText, translateText: translateReverseText, translateUnit: translateReverseUnit, exactDict: exactLookup, reverseExact: exactLookup, patterns: patterns, crossNodeRules: crossNodeRules, patternIndex: { charBuckets: charBuckets, digitBucket: digitBucket, generalBucket: generalBucket, getCandidatesForText: getCandidatesForText }, translatedValues: translatedValues, cache: unitCache, unitCache: unitCache, maxCacheSize: MAX_UNIT_CACHE_SIZE, normalizeWhitespace: normalizeWhitespace };
  }
+ var maxFwdUnitLen = 2048;
  function translateSingleUnit(rawStr) {
- if (!rawStr || typeof rawStr !== 'string' || rawStr.length > 512) return null;
+ if (!rawStr || typeof rawStr !== 'string' || rawStr.length > maxFwdUnitLen) return null;
  var normalized = normalizeWhitespace(rawStr);
  if (!normalized) return null;
  if (unitCache.has(normalized)) return unitCache.get(normalized);
@@ -1270,7 +1275,7 @@
  if (patRes !== null) return cacheAndReturn(normalized, patRes);
  if (':：….？?!！'.indexOf(normalized.charAt(normalized.length - 1)) !== -1) {
  var pm = normalized.match(/^([\w\s\-\/]+)([:：…\.？\?!！]+)$/);
- if (pm && pm[1].trim() in exactLookup) return cacheAndReturn(normalized, exactLookup[pm[1].trim()] + (pm[2] === ':' ? '：' : pm[2]));
+ if (pm && pm[1].trim() in exactLookup) return cacheAndReturn(normalized, exactLookup[pm[1].trim()] + pm[2]);
  }
  if (normalized.indexOf('+') !== -1) {
  var hm = normalized.match(/(\((?:Ctrl|Cmd|Alt|Shift)\+[^\s\)]+\)|\b(?:Ctrl|Cmd|Alt|Shift)\+[\w;:,\\/+\-]+)$/i);
@@ -1283,20 +1288,20 @@
  var ss = normalized.split(/([.!?]\s+|[。！？]\s*)/), anyT = false, allT = true, tps = [];
  for (var sIdx = 0; sIdx < ss.length; sIdx++) {
  var part = ss[sIdx], tp = part.trim();
- if (!tp || /^[.!?。！？\s]+$/.test(part)) { tps.push(part.replace(/\.\s*/g, '。 ')); continue; }
+ if (!tp || /^[.!?。！？\s]+$/.test(part)) { tps.push(part); continue; }
  var tr = (tp in exactLookup ? exactLookup[tp] : null) || (tp + '.' in exactLookup ? exactLookup[tp + '.'] : null) || applyPatterns(tp);
  if (!tr && ':：….？?!！'.indexOf(tp.charAt(tp.length - 1)) !== -1) {
  var pMatch = tp.match(/^([\w\s\-\/]+)([:：…\.？\?!！]+)$/);
- if (pMatch && pMatch[1].trim() in exactLookup) tr = exactLookup[pMatch[1].trim()] + (pMatch[2] === ':' ? '：' : pMatch[2]);
+ if (pMatch && pMatch[1].trim() in exactLookup) tr = exactLookup[pMatch[1].trim()] + pMatch[2];
  }
  if (tr) { anyT = true; tps.push(tr); } else { allT = false; break; }
  }
- if (anyT && allT) return cacheAndReturn(normalized, tps.join('').replace(/([。！？])[。！？.]*\s*/g, '$1 ').trim());
+ if (anyT && allT) return cacheAndReturn(normalized, tps.join('').replace(/([.!?])[.!?]+(\s*)/g, '$1$2').trim());
  }
  return cacheAndReturn(normalized, null);
  }
  function translateForwardText(rawStr) {
- if (!rawStr || typeof rawStr !== 'string' || rawStr.length > 512) return null;
+ if (!rawStr || typeof rawStr !== 'string' || rawStr.length > maxFwdUnitLen) return null;
  var parts = splitOuterWhitespace(rawStr);
  if (!parts.core) return null;
  var cr = translateSingleUnit(parts.core);
@@ -1406,7 +1411,7 @@
  var doc = opts.doc || (win && win.document) || (typeof document !== 'undefined' ? document : null);
  try { if (win && win.__agPrismHostI18n && isFn(win.__agPrismHostI18n.destroy)) win.__agPrismHostI18n.destroy(); } catch (e) {}
  var mode = opts.mode === 'on' || opts.mode === 'off' ? opts.mode : 'auto';
- var locale = opts.locale === 'tr' ? 'tr' : 'zh-CN';
+ var locale = 'vi';
  var initialHtmlLang = doc && doc.documentElement ? getAttr(doc.documentElement, 'lang') : null;
  var nowFn = isFn(opts.nowFn) ? opts.nowFn : function () { return Date.now(); };
  var perfNowFn = isFn(opts.perfNowFn) ? opts.perfNowFn : isFn(opts.nowFn) ? nowFn : (typeof performance !== 'undefined' && isFn(performance.now) ? function () { return performance.now(); } : nowFn);
@@ -1430,7 +1435,7 @@
  if (!reverseEngine) reverseEngine = createHostI18nEngine(internalDictSeed, { direction: 'reverse', reversePatterns: customReversePatterns, reverseExactOverrides: customReverseOverrides, reverseCrossNodeRules: customReverseCrossRules, root: win });
  activeEngine = reverseEngine; translateSingleUnit = reverseEngine.translateUnit; translatedValues = Object.create(null); activeCrossNodeRules = reverseEngine.crossNodeRules || [];
  } else {
- if (!forwardEngine) forwardEngine = createHostI18nEngine(internalDictSeed, { direction: 'forward', root: win });
+ if (!forwardEngine) forwardEngine = createHostI18nEngine(internalDictSeed, { direction: 'forward', locale: locale, root: win });
  activeEngine = forwardEngine; translateSingleUnit = forwardEngine.translateUnit || forwardEngine.translate; translatedValues = forwardEngine.translatedValues || Object.create(null); activeCrossNodeRules = [];
  }
  }
@@ -1714,7 +1719,7 @@
  if (!st) return false;
  var now = nowFn();
  var isBack = origText !== undefined ? currentText === origText : hasOwn.call(st.entries, currentText) || currentText === st.lastOrig;
- var isExtZh = locale !== 'tr' && ZH_CHAR_RE.test(currentText || '') && currentText !== expectedText;
+ var isExtZh = ZH_CHAR_RE.test(currentText || '') && currentText !== expectedText;
  if (!isBack && !isExtZh) return false;
  var refAt = translatedAt || st.lastTranslatedAt;
  if (now - refAt > CONFLICT_WINDOW_MS && !(st.conflicts.length > 0 && now - st.conflicts[st.conflicts.length - 1] <= CONFLICT_WINDOW_MS)) return false;
@@ -1754,7 +1759,7 @@
  if (cr === 'deferred') return true;
  }
  var isBackToOrig = currentVal === snap.orig;
- var isExternalZh = locale !== 'tr' && ZH_CHAR_RE.test(currentVal || '');
+ var isExternalZh = ZH_CHAR_RE.test(currentVal || '');
  if (!isBackToOrig && !isExternalZh) { textSnapshots.delete(node); modifiedTextNodes.delete(node); }
  return false;
  }
@@ -1767,7 +1772,6 @@
  if (curText === st.lastExpected) return false;
  var isBackToOrig = hasOwn.call(st.entries, curText) || curText === st.lastOrig;
  var isExternalZh =
- locale !== 'tr' &&
  ZH_CHAR_RE.test(curText) &&
  curText !== st.lastExpected &&
  (!st.lastExpected || curText.indexOf(st.lastExpected) === -1) &&
@@ -1905,14 +1909,13 @@
  return;
  }
  if (nodeCtx && nodeCtx.inStep && !nodeCtx.inStepControl && !isStepPlainTextAllowed(trimmed)) { textUntranslatedCache.set(node, original); return; }
- if (trimmed === '.' && node.previousSibling && ZH_CHAR_RE.test(node.previousSibling.textContent || '')) { applyTextWrite(node, original, original.replace('.', '。')); return; }
  var translated = mpr && mpr.resolveUnit ? mpr.resolveUnit(trimmed, true, false, activeEngine, translateSingleUnit) : translateSingleUnit(trimmed);
  if (translated !== null && translated !== trimmed) {
  var edges = sliceEdgeWhitespace(original);
  var leadingSpace = edges.leading, trailingSpace = edges.trailing;
  if (!leadingSpace && node.previousSibling) {
  var prevText = (node.previousSibling.textContent || '').trim();
- if (/[a-zA-Z0-9]$/.test(prevText) && /^[\u4e00-\u9fa5]/.test(translated)) leadingSpace = ' ';
+ if (/[a-zA-Z0-9]$/.test(prevText) && state.locale === 'vi' && /^[a-zA-Z\u00C0-\u024F\u1E00-\u1EFF]/.test(translated)) leadingSpace = ' ';
  }
  applyTextWrite(node, original, leadingSpace + translated + trailingSpace);
  } else { textUntranslatedCache.set(node, original); }
@@ -2074,7 +2077,7 @@
  if (alertSpan && !processedAlerts.has(alertSpan)) {
  for (var alertChild = alertSpan.firstChild; alertChild; alertChild = alertChild.nextSibling) {
  if (alertChild.nodeType === 3 && alertChild.nodeValue && alertChild.nodeValue.trim() === 'Type') {
- var typeRep = state.locale === 'tr' ? 'Yazın' : state.locale === 'zh-CN' ? '输入' : '';
+ var typeRep = state.locale === 'vi' ? 'Nhập' : '';
  if (typeRep) applyTextWrite(alertChild, alertChild.nodeValue, alertChild.nodeValue.replace('Type', typeRep));
  }
  }
@@ -2082,13 +2085,13 @@
  }
  }
  translateAttributes(el, ctx);
- var fwdSw = state.locale !== 'tr' && state.locale === 'zh-CN' && !isScopedChrome ? matchSandwich(el.firstChild, function (t) { return t === 'Also includes'; }, function (t) { return t === 'when working in this project.'; }) : null;
- if (fwdSw) {
- applyTextWrite(fwdSw.lead, fwdSw.lead.nodeValue, '在此项目中工作时，也包含');
- for (var bw = fwdSw.lead.nextSibling; bw && bw !== fwdSw.tail; bw = bw.nextSibling) {
- if (bw.nodeType === 3 && !(bw.nodeValue || '').trim()) applyTextWrite(bw, bw.nodeValue, '');
+ if (state.locale === 'vi' && !isScopedChrome) {
+ var fwdSwVi = matchSandwich(el.firstChild, function (t) { return t === 'Also includes'; }, function (t) { return t === 'when working in this project.'; });
+ if (fwdSwVi) {
+ var lEdgeVi = sliceEdgeWhitespace(fwdSwVi.lead.nodeValue), tEdgeVi = sliceEdgeWhitespace(fwdSwVi.tail.nodeValue);
+ applyTextWrite(fwdSwVi.lead, fwdSwVi.lead.nodeValue, lEdgeVi.leading + "Cũng bao gồm" + lEdgeVi.trailing);
+ applyTextWrite(fwdSwVi.tail, fwdSwVi.tail.nodeValue, tEdgeVi.leading + "khi làm việc trong dự án này." + tEdgeVi.trailing);
  }
- applyTextWrite(fwdSw.tail, fwdSw.tail.nodeValue, '。');
  }
  }
  if (budget) budget.tick();
@@ -3013,9 +3016,6 @@ attachListenersAndObserver();
  },
  destroy: function () {
  teardownRuntime('off', 'destroyed', false, null, true);
- if (locale === 'tr' && doc && doc.documentElement && getAttr(doc.documentElement, 'lang') === 'tr') {
- try { if (initialHtmlLang === null) doc.documentElement.removeAttribute('lang'); else doc.documentElement.setAttribute('lang', initialHtmlLang); } catch (e) {}
- }
  },
  setMode: function (nextMode, forceReboot) {
  var norm = nextMode === 'on' || nextMode === 'off' ? nextMode : 'auto';

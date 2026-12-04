@@ -1151,7 +1151,7 @@ test('9) prism-rim-canvas & ui-runtime: paint-only transitionend triggers 0 forc
   });
 
   vm.runInNewContext(uiSrc, env.win);
-  env.win.__agCsUiMain({ ...cdp.DEFAULT_CONFIG, mascot: 'off', smoothCaret: true, language: 'zh-CN' });
+  env.win.__agCsUiMain({ ...cdp.DEFAULT_CONFIG, mascot: 'off', smoothCaret: true, language: 'vi' });
   env.flushRafs(16);
 
   // 语言切换走 refreshOpenUiForLanguage() -> syncComposers(null) -> smoothCaretCtl.sync(false, false, false)

@@ -1049,6 +1049,7 @@ function loadKeyboard3DInSandbox(env) {
 }
 
 function loadPeriodicFactoryInSandbox(env) {
+  loadPeriodicModuleInSandbox(env, 'periodic-i18n-9loc.js');
   for (const modName of PERIODIC_MODULE_ORDER) {
     loadPeriodicModuleInSandbox(env, modName);
   }
@@ -4893,7 +4894,7 @@ test('V12 Left-Wing 3D Flip Card (2026Q4 Benchmarks, Dual-Core SVG Radar, 512K T
 });
 
 test('V13.1 PRISM-118 CNC Triptych: MOD-01/MOD-02, Hover Dual-Radar Compare + Deltas, Orch Dual-Core Topology, 3-Tier Breakpoints & 150px Rim', () => {
-  const env = createPeriodicSandbox({ mock2d: true, mockWebGL2: true });
+  const env = createPeriodicSandbox({ mock2d: true, mockWebGL2: true, lang: 'vi' });
   loadGrainAssetsInSandbox(env);
   loadOledScreenInSandbox(env);
   loadKeyboard3DInSandbox(env);
@@ -4955,9 +4956,9 @@ test('V13.1 PRISM-118 CNC Triptych: MOD-01/MOD-02, Hover Dual-Radar Compare + De
   );
   const microTags = specCard.querySelectorAll('.ag-pp-micro-tag');
   assert.equal(microTags.length, 3, 'MOD-01 must render 3 understated micro-tags');
-  assert.ok(specCard.textContent.includes('深度推理') && specCard.textContent.includes('512K 架构'));
+  assert.ok(specCard.textContent.includes('Suy luận') && specCard.textContent.includes('512K Kiến trúc'));
   const radarLabels = Array.from(specCard.querySelectorAll('.ag-pp-radar-vtx-lbl')).map((n) => n.textContent);
-  assert.deepEqual(radarLabels, ['推理', '终端', '科学', '工程', '极速']);
+  assert.deepEqual(radarLabels, ['AA', 'Term', 'K.học', 'SWE', 'Tốc độ']);
   const tooltipEl = specCard.querySelector('.ag-pp-bench-tooltip');
   assert.ok(tooltipEl && tooltipEl.textContent.includes('AA v5') && tooltipEl.textContent.includes('TermBench'));
 
@@ -5752,9 +5753,9 @@ test('V14 Round 2 Audit Polish: Zero Center Sculpture Lock Sticker, End-to-End B
 
   // 3) Runtime verification on oled-cyber-screen.js:
   //    - 79 Au & 31 Ga (all 1..118 elements) blind-key chemistry flash: clean crystal filter='none', hero title '79 Au · Gold', capsule '79 Au · Gold · 196.97 · STANDBY'
-  //    - 1H orchUnsupported: attenuated sculpture alpha + desaturate filter, zero 'LOCKED' center label, right capsule 'NON-PLANNER · 编排态不可选'
+  //    - 1H orchUnsupported: attenuated sculpture alpha + desaturate filter, zero 'LOCKED' center label, right capsule 'NON-PLANNER · KHÓA TRONG ORCH'
   //    - Sculpture shifted left (-46px / light 10Ne -64px, right edge flush at 1600) & watermark ('Ne', 'Ar', 'Op', 'Fl', 'H', 'C', 3-char 'Uuo') cleanly separated with maxWidth guard
-  const env = createPeriodicSandbox({ mock2d: true, mockWebGL2: false });
+  const env = createPeriodicSandbox({ mock2d: true, mockWebGL2: false, lang: 'vi' });
   class SyncImg {
     constructor() {
       this._src = '';
@@ -5862,7 +5863,7 @@ test('V14 Round 2 Audit Polish: Zero Center Sculpture Lock Sticker, End-to-End B
   assert.ok(drawImgCalls[0].alpha < 0.85, `orchUnsupported must attenuate left sculpture opacity, got ${drawImgCalls[0].alpha}`);
   assert.ok(drawImgCalls[0].filter.includes('saturate('), `orchUnsupported must softly desaturate left sculpture, got ${drawImgCalls[0].filter}`);
   assert.equal(ctx2d._drawnTexts.includes('LOCKED'), false, 'orchUnsupported must NOT stamp standalone LOCKED sticker over sculpture');
-  assert.ok(ctx2d._drawnTexts.includes('NON-PLANNER · 编排态不可选'), 'Right capsule must retain NON-PLANNER · 编排态不可选');
+  assert.ok(ctx2d._drawnTexts.includes('NON-PLANNER · KHÓA TRONG ORCH'), 'Right capsule must retain NON-PLANNER · KHÓA TRONG ORCH');
 
   // Case C: Verify clean watermark coordinates for Ne (dark & light -64px shift), Ar, Op, Fl, C, and 3-char 'Uuo' maxWidth guard
   for (const wmCase of [
@@ -6080,7 +6081,7 @@ test('V14.1 Theme-Native Hairline Mini-Badge (.ag-pp-mini-keycap): Zero Fake 3D 
 });
 
 test('V14.1 Dedicated Raw-Quartz Standby Banners (Zero 6C Fallback) & Heavy Frosted Ice-Fog Non-Planner Diffusion (with Offscreen Blur Fallback)', () => {
-  const env = createPeriodicSandbox({ mock2d: true });
+  const env = createPeriodicSandbox({ mock2d: true, lang: 'vi' });
   const drawnRecords = [];
 
   class SyncImg {
@@ -6175,7 +6176,7 @@ test('V14.1 Dedicated Raw-Quartz Standby Banners (Zero 6C Fallback) & Heavy Fros
     assert.ok(drawnRecords[0].filter.includes('blur(16px)') && drawnRecords[0].filter.includes('saturate(0.08)'), `Expected heavy 16px blur + 92% desaturation filter, got ${drawnRecords[0].filter}`);
     assert.ok(drawnRecords[0].dx <= -80 && drawnRecords[0].dy <= -40 && drawnRecords[0].dh >= 560, 'Locked frosted draw must apply 4-edge overscan bleed so blur kernel never pulls transparent borders');
     assert.ok(drawnRecords[0].alpha < 0.80, `Expected frosted attenuated alpha, got ${drawnRecords[0].alpha}`);
-    assert.ok(ctx._drawnTexts.includes('NON-PLANNER · 编排态不可选'));
+    assert.ok(ctx._drawnTexts.includes('NON-PLANNER · KHÓA TRONG ORCH'));
     assert.equal(ctx._drawnTexts.includes('LOCKED'), false, 'Strictly zero circular LOCKED sticker over left silhouette');
   }
 
@@ -6658,7 +6659,7 @@ test('V14.1 Deep Bug Regression Suite: Animated Drawer Close Immediate Eviction,
 });
 
 test('v1.0.8-beta (a) Open-state session switch 80ms debounce sync: ripple + 1.2s OLED badge + card fade, 0 redraw on same model, and history restore on close', () => {
-  const env = createPeriodicSandbox({ mock2d: true, mockWebGL2: false });
+  const env = createPeriodicSandbox({ mock2d: true, mockWebGL2: false, lang: 'vi' });
   let capturedOledTexts = [];
   let badgeShownCalls = [];
   let waveRippleCalls = [];
@@ -6756,13 +6757,13 @@ test('v1.0.8-beta (a) Open-state session switch 80ms debounce sync: ripple + 1.2
   assert.equal(waveRippleCalls[0].originZ, 10);
   assert.equal(badgeShownCalls.length, 1, 'Different-model session switch must trigger OLED sync badge');
   assert.equal(badgeShownCalls[0].dur, 1200);
-  assert.equal(badgeShownCalls[0].label, '已同步会话');
+  assert.equal(badgeShownCalls[0].label, 'ĐÃ ĐỒNG BỘ');
   // Zero-reflow rAF class toggle: enters .is-session-switching on the next animation frame without forced offsetWidth
   env.advanceTime(16);
   env.flushRaf();
   assert.equal(specCard.classList.contains('is-session-switching'), true, 'Spec card must enter .is-session-switching fade on rAF');
   assert.equal(telePod.classList.contains('is-session-switching'), true, 'Telemetry pod must enter .is-session-switching fade on rAF');
-  assert.ok(capturedOledTexts.includes('已同步会话'), `OLED must render "已同步会话" micro-badge, got ${JSON.stringify(capturedOledTexts)}`);
+  assert.ok(capturedOledTexts.includes('ĐÃ ĐỒNG BỘ'), `OLED must render "ĐÃ ĐỒNG BỘ" micro-badge, got ${JSON.stringify(capturedOledTexts)}`);
 
   env.advanceTime(180);
   assert.equal(specCard.classList.contains('is-session-switching'), false, 'Card fade class must clear after 180ms');
@@ -8552,24 +8553,21 @@ test('Phase 2 tri-state config compatibility, Ch8 conditional 2D/3D bundling, ho
   };
   await runBroadcastConfigRefresh(fakeOrch);
   assert.equal(entry.periodicPickerFullDelivered, false, 'Mode switch must reset periodicPickerFullDelivered=false for next on-demand full load');
-  assert.equal(entry.lastPeriodicPickerSig, `keyboard3d:${stubHash}`);
+  assert.equal(entry.lastPeriodicPickerSig, `keyboard3d:vi:${stubHash}`);
   assert.ok(
     evalLog.some((e) => e.includes('__agPeriodic2dPicker') && e.includes('__prismPickerMode')),
     'Mode switch must evaluate PERIODIC_PICKER_REMOVE_EXPRESSION before remounting stub'
   );
 
-  // 5) 9-locale i18n completeness (0 CJK in non-CJK locales) & 3-segment settings UI control
+  // 5) 2-locale i18n completeness (vi + en, 0 CJK) & 3-segment settings UI control
   const i18nExt = require(path.join(ROOT_DIR, 'src', 'runtime', 'i18n-ext-beta4.js'));
-  const CANONICAL_9 = ['zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'es', 'fr', 'de', 'tr'];
-  const NON_CJK = new Set(['en', 'ko', 'es', 'fr', 'de', 'tr']);
+  const CANONICAL_2 = ['vi', 'en'];
   const CJK_RE = /[\u3400-\u9FFF\uF900-\uFAFF]/;
-  for (const loc of CANONICAL_9) {
+  for (const loc of CANONICAL_2) {
     const s = i18nExt.getStrings(loc);
     for (const key of ['setPeriodicPickerDesc', 'optPeriodicOff', 'optPeriodicStandard', 'optPeriodic3d']) {
       assert.ok(typeof s[key] === 'string' && s[key].trim().length > 0, `i18n-ext-beta4[${loc}].${key} must be non-empty`);
-      if (NON_CJK.has(loc)) {
-        assert.equal(CJK_RE.test(s[key]), false, `i18n-ext-beta4[${loc}].${key} must contain 0 CJK chars: ${s[key]}`);
-      }
+      assert.equal(CJK_RE.test(s[key]), false, `i18n-ext-beta4[${loc}].${key} must contain 0 CJK chars: ${s[key]}`);
     }
   }
   const settingsPanelMod = require(path.join(ROOT_DIR, 'settings-panel.js'));
@@ -8585,9 +8583,9 @@ test('Phase 2 tri-state config compatibility, Ch8 conditional 2D/3D bundling, ho
   try {
     settingsPanelMod.mountOrSyncSettingsSection({
       version: cdp.PLUGIN_VERSION,
-      getLang: () => 'zh-CN',
+      getLang: () => 'vi',
       uiText: (l) => require(path.join(ROOT_DIR, 'i18n-locales.js')).getUiStrings(l),
-      isZh: () => true,
+      isZh: () => false,
       i18nCore: require(path.join(ROOT_DIR, 'i18n-core.js')),
       formatSettingsSummary: () => 'summary',
       resolveSettingRowActiveValue: (k) => (k === 'periodicModelPicker' ? liveMode : undefined),
@@ -8612,10 +8610,10 @@ test('Phase 2 tri-state config compatibility, Ch8 conditional 2D/3D bundling, ho
     );
     assert.equal(ppBtns[1].getAttribute('aria-pressed'), 'true', 'standard must be pressed by default');
     assert.ok(
-      ppBtns[1].textContent.includes('标准') &&
-        !ppBtns[1].textContent.includes('低功耗') &&
+      ppBtns[1].textContent.includes('Tiêu chuẩn') &&
+        !ppBtns[1].textContent.includes('Tải thấp') &&
         ppBtns[2].textContent.includes('3D') &&
-        ppBtns[2].textContent.includes('高占用'),
+        ppBtns[2].textContent.includes('Tải cao'),
       `periodicModelPicker labels must use clean standard default & high-load 3D wording (got: "${ppBtns[1].textContent}" / "${ppBtns[2].textContent}")`
     );
     ppBtns[2].click();

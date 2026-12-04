@@ -1,4 +1,4 @@
-// Obsidian Prism - Standard 2D Periodic Table View, Astrolabe FX & 9-Locale I18N (v4)
+// Obsidian Prism - Standard 2D Periodic Table View, Astrolabe FX & I18N (vi + en)
 (function (root, factory) {
   var api = factory();
   if (typeof module === 'object' && module && typeof module.exports === 'object') module.exports = api;
@@ -10,9 +10,7 @@
 
   var EFF_K = ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'];
   function mkEff(s) { return mkObj(EFF_K, s.split('|')); }
-  var ZH_TW_EL_MAP = {};
-  '氢氫,锂鋰,铍鈹,钠鈉,镁鎂,铝鋁,硅矽,钾鉀,钙鈣,钪鈧,钛鈦,钒釩,铬鉻,锰錳,铁鐵,钴鈷,镍鎳,铜銅,锌鋅,镓鎵,锗鍺,铷銣,锶鍶,钇釔,锆鋯,铌鈮,钼鉬,锝鎝,钌釕,铑銠,钯鈀,银銀,镉鎘,铟銦,锡錫,锑銻,碲碲,铯銫,钡鋇,镧鑭,铪鉿,钽鉭,钨鎢,铼錸,锇鋨,铱銥,铂鉑,铊鉈,铅鉛,铋鉍,钋釙,砹砈,钫鍅,镭鐳,锕錒,𬬻鑪,𬭊𨧀,𬭳𨭎,𬭛𨨏,𬭶𨭆,鿏䥑,𫟼鐽,𬬭錀,𫓧鈇,镆鏌,𫟷鉝,铈鈰,镨鐠,钕釹,钷鉕,钐釤,铕銪,钆釓,铽鋱,镝鏑,钬鈥,铒鉺,铥銩,镱鐿,镥鑥,钍釷,镤鏷,铀鈾,镎錼,钚鈽,镅鋂,锔鋦,锫鉳,锎鉲,锿鑀,镄鐨,钔鍆,锘鍩,铹鐒'.split(',').forEach(function (p) { var cs = Array.from(p); if (cs.length >= 2) ZH_TW_EL_MAP[cs[0]] = cs[1]; });
-  function toZhTwElement(zhName) { return ZH_TW_EL_MAP[zhName] || zhName; }
+  function toZhTwElement(zhName) { return zhName; }
 
   var GRP_K = ['nonmetal', 'noble', 'alkali', 'alkaline', 'metalloid', 'halogen', 'post-transition', 'transition', 'lanthanoid', 'actinoid'];
   var AUX_K = ['claude-opus', 'claude-sonnet', 'claude-haiku', 'flash', 'gpt-oss', 'codex'];
@@ -27,20 +25,6 @@
   }
 
   var I18N_PACKS = {
-    'zh-CN': mkPack(
-      ['标准元素周期表模型选择器', '元素周期表', '关闭模型选择器 (Esc)', '512K 上下文', '思考深度', '#0 ORCH · 激活', '双核编排模式（主规划核 + 1H 执行核）', '当前已开启 #0 编排器，仅规划核可用（点 #0 关闭）', '当前已开启 #0 编排器，1H 任后台执行核（点 #0 关闭）', '自适应推理 · 无多档思考切换', '第 ', ' 族', '当前宿主未返回可用模型'],
-      mkEff('关闭|极低|低|中|高|超高|极高'),
-      ['活泼非金属', '稀有气体', '碱金属', '碱土金属', '类金属', '卤素', '后过渡金属', '过渡金属', '镧系元素', '锕系元素'],
-      ['轻量高速推理 · 高吞吐日常任务', '深度推理与复杂工程主力', '低延迟多模态与交互构建', '均衡推理与视觉校验'],
-      ['深度代码审计、架构设计与写作', '日常编码与快速迭代', '轻量低延迟日常响应', '极速轻量响应', '通用推理与开放任务', '专注代码生成与重构']
-    ),
-    'zh-TW': mkPack(
-      ['標準元素週期表模型選擇器', '元素週期表', '關閉模型選擇器 (Esc)', '512K 上下文', '思考深度', '#0 ORCH · 啟用', '雙核編排模式（主規劃核 + 1H 執行核）', '目前已開啟 #0 編排器，僅規劃核可用（點 #0 關閉）', '目前已開啟 #0 編排器，1H 任背景執行核（點 #0 關閉）', '自適應推理 · 無多檔思考切換', '第 ', ' 族', '目前宿主未回傳可用模型'],
-      mkEff('關閉|極低|低|中|高|超高|極高'),
-      ['活潑非金屬', '稀有氣體', '鹼金屬', '鹼土金屬', '類金屬', '鹵素', '後過渡金屬', '過渡金屬', '鑭系元素', '錒系元素'],
-      ['輕量高速推理 · 高吞吐日常任務', '深度推理與複雜工程主力', '低延遲多模態與互動建置', '均衡推理與視覺校驗'],
-      ['深度程式碼審計、架構設計與寫作', '日常編碼與快速迭代', '輕量低延遲日常回應', '極速輕量回應', '通用推理與開放任務', '專注程式碼生成與重構']
-    ),
     en: mkPack(
       ['Periodic Table Model Picker', 'Periodic Table', 'Close model picker (Esc)', '512K context', 'Thinking Level', '#0 ORCH · ACTIVE', 'Dual-core planning & 1H background execution', '#0 Orchestrator active · Planners only (click #0 to turn off)', '#0 Orchestrator active · 1H runs background steps (click #0 to turn off)', 'Adaptive reasoning · No thinking tiers', 'Group ', '', 'No live models detected'],
       mkEff('Off|Min|Low|Medium|High|Extra|Max'),
@@ -48,62 +32,19 @@
       ['Fast lightweight reasoning & high throughput', 'Deep reasoning & complex engineering', 'Low-latency multimodal & UI building', 'Balanced reasoning & visual verification'],
       ['Deep code audit, architecture & writing', 'Everyday coding & fast iteration', 'Lightweight low-latency assistant', 'Fast lightweight responses', 'General reasoning & open tasks', 'Focused code generation & refactoring']
     ),
-    ja: mkPack(
-      ['標準周期表モデルピッカー', '周期表', 'モデル選択を閉じる (Esc)', '512K コンテキスト', '推論レベル', '#0 ORCH · 有効', 'デュアルコア計画と 1H 実行モード', '#0 ORCH 有効中 · 計画コアのみ選択可（#0 で解除）', '#0 ORCH 有効中 · 1H は高速実行コア担当（#0 で解除）', 'アダプティブ推論 · 推論レベル切替なし', '第 ', ' 族', '利用可能なモデルが見つかりません'],
-      mkEff('オフ|極低|低|中|高|超高|最大'),
-      ['非金属元素', '希ガス', 'アルカリ金属', 'アルカリ土類', '半金属', 'ハロゲン', '貧金属', '遷移金属', 'ランタノイド', 'アクチノイド'],
-      ['軽量・高スループット推論', '深層推論と複雑な開発タスク', '低遅延マルチモーダルと UI 制作', 'バランスの取れた推論と視覚検証'],
-      ['深いコード監査・設計・執筆', '日常的なコーディングと高速反復', '軽量・低遅延アシスタント', '高速・軽量レスポンス', '汎用推論とオープンタスク', 'コード生成とリファクタリング特化']
-    ),
-    ko: mkPack(
-      ['표준 주기율표 모델 선택기', '주기율표', '모델 선택기 닫기 (Esc)', '512K 컨텍스트', '사고 수준', '#0 ORCH · 활성', '듀얼 코어 계획 및 1H 실행 모드', '#0 오케스트레이터 활성 · 플래너만 선택 가능 (#0 클릭해 해제)', '#0 오케스트레이터 활성 · 1H는 실행기 담당 (#0 클릭해 해제)', '적응형 추론 · 사고 단계 조절 없음', '', '족', '사용 가능한 모델이 없습니다'],
-      mkEff('끔|최소|낮음|보통|높음|초고|최대'),
-      ['비금속', '비활성 기체', '알칼리 금속', '알칼리 토금속', '준금속', '할로젠', '전이후 금속', '전이 금속', '란타넘족', '악티늄족'],
-      ['경량 고속 추론 및 높은 처리량', '심층 추론과 복잡한 엔지니어링', '저지연 멀티모달 및 UI 구현', '균형 잡힌 추론과 시각 검증'],
-      ['심층 코드 감사, 아키텍처 설계 및 작문', '일상 코딩과 빠른 반복 작업', '경량 저지연 응답', '빠른 경량 응답', '범용 추론 및 개방형 작업', '코드 생성 및 리팩터링 특화']
-    ),
-    es: mkPack(
-      ['Selector de modelos Tabla Periódica', 'Tabla Periódica', 'Cerrar selector de modelos (Esc)', 'contexto 512K', 'Nivel de pensamiento', '#0 ORCH · ACTIVO', 'Planificación dual y ejecución rápida en 1H', '#0 Orch activo · Solo planificadores (clic en #0 para desactivar)', '#0 Orch activo · 1H ejecuta en segundo plano (clic en #0 para desactivar)', 'Razonamiento adaptable · Sin niveles de pensamiento', 'Grupo ', '', 'No se detectaron modelos activos'],
-      mkEff('Apag.|Mín.|Bajo|Medio|Alto|Extra|Máx.'),
-      ['No metal', 'Gas noble', 'Metal alcalino', 'Alcalinotérreo', 'Metaloide', 'Halógeno', 'Post-transición', 'Metal de transición', 'Lantánido', 'Actínido'],
-      ['Razonamiento rápido de alto rendimiento', 'Razonamiento profundo e ingeniería compleja', 'Multimodal de baja latencia e interfaces', 'Razonamiento equilibrado y control visual'],
-      ['Auditoría de código, arquitectura y redacción', 'Código diario e iteración rápida', 'Asistente ligero de baja latencia', 'Respuestas rápidas y ligeras', 'Razonamiento general y tareas abiertas', 'Generación y refactorización de código']
-    ),
-    fr: mkPack(
-      ['Sélecteur de modèles Tableau Périodique', 'Tableau Périodique', 'Fermer le sélecteur (Esc)', 'contexte 512K', 'Niveau de réflexion', '#0 ORCH · ACTIF', 'Planification double cœur et exécution 1H', '#0 Orch actif · Planificateurs seuls (cliquer #0 pour désactiver)', '#0 Orch actif · 1H exécute en arrière-plan (cliquer #0 pour désactiver)', 'Raisonnement adaptatif · Aucun palier de réflexion', 'Groupe ', '', 'Aucun modèle actif détecté'],
-      mkEff('Arrêt|Min.|Bas|Moyen|Haut|Extra|Max'),
-      ['Non-métal', 'Gaz noble', 'Métal alcalin', 'Alcalino-terreux', 'Métalloïde', 'Halogène', 'Post-transition', 'Métal de transition', 'Lanthanide', 'Actinide'],
-      ['Raisonnement rapide à haut débit', 'Raisonnement profond et ingénierie complexe', 'Multimodal faible latence et interfaces', 'Raisonnement équilibré et vérification visuelle'],
-      ['Audit de code, architecture et rédaction', 'Code quotidien et itération rapide', 'Assistant léger à faible latence', 'Réponses rapides et légères', 'Raisonnement général et tâches ouvertes', 'Génération et refactorisation de code']
-    ),
-    de: mkPack(
-      ['Periodensystem-Modellauswahl', 'Periodensystem', 'Modellauswahl schließen (Esc)', '512K Kontext', 'Denktiefe', '#0 ORCH · AKTIV', 'Dual-Core-Planung und schnelle 1H-Ausführung', '#0 Orch aktiv · Nur Planer verfügbar (#0 zum Deaktivieren klicken)', '#0 Orch aktiv · 1H läuft als Hintergrund-Runner (#0 zum Deaktivieren)', 'Adaptives Schlussfolgern · Keine Denkstufen', 'Gruppe ', '', 'Keine aktiven Modelle erkannt'],
-      mkEff('Aus|Min.|Niedrig|Mittel|Hoch|Extra|Max'),
-      ['Nichtmetall', 'Edelgas', 'Alkalimetall', 'Erdalkalimetall', 'Halbmetall', 'Halogen', 'Nachübergangsmetall', 'Übergangsmetall', 'Lanthanoid', 'Actinoid'],
-      ['Schnelles Schlussfolgern mit hohem Durchsatz', 'Tiefes Schlussfolgern und komplexe Entwicklung', 'Geringe Latenz, Multimodal und UI', 'Ausgewogenes Schlussfolgern und Sichtprüfung'],
-      ['Tiefe Code-Prüfung, Architektur und Texte', 'Alltägliches Coding und schnelle Iteration', 'Leichter Assistent mit geringer Latenz', 'Schnelle leichte Antworten', 'Allgemeines Schlussfolgern und offene Aufgaben', 'Code-Generierung und Refactoring']
-    ),
-    tr: mkPack(
-      ['Periyodik Tablo Model Seçici', 'Periyodik Tablo', 'Model seçiciyi kapat (Esc)', '512K bağlam', 'Düşünme Düzeyi', '#0 ORCH · AKTİF', 'Çift çekirdek planlama ve 1H hızlı yürütme', '#0 Orch etkin · Yalnızca planlayıcılar (kapatmak için #0 tıklayın)', '#0 Orch etkin · 1H arka plan yürütücüsüdür (kapatmak için #0)', 'Uyarlanabilir akıl yürütme · Düşünme kademesi yok', 'Grup ', '', 'Etkin model algılanmadı'],
-      mkEff('Kapalı|Min|Düşük|Orta|Yüksek|Ekstra|Maks'),
-      ['Ametal', 'Soygaz', 'Alkali Metal', 'Toprak Alkali', 'Yarı Metal', 'Halojen', 'Geçiş Sonrası', 'Geçiş Metali', 'Lantanit', 'Aktinit'],
-      ['Hızlı hafif akıl yürütme ve yüksek verim', 'Derin akıl yürütme ve karmaşık mühendislik', 'Düşük gecikmeli çok modlu arayüz', 'Dengeli akıl yürütme ve görsel kontrol'],
-      ['Derin kod denetimi, mimari ve yazım', 'Günlük kodlama ve hızlı yineleme', 'Hafif düşük gecikmeli asistan', 'Hızlı ve hafif yanıtlar', 'Genel akıl yürütme ve açık görevler', 'Kod üretimi ve yeniden düzenleme']
+    vi: mkPack(
+      ["Trình chọn Model Bảng tuần hoàn","Bảng tuần hoàn","Đóng trình chọn model (Esc)","Context 512K","Mức độ suy nghĩ","#0 ORCH · BẬT","Lập kế hoạch lõi kép & chạy nền 1H","#0 Orchestrator đang bật · Chỉ dùng Planner (nhấp #0 để tắt)","#0 Orchestrator đang bật · 1H chạy tác vụ nền (nhấp #0 để tắt)","Suy luận thích ứng · Không chia mức suy nghĩ","Nhóm ","","Không phát hiện model nào"],
+      mkEff("Tắt|T.thiểu|Thấp|T.bình|Cao|Rất cao|Tối đa"),
+      ["Phi kim hoạt động","Khí hiếm","Kim loại kiềm","Kim loại kiềm thổ","Á kim","Halogen","Hậu chuyển tiếp","Kim loại chuyển tiếp","Lanthanoid","Actinoid"],
+      ["Suy luận nhẹ, nhanh & thông lượng cao","Suy luận sâu & kỹ thuật phức tạp","Đa phương thức độ trễ thấp & dựng UI","Suy luận cân bằng & kiểm tra thị giác"],
+      ["Rà soát code sâu, kiến trúc & soạn thảo","Lập trình hằng ngày & lặp nhanh","Trợ lý nhẹ, độ trễ thấp","Phản hồi nhẹ, cực nhanh","Suy luận tổng quát & tác vụ mở","Chuyên sinh code & tái cấu trúc"]
     ),
   };
 
   function normalizePeriodicLang(raw) {
     var s = String(raw || '').trim().toLowerCase().replace(/_/g, '-');
     if (!s || s === 'auto') return '';
-    if (s === 'yue' || s.indexOf('yue-') === 0 || s === 'zh-yue' || s.indexOf('cantonese') !== -1) return 'zh-CN';
-    if (/^zh-(tw|hant|hk|mo)/.test(s) || s === 'tw' || s === 'hant') return 'zh-TW';
-    if (/^zh(?:$|-)/.test(s)) return 'zh-CN';
-    if (/^(ja|jp)(?:$|-)/.test(s) || s === 'japanese') return 'ja';
-    if (/^(ko|kr)(?:$|-)/.test(s) || s === 'korean') return 'ko';
-    if (/^es(?:$|-)/.test(s) || s === 'spanish') return 'es';
-    if (/^fr(?:$|-)/.test(s) || s === 'french') return 'fr';
-    if (/^de(?:$|-)/.test(s) || s === 'german') return 'de';
-    if (/^tr(?:$|-)/.test(s) || s === 'turkish') return 'tr';
+    if (/^vi(?:$|-)/.test(s) || s === 'vietnamese' || s === 'tieng viet' || s === 'tiếng việt') return 'vi';
     if (/^en(?:$|-)/.test(s) || s === 'english') return 'en';
     return '';
   }
@@ -373,7 +314,7 @@
     }
 
     function syncWell(st, pk) {
-      var ctxSuf = fmtCtx(st.telemetry, pk), isZh = st.lang === 'zh-CN' || st.lang === 'zh-TW', orch = Boolean(st.orchLatched);
+      var ctxSuf = fmtCtx(st.telemetry, pk), orch = Boolean(st.orchLatched);
       var byZ = cat && cat.SLOT_BY_Z;
       if (st.hoveredZ !== null && (!st.availableByZ || !st.availableByZ.has(st.hoveredZ))) {
         var hs = byZ && byZ.get(st.hoveredZ);
@@ -384,8 +325,7 @@
             wSub.textContent = ((pk.elSub && pk.elSub[hs.z]) || hs.name) + ' · ' + ctxSuf;
             syncEffort([], '', hs.z === 1 ? pk.orch1hNote : pk.orchLockedNote, pk, 'lock-' + hs.z);
           } else {
-            var zhElName = st.lang === 'zh-TW' ? toZhTwElement(hs.zh) : hs.zh;
-            wTitle.textContent = hs.numLabel + ' · ' + hs.symbol + ' · ' + (isZh && zhElName ? zhElName + ' / ' + hs.name : hs.name);
+            wTitle.textContent = hs.numLabel + ' · ' + hs.symbol + ' · ' + hs.name;
             wSub.textContent = hs.mass + ' u · ' + pk.grpPre + hs.col + pk.grpSuf + ' · ' + ((pk.groups && pk.groups[hs.group]) || hs.group);
             syncEffort([], '', '', pk, 'blind-' + hs.z);
           }

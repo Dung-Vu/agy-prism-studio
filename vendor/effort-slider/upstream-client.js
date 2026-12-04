@@ -10,9 +10,11 @@ var STYLE_ELEMENT_ID = "ag-codex-effort-slider-styles", KNOB_RADIUS = 14, ENERGY
 var _A_HP = "data-ces-hide-panel", _A_EG = "data-ces-effort-group-item", _A_HI = "data-ces-has-icon", _A_L2 = "data-ag-cs-orch-l2", _A_L3 = "data-ag-cs-orch-l3", _A_SUB = "data-ag-cs-model-submenu", _A_OR = "data-ces-orch-row", _A_SEL = "data-ces-model-selected", _A_OT = "data-ces-orch-tunable", _S_MP = '[data-testid="model-selector-panel"]', _S_EG = '[data-testid="model-selector-effort-group"]', _S_EOPT = '[data-testid="model-selector-effort-option"]', _S_MI = '[data-testid="model-selector-item"]', _S_MO = '[data-testid="model-selector-orchestrator"]';
 var AG_EFFORT_ORDER = ["off", "minimal", "low", "medium", "high", "xhigh", "max"];
 var AG_EFFORT_LABELS = { off: "Off", minimal: "Minimal", low: "Low", medium: "Medium", high: "High", xhigh: "Extra", max: "Max" };
+var AG_EFFORT_LABELS_VI = {"off":"Tắt","minimal":"Tối thiểu","low":"Thấp","medium":"Trung bình","high":"Cao","xhigh":"Rất cao","max":"Tối đa"};
+function _dispEffLbl(k) { var n = String(k || ""); return _normSliderLang(getPrismRootAttr(null, null, "data-ag-cs-lang")) === "vi" && AG_EFFORT_LABELS_VI[n] ? AG_EFFORT_LABELS_VI[n] : (AG_EFFORT_LABELS[n] || n); }
 var AG_MODEL_LABEL_RE = /^(.*?)\s*\((off|minimal|low|medium|high|xhigh|extra|max)(?:\s+thinking)?\)\s*$/i;
 var _EFF_ALIAS = Object.create(null);
-"xhigh:xhigh|extra|extra high|超高|极高|極高|特高|很高;high:high|高;medium:medium|med|中|中等;low:low|低;minimal:minimal|极低|極低|最小|最低|极简|極簡;max:max|最高|最大|极限|極限;off:off|关闭|關閉|关|關|不推理|无|無|none|disabled;auto:auto|自动|自動;adaptive:adaptive|自适应|自適應;thinking:thinking|深度思考|思考中|思考;fixed:fixed|固定".split(";").forEach(function (g) {
+"xhigh:xhigh|extra|extra high|超高|极高|極高|特高|很高;high:high|高;medium:medium|med|中|中等;low:low|低;minimal:minimal|极低|極低|最小|最低|极简|極簡;max:max|最高|最大|极限|極限;off:off|关闭|關閉|关|關|不推理|无|無|none|disabled;auto:auto|自动|自動;adaptive:adaptive|自适应|自適應;thinking:thinking|深度思考|思考中|思考;fixed:fixed|固定;xhigh:rất cao;high:cao;medium:trung bình;low:thấp;minimal:tối thiểu;max:tối đa;off:tắt".split(";").forEach(function (g) {
 var p = g.split(":"), k = p[0], vs = p[1].split("|");
 for (var i = 0; i < vs.length; i += 1) _EFF_ALIAS[vs[i]] = k;
 });
@@ -45,15 +47,15 @@ function isClaudeModel(name){return typeof name==="string"&&/claude/i.test(name)
 var _F=Object.freeze,MOTION=_F({maxSpeed:3.2,accel:28,decel:18,snapEps:0.0015,velEps:0.01}),MOTION_REDUCED=_F({maxSpeed:1e6,accel:1e9,decel:1e9,snapEps:1e-4,velEps:1e6}),MOTION_FAST=_F({maxSpeed:18,accel:260,decel:180,snapEps:0.002,velEps:0.04});
 var _REL_PRJ=0.09,_PS_EMA=0.45,_PS_STL=0.05,_PS_TAU=0.035,SETTINGS_KEY="ag.codexEffortSlider.settings.v1",LEGACY_SETTINGS_KEY="dsh.codexEffortSlider.settings.v1",SETTINGS_EVENT="ag:codex-effort-slider:settings",SETTINGS_VERSION=1;
 var SETTINGS_SCHEMA = _F([
-_F({ key: "motion", label: "动画效果", labelEn: "Animation", defaultValue: "fast", options: _F([
-_F({ value: "fast", label: "快速动画", labelEn: "Fast", hint: "拨过 1/3 即切档 · ~70ms 快速吸附", hintEn: "Snaps after 1/3 travel (~70ms)" }),
-_F({ value: "quick", label: "简洁动画", labelEn: "Instant", hint: "无过渡 · 直接跳档", hintEn: "No transition, immediate jump" }),
-_F({ value: "full", label: "完整动画", labelEn: "Full", hint: "匀变速追赶 + 星尘渐亮", hintEn: "Smooth physics catch-up + starfield" })
+_F({ key: "motion", label: "Animation", labelEn: "Animation", labelVi: "Hiệu ứng", defaultValue: "fast", options: _F([
+_F({ value: "fast", label: "Fast", labelEn: "Fast", labelVi: "Nhanh", hint: "Snaps after 1/3 travel (~70ms)", hintEn: "Snaps after 1/3 travel (~70ms)", hintVi: "Chốt sau 1/3 hành trình (~70ms)" }),
+_F({ value: "quick", label: "Instant", labelEn: "Instant", labelVi: "Tức thì", hint: "No transition, immediate jump", hintEn: "No transition, immediate jump", hintVi: "Không chuyển tiếp, nhảy mức ngay" }),
+_F({ value: "full", label: "Full", labelEn: "Full", labelVi: "Đầy đủ", hint: "Smooth physics catch-up + starfield", hintEn: "Smooth physics catch-up + starfield", hintVi: "Bắt nhịp vật lý mượt + dải sao" })
 ]) }),
-_F({ key: "ticks", label: "已到达档位的刻度点", labelEn: "Reached Tick Marks", defaultValue: "highlight", options: _F([
-_F({ value: "highlight", label: "亮白显示", labelEn: "Bright", hint: "默认 · 已滑过档位高亮", hintEn: "Default: highlight reached ticks" }),
-_F({ value: "dim", label: "与未到达同色", labelEn: "Muted", hint: "所有刻度点保持柔和半透明", hintEn: "Keep all ticks softly muted" }),
-_F({ value: "hidden", label: "隐藏", labelEn: "Hidden", hint: "不显示任何刻度点", hintEn: "Hide all tick marks" })
+_F({ key: "ticks", label: "Reached Tick Marks", labelEn: "Reached Tick Marks", labelVi: "Vạch mức đã đạt", defaultValue: "highlight", options: _F([
+_F({ value: "highlight", label: "Bright", labelEn: "Bright", labelVi: "Sáng rõ", hint: "Default: highlight reached ticks", hintEn: "Default: highlight reached ticks", hintVi: "Mặc định: tô sáng vạch mức đã đạt" }),
+_F({ value: "dim", label: "Muted", labelEn: "Muted", labelVi: "Mờ nhẹ", hint: "Keep all ticks softly muted", hintEn: "Keep all ticks softly muted", hintVi: "Giữ mọi vạch mức mờ dịu" }),
+_F({ value: "hidden", label: "Hidden", labelEn: "Hidden", labelVi: "Ẩn", hint: "Hide all tick marks", hintEn: "Hide all tick marks", hintVi: "Ẩn toàn bộ vạch mức" })
 ]) })
 ]);
 function schemaDefaults() {
@@ -477,9 +479,9 @@ if (!s) { s = d.createElement("style"); s.id = STYLE_ELEMENT_ID; d.head.appendCh
 if (s.textContent !== SLIDER_CSS) s.textContent = SLIDER_CSS;
 return s;
 }
-var SET_TITLE_I18N={"zh-CN":"推理等级滑条设置","zh-TW":"推理等級滑桿設定",en:"Effort Slider",ja:"推論スライダー設定",ko:"추론 슬라이더 설정",es:"Ajustes de esfuerzo",fr:"Réglages d’effort",de:"Aufwandsregler-Einstellungen",tr:"Çaba kaydırıcısı ayarları"};
-var SET_HEAD_I18N={"zh-CN":"推理等级滑条","zh-TW":"推理等級滑桿",en:"Effort Slider",ja:"推論スライダー",ko:"추론 슬라이더",es:"Nivel de esfuerzo",fr:"Niveau d’effort",de:"Aufwandsregler",tr:"Çaba kaydırıcısı"};
-var FIXED_I18N={"zh-CN":"固定","zh-TW":"固定",en:"Fixed",ja:"固定",ko:"고정",es:"Fijo",fr:"Fixe",de:"Fest",tr:"Sabit"};
+var SET_TITLE_I18N={en:"Effort Slider",vi:"Cài đặt Thanh trượt Effort"};
+var SET_HEAD_I18N={en:"Effort Slider",vi:"Thanh trượt Effort"};
+var FIXED_I18N={en:"Fixed",vi:"Cố định"};
 var _S_K={motion:{l:"motionLbl",o:{fast:["fastLbl","fastHint"],quick:["quickLbl","quickHint"],full:["fullLbl","fullHint"]}},ticks:{l:"ticksLbl",o:{highlight:["hiLbl","hiHint"],dim:["dimLbl","dimHint"],hidden:["hidLbl","hidHint"]}}};
 function _getSlI18n(w,lk){var m=(w&&w.__agEffortSliderI18n)||(typeof globalThis<"u"&&globalThis.__agEffortSliderI18n);if(!m&&typeof require==="function"){try{m=require("./effort-i18n.js");}catch(e){}}return m&&m.getPack?m.getPack(lk):null;}
 function _normSliderLang(raw, win) {
@@ -487,25 +489,16 @@ var v = String(raw || "").trim();
 if (!v || v.toLowerCase() === "auto") { var w = _win(win); var navObj = w && "navigator" in w ? w.navigator : (typeof navigator !== "undefined" ? navigator : null); v = String(navObj?.language || "").trim(); }
 var s = v.toLowerCase().replace(/_/g, "-");
 if (!s || s === "auto") return "en";
-if (s === "yue" || s.startsWith("yue-") || s === "zh-yue" || s.includes("cantonese")) return "zh-CN";
-if (/^zh-(tw|hant|hk|mo)/.test(s) || s === "tw" || s === "hant") return "zh-TW";
-if (/^zh/.test(s)) return "zh-CN";
-if (/^(ja|jp)/.test(s) || s === "japanese") return "ja";
-if (/^(ko|kr)/.test(s) || s === "korean") return "ko";
-if (/^es/.test(s) || s === "spanish") return "es";
-if (/^fr/.test(s) || s === "french") return "fr";
-if (/^de/.test(s) || s === "german") return "de";
-if (/^tr/.test(s) || s === "turkish" || s === "türkçe" || s === "turkce") return "tr";
+if (/^vi/.test(s) || s === "vietnamese" || s === "tieng viet" || s === "tieng-viet" || s === "tiếng việt") return "vi";
 return "en";
 }
-function _isZhLang(lk) { var n = _normSliderLang(lk); return n === "zh-CN" || n === "zh-TW"; }
+function _isZhLang() { return false; }
 function openSettingsPanel(options) {
 var o = options || {}, d = o.document || (typeof document !== "undefined" ? document : null);
 var w = o.window || d?.defaultView || (typeof window !== "undefined" ? window : globalRoot);
 if (!d?.body) return () => {};
 installStyles(d);
 var lk = _normSliderLang(getPrismRootAttr(d, w, "data-ag-cs-lang"), w);
-var zh = lk === "zh-CN" || lk === "zh-TW";
 var sp = _getSlI18n(w, lk);
 d.querySelector(".ces-set")?.remove?.();
 var mk = (t, c, tx) => { var e = d.createElement(t); if (c) e.className = c; if (tx) e.textContent = tx; return e; };
@@ -530,13 +523,13 @@ it.b.setAttribute("aria-pressed", String(on));
 };
 for (var sc of SETTINGS_SCHEMA) {
 var g = mk("div", "ces-set-group"), r = mk("div", "ces-set-opts"), sm = _S_K[sc.key];
-g.appendChild(mk("div", "ces-set-label", (sp && sm && sp[sm.l]) || (zh ? sc.label : (sc.labelEn || sc.label))));
+g.appendChild(mk("div", "ces-set-label", (sp && sm && sp[sm.l]) || (lk === "vi" && sc.labelVi ? sc.labelVi : (sc.labelEn || sc.label))));
 for (var op of sc.options) {
 let k = sc.key, v = op.value;
 var om = sm && sm.o && sm.o[v];
-var b = mk("button", "ces-set-opt", (sp && om && sp[om[0]]) || (zh ? op.label : (op.labelEn || op.label)));
+var b = mk("button", "ces-set-opt", (sp && om && sp[om[0]]) || (lk === "vi" && op.labelVi ? op.labelVi : (op.labelEn || op.label)));
 b.type = "button";
-var hTxt = (sp && om && sp[om[1]]) || (zh ? op.hint : (op.hintEn || op.hint));
+var hTxt = (sp && om && sp[om[1]]) || (lk === "vi" && op.hintVi ? op.hintVi : (op.hintEn || op.hint));
 if (hTxt) b.title = hTxt;
 b.addEventListener("click", (ev) => { ev.stopPropagation(); writeSettings({ [k]: v }, w); ref(); });
 obs.push({ k, v, b });
@@ -551,9 +544,9 @@ b.type = "button";
 b.addEventListener("click", (ev) => { ev.stopPropagation(); fn(b); });
 acts.appendChild(b);
 };
-mb((sp && sp.copyBtn) || (zh ? "复制诊断" : "Copy Debug"), (b) => { try { w?.navigator?.clipboard?.writeText?.(JSON.stringify(dumpTrace(w), null, 2)); } catch {} b.textContent = (sp && sp.copiedBtn) || (zh ? "已复制" : "Copied"); });
-mb((sp && sp.resetBtn) || (zh ? "恢复默认" : "Reset"), () => { resetSettings(w); ref(); });
-mb((sp && sp.closeBtn) || (zh ? "关闭" : "Close"), () => cls());
+mb((sp && sp.copyBtn) || "Copy Debug", (b) => { try { w?.navigator?.clipboard?.writeText?.(JSON.stringify(dumpTrace(w), null, 2)); } catch {} b.textContent = (sp && sp.copiedBtn) || "Copied"; });
+mb((sp && sp.resetBtn) || "Reset", () => { resetSettings(w); ref(); });
+mb((sp && sp.closeBtn) || "Close", () => cls());
 p.appendChild(acts);
 ref();
 var offS = onSettingsChange(ref, w);
@@ -895,13 +888,13 @@ var selParsed = selected && parseModelLabel(selected.label);
 activeEffort = (selParsed && selParsed.base === baseName && byEffort.has(selParsed.effort)) ? selParsed.effort : byEffort.has("medium") ? "medium" : (sortedKeys[0] || "");
 }
 }
-var levels = sortedKeys.map((k) => ({ effort: k, label: AG_EFFORT_LABELS[k] || k, modelOption: byEffort.get(k) }));
+var levels = sortedKeys.map((k) => ({ effort: k, label: _dispEffLbl(k), modelOption: byEffort.get(k) }));
 var currentIndex = Math.max(0, sortedKeys.indexOf(activeEffort)), isClaude = isClaudeModel(baseName), ck = sortedKeys[currentIndex];
 return {
 baseName, isOrchestrator: isOrch, orchestratorTunable: orchTune,
 isClaude, theme: isClaude ? "claude" : "codex", locked: false, levels,
 currentIndex, currentEffort: ck || activeEffort,
-currentLabel: AG_EFFORT_LABELS[ck] || activeEffort,
+currentLabel: _dispEffLbl(ck || activeEffort),
 modelOption: byEffort.get(ck) || modelObj
 };
 }
@@ -963,9 +956,9 @@ return item == null ? "" : typeof item === "object" ? String(item.effort || item
 function _extEffLbl(item, effortKey, seat) {
 if (typeof item?.label === "string" && item.label) return item.label;
 if (typeof seat?.formatEffortLabel === "function") { try { var f = seat.formatEffortLabel(effortKey); if (f) return String(f); } catch {} }
-return AG_EFFORT_LABELS[String(effortKey || "").toLowerCase()] || String(effortKey || "");
+return _dispEffLbl(String(effortKey || "").toLowerCase());
 }
-var EFFORT_TITLE_I18N={"zh-CN":"推理等级","zh-TW":"推理等級",en:"Reasoning Effort",ja:"推論レベル",ko:"추론 수준",es:"Nivel de razonamiento",fr:"Niveau de raisonnement",de:"Denkaufwand",tr:"Akıl yürütme çabası"};
+var EFFORT_TITLE_I18N={en:"Reasoning Effort",vi:"Mức độ suy luận"};
 function resolveEffortTitle(doc, win) {
 var lang = _normSliderLang(getPrismRootAttr(doc, win, "data-ag-cs-lang"), win);
 try {
@@ -2321,13 +2314,13 @@ var sB = !isO && sel?.label ? (parseModelLabel(sel.label)?.base || sel.label) : 
 for (var g of p0.querySelectorAll(_S_EG)) {
 var gb = g.getAttribute("data-model-base") || (g.textContent || "").trim(); gb = parseModelLabel(gb)?.base || gb;
 var gr = gb && (isO || gb !== sB) ? _effMap.get(gb) : "";
-if (gr && _luEff(ctx.effortIndex, gb)?.has(gr) && g.nextElementSibling?.tagName === "SPAN") _setEffTxt(g.nextElementSibling, AG_EFFORT_LABELS[gr] || gr);
+if (gr && _luEff(ctx.effortIndex, gb)?.has(gr) && g.nextElementSibling?.tagName === "SPAN") _setEffTxt(g.nextElementSibling, _dispEffLbl(gr));
 }
 if (!isO && _orchEffMap.size) {
 var oi = ctx.orchIdx instanceof Map && ctx.orchIdx.size ? ctx.orchIdx : ctx.effortIndex;
 for (var row of doc.querySelectorAll(_S_OR + "[data-model-base]")) {
 var ob = (row.getAttribute("data-model-base") || "").trim(), or = ob ? _orchEffMap.get(ob) : "", os = or && _luEff(oi, ob)?.has(or) && row.querySelector("span.opacity-70");
-if (os) _setEffTxt(os, AG_EFFORT_LABELS[or] || or);
+if (os) _setEffTxt(os, _dispEffLbl(or));
 }
 }
 return;

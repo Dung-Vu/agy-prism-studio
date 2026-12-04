@@ -1156,7 +1156,7 @@ test('4) Issue #27 five root-cause regressions: streaming wakeup without flags.l
     await new Promise((r) => setTimeout(r, 120));
     assert.equal(panelFail.getAttribute('data-op-zh-failed'), '1');
     const errBar = panelFail.querySelector('.ag-prism-thought-error-bar');
-    assert.ok(errBar && errBar.textContent.includes('代理'), 'Error bar should classify proxy failure clearly');
+    assert.ok(errBar && errBar.textContent.toLowerCase().includes('proxy'), 'Error bar should classify proxy failure clearly');
     assert.equal(errBar.title.includes('secretPass'), false, 'Error tooltip must redact proxy credentials');
 
     const trigBadge = btnFail.querySelector('[data-testid="thought-trigger-status-badge"]');
@@ -1245,7 +1245,7 @@ test('5) Issue #27 tool execution summaries: default OFF, merged single batch re
   const corruptRes = await svcCorrupt.translateToolSummariesBatch({
     items: ['Read A1_R1.log #L1-38'],
     mode: 'machine',
-    targetLang: 'zh-CN',
+    targetLang: 'vi',
   });
   assert.equal(corruptRes.ok, true);
   assert.equal(corruptRes.items[0], 'Read A1_R1.log #L1-38', 'Dropped placeholder must fail-closed to exact raw text');
@@ -1268,14 +1268,14 @@ test('5) Issue #27 tool execution summaries: default OFF, merged single batch re
       cancelTranslate: async () => ({ ok: true }),
     },
   });
-  docEl.setAttribute('data-ag-cs-lang', 'zh-CN');
+  docEl.setAttribute('data-ag-cs-lang', 'vi');
   vm.runInNewContext(clientSrc, sandbox);
   const api = sandbox.__agPrismThought;
 
   try {
-    // Build realistic "正在探索" tool-group DOM
+    // Build realistic "Exploring" tool-group DOM (1-word host label is not re-batched)
     const toolTrig = doc.createElement('button', { 'data-testid': 'tool-group-collapsible', 'aria-expanded': 'true' });
-    toolTrig.textContent = '正在探索';
+    toolTrig.textContent = 'Exploring';
     const toolPanel = doc.createElement('div');
     const origRows = [
       '已运行 list workspace root directory',
@@ -1450,17 +1450,12 @@ test('6) thought-settings-ui.js: custom proxy URL live validation, 8-locale sync
   await new Promise((r) => setTimeout(r, 20));
   assert.equal(savedPayloads[savedPayloads.length - 1].customProxyUrl, 'socks5h://127.0.0.1:1080');
 
-  // 8-locale sync check + yue->zh-CN migration
+  // vi + en sync check + retired locale -> en fallback
   for (const [loc, expectProxyWord] of [
-    ['zh-CN', '自定义代理地址'],
-    ['zh-TW', '自訂代理位址'],
-    ['yue', '自定义代理地址'],
+    ['vi', 'URL proxy tùy chỉnh'],
     ['en', 'Custom Proxy URL'],
-    ['ja', 'カスタムプロキシ URL'],
-    ['ko', '사용자 프록시 URL'],
-    ['es', 'URL de proxy personalizada'],
-    ['fr', 'URL de proxy personnalisée'],
-    ['de', 'Eigene Proxy-URL'],
+    ['yue', 'Custom Proxy URL'],
+    ['zh-CN', 'Custom Proxy URL'],
   ]) {
     docEl.setAttribute('data-ag-cs-lang', loc);
     uiHandle.onLanguageChanged(loc);
@@ -2455,23 +2450,23 @@ test('14) Conversation titles auto-translation: config persistence, safe filteri
       assert.equal(titlesRow.getAttribute(k), v, `titles row must carry anti-translation attr ${k}=${v}`);
     }
 
-    // 8-locale label & description verification (+ yue->zh-CN migration)
+    // vi + en label & description verification (+ retired locale -> en fallback)
     const seenDescs = new Set();
-    for (const loc of ['zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'es', 'fr', 'de']) {
+    for (const loc of ['vi', 'en']) {
       curLang = loc;
       uiHandle.onLanguageChanged(loc);
       assert.ok(titlesDesc.textContent.length > 15, `titles desc must be non-empty for ${loc}`);
       seenDescs.add(titlesDesc.textContent);
     }
-    assert.equal(seenDescs.size, 8, 'All 8 locales must have distinct localized title-translation descriptions');
-    const zhDesc = (() => {
-      curLang = 'zh-CN';
-      uiHandle.onLanguageChanged('zh-CN');
+    assert.equal(seenDescs.size, 2, 'vi + en must have distinct localized title-translation descriptions');
+    const enDesc = (() => {
+      curLang = 'en';
+      uiHandle.onLanguageChanged('en');
       return titlesDesc.textContent;
     })();
     curLang = 'yue';
     uiHandle.onLanguageChanged('yue');
-    assert.equal(titlesDesc.textContent, zhDesc, 'Legacy yue must migrate smoothly to zh-CN');
+    assert.equal(titlesDesc.textContent, enDesc, 'Retired yue must fall back cleanly to en');
 
     // Switch to machine mode -> companion card still exposes thought-titles-toggle
     curMode = 'machine';
@@ -3048,7 +3043,7 @@ test('17) Red-team #230 regressions: sidebarStudio attr, breadcrumb last-segment
     histRow.appendChild(histSub);
     rootBody.appendChild(histRow);
 
-    api.sync({ thoughtTranslate: 'machine', thoughtTrigger: 'expand', language: 'zh-CN' });
+    api.sync({ thoughtTranslate: 'machine', thoughtTrigger: 'expand', language: 'vi' });
     api.setTranslateTitles(true);
     api.scanImmediate();
     await waitFor(
@@ -3068,7 +3063,7 @@ test('17) Red-team #230 regressions: sidebarStudio attr, breadcrumb last-segment
     assert.equal(sbStatus.textContent, 'Active');
     assert.equal(sbPrimary.textContent, '[译] Optimize project performance', 'Sidebar primary title must be translated');
     assert.equal(sbSubtitle.textContent, 'Updated auth middleware in Client Portal', 'Sidebar subtitle line must never be translated');
-    assert.equal(sbZhPrimary.textContent, '优化登录重定向流程');
+    assert.equal(sbZhPrimary.textContent, '[译] 优化登录重定向流程', 'Chinese primary title must be translated when UI language is vi');
     assert.equal(sbZhSubtitle.textContent, 'Working on payment gateway webhook', 'English subtitle under Chinese primary title must never be translated');
     assert.equal(histWs.textContent, 'Client Portal');
     assert.equal(histTitle.textContent, '[译] Debug memory leak in daemon');

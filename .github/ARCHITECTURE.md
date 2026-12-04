@@ -3,7 +3,7 @@
 > **最高工程规范 / Supreme Engineering Constitution**
 > 本文件定义 **Obsidian Prism（黑曜棱镜）** 的长期架构边界、十条不可违工程铁律与自动化适应度门禁（Fitness Gates）。
 > 任何功能开发、重构、兼容性适配或社区 Pull Request 均须遵守本宪法，并由 `test/gates/*.test.mjs`（`npm run test:gates`，共 6 套 28 项门禁）与 CI Fail-Fast 门禁自动强制执行。
-> AI 编码代理实战开发合同（四态真交付、300Hz 体验红线、9 语种契约与 6 项交卷核验表）见 [`AGENTS.md`](../AGENTS.md)；核心不可回退架构决策卡见 [`docs/adr/README.md`](../docs/adr/README.md)。
+> AI 编码代理实战开发合同（四态真交付、300Hz 体验红线、`vi + en` 双语契约与 6 项交卷核验表）见 [`AGENTS.md`](../AGENTS.md)；核心不可回退架构决策卡见 [`docs/adr/README.md`](../docs/adr/README.md)。
 
 ---
 
@@ -51,10 +51,10 @@
 1. **按需延迟通道优先**：新功能与重型交互能力优先设计为独立按需通道（`CHANNEL_REGISTRY` 注册的 17 条按需通道，含 Phase 3B 下沉的 `telemetry` / `effortSlider` / `workbenchEnhancer` / `contextMenu` 与 Ch17 `projectPartitions`，或独立 Sidecar 服务），而非塞入主入口 Channel 1。
 2. **开关关闭三零保障**：功能开关处于 `off` 时，必须保证 **0 编译开销、0 页面注入、0 运行期常驻内存**。
 3. **核心入口与 17 条按需通道独立字节预算（实测基线）**：
-   - **Channel 1 全语种（`auto` + 9 语：`zh-CN`/`zh-TW`/`en`/`ja`/`ko`/`es`/`fr`/`de`/`tr`）**：硬上限 `< 390,000 B`（W6 棘轮 `<= 389,200 B`，`crystal-prism-core.js` 已归位 Ch14，当前实测 `auto = 378,896 B`，9 语单包 `378,043–378,374 B`，含 `tr = 378,230 B`）；
-   - **`pulse-vial-bridge.js`**：硬上限 `< 31,000 B`（当前实测 `30,970 B`）；
+   - **Channel 1（`auto` / `vi` / `en`）**：硬上限 `< 390,000 B`（W6 棘轮 `<= 389,200 B`，`crystal-prism-core.js` 已归位 Ch14，当前实测 `auto = 381,291 B`、`vi = 381,493 B`、`en = 381,287 B`）；
+   - **`pulse-vial-bridge.js`**：硬上限 `< 31,000 B`（当前实测 `29,696 B`）；
    - **增量 `configRefresh` 表达式**（不含语言包切换）：硬上限 `< 4,096 B`（当前实测 `3,866 B`）；
-   - **17 条按需通道实测 / 预算对照**：`omni` `71,566 / 81,920 B`、`sidebar` `145,248 / 147,456 B`、`hostI18n` `566,473 B`（`tr` `299,884 B`）`/ 573,440 B`、`swarmI18n` `34,790 B`（`tr` `35,632 B`）`/ 49,152 B`、`thought` `153,921 / 163,840 B`、`inlineDiff` `55,019 / 57,344 B`、`wallpaper` `48,661 / 65,536 B`、`periodicPicker` `160,251 B`（2D 默认）/ `831,466 B`（3D 键盘）`/ 839,680 B`、`settings` `510,341 / 512,000 B`、`mascot` `130,890 / 131,072 B`、`suggester` `60,908 / 73,728 B`、`homeStudio` `57,316 / 57,344 B`、`telemetry` `121,137 / 131,072 B`、`effortSlider` `119,131 / 131,072 B`（`128 KiB`，已含归位的 `crystal-prism-core.js`）、`workbenchEnhancer` `52,505 / 57,344 B`、`contextMenu` `25,109 / 28,672 B`、`projectPartitions` `56,681 / 65,536 B`；
+   - **17 条按需通道实测 / 预算对照**：`omni` `72,693 / 81,920 B`、`sidebar` `141,006 / 147,456 B`、`hostI18n` `295,418 B`（`vi`）`/ 573,440 B`、`swarmI18n` `36,842 B`（`vi`）`/ 49,152 B`、`thought` `130,549 / 163,840 B`、`inlineDiff` `50,126 / 57,344 B`、`wallpaper` `40,202 / 65,536 B`、`periodicPicker` `152,056 B`（2D 默认）/ `839,680 B`、`settings` `438,780 / 512,000 B`、`mascot` `130,891 / 131,072 B`、`suggester` `55,704 / 73,728 B`、`homeStudio` `52,828 / 57,344 B`、`telemetry` `121,955 / 131,072 B`、`effortSlider` `116,264 / 131,072 B`（`128 KiB`，已含归位的 `crystal-prism-core.js`）、`workbenchEnhancer` `51,117 / 57,344 B`、`contextMenu` `22,927 / 28,672 B`、`projectPartitions` `53,988 / 65,536 B`；
    - 任何涉及 Channel 1 的变更须保持字节中性或同步无损瘦身。
 
 ---
@@ -106,11 +106,11 @@
 
 ---
 
-### 铁律 ⑨ · 9 语种一等公民与文案净洁
-*9 First-Class Locales & Clean Terminology*
+### 铁律 ⑨ · 越南语主语言（`vi + en`）与文案净洁
+*Vietnamese-Primary Localization (vi + en) & Clean Terminology*
 
-1. **统一 9 语种一等公民**：全仓 UI、词典与服务端文案统一收口至 **`zh-CN`、`zh-TW`、`en`、`ja`、`ko`、`es`、`fr`、`de`、`tr`** 9 个标准语种（含土耳其语 `tr` 一等覆盖）；非 CJK 语种（`en`、`ko`、`es`、`fr`、`de`、`tr`）严格 **0 汉字（CJK）泄漏**。
-2. **0 新增 `yue` 独立分支**：严禁在词典表或 UI 选项中新增或保留 `yue` 独立列；仅在 `normalizeLanguage` / `normalizeGreetingLang` 等规范化入口保留将历史 `'yue'` / `'zh-yue'` 平滑映射为 `'zh-CN'` 的向后兼容逻辑。
+1. **统一 `vi + en` 双语契约**：全仓 UI、词典、安装器与服务端文案统一收口至 **`vi`（默认且唯一可见 UI 语言选项）+ `en`（源语言、兜底与原生宿主还原）**，并已退役其余 8 个历史语种（`zh-CN`、`zh-TW`、`ja`、`ko`、`es`、`fr`、`de`、`tr`）；全部 `vi` 与 `en` 词典及运行期 UI 文案严格 **0 汉字（CJK）泄漏**（详见 [`ADR-007`](../docs/adr/ADR-007-vietnamese-primary-locale-vi-en.md)）。
+2. **0 新增 `yue` 或退役语种独立分支**：严禁在词典表、配置 Schema 或 UI 选项中新增或保留 `yue` 及已退役语种列；语言规范化入口仅保留 `auto` / `vi` / `en` 语义映射。
 3. **0 禁用词与版权归属**：所有面向用户的文案、文档、`CHANGELOG.md`、`src/` 与元数据严禁出现禁用项目外游戏术语；3D 元素周期表模块保留原设计来源与 GPL-3.0 协议归属说明。
 
 ---
@@ -135,7 +135,7 @@
 obsidian-prism/
 ├── AGENTS.md                        # AI 代理现行实战合同（四态真交付 / 300Hz 红线 / 6 项交卷核验表）
 ├── .github/                         # ARCHITECTURE.md / CONTRIBUTING.md / SECURITY.md / CI Workflows
-├── docs/                            # adr/ (ADR-001~006) / CODE_SIGNING_POLICY.md / CONTRIBUTORS.md / host-compat/
+├── docs/                            # adr/ (ADR-001~007) / CODE_SIGNING_POLICY.md / CONTRIBUTORS.md / host-compat/
 ├── package.json / plugin.json       # 版本唯一真相源、零运行期依赖声明与插件清单
 ├── cdp.js / inject.js / remove.js   # 薄 Facade 与 CLI 注入/移除入口
 ├── style.css / ui-runtime.js / ...  # 根目录 25 个存量前端运行期模块（白名单冻结）
@@ -144,11 +144,11 @@ obsidian-prism/
 │   ├── cdp/ & compat/               # L1 (.cjs)：CDP 传输层与宿主 DOM 选择器收口表 host-selectors.cjs
 │   ├── compiler/ & channels/        # L1 (.cjs)：LZSS/CSS/GLSL 编译器、分块缓存与唯一 CHANNEL_REGISTRY
 │   ├── security/                    # L1 (.mjs)：net-guard.mjs (SSRF/回环防线) / win-picker.mjs
-│   ├── runtime/                     # L1 (.js) ：浏览器按需辅助与 OffscreenCanvas ripple-worker / tr 语种包
+│   ├── runtime/                     # L1 (.js) ：浏览器按需辅助与 OffscreenCanvas ripple-worker / vi 语种包
 │   ├── platform/                    # L2 (.cjs)：install-manifest.cjs (四阶段原子升级) / repo-sync.cjs / process-probe.cjs / win-lnk.cjs 等
 │   └── daemon/                      # L3 (.mjs)：34 个显式组合守护子系统与 session-fsm.mjs 状态机
 ├── sidecars/daemon/                 # L3：原生 Sidecar 守护入口、归档器、更新器、脱敏规则与内存守卫
-├── vendor/                          # 按需通道实现：host-i18n(含 tr)、omni-viewer、sidebar-studio、thought-translator、periodic-picker、wallpaper、pulse-dashboard、effort-slider、clawd-mascot、inline-diff、prompt-suggester
+├── vendor/                          # 按需通道实现：host-i18n(vi)、omni-viewer、sidebar-studio、thought-translator、periodic-picker、wallpaper、pulse-dashboard、effort-slider、clawd-mascot、inline-diff、prompt-suggester
 ├── tools/install-plugin.cjs         # L4：CLI 安装/卸载工具（已接入原子升级引擎，旧 patch-asar.cjs 已彻底清除）
 ├── scripts/                         # L4：run-tests.mjs / bump-version.mjs / probe-host-compat.mjs / profile-live-perf.mjs / build-*.mjs / i18n/ / win/
 ├── installer/                       # L4：Windows C# 与 macOS Swift 原生安装器 / Watcher
@@ -164,9 +164,9 @@ obsidian-prism/
 | --- | --- | --- |
 | [`repo-hygiene.test.mjs`](../test/gates/repo-hygiene.test.mjs) | ② ⑩ | 目录规范、根目录白名单棘轮、`AGENTS.md`/宪法/ADR 相对链接有效、测试命名棘轮 |
 | [`architecture-fitness.test.mjs`](../test/gates/architecture-fitness.test.mjs) | ① ② ⑥ | 0 外部依赖、0 循环依赖（含 Worker 边）、`L0→L4` 与 `src/` 四级内部单向分层、`src/` 扩展名统一与 Node 22.0 CJS 兼容、文件行数/体积棘轮、CSS 变量/卫生棘轮、运行期 0 `innerHTML`、0 原型 Mixin、唯一通道 SSOT、`config.example.json` 100% 对齐 `schema.cjs` |
-| [`bundle-budget.test.mjs`](../test/gates/bundle-budget.test.mjs) | ④ ⑩ | Ch1 (`auto` + 9 语) `< 390,000 B`（W6 棘轮 `<= 389,200 B`，实测 `378,043–378,896 B`）、17 条按需通道分通道预算（含 `tr` 语种包与 `Ch17 projectPartitions`）及关闭态 `0 B`、`pulse-vial-bridge.js < 31,000 B`、`configRefresh < 4,096 B`、全仓 0 BOM / 0 CRLF |
+| [`bundle-budget.test.mjs`](../test/gates/bundle-budget.test.mjs) | ④ ⑩ | Ch1 (`auto` / `vi` / `en`) `< 390,000 B`（W6 棘轮 `<= 389,200 B`，实测 `381,287–381,493 B`）、17 条按需通道分通道预算（含 `vi` 语种包与 `Ch17 projectPartitions`）及关闭态 `0 B`、`pulse-vial-bridge.js < 31,000 B`、`configRefresh < 4,096 B`、全仓 0 BOM / 0 CRLF |
 | [`security-redteam.test.mjs`](../test/gates/security-redteam.test.mjs) | ⑦ | 全仓严苛 CDP Domain 白名单（仅 `Page.*`/`Runtime.*`/`Target.*`/`Browser.close`，探针仅放行只读 `Performance`）、宿主 `.db` 物理绝缘、全仓 AV 红线 0 债（含变量名无关 `-e` 防护）、本地 HTTP 强制 `127.0.0.1` 绑定、PE 元数据与 SignPath 双步钩子 |
-| [`i18n-and-version-sync.test.mjs`](../test/gates/i18n-and-version-sync.test.mjs) | ③ ⑨ | 9 语种（`+tr`）完整度 + 非 CJK 0 汉字 + 0 `yue` 独立词典、0 禁用词（覆盖文档/UI 运行时/全量 `src/`）、`bump-version.mjs` 全部 37 处静态版本锚点与 `CHANGELOG.md` 卫生校验 |
+| [`i18n-and-version-sync.test.mjs`](../test/gates/i18n-and-version-sync.test.mjs) | ③ ⑨ | `vi + en` 双语完整度 + 严格 0 汉字 + 0 `yue` 独立词典、0 禁用词（覆盖文档/UI 运行时/全量 `src/`）、`bump-version.mjs` 全部 37 处静态版本锚点与 `CHANGELOG.md` 卫生校验 |
 | [`performance-fitness.test.mjs`](../test/gates/performance-fitness.test.mjs) | ⑥ | 首页/对话 WebGL2 原地 resize 与 0fps 休眠、`ripple-worker` 1×1 探针缓存与零泄漏释放、`vial-core` 零 `drawImage`、`crystal-prism-core` MSAA/DPR 上限、R2 V8 IC / 0 `preserveDrawingBuffer` / 暗色 CSS 与 stub 预算硬红线 |
 
 ---

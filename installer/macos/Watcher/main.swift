@@ -137,12 +137,12 @@ final class WatcherApp {
         do {
             let manifest = try PluginManifest.load(baseDir: baseDir)
             guard let port = CdpHelper.readPort(overridePort: overridePort) else {
-                Self.writeResult(outFile: outFile, ok: false, message: InstallerI18n.tr("未找到调试端口文件，Antigravity 可能未运行", "Debug port file not found; Antigravity may not be running"), pages: nil)
+                Self.writeResult(outFile: outFile, ok: false, message: InstallerI18n.tr("Không tìm thấy tệp cổng gỡ lỗi; Antigravity có thể chưa chạy", "Debug port file not found; Antigravity may not be running"), pages: nil)
                 return 1
             }
             let pages = try CdpHelper.listPages(port: port)
             if pages.isEmpty {
-                Self.writeResult(outFile: outFile, ok: false, message: InstallerI18n.tr("未找到 Antigravity 窗口页面", "No Antigravity window pages found"), pages: nil)
+                Self.writeResult(outFile: outFile, ok: false, message: InstallerI18n.tr("Không tìm thấy trang cửa sổ Antigravity nào", "No Antigravity window pages found"), pages: nil)
                 return 1
             }
             let onceCfg = CdpHelper.readConfig(baseDir: baseDir, manifest: manifest)
@@ -279,9 +279,8 @@ final class WatcherApp {
             manifest = try PluginManifest.load(baseDir: baseDir)
         } catch {
             log(InstallerI18n.tr(
-                "[!] 初始化加载失败: \(error.localizedDescription)",
-                "[!] Failed to initialize: \(error.localizedDescription)"
-            ))
+                "[!] Khởi tạo thất bại: \(error.localizedDescription)",
+                "[!] Failed to initialize: \(error.localizedDescription)"))
             releasePidFile(selfPid: selfPid)
             flock(lockFd, LOCK_UN)
             close(lockFd)
@@ -289,9 +288,8 @@ final class WatcherApp {
         }
 
         log(InstallerI18n.tr(
-            "[*] Obsidian Prism (obsidian-prism) 守护模式启动 (PID \(selfPid))，每 2 秒检查一次窗口",
-            "[*] Obsidian Prism (obsidian-prism) watcher started (PID \(selfPid)), polling windows every 2s"
-        ))
+            "[*] Watcher Obsidian Prism (obsidian-prism) đã khởi chạy (PID \(selfPid)), kiểm tra cửa sổ mỗi 2s",
+            "[*] Obsidian Prism (obsidian-prism) watcher started (PID \(selfPid)), polling windows every 2s"))
 
         let stateLock = NSLock()
         var attached: [String: AttachedEntry] = [:]
@@ -403,9 +401,8 @@ final class WatcherApp {
                     stateLock.unlock()
                     if let removed = removed {
                         self.log(InstallerI18n.tr(
-                            "[-] 窗口已关闭: \(removed.title)",
-                            "[-] Window closed: \(removed.title)"
-                        ))
+                            "[-] Cửa sổ đã đóng: \(removed.title)",
+                            "[-] Window closed: \(removed.title)"))
                     }
                 }
 
@@ -458,9 +455,8 @@ final class WatcherApp {
                                 _ = CdpHelper.updateConfigBatch(baseDir: self.pluginDir, manifest: manifestSnap, entries: entriesObj)
                             }
                             self.log(InstallerI18n.tr(
-                                "[⚙] 批量设置已保存 (\(entriesObj.count) 项)",
-                                "[⚙] Batch settings saved (\(entriesObj.count) items)"
-                            ))
+                                "[⚙] Đã lưu cài đặt hàng loạt (\(entriesObj.count) mục)",
+                                "[⚙] Batch settings saved (\(entriesObj.count) items)"))
                         }
                         return
                     }
@@ -473,9 +469,8 @@ final class WatcherApp {
                             }
                             let valStr = MiniJson.stringify(value, pretty: false)
                             self.log(InstallerI18n.tr(
-                                "[⚙] 设置已保存: \(key) = \(valStr)",
-                                "[⚙] Setting saved: \(key) = \(valStr)"
-                            ))
+                                "[⚙] Đã lưu cài đặt: \(key) = \(valStr)",
+                                "[⚙] Setting saved: \(key) = \(valStr)"))
                         }
                     }
                 }
@@ -504,9 +499,8 @@ final class WatcherApp {
                 let evalVal = try applyToEntry(entry, exprSnap, omniSnap, thoughtSnap, inlineDiffSnap, runtimeChannelsSnap)
                 let status = evalVal.objectValue?["status"]?.stringValue ?? "ok"
                 self.log(InstallerI18n.tr(
-                    "[✓] 已注入 obsidian-prism: \(title) (\(status))",
-                    "[✓] Injected obsidian-prism: \(title) (\(status))"
-                ))
+                    "[✓] Đã nạp obsidian-prism: \(title) (\(status))",
+                    "[✓] Injected obsidian-prism: \(title) (\(status))"))
             } catch {
                 stateLock.lock()
                 attaching.remove(page.id)
@@ -516,9 +510,8 @@ final class WatcherApp {
                 session?.close()
                 let pageTitle = CdpHelper.shortTitle(page)
                 self.log(InstallerI18n.tr(
-                    "[!] 注入失败，稍后重试: \(pageTitle) — \(error.localizedDescription)",
-                    "[!] Injection failed, will retry: \(pageTitle) — \(error.localizedDescription)"
-                ))
+                    "[!] Nạp thất bại, sẽ thử lại: \(pageTitle) — \(error.localizedDescription)",
+                    "[!] Injection failed, will retry: \(pageTitle) — \(error.localizedDescription)"))
             }
         }
 
@@ -596,14 +589,12 @@ final class WatcherApp {
                     }
                 }
                 self.log(InstallerI18n.tr(
-                    "[↻] \(changedName) 已变更，已热更新 \(n) 个窗口",
-                    "[↻] \(changedName) changed, hot-reloaded \(n) window(s)"
-                ))
+                    "[↻] \(changedName) đã thay đổi, đã nạp nóng \(n) cửa sổ",
+                    "[↻] \(changedName) changed, hot-reloaded \(n) window(s)"))
             } catch {
                 self.log(InstallerI18n.tr(
-                    "[!] 读取文件失败: \(error.localizedDescription)",
-                    "[!] Failed to read file: \(error.localizedDescription)"
-                ))
+                    "[!] Đọc tệp thất bại: \(error.localizedDescription)",
+                    "[!] Failed to read file: \(error.localizedDescription)"))
             }
         }
 
@@ -755,9 +746,8 @@ final class WatcherApp {
                     if !yieldingToDaemon {
                         yieldingToDaemon = true
                         log(InstallerI18n.tr(
-                            "[~] 检测到原生 Sidecar Daemon 运行中，Watcher 进入热备避让态",
-                            "[~] Native Sidecar Daemon is active; Watcher entering standby mode"
-                        ))
+                            "[~] Sidecar Daemon gốc đang hoạt động; Watcher chuyển sang chế độ chờ dự phòng",
+                            "[~] Native Sidecar Daemon is active; Watcher entering standby mode"))
                     }
                 }
                 _ = exitSem.wait(timeout: .now() + .milliseconds(750))
@@ -766,9 +756,8 @@ final class WatcherApp {
             if yieldingToDaemon {
                 yieldingToDaemon = false
                 log(InstallerI18n.tr(
-                    "[+] 原生 Sidecar Daemon 已离线，Watcher 接管实时注入",
-                    "[+] Native Sidecar Daemon went offline; Watcher taking over live injection"
-                ))
+                    "[+] Sidecar Daemon gốc đã ngoại tuyến; Watcher tiếp quản nạp trực tiếp",
+                    "[+] Native Sidecar Daemon went offline; Watcher taking over live injection"))
             }
 
             // DispatchSource 已监听目录变更；仅在 dirSource 不可用且进入兜底态时才降级扫描
@@ -780,9 +769,8 @@ final class WatcherApp {
                 if lastLoggedStalePort != stalePort {
                     lastLoggedStalePort = stalePort
                     log(InstallerI18n.tr(
-                        "[!] 检测到残留无效调试端口 \(stalePort)（连接被拒绝/超时），视作无有效端口并转入裸启恢复检测",
-                        "[!] Detected stale debug port \(stalePort) (connection refused/timed out); treating as inactive and checking for bare host recovery"
-                    ))
+                        "[!] Phát hiện cổng gỡ lỗi cũ \(stalePort) (từ chối kết nối/hết thời gian chờ); xem như không hoạt động và kiểm tra khôi phục Host chạy không cờ",
+                        "[!] Detected stale debug port \(stalePort) (connection refused/timed out); treating as inactive and checking for bare host recovery"))
                 }
                 _ = closeAllAttached()
                 lastPort = nil
@@ -848,9 +836,8 @@ final class WatcherApp {
                         if confirmed {
                             let verLabel = hostVersion.isEmpty ? "unknown" : hostVersion
                             log(InstallerI18n.tr(
-                                "[*] 用户确认带 --remote-debugging-port=0 重新打开 Antigravity (旧 PID \(bare.pid), ver=\(verLabel))",
-                                "[*] User confirmed relaunching Antigravity with --remote-debugging-port=0 (old PID \(bare.pid), ver=\(verLabel))"
-                            ))
+                                "[*] Người dùng đã xác nhận mở lại Antigravity kèm --remote-debugging-port=0 (PID cũ \(bare.pid), ver=\(verLabel))",
+                                "[*] User confirmed relaunching Antigravity with --remote-debugging-port=0 (old PID \(bare.pid), ver=\(verLabel))"))
                             _ = CdpHelper.relaunchAntigravityWithCdp(host: bare, waitExitMs: 15000) { m in self.log("[+] \(m)") }
                         }
                     }
@@ -864,9 +851,8 @@ final class WatcherApp {
                 if lastPort != port {
                     _ = closeAllAttached()
                     log(InstallerI18n.tr(
-                        "[+] 连接到调试端口 \(port)",
-                        "[+] Connected to debug port \(port)"
-                    ))
+                        "[+] Đã kết nối tới cổng gỡ lỗi \(port)",
+                        "[+] Connected to debug port \(port)"))
                     lastPort = port
                 }
 
@@ -1122,14 +1108,12 @@ final class WatcherApp {
     private func runClaimedArchiveTask(claimedPath: String, isExiting: () -> Bool) {
         guard let scriptPath = resolveConversationArchiveScriptPath() else { return }
         log(InstallerI18n.tr(
-            "[storage-guard] Watcher 已接管离线归档/还原任务",
-            "[storage-guard] Watcher claimed offline archive/restore task"
-        ))
+            "[storage-guard] Watcher đã tiếp nhận tác vụ lưu trữ/khôi phục ngoại tuyến",
+            "[storage-guard] Watcher claimed offline archive/restore task"))
         if let code = runConversationArchiveScript(arguments: [scriptPath, "--run-task=\(claimedPath)"], timeoutSec: 180.0, isExiting: isExiting) {
             log(InstallerI18n.tr(
-                "[storage-guard] Watcher 接管离线归档/还原任务完成 (exitCode=\(code))",
-                "[storage-guard] Watcher archive/restore handoff finished (exitCode=\(code))"
-            ))
+                "[storage-guard] Watcher đã hoàn tất tác vụ lưu trữ/khôi phục được bàn giao (exitCode=\(code))",
+                "[storage-guard] Watcher archive/restore handoff finished (exitCode=\(code))"))
         }
     }
 
@@ -1211,9 +1195,8 @@ final class WatcherApp {
         guard let scriptPath = resolveConversationArchiveScriptPath() else { return }
         if let code = runConversationArchiveScript(arguments: [scriptPath, "--archive", "--subagent-hours=2"], timeoutSec: 60.0, isExiting: isExiting) {
             log(InstallerI18n.tr(
-                "[storage-guard] Watcher 退出兜底自动归档已执行 (exitCode=\(code))",
-                "[storage-guard] Watcher auto-archive on exit finished (exitCode=\(code))"
-            ))
+                "[storage-guard] Watcher đã hoàn tất tự động lưu trữ khi thoát (exitCode=\(code))",
+                "[storage-guard] Watcher auto-archive on exit finished (exitCode=\(code))"))
         }
     }
 
@@ -1341,9 +1324,8 @@ final class WatcherApp {
                     resetLogged = true
                     let verLabel = hostVersion.isEmpty ? "unknown" : hostVersion
                     log(InstallerI18n.tr(
-                        "[~] 检测到 Antigravity 新进程或版本更新 (PID \(bare.pid), ver=\(verLabel))，已自动复位重开提示状态",
-                        "[~] Detected new Antigravity process or version update (PID \(bare.pid), ver=\(verLabel)); reset relaunch prompt state"
-                    ))
+                        "[~] Phát hiện tiến trình Antigravity mới hoặc bản cập nhật phiên bản (PID \(bare.pid), ver=\(verLabel)); đã đặt lại trạng thái nhắc mở lại",
+                        "[~] Detected new Antigravity process or version update (PID \(bare.pid), ver=\(verLabel)); reset relaunch prompt state"))
                 }
             }
         }

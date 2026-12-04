@@ -399,41 +399,43 @@ function createTestEnv(initialTime = 1000) {
   };
 }
 
-test('dictionary hygiene: vendor/host-i18n/zh-CN.json has 4804 exact + 466 patterns, zero private terms, compact JSON, and safe regexes', () => {
-  const dictPath = path.join(ROOT, 'vendor', 'host-i18n', 'zh-CN.json');
+test('dictionary hygiene: vendor/host-i18n/vi.json has 4804 exact + 466 patterns, 0 CJK, zero private terms, LF/no-BOM JSON, and safe regexes', () => {
+  const dictPath = path.join(ROOT, 'vendor', 'host-i18n', 'vi.json');
   const raw = fs.readFileSync(dictPath, 'utf8');
-  assert.equal(raw.includes('\n  '), false, 'zh-CN.json must be compact JSON without pretty-print indentation');
+  assert.equal(raw.startsWith('\uFEFF'), false, 'vi.json must not have UTF-8 BOM');
+  assert.equal(raw.includes('\r\n'), false, 'vi.json must use LF line endings');
 
   const dict = JSON.parse(raw);
   const exactKeys = Object.keys(dict.exact || {});
   assert.equal(exactKeys.length, 4804);
   assert.equal((dict.patterns || []).length, 466);
-  assert.equal(dict.exact['Unlock the power of agent swarms.'], '解锁智能体 Swarm 协作的强大能力。');
+  assert.equal(dict.exact['Unlock the power of agent swarms.'], 'Mở khóa sức mạnh cộng tác của Swarm Agent.');
   assert.ok(
     dict.exact["Live view of the native swarm board, roster and @mention graph for the current conversation's swarm."]?.includes('Swarm'),
     'Swarm sidecar description must be translated while preserving Swarm'
   );
-  // Antigravity v2.35.0 upstream sync spot-checks (yiheng8023/antigravity-chinese v3.3.63)
-  assert.equal(dict.exact['Switch to RTL text direction'], '切换为从右到左的文字方向');
-  assert.equal(dict.exact['Select Environment'], '选择环境');
-  assert.equal(dict.exact['Clone from Remote'], '从远程克隆');
+  assert.equal(dict.exact['Switch to RTL text direction'], 'Chuyển sang hướng chữ phải sang trái (RTL)');
+  assert.equal(dict.exact['Select Environment'], 'Chọn môi trường');
+  assert.equal(dict.exact['Clone from Remote'], 'Clone từ xa');
   assert.equal(
     dict.exact['Agent finished. Queued messages send after background work finishes.'],
-    '智能体已完成工作。后台工作结束后将发送排队消息。'
+    'Agent đã hoàn tất. Tin nhắn trong hàng đợi sẽ gửi sau khi tác vụ nền xong.'
   );
-  assert.equal(dict.exact['System UI'], '系统界面字体');
-  assert.equal(dict.exact['Prevent sleep'], '阻止系统休眠');
+  assert.equal(dict.exact['System UI'], 'Font hệ thống');
+  assert.equal(dict.exact['Prevent sleep'], 'Ngăn chế độ ngủ');
 
   const eng = runtime.createHostI18nEngine(dict);
-  assert.equal(eng.translate('Select Sidebar Item 3'), '选择侧栏第 3 项');
-  assert.equal(eng.translate('Work locally on main'), '在 main 上本地工作');
-  assert.equal(eng.translate('3 of 8'), '第 3 轮（共 8 轮）');
+  assert.equal(eng.translate('Select Sidebar Item 3'), 'Chọn mục thanh bên 3');
+  assert.equal(eng.translate('Work locally on main'), 'Làm việc cục bộ trên main');
+  assert.equal(eng.translate('3 of 8'), 'Lượt 3 / 8');
   assert.equal(eng.translate('Created worker alpha'), null, 'Negative lookahead must keep Swarm "Created worker ..." untranslated');
-  assert.equal(eng.translate('Created 2026-11-24'), '创建于 2026-11-24');
+  assert.equal(eng.translate('Created 2026-11-24'), 'Đã tạo 2026-11-24');
 
   const privRe = /ema-persona|emoji_emma|C:\\Users\\Administrator|\/Users\/|\/home\/|\.hermes|obsidian-prism/i;
+  const cjkRe = /[\u3400-\u9FFF\uF900-\uFAFF]/;
   for (const k of exactKeys) {
     assert.equal(privRe.test(k) || privRe.test(dict.exact[k]), false, `Private term leaked in exact: ${k}`);
+    assert.equal(cjkRe.test(dict.exact[k]), false, `CJK leaked in vi.json exact: ${k} => ${dict.exact[k]}`);
   }
   const nestedRe = /\((?:[^()\\]|\\.)*[+*](?:[^()\\]|\\.)*\)[+*{]/;
   for (const p of dict.patterns) {
@@ -445,7 +447,7 @@ test('dictionary hygiene: vendor/host-i18n/zh-CN.json has 4804 exact + 466 patte
 
 test('runtime translates exact, pattern, attributes, multi-text merge, inline reorder, and destroy() restores 100% losslessly with zero DOM pollution', () => {
   const env = createTestEnv();
-  const dict = JSON.parse(fs.readFileSync(path.join(ROOT, 'vendor', 'host-i18n', 'zh-CN.json'), 'utf8'));
+  const dict = JSON.parse(fs.readFileSync(path.join(ROOT, 'vendor', 'host-i18n', 'vi.json'), 'utf8'));
 
   const navBtn = env.makeEl('button', {
     text: 'Settings',
@@ -485,13 +487,13 @@ test('runtime translates exact, pattern, attributes, multi-text merge, inline re
   assert.ok(st.translatedCount >= 5);
   assert.equal(env.doc.documentElement.getAttribute('data-ag-prism-host-i18n'), 'active');
 
-  assert.equal(navBtn.textContent, '设置');
-  assert.equal(navBtn.getAttribute('aria-label'), '设置');
-  assert.equal(navBtn.getAttribute('data-tooltip'), '设置');
-  assert.equal(patternDiv.textContent, '5 分钟前');
+  assert.equal(navBtn.textContent, 'Cài đặt');
+  assert.equal(navBtn.getAttribute('aria-label'), 'Cài đặt');
+  assert.equal(navBtn.getAttribute('data-tooltip'), 'Cài đặt');
+  assert.equal(patternDiv.textContent, '5 phút trước');
   assert.notEqual(multiTextDiv.textContent, 'All 3s run as Flash.');
-  assert.equal(i1.nodeValue, '在此项目中工作时，也包含');
-  assert.equal(i2.nodeValue, '。');
+  assert.equal(i1.nodeValue, 'Cũng bao gồm');
+  assert.equal(i2.nodeValue, 'khi làm việc trong dự án này.');
 
   // Verify zero private property pollution on DOM nodes
   for (const key of Object.keys(navBtn)) {
@@ -858,40 +860,41 @@ test('0fps hibernation on document.hidden / window blur and resume scan on focus
   inst.destroy();
 });
 
-test('Channel 4 isolation: main bundle < 690 KiB without dict, shouldEnableHostI18n gating (incl. off reverse-restore), and auto+non-zh 0 B fail-closed', () => {
+test('Channel 4 isolation: main bundle < 690 KiB without dict, shouldEnableHostI18n gating (incl. off reverse-restore), and auto+en 0 B fail-closed', () => {
   const mainExpr = cdp.buildInjectExpression(cdp.DEFAULT_CONFIG);
   const mainBytes = Buffer.byteLength(mainExpr, 'utf8');
   assert.ok(mainBytes <= 704000, `Main bundle must stay <= 704,000 B, got ${mainBytes}`);
   assert.ok(mainBytes < 690 * 1024, `Main bundle must stay < 690 KiB, got ${mainBytes}`);
   assert.equal(mainExpr.includes('mountHostI18n'), false, 'Main bundle must NOT contain Channel 4 runtime');
-  assert.equal(mainExpr.includes('浏览器子智能体已被您的管理员禁用'), false, 'Main bundle must NOT contain zh-CN.json entries');
+  assert.equal(mainExpr.includes('Mở khóa sức mạnh cộng tác'), false, 'Main bundle must NOT contain vi.json entries');
 
   assert.equal(cdp.DEFAULT_CONFIG.hostLocalization, 'auto');
   assert.deepEqual(cdp.VALIDATORS.hostLocalization, ['auto', 'on', 'off']);
 
-  assert.equal(cdp.shouldEnableHostI18n({ hostLocalization: 'off', language: 'zh-CN' }), true);
+  assert.equal(cdp.shouldEnableHostI18n({ hostLocalization: 'off', language: 'vi' }), true);
   assert.equal(cdp.shouldEnableHostI18n({ hostLocalization: 'off', language: 'en' }), true);
   assert.equal(cdp.shouldEnableHostI18n({ hostLocalization: 'on', language: 'en' }), true);
-  assert.equal(cdp.shouldEnableHostI18n({ hostLocalization: 'auto', language: 'zh-CN' }), true);
-  assert.equal(cdp.shouldEnableHostI18n({ hostLocalization: 'auto', language: 'tr' }), true);
-  assert.equal(cdp.shouldEnableHostI18n({ hostLocalization: 'auto', language: 'auto' }, 'tr-TR'), true);
-  assert.equal(path.basename(cdp.getHostI18nDictionaryPath({ language: 'tr' })), 'tr.json');
-  assert.equal(path.basename(cdp.getHostI18nDictionaryPath({ language: 'zh-CN' })), 'zh-CN.json');
-  assert.equal(path.basename(cdp.getHostI18nDictionaryPath({ language: 'auto' }, 'tr-TR')), 'tr.json');
+  assert.equal(cdp.shouldEnableHostI18n({ hostLocalization: 'auto', language: 'vi' }), true);
+  assert.equal(cdp.shouldEnableHostI18n({ hostLocalization: 'auto', language: 'auto' }, 'vi-VN'), true);
+  assert.equal(cdp.shouldEnableHostI18n({ hostLocalization: 'auto', language: 'tr' }), false);
+  assert.equal(cdp.shouldEnableHostI18n({ hostLocalization: 'auto', language: 'zh-CN' }), false);
   assert.equal(cdp.shouldEnableHostI18n({ hostLocalization: 'auto', language: 'en' }), false);
   assert.equal(cdp.shouldEnableHostI18n({ hostLocalization: 'auto', language: 'zh-TW' }), false);
-  assert.equal(cdp.shouldEnableHostI18n({ hostLocalization: 'auto', language: 'auto' }, 'zh-CN'), true);
+  assert.equal(cdp.shouldEnableHostI18n({ hostLocalization: 'auto', language: 'auto' }, 'zh-CN'), false);
   assert.equal(cdp.shouldEnableHostI18n({ hostLocalization: 'auto', language: 'auto' }, 'en-US'), false);
+  assert.equal(path.basename(cdp.getHostI18nDictionaryPath({ language: 'vi' })), 'vi.json');
+  assert.equal(path.basename(cdp.getHostI18nDictionaryPath({ language: 'en' })), 'vi.json');
+  assert.equal(path.basename(cdp.getHostI18nDictionaryPath({ language: 'auto' }, 'vi-VN')), 'vi.json');
 
-  const offExpr = cdp.buildHostI18nExpression({ hostLocalization: 'off', language: 'zh-CN' });
+  const offExpr = cdp.buildHostI18nExpression({ hostLocalization: 'off', language: 'vi' });
   assert.ok(Buffer.byteLength(offExpr, 'utf8') > 100000, 'off mode must mount Channel 4 for reverse English restore');
   assert.doesNotThrow(() => new vm.Script(offExpr));
   assert.equal(cdp.buildHostI18nExpression({ hostLocalization: 'auto', language: 'en' }), '');
   assert.equal(cdp.buildHostI18nExpression({ hostLocalization: 'auto', language: 'zh-TW' }), '');
   assert.equal(cdp.buildHostI18nExpression({ hostLocalization: 'auto', language: 'auto' }, 'en-US'), '');
 
-  const ch4Expr = cdp.buildHostI18nExpression({ hostLocalization: 'auto', language: 'zh-CN' });
-  assert.ok(Buffer.byteLength(ch4Expr, 'utf8') > 100000);
+  const ch4Expr = cdp.buildHostI18nExpression({ hostLocalization: 'auto', language: 'vi' });
+  assert.ok(Buffer.byteLength(ch4Expr, 'utf8') > 100000 && Buffer.byteLength(ch4Expr, 'utf8') <= 573440);
   assert.doesNotThrow(() => new vm.Script(ch4Expr));
   assert.doesNotThrow(() => new vm.Script(cdp.HOST_I18N_REMOVE_EXPRESSION));
   assert.ok(cdp.REMOVE_EXPRESSION.includes('__agPrismHostI18n'));
@@ -913,39 +916,11 @@ test('Channel 4 isolation: main bundle < 690 KiB without dict, shouldEnableHostI
   const res = vm.runInNewContext(ch4Expr, sandbox);
   assert.equal(res.ok, true);
   assert.equal(res.status, 'active');
-  assert.equal(btn.textContent, '设置');
+  assert.equal(btn.textContent, 'Cài đặt');
 
   // Remove expression restores DOM cleanly
   vm.runInNewContext(cdp.HOST_I18N_REMOVE_EXPRESSION, sandbox);
   assert.equal(btn.textContent, 'Settings');
-
-  // Turkish Channel 4 expression compiles under budget, translates DOM in isolated VM, sets html lang="tr", and restores cleanly
-  const trExpr = cdp.buildHostI18nExpression({ hostLocalization: 'auto', language: 'tr' }, { noDiskCache: true });
-  assert.ok(Buffer.byteLength(trExpr, 'utf8') > 100000 && Buffer.byteLength(trExpr, 'utf8') <= 573440);
-  assert.ok(trExpr.includes('locale: "tr"'));
-  assert.doesNotThrow(() => new vm.Script(trExpr));
-  const trEnv = createTestEnv();
-  trEnv.doc.documentElement.setAttribute('lang', 'en');
-  const trBtn = trEnv.makeEl('button', { text: 'Settings' });
-  trEnv.doc.body.append(trBtn);
-  const trSandbox = {
-    window: trEnv.win,
-    globalThis: trEnv.win,
-    document: trEnv.doc,
-    MutationObserver: trEnv.win.MutationObserver,
-    setTimeout: trEnv.setTimeoutFn,
-    clearTimeout: trEnv.clearTimeoutFn,
-  };
-  trEnv.win.window = trEnv.win;
-  trEnv.win.globalThis = trEnv.win;
-  const trRes = vm.runInNewContext(trExpr, trSandbox);
-  assert.equal(trRes.ok, true);
-  assert.equal(trRes.status, 'active');
-  assert.equal(trBtn.textContent, 'Ayarlar');
-  assert.equal(trEnv.doc.documentElement.getAttribute('lang'), 'tr');
-  vm.runInNewContext(cdp.HOST_I18N_REMOVE_EXPRESSION, trSandbox);
-  assert.equal(trBtn.textContent, 'Settings');
-  assert.equal(trEnv.doc.documentElement.getAttribute('lang'), 'en');
 });
 
 test('settings-panel renders hostLocalization 3-state control and displays yielded hint when data-ag-prism-host-i18n="yielded"', () => {
@@ -965,11 +940,11 @@ test('settings-panel renders hostLocalization 3-state control and displays yield
   try {
     settingsPanel.mountOrSyncSettingsSection({
       version: '1.0.4',
-      getLang: () => 'zh-CN',
+      getLang: () => 'vi',
       uiText: (l) => i18nLocales.getUiStrings(l),
-      isZh: () => true,
+      isZh: () => false,
       i18nCore,
-      formatSettingsSummary: () => 'Obsidian · 白昼冷晶 · 完整',
+      formatSettingsSummary: () => 'Obsidian · Bạch tinh · Đầy đủ',
       resolveSettingRowActiveValue: (k) => (k === 'hostLocalization' ? 'auto' : undefined),
       isSettingButtonMatch: (k, vJson, cur) => vJson === JSON.stringify(cur),
       saveSetting: (k, v) => saved.push([k, v]),
@@ -987,7 +962,7 @@ test('settings-panel renders hostLocalization 3-state control and displays yield
   const row = env.doc.querySelector('[data-ag-cs-row="hostLocalization"]');
   assert.ok(row, 'hostLocalization row must be rendered in settings-panel');
   const desc = row.querySelector('[data-k="d"]');
-  assert.equal(desc.textContent, '已检测外部汉化并自动礼让', `Expected yielded hint, got: ${desc.textContent}`);
+  assert.equal(desc.textContent, 'Đã phát hiện bản dịch ngoài — tự động nhường', `Expected yielded hint, got: ${desc.textContent}`);
   const buttons = row.querySelectorAll('button[data-ag-cs-key="hostLocalization"]');
   assert.equal(buttons.length, 3);
   assert.deepEqual(
@@ -998,17 +973,17 @@ test('settings-panel renders hostLocalization 3-state control and displays yield
 });
 
 
-test('[P0-1] shouldEnableHostI18n resolves LANG=zh_CN.UTF-8 and skips LC_ALL=C.UTF-8 / POSIX fallback', () => {
+test('[P0-1] shouldEnableHostI18n resolves LANG=vi_VN.UTF-8 and skips LC_ALL=C.UTF-8 / POSIX fallback', () => {
   const prevLcAll = process.env.LC_ALL;
   const prevLcMsg = process.env.LC_MESSAGES;
   const prevLang = process.env.LANG;
   try {
     process.env.LC_ALL = '';
     process.env.LC_MESSAGES = '';
-    process.env.LANG = 'zh_CN.UTF-8';
+    process.env.LANG = 'vi_VN.UTF-8';
     assert.equal(cdp.shouldEnableHostI18n({ hostLocalization: 'auto', language: 'auto' }), true);
 
-    process.env.LANG = 'zh_CN.utf8@hans';
+    process.env.LANG = 'vi_VN.utf8';
     assert.equal(cdp.shouldEnableHostI18n({ hostLocalization: 'auto', language: 'auto' }), true);
 
     process.env.LANG = 'en_US.UTF-8';
@@ -1017,7 +992,7 @@ test('[P0-1] shouldEnableHostI18n resolves LANG=zh_CN.UTF-8 and skips LC_ALL=C.U
     // LC_ALL=C.UTF-8 must be ignored so Intl fallback or LANG isn't poisoned by POSIX C locale
     const origIntl = Intl.DateTimeFormat;
     Intl.DateTimeFormat = function () {
-      return { resolvedOptions: () => ({ locale: 'zh-CN' }) };
+      return { resolvedOptions: () => ({ locale: 'vi-VN' }) };
     };
     cdp._setWindowsUiLocaleReaderForTest(() => '');
     try {
@@ -1030,7 +1005,8 @@ test('[P0-1] shouldEnableHostI18n resolves LANG=zh_CN.UTF-8 and skips LC_ALL=C.U
       cdp._setWindowsUiLocaleReaderForTest(null);
     }
 
-    assert.equal(cdp.shouldEnableHostI18n({ hostLocalization: 'auto', language: 'auto' }, 'zh_CN.UTF-8'), true);
+    assert.equal(cdp.shouldEnableHostI18n({ hostLocalization: 'auto', language: 'auto' }, 'vi_VN.UTF-8'), true);
+    assert.equal(cdp.shouldEnableHostI18n({ hostLocalization: 'auto', language: 'auto' }, 'zh_CN.UTF-8'), false);
     assert.equal(cdp.shouldEnableHostI18n({ hostLocalization: 'auto', language: 'auto' }, 'C.UTF-8'), false);
   } finally {
     if (prevLcAll === undefined) delete process.env.LC_ALL; else process.env.LC_ALL = prevLcAll;
@@ -1049,9 +1025,9 @@ test('[PR #50] Windows UI Display Language overrides Intl regional format, prese
     process.env.LC_MESSAGES = '';
     process.env.LANG = '';
 
-    // Case 1: Windows Display Language is en-US while Regional Format (Intl) is zh-CN -> auto must NOT enable zh-CN host-i18n
+    // Case 1: Windows Display Language is en-US while Regional Format (Intl) is vi-VN -> auto must NOT enable vi host-i18n
     Intl.DateTimeFormat = function () {
-      return { resolvedOptions: () => ({ locale: 'zh-CN' }) };
+      return { resolvedOptions: () => ({ locale: 'vi-VN' }) };
     };
     cdp._setWindowsUiLocaleReaderForTest(() => 'en-US');
     assert.equal(cdp.readWindowsPreferredUiLanguage(), 'en-US');
@@ -1066,19 +1042,19 @@ test('[PR #50] Windows UI Display Language overrides Intl regional format, prese
     assert.equal(copyEn.relaunchBtn, 'Relaunch Now');
     assert.equal(/[\u4e00-\u9fa5]/.test(copyEn.body), false);
 
-    // Case 2: Windows Display Language is zh-Hans-CN while Intl is en-US -> enables zh-CN host-i18n and Chinese relaunch prompt
+    // Case 2: Windows Display Language is vi-VN while Intl is en-US -> enables vi host-i18n and Vietnamese relaunch prompt
     Intl.DateTimeFormat = function () {
       return { resolvedOptions: () => ({ locale: 'en-US' }) };
     };
-    cdp._setWindowsUiLocaleReaderForTest(() => 'zh-Hans-CN');
-    assert.equal(cdp.readWindowsPreferredUiLanguage(), 'zh-Hans-CN');
-    assert.equal(cdp.detectSystemUiLocale(), 'zh-Hans-CN');
-    assert.equal(cdp.resolveSystemLangNode(), 'zh-CN');
+    cdp._setWindowsUiLocaleReaderForTest(() => 'vi-VN');
+    assert.equal(cdp.readWindowsPreferredUiLanguage(), 'vi-VN');
+    assert.equal(cdp.detectSystemUiLocale(), 'vi-VN');
+    assert.equal(cdp.resolveSystemLangNode(), 'vi');
     assert.equal(cdp.shouldEnableHostI18n({ hostLocalization: 'auto', language: 'auto' }), true);
-    const copyZh = cdp.buildRelaunchDialogCopy('auto');
-    assert.equal(copyZh.relaunchBtn, '立即重开');
+    const copyVi = cdp.buildRelaunchDialogCopy('auto');
+    assert.equal(copyVi.relaunchBtn, 'Mở lại ngay');
 
-    // Case 3: buildConfigRefreshExpression honors navigator.languages[0] for auto non-zh destroy() AND preserves setMode('off')
+    // Case 3: buildConfigRefreshExpression honors navigator.languages[0] for auto non-vi destroy() AND preserves setMode('off')
     const runRefresh = (cfg, nav) => {
       const calls = [];
       const refExpr = cdp.buildConfigRefreshExpression(cfg);
@@ -1117,14 +1093,14 @@ test('[PR #50] Windows UI Display Language overrides Intl regional format, prese
       'hostLocalization="off" must invoke setMode("off"), never destroy()'
     );
     assert.deepEqual(
-      runRefresh({ ...cdp.DEFAULT_CONFIG, hostLocalization: 'auto', language: 'auto' }, { language: 'zh-CN', languages: ['en-US', 'zh-CN'] }),
+      runRefresh({ ...cdp.DEFAULT_CONFIG, hostLocalization: 'auto', language: 'auto' }, { language: 'vi-VN', languages: ['en-US', 'vi-VN'] }),
       [['destroy']],
-      'auto mode must prioritize navigator.languages[0] and gracefully destroy() hostI18n on non-zh UI'
+      'auto mode must prioritize navigator.languages[0] and gracefully destroy() hostI18n on non-vi UI'
     );
     assert.deepEqual(
-      runRefresh({ ...cdp.DEFAULT_CONFIG, hostLocalization: 'auto', language: 'auto' }, { language: 'en-US', languages: ['zh-CN', 'en-US'] }),
+      runRefresh({ ...cdp.DEFAULT_CONFIG, hostLocalization: 'auto', language: 'auto' }, { language: 'en-US', languages: ['vi-VN', 'en-US'] }),
       [['setMode', 'auto']],
-      'auto mode with zh-CN primary navigator.languages[0] keeps setMode("auto")'
+      'auto mode with vi-VN primary navigator.languages[0] keeps setMode("auto")'
     );
 
     // Case 4: PrismDaemon consumes skippedByLiveCfg and prevents repeated verifyAndHeal churn on the same sig
@@ -1252,7 +1228,7 @@ test('[PR #50] Windows UI Display Language overrides Intl regional format, prese
 });
 
 test('[P0-2 & P1-2] buildHostI18nExpression skips subframes, foreign http localhost without DOM markers, and live localStorage English override', () => {
-  const ch4Expr = cdp.buildHostI18nExpression({ hostLocalization: 'auto', language: 'zh-CN' });
+  const ch4Expr = cdp.buildHostI18nExpression({ hostLocalization: 'auto', language: 'vi' });
 
   // Subframe guard: window.self !== window.top
   const subEnv = createTestEnv();
@@ -1321,7 +1297,7 @@ test('[P0-2 & P1-2] buildHostI18nExpression skips subframes, foreign http localh
   assert.equal(liveEnEnv.win.__agPrismHostI18nFactory, undefined);
 
   // buildConfigRefreshExpression includes immediate __agPrismHostI18n destroy on off
-  const refreshExpr = cdp.buildConfigRefreshExpression({ hostLocalization: 'off', language: 'zh-CN' });
+  const refreshExpr = cdp.buildConfigRefreshExpression({ hostLocalization: 'off', language: 'vi' });
   assert.ok(refreshExpr.includes('__agPrismHostI18n'));
 });
 
@@ -1431,7 +1407,7 @@ test('[P0-4] detached nodes are pruned from WeakRef trackers and excluded from t
 
 test('[P0-5] React 19 multi-HostText interpolation updates cleanly without tearing sibling text nodes', () => {
   const env = createTestEnv(1000);
-  const dict = JSON.parse(fs.readFileSync(path.join(ROOT, 'vendor', 'host-i18n', 'zh-CN.json'), 'utf8'));
+  const dict = JSON.parse(fs.readFileSync(path.join(ROOT, 'vendor', 'host-i18n', 'vi.json'), 'utf8'));
 
   // Sibling interpolation: "All " + "3" + "s run as Flash."
   const flashDiv = env.makeEl('div');
@@ -1664,11 +1640,11 @@ test('[P1-1 & P2-1] settings-panel shows yield hint only when mode=auto, and dae
   try {
     settingsPanel.mountOrSyncSettingsSection({
       version: '1.0.4',
-      getLang: () => 'zh-CN',
+      getLang: () => 'vi',
       uiText: (l) => i18nLocales.getUiStrings(l),
-      isZh: () => true,
+      isZh: () => false,
       i18nCore,
-      formatSettingsSummary: () => 'Obsidian · 白昼冷晶 · 完整',
+      formatSettingsSummary: () => 'Obsidian · Bạch tinh · Đầy đủ',
       resolveSettingRowActiveValue: (k) => (k === 'hostLocalization' ? 'off' : undefined),
       isSettingButtonMatch: (k, vJson, cur) => vJson === JSON.stringify(cur),
       saveSetting: () => {},
@@ -1684,7 +1660,7 @@ test('[P1-1 & P2-1] settings-panel shows yield hint only when mode=auto, and dae
   }
 
   const descOff = env.doc.querySelector('[data-ag-cs-row="hostLocalization"] [data-k="d"]').textContent;
-  assert.equal(descOff.includes('自动礼让'), false, 'Yield hint must NOT appear when hostLocalization=off');
+  assert.equal(descOff.includes('tự động nhường'), false, 'Yield hint must NOT appear when hostLocalization=off');
 
   const daemonHealSrc =
     fs.readFileSync(path.join(ROOT, 'src', 'daemon', 'session-heal.mjs'), 'utf8') +
@@ -1695,24 +1671,24 @@ test('[P1-1 & P2-1] settings-panel shows yield hint only when mode=auto, and dae
 });
 
 test('[P2-2 & P2-4] ReDoS patterns complete in linear time, English sentences are uncorrupted, and __proto__ text is safe', () => {
-  const dict = JSON.parse(fs.readFileSync(path.join(ROOT, 'vendor', 'host-i18n', 'zh-CN.json'), 'utf8'));
+  const dict = JSON.parse(fs.readFileSync(path.join(ROOT, 'vendor', 'host-i18n', 'vi.json'), 'utf8'));
   const engine = runtime.createHostI18nEngine(dict);
 
   // Ordinary English sentences must not be partially corrupted by anchored patterns #52-#56, #79, #142, #143
   assert.equal(engine.translate('Build takes 5 minutes to finish'), null);
   assert.equal(engine.translate('My task finished yesterday'), null);
-  assert.equal(engine.translate('Run MOSS server finished'), 'Run MOSS server 已完成');
+  assert.equal(engine.translate('Run MOSS server finished'), 'Run MOSS server đã hoàn tất');
   assert.equal(engine.translate('When ready, It requires Docker to be installed.'), null);
-  assert.equal(engine.translate('5 minutes'), '5 分钟');
-  assert.equal(engine.translate('Timer has expired'), '定时器已到期');
-  assert.equal(engine.translate('It requires Docker Desktop to be installed.'), '需要安装 Docker Desktop 才能运行。');
+  assert.equal(engine.translate('5 minutes'), '5 phút');
+  assert.equal(engine.translate('Timer has expired'), 'Bộ hẹn giờ đã hết hạn');
+  assert.equal(engine.translate('It requires Docker Desktop to be installed.'), 'Cần cài đặt Docker Desktop để chạy.');
 
   // ReDoS adversarial input stress test (< 50ms)
   const t0 = performance.now();
   assert.equal(engine.translate(' '.repeat(30000) + 'X'), null);
   assert.equal(engine.translate('It requires ' + 'a '.repeat(5000) + 'X'), null);
   assert.equal(engine.translate('Save ' + 'a '.repeat(5000) + 'Ctrl+S'), null);
-  assert.equal(engine.translate('Settings' + ' '.repeat(600)), null);
+  assert.equal(engine.translate('Settings' + ' '.repeat(2100)), null);
   for (const idx of [52, 53, 54, 55, 56, 79, 83, 142, 143, 195, 196, 197, 198]) {
     const re = new RegExp(dict.patterns[idx].regex);
     re.test(' '.repeat(30000) + 'finished');
@@ -1768,7 +1744,7 @@ function createBruteForceReferenceTranslator(dictData) {
   }
 
   return function bruteTranslate(rawStr) {
-    if (!rawStr || typeof rawStr !== 'string' || rawStr.length > 512) return null;
+    if (!rawStr || typeof rawStr !== 'string' || rawStr.length > 2048) return null;
     const normalized = rawStr.replace(/\s+/g, ' ').trim();
     if (!normalized) return null;
     if (hasOwn.call(exactDict, normalized)) return exactDict[normalized];
@@ -1783,7 +1759,7 @@ function createBruteForceReferenceTranslator(dictData) {
     if (punctuationMatch) {
       const base = punctuationMatch[1].trim();
       const punc = punctuationMatch[2];
-      if (hasOwn.call(exactDict, base)) return exactDict[base] + (punc === ':' ? '：' : punc);
+      if (hasOwn.call(exactDict, base)) return exactDict[base] + punc;
     }
 
     const hotkeyMatch = normalized.match(
@@ -1811,7 +1787,7 @@ function createBruteForceReferenceTranslator(dictData) {
         const part = sentences[sIdx];
         const trimmedPart = part.trim();
         if (!trimmedPart || /^[.!?。！？\s]+$/.test(part)) {
-          translatedParts.push(part.replace(/\.\s*/g, '。 '));
+          translatedParts.push(part);
           continue;
         }
         let transPart =
@@ -1821,7 +1797,7 @@ function createBruteForceReferenceTranslator(dictData) {
         if (!transPart) {
           const pMatch = trimmedPart.match(/^([\w\s\-\/]+)([:：…\.？\?!！]+)$/);
           if (pMatch && hasOwn.call(exactDict, pMatch[1].trim())) {
-            transPart = exactDict[pMatch[1].trim()] + (pMatch[2] === ':' ? '：' : pMatch[2]);
+            transPart = exactDict[pMatch[1].trim()] + pMatch[2];
           }
         }
         if (transPart) {
@@ -1833,7 +1809,7 @@ function createBruteForceReferenceTranslator(dictData) {
         }
       }
       if (anyTranslated && allTranslated) {
-        return translatedParts.join('').replace(/([。！？])[。！？.]*\s*/g, '$1 ').trim();
+        return translatedParts.join('').replace(/([.!?])[.!?]+(\s*)/g, '$1$2').trim();
       }
     }
     return null;
@@ -1841,7 +1817,7 @@ function createBruteForceReferenceTranslator(dictData) {
 }
 
 test('[Perf-1] pattern precheck index + bounded LRU unitCache (<= 2048) matches 405 brute-force patterns 100% byte-for-byte across full corpus + 250+ edge strings', () => {
-  const dict = JSON.parse(fs.readFileSync(path.join(ROOT, 'vendor', 'host-i18n', 'zh-CN.json'), 'utf8'));
+  const dict = JSON.parse(fs.readFileSync(path.join(ROOT, 'vendor', 'host-i18n', 'vi.json'), 'utf8'));
   const brute = createBruteForceReferenceTranslator(dict);
   const engine = runtime.createHostI18nEngine(dict);
 
@@ -2104,7 +2080,7 @@ test('[Perf-1] pattern precheck index + bounded LRU unitCache (<= 2048) matches 
 });
 
 test('[Perf-2] 500 unmatched long English descriptions run significantly faster with index + negative cache (0 regex on warm pass) & O(1) boundary depth propagation', () => {
-  const dict = JSON.parse(fs.readFileSync(path.join(ROOT, 'vendor', 'host-i18n', 'zh-CN.json'), 'utf8'));
+  const dict = JSON.parse(fs.readFileSync(path.join(ROOT, 'vendor', 'host-i18n', 'vi.json'), 'utf8'));
   const brute = createBruteForceReferenceTranslator(dict);
   const engine = runtime.createHostI18nEngine(dict);
 
@@ -2689,7 +2665,7 @@ test('[Coexist-13] Layer 1 detects all Top 13 external localization fingerprints
 
   // swarm-i18n-runtime.js skips #ag-usage-monitor-capsule / #ag-usage-monitor-portal without triggering detectExternalSwarmI18n yield
   const swarmRuntime = require(path.join(ROOT, 'vendor', 'host-i18n', 'swarm-i18n-runtime.js'));
-  const swarmDict = JSON.parse(fs.readFileSync(path.join(ROOT, 'vendor', 'host-i18n', 'swarm-zh-CN.json'), 'utf8'));
+  const swarmDict = JSON.parse(fs.readFileSync(path.join(ROOT, 'vendor', 'host-i18n', 'swarm-vi.json'), 'utf8'));
   const swEnv = createTestEnv();
   swEnv.win.location = {
     protocol: 'plugin:',
@@ -2705,7 +2681,7 @@ test('[Coexist-13] Layer 1 detects all Top 13 external localization fingerprints
   assert.equal(swarmRuntime.detectExternalSwarmI18n(swEnv.win, swEnv.doc), null, 'usage-monitor capsule/portal must NOT trigger swarm i18n auto-yield');
   const swInst = swarmRuntime.mountSwarmI18n({ root: swEnv.win, doc: swEnv.doc, dict: swarmDict });
   assert.equal(swInst.status, 'active');
-  assert.equal(swFeedBtn.textContent, '消息板', 'Swarm UI button must still translate');
+  assert.equal(swFeedBtn.textContent, 'Bảng tin', 'Swarm UI button must still translate');
   assert.equal(swUmCapsule.textContent, 'Board', '#ag-usage-monitor-capsule must be skipped in swarm-i18n');
   assert.equal(swUmPortal.textContent, 'Members', '#ag-usage-monitor-portal must be skipped in swarm-i18n');
   swInst.destroy();
@@ -2944,9 +2920,9 @@ test('Issue #99: Antigravity v2.35 agent-response turn chrome (worked-for-collap
   assert.equal(cfReviewSpan.textContent, 'Review');
 });
 
-test('v2.35.2 pure-local 0ms tool-step i18n: non-button step-rows/step-index, combo phrases (0 half-ZH/EN), thinking trigger title vs protected body, and strict code/file/diff/terminal isolation', () => {
+test('v2.35.2 pure-local 0ms tool-step i18n: non-button step-rows/step-index, combo phrases (0 half-EN), thinking trigger title vs protected body, and strict code/file/diff/terminal isolation', () => {
   const env = createTestEnv();
-  const dict = JSON.parse(fs.readFileSync(path.join(ROOT, 'vendor', 'host-i18n', 'zh-CN.json'), 'utf8'));
+  const dict = JSON.parse(fs.readFileSync(path.join(ROOT, 'vendor', 'host-i18n', 'vi.json'), 'utf8'));
 
   const conv = env.makeEl('div', { attrs: { 'data-testid': 'conversation-view' } });
   const agentResp = env.makeEl('div', { attrs: { 'data-testid': 'agent-response' } });
@@ -3035,23 +3011,23 @@ test('v2.35.2 pure-local 0ms tool-step i18n: non-button step-rows/step-index, co
     cancelRafFn: env.cancelRafFn,
   });
 
-  // All v2.35.2 tool-step chrome & combo phrases translate cleanly with zero half-ZH/half-EN
-  assert.equal(workedDiv.textContent, '已运行 54 秒');
-  assert.equal(planChip.textContent, '4 / 4 步');
-  assert.equal(combo1.textContent, '已探索文件、运行命令、编辑文件');
-  assert.equal(combo2.textContent, '已探索文件、运行命令');
-  assert.equal(combo3.textContent, '已探索、编辑文件');
-  assert.equal(combo4.textContent, '已运行命令、编辑文件');
-  assert.equal(combo5.textContent, '已探索 3 个文件、运行 2 个命令、编辑 1 个文件');
-  assert.equal(rowAskText.textContent, '正在询问 4 个问题');
-  assert.equal(rowWaitText.textContent, '正在等待用户输入');
-  assert.equal(rowBoard1Text.textContent, '已从消息板读取 1 条消息');
-  assert.equal(rowBoardNText.textContent, '已从消息板读取 5 条消息');
-  assert.equal(rowPostedText.textContent, '已发布 #12 到消息板');
-  assert.equal(rowKilledText.textContent, '已终止成员 w1-fix');
-  assert.equal(rowRanText.textContent, '已运行 npm test');
-  assert.equal(verbRead.textContent, '已读取');
-  assert.equal(thinkTrig.textContent, '已思考 23 秒');
+  // All v2.35.2 tool-step chrome & combo phrases translate cleanly with zero half-EN
+  assert.equal(workedDiv.textContent, 'Đã xử lý 54 giây');
+  assert.equal(planChip.textContent, '4 / 4 bước');
+  assert.equal(combo1.textContent, 'Đã khám phá tệp, chạy lệnh, sửa tệp');
+  assert.equal(combo2.textContent, 'Đã khám phá tệp, chạy lệnh');
+  assert.equal(combo3.textContent, 'Đã khám phá, sửa tệp');
+  assert.equal(combo4.textContent, 'Đã chạy lệnh, sửa tệp');
+  assert.equal(combo5.textContent, 'Đã khám phá 3 tệp, chạy 2 lệnh, sửa 1 tệp');
+  assert.equal(rowAskText.textContent, 'Đang hỏi 4 câu hỏi');
+  assert.equal(rowWaitText.textContent, 'Đang chờ người dùng nhập');
+  assert.equal(rowBoard1Text.textContent, 'Đã đọc 1 tin nhắn từ bảng tin');
+  assert.equal(rowBoardNText.textContent, 'Đã đọc 5 tin nhắn từ bảng tin');
+  assert.equal(rowPostedText.textContent, 'Đã đăng #12 lên bảng tin');
+  assert.equal(rowKilledText.textContent, 'Đã dừng thành viên w1-fix');
+  assert.equal(rowRanText.textContent, 'Đã chạy npm test');
+  assert.equal(verbRead.textContent, 'Đã đọc');
+  assert.equal(thinkTrig.textContent, 'Đã suy nghĩ 23 giây');
 
   // Protected regions inside [data-step-rows]/[data-step-index] remain 100% untouched
   assert.equal(rowRanCmd.textContent, 'Ran npm test', '<code> inside step must stay untouched');
@@ -3079,7 +3055,7 @@ test('v2.35.2 pure-local 0ms tool-step i18n: non-button step-rows/step-index, co
 
 test('content-visibility: auto offscreen reveal (domBus.isSkipped + contentvisibilityautostatechange) incrementally translates historical turns with zero leak, and PR #120 skips Prism overlays on contextmenu', () => {
   const domBusMod = require(path.join(ROOT, 'src', 'runtime', 'dom-bus.js'));
-  const dict = JSON.parse(fs.readFileSync(path.join(ROOT, 'vendor', 'host-i18n', 'zh-CN.json'), 'utf8'));
+  const dict = JSON.parse(fs.readFileSync(path.join(ROOT, 'vendor', 'host-i18n', 'vi.json'), 'utf8'));
 
   // Part 1: domBus.isSkipped skips offscreen historical turn, then contentvisibilityautostatechange (!skipped) reveals & translates it incrementally
   const env = createTestEnv(1000);
@@ -3152,8 +3128,8 @@ test('content-visibility: auto offscreen reveal (domBus.isSkipped + contentvisib
   histTurn.dispatchEvent({ type: 'contentvisibilityautostatechange', skipped: false, target: histTurn });
   env.advanceTime(50);
   assert.equal(bus.isSkipped(histTurn), false);
-  assert.equal(histAsk.textContent, '正在询问 4 个问题', 'Revealed historical step must translate on scroll-back');
-  assert.equal(histThink.textContent, '已思考 23 秒', 'Revealed thinking trigger title must translate on scroll-back');
+  assert.equal(histAsk.textContent, 'Đang hỏi 4 câu hỏi', 'Revealed historical step must translate on scroll-back');
+  assert.equal(histThink.textContent, 'Đã suy nghĩ 23 giây', 'Revealed thinking trigger title must translate on scroll-back');
   assert.equal(histMdSpan.textContent, 'Asking 4 questions', 'Markdown prose inside revealed turn must remain untouched');
 
   // PR #120: contextmenu inside #ag-prism-overlay-portal, [data-ag-prism-overlay], or defaultPrevented must early-return with 0 timers
@@ -3173,57 +3149,42 @@ test('content-visibility: auto offscreen reveal (domBus.isSkipped + contentvisib
   bus.destroy(env.doc, env.win);
   assert.equal(env.docListeners.get('contentvisibilityautostatechange:true')?.size || 0, 0, 'domBus destroy() detaches remaining capture listener');
 
-  // Verify vendor/host-i18n/tr.json has 0 CJK characters in all translated outputs
-  const trDict = JSON.parse(fs.readFileSync(path.join(ROOT, 'vendor', 'host-i18n', 'tr.json'), 'utf8'));
+  // Verify vendor/host-i18n/vi.json has 0 CJK characters in all translated outputs
+  const viCheckDict = JSON.parse(fs.readFileSync(path.join(ROOT, 'vendor', 'host-i18n', 'vi.json'), 'utf8'));
   const cjkRe = /[\u3400-\u9FFF\uF900-\uFAFF]/;
-  for (const [k, v] of Object.entries(trDict.exact || {})) {
-    assert.equal(cjkRe.test(String(v)), false, `tr.json exact value must contain 0 CJK: ${k} => ${v}`);
+  for (const [k, v] of Object.entries(viCheckDict.exact || {})) {
+    assert.equal(cjkRe.test(String(v)), false, `vi.json exact value must contain 0 CJK: ${k} => ${v}`);
   }
-  for (const p of trDict.patterns || []) {
-    assert.equal(cjkRe.test(String(p.replacement)), false, `tr.json pattern replacement must contain 0 CJK: ${p.regex} => ${p.replacement}`);
+  for (const p of viCheckDict.patterns || []) {
+    assert.equal(cjkRe.test(String(p.replacement)), false, `vi.json pattern replacement must contain 0 CJK: ${p.regex} => ${p.replacement}`);
   }
 });
 
-test('N1 hardening: nested/testid thinking panels stay blocked, step arg chips (Search/Output/Settings/font-mono/title/right-of-verb) stay uncorrupted, Task Log data-uri whitelist works without leaking file URIs, live residual patterns & tr.json parity pass, and cvUnsubs avoids descendant slot waste', () => {
-  const zhDict = JSON.parse(fs.readFileSync(path.join(ROOT, 'vendor', 'host-i18n', 'zh-CN.json'), 'utf8'));
-  const trDict = JSON.parse(fs.readFileSync(path.join(ROOT, 'vendor', 'host-i18n', 'tr.json'), 'utf8'));
+test('N1 hardening: nested/testid thinking panels stay blocked, step arg chips (Search/Output/Settings/font-mono/title/right-of-verb) stay uncorrupted, Task Log data-uri whitelist works without leaking file URIs, live residual patterns & vi.json hygiene pass, and cvUnsubs avoids descendant slot waste', () => {
+  const viDict = JSON.parse(fs.readFileSync(path.join(ROOT, 'vendor', 'host-i18n', 'vi.json'), 'utf8'));
   const domBusMod = require(path.join(ROOT, 'src', 'runtime', 'dom-bus.js'));
 
-  // 1) tr.json full parity with zh-CN.json (exact keys + pattern regexes) + 0 CJK + zero half-TR/EN combos
-  const trExactKeys = new Set(Object.keys(trDict.exact || {}));
-  for (const k of Object.keys(zhDict.exact || {})) {
-    assert.equal(trExactKeys.has(k), true, `tr.json missing exact key: ${k}`);
-  }
-  const trPatternRegexes = new Set((trDict.patterns || []).map((p) => p.regex));
-  for (const p of zhDict.patterns || []) {
-    assert.equal(trPatternRegexes.has(p.regex), true, `tr.json missing pattern: ${p.regex}`);
-  }
-  const zhEng = runtime.createHostI18nEngine(zhDict);
-  const trEng = runtime.createHostI18nEngine(trDict);
+  // 1) vi.json parity counts + 0 CJK + zero half-EN combos
+  assert.ok(Object.keys(viDict.exact || {}).length >= 4800, 'vi.json exact dict size');
+  assert.ok((viDict.patterns || []).length >= 460, 'vi.json patterns size');
+  const viEng = runtime.createHostI18nEngine(viDict);
 
-  // Live residual patterns (4 categories) in both zh-CN and tr
-  assert.equal(zhEng.translate('Run MOSS server finished'), 'Run MOSS server 已完成');
-  assert.equal(zhEng.translate('Agent finished'), '智能体已完成');
-  assert.equal(zhEng.translate('finished'), '已完成');
-  assert.equal(zhEng.translate('npm test · Exited with code 1'), 'npm test · 退出码 1');
-  assert.equal(zhEng.translate('Ran npm test · Exited with code 1'), '已运行 npm test · 退出码 1');
-  assert.equal(zhEng.translate('Exited with code 0'), '退出码 0');
-  assert.equal(zhEng.translate('BuildTask: Notification timeout reached'), 'BuildTask：通知已超时');
-
-  assert.equal(trEng.translate('Run MOSS server finished'), 'Run MOSS server tamamlandı');
-  assert.equal(trEng.translate('Agent finished'), 'Ajan tamamlandı');
-  assert.equal(trEng.translate('npm test · Exited with code 1'), 'npm test · Çıkış kodu 1');
-  assert.equal(trEng.translate('Ran npm test · Exited with code 1'), 'Çalıştırıldı: npm test · Çıkış kodu 1');
-  assert.equal(trEng.translate('Exited with code 1'), 'Çıkış kodu 1');
-  assert.equal(trEng.translate('BuildTask: Notification timeout reached'), 'BuildTask: Bildirim zaman aşımına ulaştı');
-  assert.equal(trEng.translate('Explored 3 files, ran 2 commands, edited 1 file'), '3 dosya incelendi, 2 komut çalıştırıldı, 1 dosya düzenlendi');
-  assert.equal(trEng.translate('Explored, ran commands, edited files'), 'Dosyalar incelendi, komutlar çalıştırıldı, dosyalar düzenlendi');
-  assert.equal(trEng.translate('Ran 2 commands'), '2 komut çalıştırıldı');
-  assert.equal(trEng.translate('Read 1 message from board'), 'Panodan 1 mesaj okundu');
-  assert.equal(trEng.translate('4/4 steps'), '4 / 4 adım');
-  assert.equal(trEng.translate('Thought for <1s'), '<1 sn düşündü');
-  assert.equal(trEng.translate('Thought for less than a second'), '1 saniyeden az düşündü');
-  assert.equal(trEng.translate('Worked for <1s'), '<1 sn çalıştı');
+  // Live residual patterns (4 categories) in vi
+  assert.equal(viEng.translate('Run MOSS server finished'), 'Run MOSS server đã hoàn tất');
+  assert.equal(viEng.translate('Agent finished'), 'Agent đã hoàn tất');
+  assert.equal(viEng.translate('finished'), 'đã hoàn tất');
+  assert.equal(viEng.translate('npm test · Exited with code 1'), 'npm test · Mã thoát 1');
+  assert.equal(viEng.translate('Ran npm test · Exited with code 1'), 'Đã chạy npm test · Mã thoát 1');
+  assert.equal(viEng.translate('Exited with code 0'), 'Mã thoát 0');
+  assert.equal(viEng.translate('BuildTask: Notification timeout reached'), 'BuildTask: Đã hết thời gian chờ thông báo');
+  assert.equal(viEng.translate('Explored 3 files, ran 2 commands, edited 1 file'), 'Đã khám phá 3 tệp, chạy 2 lệnh, sửa 1 tệp');
+  assert.equal(viEng.translate('Explored, ran commands, edited files'), 'Đã khám phá tệp, chạy lệnh, sửa tệp');
+  assert.equal(viEng.translate('Ran 2 commands'), 'Đã chạy 2 lệnh');
+  assert.equal(viEng.translate('Read 1 message from board'), 'Đã đọc 1 tin nhắn từ bảng tin');
+  assert.equal(viEng.translate('4/4 steps'), '4 / 4 bước');
+  assert.equal(viEng.translate('Thought for <1s'), 'Đã suy nghĩ <1 giây');
+  assert.equal(viEng.translate('Thought for less than a second'), 'Đã suy nghĩ dưới 1 giây');
+  assert.equal(viEng.translate('Worked for <1s'), 'Đã xử lý <1 giây');
 
   // 2) DOM hardening: nested/testid/aria-controls thinking panels, step arg protection, and Task Log data-uri exact exception
   const env = createTestEnv(1000);
@@ -3312,7 +3273,7 @@ test('N1 hardening: nested/testid thinking panels stay blocked, step arg chips (
   const inst = runtime.mountHostI18n({
     root: env.win,
     doc: env.doc,
-    dict: zhDict,
+    dict: viDict,
     mode: 'on',
     nowFn: env.nowFn,
     setTimeoutFn: env.setTimeoutFn,
@@ -3322,10 +3283,10 @@ test('N1 hardening: nested/testid thinking panels stay blocked, step arg chips (
   });
 
   // Thinking trigger titles translate while nested/testid/aria-controls bodies remain 100% untouched
-  assert.equal(thinkTrig1.textContent, '已思考 12 秒');
+  assert.equal(thinkTrig1.textContent, 'Đã suy nghĩ 12 giây');
   assert.equal(thinkBodyPara1.textContent, 'Settings', 'Nested thinking body with data-testid must stay untouched');
   assert.equal(thinkBodyBtn1.textContent, 'Cancel', 'Button inside nested thinking body must stay untouched');
-  assert.equal(thinkTrig2.textContent, '已思考 <1 秒', 'Second sibling thinking card trigger must still translate');
+  assert.equal(thinkTrig2.textContent, 'Đã suy nghĩ <1 giây', 'Second sibling thinking card trigger must still translate');
   assert.equal(thinkCtrlSpan.textContent, 'Waiting for user input', 'aria-controls thinking body must stay untouched');
 
   // Step arguments stay uncorrupted while true controls & step verbs translate
@@ -3343,15 +3304,15 @@ test('N1 hardening: nested/testid thinking panels stay blocked, step arg chips (
   assert.equal(bareStatus.textContent, 'Status');
   assert.equal(bareFiles.textContent, 'Files');
   assert.equal(bareRun.textContent, 'Run');
-  assert.equal(realStepCancelBtn.textContent, '取消', 'Genuine <button> control inside step still translates');
-  assert.equal(vEdited.textContent, '已编辑');
+  assert.equal(realStepCancelBtn.textContent, 'Hủy', 'Genuine <button> control inside step still translates');
+  assert.equal(vEdited.textContent, 'Đã chỉnh sửa');
   assert.equal(argNamedRead.textContent, 'Read', 'Filename chip right of Edited must not be translated');
-  assert.equal(vRead.textContent, '已读取');
+  assert.equal(vRead.textContent, 'Đã đọc');
   assert.equal(argNamedSettings.textContent, 'Settings', 'File chip button right of Read must not be translated');
 
   // Task Log with data-uri translates cleanly; all other data-uri nodes stay strictly protected
-  assert.equal(vAnalyzed.textContent, '已分析');
-  assert.equal(taskLogBtn.textContent, '任务日志');
+  assert.equal(vAnalyzed.textContent, 'Đã phân tích');
+  assert.equal(taskLogBtn.textContent, 'Log tác vụ');
   assert.equal(taskLogBtn.getAttribute('title'), 'file:///tmp/.system_generated/tasks/task-910.log', 'Path title on data-uri Task Log must stay untouched');
   assert.equal(fileUriSettingsBtn.textContent, 'Settings');
   assert.equal(fileUriLogBtn.textContent, 'task-910.log');
@@ -3359,36 +3320,15 @@ test('N1 hardening: nested/testid thinking panels stay blocked, step arg chips (
   assert.equal(fileUriBothAttrs.textContent, 'Task Log');
 
   // Live residual step suffixes translate cleanly
-  assert.equal(liveFin.textContent, 'Run MOSS server 已完成');
-  assert.equal(liveExit.textContent, 'npm test · 退出码 1');
-  assert.equal(liveTimeout.textContent, 'BuildTask：通知已超时');
+  assert.equal(liveFin.textContent, 'Run MOSS server đã hoàn tất');
+  assert.equal(liveExit.textContent, 'npm test · Mã thoát 1');
+  assert.equal(liveTimeout.textContent, 'BuildTask: Đã hết thời gian chờ thông báo');
 
   inst.destroy();
   assert.equal(taskLogBtn.textContent, 'Task Log', 'destroy() must restore Task Log losslessly');
   assert.equal(liveFin.textContent, 'Run MOSS server finished');
   assert.equal(liveExit.textContent, 'npm test · Exited with code 1');
   assert.equal(liveTimeout.textContent, 'BuildTask: Notification timeout reached');
-
-  // 2f) Turkish locale also translates Task Log button with data-uri and restores cleanly
-  const trInst = runtime.mountHostI18n({
-    root: env.win,
-    doc: env.doc,
-    dict: trDict,
-    locale: 'tr',
-    mode: 'on',
-    nowFn: env.nowFn,
-    setTimeoutFn: env.setTimeoutFn,
-    clearTimeoutFn: env.clearTimeoutFn,
-    rafFn: env.rafFn,
-    cancelRafFn: env.cancelRafFn,
-  });
-  assert.equal(taskLogBtn.textContent, 'Görev günlüğü');
-  assert.equal(fileUriSettingsBtn.textContent, 'Settings');
-  assert.equal(liveFin.textContent, 'Run MOSS server tamamlandı');
-  assert.equal(liveExit.textContent, 'npm test · Çıkış kodu 1');
-  assert.equal(liveTimeout.textContent, 'BuildTask: Bildirim zaman aşımına ulaştı');
-  trInst.destroy();
-  assert.equal(taskLogBtn.textContent, 'Task Log');
 
   // 3) P2-1: cvUnsubs must NOT register redundant strong refs on skipped non-cv descendants
   const cvEnv = createTestEnv(1000);
@@ -3431,7 +3371,7 @@ test('N1 hardening: nested/testid thinking panels stay blocked, step arg chips (
   const cvInst = runtime.mountHostI18n({
     root: cvEnv.win,
     doc: cvEnv.doc,
-    dict: zhDict,
+    dict: viDict,
     mode: 'on',
     nowFn: cvEnv.nowFn,
     setTimeoutFn: cvEnv.setTimeoutFn,
@@ -3450,8 +3390,8 @@ test('N1 hardening: nested/testid thinking panels stay blocked, step arg chips (
   // Reveal ancestor -> translates all descendants incrementally
   skippedTurn.dispatchEvent({ type: 'contentvisibilityautostatechange', skipped: false, target: skippedTurn });
   cvEnv.advanceTime(50);
-  assert.equal(descendants[0].textContent, '正在询问 4 个问题');
-  assert.equal(descendants[29].textContent, '正在询问 4 个问题');
+  assert.equal(descendants[0].textContent, 'Đang hỏi 4 câu hỏi');
+  assert.equal(descendants[29].textContent, 'Đang hỏi 4 câu hỏi');
 
   cvInst.destroy();
   unsubSeed();
@@ -3475,7 +3415,7 @@ test('N1 hardening: nested/testid thinking panels stay blocked, step arg chips (
   const fbInst = runtime.mountHostI18n({
     root: fbEnv.win,
     doc: fbEnv.doc,
-    dict: zhDict,
+    dict: viDict,
     mode: 'on',
     nowFn: fbEnv.nowFn,
     setTimeoutFn: fbEnv.setTimeoutFn,
@@ -3698,7 +3638,7 @@ test('Visible blurred-window cold scan drains pendingNodes step rows cleanly whi
 });
 
 test('ReDoS regression: isStepPlainTextAllowed and looksLikeStepPathOrCmd handle 50k adversarial inputs in < 50ms with 100% semantic parity', () => {
-  const dict = JSON.parse(fs.readFileSync(path.join(ROOT, 'vendor', 'host-i18n', 'zh-CN.json'), 'utf8'));
+  const dict = JSON.parse(fs.readFileSync(path.join(ROOT, 'vendor', 'host-i18n', 'vi.json'), 'utf8'));
 
   // 1) Semantic parity checks for isStepPlainTextAllowed
   const allowedPlain = [
@@ -3839,8 +3779,8 @@ test('ReDoS regression: isStepPlainTextAllowed and looksLikeStepPathOrCmd handle
   }
   assert.equal(pathTitleSpan.getAttribute('title'), 'src/components/Settings.ts');
   assert.equal(pathTitleSpan.textContent, 'Settings');
-  assert.equal(normalTitleBtn.getAttribute('title'), '设置');
-  assert.equal(normalTitleBtn.textContent, '保存');
+  assert.equal(normalTitleBtn.getAttribute('title'), 'Cài đặt');
+  assert.equal(normalTitleBtn.textContent, 'Lưu');
 
   inst.destroy();
 });
@@ -4159,7 +4099,7 @@ test('domBus omits global characterData:true and capture pointerenter O(1) skips
 
 test('Model selector panel whitelist (ces-ag-panel-enhanced exemption, badges, tooltips, Usage hovercard, off restore) preserves model names, effort levels & conversation-list-sidebar boundary', () => {
   const env = createTestEnv(1000);
-  const zhDict = JSON.parse(fs.readFileSync(path.join(ROOT, 'vendor', 'host-i18n', 'zh-CN.json'), 'utf8'));
+  const viDict = JSON.parse(fs.readFileSync(path.join(ROOT, 'vendor', 'host-i18n', 'vi.json'), 'utf8'));
 
   // Confirm conversation-list-sidebar remains in USER_CONTENT_BOUNDARY (PR #133 architecture preserved)
   const sidebarList = env.makeEl('div', { attrs: { 'data-testid': 'conversation-list-sidebar' } });
@@ -4232,37 +4172,37 @@ test('Model selector panel whitelist (ces-ag-panel-enhanced exemption, badges, t
   env.doc.body.append(panel, otherCes);
 
   const inst = runtime.mountHostI18n({
-    root: env.win, doc: env.doc, dict: zhDict, mode: 'on',
+    root: env.win, doc: env.doc, dict: viDict, mode: 'on',
     nowFn: env.nowFn, setTimeoutFn: env.setTimeoutFn, clearTimeoutFn: env.clearTimeoutFn, rafFn: env.rafFn, cancelRafFn: env.cancelRafFn,
   });
 
   try {
     assert.equal(runtime.isModelSelectorElement(panel), true, 'isModelSelectorElement backward compatibility preserved');
-    assert.equal(header.textContent, '模型');
-    assert.equal(badge1.textContent, '即将下线');
-    assert.equal(badge2.textContent, '新');
-    assert.equal(orchBadge.textContent, '新');
-    assert.equal(badge3.textContent, '提示');
-    assert.equal(footerBtn.textContent, '查看用量明细');
-    assert.equal(depTooltip.textContent, '建议改用 Hydrogen，效果更好且额度消耗更低。将于 Nov 30 下线。');
-    assert.equal(orchTooltip.textContent, '将常规步骤分流给更快的执行器。质量不变，Token 消耗更少。');
-    assert.equal(neonTooltip.textContent, '适合大多数深度推理与复杂问题');
-    assert.equal(carbonTooltip.textContent, '适合最具挑战性的长周期任务');
-    assert.equal(argonTooltip.textContent, '适用于高阶工作流的初代 Gemini 4 模型。将于 Nov 30 下线。');
-    assert.equal(hydroTooltip.textContent, '兼顾执行任务的速度与效率');
-    assert.equal(gptNoticeTooltip.textContent, 'GPT-OSS 将于 November 30, 2026 从 Antigravity 下线移除。');
-    assert.equal(orchSubTooltip.textContent, '可将常规步骤分流给 Hydrogen 的 Neon。保持同等 Neon 级质量，Token 消耗更少。');
-    assert.equal(usageTitle.textContent, '用量');
-    assert.equal(geminiGroup.textContent, 'Gemini 模型');
-    assert.equal(weekly1.textContent, '周限额');
-    assert.equal(reset1.textContent, '5 天 23 小时后重置');
-    assert.equal(left1.textContent, '剩余 65%');
-    assert.equal(h5.textContent, '5 小时限额');
-    assert.equal(reset2.textContent, '3 小时 3 分钟后重置');
-    assert.equal(left2.textContent, '剩余 80%');
-    assert.equal(claudeGroup.textContent, 'Claude 与 GPT 模型');
-    assert.equal(resetSoon.textContent, '不到 1 分钟后重置');
-    assert.equal(left3.textContent, '剩余 100%');
+    assert.equal(header.textContent, 'Model');
+    assert.equal(badge1.textContent, 'Sắp ngừng hỗ trợ');
+    assert.equal(badge2.textContent, 'Mới');
+    assert.equal(orchBadge.textContent, 'Mới');
+    assert.equal(badge3.textContent, 'Lưu ý');
+    assert.equal(footerBtn.textContent, 'Xem mức dùng');
+    assert.equal(depTooltip.textContent, 'Dùng Hydrogen để đạt chất lượng tốt hơn và tốn ít quota hơn. Ngừng hỗ trợ vào Nov 30.');
+    assert.equal(orchTooltip.textContent, 'Chuyển các bước thường lệ sang trình thực thi nhanh hơn. Chất lượng giữ nguyên, tốn ít token hơn.');
+    assert.equal(neonTooltip.textContent, 'Cho hầu hết tác vụ suy luận sâu và bài toán phức tạp');
+    assert.equal(carbonTooltip.textContent, 'Cho các tác vụ khó nhất, kéo dài nhiều bước');
+    assert.equal(argonTooltip.textContent, 'Model Gemini 4 bản gốc cho các quy trình nâng cao. Ngừng hỗ trợ vào Nov 30.');
+    assert.equal(hydroTooltip.textContent, 'Cho tốc độ và hiệu quả trong tác vụ thực thi');
+    assert.equal(gptNoticeTooltip.textContent, 'GPT-OSS sẽ bị gỡ khỏi Antigravity vào November 30, 2026.');
+    assert.equal(orchSubTooltip.textContent, 'Neon có thể chuyển các bước thường lệ sang Hydrogen. Chất lượng tương đương cấp Neon, tốn ít token hơn.');
+    assert.equal(usageTitle.textContent, 'Mức dùng');
+    assert.equal(geminiGroup.textContent, 'Model Gemini');
+    assert.equal(weekly1.textContent, 'Hạn mức tuần');
+    assert.equal(reset1.textContent, 'Đặt lại sau 5 ngày 23 giờ');
+    assert.equal(left1.textContent, 'Còn 65%');
+    assert.equal(h5.textContent, 'Giới hạn 5 giờ');
+    assert.equal(reset2.textContent, 'Đặt lại sau 3 giờ 3 phút');
+    assert.equal(left2.textContent, 'Còn 80%');
+    assert.equal(claudeGroup.textContent, 'Model Claude và GPT');
+    assert.equal(resetSoon.textContent, 'Đặt lại sau < 1 phút');
+    assert.equal(left3.textContent, 'Còn 100%');
 
     // Model names, effort levels, hard-ignored effort group & non-exempt ces-* stay untouched
     assert.equal(name1.textContent, 'Gemini 4 Argon');
@@ -4298,36 +4238,36 @@ test('Model selector panel whitelist (ces-ag-panel-enhanced exemption, badges, t
   }
 });
 
-test('Turkish (tr.json) model panel, tooltips, usage & launcher translations work with 0 CJK leakage', () => {
-  const trDict = JSON.parse(fs.readFileSync(path.join(ROOT, 'vendor', 'host-i18n', 'tr.json'), 'utf8'));
-  const trEngine = runtime.createHostI18nEngine(trDict);
+test('Vietnamese (vi.json) model panel, tooltips, usage & launcher translations work with 0 CJK leakage', () => {
+  const viDict = JSON.parse(fs.readFileSync(path.join(ROOT, 'vendor', 'host-i18n', 'vi.json'), 'utf8'));
+  const viEngine = runtime.createHostI18nEngine(viDict);
 
-  assert.equal(trEngine.translateUnit('Web'), 'Web');
-  assert.equal(trEngine.translateUnit('Leaving Soon'), 'Yakında Kaldırılacak');
-  assert.equal(trEngine.translateUnit('Notice'), 'Bildirim');
-  assert.equal(trEngine.translateUnit('Claude and GPT Models'), 'Claude ve GPT modelleri');
-  assert.equal(trEngine.translateUnit('Gemini models'), 'Gemini modelleri');
-  assert.equal(trEngine.translateUnit('Resets in < 1m'), '< 1 dk içinde sıfırlanır');
+  assert.equal(viEngine.translateUnit('Web'), 'Web');
+  assert.equal(viEngine.translateUnit('Leaving Soon'), 'Sắp ngừng hỗ trợ');
+  assert.equal(viEngine.translateUnit('Notice'), 'Lưu ý');
+  assert.equal(viEngine.translateUnit('Claude and GPT Models'), 'Model Claude và GPT');
+  assert.equal(viEngine.translateUnit('Gemini models'), 'Model Gemini');
+  assert.equal(viEngine.translateUnit('Resets in < 1m'), 'Đặt lại sau < 1 phút');
   assert.equal(
-    trEngine.translateUnit('Offloads routine steps to a faster executor. Same quality, fewer tokens used.'),
-    'Rutin adımları daha hızlı bir yürütücüye aktarır. Aynı kalite, daha az token.'
+    viEngine.translateUnit('Offloads routine steps to a faster executor. Same quality, fewer tokens used.'),
+    'Chuyển các bước thường lệ sang trình thực thi nhanh hơn. Chất lượng giữ nguyên, tốn ít token hơn.'
   );
   assert.equal(
-    trEngine.translateUnit('For most deep reasoning and complex problems'),
-    'Çoğu derin akıl yürütme ve karmaşık sorun için'
+    viEngine.translateUnit('For most deep reasoning and complex problems'),
+    'Cho hầu hết tác vụ suy luận sâu và bài toán phức tạp'
   );
-  assert.equal(trEngine.translateText('Search Google for "ssd"'), 'Google\'da "ssd" ara');
+  assert.equal(viEngine.translateText('Search Google for "ssd"'), 'Tìm "ssd" trên Google');
   assert.equal(
-    trEngine.translateText('Use Hydrogen for better quality with lower quota usage. Leaving on Nov 30.'),
-    'Daha düşük kota kullanımıyla daha iyi kalite için Hydrogen kullanın. Nov 30 tarihinde kaldırılacak.'
+    viEngine.translateText('Use Hydrogen for better quality with lower quota usage. Leaving on Nov 30.'),
+    'Dùng Hydrogen để đạt chất lượng tốt hơn và tốn ít quota hơn. Ngừng hỗ trợ vào Nov 30.'
   );
   assert.equal(
-    trEngine.translateText('GPT-OSS 120B (Medium) will be removed from Antigravity on Dec 15.'),
-    'GPT-OSS 120B (Medium), Dec 15 tarihinde Antigravity\'den kaldırılacak.'
+    viEngine.translateText('GPT-OSS 120B (Medium) will be removed from Antigravity on Dec 15.'),
+    'GPT-OSS 120B (Medium) sẽ bị gỡ khỏi Antigravity vào Dec 15.'
   );
 
-  // Verify both explicit locale:'tr' and dict-only trDict never leak Chinese "新" on scoped New badge
-  for (const explicitLocale of ['tr', undefined]) {
+  // Verify both explicit locale:'vi' and dict-only viDict never leak Chinese "新" on scoped New badge
+  for (const explicitLocale of ['vi', undefined]) {
     const env = createTestEnv(1000);
     const panel = env.makeEl('div', { className: 'ces-ag-panel-enhanced', attrs: { 'data-testid': 'model-selector-panel' } });
     const newBadge = env.makeEl('span', { text: 'New' });
@@ -4347,19 +4287,19 @@ test('Turkish (tr.json) model panel, tooltips, usage & launcher translations wor
     env.doc.body.append(panel, searchInput, webBtn);
 
     const inst = runtime.mountHostI18n({
-      root: env.win, doc: env.doc, dict: trDict, mode: 'on', locale: explicitLocale,
+      root: env.win, doc: env.doc, dict: viDict, mode: 'on', locale: explicitLocale,
       nowFn: env.nowFn, setTimeoutFn: env.setTimeoutFn, clearTimeoutFn: env.clearTimeoutFn, rafFn: env.rafFn, cancelRafFn: env.cancelRafFn,
     });
     try {
-      assert.equal(newBadge.textContent, 'Yeni');
-      assert.equal(leavingBadge.textContent, 'Yakında Kaldırılacak');
-      assert.equal(noticeBadge.textContent, 'Bildirim');
-      assert.equal(viewUsageBtn.textContent, 'Kullanımı görüntüle');
+      assert.equal(newBadge.textContent, 'Mới');
+      assert.equal(leavingBadge.textContent, 'Sắp ngừng hỗ trợ');
+      assert.equal(noticeBadge.textContent, 'Lưu ý');
+      assert.equal(viewUsageBtn.textContent, 'Xem mức dùng');
       assert.equal(modelName.textContent, 'Gemini 4 Argon');
       assert.equal(effortTag.textContent, 'Medium');
-      assert.equal(searchInput.getAttribute('placeholder'), 'Ara veya bir URL girin');
+      assert.equal(searchInput.getAttribute('placeholder'), 'Tìm kiếm hoặc nhập URL');
       assert.equal(searchInput.getAttribute('value'), 'Settings');
-      assert.equal(webBtn.textContent, 'Google\'da "ssd" ara');
+      assert.equal(webBtn.textContent, 'Tìm "ssd" trên Google');
     } finally {
       inst.destroy();
     }
@@ -4371,11 +4311,11 @@ test('ReDoS hardening: MODEL_PANEL_RULES.isSafeText and safeRe resist 50k advers
   const rules = revPack.MODEL_PANEL_RULES;
   assert.ok(rules && typeof rules.isSafeText === 'function' && rules.safeRe instanceof RegExp);
 
-  // Positive semantic parity
+  // Positive semantic parity (vi + en + reverse zh-CN)
   for (const okText of [
-    'Model', 'New', '新', 'Yeni', 'Leaving Soon', '即将下线', 'Yakında Kaldırılacak', 'Notice', '提示', 'Bildirim',
-    'View Usage', '查看用量明细', 'Kullanımı görüntüle', '5h limit', '5 小时限额', '5 saat sınırı', '65% left',
-    '剩余 65%', '%65 kaldı', 'Resets in 5d 23h', '5 天 23 小时后重置', '< 1 dk içinde sıfırlanır',
+    'Model', 'New', '新', 'Mới', 'Leaving Soon', '即将下线', 'Sắp ngừng hỗ trợ', 'Notice', '提示', 'Lưu ý',
+    'View Usage', '查看用量明细', 'Xem mức dùng', '5h limit', '5 小时限额', 'Giới hạn 5 giờ', '65% left',
+    '剩余 65%', 'Còn 65%', 'Resets in 5d 23h', '5 天 23 小时后重置', 'Đặt lại sau < 1 phút',
     'Use Hydrogen for better quality with lower quota usage. Leaving on Nov 30.',
     'GPT-OSS will be removed from Antigravity on November 30, 2026.',
   ]) {
@@ -4411,7 +4351,7 @@ test('ReDoS hardening: MODEL_PANEL_RULES.isSafeText and safeRe resist 50k advers
 
 test('HoverCard concurrent portal queue translates multiple portals within 120ms without dropping earlier portals and enforces 16-item cap with dedup', () => {
   const revPack = require(path.join(ROOT, 'vendor', 'host-i18n', 'reverse-patterns.js'));
-  const zhDict = JSON.parse(fs.readFileSync(path.join(ROOT, 'vendor', 'host-i18n', 'zh-CN.json'), 'utf8'));
+  const viDict = JSON.parse(fs.readFileSync(path.join(ROOT, 'vendor', 'host-i18n', 'vi.json'), 'utf8'));
 
   // Unit check for 16-item cap & deduplication
   const q = [];
@@ -4425,7 +4365,7 @@ test('HoverCard concurrent portal queue translates multiple portals within 120ms
   // End-to-end MO check: two portals mutating 20ms apart within 120ms debounce window
   const env = createTestEnv(1000);
   const inst = runtime.mountHostI18n({
-    root: env.win, doc: env.doc, dict: zhDict, mode: 'on',
+    root: env.win, doc: env.doc, dict: viDict, mode: 'on',
     nowFn: env.nowFn, setTimeoutFn: env.setTimeoutFn, clearTimeoutFn: env.clearTimeoutFn, rafFn: env.rafFn, cancelRafFn: env.cancelRafFn,
   });
   try {
@@ -4448,8 +4388,8 @@ test('HoverCard concurrent portal queue translates multiple portals within 120ms
     env.flushObservers();
 
     env.advanceTime(200);
-    assert.equal(card1Text.textContent, '周限额');
-    assert.equal(card2Text.textContent, '5 小时限额');
+    assert.equal(card1Text.textContent, 'Hạn mức tuần');
+    assert.equal(card2Text.textContent, 'Giới hạn 5 giờ');
   } finally {
     inst.destroy();
   }
@@ -4457,7 +4397,7 @@ test('HoverCard concurrent portal queue translates multiple portals within 120ms
 
 test('Launcher input placeholder-only translation protects value/other attrs, enforces ancestor Prism/External/data-uri exemptions, and supports Web / Search Google bidirectional restore', () => {
   const env = createTestEnv(1000);
-  const zhDict = JSON.parse(fs.readFileSync(path.join(ROOT, 'vendor', 'host-i18n', 'zh-CN.json'), 'utf8'));
+  const viDict = JSON.parse(fs.readFileSync(path.join(ROOT, 'vendor', 'host-i18n', 'vi.json'), 'utf8'));
 
   const pane = env.makeEl('div');
   const searchInput = env.makeEl('input', {
@@ -4497,13 +4437,13 @@ test('Launcher input placeholder-only translation protects value/other attrs, en
   env.doc.body.append(pane);
 
   const inst = runtime.mountHostI18n({
-    root: env.win, doc: env.doc, dict: zhDict, mode: 'on',
+    root: env.win, doc: env.doc, dict: viDict, mode: 'on',
     nowFn: env.nowFn, setTimeoutFn: env.setTimeoutFn, clearTimeoutFn: env.clearTimeoutFn, rafFn: env.rafFn, cancelRafFn: env.cancelRafFn,
   });
 
   try {
     // Only placeholder translates on safe input; value, title & aria-label stay untouched
-    assert.equal(searchInput.getAttribute('placeholder'), '搜索或输入网址');
+    assert.equal(searchInput.getAttribute('placeholder'), 'Tìm kiếm hoặc nhập URL');
     assert.equal(searchInput.getAttribute('value'), 'Settings', 'Input value must never be mutated');
     assert.equal(searchInput.getAttribute('title'), 'Settings', 'maybeTranslateInputAttrs must only translate placeholder');
     assert.equal(searchInput.getAttribute('aria-label'), 'Save', 'maybeTranslateInputAttrs must not mutate aria-label');
@@ -4515,15 +4455,15 @@ test('Launcher input placeholder-only translation protects value/other attrs, en
     assert.equal(uriSelfInput.getAttribute('placeholder'), 'Search or enter a URL', 'Input with data-uri must stay untouched');
     assert.equal(uriDescendantInput.getAttribute('placeholder'), 'Search or enter a URL', 'Descendant of data-uri ancestor must stay untouched');
 
-    assert.equal(groupHdr.textContent, '网页');
-    assert.equal(webBtn.textContent, '在 Google 中搜索“ssd”');
+    assert.equal(groupHdr.textContent, 'Web');
+    assert.equal(webBtn.textContent, 'Tìm "ssd" trên Google');
 
     // Dynamically appended safe input via MutationObserver
     const dynInput = env.makeEl('input', { attrs: { placeholder: 'Search or enter a URL', value: 'Copy', title: 'Copy' } });
     pane.append(dynInput);
     env.flushObservers();
     env.advanceTime(60);
-    assert.equal(dynInput.getAttribute('placeholder'), '搜索或输入网址');
+    assert.equal(dynInput.getAttribute('placeholder'), 'Tìm kiếm hoặc nhập URL');
     assert.equal(dynInput.getAttribute('value'), 'Copy');
     assert.equal(dynInput.getAttribute('title'), 'Copy');
 
@@ -4535,12 +4475,12 @@ test('Launcher input placeholder-only translation protects value/other attrs, en
     assert.equal(groupHdr.textContent, 'Web');
     assert.equal(webBtn.textContent, 'Search Google for "ssd"');
 
-    // External Chinese placeholder injected while in off mode also reverse-restores cleanly
-    const extZhInput = env.makeEl('input', { attrs: { placeholder: '搜索或输入网址', value: '设置' } });
+    // External Chinese placeholder injected while in off mode also reverse-restores cleanly via REVERSE_EXACT_OVERRIDES
+    const extZhInput = env.makeEl('input', { attrs: { placeholder: '应用设置', value: '设置' } });
     pane.append(extZhInput);
     env.flushObservers();
     env.advanceTime(60);
-    assert.equal(extZhInput.getAttribute('placeholder'), 'Search or enter a URL');
+    assert.equal(extZhInput.getAttribute('placeholder'), 'App Settings');
     assert.equal(extZhInput.getAttribute('value'), '设置', 'Input value must stay untouched in off mode too');
   } finally {
     inst.destroy();
@@ -4558,8 +4498,8 @@ test('host-i18n marks translated Appearance h2 with data-prism-anchor="appearanc
   const inst = runtime.mountHostI18n({
     root: env.win,
     doc: env.doc,
-    locale: 'tr',
-    dict: { exact: { Appearance: 'Görünüm' }, patterns: [] },
+    locale: 'vi',
+    dict: { exact: { Appearance: 'Giao diện' }, patterns: [] },
     mode: 'on',
     nowFn: env.nowFn,
     setTimeoutFn: env.setTimeoutFn,
@@ -4569,9 +4509,9 @@ test('host-i18n marks translated Appearance h2 with data-prism-anchor="appearanc
   });
 
   try {
-    assert.equal(heading.textContent, 'Görünüm');
+    assert.equal(heading.textContent, 'Giao diện');
     assert.equal(heading.getAttribute('data-prism-anchor'), 'appearance');
-    assert.equal(navBtn.textContent, 'Görünüm');
+    assert.equal(navBtn.textContent, 'Giao diện');
     assert.equal(navBtn.getAttribute('data-prism-anchor'), null, 'Non-heading nav element must not receive appearance anchor');
 
     inst.setMode('off');
@@ -4581,7 +4521,7 @@ test('host-i18n marks translated Appearance h2 with data-prism-anchor="appearanc
 
     inst.setMode('on');
     env.advanceTime(60);
-    assert.equal(heading.textContent, 'Görünüm');
+    assert.equal(heading.textContent, 'Giao diện');
     assert.equal(heading.getAttribute('data-prism-anchor'), 'appearance');
   } finally {
     inst.destroy();
@@ -4596,7 +4536,7 @@ test('host-i18n marks translated Appearance h2 with data-prism-anchor="appearanc
 
 test('host-i18n exempts [data-testid="commentable-content"] right-side file viewer subtree completely', () => {
   const env = createTestEnv(1000);
-  const zhDict = JSON.parse(fs.readFileSync(path.join(ROOT, 'vendor', 'host-i18n', 'zh-CN.json'), 'utf8'));
+  const viDict = JSON.parse(fs.readFileSync(path.join(ROOT, 'vendor', 'host-i18n', 'vi.json'), 'utf8'));
 
   const toolbarBtn = env.makeEl('button', { text: 'Settings' });
   const commentable = env.makeEl('div', { attrs: { 'data-testid': 'commentable-content' } });
@@ -4608,7 +4548,7 @@ test('host-i18n exempts [data-testid="commentable-content"] right-side file view
   const inst = runtime.mountHostI18n({
     root: env.win,
     doc: env.doc,
-    dict: zhDict,
+    dict: viDict,
     mode: 'on',
     nowFn: env.nowFn,
     setTimeoutFn: env.setTimeoutFn,
@@ -4618,7 +4558,7 @@ test('host-i18n exempts [data-testid="commentable-content"] right-side file view
   });
 
   try {
-    assert.equal(toolbarBtn.textContent, '设置', 'Host chrome outside commentable-content must still translate');
+    assert.equal(toolbarBtn.textContent, 'Cài đặt', 'Host chrome outside commentable-content must still translate');
     assert.equal(nestedSpan.textContent, 'Settings', 'Text inside commentable-content must be completely exempt');
     assert.equal(nestedSpan.getAttribute('title'), 'Save', 'Attributes inside commentable-content must stay untouched');
     assert.equal(nestedSpan.getAttribute('aria-label'), 'Settings');

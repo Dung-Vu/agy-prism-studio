@@ -566,7 +566,7 @@ test('OmniServer SEC-3/5/6 & WB-4: Host/Origin/CSP/Referrer-Policy, remote UNC b
   assert.equal(assembled, utf8Sample, 'Concatenated UTF-8 slices must match original multibyte text 100%');
 });
 
-test('OmniServer /sandbox/ enforces strict opaque-origin CSP on .html/.htm and /viewer supports full 8+1 locales', async (t) => {
+test('OmniServer /sandbox/ enforces strict opaque-origin CSP on .html/.htm and /viewer supports vi + en cleanly', async (t) => {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-omni-b3-'));
   const htmlFile = path.join(tmpDir, 'demo.html');
   const htmFile = path.join(tmpDir, 'legacy.htm');
@@ -620,18 +620,21 @@ test('OmniServer /sandbox/ enforces strict opaque-origin CSP on .html/.htm and /
     );
   }
 
-  // /viewer accepts all 8 locales, migrates legacy yue -> zh-CN, and falls back invalid locales to zh-CN
-  for (const lang of ['zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'es', 'fr', 'de']) {
+  // /viewer accepts vi + en and falls back retired/invalid locales to en
+  for (const lang of ['vi', 'en']) {
     const res = await httpGetRaw(`${info.baseUrl}/viewer?token=${info.token}&kind=mermaid&lang=${encodeURIComponent(lang)}`);
     assert.equal(res.statusCode, 200);
     assert.ok(res.text.includes(`<html lang="${lang}"`), `/viewer must preserve lang="${lang}"`);
   }
+  const retiredZhRes = await httpGetRaw(`${info.baseUrl}/viewer?token=${info.token}&kind=mermaid&lang=zh-CN`);
+  assert.equal(retiredZhRes.statusCode, 200);
+  assert.ok(retiredZhRes.text.includes('<html lang="en"'), '/viewer must fall back retired lang="zh-CN" to en');
   const legacyYueRes = await httpGetRaw(`${info.baseUrl}/viewer?token=${info.token}&kind=mermaid&lang=yue`);
   assert.equal(legacyYueRes.statusCode, 200);
-  assert.ok(legacyYueRes.text.includes('<html lang="zh-CN"'), '/viewer must migrate legacy lang="yue" to zh-CN');
+  assert.ok(legacyYueRes.text.includes('<html lang="en"'), '/viewer must fall back legacy lang="yue" to en');
   const fallbackRes = await httpGetRaw(`${info.baseUrl}/viewer?token=${info.token}&kind=mermaid&lang=xx-INVALID`);
   assert.equal(fallbackRes.statusCode, 200);
-  assert.ok(fallbackRes.text.includes('<html lang="zh-CN"'));
+  assert.ok(fallbackRes.text.includes('<html lang="en"'));
 });
 
 test('OmniServer CORS hardening: zero wildcard *, reflects verified local Origin or /sandbox/ null Origin with Vary: Origin', async (t) => {

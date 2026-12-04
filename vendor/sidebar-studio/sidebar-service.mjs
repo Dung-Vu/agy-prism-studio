@@ -2835,7 +2835,7 @@ export class SidebarStudioService {
           }
           files.sort((a, b) => {
             if (a.isDir !== b.isDir) return a.isDir ? -1 : 1;
-            return b.updatedAt - a.updatedAt || a.name.localeCompare(b.name, 'zh-CN');
+            return b.updatedAt - a.updatedAt || a.name.localeCompare(b.name);
           });
           return {
             ok: true,

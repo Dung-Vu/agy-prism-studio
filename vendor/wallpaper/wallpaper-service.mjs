@@ -887,6 +887,7 @@ export function createWallpaperService(opts = {}) {
   };
 
   let config = readConfigFileSync(configPath);
+  const isVi = (p) => /^vi(?:\b|-)/i.test(String(p?.lang || opts.lang || process.env.AG_PRISM_LANG || ''));
   let activeMedia = null; // { realPath, ext, mediaType, mimeType, size }
   let mediaError = '';
   let token = '';
@@ -1283,7 +1284,7 @@ export function createWallpaperService(opts = {}) {
 
   async function runPickMediaNative(payload = {}) {
     if (disposed) {
-      return { ok: false, code: 'service-disposed', error: 'Wallpaper service is disposed' };
+      return { ok: false, code: 'service-disposed', error: isVi(payload) ? "Dịch vụ hình nền đã bị hủy" : 'Wallpaper service is disposed' };
     }
     if (typeof opts.pickMediaImpl === 'function') {
       const custom = await opts.pickMediaImpl(payload);
@@ -1338,7 +1339,7 @@ export function createWallpaperService(opts = {}) {
       try {
         const { stdout } = await execFilePromise(
           watcherExe,
-          ['--pick-file', '--title', 'Select Wallpaper (Image / Video)', '--filter', WIN_WALLPAPER_FILE_FILTER],
+          ['--pick-file', '--title', isVi(payload) ? "Chọn hình nền (Ảnh / Video)" : 'Select Wallpaper (Image / Video)', '--filter', isVi(payload) ? "Hình nền (*.jpg;*.jpeg;*.png;*.webp;*.gif;*.avif;*.mp4;*.webm)|*.jpg;*.jpeg;*.png;*.webp;*.gif;*.avif;*.mp4;*.webm|Ảnh (*.jpg;*.jpeg;*.png;*.webp;*.gif;*.avif)|*.jpg;*.jpeg;*.png;*.webp;*.gif;*.avif|Video (*.mp4;*.webm)|*.mp4;*.webm" : WIN_WALLPAPER_FILE_FILTER],
           { encoding: 'utf8', windowsHide: true, timeout: 120000, maxBuffer: 1024 * 1024 },
           execFileImpl,
           trackChild
@@ -1351,7 +1352,7 @@ export function createWallpaperService(opts = {}) {
         return {
           ok: false,
           code: 'picker-failed',
-          error: String(err?.message || 'File dialog failed'),
+          error: String(err?.message || (isVi(payload) ? "Hộp thoại chọn tệp thất bại" : 'File dialog failed')),
           config: getConfigSync(),
         };
       }
@@ -1359,7 +1360,7 @@ export function createWallpaperService(opts = {}) {
       try {
         const { stdout } = await execFilePromise(
           'osascript',
-          ['-e', MAC_PICK_MEDIA_SCRIPT],
+          ['-e', isVi(payload) ? MAC_PICK_MEDIA_SCRIPT.replace('Select Wallpaper', "Chọn hình nền") : MAC_PICK_MEDIA_SCRIPT],
           { encoding: 'utf8', timeout: 120000, maxBuffer: 1024 * 1024 },
           execFileImpl,
           trackChild
@@ -1401,7 +1402,7 @@ export function createWallpaperService(opts = {}) {
 
   function pickMediaNative(payload = {}) {
     if (disposed) {
-      return Promise.resolve({ ok: false, code: 'service-disposed', error: 'Wallpaper service is disposed' });
+      return Promise.resolve({ ok: false, code: 'service-disposed', error: isVi(payload) ? "Dịch vụ hình nền đã bị hủy" : 'Wallpaper service is disposed' });
     }
     // 服务端单飞互斥锁：并发调用复用同一在途选择器 Promise，避免拉起多个模态进程
     if (pickInFlightPromise) {

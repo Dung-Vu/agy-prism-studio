@@ -1368,10 +1368,10 @@
 
     // 物种挂载顺序保持 k(cat) -> c(clawd) -> d(dragon) -> w(whale)，100% 兼容原有 ['cat','clawd'] / ['cat','clawd','dragon','whale'] 断言
     const SPECIES_DEF = [
-      { key: 'k', kind: 'cat', label: 'Gemini Cat', basePhase: 14 },
-      { key: 'c', kind: 'clawd', label: 'Claude Clawd', basePhase: 0 },
-      { key: 'd', kind: 'dragon', label: 'GPT Dragon', basePhase: 23 },
-      { key: 'w', kind: 'whale', label: 'DeepSeek Whale', basePhase: 31 },
+      { key: 'k', kind: 'cat', label: "Gemini Cat", basePhase: 14 },
+      { key: 'c', kind: 'clawd', label: "Claude Clawd", basePhase: 0 },
+      { key: 'd', kind: 'dragon', label: "GPT Dragon", basePhase: 23 },
+      { key: 'w', kind: 'whale', label: "DeepSeek Whale", basePhase: 31 },
     ];
     const buildRosterSpecs = (r) => {
       const specs = [];

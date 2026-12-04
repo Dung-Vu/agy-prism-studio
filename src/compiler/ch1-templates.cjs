@@ -15,7 +15,7 @@ const {
 } = require('../config/schema.cjs');
 const { minifySingleSource } = require('./js-string-pool.cjs');
 
-// Channel 1 自身实际消费的最小运行时 key 集（Omni / InlineDiff 均在各自独立通道内自带完整 8 语表，无需重复打入 Channel 1 bootCfg）
+// Channel 1 自身实际消费的最小运行时 key 集（Omni / InlineDiff 均在各自独立通道内自带完整词表，无需重复打入 Channel 1 bootCfg）
 const CH1_RUNTIME_UI_KEYS = Object.freeze([
   'cacheRead', 'cacheShort', 'effortTitle', 'fiveHourLabel',
   'homeLocalOnlyTag', 'homeLocalScopeNote', 'homeScopeActive', 'homeScopeActiveCount', 'homeScopeAll', 'homeScopeArchivedCount',
@@ -32,16 +32,18 @@ const CH1_RUNTIME_UI_KEYS = Object.freeze([
 function normalizeLangIdNode(rawLang, fallback = 'en') {
   const raw = typeof rawLang === 'string' ? rawLang.trim().toLowerCase().replace(/_/g, '-') : '';
   if (!raw || raw === 'auto') return fallback;
+  if (
+    raw === 'vi' ||
+    raw.startsWith('vi-') ||
+    raw === 'vietnamese' ||
+    raw === 'tieng viet' ||
+    raw === 'tieng-viet' ||
+    raw === 'tiếng việt' ||
+    raw === 'tiếng-việt'
+  ) {
+    return 'vi';
+  }
   if (raw === 'en' || raw.startsWith('en-') || raw === 'english') return 'en';
-  if (raw === 'ja' || raw.startsWith('ja-') || raw === 'jp' || raw === 'japanese') return 'ja';
-  if (raw === 'ko' || raw.startsWith('ko-') || raw === 'kr' || raw === 'korean') return 'ko';
-  if (raw === 'es' || raw.startsWith('es-') || raw === 'spanish') return 'es';
-  if (raw === 'fr' || raw.startsWith('fr-') || raw === 'french') return 'fr';
-  if (raw === 'de' || raw.startsWith('de-') || raw === 'german') return 'de';
-  if (raw === 'tr' || raw.startsWith('tr-') || raw === 'turkish' || raw === 'türkçe' || raw === 'turkce') return 'tr';
-  if (raw === 'yue' || raw.startsWith('yue-') || raw === 'zh-yue' || raw.includes('cantonese')) return 'zh-CN';
-  if (raw === 'zh-tw' || raw === 'zh-hk' || raw.startsWith('zh-hk-') || raw === 'zh-mo' || raw === 'zh-hant' || raw.startsWith('zh-hant-') || raw === 'tw' || raw === 'hant') return 'zh-TW';
-  if (raw === 'zh' || raw === 'zh-cn' || raw === 'zh-hans' || raw.startsWith('zh-')) return 'zh-CN';
   return fallback;
 }
 
@@ -158,7 +160,7 @@ function createCh1Templates({
   function resolveSystemLangNode(hostLocaleHint = null) {
     const sysLocale = hostLocaleHint || detectSystemUiLocale();
     const stripped = String(sysLocale || '').trim().split(/[.@]/)[0];
-    return normalizeLangIdNode(stripped, 'en');
+    return normalizeLangIdNode(stripped, 'vi');
   }
 
   // 为 Channel 1 bootCfg 生成当前活跃语言（及 auto 模式下的 en 兜底）迷你运行时词典（列式编码消除双语重复键名）
@@ -206,7 +208,7 @@ function createCh1Templates({
           const m = e?.hostLocalization, l = e?.language, hi = W.__agPrismHostI18n;
           const navL = String((typeof navigator !== 'undefined' && (navigator.languages?.[0] || navigator.language)) || '').trim();
           if (m === 'off' || m === 'on') hi?.setMode?.(m);
-          else if ((l && l !== 'zh-CN' && l !== 'tr' && l !== 'auto') || ((!l || l === 'auto') && navL && !/^(?:zh(?:$|-(?:cn|hans|sg)(?:-|$))|tr(?:$|-))/i.test(navL))) hi?.destroy?.();
+          else if ((l && l !== 'vi' && l !== 'auto') || ((!l || l === 'auto') && navL && !/^(?:vi(?:$|-)|vietnamese$|tieng[- ]viet$|tiếng[- ]việt$)/i.test(navL))) hi?.destroy?.();
           else hi?.setMode?.('auto');
         });
         if (off(e?.mascot)) {

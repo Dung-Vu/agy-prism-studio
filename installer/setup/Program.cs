@@ -51,7 +51,7 @@ namespace AgyClaudeStyle.Installer
             : base(message, inner)
         {
             StepCode = stepCode ?? "unknown";
-            StepLabel = stepLabel ?? InstallerI18n.Tr("安装操作", "Installation");
+            StepLabel = stepLabel ?? InstallerI18n.Tr("Cài đặt", "Installation");
             TargetPath = targetPath ?? "";
             Hint = hint ?? "";
         }
@@ -177,7 +177,7 @@ namespace AgyClaudeStyle.Installer
                 if (IsReparsePoint(cur, out tag))
                 {
                     throw new InvalidOperationException(InstallerI18n.TrFormat(
-                        "检测到符号链接或重解析点目录 [{0}]，已拒绝操作: {1}",
+                        "Phát hiện thư mục liên kết tượng trưng hoặc reparse point [{0}]; đã từ chối thao tác: {1}",
                         "Detected symbolic link or reparse point directory [{0}]; operation refused: {1}",
                         CdpHelper.DescribeReparseTag(tag),
                         cur
@@ -209,15 +209,14 @@ namespace AgyClaudeStyle.Installer
             if (string.IsNullOrEmpty(targetRoot) || string.IsNullOrEmpty(relPath))
             {
                 throw new InvalidOperationException(InstallerI18n.Tr(
-                    "非法的 ZIP 解压目标路径",
-                    "Invalid ZIP extraction target path"
-                ));
+                    "Đường dẫn đích giải nén ZIP không hợp lệ",
+                    "Invalid ZIP extraction target path"));
             }
             string normalizedRel = relPath.Replace('/', '\\');
             if (normalizedRel.StartsWith("\\", StringComparison.Ordinal) || Path.IsPathRooted(normalizedRel))
             {
                 throw new InvalidOperationException(InstallerI18n.TrFormat(
-                    "检测到非法绝对路径 ZIP 条目: {0}",
+                    "Phát hiện đường dẫn tuyệt đối không hợp lệ trong mục ZIP: {0}",
                     "Detected illegal absolute path in ZIP entry: {0}",
                     relPath
                 ));
@@ -228,7 +227,7 @@ namespace AgyClaudeStyle.Installer
             if (!destFull.StartsWith(rootPrefix, StringComparison.OrdinalIgnoreCase))
             {
                 throw new InvalidOperationException(InstallerI18n.TrFormat(
-                    "检测到 ZIP Slip 越界路径: {0}",
+                    "Phát hiện đường dẫn vượt cấp ZIP Slip: {0}",
                     "Detected ZIP Slip path traversal: {0}",
                     relPath
                 ));
@@ -242,7 +241,7 @@ namespace AgyClaudeStyle.Installer
             if (IsReparsePoint(destFull, out destTag))
             {
                 throw new InvalidOperationException(InstallerI18n.TrFormat(
-                    "检测到目标文件为符号链接或重解析点 [{0}]，已拒绝覆盖: {1}",
+                    "Tệp đích là liên kết tượng trưng hoặc reparse point [{0}]; đã từ chối ghi đè: {1}",
                     "Target file is a symbolic link or reparse point [{0}]; overwrite refused: {1}",
                     CdpHelper.DescribeReparseTag(destTag),
                     destFull
@@ -528,7 +527,7 @@ namespace AgyClaudeStyle.Installer
             if (IsDangerousRootPath(dir))
             {
                 throw new InvalidOperationException(InstallerI18n.TrFormat(
-                    "已拒绝删除受保护的系统或用户根目录: {0}",
+                    "Đã từ chối xóa thư mục gốc hệ thống hoặc người dùng được bảo vệ: {0}",
                     "Refused to delete protected system or user root directory: {0}",
                     dir
                 ));
@@ -890,7 +889,7 @@ namespace AgyClaudeStyle.Installer
                             if (log != null)
                             {
                                 log(InstallerI18n.TrFormat(
-                                    "已停止本地守护服务 (PID {0})",
+                                    "Đã dừng daemon nền cục bộ (PID {0})",
                                     "Stopped local background daemon (PID {0})",
                                     pid.Value
                                 ));
@@ -937,7 +936,7 @@ namespace AgyClaudeStyle.Installer
                                     if (log != null)
                                     {
                                         log(InstallerI18n.TrFormat(
-                                            "已清理残留守护服务 (PID {0})",
+                                            "Đã dọn dẹp daemon nền sót lại (PID {0})",
                                             "Cleaned up orphaned background daemon (PID {0})",
                                             candPid
                                         ));
@@ -1170,7 +1169,7 @@ namespace AgyClaudeStyle.Installer
                                     if (log != null)
                                     {
                                         log(InstallerI18n.TrFormat(
-                                            "已停止运行中的守护进程 (PID {0})",
+                                            "Đã dừng tiến trình Watcher đang chạy (PID {0})",
                                             "Stopped running watcher process (PID {0})",
                                             pid
                                         ));
@@ -1276,7 +1275,7 @@ namespace AgyClaudeStyle.Installer
                                             if (log != null)
                                             {
                                                 log(InstallerI18n.TrFormat(
-                                                    "已停止旧版脚本守护进程 (PID {0})",
+                                                    "Đã dừng Watcher script cũ (PID {0})",
                                                     "Stopped legacy script watcher (PID {0})",
                                                     pid
                                                 ));
@@ -1322,7 +1321,7 @@ namespace AgyClaudeStyle.Installer
                                 if (log != null)
                                 {
                                     log(InstallerI18n.TrFormat(
-                                        "已替换旧版 Node 守护进程 (PID {0})",
+                                        "Đã thay thế Watcher Node cũ (PID {0})",
                                         "Replaced legacy Node watcher (PID {0})",
                                         pid
                                     ));
@@ -1359,7 +1358,7 @@ namespace AgyClaudeStyle.Installer
             if (value.IndexOf('"') >= 0 || value.IndexOf('\r') >= 0 || value.IndexOf('\n') >= 0 || value.IndexOf('\0') >= 0)
             {
                 throw new InvalidOperationException(InstallerI18n.TrFormat(
-                    "路径参数 {0} 包含非法引号或控制字符，已拒绝操作",
+                    "Tham số đường dẫn {0} chứa dấu ngoặc kép hoặc ký tự điều khiển không hợp lệ; đã từ chối thao tác",
                     "Path argument {0} contains illegal quotes or control characters; operation refused",
                     paramName
                 ));
@@ -1417,9 +1416,8 @@ namespace AgyClaudeStyle.Installer
                 key.SetValue(
                     "DisplayName",
                     InstallerI18n.Tr(
-                        "Obsidian Prism · 黑曜棱镜 (Optical UI & Motion Suite for Antigravity)",
-                        "Obsidian Prism (Optical UI & Motion Suite for Antigravity)"
-                    ),
+                        "Obsidian Prism (Bộ giao diện quang học & chuyển động cho Antigravity)",
+                        "Obsidian Prism (Optical UI & Motion Suite for Antigravity)"),
                     RegistryValueKind.String
                 );
                 key.SetValue("DisplayVersion", version ?? "1.0.9-beta.2", RegistryValueKind.String);
@@ -1481,7 +1479,7 @@ namespace AgyClaudeStyle.Installer
             if (IsReparsePoint(destPath, out preTag))
             {
                 throw new InvalidOperationException(InstallerI18n.TrFormat(
-                    "检测到目标文件为符号链接或重解析点 [{0}]，已拒绝覆盖: {1}",
+                    "Tệp đích là liên kết tượng trưng hoặc reparse point [{0}]; đã từ chối ghi đè: {1}",
                     "Target file is a symbolic link or reparse point [{0}]; overwrite refused: {1}",
                     CdpHelper.DescribeReparseTag(preTag),
                     destPath
@@ -1513,7 +1511,7 @@ namespace AgyClaudeStyle.Installer
                         if (IsReparsePoint(destPath, out curTag))
                         {
                             throw new InvalidOperationException(InstallerI18n.TrFormat(
-                                "检测到目标文件为符号链接或重解析点 [{0}]，已拒绝覆盖: {1}",
+                                "Tệp đích là liên kết tượng trưng hoặc reparse point [{0}]; đã từ chối ghi đè: {1}",
                                 "Target file is a symbolic link or reparse point [{0}]; overwrite refused: {1}",
                                 CdpHelper.DescribeReparseTag(curTag),
                                 destPath
@@ -1532,7 +1530,7 @@ namespace AgyClaudeStyle.Installer
                         if (IsReparsePoint(tmpPath))
                         {
                             throw new InvalidOperationException(InstallerI18n.TrFormat(
-                                "检测到临时目标为符号链接或重解析点，已拒绝写入: {0}",
+                                "Đích tạm là liên kết tượng trưng hoặc reparse point; đã từ chối ghi: {0}",
                                 "Temporary target is a symbolic link or reparse point; write refused: {0}",
                                 tmpPath
                             ));
@@ -1572,7 +1570,7 @@ namespace AgyClaudeStyle.Installer
                                     if (IsReparsePoint(destPath, out preMoveTag))
                                     {
                                         throw new InvalidOperationException(InstallerI18n.TrFormat(
-                                            "检测到目标文件为符号链接或重解析点 [{0}]，已拒绝覆盖: {1}",
+                                            "Tệp đích là liên kết tượng trưng hoặc reparse point [{0}]; đã từ chối ghi đè: {1}",
                                             "Target file is a symbolic link or reparse point [{0}]; overwrite refused: {1}",
                                             CdpHelper.DescribeReparseTag(preMoveTag),
                                             destPath
@@ -1602,7 +1600,7 @@ namespace AgyClaudeStyle.Installer
                                 if (IsReparsePoint(destPath, out fallbackTag))
                                 {
                                     throw new InvalidOperationException(InstallerI18n.TrFormat(
-                                        "检测到目标文件为符号链接或重解析点 [{0}]，已拒绝覆盖: {1}",
+                                        "Tệp đích là liên kết tượng trưng hoặc reparse point [{0}]; đã từ chối ghi đè: {1}",
                                         "Target file is a symbolic link or reparse point [{0}]; overwrite refused: {1}",
                                         CdpHelper.DescribeReparseTag(fallbackTag),
                                         destPath
@@ -1650,7 +1648,7 @@ namespace AgyClaudeStyle.Installer
             if (IsReparsePoint(srcPath, out srcTag))
             {
                 throw new InvalidOperationException(InstallerI18n.TrFormat(
-                    "检测到源文件为符号链接或重解析点 [{0}]，已拒绝复制: {1}",
+                    "Tệp nguồn là liên kết tượng trưng hoặc reparse point [{0}]; đã từ chối sao chép: {1}",
                     "Source file is a symbolic link or reparse point [{0}]; copy refused: {1}",
                     CdpHelper.DescribeReparseTag(srcTag),
                     srcPath
@@ -1660,7 +1658,7 @@ namespace AgyClaudeStyle.Installer
             if (IsReparsePoint(destPath, out dstTag))
             {
                 throw new InvalidOperationException(InstallerI18n.TrFormat(
-                    "检测到目标文件为符号链接或重解析点 [{0}]，已拒绝覆盖: {1}",
+                    "Tệp đích là liên kết tượng trưng hoặc reparse point [{0}]; đã từ chối ghi đè: {1}",
                     "Target file is a symbolic link or reparse point [{0}]; overwrite refused: {1}",
                     CdpHelper.DescribeReparseTag(dstTag),
                     destPath
@@ -1680,7 +1678,7 @@ namespace AgyClaudeStyle.Installer
                     if (IsReparsePoint(destPath, out curDstTag))
                     {
                         throw new InvalidOperationException(InstallerI18n.TrFormat(
-                            "检测到目标文件为符号链接或重解析点 [{0}]，已拒绝覆盖: {1}",
+                            "Tệp đích là liên kết tượng trưng hoặc reparse point [{0}]; đã từ chối ghi đè: {1}",
                             "Target file is a symbolic link or reparse point [{0}]; overwrite refused: {1}",
                             CdpHelper.DescribeReparseTag(curDstTag),
                             destPath
@@ -1706,7 +1704,7 @@ namespace AgyClaudeStyle.Installer
                         if (IsReparsePoint(destPath, out preMoveTag))
                         {
                             throw new InvalidOperationException(InstallerI18n.TrFormat(
-                                "检测到目标文件为符号链接或重解析点 [{0}]，已拒绝覆盖: {1}",
+                                "Tệp đích là liên kết tượng trưng hoặc reparse point [{0}]; đã từ chối ghi đè: {1}",
                                 "Target file is a symbolic link or reparse point [{0}]; overwrite refused: {1}",
                                 CdpHelper.DescribeReparseTag(preMoveTag),
                                 destPath
@@ -1760,7 +1758,7 @@ namespace AgyClaudeStyle.Installer
                 if (log != null)
                 {
                     log(InstallerI18n.TrFormat(
-                        "已清理旧临时插件目录: {0}",
+                        "Đã dọn dẹp thư mục plugin cũ: {0}",
                         "Cleaned up legacy plugin directory: {0}",
                         legacyDir
                     ));
@@ -1771,113 +1769,38 @@ namespace AgyClaudeStyle.Installer
 
         public static string BuildHelpText()
         {
-            return InstallerI18n.Tr(
-                "Obsidian Prism · 黑曜棱镜 Windows 安装与配置工具\r\n" +
-                "用法: obsidian-prism-installer.exe [选项]\r\n\r\n" +
-                "选项:\r\n" +
-                "  --silent, -s, /S      静默模式运行（无交互界面）\r\n" +
-                "  --uninstall           卸载 Obsidian Prism 并恢复原生界面\r\n" +
-                "  --purge-data          卸载时同时清理配置、思考翻译设置与遥测缓存\r\n" +
-                "  --status              输出当前安装与运行状态 JSON\r\n" +
-                "  --popup               静默模式下执行完成后弹窗提示结果\r\n" +
-                "  --no-autostart        安装时跳过开机自启与卸载注册表项\r\n" +
-                "  --no-kill-legacy      安装时不终止旧版 Node 守护进程\r\n" +
-                "  --no-native-daemon    不自动拉起本地守护服务\r\n" +
-                "  --no-relaunch-prompt  不弹出 Antigravity 带参重开提示\r\n" +
-                "  --install-dir <目录>  自定义后台守护安装目录\r\n" +
-                "  --plugin-dir <目录>   自定义本地插件目录\r\n" +
-                "  --cdp-port <端口>     指定 Antigravity CDP 调试端口\r\n" +
-                "  --lang <zh|en>        指定界面与日志语言（覆盖 AG_PRISM_LANG 与系统语言）\r\n" +
-                "  --out <文件>          将执行结果写入指定文件\r\n" +
-                "  --help, -h, /?        显示此帮助信息",
-                "Obsidian Prism Installer for Windows\r\n" +
-                "Usage: obsidian-prism-installer.exe [options]\r\n\r\n" +
-                "Options:\r\n" +
-                "  --silent, -s, /S      Run silently without the GUI window\r\n" +
-                "  --uninstall           Uninstall Obsidian Prism and restore the native UI\r\n" +
-                "  --purge-data          Also purge saved configs, thought settings & telemetry cache on uninstall\r\n" +
-                "  --status              Print current installation and runtime status as JSON\r\n" +
-                "  --popup               Show a result dialog after silent execution\r\n" +
-                "  --no-autostart        Skip startup shortcut and Uninstall registry registration\r\n" +
-                "  --no-kill-legacy      Do not stop legacy Node watcher processes during install\r\n" +
-                "  --no-native-daemon    Do not auto-start the local background daemon\r\n" +
-                "  --no-relaunch-prompt  Disable the Antigravity CDP relaunch prompt\r\n" +
-                "  --install-dir <dir>   Custom directory for background watcher files\r\n" +
-                "  --plugin-dir <dir>    Custom directory for the local plugin\r\n" +
-                "  --cdp-port <port>     Override the Antigravity CDP debug port\r\n" +
-                "  --lang <zh|en>        Set UI/log language (overrides AG_PRISM_LANG and OS locale)\r\n" +
-                "  --out <file>          Write result output to the specified file\r\n" +
-                "  --help, -h, /?        Show this help message"
-            );
+            return InstallerStrings.SetupHelpText();
         }
 
         public static string BuildFailureHint(Exception ex, string stepCode)
         {
             Exception root = ex is InstallerStepException && ex.InnerException != null ? ex.InnerException : ex;
-            string msg = root != null ? (root.Message ?? "") : "";
-            if (root is InvalidOperationException &&
-                (msg.IndexOf("符号链接", StringComparison.Ordinal) >= 0 ||
-                 msg.IndexOf("重解析点", StringComparison.Ordinal) >= 0 ||
-                 msg.IndexOf("symbolic link", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                 msg.IndexOf("symlink", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                 msg.IndexOf("reparse point", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                 msg.IndexOf("junction", StringComparison.OrdinalIgnoreCase) >= 0))
-            {
-                return InstallerI18n.Tr(
-                    "目标路径包含符号链接或目录联接，请检查并移除手动创建的软链接目录，或使用 --install-dir / --plugin-dir 指定普通本地目录。",
-                    "Target path contains a symbolic link or directory junction. Remove the symlink/junction or specify a standard local folder via --install-dir / --plugin-dir."
-                );
-            }
-            if (root is IOException || msg.IndexOf("being used by another process", StringComparison.OrdinalIgnoreCase) >= 0 || msg.IndexOf("正由另一进程使用", StringComparison.Ordinal) >= 0)
-            {
-                return InstallerI18n.Tr(
-                    "目标文件正被旧版守护进程、Antigravity 或杀毒软件占用，请先完全关闭 Antigravity 客户端后重试安装。",
-                    "Target file is in use by a legacy watcher, Antigravity, or antivirus software. Close Antigravity completely and try again."
-                );
-            }
-            if (root is UnauthorizedAccessException || msg.IndexOf("拒绝访问", StringComparison.Ordinal) >= 0 || msg.IndexOf("denied", StringComparison.OrdinalIgnoreCase) >= 0)
-            {
-                return InstallerI18n.Tr(
-                    "文件权限不足或被 Windows Defender / 杀毒软件拦截，请检查目录权限或将安装目录加入安全软件白名单后重试。",
-                    "Insufficient permissions or blocked by Windows Defender / antivirus. Check folder permissions or add the install folder to exclusions and retry."
-                );
-            }
-            if (string.Equals(stepCode, "start-watcher", StringComparison.Ordinal))
-            {
-                return InstallerI18n.Tr(
-                    "后台守护程序 obsidian-prism-watcher.exe 启动被拦截，请检查杀毒软件隔离区或将 %LOCALAPPDATA%\\obsidian-prism 加入白名单。",
-                    "Background watcher obsidian-prism-watcher.exe was blocked from starting. Check antivirus quarantine or add %LOCALAPPDATA%\\obsidian-prism to exclusions."
-                );
-            }
-            return InstallerI18n.Tr(
-                "请截图当前日志反馈，并尝试完全关闭 Antigravity 后重新运行安装器。",
-                "Please share a screenshot of this log and retry after closing Antigravity completely."
-            );
+            return InstallerStrings.BuildSetupFailureHint(root, stepCode);
         }
 
         public static string FormatFailureLogBlock(Exception ex)
         {
             InstallerStepException stepEx = ex as InstallerStepException;
             Exception root = (stepEx != null && stepEx.InnerException != null) ? stepEx.InnerException : ex;
-            string stepLabel = stepEx != null ? (stepEx.StepLabel + " [" + stepEx.StepCode + "]") : InstallerI18n.Tr("安装执行", "Installation");
+            string stepLabel = stepEx != null ? (stepEx.StepLabel + " [" + stepEx.StepCode + "]") : InstallerI18n.Tr("Cài đặt", "Installation");
             string targetPath = stepEx != null ? stepEx.TargetPath : "";
             string hint = stepEx != null && !string.IsNullOrEmpty(stepEx.Hint)
                 ? stepEx.Hint
                 : BuildFailureHint(ex, stepEx != null ? stepEx.StepCode : "");
             string exType = root != null ? root.GetType().FullName : "UnknownException";
-            string rawMsg = root != null ? root.Message : (ex != null ? ex.Message : InstallerI18n.Tr("未知错误", "Unknown error"));
+            string rawMsg = root != null ? root.Message : (ex != null ? ex.Message : InstallerI18n.Tr("Lỗi không xác định", "Unknown error"));
 
             StringBuilder sb = new StringBuilder();
-            sb.Append(InstallerI18n.Tr("失败步骤: ", "Failed step: ")).Append(stepLabel);
-            sb.Append(InstallerI18n.Tr("\r\n异常类型: ", "\r\nException type: ")).Append(exType);
+            sb.Append(InstallerI18n.Tr("Bước lỗi: ", "Failed step: ")).Append(stepLabel);
+            sb.Append(InstallerI18n.Tr("\r\nLoại ngoại lệ: ", "\r\nException type: ")).Append(exType);
             if (!string.IsNullOrEmpty(targetPath))
             {
-                sb.Append(InstallerI18n.Tr("\r\n关键路径: ", "\r\nTarget path: ")).Append(targetPath);
+                sb.Append(InstallerI18n.Tr("\r\nĐường dẫn đích: ", "\r\nTarget path: ")).Append(targetPath);
             }
-            sb.Append(InstallerI18n.Tr("\r\n错误详情: ", "\r\nError detail: ")).Append(rawMsg);
+            sb.Append(InstallerI18n.Tr("\r\nChi tiết lỗi: ", "\r\nError detail: ")).Append(rawMsg);
             if (!string.IsNullOrEmpty(hint))
             {
-                sb.Append(InstallerI18n.Tr("\r\n排查建议: ", "\r\nSuggested fix: ")).Append(hint);
+                sb.Append(InstallerI18n.Tr("\r\nGợi ý khắc phục: ", "\r\nSuggested fix: ")).Append(hint);
             }
             return sb.ToString();
         }
@@ -1885,7 +1808,7 @@ namespace AgyClaudeStyle.Installer
         public static OperationResult RunInstall(InstallerOptions opts, Action<int, string> progress)
         {
             string currentStep = "validate-paths";
-            string currentStepLabel = InstallerI18n.Tr("校验安装路径", "Validate install paths");
+            string currentStepLabel = InstallerI18n.Tr("Kiểm tra đường dẫn cài đặt", "Validate install paths");
             string currentTargetPath = "";
             try
             {
@@ -1897,7 +1820,7 @@ namespace AgyClaudeStyle.Installer
                 if (IsDangerousRootPath(installDir))
                 {
                     throw new InvalidOperationException(InstallerI18n.TrFormat(
-                        "已拒绝将受保护的系统或用户根目录作为安装目录: {0}",
+                        "Đã từ chối dùng thư mục gốc hệ thống hoặc người dùng được bảo vệ làm thư mục cài đặt: {0}",
                         "Refused to use protected system or user root directory as install directory: {0}",
                         installDir
                     ));
@@ -1906,7 +1829,7 @@ namespace AgyClaudeStyle.Installer
                 {
                     currentTargetPath = pluginDir;
                     throw new InvalidOperationException(InstallerI18n.TrFormat(
-                        "已拒绝将受保护的系统或用户根目录作为插件目录: {0}",
+                        "Đã từ chối dùng thư mục gốc hệ thống hoặc người dùng được bảo vệ làm thư mục plugin: {0}",
                         "Refused to use protected system or user root directory as plugin directory: {0}",
                         pluginDir
                     ));
@@ -1920,16 +1843,16 @@ namespace AgyClaudeStyle.Installer
                 };
 
                 currentStep = "detect-host";
-                currentStepLabel = InstallerI18n.Tr("检测 Antigravity 环境", "Detect Antigravity environment");
+                currentStepLabel = InstallerI18n.Tr("Kiểm tra môi trường Antigravity", "Detect Antigravity environment");
                 currentTargetPath = "";
-                report(10, InstallerI18n.Tr("正在检测本机 Antigravity Desktop 环境...", "Detecting local Antigravity Desktop environment..."));
+                report(10, InstallerI18n.Tr("Đang dò tìm môi trường Antigravity Desktop cục bộ...", "Detecting local Antigravity Desktop environment..."));
                 AntigravityDetectResult ag = DetectAntigravityDesktop();
                 result.AntigravityExe = ag.ExePath;
                 result.AntigravityVersion = ag.Version;
                 if (!string.IsNullOrEmpty(ag.ExePath))
                 {
                     report(18, InstallerI18n.TrFormat(
-                        "已发现 Antigravity Desktop{0}: {1}",
+                        "Đã tìm thấy Antigravity Desktop{0}: {1}",
                         "Found Antigravity Desktop{0}: {1}",
                         string.IsNullOrEmpty(ag.Version) ? "" : " (" + ag.Version + ")",
                         ag.ExePath
@@ -1938,15 +1861,14 @@ namespace AgyClaudeStyle.Installer
                 else
                 {
                     report(18, InstallerI18n.Tr(
-                        "未在默认目录检测到 Antigravity.exe，仍将安装并启用 CDP 自动监听",
-                        "Antigravity.exe not found in default locations; continuing install with automatic CDP watcher"
-                    ));
+                        "Không tìm thấy Antigravity.exe ở vị trí mặc định; tiếp tục cài đặt kèm Watcher CDP tự động",
+                        "Antigravity.exe not found in default locations; continuing install with automatic CDP watcher"));
                 }
 
                 currentStep = "stop-legacy";
-                currentStepLabel = InstallerI18n.Tr("停止旧版守护服务", "Stop legacy watcher & daemon");
+                currentStepLabel = InstallerI18n.Tr("Dừng Watcher & daemon cũ", "Stop legacy watcher & daemon");
                 currentTargetPath = installDir;
-                report(28, InstallerI18n.Tr("正在停止旧版守护进程（如存在）...", "Stopping existing watcher processes (if any)..."));
+                report(28, InstallerI18n.Tr("Đang dừng các tiến trình Watcher hiện có (nếu có)...", "Stopping existing watcher processes (if any)..."));
                 StopWatcherInDir(installDir, (m) => report(32, m));
                 StopNativeDaemonInDir(pluginDir, (m) => report(34, m));
                 if (!opts.NoKillLegacy)
@@ -1955,8 +1877,8 @@ namespace AgyClaudeStyle.Installer
                 }
 
                 currentStep = "prepare-dirs";
-                currentStepLabel = InstallerI18n.Tr("校验并准备安装目录", "Validate & prepare install directories");
-                report(45, InstallerI18n.Tr("正在部署本地插件与独立守护资源...", "Deploying local plugin & standalone watcher resources..."));
+                currentStepLabel = InstallerI18n.Tr("Kiểm tra & chuẩn bị thư mục cài đặt", "Validate & prepare install directories");
+                report(45, InstallerI18n.Tr("Đang triển khai plugin cục bộ & tài nguyên Watcher độc lập...", "Deploying local plugin & standalone watcher resources..."));
                 currentTargetPath = installDir;
                 AssertNoReparsePointChain(installDir, ResolveInstallChainStopRoot(installDir));
                 Directory.CreateDirectory(installDir);
@@ -1991,13 +1913,13 @@ namespace AgyClaudeStyle.Installer
                 }
 
                 currentStep = "extract-payload";
-                currentStepLabel = InstallerI18n.Tr("解压部署插件与守护文件", "Extract plugin & watcher files");
+                currentStepLabel = InstallerI18n.Tr("Giải nén tệp plugin & Watcher", "Extract plugin & watcher files");
                 bool preservedConfig = false;
                 const string nativePrefix = "native-plugin/";
                 InstallManifestInfo installM = null, pluginM = null;
                 using (Stream resStream = Assembly.GetExecutingAssembly().GetManifestResourceStream("AGY_PAYLOAD.zip"))
                 {
-                    if (resStream == null) throw new InvalidOperationException(InstallerI18n.Tr("安装包内嵌资源 AGY_PAYLOAD.zip 缺失", "Embedded installer resource AGY_PAYLOAD.zip is missing"));
+                    if (resStream == null) throw new InvalidOperationException(InstallerI18n.Tr("Thiếu tài nguyên nhúng AGY_PAYLOAD.zip trong trình cài đặt", "Embedded installer resource AGY_PAYLOAD.zip is missing"));
                     using (ZipArchive archive = new ZipArchive(resStream, ZipArchiveMode.Read))
                     {
                         InstallManifestHelper.LoadArchiveManifests(archive, out installM, out pluginM);
@@ -2016,7 +1938,7 @@ namespace AgyClaudeStyle.Installer
                             if (!string.IsNullOrEmpty(parent)) { Directory.CreateDirectory(parent); AssertNoReparsePointChain(parent, targetRoot); }
                             uint destTag;
                             if (IsReparsePoint(destPath, out destTag))
-                                throw new InvalidOperationException(InstallerI18n.TrFormat("检测到目标文件为符号链接或重解析点 [{0}]，已拒绝覆盖: {1}", "Target file is a symbolic link or reparse point [{0}]; overwrite refused: {1}", CdpHelper.DescribeReparseTag(destTag), destPath));
+                                throw new InvalidOperationException(InstallerI18n.TrFormat("Tệp đích là liên kết tượng trưng hoặc reparse point [{0}]; đã từ chối ghi đè: {1}", "Target file is a symbolic link or reparse point [{0}]; overwrite refused: {1}", CdpHelper.DescribeReparseTag(destTag), destPath));
                             if (InstallManifestHelper.ShouldSkipProtectedExtract(relPath, isNative, destPath, installM, pluginM, ref preservedConfig)) continue;
                             WriteZipEntryWithRetry(entry, destPath);
                         }
@@ -2035,7 +1957,7 @@ namespace AgyClaudeStyle.Installer
                 result.NativePluginDeployed = !string.IsNullOrEmpty(pluginDir) && File.Exists(Path.Combine(pluginDir, "plugin.json"));
 
                 currentStep = "sync-registry";
-                currentStepLabel = InstallerI18n.Tr("注册 Antigravity 插件配置", "Register Antigravity plugin config");
+                currentStepLabel = InstallerI18n.Tr("Đăng ký cấu hình plugin Antigravity", "Register Antigravity plugin config");
                 currentTargetPath = pluginDir ?? "";
                 if (!string.IsNullOrEmpty(pluginDir))
                 {
@@ -2044,7 +1966,7 @@ namespace AgyClaudeStyle.Installer
                     if (!regOk && !string.IsNullOrEmpty(regReason))
                     {
                         string warn = InstallerI18n.TrFormat(
-                            "[!] 未能自动写入宿主插件注册表（非致命）: {0}",
+                            "[!] Không thể tự động cập nhật sổ đăng ký plugin Host (không nghiêm trọng): {0}",
                             "[!] Could not update host plugin registry automatically (non-fatal): {0}",
                             regReason
                         );
@@ -2053,8 +1975,8 @@ namespace AgyClaudeStyle.Installer
                     }
                 }
                 report(62, preservedConfig
-                    ? InstallerI18n.Tr("已保留本机现有 config.json 用户配置并同步部署本地插件", "Preserved existing config.json and deployed local plugin")
-                    : InstallerI18n.Tr("已部署本地插件并写入默认配置 config.json", "Deployed local plugin and wrote default config.json"));
+                    ? InstallerI18n.Tr("Đã giữ nguyên config.json hiện có và triển khai plugin cục bộ", "Preserved existing config.json and deployed local plugin")
+                    : InstallerI18n.Tr("Đã triển khai plugin cục bộ và ghi config.json mặc định", "Deployed local plugin and wrote default config.json"));
 
                 try
                 {
@@ -2069,12 +1991,12 @@ namespace AgyClaudeStyle.Installer
                 catch { }
 
                 currentStep = "load-manifest";
-                currentStepLabel = InstallerI18n.Tr("读取插件清单与配置", "Load plugin manifest & config");
+                currentStepLabel = InstallerI18n.Tr("Tải manifest & cấu hình plugin", "Load plugin manifest & config");
                 currentTargetPath = Path.Combine(installDir, "manifest.json");
                 PluginManifest manifest = PluginManifest.Load(installDir);
                 Dictionary<string, object> activeCfg = CdpHelper.ReadConfig(installDir, manifest);
                 result.ConfigSummary = InstallerI18n.TrFormat(
-                    "语言={0} | 配色={1} | 动效={2} | Omni={3}",
+                    "Ngôn ngữ={0} | Bảng màu={1} | Chuyển động={2} | Omni={3}",
                     "Lang={0} | Palette={1} | Motion={2} | Omni={3}",
                     activeCfg.ContainsKey("language") ? activeCfg["language"] : "auto",
                     activeCfg.ContainsKey("palette") ? activeCfg["palette"] : "obsidian",
@@ -2083,7 +2005,7 @@ namespace AgyClaudeStyle.Installer
                 );
 
                 currentStep = "patch-shortcuts";
-                currentStepLabel = InstallerI18n.Tr("维护 Antigravity 快捷方式参数", "Update Antigravity shortcut arguments");
+                currentStepLabel = InstallerI18n.Tr("Cập nhật tham số lối tắt Antigravity", "Update Antigravity shortcut arguments");
                 currentTargetPath = "";
                 string shortcutStateDir = !string.IsNullOrEmpty(pluginDir) ? pluginDir : installDir;
                 int skippedShortcuts = 0;
@@ -2104,7 +2026,7 @@ namespace AgyClaudeStyle.Installer
                     if (skippedShortcuts > 0)
                     {
                         result.Warnings.Add(InstallerI18n.TrFormat(
-                            "已跳过 {0} 个需要管理员权限的系统级快捷方式",
+                            "Đã bỏ qua {0} lối tắt hệ thống cần quyền Quản trị",
                             "Skipped {0} system shortcut(s) requiring Administrator privileges",
                             skippedShortcuts
                         ));
@@ -2113,7 +2035,7 @@ namespace AgyClaudeStyle.Installer
                 catch (Exception scEx)
                 {
                     string warn = InstallerI18n.TrFormat(
-                        "[!] 快捷方式启动参数配置异常（非致命，核心插件已安装）: {0}",
+                        "[!] Cảnh báo cấu hình lối tắt (không nghiêm trọng, plugin lõi đã cài): {0}",
                         "[!] Shortcut configuration warning (non-fatal, core plugin installed): {0}",
                         scEx.Message
                     );
@@ -2122,11 +2044,11 @@ namespace AgyClaudeStyle.Installer
                 }
 
                 currentStep = "register-autostart";
-                currentStepLabel = InstallerI18n.Tr("配置开机自启与卸载入口", "Configure autostart & uninstall entry");
+                currentStepLabel = InstallerI18n.Tr("Cấu hình tự khởi động & mục gỡ cài đặt", "Configure autostart & uninstall entry");
                 currentTargetPath = GetStartupShortcutPath();
                 if (!opts.NoAutostart)
                 {
-                    report(72, InstallerI18n.Tr("正在配置 Windows 开机自启与卸载入口...", "Configuring Windows startup shortcut & uninstall entry..."));
+                    report(72, InstallerI18n.Tr("Đang cấu hình lối tắt khởi động Windows & mục gỡ cài đặt...", "Configuring Windows startup shortcut & uninstall entry..."));
                     try
                     {
                         CreateStartupShortcut(installDir, pluginDir);
@@ -2134,7 +2056,7 @@ namespace AgyClaudeStyle.Installer
                     catch (Exception startupEx)
                     {
                         string warn = InstallerI18n.TrFormat(
-                            "[!] 创建开机自启快捷方式被拦截（非致命，插件已正常部署）: {0}",
+                            "[!] Tạo lối tắt khởi động bị chặn (không nghiêm trọng, plugin đã triển khai): {0}",
                             "[!] Startup shortcut creation blocked (non-fatal, plugin deployed): {0}",
                             startupEx.Message
                         );
@@ -2148,7 +2070,7 @@ namespace AgyClaudeStyle.Installer
                     catch (Exception regEx)
                     {
                         string warn = InstallerI18n.TrFormat(
-                            "[!] 写入 Windows 卸载注册表入口被拦截（非致命）: {0}",
+                            "[!] Ghi mục registry Gỡ cài đặt Windows bị chặn (không nghiêm trọng): {0}",
                             "[!] Writing Windows Uninstall registry entry blocked (non-fatal): {0}",
                             regEx.Message
                         );
@@ -2158,21 +2080,21 @@ namespace AgyClaudeStyle.Installer
                 }
                 else
                 {
-                    report(72, InstallerI18n.Tr("已按参数跳过开机自启注册", "Skipped autostart registration per CLI option"));
+                    report(72, InstallerI18n.Tr("Đã bỏ qua đăng ký tự khởi động theo tùy chọn CLI", "Skipped autostart registration per CLI option"));
                 }
 
                 currentStep = "start-native-daemon";
-                currentStepLabel = InstallerI18n.Tr("激活本地守护服务", "Start local background daemon");
+                currentStepLabel = InstallerI18n.Tr("Khởi chạy daemon nền cục bộ", "Start local background daemon");
                 currentTargetPath = pluginDir ?? "";
                 if (!opts.NoNativeDaemon && result.NativePluginDeployed)
                 {
-                    report(78, InstallerI18n.Tr("正在激活本地插件与后台守护服务...", "Starting local plugin & background daemon..."));
+                    report(78, InstallerI18n.Tr("Đang khởi chạy plugin cục bộ & daemon nền...", "Starting local plugin & background daemon..."));
                     result.NativeDaemonStarted = CdpHelper.EnsureNativeDaemonRunning(pluginDir, opts.CdpPort, ag.ExePath, (m) => report(80, m));
                 }
 
                 currentStep = "start-watcher";
-                currentStepLabel = InstallerI18n.Tr("启动后台静默守护进程", "Start background watcher");
-                report(82, InstallerI18n.Tr("正在启动后台静默守护进程...", "Starting silent background watcher..."));
+                currentStepLabel = InstallerI18n.Tr("Khởi chạy Watcher nền", "Start background watcher");
+                report(82, InstallerI18n.Tr("Đang khởi chạy Watcher nền chạy ẩn...", "Starting silent background watcher..."));
                 string watcherExe = Path.Combine(installDir, WatcherExeName);
                 currentTargetPath = watcherExe;
                 string watcherArgs = "--watch --dir " + QuotePathArgumentStrict(installDir, "--dir");
@@ -2227,9 +2149,9 @@ namespace AgyClaudeStyle.Installer
                     if (result.NativeDaemonStarted)
                     {
                         string warn = InstallerI18n.TrFormat(
-                            "[!] 启动独立守护 obsidian-prism-watcher.exe 受阻（可能被杀毒软件拦截，但本地守护服务已运行）: {0}",
+                            "[!] Watcher độc lập obsidian-prism-watcher.exe không thể khởi chạy (có thể bị phần mềm diệt virus chặn, nhưng daemon nền cục bộ đang chạy): {0}",
                             "[!] Standalone watcher obsidian-prism-watcher.exe failed to start (possibly blocked by antivirus, but local background daemon is running): {0}",
-                            watcherStartErr != null ? watcherStartErr.Message : InstallerI18n.Tr("未知原因", "Unknown reason")
+                            watcherStartErr != null ? watcherStartErr.Message : InstallerI18n.Tr("Không rõ nguyên nhân", "Unknown reason")
                         );
                         result.Warnings.Add(warn);
                         report(84, warn);
@@ -2238,11 +2160,11 @@ namespace AgyClaudeStyle.Installer
                     {
                         throw new InstallerStepException(
                             "start-watcher",
-                            InstallerI18n.Tr("启动后台守护进程", "Start background watcher"),
+                            InstallerI18n.Tr("Khởi chạy Watcher nền", "Start background watcher"),
                             watcherExe,
                             BuildFailureHint(watcherStartErr, "start-watcher"),
                             InstallerI18n.TrFormat(
-                                "无法启动后台守护进程 obsidian-prism-watcher.exe: {0}",
+                                "Không thể khởi chạy Watcher nền obsidian-prism-watcher.exe: {0}",
                                 "Failed to start background watcher obsidian-prism-watcher.exe: {0}",
                                 watcherStartErr.Message
                             ),
@@ -2252,9 +2174,9 @@ namespace AgyClaudeStyle.Installer
                 }
 
                 currentStep = "verify-cdp";
-                currentStepLabel = InstallerI18n.Tr("检测 Antigravity 实时注入状态", "Verify live Antigravity injection");
+                currentStepLabel = InstallerI18n.Tr("Kiểm tra trạng thái nạp trực tiếp Antigravity", "Verify live Antigravity injection");
                 currentTargetPath = "";
-                report(90, InstallerI18n.Tr("正在检查 Antigravity Desktop 实时注入状态...", "Checking live Antigravity Desktop injection status..."));
+                report(90, InstallerI18n.Tr("Đang kiểm tra trạng thái nạp trực tiếp Antigravity Desktop...", "Checking live Antigravity Desktop injection status..."));
                 int? port = CdpHelper.ReadPort(opts.CdpPort);
                 bool cdpReachable = false;
                 string watchLogPath = Path.Combine(installDir, "watch.log");
@@ -2276,7 +2198,7 @@ namespace AgyClaudeStyle.Installer
                                     logContent = sr.ReadToEnd();
                                 }
                             }
-                            bool watcherInjected = logContent.IndexOf("[✓] 已注入 obsidian-prism:", StringComparison.Ordinal) >= 0 ||
+                            bool watcherInjected = logContent.IndexOf("[✓] Đã nạp obsidian-prism:", StringComparison.Ordinal) >= 0 ||
                                                    logContent.IndexOf("[✓] Injected obsidian-prism:", StringComparison.Ordinal) >= 0 ||
                                                    (!string.IsNullOrEmpty(pluginDir) && CdpHelper.IsNativeDaemonAlive(pluginDir));
                             if (pages != null && pages.Count > 0 && watcherInjected)
@@ -2322,18 +2244,17 @@ namespace AgyClaudeStyle.Installer
                 if (result.InjectedPages.Count > 0)
                 {
                     result.Headline = InstallerI18n.TrFormat(
-                        "安装成功！已实时激活 {0} 个 Antigravity 窗口",
+                        "Đã cài đặt! Đã kích hoạt {0} cửa sổ Antigravity",
                         "Installed! Activated {0} Antigravity window(s)",
                         result.InjectedPages.Count
                     );
                     result.Detail = InstallerI18n.Tr(
-                        "已部署本地插件与后台守护服务，并配置开机自启。后续打开新窗口或更新 Antigravity 后也会自动生效。",
-                        "Local plugin, standby watcher & autostart are configured. New windows and future Antigravity updates will auto-apply."
-                    );
+                        "Plugin cục bộ, Watcher dự phòng & tự khởi động đã được cấu hình. Cửa sổ mới và bản cập nhật Antigravity sau này sẽ tự áp dụng.",
+                        "Local plugin, standby watcher & autostart are configured. New windows and future Antigravity updates will auto-apply.");
                     for (int i = 0; i < result.InjectedPages.Count; i++)
                     {
                         report(98, InstallerI18n.TrFormat(
-                            "已注入窗口: {0}",
+                            "Đã nạp cửa sổ: {0}",
                             "Injected window: {0}",
                             result.InjectedPages[i]
                         ));
@@ -2342,11 +2263,10 @@ namespace AgyClaudeStyle.Installer
                 else if (cdpReachable && port.HasValue)
                 {
                     result.Headline = InstallerI18n.Tr(
-                        "已安装本地插件并启动守护！等待 Antigravity 窗口就绪",
-                        "Installed & watcher started! Waiting for window"
-                    );
+                        "Đã cài & bật Watcher! Đang chờ cửa sổ",
+                        "Installed & watcher started! Waiting for window");
                     result.Detail = InstallerI18n.TrFormat(
-                        "已部署本地插件并启动后台守护。检测到调试端口 {0}，窗口就绪后将自动完成激活。",
+                        "Plugin cục bộ & Watcher đang chạy. Đã phát hiện cổng gỡ lỗi {0}; quá trình kích hoạt sẽ tự hoàn tất khi có cửa sổ sẵn sàng.",
                         "Local plugin & watcher are running. Detected debug port {0}; activation will complete automatically once a window is ready.",
                         port.Value
                     );
@@ -2358,34 +2278,30 @@ namespace AgyClaudeStyle.Installer
                     {
                         result.BareHostDetected = true;
                         result.Headline = InstallerI18n.Tr(
-                            "安装完成！重新打开一次 Antigravity 即可激活界面",
-                            "Installed! Reopen Antigravity once to activate"
-                        );
+                            "Đã cài đặt! Mở lại Antigravity một lần để kích hoạt",
+                            "Installed! Reopen Antigravity once to activate");
                         if (result.PatchedShortcuts == 0 && alreadySetShortcuts == 0 && skippedShortcuts > 0)
                         {
                             result.Detail = InstallerI18n.Tr(
-                                "检测到 Antigravity 快捷方式位于系统受保护目录（需管理员权限写入）；核心插件已安装完毕，请以管理员身份运行安装器补齐快捷方式参数或手动追加 --remote-debugging-port=0 后重开 Antigravity。",
-                                "Antigravity shortcuts are in a protected folder. Core plugin is installed; run as Administrator or append --remote-debugging-port=0, then reopen Antigravity."
-                            );
+                                "Lối tắt Antigravity nằm trong thư mục được bảo vệ. Plugin lõi đã cài; chạy với quyền Quản trị hoặc thêm --remote-debugging-port=0 rồi mở lại Antigravity.",
+                                "Antigravity shortcuts are in a protected folder. Core plugin is installed; run as Administrator or append --remote-debugging-port=0, then reopen Antigravity.");
                         }
                         else
                         {
                             result.Detail = InstallerI18n.Tr(
-                                "检测到当前 Antigravity (v2.33.0+) 未开启本地光学桥接端口；桌面与开始菜单快捷方式已自动补齐 --remote-debugging-port=0，重新打开后将自动永久生效。",
-                                "Running Antigravity (v2.33.0+) lacks the local CDP bridge. Shortcuts were updated with --remote-debugging-port=0; reopen Antigravity to activate."
-                            );
+                                "Antigravity (v2.33.0+) đang chạy chưa bật cầu nối CDP cục bộ. Lối tắt đã cập nhật --remote-debugging-port=0; mở lại Antigravity để kích hoạt.",
+                                "Running Antigravity (v2.33.0+) lacks the local CDP bridge. Shortcuts were updated with --remote-debugging-port=0; reopen Antigravity to activate.");
                         }
                     }
                     else
                     {
                         result.Headline = InstallerI18n.Tr(
-                            "安装成功！本地插件与后台守护已就绪",
-                            "Installed! Local plugin & watcher are ready"
-                        );
+                            "Đã cài đặt! Plugin cục bộ & Watcher đã sẵn sàng",
+                            "Installed! Local plugin & watcher are ready");
                         if (result.PatchedShortcuts == 0 && alreadySetShortcuts == 0 && skippedShortcuts > 0)
                         {
                             result.Detail = InstallerI18n.TrFormat(
-                                "核心插件与守护已就绪；但有 {0} 个系统级快捷方式需要管理员权限才能写入 --remote-debugging-port=0，请以管理员身份运行一次或手动补充启动参数。",
+                                "Plugin lõi & Watcher sẵn sàng, nhưng {0} lối tắt hệ thống cần quyền Quản trị cho --remote-debugging-port=0. Chạy với quyền Quản trị hoặc tự thêm cờ.",
                                 "Core plugin & watcher are ready, but {0} system shortcut(s) need Administrator rights for --remote-debugging-port=0. Run as Administrator or add the flag manually.",
                                 skippedShortcuts
                             );
@@ -2393,9 +2309,8 @@ namespace AgyClaudeStyle.Installer
                         else
                         {
                             result.Detail = InstallerI18n.Tr(
-                                "当前未检测到运行中的 Antigravity Desktop；快捷方式与守护进程已就绪，打开 Antigravity Desktop 后会自动立即生效。",
-                                "Antigravity Desktop is not currently running. Shortcuts and background watcher are ready and will take effect as soon as you launch it."
-                            );
+                                "Antigravity Desktop hiện chưa chạy. Lối tắt và Watcher nền đã sẵn sàng, sẽ tự áp dụng ngay khi mở ứng dụng.",
+                                "Antigravity Desktop is not currently running. Shortcuts and background watcher are ready and will take effect as soon as you launch it.");
                         }
                     }
                 }
@@ -2503,7 +2418,7 @@ namespace AgyClaudeStyle.Installer
             if (IsDangerousRootPath(installDir))
             {
                 throw new InvalidOperationException(InstallerI18n.TrFormat(
-                    "已拒绝在受保护的系统或用户根目录执行卸载: {0}",
+                    "Đã từ chối gỡ cài đặt khỏi thư mục gốc hệ thống hoặc người dùng được bảo vệ: {0}",
                     "Refused to uninstall from protected system or user root directory: {0}",
                     installDir
                 ));
@@ -2511,7 +2426,7 @@ namespace AgyClaudeStyle.Installer
             if (!string.IsNullOrEmpty(pluginDir) && IsDangerousRootPath(pluginDir))
             {
                 throw new InvalidOperationException(InstallerI18n.TrFormat(
-                    "已拒绝在受保护的系统或用户根目录执行插件目录卸载: {0}",
+                    "Đã từ chối gỡ plugin khỏi thư mục gốc hệ thống hoặc người dùng được bảo vệ: {0}",
                     "Refused to uninstall plugin from protected system or user root directory: {0}",
                     pluginDir
                 ));
@@ -2524,11 +2439,11 @@ namespace AgyClaudeStyle.Installer
                 if (progress != null) progress(pct, msg);
             };
 
-            report(15, InstallerI18n.Tr("正在停止后台守护进程...", "Stopping background watcher processes..."));
+            report(15, InstallerI18n.Tr("Đang dừng các tiến trình Watcher nền...", "Stopping background watcher processes..."));
             StopWatcherInDir(installDir, (m) => report(25, m));
             StopNativeDaemonInDir(pluginDir, (m) => report(30, m));
 
-            report(40, InstallerI18n.Tr("正在通过 CDP 清理运行中的 Antigravity Desktop 界面...", "Cleaning up injected UI in running Antigravity windows via CDP..."));
+            report(40, InstallerI18n.Tr("Đang dọn dẹp giao diện đã nạp trên các cửa sổ Antigravity đang chạy qua CDP...", "Cleaning up injected UI in running Antigravity windows via CDP..."));
             int? port = CdpHelper.ReadPort(opts.CdpPort);
             result.CdpPort = port;
             string removeExpr = null;
@@ -2593,7 +2508,7 @@ namespace AgyClaudeStyle.Installer
                                 s.EvaluateAsync(removeExpr, false).GetAwaiter().GetResult();
                                 string title = RedactSensitiveUrl(CdpHelper.ShortTitle(pages[i]));
                                 result.InjectedPages.Add(title);
-                                report(55, InstallerI18n.TrFormat("已恢复原生界面: {0}", "Restored native UI: {0}", title));
+                                report(55, InstallerI18n.TrFormat("Đã khôi phục giao diện gốc: {0}", "Restored native UI: {0}", title));
                             }
                         }
                         catch { }
@@ -2614,7 +2529,7 @@ namespace AgyClaudeStyle.Installer
                             {
                                 s.EvaluateAsync(swarmRemoveExpr, false).GetAwaiter().GetResult();
                                 string title = RedactSensitiveUrl(CdpHelper.ShortTitle(swarmTargets[i]));
-                                report(62, InstallerI18n.TrFormat("已恢复原生 Swarm 面板: {0}", "Restored native Swarm pane: {0}", title));
+                                report(62, InstallerI18n.TrFormat("Đã khôi phục khung Swarm gốc: {0}", "Restored native Swarm pane: {0}", title));
                             }
                         }
                         catch { }
@@ -2623,7 +2538,7 @@ namespace AgyClaudeStyle.Installer
                 catch { }
             }
 
-            report(70, InstallerI18n.Tr("正在还原快捷方式并移除开机自启与卸载注册表项...", "Restoring shortcuts and removing autostart & uninstall registry entries..."));
+            report(70, InstallerI18n.Tr("Đang khôi phục lối tắt và gỡ mục tự khởi động & registry gỡ cài đặt...", "Restoring shortcuts and removing autostart & uninstall registry entries..."));
             result.RestoredShortcuts = CdpHelper.RestoreAntigravityShortcutsOptIn(
                 installDir,
                 GetDefaultInstallDir(),
@@ -2679,11 +2594,11 @@ namespace AgyClaudeStyle.Installer
 
             if (!string.IsNullOrEmpty(pluginDir) && Directory.Exists(pluginDir))
             {
-                report(80, InstallerI18n.TrFormat("正在清理本地插件目录: {0}", "Removing local plugin directory: {0}", pluginDir));
+                report(80, InstallerI18n.TrFormat("Đang xóa thư mục plugin cục bộ: {0}", "Removing local plugin directory: {0}", pluginDir));
                 try { InstallManifestHelper.UninstallDirPreservingUserAssets(pluginDir, opts.PurgeData, IsReparsePoint, SafeDeleteDirectory); } catch { }
             }
 
-            report(85, InstallerI18n.TrFormat("正在清理安装目录: {0}", "Removing install directory: {0}", installDir));
+            report(85, InstallerI18n.TrFormat("Đang xóa thư mục cài đặt: {0}", "Removing install directory: {0}", installDir));
             string selfExe = Assembly.GetExecutingAssembly().Location;
             string installDirPrefix = NormalizeDirPath(installDir).TrimEnd('\\', '/').ToLowerInvariant() + "\\";
             bool runningInsideInstallDir = !string.IsNullOrEmpty(selfExe) &&
@@ -2700,7 +2615,7 @@ namespace AgyClaudeStyle.Installer
                     if (IsDangerousRootPath(installDir))
                     {
                         throw new InvalidOperationException(InstallerI18n.TrFormat(
-                            "已拒绝清理受保护的系统或用户根目录: {0}",
+                            "Đã từ chối dọn dẹp thư mục gốc hệ thống hoặc người dùng được bảo vệ: {0}",
                             "Refused to clean protected system or user root directory: {0}",
                             installDir
                         ));
@@ -2712,25 +2627,23 @@ namespace AgyClaudeStyle.Installer
 
             if (opts.PurgeData)
             {
-                report(92, InstallerI18n.Tr("正在清除插件配置与遥测缓存...", "Purging plugin configuration and telemetry cache..."));
+                report(92, InstallerI18n.Tr("Đang xóa sạch cấu hình plugin và cache telemetry...", "Purging plugin configuration and telemetry cache..."));
                 PurgeUserPluginData(pluginDir);
             }
 
             result.Ok = true;
             result.Headline = InstallerI18n.Tr(
-                "已卸载并恢复 Antigravity Desktop 原生界面",
-                "Uninstalled & restored native Antigravity UI"
-            );
+                "Đã gỡ & khôi phục giao diện gốc Antigravity",
+                "Uninstalled & restored native Antigravity UI");
             result.Detail = result.InjectedPages.Count > 0
                 ? InstallerI18n.TrFormat(
-                    "已停止守护、移除自启，并立即还原了 {0} 个打开的窗口。",
+                    "Đã dừng Watcher, gỡ tự khởi động và khôi phục ngay {0} cửa sổ đang mở.",
                     "Stopped watcher, removed autostart, and immediately restored {0} open window(s).",
                     result.InjectedPages.Count
                 )
                 : InstallerI18n.Tr(
-                    "已停止守护、移除开机自启并清理安装文件。",
-                    "Stopped watcher, removed autostart, and cleaned up installation files."
-                );
+                    "Đã dừng Watcher, gỡ tự khởi động và dọn sạch tệp cài đặt.",
+                    "Stopped watcher, removed autostart, and cleaned up installation files.");
             report(100, result.Headline);
             return result;
         }
@@ -2974,7 +2887,7 @@ namespace AgyClaudeStyle.Installer
 
             SuspendLayout();
 
-            Text = InstallerI18n.Tr("Obsidian Prism · 黑曜棱镜 安装与配置工具", "Obsidian Prism Installer");
+            Text = InstallerI18n.Tr("Trình cài đặt Obsidian Prism", "Obsidian Prism Installer");
             StartPosition = FormStartPosition.CenterScreen;
             FormBorderStyle = FormBorderStyle.FixedDialog;
             MaximizeBox = false;
@@ -2991,7 +2904,7 @@ namespace AgyClaudeStyle.Installer
 
             _titleLabel = new Label();
             _titleLabel.UseMnemonic = false;
-            _titleLabel.Text = InstallerI18n.Tr("Obsidian Prism · 黑曜棱镜安装器", "Obsidian Prism Installer");
+            _titleLabel.Text = InstallerI18n.Tr("Trình cài đặt Obsidian Prism", "Obsidian Prism Installer");
             _titleLabel.ForeColor = Color.FromArgb(248, 250, 252);
             _titleLabel.Font = new Font(uiFontFamily, 13.5f, FontStyle.Bold);
             _titleLabel.AutoSize = true;
@@ -3000,9 +2913,8 @@ namespace AgyClaudeStyle.Installer
             _subtitleLabel = new Label();
             _subtitleLabel.UseMnemonic = false;
             _subtitleLabel.Text = InstallerI18n.Tr(
-                "Antigravity 主题外观、动效调节、上下文监控与思考翻译套件",
-                "Theme, motion, context telemetry & thought translation suite for Antigravity"
-            );
+                "Bộ giao diện, chuyển động, telemetry context & dịch suy nghĩ cho Antigravity",
+                "Theme, motion, context telemetry & thought translation suite for Antigravity");
             _subtitleLabel.ForeColor = Color.FromArgb(96, 165, 250);
             _subtitleLabel.Font = new Font(uiFontFamily, 9f, FontStyle.Regular);
             _subtitleLabel.AutoSize = true;
@@ -3021,8 +2933,8 @@ namespace AgyClaudeStyle.Installer
             _statusHeadline = new Label();
             _statusHeadline.UseMnemonic = false;
             _statusHeadline.Text = opts.Uninstall
-                ? InstallerI18n.Tr("准备卸载并恢复原版界面...", "Preparing to uninstall & restore native UI...")
-                : InstallerI18n.Tr("正在检测本地 Antigravity 环境...", "Detecting local Antigravity environment...");
+                ? InstallerI18n.Tr("Đang chuẩn bị gỡ cài đặt & khôi phục giao diện gốc...", "Preparing to uninstall & restore native UI...")
+                : InstallerI18n.Tr("Đang dò tìm môi trường Antigravity cục bộ...", "Detecting local Antigravity environment...");
             _statusHeadline.ForeColor = Color.FromArgb(28, 25, 23);
             _statusHeadline.Font = new Font(uiFontFamily, 11f, FontStyle.Bold);
             _statusHeadline.Location = new Point(14, 12);
@@ -3032,20 +2944,18 @@ namespace AgyClaudeStyle.Installer
             _statusDetail.UseMnemonic = false;
             _statusDetail.Text = opts.Uninstall
                 ? InstallerI18n.Tr(
-                    "请确认是否卸载 Obsidian Prism、停止后台守护并恢复原生界面。",
-                    "Confirm to uninstall Obsidian Prism, stop background watchers, and restore the native UI."
-                )
+                    "Xác nhận gỡ Obsidian Prism, dừng các Watcher nền và khôi phục giao diện gốc.",
+                    "Confirm to uninstall Obsidian Prism, stop background watchers, and restore the native UI.")
                 : InstallerI18n.Tr(
-                    "正在只读检测 Antigravity Desktop 与安装状态，等待你确认后再开始安装...",
-                    "Running read-only check on Antigravity Desktop and install state. Waiting for your confirmation..."
-                );
+                    "Đang kiểm tra chỉ đọc Antigravity Desktop và trạng thái cài đặt. Chờ xác nhận...",
+                    "Running read-only check on Antigravity Desktop and install state. Waiting for your confirmation...");
             _statusDetail.ForeColor = Color.FromArgb(87, 83, 78);
             _statusDetail.Location = new Point(14, 42);
             _statusDetail.Size = new Size(520, 44);
 
             _metaLabel = new Label();
             _metaLabel.UseMnemonic = false;
-            _metaLabel.Text = InstallerI18n.Tr("插件目录: ", "Plugin dir: ") + _activePluginDir;
+            _metaLabel.Text = InstallerI18n.Tr("Thư mục plugin: ", "Plugin dir: ") + _activePluginDir;
             _metaLabel.ForeColor = Color.FromArgb(120, 113, 108);
             _metaLabel.Font = new Font(uiFontFamily, 8.2f, FontStyle.Regular);
             _metaLabel.Location = new Point(14, 90);
@@ -3078,7 +2988,7 @@ namespace AgyClaudeStyle.Installer
 
             _uninstallBtn = new Button();
             _uninstallBtn.UseMnemonic = false;
-            _uninstallBtn.Text = InstallerI18n.Tr("卸载并恢复原版", "Uninstall & Reset");
+            _uninstallBtn.Text = InstallerI18n.Tr("Gỡ & Đặt lại", "Uninstall & Reset");
             _uninstallBtn.Location = new Point(20, 412);
             _uninstallBtn.Size = new Size(136, 34);
             _uninstallBtn.Enabled = false;
@@ -3087,7 +2997,7 @@ namespace AgyClaudeStyle.Installer
 
             _openDirBtn = new Button();
             _openDirBtn.UseMnemonic = false;
-            _openDirBtn.Text = InstallerI18n.Tr("打开配置目录", "Open Config Dir");
+            _openDirBtn.Text = InstallerI18n.Tr("Mở thư mục config", "Open Config Dir");
             _openDirBtn.Location = new Point(164, 412);
             _openDirBtn.Size = new Size(122, 34);
             _openDirBtn.Enabled = false;
@@ -3106,7 +3016,7 @@ namespace AgyClaudeStyle.Installer
 
             _installBtn = new Button();
             _installBtn.UseMnemonic = false;
-            _installBtn.Text = InstallerI18n.Tr("立即安装", "Install Now");
+            _installBtn.Text = InstallerI18n.Tr("Cài đặt ngay", "Install Now");
             _installBtn.Location = new Point(306, 412);
             _installBtn.Size = new Size(144, 34);
             _installBtn.Visible = !opts.Uninstall;
@@ -3119,7 +3029,7 @@ namespace AgyClaudeStyle.Installer
 
             _launchAgBtn = new Button();
             _launchAgBtn.UseMnemonic = false;
-            _launchAgBtn.Text = InstallerI18n.Tr("启动 Antigravity", "Launch Antigravity");
+            _launchAgBtn.Text = InstallerI18n.Tr("Mở Antigravity", "Launch Antigravity");
             _launchAgBtn.Location = new Point(306, 412);
             _launchAgBtn.Size = new Size(144, 34);
             _launchAgBtn.Visible = false;
@@ -3140,7 +3050,7 @@ namespace AgyClaudeStyle.Installer
 
             _closeBtn = new Button();
             _closeBtn.UseMnemonic = false;
-            _closeBtn.Text = InstallerI18n.Tr("取消", "Cancel");
+            _closeBtn.Text = InstallerI18n.Tr("Hủy", "Cancel");
             _closeBtn.Location = new Point(458, 412);
             _closeBtn.Size = new Size(110, 34);
             _closeBtn.Enabled = true;
@@ -3221,10 +3131,9 @@ namespace AgyClaudeStyle.Installer
                 DialogResult dr = MessageBox.Show(
                     this,
                     InstallerI18n.Tr(
-                        "确认要卸载 Obsidian Prism 并恢复 Antigravity Desktop 原生界面吗？",
-                        "Are you sure you want to uninstall Obsidian Prism and restore the native Antigravity Desktop UI?"
-                    ),
-                    InstallerI18n.Tr("卸载确认", "Confirm Uninstall"),
+                        "Xác nhận gỡ cài đặt Obsidian Prism và khôi phục giao diện gốc Antigravity Desktop?",
+                        "Are you sure you want to uninstall Obsidian Prism and restore the native Antigravity Desktop UI?"),
+                    InstallerI18n.Tr("Xác nhận gỡ cài đặt", "Confirm Uninstall"),
                     MessageBoxButtons.YesNo,
                     MessageBoxIcon.Question
                 );
@@ -3270,28 +3179,24 @@ namespace AgyClaudeStyle.Installer
                 if (alreadyInstalled)
                 {
                     _statusHeadline.Text = InstallerI18n.Tr(
-                        "已检测到本地 Obsidian Prism · 请选择操作",
-                        "Obsidian Prism Detected · Choose an Action"
-                    );
+                        "Đã phát hiện Obsidian Prism · Chọn thao tác",
+                        "Obsidian Prism Detected · Choose an Action");
                     _statusHeadline.ForeColor = Color.FromArgb(28, 25, 23);
                     _statusDetail.Text = InstallerI18n.Tr(
-                        "点击「重新安装 / 升级」可覆盖更新插件并保留现有配置；点击「卸载并恢复原版」可彻底卸载并还原原生界面。",
-                        "Click 'Reinstall / Update' to update while preserving settings, or 'Uninstall & Reset' to restore the native UI."
-                    );
-                    _installBtn.Text = InstallerI18n.Tr("重新安装 / 升级", "Reinstall / Update");
+                        "Nhấp 'Cài lại / Cập nhật' để cập nhật mà vẫn giữ cài đặt, hoặc 'Gỡ & Đặt lại' để khôi phục giao diện gốc.",
+                        "Click 'Reinstall / Update' to update while preserving settings, or 'Uninstall & Reset' to restore the native UI.");
+                    _installBtn.Text = InstallerI18n.Tr("Cài lại / Cập nhật", "Reinstall / Update");
                 }
                 else
                 {
                     _statusHeadline.Text = InstallerI18n.Tr(
-                        "是否安装 Obsidian Prism · 黑曜棱镜？",
-                        "Install Obsidian Prism?"
-                    );
+                        "Cài đặt Obsidian Prism?",
+                        "Install Obsidian Prism?");
                     _statusHeadline.ForeColor = Color.FromArgb(28, 25, 23);
                     _statusDetail.Text = InstallerI18n.Tr(
-                        "将部署本地插件、后台热备守护与开机自启（不修改 Antigravity 核心程序文件）。请点击「立即安装」开始，或点击「取消」退出。",
-                        "Deploys the local plugin, standby watcher & autostart without modifying Antigravity binaries. Click 'Install Now' to proceed."
-                    );
-                    _installBtn.Text = InstallerI18n.Tr("立即安装", "Install Now");
+                        "Triển khai plugin cục bộ, Watcher dự phòng & tự khởi động mà không sửa tệp Antigravity. Nhấp 'Cài đặt ngay' để tiếp tục.",
+                        "Deploys the local plugin, standby watcher & autostart without modifying Antigravity binaries. Click 'Install Now' to proceed.");
+                    _installBtn.Text = InstallerI18n.Tr("Cài đặt ngay", "Install Now");
                 }
 
                 string agSummary;
@@ -3299,32 +3204,30 @@ namespace AgyClaudeStyle.Installer
                 {
                     string ver = !string.IsNullOrEmpty(ag.Version)
                         ? "v" + ag.Version
-                        : InstallerI18n.Tr("已检测到", "Detected");
+                        : InstallerI18n.Tr("Đã phát hiện", "Detected");
                     string runState = ag.IsRunning
                         ? (port.HasValue
-                            ? InstallerI18n.TrFormat("运行中 · 端口 {0}", "Running · Port {0}", port.Value)
-                            : InstallerI18n.Tr("运行中", "Running"))
-                        : InstallerI18n.Tr("未运行", "Not running");
+                            ? InstallerI18n.TrFormat("Đang chạy · Cổng {0}", "Running · Port {0}", port.Value)
+                            : InstallerI18n.Tr("Đang chạy", "Running"))
+                        : InstallerI18n.Tr("Không chạy", "Not running");
                     agSummary = "Antigravity: " + ver + " (" + runState + ")";
                 }
                 else
                 {
                     agSummary = InstallerI18n.Tr(
-                        "未检测到运行中的 Antigravity（支持预先安装）",
-                        "Antigravity not detected (pre-install supported)"
-                    );
+                        "Chưa phát hiện Antigravity (hỗ trợ cài đặt trước)",
+                        "Antigravity not detected (pre-install supported)");
                 }
                 _metaLabel.Text = agSummary + " | " + pluginDir;
 
                 AppendLog(InstallerI18n.Tr(
-                    "环境只读预检完成，当前未对本机做任何修改，等待你确认操作。",
-                    "Read-only environment check complete. No changes made yet; waiting for confirmation."
-                ));
-                AppendLog(InstallerI18n.Tr("原生插件目录: ", "Native plugin dir: ") + pluginDir);
-                AppendLog(InstallerI18n.Tr("后台守护目录: ", "Watcher dir: ") + installDir);
+                    "Hoàn tất kiểm tra môi trường chỉ đọc. Chưa thay đổi hệ thống; đang chờ xác nhận.",
+                    "Read-only environment check complete. No changes made yet; waiting for confirmation."));
+                AppendLog(InstallerI18n.Tr("Thư mục plugin gốc: ", "Native plugin dir: ") + pluginDir);
+                AppendLog(InstallerI18n.Tr("Thư mục Watcher: ", "Watcher dir: ") + installDir);
                 if (ag != null && !string.IsNullOrEmpty(ag.ExePath))
                 {
-                    AppendLog(InstallerI18n.Tr("检测到 Antigravity Desktop: ", "Detected Antigravity Desktop: ") + ag.ExePath);
+                    AppendLog(InstallerI18n.Tr("Đã phát hiện Antigravity Desktop: ", "Detected Antigravity Desktop: ") + ag.ExePath);
                 }
 
                 _progressBar.Value = 0;
@@ -3333,7 +3236,7 @@ namespace AgyClaudeStyle.Installer
                 _installBtn.Enabled = true;
                 _uninstallBtn.Enabled = alreadyInstalled;
                 _openDirBtn.Enabled = hasDir;
-                _closeBtn.Text = InstallerI18n.Tr("取消", "Cancel");
+                _closeBtn.Text = InstallerI18n.Tr("Hủy", "Cancel");
                 _closeBtn.Enabled = true;
                 AcceptButton = _installBtn;
                 UpdateInstallButtonStyle();
@@ -3341,17 +3244,17 @@ namespace AgyClaudeStyle.Installer
             catch (Exception ex)
             {
                 if (IsDisposed || Disposing) return;
-                _statusHeadline.Text = InstallerI18n.Tr("准备安装 Obsidian Prism", "Ready to Install Obsidian Prism");
+                _statusHeadline.Text = InstallerI18n.Tr("Sẵn sàng cài đặt Obsidian Prism", "Ready to Install Obsidian Prism");
                 _statusDetail.Text = InstallerI18n.TrFormat(
-                    "环境预检遇到提示：{0}。你仍可点击「立即安装」继续或点击「取消」退出。",
+                    "Lưu ý kiểm tra: {0}. Vẫn có thể nhấp 'Cài đặt ngay' để tiếp tục hoặc 'Hủy' để thoát.",
                     "Pre-check notice: {0}. You can still click 'Install Now' to continue or 'Cancel' to exit.",
                     ex.Message
                 );
-                AppendLog(InstallerI18n.Tr("[!] 预检提示: ", "[!] Pre-check notice: ") + ex.Message);
+                AppendLog(InstallerI18n.Tr("[!] Lưu ý kiểm tra: ", "[!] Pre-check notice: ") + ex.Message);
                 _installBtn.Visible = true;
-                _installBtn.Text = InstallerI18n.Tr("立即安装", "Install Now");
+                _installBtn.Text = InstallerI18n.Tr("Cài đặt ngay", "Install Now");
                 _installBtn.Enabled = true;
-                _closeBtn.Text = InstallerI18n.Tr("取消", "Cancel");
+                _closeBtn.Text = InstallerI18n.Tr("Hủy", "Cancel");
                 _closeBtn.Enabled = true;
                 AcceptButton = _installBtn;
                 UpdateInstallButtonStyle();
@@ -3363,14 +3266,12 @@ namespace AgyClaudeStyle.Installer
             if (_busy) return;
             _busy = true;
             _statusHeadline.Text = InstallerI18n.Tr(
-                "正在安装并配置本机 Antigravity Desktop...",
-                "Installing & configuring Antigravity Desktop..."
-            );
+                "Đang cài đặt & cấu hình Antigravity Desktop...",
+                "Installing & configuring Antigravity Desktop...");
             _statusHeadline.ForeColor = Color.FromArgb(28, 25, 23);
             _statusDetail.Text = InstallerI18n.Tr(
-                "正在部署本地插件与后台守护服务，请稍候...",
-                "Deploying local plugin and standby background watcher, please wait..."
-            );
+                "Đang triển khai plugin cục bộ và Watcher nền dự phòng, vui lòng chờ...",
+                "Deploying local plugin and standby background watcher, please wait...");
             _progressBar.Value = 5;
             SetButtonsEnabled(false);
             try
@@ -3382,7 +3283,7 @@ namespace AgyClaudeStyle.Installer
                 _statusHeadline.Text = res.Headline;
                 _statusHeadline.ForeColor = Color.FromArgb(21, 128, 61);
                 _statusDetail.Text = res.Detail;
-                _metaLabel.Text = InstallerI18n.Tr("配置: ", "Config: ") + res.ConfigSummary;
+                _metaLabel.Text = InstallerI18n.Tr("Cấu hình: ", "Config: ") + res.ConfigSummary;
                 _openDirBtn.Enabled = (!string.IsNullOrEmpty(_activePluginDir) && Directory.Exists(_activePluginDir)) || Directory.Exists(_activeInstallDir);
                 _uninstallBtn.Enabled = true;
                 bool showLaunch = (!string.IsNullOrEmpty(_antigravityExe) && res.InjectedPages.Count == 0 && !res.BareHostDetected);
@@ -3391,10 +3292,10 @@ namespace AgyClaudeStyle.Installer
                 _installBtn.Visible = !showLaunch;
                 if (!showLaunch)
                 {
-                    _installBtn.Text = InstallerI18n.Tr("重新安装", "Reinstall");
+                    _installBtn.Text = InstallerI18n.Tr("Cài đặt lại", "Reinstall");
                     _installBtn.Enabled = true;
                 }
-                _closeBtn.Text = InstallerI18n.Tr("完成并关闭", "Done & Close");
+                _closeBtn.Text = InstallerI18n.Tr("Xong & Đóng", "Done & Close");
                 AcceptButton = _closeBtn;
 
                 if (res.BareHostDetected &&
@@ -3409,14 +3310,11 @@ namespace AgyClaudeStyle.Installer
                         DialogResult relaunchDr = MessageBox.Show(
                             this,
                             InstallerI18n.Tr(
-                                "检测到正在运行的 Antigravity 未开启本地光学桥接端口（v2.33.0+ 默认关闭）。\r\n" +
-                                "桌面与开始菜单快捷方式已自动补齐 --remote-debugging-port=0。\r\n\r\n" +
-                                "是否立即重新打开 Antigravity 使黑曜棱镜（Obsidian Prism）界面当场生效？",
+                                "Antigravity đang chạy chưa bật cầu nối CDP cục bộ (mặc định tắt từ v2.33.0+).\r\nCác lối tắt Desktop và Start Menu đã được cập nhật --remote-debugging-port=0.\r\n\r\nMở lại Antigravity ngay để kích hoạt Obsidian Prism tức thì?",
                                 "Running Antigravity does not have the local optical bridge enabled (disabled by default in v2.33.0+).\r\n" +
                                 "Desktop and Start Menu shortcuts have been updated with --remote-debugging-port=0.\r\n\r\n" +
-                                "Reopen Antigravity now to activate Obsidian Prism immediately?"
-                            ),
-                            InstallerI18n.Tr("立即激活 Obsidian Prism", "Activate Obsidian Prism Now"),
+                                "Reopen Antigravity now to activate Obsidian Prism immediately?"),
+                            InstallerI18n.Tr("Kích hoạt Obsidian Prism ngay", "Activate Obsidian Prism Now"),
                             MessageBoxButtons.YesNo,
                             MessageBoxIcon.Question
                         );
@@ -3430,13 +3328,11 @@ namespace AgyClaudeStyle.Installer
                         if (relaunchDr == DialogResult.Yes)
                         {
                             _statusHeadline.Text = InstallerI18n.Tr(
-                                "正在带参重新打开 Antigravity 并激活界面...",
-                                "Relaunching Antigravity with CDP enabled..."
-                            );
+                                "Đang mở lại Antigravity kèm CDP...",
+                                "Relaunching Antigravity with CDP enabled...");
                             AppendLog(InstallerI18n.Tr(
-                                "正在等待旧实例释放锁并带 --remote-debugging-port=0 重新打开 Antigravity...",
-                                "Waiting for previous instance to release lock and relaunching Antigravity with --remote-debugging-port=0..."
-                            ));
+                                "Đang chờ phiên bản cũ giải phóng khóa và mở lại Antigravity với --remote-debugging-port=0...",
+                                "Waiting for previous instance to release lock and relaunching Antigravity with --remote-debugging-port=0..."));
                             bool relaunched = await Task.Run(() =>
                             {
                                 bool ok = CdpHelper.RelaunchAntigravityWithCdp(bareHost, 15000, AppendLog);
@@ -3459,13 +3355,11 @@ namespace AgyClaudeStyle.Installer
                             if (relaunched)
                             {
                                 _statusHeadline.Text = InstallerI18n.Tr(
-                                    "安装成功！已带参重开并激活 Antigravity 界面",
-                                    "Installed! Antigravity relaunched & activated"
-                                );
+                                    "Đã cài đặt! Đã mở lại & kích hoạt Antigravity",
+                                    "Installed! Antigravity relaunched & activated");
                                 _statusDetail.Text = InstallerI18n.Tr(
-                                    "已自动为快捷方式补齐 --remote-debugging-port=0 并激活本地插件与后台守护服务，后续日常启动将自动生效。",
-                                    "Shortcuts were updated with --remote-debugging-port=0 and the local plugin & background daemon are active for future launches."
-                                );
+                                    "Các lối tắt đã cập nhật --remote-debugging-port=0; plugin cục bộ & daemon nền đã sẵn sàng cho các lần mở sau.",
+                                    "Shortcuts were updated with --remote-debugging-port=0 and the local plugin & background daemon are active for future launches.");
                             }
                         }
                     }
@@ -3475,20 +3369,20 @@ namespace AgyClaudeStyle.Installer
             {
                 InstallerStepException stepEx = ex as InstallerStepException;
                 string stepTitle = stepEx != null
-                    ? InstallerI18n.TrFormat("安装失败 · {0}", "Installation failed · {0}", stepEx.StepLabel)
-                    : InstallerI18n.Tr("安装失败", "Installation failed");
+                    ? InstallerI18n.TrFormat("Cài đặt thất bại · {0}", "Installation failed · {0}", stepEx.StepLabel)
+                    : InstallerI18n.Tr("Cài đặt thất bại", "Installation failed");
                 string hint = stepEx != null && !string.IsNullOrEmpty(stepEx.Hint)
                     ? stepEx.Hint
                     : InstallerCore.BuildFailureHint(ex, stepEx != null ? stepEx.StepCode : "");
                 _statusHeadline.Text = stepTitle;
                 _statusHeadline.ForeColor = Color.FromArgb(185, 28, 28);
                 _statusDetail.Text = string.IsNullOrEmpty(hint) ? ex.Message : (ex.Message + " — " + hint);
-                AppendLog(InstallerI18n.Tr("[✗] 错误诊断:\r\n", "[✗] Failure diagnostics:\r\n") + InstallerCore.FormatFailureLogBlock(ex));
+                AppendLog(InstallerI18n.Tr("[✗] Chẩn đoán lỗi:\r\n", "[✗] Failure diagnostics:\r\n") + InstallerCore.FormatFailureLogBlock(ex));
                 _launchAgBtn.Visible = false;
                 _installBtn.Visible = true;
-                _installBtn.Text = InstallerI18n.Tr("重试安装", "Retry Install");
+                _installBtn.Text = InstallerI18n.Tr("Thử cài lại", "Retry Install");
                 _installBtn.Enabled = true;
-                _closeBtn.Text = InstallerI18n.Tr("关闭", "Close");
+                _closeBtn.Text = InstallerI18n.Tr("Đóng", "Close");
                 AcceptButton = _installBtn;
             }
             finally
@@ -3504,10 +3398,9 @@ namespace AgyClaudeStyle.Installer
             DialogResult dr = MessageBox.Show(
                 this,
                 InstallerI18n.Tr(
-                    "确认卸载 Obsidian Prism、停止后台守护并立即恢复 Antigravity 原生界面？",
-                    "Confirm uninstalling Obsidian Prism, stopping background watchers, and restoring the native Antigravity UI?"
-                ),
-                InstallerI18n.Tr("卸载并恢复原版", "Uninstall & Reset"),
+                    "Xác nhận gỡ Obsidian Prism, dừng các Watcher nền và khôi phục giao diện gốc Antigravity?",
+                    "Confirm uninstalling Obsidian Prism, stopping background watchers, and restoring the native Antigravity UI?"),
+                InstallerI18n.Tr("Gỡ & Đặt lại", "Uninstall & Reset"),
                 MessageBoxButtons.YesNo,
                 MessageBoxIcon.Question
             );
@@ -3520,14 +3413,12 @@ namespace AgyClaudeStyle.Installer
             if (_busy) return;
             _busy = true;
             _statusHeadline.Text = InstallerI18n.Tr(
-                "正在卸载 Obsidian Prism 并恢复原版界面...",
-                "Uninstalling Obsidian Prism & restoring UI..."
-            );
+                "Đang gỡ Obsidian Prism & khôi phục giao diện...",
+                "Uninstalling Obsidian Prism & restoring UI...");
             _statusHeadline.ForeColor = Color.FromArgb(28, 25, 23);
             _statusDetail.Text = InstallerI18n.Tr(
-                "正在停止后台守护、还原快捷方式并清理插件文件，请稍候...",
-                "Stopping background watchers, restoring shortcuts, and removing plugin files, please wait..."
-            );
+                "Đang dừng các Watcher nền, khôi phục lối tắt và xóa tệp plugin, vui lòng chờ...",
+                "Stopping background watchers, restoring shortcuts, and removing plugin files, please wait...");
             _progressBar.Value = 5;
             SetButtonsEnabled(false);
             try
@@ -3537,14 +3428,14 @@ namespace AgyClaudeStyle.Installer
                 _statusHeadline.Text = res.Headline;
                 _statusHeadline.ForeColor = Color.FromArgb(3, 105, 161);
                 _statusDetail.Text = res.Detail;
-                _metaLabel.Text = InstallerI18n.Tr("已清理目录: ", "Cleaned dir: ") + res.InstallDir;
+                _metaLabel.Text = InstallerI18n.Tr("Thư mục đã dọn: ", "Cleaned dir: ") + res.InstallDir;
                 _openDirBtn.Enabled = false;
                 _uninstallBtn.Enabled = false;
                 _launchAgBtn.Visible = false;
                 if (!_selfDeleteOnClose)
                 {
                     _installBtn.Visible = true;
-                    _installBtn.Text = InstallerI18n.Tr("重新安装", "Reinstall");
+                    _installBtn.Text = InstallerI18n.Tr("Cài đặt lại", "Reinstall");
                     _installBtn.Enabled = true;
                 }
                 else
@@ -3552,16 +3443,16 @@ namespace AgyClaudeStyle.Installer
                     _installBtn.Visible = false;
                     _installBtn.Enabled = false;
                 }
-                _closeBtn.Text = InstallerI18n.Tr("完成并关闭", "Done & Close");
+                _closeBtn.Text = InstallerI18n.Tr("Xong & Đóng", "Done & Close");
                 AcceptButton = _closeBtn;
             }
             catch (Exception ex)
             {
-                _statusHeadline.Text = InstallerI18n.Tr("卸载失败", "Uninstall failed");
+                _statusHeadline.Text = InstallerI18n.Tr("Gỡ cài đặt thất bại", "Uninstall failed");
                 _statusHeadline.ForeColor = Color.FromArgb(185, 28, 28);
                 _statusDetail.Text = ex.Message;
-                AppendLog(InstallerI18n.Tr("[✗] 错误: ", "[✗] Error: ") + ex);
-                _closeBtn.Text = InstallerI18n.Tr("关闭", "Close");
+                AppendLog(InstallerI18n.Tr("[✗] Lỗi: ", "[✗] Error: ") + ex);
+                _closeBtn.Text = InstallerI18n.Tr("Đóng", "Close");
             }
             finally
             {
@@ -3613,7 +3504,7 @@ namespace AgyClaudeStyle.Installer
                 {
                     MessageBox.Show(
                         helpText,
-                        InstallerI18n.Tr("Obsidian Prism 安装器帮助", "Obsidian Prism Installer Help"),
+                        InstallerI18n.Tr("Trợ giúp Trình cài đặt Obsidian Prism", "Obsidian Prism Installer Help"),
                         MessageBoxButtons.OK,
                         MessageBoxIcon.Information
                     );
@@ -3675,7 +3566,7 @@ namespace AgyClaudeStyle.Installer
                         err["error"] = rootEx.Message;
                         err["errorType"] = rootEx.GetType().FullName;
                         err["failedStep"] = stepEx != null ? stepEx.StepCode : "unknown";
-                        err["failedStepLabel"] = stepEx != null ? stepEx.StepLabel : InstallerI18n.Tr("安装操作", "Installation");
+                        err["failedStepLabel"] = stepEx != null ? stepEx.StepLabel : InstallerI18n.Tr("Cài đặt", "Installation");
                         err["failedPath"] = stepEx != null ? stepEx.TargetPath : "";
                         err["hint"] = stepEx != null && !string.IsNullOrEmpty(stepEx.Hint)
                             ? stepEx.Hint
@@ -3690,7 +3581,7 @@ namespace AgyClaudeStyle.Installer
                     {
                         MessageBox.Show(
                             diagText,
-                            InstallerI18n.Tr("Obsidian Prism 操作失败", "Obsidian Prism Operation Failed"),
+                            InstallerI18n.Tr("Thao tác Obsidian Prism thất bại", "Obsidian Prism Operation Failed"),
                             MessageBoxButtons.OK,
                             MessageBoxIcon.Error
                         );

@@ -423,7 +423,7 @@ test('Issue #62 Multi-Pane Telemetry & Single-Vial Follow: independent bars/RO/c
   await tel.refresh();
   const subBadgeTxt = bars[0].shadowRoot.getElementById('subagent-badge').textContent;
   assert.equal(subBadgeTxt.startsWith('·'), false, `subagent-badge must not have leading dot (got ${JSON.stringify(subBadgeTxt)})`);
-  assert.equal(subBadgeTxt, '2代理');
+  assert.equal(subBadgeTxt, '2 sub');
 
   // Independent ResizeObserver folding with 0 getBoundingClientRect calls
   p1.footer._rectReads = 0;

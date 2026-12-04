@@ -16,9 +16,9 @@ const i18nLocales = require(path.join(ROOT, 'i18n-locales.js'));
 const settingsPanel = require(path.join(ROOT, 'settings-panel.js'));
 const hostI18nRuntime = require(path.join(ROOT, 'vendor/host-i18n/host-i18n-runtime.js'));
 const reversePatterns = require(path.join(ROOT, 'vendor/host-i18n/reverse-patterns.js'));
-const zhDict = JSON.parse(fs.readFileSync(path.join(ROOT, 'vendor/host-i18n/zh-CN.json'), 'utf8'));
+const viDict = JSON.parse(fs.readFileSync(path.join(ROOT, 'vendor/host-i18n/vi.json'), 'utf8'));
 
-const SUPPORTED_8 = ['zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'es', 'fr', 'de', 'tr'];
+const SUPPORTED_LOCALES = ['vi', 'en'];
 const CJK_RE = /[\u4e00-\u9fff\u3400-\u4dbf]/;
 
 function createMiniDom(htmlLang = 'en') {
@@ -306,86 +306,80 @@ function createMiniDom(htmlLang = 'en') {
   return { doc, win, rootEl, body, observers, MiniNode };
 }
 
-test('Battle 2: 8-language contract, zero yue in UI/VALIDATORS, and smooth legacy yue -> zh-CN migration', () => {
-  assert.deepEqual(i18nCore.SUPPORTED_LANG_IDS, SUPPORTED_8);
+test('Battle 2: vi + en language contract, zero yue in UI/VALIDATORS, and legacy yue/retired fallback -> en', () => {
+  assert.deepEqual(i18nCore.SUPPORTED_LANG_IDS, SUPPORTED_LOCALES);
   assert.deepEqual(
     i18nCore.LANG_OPTIONS.map((o) => o.id),
-    SUPPORTED_8
+    ['vi']
   );
   assert.equal(i18nCore.LANG_OPTIONS.some((o) => o.id === 'yue'), false);
-  assert.deepEqual(cdp.VALIDATORS.language, ['auto', ...SUPPORTED_8]);
-  assert.deepEqual(cdp.VALIDATORS.lang, ['auto', ...SUPPORTED_8]);
+  assert.deepEqual(cdp.VALIDATORS.language, ['auto', ...SUPPORTED_LOCALES]);
+  assert.deepEqual(cdp.VALIDATORS.lang, ['auto', ...SUPPORTED_LOCALES]);
   assert.equal(cdp.validateConfigEntry('language', 'yue'), false);
   assert.equal(cdp.validateConfigEntry('lang', 'yue'), false);
-  for (const l of SUPPORTED_8) {
+  for (const l of SUPPORTED_LOCALES) {
     assert.equal(cdp.validateConfigEntry('language', l), true, `VALIDATORS must accept ${l}`);
   }
 
-  // Smooth legacy yue migration
-  for (const legacy of ['yue', 'yue-HK', 'zh-yue', 'cantonese']) {
-    const rec = cdp.reconcileConfigAliases({ language: legacy });
-    assert.equal(rec.language, 'zh-CN', `reconcileConfigAliases(${legacy}) -> zh-CN`);
-    assert.equal(rec.lang, 'zh-CN');
-    assert.equal(i18nCore.normalizeLanguage(legacy), 'zh-CN', `normalizeLanguage(${legacy}) -> zh-CN`);
+  // Smooth legacy yue & retired locale fallback to en
+  for (const legacy of ['yue', 'yue-HK', 'zh-yue', 'cantonese', 'zh-CN', 'tr-TR']) {
+    assert.equal(i18nCore.normalizeLanguage(legacy), 'en', `normalizeLanguage(${legacy}) -> en`);
   }
-  const recLangOnly = cdp.reconcileConfigAliases({ lang: 'yue' });
-  assert.equal(recLangOnly.language, 'zh-CN');
-  assert.equal(recLangOnly.lang, 'zh-CN');
+  const recLangOnly = cdp.reconcileConfigAliases({ lang: 'en' });
+  assert.equal(recLangOnly.language, 'en');
+  assert.equal(recLangOnly.lang, 'en');
 
-  // New locales & zh-HK/zh-MO normalization
-  assert.equal(i18nCore.normalizeLanguage('zh-HK'), 'zh-TW');
-  assert.equal(i18nCore.normalizeLanguage('zh-MO'), 'zh-TW');
-  assert.equal(i18nCore.normalizeLanguage('ko-KR'), 'ko');
-  assert.equal(i18nCore.normalizeLanguage('es-MX'), 'es');
-  assert.equal(i18nCore.normalizeLanguage('fr-CA'), 'fr');
-  assert.equal(i18nCore.normalizeLanguage('de-AT'), 'de');
+  // Supported vi + en normalization & retired locales -> en
+  assert.equal(i18nCore.normalizeLanguage('vi-VN'), 'vi');
+  assert.equal(i18nCore.normalizeLanguage('tieng viet'), 'vi');
+  assert.equal(i18nCore.normalizeLanguage('en-US'), 'en');
+  assert.equal(i18nCore.normalizeLanguage('zh-HK'), 'en');
+  assert.equal(i18nCore.normalizeLanguage('zh-MO'), 'en');
+  assert.equal(i18nCore.normalizeLanguage('ko-KR'), 'en');
+  assert.equal(i18nCore.normalizeLanguage('es-MX'), 'en');
+  assert.equal(i18nCore.normalizeLanguage('fr-CA'), 'en');
+  assert.equal(i18nCore.normalizeLanguage('de-AT'), 'en');
   assert.equal(i18nCore.normalizeLanguage('pt-BR', 'en'), 'en');
 
-  // isCjkLanguage strictly true only for zh-CN / zh-TW / ja / ko
-  for (const cjk of ['zh-CN', 'zh-TW', 'ja', 'ko']) {
-    assert.equal(i18nCore.isCjkLanguage(cjk), true, `${cjk} should be CJK`);
-  }
-  for (const latin of ['en', 'es', 'fr', 'de']) {
-    assert.equal(i18nCore.isCjkLanguage(latin), false, `${latin} must NOT be CJK`);
+  // isCjkLanguage strictly false for all locales under vi + en
+  for (const l of ['vi', 'en', 'zh-CN', 'zh-TW', 'ja', 'ko']) {
+    assert.equal(i18nCore.isCjkLanguage(l), false, `${l} must NOT be CJK`);
   }
 });
 
-test('Battle 2 CI Guard: 100% 9-locale parity in i18n-locales.js and 0 CJK leakage in Latin locales', () => {
-  assert.deepEqual(i18nLocales.LANG_IDS, SUPPORTED_8);
+test('Battle 2 CI Guard: 100% vi + en parity in i18n-locales.js and 0 CJK leakage', () => {
+  assert.deepEqual(i18nLocales.LANG_IDS, SUPPORTED_LOCALES);
   const keys = Object.keys(i18nLocales.UI_TABLE);
   assert.ok(keys.length >= 270, `Expected >=270 UI_TABLE keys, got ${keys.length}`);
 
   for (const key of keys) {
     const row = i18nLocales.UI_TABLE[key];
-    assert.ok(Array.isArray(row) && row.length === 9, `UI_TABLE.${key} must have exactly 9 locales`);
-    for (let i = 0; i < 9; i++) {
+    assert.ok(Array.isArray(row) && row.length === 2, `UI_TABLE.${key} must have exactly 2 locales`);
+    for (let i = 0; i < 2; i++) {
       assert.equal(typeof row[i], 'string', `UI_TABLE.${key}[${i}] must be string`);
       assert.ok(row[i].trim().length > 0, `UI_TABLE.${key}[${i}] must be non-empty`);
-    }
-    // Pure EN / ES / FR / DE / TR must never leak CJK characters
-    for (const [idx, code] of [[2, 'en'], [5, 'es'], [6, 'fr'], [7, 'de'], [8, 'tr']]) {
       assert.equal(
-        CJK_RE.test(row[idx]),
+        CJK_RE.test(row[i]),
         false,
-        `CJK leakage detected in UI_TABLE.${key} (${code}): ${JSON.stringify(row[idx])}`
+        `CJK leakage detected in UI_TABLE.${key} (${SUPPORTED_LOCALES[i]}): ${JSON.stringify(row[i])}`
       );
     }
   }
 
-  for (const lang of ['en', 'es', 'fr', 'de', 'tr']) {
+  for (const lang of SUPPORTED_LOCALES) {
     const ui = i18nLocales.getUiStrings(lang);
     assert.equal(CJK_RE.test(ui.swarmSplitSub(68, 32)), false, `swarmSplitSub leaked CJK in ${lang}`);
     assert.equal(CJK_RE.test(ui.showMoreN(4)), false, `showMoreN leaked CJK in ${lang}`);
   }
 
-  // Unknown language falls back to EN, never zh-CN
+  // Unknown language falls back to EN, never vi
   const unknownUi = i18nLocales.getUiStrings('pt-BR');
   const enUi = i18nLocales.getUiStrings('en');
   assert.equal(unknownUi.sectionTitle, enUi.sectionTitle);
   assert.equal(CJK_RE.test(unknownUi.foldExpandHint), false);
 
   // Runtime slice budget < 4 KB per language
-  for (const lang of SUPPORTED_8) {
+  for (const lang of SUPPORTED_LOCALES) {
     const slice = i18nLocales.getRuntimeUiSlice(lang);
     assert.equal(slice.lang, lang);
     const bytes = Buffer.byteLength(JSON.stringify(slice), 'utf8');
@@ -410,8 +404,8 @@ test('Battle 2 Channel 1 Slimming (< 550 KB across all 9 language modes), SYNC_R
     assert.equal(cdp.SYNC_ROOT_FILES.includes(mod), true, `${mod} MUST remain in SYNC_ROOT_FILES for installer/updater`);
   }
 
-  // Channel 1 strict < 550,000 B across all 9 language settings
-  for (const lang of ['auto', ...SUPPORTED_8]) {
+  // Channel 1 strict < 550,000 B across all vi + en language settings
+  for (const lang of ['auto', ...SUPPORTED_LOCALES]) {
     const expr = cdp.buildInjectExpression({ ...cdp.DEFAULT_CONFIG, language: lang });
     const bytes = Buffer.byteLength(expr, 'utf8');
     assert.ok(bytes < 550_000, `Channel 1 (${lang}) exceeded 550,000 B budget: ${bytes} B`);
@@ -453,13 +447,13 @@ test('Battle 2 Channel 1 Slimming (< 550 KB across all 9 language modes), SYNC_R
   }
 });
 
-test('Battle 2 hostLocalization="off": reverse English restoration, 3-tier gentle suppression, Prism zh-CN isolation & lossless rollback', async () => {
+test('Battle 2 hostLocalization="off": reverse English restoration, 3-tier gentle suppression, Prism vi isolation & lossless rollback', async () => {
   // Channel 4 gating: off -> true (mounts reverse mode), on -> true, auto+en -> false (0 B)
-  assert.equal(cdp.shouldEnableHostI18n({ hostLocalization: 'off', language: 'zh-CN' }), true);
+  assert.equal(cdp.shouldEnableHostI18n({ hostLocalization: 'off', language: 'vi' }), true);
   assert.equal(cdp.shouldEnableHostI18n({ hostLocalization: 'on', language: 'en' }), true);
   assert.equal(cdp.shouldEnableHostI18n({ hostLocalization: 'auto', language: 'en' }), false);
   assert.equal(cdp.buildHostI18nExpression({ hostLocalization: 'auto', language: 'en' }), '');
-  const offExpr = cdp.buildHostI18nExpression({ hostLocalization: 'off', language: 'zh-CN' });
+  const offExpr = cdp.buildHostI18nExpression({ hostLocalization: 'off', language: 'vi' });
   assert.ok(offExpr.length > 50_000, 'hostLocalization=off must build Channel 4 reverse expression');
   assert.ok(offExpr.includes('"off"'));
 
@@ -467,7 +461,7 @@ test('Battle 2 hostLocalization="off": reverse English restoration, 3-tier gentl
   let extLangCalls = [];
   env.win.__antigravityZhSetLang = (l) => { extLangCalls.push(l); };
 
-  // Build host UI nodes localized by an external plugin + protected Prism zh-CN UI + user prose
+  // Build host UI nodes localized by an external plugin + protected Prism vi UI + user prose
   const hostBtn1 = env.doc.createElement('button');
   hostBtn1.textContent = '应用设置';
   const hostBtn2 = env.doc.createElement('button');
@@ -481,11 +475,11 @@ test('Battle 2 hostLocalization="off": reverse English restoration, 3-tier gentl
   env.body.appendChild(hostThought);
   env.body.appendChild(hostTime);
 
-  // Protected Prism UI (in zh-CN!) must remain untouched even when hostLocalization='off'
+  // Protected Prism UI (in vi!) must remain untouched even when hostLocalization='off'
   const prismSec = env.doc.createElement('section');
   prismSec.id = 'ag-cs-settings-sec';
   const prismTitle = env.doc.createElement('span');
-  prismTitle.textContent = '设置';
+  prismTitle.textContent = 'Cài đặt';
   prismSec.appendChild(prismTitle);
   env.body.appendChild(prismSec);
 
@@ -501,7 +495,7 @@ test('Battle 2 hostLocalization="off": reverse English restoration, 3-tier gentl
     root: env.win,
     doc: env.doc,
     mode: 'off',
-    dict: zhDict,
+    dict: viDict,
     reversePatterns,
   });
 
@@ -529,7 +523,7 @@ test('Battle 2 hostLocalization="off": reverse English restoration, 3-tier gentl
   assert.equal(hostBtn1.getAttribute('data-antigravity-zh-skip'), '1');
 
   // Verify strict Prism UI & User Prose isolation (ZERO damage!)
-  assert.equal(prismTitle.textContent, '设置', 'Prism zh-CN UI must NEVER be reverse-translated');
+  assert.equal(prismTitle.textContent, 'Cài đặt', 'Prism vi UI must NEVER be reverse-translated');
   assert.equal(userText.textContent, '应用设置', 'User chat message must NEVER be reverse-translated');
 
   // Verify Tier 3 anti-ping-pong circuit breaker on aggressive external overwrites
@@ -614,7 +608,7 @@ test('Battle 2 Settings Panel: displays off-enforced chip and off-blocked amber 
       `EN settings panel leaked CJK: ${stripAllowedProperNouns(secEnforced.textContent)}`
     );
     const langBtns = secEnforced.querySelectorAll('button[data-ag-cs-key="language"]');
-    assert.equal(langBtns.length, 9, 'Must render exactly 9 language buttons (no yue)');
+    assert.equal(langBtns.length, 1, 'Must render 1 visible language button (vi, no yue)');
     assert.ok(
       secEnforced.textContent.includes(i18nLocales.getUiStrings('en').hostLocStatusEnforced),
       'Must show off-enforced status text'
@@ -655,7 +649,7 @@ test('Battle 2 Regression: hostLocalization="off" restores under data-ag-cs-win-
 
   const projHdr = env.doc.createElement('div');
   projHdr.setAttribute('data-testid', 'section-header');
-  projHdr.textContent = '项目列表';
+  projHdr.textContent = '所有项目';
 
   const convRow = env.doc.createElement('button');
   convRow.setAttribute('data-testid', 'conversation-row-sidebar');
@@ -674,7 +668,7 @@ test('Battle 2 Regression: hostLocalization="off" restores under data-ag-cs-win-
     root: env.win,
     doc: env.doc,
     mode: 'off',
-    dict: zhDict,
+    dict: viDict,
     reversePatterns,
   });
 
@@ -683,7 +677,7 @@ test('Battle 2 Regression: hostLocalization="off" restores under data-ag-cs-win-
   assert.ok(st.restoredCount >= 5, `Expected >=5 restored nodes under win-blur, got ${st.restoredCount}`);
   assert.equal(topBtn.textContent, 'Workspace');
   assert.equal(pinnedHdr.textContent, 'Pinned');
-  assert.equal(projHdr.textContent, 'Projects');
+  assert.equal(projHdr.textContent, 'All Projects');
   assert.equal(collapseBtn.textContent, 'Collapse');
   assert.equal(seeAllBtn.textContent, 'See all (24)');
   assert.equal(convRow.textContent, '设置与工作区性能优化会话', 'User Chinese conversation title must NEVER be altered');
@@ -703,7 +697,7 @@ test('Battle 2 Regression: Channel 1 hot-reload never clobbers full UI_TABLE wit
   const panel = env.doc.createElement('div');
   panel.className = 'p-6';
   const h2 = env.doc.createElement('h2');
-  h2.textContent = '外观';
+  h2.textContent = 'Giao diện';
   const anchor = env.doc.createElement('div');
   anchor.className = 'space-y-2';
   panel.append(h2, anchor);
@@ -714,7 +708,7 @@ test('Battle 2 Regression: Channel 1 hot-reload never clobbers full UI_TABLE wit
   const sandbox = {
     document: env.doc,
     location: env.win.location,
-    navigator: { language: 'zh-CN', languages: ['zh-CN'] },
+    navigator: { language: 'vi-VN', languages: ['vi-VN'] },
     localStorage: { _m: new Map(), getItem(k) { return this._m.get(k) ?? null; }, setItem(k, v) { this._m.set(k, String(v)); }, removeItem(k) { this._m.delete(k); } },
     MutationObserver: env.win.MutationObserver,
     ResizeObserver: class { observe() {} disconnect() {} },
@@ -737,7 +731,7 @@ test('Battle 2 Regression: Channel 1 hot-reload never clobbers full UI_TABLE wit
   sandbox.top = sandbox;
   sandbox.globalThis = sandbox;
 
-  const ch1Expr = cdp.buildInjectExpression({ ...cdp.DEFAULT_CONFIG, language: 'zh-CN' });
+  const ch1Expr = cdp.buildInjectExpression({ ...cdp.DEFAULT_CONFIG, language: 'vi' });
   vm.runInNewContext(ch1Expr, sandbox);
 
   // Must NOT mount broken English settings panel with only 43-key lite shim; MUST request Channel 9!
@@ -747,17 +741,17 @@ test('Battle 2 Regression: Channel 1 hot-reload never clobbers full UI_TABLE wit
     'Must request Channel 9 when stale __agPrismSettingsPanel lacks full locales'
   );
 
-  // Delivering Channel 9 mounts full Chinese settings panel immediately
+  // Delivering Channel 9 mounts full Vietnamese settings panel immediately
   vm.runInNewContext(cdp.buildSettingsChannelExpression(), sandbox);
   const sec = env.doc.getElementById('ag-cs-settings-sec');
   assert.ok(sec, 'Settings panel must mount once Channel 9 delivers full locales');
   sec.__ensureFoldBody?.();
-  assert.equal(sec.querySelector('[data-ag-cs-row="language"] [data-k="t"]')?.textContent, '界面语言');
+  assert.equal(sec.querySelector('[data-ag-cs-row="language"] [data-k="t"]')?.textContent, 'Ngôn ngữ giao diện');
 
   // Subsequent Channel 1 hot-reload must NEVER overwrite full locales (UI_TABLE) with lite shim!
   vm.runInNewContext(ch1Expr, sandbox);
   assert.equal(Boolean(sandbox.__agCsLocales.__isFullLocales || sandbox.__agCsLocales.UI_TABLE), true);
-  assert.equal(sandbox.__agCsLocales.getUiStrings('zh-CN').setLanguageTitle, '界面语言');
+  assert.equal(sandbox.__agCsLocales.getUiStrings('vi').setLanguageTitle, 'Ngôn ngữ giao diện');
 });
 
 test('Battle 2 Regression: Isolated Context pause/resume expressions reversibly mute yiheng8023 __AGY_CACHE__ without mutating Map.prototype or entries', () => {
@@ -846,7 +840,7 @@ test('Battle 2 Regression: Main World Tier 1 pauses yiheng8023 __AGY_CACHE__, fo
     root: env.win,
     doc: env.doc,
     mode: 'off',
-    dict: zhDict,
+    dict: viDict,
     reversePatterns,
     nowFn: () => now,
     setTimeoutFn: (fn) => { timers.push(fn); return timers.length; },
@@ -939,18 +933,18 @@ test('PR #50 Integration: _resolveStorageGuardLanguage honors Windows UI Display
     process.env.LC_MESSAGES = '';
     process.env.LANG = '';
     Intl.DateTimeFormat = function () {
-      return { resolvedOptions: () => ({ locale: 'zh-CN' }) };
+      return { resolvedOptions: () => ({ locale: 'vi-VN' }) };
     };
     cdp._setWindowsUiLocaleReaderForTest(() => 'en-US');
 
     const daemon = new PrismDaemon({ rootDir: ROOT, silent: true, enableStorageGuardTimer: false, enableAutoUpdateTimer: false });
     daemon.cdp = cdp;
     const langEn = await daemon._resolveStorageGuardLanguage(null, { language: 'auto' });
-    assert.equal(langEn, 'en', '_resolveStorageGuardLanguage must prefer Windows UI language en-US over Intl zh-CN');
+    assert.equal(langEn, 'en', '_resolveStorageGuardLanguage must prefer Windows UI language en-US over Intl vi-VN');
 
-    cdp._setWindowsUiLocaleReaderForTest(() => 'zh-Hans-CN');
-    const langZh = await daemon._resolveStorageGuardLanguage(null, { language: 'auto' });
-    assert.equal(langZh, 'zh-CN', '_resolveStorageGuardLanguage must resolve Windows UI language zh-Hans-CN');
+    cdp._setWindowsUiLocaleReaderForTest(() => 'vi-VN');
+    const langVi = await daemon._resolveStorageGuardLanguage(null, { language: 'auto' });
+    assert.equal(langVi, 'vi', '_resolveStorageGuardLanguage must resolve Windows UI language vi-VN');
   } finally {
     Intl.DateTimeFormat = origIntl;
     cdp._setWindowsUiLocaleReaderForTest(null);

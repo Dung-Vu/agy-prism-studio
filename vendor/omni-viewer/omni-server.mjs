@@ -38,15 +38,13 @@ const VIEWER_CSP = [
 ].join('; ');
 
 export const SANDBOX_HTML_CSP = "sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data: blob:; connect-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'";
-const SUPPORTED_VIEWER_LANGS = Object.freeze(['zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'es', 'fr', 'de', 'tr']);
+const SUPPORTED_VIEWER_LANGS = Object.freeze(['vi', 'en']);
 function normalizeViewerLang(raw) {
   const s = String(raw || '').trim();
-  if (!s) return 'zh-CN';
-  const lo = s.toLowerCase();
-  if (lo === 'yue' || lo.startsWith('yue-') || lo === 'zh-yue' || lo.includes('cantonese')) return 'zh-CN';
-  if (lo === 'zh-hk' || lo === 'zh-mo' || lo === 'zh-tw' || lo.startsWith('zh-hant')) return 'zh-TW';
-  if (lo === 'tr' || lo.startsWith('tr-') || lo === 'turkish' || lo === 'türkçe') return 'tr';
-  return SUPPORTED_VIEWER_LANGS.includes(s) ? s : 'zh-CN';
+  if (!s) return 'vi';
+  const lo = s.toLowerCase().replace(/_/g, '-');
+  if (lo === 'vi' || lo.startsWith('vi-') || lo === 'vietnamese' || lo === 'tieng viet' || lo === 'tieng-viet' || lo === 'tiếng việt') return 'vi';
+  return 'en';
 }
 
 const MIME_BY_EXT = Object.freeze({
@@ -536,7 +534,7 @@ function buildFallbackViewerHtml(ctx) {
       .replace(/</g, '&lt;')
       .replace(/>/g, '&gt;')
       .replace(/"/g, '&quot;');
-  return `<!doctype html><html lang="${esc(ctx.lang || 'zh-CN')}" data-theme="${esc(ctx.theme || 'dark')}" data-ag-cs-corners="${esc(ctx.corners || 'balanced')}"><head><meta charset="utf-8"><title>${esc(ctx.name || 'Omni Workbench')}</title></head><body><main data-kind="${esc(ctx.kind)}" data-stream="${esc(ctx.streamUrl || '')}">${esc(ctx.name || ctx.kind)}</main></body></html>`;
+  return `<!doctype html><html lang="${esc(ctx.lang || 'vi')}" data-theme="${esc(ctx.theme || 'dark')}" data-ag-cs-corners="${esc(ctx.corners || 'balanced')}"><head><meta charset="utf-8"><title>${esc(ctx.name || 'Omni Workbench')}</title></head><body><main data-kind="${esc(ctx.kind)}" data-stream="${esc(ctx.streamUrl || '')}">${esc(ctx.name || ctx.kind)}</main></body></html>`;
 }
 
 export class OmniServer {
@@ -1066,7 +1064,7 @@ export class OmniServer {
         const accent = ['follow', 'cobalt', 'iris', 'amber', 'mono'].includes(rawAccent) ? rawAccent : 'follow';
         const rawCorners = u.searchParams.get('corners') || 'balanced';
         const corners = ['sharp', 'balanced', 'soft'].includes(rawCorners) ? rawCorners : 'balanced';
-        const rawLang = u.searchParams.get('lang') || 'zh-CN';
+        const rawLang = u.searchParams.get('lang') || 'vi';
         const lang = normalizeViewerLang(rawLang);
 
         const ctx = {

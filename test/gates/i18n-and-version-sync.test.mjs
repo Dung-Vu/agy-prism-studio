@@ -17,8 +17,8 @@ const ROOT = path.resolve(import.meta.dirname, '..', '..');
 const i18nCore = require(path.join(ROOT, 'i18n-core.js'));
 const i18nLocales = require(path.join(ROOT, 'i18n-locales.js'));
 
-const CANONICAL_9_LOCALES = ['zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'es', 'fr', 'de', 'tr'];
-const NON_CJK_LOCALES = ['en', 'ko', 'es', 'fr', 'de', 'tr'];
+const CANONICAL_LOCALES = ['vi', 'en'];
+const VISIBLE_LANG_OPTIONS = ['vi'];
 const CJK_RE = /[\u3400-\u9FFF\uF900-\uFAFF]/;
 const FORBIDDEN_TERM_RE = /八方旅人|octopath/i;
 
@@ -39,66 +39,70 @@ function listRepoFiles() {
   }
 }
 
-test('Law 9a: Full 9-locale completeness, 0 CJK in non-CJK locales, 0 standalone yue dictionaries, legacy yue->zh-CN migration', () => {
+test('Law 9a: Bilingual vi + en completeness, LANG_OPTIONS=[vi], 0 CJK in vi/en, 0 standalone yue dictionaries', () => {
   // 1) Core i18n-core.js + i18n-locales.js
   assert.deepEqual(
     i18nCore.LANG_OPTIONS.map((o) => o.id),
-    CANONICAL_9_LOCALES,
-    'i18n-core LANG_OPTIONS must match the canonical 9 locales'
+    VISIBLE_LANG_OPTIONS,
+    'i18n-core LANG_OPTIONS must expose only vi'
   );
-  assert.equal(i18nCore.normalizeLanguage('yue'), 'zh-CN');
-  assert.equal(i18nCore.normalizeLanguage('zh-yue'), 'zh-CN');
-  assert.equal(i18nCore.normalizeLanguage('tr-TR'), 'tr');
+  assert.deepEqual([...i18nCore.SUPPORTED_LANG_IDS], CANONICAL_LOCALES, 'i18n-core SUPPORTED_LANG_IDS must be [vi, en]');
+  assert.equal(i18nCore.normalizeLanguage('vi-VN'), 'vi');
+  assert.equal(i18nCore.normalizeLanguage('en-US'), 'en');
+  assert.equal(i18nCore.normalizeLanguage('yue'), 'en');
+  assert.equal(i18nCore.normalizeLanguage('zh-yue'), 'en');
+  assert.equal(i18nCore.normalizeLanguage('tr-TR'), 'en');
 
-  const zhKeys = Object.keys(i18nLocales.getUiStrings('zh-CN'));
-  for (const loc of CANONICAL_9_LOCALES) {
+  assert.deepEqual(i18nLocales.LANG_IDS, CANONICAL_LOCALES, 'i18n-locales LANG_IDS must be [vi, en]');
+  const viKeys = Object.keys(i18nLocales.getUiStrings('vi'));
+  const enKeys = Object.keys(i18nLocales.getUiStrings('en'));
+  assert.deepEqual(enKeys, viKeys, 'i18n-locales vi and en keysets must match 100%');
+  for (const loc of CANONICAL_LOCALES) {
     const dict = i18nLocales.getUiStrings(loc);
-    for (const k of zhKeys) {
+    for (const k of viKeys) {
       const rawVal = dict[k];
       const rendered = typeof rawVal === 'function' ? String(rawVal(3, 5)) : rawVal;
       assert.ok(typeof rendered === 'string' && rendered.length > 0, `i18n-locales[${loc}].${k} must be non-empty`);
-      if (NON_CJK_LOCALES.includes(loc)) {
-        assert.equal(
-          CJK_RE.test(rendered),
-          false,
-          `i18n-locales[${loc}].${k} must contain 0 CJK chars: "${rendered}"`
-        );
-      }
+      assert.equal(
+        CJK_RE.test(rendered),
+        false,
+        `i18n-locales[${loc}].${k} must contain 0 CJK chars: "${rendered}"`
+      );
     }
   }
 
-  // 2) Omni Workbench 9-column table (zero yue column)
+  // 2) Omni Workbench 2-column table ([vi, en], zero yue column)
   for (const [k, row] of Object.entries(WORKBENCH_I18N)) {
-    assert.equal(row.length, CANONICAL_9_LOCALES.length, `WORKBENCH_I18N.${k} must have exactly 9 locale columns`);
-    for (let i = 0; i < CANONICAL_9_LOCALES.length; i++) {
-      const loc = CANONICAL_9_LOCALES[i];
+    assert.equal(row.length, CANONICAL_LOCALES.length, `WORKBENCH_I18N.${k} must have exactly 2 locale columns [vi, en]`);
+    for (let i = 0; i < CANONICAL_LOCALES.length; i++) {
+      const loc = CANONICAL_LOCALES[i];
       assert.ok(typeof row[i] === 'string' && row[i].length > 0, `WORKBENCH_I18N.${k}[${loc}] must be non-empty`);
-      if (NON_CJK_LOCALES.includes(loc)) {
-        assert.equal(CJK_RE.test(row[i]), false, `WORKBENCH_I18N.${k}[${loc}] must contain 0 CJK chars: "${row[i]}"`);
-      }
+      assert.equal(CJK_RE.test(row[i]), false, `WORKBENCH_I18N.${k}[${loc}] must contain 0 CJK chars: "${row[i]}"`);
     }
   }
 
-  // 3) Sidebar Studio greeting pools (9 locales, zero standalone yue, legacy yue -> zh-CN)
+  // 3) Sidebar Studio greeting pools (vi + en, zero standalone yue, legacy yue -> en fallback)
   assert.equal(GREETING_POOLS.yue, undefined, 'GREETING_POOLS must not contain standalone yue');
   assert.equal(HERO_GREETING_POOLS.yue, undefined, 'HERO_GREETING_POOLS must not contain standalone yue');
-  assert.equal(normalizeGreetingLang('yue'), 'zh-CN');
-  assert.equal(normalizeGreetingLang('zh-yue'), 'zh-CN');
-  assert.equal(normalizeGreetingLang('tr-TR'), 'tr');
-  for (const loc of CANONICAL_9_LOCALES) {
+  assert.deepEqual(Object.keys(GREETING_POOLS).sort(), ['en', 'vi'], 'GREETING_POOLS must cover exactly vi and en');
+  assert.deepEqual(Object.keys(HERO_GREETING_POOLS).sort(), ['en', 'vi'], 'HERO_GREETING_POOLS must cover exactly vi and en');
+  assert.equal(normalizeGreetingLang('vi-VN'), 'vi');
+  assert.equal(normalizeGreetingLang('en-US'), 'en');
+  assert.equal(normalizeGreetingLang('yue'), 'en');
+  assert.equal(normalizeGreetingLang('zh-yue'), 'en');
+  assert.equal(normalizeGreetingLang('tr-TR'), 'en');
+  for (const loc of CANONICAL_LOCALES) {
     assert.ok(GREETING_POOLS[loc]?.withUser?.length > 0, `GREETING_POOLS[${loc}].withUser missing`);
     assert.ok(HERO_GREETING_POOLS[loc]?.headlines?.length > 0, `HERO_GREETING_POOLS[${loc}].headlines missing`);
-    if (NON_CJK_LOCALES.includes(loc)) {
-      const texts = [
-        ...GREETING_POOLS[loc].withUser,
-        ...GREETING_POOLS[loc].anonymous,
-        ...HERO_GREETING_POOLS[loc].eyebrowWithUser,
-        ...HERO_GREETING_POOLS[loc].eyebrowAnonymous,
-        ...HERO_GREETING_POOLS[loc].headlines,
-      ];
-      for (const s of texts) {
-        assert.equal(CJK_RE.test(s), false, `Sidebar greeting [${loc}] leaked CJK: "${s}"`);
-      }
+    const texts = [
+      ...GREETING_POOLS[loc].withUser,
+      ...GREETING_POOLS[loc].anonymous,
+      ...HERO_GREETING_POOLS[loc].eyebrowWithUser,
+      ...HERO_GREETING_POOLS[loc].eyebrowAnonymous,
+      ...HERO_GREETING_POOLS[loc].headlines,
+    ];
+    for (const s of texts) {
+      assert.equal(CJK_RE.test(s), false, `Sidebar greeting [${loc}] leaked CJK: "${s}"`);
     }
   }
 

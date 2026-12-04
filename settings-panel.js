@@ -157,7 +157,7 @@
     homeGlow: S_T,
     convRipple: mkSp(['off', 'subtle', 'medium', 'full'], 'off', { on: 'medium', true: 'medium', false: 'off' }),
     logoInk: mkSp(['accent', 'foreground']),
-    language: mkSp(['auto', 'zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'es', 'fr', 'de', 'tr'], 'auto', { yue: 'zh-CN', 'zh-HK': 'zh-TW', 'zh-MO': 'zh-TW' }),
+    language: mkSp(['auto', 'vi', 'en'], 'vi'),
     hostLocalization: S_AUTO,
     composerRestyle: S_T,
     placeholderStyle: mkSp(['studio', 'host']),
@@ -1479,8 +1479,8 @@
       const normFn = G.__agCsI18nCore?.normalizeLanguage || G.__agCsI18n?.normalizeLanguage;
       if (isFn(normFn) && nav) val = normFn(nav, 'en');
       else {
-        const low = String(nav).toLowerCase().replace(/_/g, '-'), m = /^(ja|ko|es|fr|de)\b/.exec(low);
-        val = m ? m[1] : /^zh-(?:tw|hk|mo|hant)\b/.test(low) ? 'zh-TW' : /^zh\b/.test(low) ? 'zh-CN' : 'en';
+        const low = String(nav).toLowerCase().replace(/_/g, '-');
+        val = /^(?:vi(?:\b|-)|vietnamese$|tieng[- ]viet$|tiếng[- ]việt$)/.test(low) ? 'vi' : 'en';
       }
     }
     if (key === 'ignoreReducedMotion' && typeof val === 'string') {
@@ -1612,36 +1612,8 @@
     'See LICENSE, NOTICE, CITATION.cff, and THIRD_PARTY_NOTICES.md in the repository.',
   ].join('\n');
 
-  // Channel 9 内置 9 语种存储明细与归档工作台文案（0 B 进 Ch1，完整 9 语、无废弃 yue、未知语种回退 en）
+  // Channel 9 内置存储明细与归档工作台文案（vi / en，未知语种回退 en）
   const STORAGE_WB_UI = O.freeze({
-    'zh-CN': O.freeze({
-      summary: '存储明细与无损归档工作台',
-      oldMainBtn: '含 >14 天旧主对话',
-      oldMainConfirmDesc:
-        '确认后将生成独立的离线归档脚本（archive-old-main，不覆盖默认子代理脚本），除已结束子代理外还将移动超过 14 天且在最近 20 条之外的旧主对话（只移动不删除，随时可按批次无损还原）。请先退出 Antigravity 再运行脚本。',
-      oldMainConfirmBtn: '确认生成旧主对话脚本',
-      oldMainReadyTpl: '旧主对话归档脚本就绪（可归档 {0} 项 / {1}），退出 Antigravity 后运行：{2}',
-      refreshBtn: '刷新',
-      loading: '正在扫描存储明细…',
-      batchSelectLabel: '选择还原批次：',
-      restoreSelectedDescTpl: '将温和关闭 Antigravity，把所选批次（{0}）全部文件无损移回对话库并自动重启。',
-      restoreScriptBtn: '生成离线还原脚本',
-      restoreScriptReadyTpl: '还原脚本就绪（{0}），退出 Antigravity 后运行：{1}',
-    }),
-    'zh-TW': O.freeze({
-      summary: '儲存明細與無損封存工作台',
-      oldMainBtn: '含 >14 天舊主對話',
-      oldMainConfirmDesc:
-        '確認後將產生獨立的離線封存腳本（archive-old-main，不覆蓋預設子代理腳本），除已結束子代理外還會移動超過 14 天且在最近 20 筆之外的舊主對話（只移動不刪除，隨時可按批次無損還原）。請先退出 Antigravity 再執行腳本。',
-      oldMainConfirmBtn: '確認產生舊主對話腳本',
-      oldMainReadyTpl: '舊主對話封存腳本就緒（可封存 {0} 項 / {1}），退出 Antigravity 後執行：{2}',
-      refreshBtn: '重新整理',
-      loading: '正在掃描儲存明細…',
-      batchSelectLabel: '選擇還原批次：',
-      restoreSelectedDescTpl: '將溫和關閉 Antigravity，把所選批次（{0}）全部檔案無損移回對話庫並自動重啟。',
-      restoreScriptBtn: '產生離線還原腳本',
-      restoreScriptReadyTpl: '還原腳本就緒（{0}），退出 Antigravity 後執行：{1}',
-    }),
     en: O.freeze({
       summary: 'Storage Details & Lossless Archive Workbench',
       oldMainBtn: 'Include >14d Main',
@@ -1656,102 +1628,24 @@
       restoreScriptBtn: 'Offline Restore Script',
       restoreScriptReadyTpl: 'Restore script ready ({0}). Quit Antigravity & run: {1}',
     }),
-    ja: O.freeze({
-      summary: 'ストレージ詳細・無損失アーカイブ管理',
-      oldMainBtn: '>14日前の主会話も含む',
-      oldMainConfirmDesc:
-        '専用のオフラインスクリプト（archive-old-main、既定のサブエージェント用スクリプトは上書きしません）を生成します。完了済みサブエージェントに加え、最新20件を除く14日超の主会話を削除せず移動します（バッチ別復元可）。Antigravity 終了後に実行してください。',
-      oldMainConfirmBtn: '旧主会話スクリプトを生成',
-      oldMainReadyTpl: '旧主会話アーカイブスクリプト準備完了（{0} 件 / {1}）。Antigravity 終了後に実行：{2}',
-      refreshBtn: '更新',
-      loading: 'ストレージ詳細をスキャン中…',
-      batchSelectLabel: '復元バッチ：',
-      restoreSelectedDescTpl: 'Antigravity を安全終了し、選択したバッチ（{0}）を無損失で復元して再起動します。',
-      restoreScriptBtn: 'オフライン復元スクリプト',
-      restoreScriptReadyTpl: '復元スクリプト準備完了（{0}）。Antigravity 終了後に実行：{1}',
-    }),
-    ko: O.freeze({
-      summary: '저장소 상세 및 무손실 아카이브 작업대',
-      oldMainBtn: '14일 초과 기본 대화 포함',
-      oldMainConfirmDesc:
-        '별도의 오프라인 스크립트(archive-old-main, 기본 서브에이전트 스크립트를 덮어쓰지 않음)를 생성합니다. 종료된 서브에이전트와 함께 최근 20개를 제외한 14일 초과 기본 대화를 삭제 없이 이동합니다(배치별 무손실 복원 가능). Antigravity 종료 후 실행하세요.',
-      oldMainConfirmBtn: '이전 기본 대화 스크립트 생성',
-      oldMainReadyTpl: '이전 기본 대화 스크립트 준비됨 ({0}건 / {1}). Antigravity 종료 후 실행: {2}',
-      refreshBtn: '새로고침',
-      loading: '저장소 상세 정보 스캔 중…',
-      batchSelectLabel: '복원할 배치:',
-      restoreSelectedDescTpl: 'Antigravity를 정상 종료하고 선택한 배치({0})를 무손실 복원한 뒤 자동 재시작합니다.',
-      restoreScriptBtn: '오프라인 복원 스크립트',
-      restoreScriptReadyTpl: '복원 스크립트 준비됨 ({0}). Antigravity 종료 후 실행: {1}',
-    }),
-    es: O.freeze({
-      summary: 'Detalles de almacenamiento y archivo sin pérdida',
-      oldMainBtn: 'Incluir chats >14 d',
-      oldMainConfirmDesc:
-        'Genera un script sin conexión independiente (archive-old-main, sin sobrescribir el script predeterminado de subagentes) para mover subagentes finalizados y chats principales de más de 14 días fuera de los 20 más recientes (solo mover, sin borrar y restaurable por lote). Cierra Antigravity antes de ejecutarlo.',
-      oldMainConfirmBtn: 'Confirmar script (>14 d)',
-      oldMainReadyTpl: 'Script para chats >14 d listo ({0} elem. / {1}). Cierra Antigravity y ejecuta: {2}',
-      refreshBtn: 'Actualizar',
-      loading: 'Escaneando detalles de almacenamiento…',
-      batchSelectLabel: 'Lote a restaurar:',
-      restoreSelectedDescTpl: 'Cerrará Antigravity de forma segura, restaurará el lote seleccionado ({0}) sin pérdidas y reiniciará.',
-      restoreScriptBtn: 'Script de restauración',
-      restoreScriptReadyTpl: 'Script de restauración listo ({0}). Cierra Antigravity y ejecuta: {1}',
-    }),
-    fr: O.freeze({
-      summary: 'Détails de stockage et archivage sans perte',
-      oldMainBtn: 'Inclure chats >14 j',
-      oldMainConfirmDesc:
-        'Génère un script hors ligne distinct (archive-old-main, sans écraser le script sous-agents par défaut) qui déplace les sous-agents terminés ainsi que les discussions principales de plus de 14 jours hors des 20 plus récentes (déplacement seul, sans suppression, restaurable par lot). Fermez Antigravity avant exécution.',
-      oldMainConfirmBtn: 'Confirmer le script (>14 j)',
-      oldMainReadyTpl: 'Script chats >14 j prêt ({0} élém. / {1}). Fermez Antigravity puis exécutez : {2}',
-      refreshBtn: 'Actualiser',
-      loading: 'Analyse des détails de stockage…',
-      batchSelectLabel: 'Lot à restaurer :',
-      restoreSelectedDescTpl: 'Fermera Antigravity proprement, restaurera le lot sélectionné ({0}) sans perte puis redémarrera.',
-      restoreScriptBtn: 'Script de restauration',
-      restoreScriptReadyTpl: 'Script de restauration prêt ({0}). Fermez Antigravity puis exécutez : {1}',
-    }),
-    de: O.freeze({
-      summary: 'Speicherdetails & verlustfreie Archiv-Werkbank',
-      oldMainBtn: 'Hauptchats >14 T. einschließen',
-      oldMainConfirmDesc:
-        'Erstellt ein separates Offline-Skript (archive-old-main, überschreibt nicht das Standard-Subagenten-Skript), das beendete Subagenten sowie Hauptchats älter als 14 Tage außerhalb der letzten 20 verschiebt (kein Löschen, stapelweise wiederherstellbar). Vor dem Ausführen Antigravity schließen.',
-      oldMainConfirmBtn: 'Skript (>14 T.) erstellen',
-      oldMainReadyTpl: 'Archivskript >14 T. bereit ({0} Einträge / {1}). Antigravity schließen & ausführen: {2}',
-      refreshBtn: 'Aktualisieren',
-      loading: 'Speicherdetails werden gescannt…',
-      batchSelectLabel: 'Archivstapel:',
-      restoreSelectedDescTpl: 'Beendet Antigravity sauber, stellt den ausgewählten Stapel ({0}) verlustfrei wieder her und startet neu.',
-      restoreScriptBtn: 'Offline-Wiederherstellungsskript',
-      restoreScriptReadyTpl: 'Wiederherstellungsskript bereit ({0}). Antigravity schließen & ausführen: {1}',
-    }),
-    tr: O.freeze({
-      summary: 'Depolama Ayrıntıları ve Kayıpsız Arşiv Çalışma Alanı',
-      oldMainBtn: '>14 gün eski ana sohbetleri dahil et',
-      oldMainConfirmDesc:
-        'Ayrı bir çevrimdışı betik oluşturur (archive-old-main; varsayılan alt ajan betiğini bozmaz). Biten alt ajanlara ek olarak son 20 dışındaki 14 günden eski ana sohbetleri silmeden taşır (paket bazlı kayıpsız geri yüklenebilir). Çalıştırmadan önce Antigravity’yi kapatın.',
-      oldMainConfirmBtn: 'Eski Ana Sohbet Betiğini Oluştur',
-      oldMainReadyTpl: 'Eski ana sohbet arşiv betiği hazır ({0} öğe / {1}). Antigravity’yi kapatıp çalıştırın: {2}',
-      refreshBtn: 'Yenile',
-      loading: 'Depolama ayrıntıları taranıyor…',
-      batchSelectLabel: 'Geri yükleme paketi:',
-      restoreSelectedDescTpl: 'Antigravity’yi güvenle kapatır, seçili paketi ({0}) kayıpsız geri yükler ve yeniden başlatır.',
-      restoreScriptBtn: 'Çevrimdışı Geri Yükleme Betiği',
-      restoreScriptReadyTpl: 'Geri yükleme betiği hazır ({0}). Antigravity’yi kapatıp çalıştırın: {1}',
+    vi: Object.freeze({
+      summary: "Chi tiết lưu trữ & Bàn lưu trữ nguyên vẹn",
+      oldMainBtn: "Gồm hội thoại >14 ngày",
+      oldMainConfirmDesc: "Thao tác này ghi một script ngoại tuyến riêng (archive-old-main, giữ nguyên script subagent mặc định) để chuyển các subagent đã xong cùng hội thoại chính cũ hơn 14 ngày ngoài 20 hội thoại gần nhất (chỉ di chuyển, không xóa, khôi phục được theo từng lô). Hãy thoát Antigravity trước khi chạy script.",
+      oldMainConfirmBtn: "Xác nhận script hội thoại cũ",
+      oldMainReadyTpl: "Script lưu trữ hội thoại cũ sẵn sàng ({0} mục / {1}). Thoát Antigravity & chạy: {2}",
+      refreshBtn: "Làm mới",
+      loading: "Đang quét chi tiết lưu trữ…",
+      batchSelectLabel: "Lô lưu trữ:",
+      restoreSelectedDescTpl: "Sẽ đóng Antigravity an toàn, khôi phục nguyên vẹn lô đã chọn ({0}) và tự mở lại.",
+      restoreScriptBtn: "Script khôi phục ngoại tuyến",
+      restoreScriptReadyTpl: "Script khôi phục sẵn sàng ({0}). Thoát Antigravity & chạy: {1}",
     }),
   });
 
   const getStorageWbUi = (lang) => {
     const s = String(lang || '').trim().toLowerCase().replace(/_/g, '-');
-    if (s === 'zh-tw' || s === 'zh-hk' || s === 'zh-mo' || s.startsWith('zh-hant')) return STORAGE_WB_UI['zh-TW'];
-    if (s === 'zh' || s === 'zh-cn' || s === 'zh-sg' || s.startsWith('zh-hans') || s === 'yue' || s.startsWith('yue-')) return STORAGE_WB_UI['zh-CN'];
-    if (s === 'ja' || s.startsWith('ja-')) return STORAGE_WB_UI.ja;
-    if (s === 'ko' || s.startsWith('ko-')) return STORAGE_WB_UI.ko;
-    if (s === 'es' || s.startsWith('es-')) return STORAGE_WB_UI.es;
-    if (s === 'fr' || s.startsWith('fr-')) return STORAGE_WB_UI.fr;
-    if (s === 'de' || s.startsWith('de-')) return STORAGE_WB_UI.de;
-    if (s === 'tr' || s.startsWith('tr-') || s === 'turkish' || s === 'türkçe' || s === 'turkce') return STORAGE_WB_UI.tr;
+    if (s === 'vi' || s.startsWith('vi-') || s === 'vietnamese' || s === 'tieng viet' || s === 'tieng-viet' || s === 'tiếng việt' || s === 'tiếng-việt') return STORAGE_WB_UI.vi;
     return STORAGE_WB_UI.en;
   };
 
@@ -1831,7 +1725,7 @@
     if (isFn(syncChrome)) syncChrome(doc, runGuardedMut);
     const lang = getLang();
     const ui = uiText(lang);
-    const targetTitles = ['Appearance', '外观', '外觀', '外観', '외관', '모양', 'Apariencia', 'Apparence', 'Darstellung', 'Erscheinungsbild', 'Görünüm'];
+    const targetTitles = ['Appearance', 'Giao diện'];
     let panel = null;
     const h2List = Array.from(doc.querySelectorAll('[role="dialog"] h2') || []);
     const anchorEl =
@@ -2116,7 +2010,7 @@
       const hiDescEl = hiRow ? qs(hiRow, '[data-k="d"]') : null;
       if (hiDescEl) {
         const hiModeNow = effVal('hostLocalization', l);
-        const hiDisabledNow = hiModeNow === 'off' || (hiModeNow === 'auto' && l !== 'zh-CN');
+        const hiDisabledNow = hiModeNow === 'off' || (hiModeNow === 'auto' && l !== 'vi' && l !== 'auto');
         let extZhActive = false;
         if (hiDisabledNow) {
           try {
@@ -2408,15 +2302,7 @@
         runGuardedMut(() => {
           const langOpts = (
             i18nCore?.LANG_OPTIONS || [
-              { id: 'zh-CN', label: '简体中文' },
-              { id: 'zh-TW', label: '繁體中文' },
-              { id: 'en', label: 'English' },
-              { id: 'ja', label: '日本語' },
-              { id: 'ko', label: '한국어' },
-              { id: 'es', label: 'Español' },
-              { id: 'fr', label: 'Français' },
-              { id: 'de', label: 'Deutsch' },
-              { id: 'tr', label: 'Türkçe' },
+              { id: 'vi', label: 'Tiếng Việt' },
             ]
           ).map((o) => [o.id, o.label]);
 
