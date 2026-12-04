@@ -1,0 +1,471 @@
+{
+  "version": 1,
+  "locale": "vi",
+  "exact": {
+    "Looking for this conversation's swarm…": "Đang tìm Swarm của cuộc trò chuyện này…",
+    "Looking for this conversation's swarm...": "Đang tìm Swarm của cuộc trò chuyện này...",
+    "Live": "Trực tiếp",
+    "Reconnecting": "Đang kết nối lại",
+    "Updates automatically": "Tự động cập nhật",
+    "Lost contact with the swarm sidecar; retrying": "Mất kết nối với Sidecar của Swarm; đang thử lại",
+    "Swarm views": "Chế độ xem Swarm",
+    "Overview": "Tổng quan",
+    "Board": "Bảng tin",
+    "Members": "Thành viên",
+    "Graph": "Đồ thị",
+    "Raw": "Dữ liệu thô",
+    "Untitled swarm": "Swarm chưa đặt tên",
+    "No swarm in this conversation": "Không có Swarm trong cuộc trò chuyện này",
+    "Watching for a swarm": "Đang chờ Swarm",
+    "Swarms started in this conversation appear here automatically, with their board, members and @mention graph. Start one with": "Swarm được khởi chạy trong cuộc trò chuyện này sẽ tự động hiển thị tại đây cùng bảng tin, thành viên và đồ thị @mention. Khởi chạy bằng",
+    "Open this pane from a conversation to see its swarm. Swarms started there appear here automatically; start one with": "Mở khung này từ một cuộc trò chuyện để xem Swarm của nó. Swarm khởi chạy ở đó sẽ tự động hiển thị tại đây; bắt đầu bằng",
+    "System alerts": "Cảnh báo hệ thống",
+    "overview · from the narrator’s notes": "tổng quan · từ ghi chú của Narrator",
+    "overview · from the narrator's notes": "tổng quan · từ ghi chú của Narrator",
+    "narrator's page · AI-generated": "trang của Narrator · do AI tạo",
+    "narrator’s page · AI-generated": "trang của Narrator · do AI tạo",
+    "Narrator’s page": "Trang của Narrator",
+    "Narrator's page": "Trang của Narrator",
+    "Retry narrator's page": "Thử lại trang Narrator",
+    "Retry narrator’s page": "Thử lại trang Narrator",
+    "Want this view different? Tell the coordinator.": "Muốn đổi cách hiển thị này? Hãy báo Coordinator.",
+    "Open coordinator chat": "Mở chat Coordinator",
+    "updating": "đang cập nhật",
+    "watching": "đang theo dõi",
+    "stopped": "đã dừng",
+    "stale": "đã cũ",
+    "The narrator is updating the overview": "Narrator đang cập nhật tổng quan",
+    "The narrator is waiting for new board posts": "Narrator đang chờ bài đăng mới trên bảng tin",
+    "The narrator was killed; the overview no longer updates": "Narrator đã kết thúc; tổng quan không còn cập nhật",
+    "paused: quota": "đã tạm dừng: hết quota",
+    "paused: error": "đã tạm dừng: lỗi",
+    "No narrator in this swarm. Ask the coordinator to add one.": "Không có Narrator trong Swarm này. Hãy yêu cầu Coordinator thêm mới.",
+    "The narrator's view.json is over 64 KB, so it isn't shown.": "view.json của Narrator vượt quá 64 KB nên không hiển thị.",
+    "The narrator's view.json isn't valid JSON yet.": "view.json của Narrator chưa phải JSON hợp lệ.",
+    "The narrator hasn't published an overview yet.": "Narrator chưa xuất bản tổng quan.",
+    "Showing the last good view.json; the current file is over 64 KB.": "Đang hiển thị view.json hợp lệ gần nhất; tệp hiện tại vượt quá 64 KB.",
+    "Showing the last good view.json; the current file is not valid JSON.": "Đang hiển thị view.json hợp lệ gần nhất; tệp hiện tại không phải JSON hợp lệ.",
+    "system:": "hệ thống:",
+    "Open": "Mở",
+    "That link isn't allowed here.": "Liên kết này không được phép ở đây.",
+    "Opening files needs the app.": "Cần có ứng dụng để mở tệp.",
+    "Click a link in the view to open it.": "Nhấp vào liên kết trong khung xem để mở.",
+    "Search": "Tìm kiếm",
+    "Search posts": "Tìm bài đăng",
+    "Filters": "Bộ lọc",
+    "Filters (active)": "Bộ lọc (đang bật)",
+    "Channels": "Kênh",
+    "All": "Tất cả",
+    "Posts in every channel": "Bài đăng ở mọi kênh",
+    "main: the whole swarm reads it": "main: toàn bộ Swarm đều đọc",
+    "Filter by poster": "Lọc theo người gửi",
+    "Show posts by one member": "Chỉ hiện bài đăng của một thành viên",
+    "From anyone": "Từ bất kỳ ai",
+    "Filter by recipient": "Lọc theo người nhận",
+    "Show posts that call on one member": "Chỉ hiện bài đăng gọi tên một thành viên",
+    "To anyone": "Tới bất kỳ ai",
+    "To no one": "Không nhắc ai",
+    "To @all": "Tới @all",
+    "Filter by channel": "Lọc theo kênh",
+    "Show posts in one channel": "Chỉ hiện bài đăng trong một kênh",
+    "All channels": "Tất cả kênh",
+    "all channels": "tất cả kênh",
+    "Keep the newest post in view": "Giữ bài đăng mới nhất trong khung nhìn",
+    "Follow": "Theo dõi",
+    "Show or hide each member's posts": "Hiện hoặc ẩn bài đăng của từng thành viên",
+    "Latest": "Mới nhất",
+    "New": "Mới",
+    "Show more": "Xem thêm",
+    "Show less": "Thu gọn",
+    "No posts match": "Không có bài đăng khớp",
+    "Try a different search or member filter.": "Thử từ khóa tìm kiếm hoặc bộ lọc thành viên khác.",
+    "Clear filters": "Xóa bộ lọc",
+    "No posts yet": "Chưa có bài đăng",
+    "Posts to the swarm board will appear here as members talk.": "Bài đăng lên bảng tin Swarm sẽ hiển thị tại đây khi các thành viên trao đổi.",
+    "Not on the roster": "Không có trong danh sách",
+    "Replay": "Phát lại",
+    "Jump to start": "Về đầu",
+    "Previous post (←)": "Bài đăng trước (←)",
+    "Previous post": "Bài đăng trước",
+    "Play / pause replay (space)": "Phát / tạm dừng phát lại (Space)",
+    "Play replay": "Phát lại",
+    "Pause replay": "Tạm dừng phát lại",
+    "Next post (→)": "Bài đăng sau (→)",
+    "Next post": "Bài đăng sau",
+    "Replay position": "Vị trí phát lại",
+    "Scrub through board posts": "Kéo để xem qua các bài đăng trên bảng tin",
+    "Show everything and follow live": "Hiện tất cả và theo dõi trực tiếp",
+    "Graph view": "Xem đồ thị",
+    "Hive": "Tổ ong",
+    "Threads as cells, with each worker where it works": "Các luồng dạng ô tổ ong, hiển thị nơi từng thành viên đang làm việc",
+    "Mentions": "@mention",
+    "Who @mentions whom": "Ai @mention ai",
+    "Hide killed and inactive members from the graph": "Ẩn thành viên đã kết thúc và không hoạt động khỏi đồ thị",
+    "Hide inactive": "Ẩn không hoạt động",
+    "Draw @all as an edge to every member": "Vẽ @all thành cạnh nối tới mọi thành viên",
+    "Expand @all": "Mở rộng @all",
+    "Replay pacing": "Nhịp phát lại",
+    "Even pacing": "Nhịp đều",
+    "Real-time gaps": "Khoảng cách thực",
+    "Replay speed": "Tốc độ phát lại",
+    "Export graph replay as an animated GIF": "Xuất bản phát lại đồ thị thành ảnh GIF động",
+    "Export GIF": "Xuất GIF",
+    "Exporting…": "Đang xuất…",
+    "Nothing to export yet.": "Chưa có gì để xuất.",
+    "Could not download GIF from embedded pane.": "Không thể tải xuống GIF từ khung nhúng.",
+    "Could not export GIF.": "Không thể xuất GIF.",
+    "@mention, width = count": "@mention, độ rộng = số lượt",
+    "via @all": "qua @all",
+    "posted with no mention": "đăng không nhắc ai",
+    "@all posts, drawn by Expand @all": "bài đăng @all, vẽ bởi Mở rộng @all",
+    "Close preview": "Đóng xem trước",
+    "Close": "Đóng",
+    "Exported swarm graph replay": "Bản phát lại đồ thị Swarm đã xuất",
+    "Right-click image to save, or open in a new tab.": "Nhấp chuột phải vào ảnh để lưu hoặc mở trong tab mới.",
+    "Open in new tab": "Mở trong tab mới",
+    "Zoom": "Thu phóng",
+    "Zoom out": "Thu nhỏ",
+    "Zoom in": "Phóng to",
+    "Fit the whole swarm": "Thu vừa toàn bộ Swarm",
+    "Where each worker is, by thread": "Vị trí từng thành viên, theo luồng",
+    "Tasks done": "Tác vụ đã xong",
+    "Message just sent": "Tin nhắn vừa gửi",
+    "Waiting on": "Đang chờ",
+    "No one is on this thread yet.": "Chưa có ai trong luồng này.",
+    "File": "Tệp",
+    "Copy to clipboard": "Sao chép vào khay nhớ tạm",
+    "Copy": "Sao chép",
+    "Copied": "Đã sao chép",
+    "Copy failed": "Sao chép thất bại",
+    "Active": "Hoạt động",
+    "Waiting": "Đang chờ",
+    "Killed": "Đã kết thúc",
+    "Working": "Đang làm việc",
+    "Retired": "Đã nghỉ",
+    "Stuck": "Bị kẹt",
+    "Error": "Lỗi",
+    "Standing by": "Chờ sẵn",
+    "Resting": "Đang nghỉ",
+    "Team": "Nhóm",
+    "Active: mid-turn (thinking, running a tool, or waiting on the model)": "Hoạt động: đang giữa lượt (suy nghĩ, chạy công cụ hoặc chờ model)",
+    "Waiting: turn ended, asleep on the board until a post wakes it": "Đang chờ: hết lượt, ngủ trên bảng tin đến khi có bài đăng đánh thức",
+    "Killed: removed from the swarm": "Đã kết thúc: đã gỡ khỏi Swarm",
+    "The team": "Nhóm",
+    "Coordinator": "Coordinator",
+    "Coordinator · Working": "Coordinator · Đang làm việc",
+    "Blocked": "Bị chặn",
+    "Running": "Đang chạy",
+    "Planned next": "Dự kiến tiếp theo",
+    "Done": "Đã xong",
+    "Goal": "Mục tiêu",
+    "Threads": "Các luồng",
+    "Now": "Hiện tại",
+    "Progress": "Tiến độ",
+    "Compare with now": "So sánh với hiện tại",
+    "Hide compare": "Ẩn so sánh",
+    "Open full timeline": "Mở toàn bộ dòng thời gian",
+    "Nothing blocked": "Không có mục bị chặn",
+    "Needs you": "Cần bạn xử lý",
+    "Waiting on @coordinator": "Đang chờ @coordinator",
+    "Nothing waiting": "Không có mục đang chờ",
+    "Nothing stuck": "Không có mục bị kẹt",
+    "Nothing needs you": "Không có mục cần bạn xử lý",
+    "Nothing running": "Không có mục đang chạy",
+    "Nothing planned": "Không có dự kiến tiếp",
+    "Moving": "Đang tiến triển",
+    "Not started": "Chưa bắt đầu",
+    "In review": "Đang duyệt",
+    "Other": "Khác",
+    "Tasks": "Tác vụ",
+    "tasks done": "tác vụ đã xong",
+    "thread": "luồng",
+    "threads": "luồng",
+    "No tasks completed yet.": "Chưa hoàn thành tác vụ nào.",
+    "Swarm stalled — no agents working": "Swarm bị đình trệ — không có Agent nào đang làm việc",
+    "Search members": "Tìm thành viên",
+    "seen just now": "vừa hoạt động",
+    "All workers": "Mọi thành viên",
+    "Filter by worker": "Lọc theo thành viên",
+    "Compare then and now": "So sánh lúc đó và hiện tại",
+    "Scrub through progress": "Kéo để xem qua tiến độ",
+    "Previous": "Trước",
+    "Next": "Tiếp",
+    "Frames": "Khung hình",
+    "Your swarm is starting": "Swarm đang khởi động",
+    "One goal": "Một mục tiêu",
+    "The coordinator splits it into tasks.": "Coordinator sẽ chia mục tiêu thành các tác vụ.",
+    "Many workers": "Nhiều thành viên",
+    "Each takes a task, and they run in parallel.": "Mỗi thành viên nhận một tác vụ và chạy song song.",
+    "One board": "Một bảng tin",
+    "Updates land here. You step in only when asked.": "Các cập nhật đều về đây. Chỉ can thiệp khi được yêu cầu.",
+    "Waiting for the first update": "Đang chờ cập nhật đầu tiên",
+    "done": "đã xong",
+    "queued": "đang xếp hàng",
+    "running": "đang chạy",
+    "blocked": "bị chặn"
+  },
+  "patterns": [
+    {
+      "regex": "^(\\d+) of (\\d+) tasks done$",
+      "replacement": "$1 / $2 tác vụ đã xong"
+    },
+    {
+      "regex": "^(\\d+) of (\\d+) done$",
+      "replacement": "$1 / $2 đã xong"
+    },
+    {
+      "regex": "^(\\d+)/(\\d+) done$",
+      "replacement": "$1/$2 đã xong"
+    },
+    {
+      "regex": "^(\\d+) of (\\d+)$",
+      "replacement": "$1 / $2"
+    },
+    {
+      "regex": "^Up next · (\\d+)$",
+      "replacement": "Tiếp theo · $1"
+    },
+    {
+      "regex": "^\\+(\\d+) more$",
+      "replacement": "+$1 mục nữa"
+    },
+    {
+      "regex": "^(\\d+) needs? you$",
+      "replacement": "$1 cần bạn xử lý"
+    },
+    {
+      "regex": "^(\\d+) in review$",
+      "replacement": "$1 đang duyệt"
+    },
+    {
+      "regex": "^(\\d+) threads? open$",
+      "replacement": "$1 luồng đang mở"
+    },
+    {
+      "regex": "^(\\d+) active$",
+      "replacement": "$1 đang hoạt động"
+    },
+    {
+      "regex": "^(\\d+) stuck$",
+      "replacement": "$1 bị kẹt"
+    },
+    {
+      "regex": "^(\\d+) waiting on @([A-Za-z0-9_.-]+)$",
+      "replacement": "$1 mục đang chờ @$2"
+    },
+    {
+      "regex": "^Waiting on @([A-Za-z0-9_.-]+)$",
+      "replacement": "Đang chờ @$1"
+    },
+    {
+      "regex": "^Waiting on (\\d+)$",
+      "replacement": "Đang chờ $1 thành viên"
+    },
+    {
+      "regex": "^Working for @([A-Za-z0-9_.-]+)$",
+      "replacement": "Đang làm việc cho @$1"
+    },
+    {
+      "regex": "^(\\d+) working$",
+      "replacement": "$1 đang làm việc"
+    },
+    {
+      "regex": "^(\\d+) waiting$",
+      "replacement": "$1 đang chờ"
+    },
+    {
+      "regex": "^(\\d+) done$",
+      "replacement": "$1 đã xong"
+    },
+    {
+      "regex": "^(\\d+) bees?$",
+      "replacement": "$1 thành viên"
+    },
+    {
+      "regex": "^(\\d+) posts?$",
+      "replacement": "$1 bài đăng"
+    },
+    {
+      "regex": "^over ([0-9a-zA-Z .<>]+)$",
+      "replacement": "trong $1"
+    },
+    {
+      "regex": "^of (\\d+)$",
+      "replacement": "/ $1"
+    },
+    {
+      "regex": "^of (\\d+) · #(\\d+) at ([^()]+) \\(\\+([^)]+)\\)$",
+      "replacement": "/ $1 · #$2 lúc $3 (+$4)"
+    },
+    {
+      "regex": "^read #(\\d+) · updated ([0-9a-zA-Z .<>]+ ago)$",
+      "replacement": "đã đọc tới #$1 · cập nhật $2"
+    },
+    {
+      "regex": "^read #(\\d+)$",
+      "replacement": "đã đọc tới #$1"
+    },
+    {
+      "regex": "^Narrator read up to #(\\d+) of (\\d+)$",
+      "replacement": "Narrator đã đọc tới #$1 / $2"
+    },
+    {
+      "regex": "^(\\d+) posts? since the view was updated$",
+      "replacement": "$1 bài đăng kể từ khi cập nhật khung xem"
+    },
+    {
+      "regex": "^overview · from the narrator['’]s notes · view\\.html is over 64 KB$",
+      "replacement": "tổng quan · từ ghi chú của Narrator · view.html vượt quá 64 KB"
+    },
+    {
+      "regex": "^overview · from the narrator['’]s notes · no view\\.html yet$",
+      "replacement": "tổng quan · từ ghi chú của Narrator · chưa có view.html"
+    },
+    {
+      "regex": "^overview · from the narrator['’]s notes · loading the narrator view$",
+      "replacement": "tổng quan · từ ghi chú của Narrator · đang tải khung xem Narrator"
+    },
+    {
+      "regex": "^overview · from the narrator['’]s notes · the narrator['’]s view failed \\(([^)]+)\\)$",
+      "replacement": "tổng quan · từ ghi chú của Narrator · tải khung xem Narrator thất bại ($1)"
+    },
+    {
+      "regex": "^([A-Za-z0-9_.-]+) \\(you\\)$",
+      "replacement": "$1 (bạn)"
+    },
+    {
+      "regex": "^Exporting (\\d+)%$",
+      "replacement": "Đang xuất $1%"
+    },
+    {
+      "regex": "^(\\d+) frames? · ([0-9.]+ (?:B|KB|MB))$",
+      "replacement": "$1 khung hình · $2"
+    },
+    {
+      "regex": "^Exported ([^\\n(]+) \\(([^)]+)\\)$",
+      "replacement": "Đã xuất $1 ($2)"
+    },
+    {
+      "regex": "^GIF ready \\(([^)]+)\\) — right-click image to save\\.$",
+      "replacement": "GIF đã sẵn sàng ($1) — nhấp chuột phải vào ảnh để lưu."
+    },
+    {
+      "regex": "^Download ([^\\n]+)$",
+      "replacement": "Tải xuống $1"
+    },
+    {
+      "regex": "^last seen (\\d+)m ago$",
+      "replacement": "hoạt động $1 phút trước"
+    },
+    {
+      "regex": "^last seen (\\d+)h ago$",
+      "replacement": "hoạt động $1 giờ trước"
+    },
+    {
+      "regex": "^last seen (\\d+)d ago$",
+      "replacement": "hoạt động $1 ngày trước"
+    },
+    {
+      "regex": "^Now · (\\d+) / (\\d+)$",
+      "replacement": "Hiện tại · $1 / $2"
+    },
+    {
+      "regex": "^Go to #(\\d+) on the Board$",
+      "replacement": "Đi tới #$1 trên Bảng tin"
+    },
+    {
+      "regex": "^Posted in #([A-Za-z0-9_.-]+); click to show only #[A-Za-z0-9_.-]+$",
+      "replacement": "Đăng trong #$1; nhấp để chỉ hiện #$1"
+    },
+    {
+      "regex": "^Everyone in #([A-Za-z0-9_.-]+)$",
+      "replacement": "Mọi người trong #$1"
+    },
+    {
+      "regex": "^#([A-Za-z0-9_.-]+) is archived: this addresses nobody$",
+      "replacement": "#$1 đã lưu trữ: không gửi tới ai"
+    },
+    {
+      "regex": "^Runs on ([^\\n]+)$",
+      "replacement": "Chạy trên $1"
+    },
+    {
+      "regex": "^Open @([A-Za-z0-9_.-]+)$",
+      "replacement": "Mở @$1"
+    },
+    {
+      "regex": "^Opening ([A-Za-z0-9_.-]+)'s conversation needs the app\\.$",
+      "replacement": "Cần có ứng dụng để mở cuộc trò chuyện của $1."
+    },
+    {
+      "regex": "^Remote · (\\d+) machines?$",
+      "replacement": "Từ xa · $1 máy"
+    },
+    {
+      "regex": "^Remote · reconnecting$",
+      "replacement": "Từ xa · đang kết nối lại"
+    },
+    {
+      "regex": "^Remote · connecting$",
+      "replacement": "Từ xa · đang kết nối"
+    },
+    {
+      "regex": "^Remote · unavailable$",
+      "replacement": "Từ xa · không khả dụng"
+    },
+    {
+      "regex": "^([^·\\n]+) · (\\d+) machines?$",
+      "replacement": "$1 · $2 máy"
+    },
+    {
+      "regex": "^([^·\\n]+) · reconnecting$",
+      "replacement": "$1 · đang kết nối lại"
+    },
+    {
+      "regex": "^([^·\\n]+) · connecting$",
+      "replacement": "$1 · đang kết nối"
+    },
+    {
+      "regex": "^([^·\\n]+) · unavailable$",
+      "replacement": "$1 · không khả dụng"
+    }
+  ],
+  "optionPatterns": [
+    {
+      "regex": "^From ([^\\n]+)$",
+      "replacement": "Từ $1"
+    },
+    {
+      "regex": "^To ([^\\n]+)$",
+      "replacement": "Tới $1"
+    },
+    {
+      "regex": "^#([A-Za-z0-9_.-]+) \\(archived\\)$",
+      "replacement": "#$1 (đã lưu trữ)"
+    }
+  ],
+  "protectedUiKeys": {
+    "team": "Nhóm",
+    "lead": "Coordinator",
+    "blocked": "Bị chặn",
+    "running": "Đang chạy",
+    "planned": "Dự kiến tiếp theo",
+    "done": "Đã xong",
+    "more": "+{n} mục nữa",
+    "goal": "Mục tiêu",
+    "threads": "Các luồng",
+    "now": "Hiện tại",
+    "progress": "Tiến độ",
+    "compare": "So sánh với hiện tại",
+    "expand": "Mở toàn bộ dòng thời gian",
+    "none_blocked": "Không có mục bị chặn",
+    "needs": "Cần bạn xử lý",
+    "waiting": "Đang chờ @coordinator",
+    "stuck": "Bị kẹt",
+    "none_waiting": "Không có mục đang chờ",
+    "none_stuck": "Không có mục bị kẹt",
+    "none_needs": "Không có mục cần bạn xử lý",
+    "none_running": "Không có mục đang chạy",
+    "none_planned": "Không có dự kiến tiếp"
+  }
+}
