@@ -42,7 +42,12 @@ const ROOT_DIR = path.resolve(__dirname, '..');
 const SERVICE_FILE = path.resolve(__dirname, '../vendor/sidebar-studio/sidebar-service.mjs');
 const STATE_MACHINE_FILE = path.resolve(__dirname, '../vendor/sidebar-studio/state-machine.mjs');
 const LIVE_ADAPTER_FILE = path.resolve(__dirname, '../vendor/sidebar-studio/live-host-adapter.mjs');
+const CLIENT_MODALS_FILE = path.resolve(__dirname, '../vendor/sidebar-studio/sidebar-client-modals.js');
 const CLIENT_FILE = path.resolve(__dirname, '../vendor/sidebar-studio/sidebar-client.js');
+const runSidebarClientWithModals = (clientSrc, ctx) => {
+  vm.runInNewContext(fs.readFileSync(CLIENT_MODALS_FILE, 'utf8'), ctx);
+  vm.runInNewContext(clientSrc, ctx);
+};
 
 function makeTempEnv(prefix = 'ag-prism-sbv2-') {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), prefix));
@@ -2255,7 +2260,7 @@ test('v2 sidebar-client enforces zero-empty-screen circuit breaker, honest non-f
   win.window = win;
   win.globalThis = win;
 
-  vm.runInNewContext(clientSrc, {
+  runSidebarClientWithModals(clientSrc, {
     window: win,
     globalThis: win,
     document: doc,
@@ -2495,7 +2500,7 @@ test('v2 sidebar-client bridges real native 4-getter PSP protobuf enums and lsCl
     getComputedStyle: () => ({ position: 'relative' }),
     __agPrismSidebarBridge: { isOnline: () => false, call: async () => ({ ok: false }) },
   };
-  vm.runInNewContext(clientCode, {
+  runSidebarClientWithModals(clientCode, {
     window: win,
     globalThis: win,
     document: doc,
@@ -2832,7 +2837,7 @@ test('v2 sidebar-client enforces web-like Knowledge/Spark MCP+hooks+tools isolat
       }),
     },
   };
-  vm.runInNewContext(clientCode, {
+  runSidebarClientWithModals(clientCode, {
     window: win,
     globalThis: win,
     document: doc,
@@ -3067,7 +3072,7 @@ test('v2 sidebar-client dynamically resolves plugin/MCP whitelists and honors Pu
       }),
     },
   };
-  vm.runInNewContext(clientCode, {
+  runSidebarClientWithModals(clientCode, {
     window: win,
     globalThis: win,
     document: doc,
@@ -3936,7 +3941,7 @@ test('Issue #78 + PR #77: sidebar-client matches data-ag-cs-theme=light, body.th
   };
   sandbox.window = sandbox;
   sandbox.globalThis = sandbox;
-  vm.runInNewContext(clientSrc, sandbox);
+  runSidebarClientWithModals(clientSrc, sandbox);
   await new Promise((r) => setTimeout(r, 120));
 
   assert.equal(sandbox.__agPrismSidebar.getState().engaged, true, 'sidebar studio must engage in mock host');
@@ -4235,7 +4240,7 @@ test('PR #154: lock unavailable/zero-quota models, auto-pick first available, to
   };
   sandbox.window = sandbox;
   sandbox.globalThis = sandbox;
-  vm.runInNewContext(clientSrc, sandbox);
+  runSidebarClientWithModals(clientSrc, sandbox);
   await new Promise((r) => setTimeout(r, 120));
 
   try {
@@ -4348,4 +4353,252 @@ test('Wave 2+3 macOS parity: SidebarStudioService pickFolder passes AG_PRISM_PIC
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
+});
+
+test('sidebar-client-modals.js: all 6 modal/export workflows (policy Reset/Save, rename, delete session/folder/spark navigatedFallback, markdown export) + compiled Ch3 bundle & teardown', async () => {
+  const modalsMod = require(CLIENT_MODALS_FILE);
+  assert.equal(typeof modalsMod.createModals, 'function', 'sidebar-client-modals.js must export createModals');
+
+  const makeEl = (tag, cls = '', text = '') => {
+    const attrs = new Map();
+    const classes = new Set(String(cls || '').split(/\s+/).filter(Boolean));
+    const listeners = new Map();
+    const node = {
+      tagName: String(tag).toUpperCase(),
+      type: '',
+      value: '',
+      placeholder: '',
+      disabled: false,
+      href: '',
+      download: '',
+      isConnected: true,
+      textContent: String(text || ''),
+      children: [],
+      parentElement: null,
+      clicked: false,
+      focused: false,
+      selected: false,
+      classList: {
+        add: (...xs) => xs.forEach((x) => classes.add(x)),
+        remove: (...xs) => xs.forEach((x) => classes.delete(x)),
+        contains: (x) => classes.has(x),
+      },
+      setAttribute: (k, v) => attrs.set(String(k), String(v)),
+      getAttribute: (k) => (attrs.has(String(k)) ? attrs.get(String(k)) : null),
+      appendChild: (ch) => { ch.parentElement = node; node.children.push(ch); return ch; },
+      addEventListener: (t, fn) => {
+        if (!listeners.has(t)) listeners.set(t, []);
+        listeners.get(t).push(fn);
+      },
+      dispatch: async (t, ev = {}) => {
+        const evt = { type: t, target: node, prevented: false, preventDefault() { this.prevented = true; }, ...ev };
+        for (const fn of [...(listeners.get(t) || [])]) await fn(evt);
+        return evt;
+      },
+      click: () => { node.clicked = true; return node.dispatch('click'); },
+      focus: () => { node.focused = true; },
+      select: () => { node.selected = true; },
+      querySelectorAll: (sel) => {
+        const out = [];
+        const walk = (n) => {
+          for (const ch of n.children || []) {
+            if (
+              (sel.startsWith('.') && ch.classList.contains(sel.slice(1))) ||
+              ch.tagName === sel.toUpperCase()
+            ) out.push(ch);
+            walk(ch);
+          }
+        };
+        walk(node);
+        return out;
+      },
+    };
+    return node;
+  };
+  const clearNode = (n) => { n.children.length = 0; };
+
+  const rpcCalls = [];
+  const toasts = [];
+  const navCalls = [];
+  let syncChromeCalls = 0;
+  let catalogSyncCalls = 0;
+  let activeModal = null;
+  let modalClosedCount = 0;
+
+  const DEFAULT_CHAT_POLICY = {
+    pure: { webSearch: true, imageAndFiles: true, keepUserRules: true, zeroTools: false, allowedPlugins: [], allowedMcps: [] },
+    spark: { fileAccess: true, schedule: false, webSearch: true, imageAndFiles: true, keepUserRules: true, sandbox: false, allowedPlugins: [], allowedMcps: [] },
+    showTelemetryAboveComposer: true,
+    showStarterChips: true,
+  };
+  let curPolicy = {
+    pure: { webSearch: false, imageAndFiles: false, keepUserRules: false, zeroTools: true, allowedPlugins: ['p1'], allowedMcps: ['m1'] },
+    spark: { fileAccess: false, schedule: true, webSearch: false, imageAndFiles: false, keepUserRules: false, sandbox: true, allowedPlugins: ['p1'], allowedMcps: ['m1'] },
+    showTelemetryAboveComposer: false,
+    showStarterChips: false,
+  };
+  const hostCaps = {
+    loaded: true,
+    plugins: [{ name: 'p1', displayName: 'Plugin One', description: 'Desc', isBuiltin: true, hasMcp: true, hasHooks: true }],
+    mcps: [{ serverName: 'm1', toolCount: 3, status: 2, pluginName: 'p1' }],
+  };
+  let lsWrapRes = { markdown: '# Exported Chat\nHello' };
+  let lsClientRes = null;
+  const modals = modalsMod.createModals({
+    T: (k, ...args) => (args.length ? `${k}:${args.join(',')}` : k),
+    el: makeEl,
+    clearNode,
+    makeMonoSvg: (name) => makeEl('svg', `ico-${name}`),
+    openModal: (builder) => {
+      const box = makeEl('div', 'ag-prism-modal');
+      activeModal = box;
+      const close = () => { modalClosedCount += 1; box.isConnected = false; activeModal = null; };
+      builder(box, close);
+    },
+    callDaemonRpc: async (action, payload) => {
+      rpcCalls.push({ action, payload });
+      return { ok: true, result: { navigatedFallback: true } };
+    },
+    showToast: (msg) => toasts.push(msg),
+    DEFAULT_CHAT_POLICY,
+    navigateHostRoute: (route) => navCalls.push(route),
+    getEffectiveChatPolicy: () => curPolicy,
+    getHostLsClient: () => (lsClientRes !== null ? { convertTrajectoryToMarkdown: async () => lsClientRes } : null),
+    getHost: () => ({ lsWrapper: lsWrapRes !== null ? { convertTrajectoryToMarkdown: async () => { if (lsWrapRes instanceof Error) throw lsWrapRes; return lsWrapRes; } } : null }),
+    getHostCapabilities: () => hostCaps,
+    getActiveModal: () => activeModal,
+    refreshHostCapabilities: async () => hostCaps,
+    scheduleCatalogSync: () => { catalogSyncCalls += 1; },
+    syncChatComposerChrome: () => { syncChromeCalls += 1; },
+  });
+
+  // 1) openChatPolicyModal: tab switch, Reset to Default (DEFAULT_CHAT_POLICY), and Save RPC
+  modals.openChatPolicyModal('pure');
+  assert.ok(activeModal, 'openChatPolicyModal must mount modal box');
+  const policyBtns = activeModal.querySelectorAll('.ag-prism-modal-btn');
+  const resetBtn = policyBtns.find((b) => b.textContent === 'resetDefault');
+  const savePolicyBtn = policyBtns.find((b) => b.textContent === 'saveAndApply');
+  const tabs = activeModal.querySelectorAll('.ag-prism-policy-tab');
+  assert.equal(tabs.length, 2);
+  await tabs[1].click(); // switch to spark tab
+  assert.equal(tabs[1].getAttribute('data-active'), '1');
+  await resetBtn.click(); // P0-2 regression: must use DEFAULT_CHAT_POLICY without ReferenceError
+  await savePolicyBtn.click();
+  assert.equal(rpcCalls[0].action, 'set-prefs');
+  assert.deepEqual(rpcCalls[0].payload.patch.chatPolicy.pure, DEFAULT_CHAT_POLICY.pure);
+  assert.deepEqual(rpcCalls[0].payload.patch.chatPolicy.spark, DEFAULT_CHAT_POLICY.spark);
+  assert.equal(rpcCalls[0].payload.patch.chatPolicy.showTelemetryAboveComposer, true);
+  assert.equal(syncChromeCalls, 1);
+  assert.ok(toasts.includes('savedToast'));
+
+  // 2) openRenameModal: ignores blank input, trims valid input on Enter/click, closes on Escape
+  const submittedNames = [];
+  modals.openRenameModal('Rename', '  Old  ', 'Placeholder', (v) => submittedNames.push(v));
+  const renInp = activeModal.querySelectorAll('input')[0];
+  renInp.value = '   ';
+  await renInp.dispatch('keydown', { key: 'Enter' });
+  assert.deepEqual(submittedNames, [], 'Blank rename input must not submit');
+  renInp.value = '  Renamed Session  ';
+  await renInp.dispatch('keydown', { key: 'Enter' });
+  assert.deepEqual(submittedNames, ['Renamed Session']);
+  modals.openRenameModal('Rename', 'Keep', '', (v) => submittedNames.push(v));
+  await activeModal.querySelectorAll('input')[0].dispatch('keydown', { key: 'Escape' });
+  assert.equal(activeModal, null, 'Escape must close rename modal');
+
+  // 3) openDeleteSessionModal: archive & delete both trigger navigateHostRoute('/') on navigatedFallback (P0-3)
+  modals.openDeleteSessionModal({ cascadeId: 'c-1', title: 'Chat 1', archived: false });
+  const archBtn = activeModal.querySelectorAll('.ag-prism-modal-btn').find((b) => b.getAttribute('data-variant') === 'primary');
+  await archBtn.click();
+  assert.equal(rpcCalls[rpcCalls.length - 1].action, 'archive-chat-session');
+  assert.equal(navCalls.length, 1);
+  assert.equal(navCalls[0], '/');
+
+  modals.openDeleteSessionModal({ cascadeId: 'c-2', title: 'Chat 2', archived: true });
+  const delBtn = activeModal.querySelectorAll('.ag-prism-modal-btn').find((b) => b.getAttribute('data-variant') === 'danger');
+  await delBtn.click();
+  assert.equal(rpcCalls[rpcCalls.length - 1].action, 'delete-chat-session');
+  assert.equal(navCalls.length, 2);
+  assert.equal(catalogSyncCalls, 1);
+
+  // 4) openDeleteFolderModal (empty + non-empty) & 5) openDeleteSparkModal (empty + non-empty)
+  modals.openDeleteFolderModal({ id: 'kf-empty', name: 'Empty', items: [] });
+  await activeModal.querySelectorAll('.ag-prism-modal-btn').find((b) => b.getAttribute('data-variant') === 'danger').click();
+  await new Promise((r) => setTimeout(r, 10));
+  assert.equal(rpcCalls[rpcCalls.length - 1].action, 'delete-knowledge-folder');
+  assert.equal(rpcCalls[rpcCalls.length - 1].payload.childAction, 'move-to-root');
+  assert.equal(navCalls.length, 3);
+
+  modals.openDeleteFolderModal({ id: 'kf-full', name: 'Full', items: [{ cascadeId: 'a' }] });
+  await activeModal.querySelectorAll('.ag-prism-modal-btn').find((b) => b.getAttribute('data-variant') === 'danger').click();
+  await new Promise((r) => setTimeout(r, 10));
+  assert.equal(rpcCalls[rpcCalls.length - 1].payload.childAction, 'delete');
+  assert.equal(navCalls.length, 4);
+
+  modals.openDeleteSparkModal({ id: 'sp-empty', name: 'EmptyWS', items: [] });
+  await activeModal.querySelectorAll('.ag-prism-modal-btn').find((b) => b.getAttribute('data-variant') === 'danger').click();
+  await new Promise((r) => setTimeout(r, 10));
+  assert.equal(rpcCalls[rpcCalls.length - 1].action, 'unlink-spark-project');
+  assert.equal(rpcCalls[rpcCalls.length - 1].payload.childAction, 'unbind');
+  assert.equal(navCalls.length, 5);
+
+  modals.openDeleteSparkModal({ id: 'sp-full', name: 'FullWS', items: [{ cascadeId: 'b' }] });
+  await activeModal.querySelectorAll('.ag-prism-modal-btn').find((b) => b.getAttribute('data-variant') === 'danger').click();
+  await new Promise((r) => setTimeout(r, 10));
+  assert.equal(rpcCalls[rpcCalls.length - 1].payload.childAction, 'delete');
+  assert.equal(navCalls.length, 6);
+
+  // 6) exportChatMarkdown: success (clipboard + Blob download), empty fallback, and error handling
+  const prevDoc = globalThis.document;
+  const prevNav = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  const prevUrl = globalThis.URL;
+  const prevBlob = globalThis.Blob;
+  let copiedMd = '';
+  let downloadedAnchor = null;
+  let createdBlobUrls = 0;
+  try {
+    globalThis.document = { createElement: (t) => { downloadedAnchor = makeEl(t); return downloadedAnchor; } };
+    Object.defineProperty(globalThis, 'navigator', {
+      configurable: true,
+      value: { clipboard: { writeText: async (s) => { copiedMd = s; } } },
+    });
+    globalThis.Blob = class MockBlob { constructor(parts, opts) { this.parts = parts; this.opts = opts; } };
+    globalThis.URL = { createObjectURL: () => { createdBlobUrls += 1; return 'blob:md-1'; }, revokeObjectURL: () => {} };
+
+    await modals.exportChatMarkdown({ cascadeId: 'c-exp', title: 'Report: A/B*?' });
+    assert.equal(copiedMd, '# Exported Chat\nHello');
+    assert.equal(createdBlobUrls, 1);
+    assert.equal(downloadedAnchor.clicked, true);
+    assert.equal(downloadedAnchor.download, 'Report_ A_B__.md');
+    assert.equal(toasts[toasts.length - 1], 'exportOk');
+
+    lsWrapRes = null;
+    lsClientRes = '';
+    await modals.exportChatMarkdown({ cascadeId: 'c-empty', title: 'Empty' });
+    assert.equal(toasts[toasts.length - 1], 'exportEmpty');
+
+    lsWrapRes = new Error('ls offline');
+    await modals.exportChatMarkdown({ cascadeId: 'c-err', title: 'Err' });
+    assert.equal(toasts[toasts.length - 1], 'exportFail');
+  } finally {
+    if (prevDoc === undefined) delete globalThis.document; else globalThis.document = prevDoc;
+    if (prevNav) Object.defineProperty(globalThis, 'navigator', prevNav); else delete globalThis.navigator;
+    globalThis.URL = prevUrl;
+    globalThis.Blob = prevBlob;
+  }
+  assert.ok(modalClosedCount >= 7);
+
+  // 7) Compiled Ch3 bundle (separate minification of modals + client) & SIDEBAR_REMOVE_EXPRESSION teardown
+  const cdp = require(path.join(ROOT_DIR, 'cdp.js'));
+  const ch3Expr = cdp.buildSidebarStudioExpression({ ...cdp.DEFAULT_CONFIG, sidebarStudio: 'on', language: 'en' }, { noDiskCache: true });
+  assert.ok(ch3Expr.includes('__agPrismSidebarModals'), 'Compiled Ch3 bundle must embed sidebar-client-modals.js');
+  assert.doesNotThrow(() => new vm.Script(ch3Expr), 'Compiled Ch3 bundle must parse cleanly');
+  const teardownSb = {
+    document: { documentElement: { removeAttribute() {} }, getElementById: () => null, querySelectorAll: () => [] },
+    __agPrismSidebarModals: modalsMod,
+    __agPrismSidebar: { destroy() {} },
+  };
+  teardownSb.window = teardownSb;
+  teardownSb.globalThis = teardownSb;
+  vm.runInNewContext(cdp.SIDEBAR_REMOVE_EXPRESSION, teardownSb);
+  assert.equal(teardownSb.__agPrismSidebarModals, undefined, 'SIDEBAR_REMOVE_EXPRESSION must delete __agPrismSidebarModals');
 });

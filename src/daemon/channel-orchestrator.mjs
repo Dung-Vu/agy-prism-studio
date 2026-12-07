@@ -305,27 +305,32 @@ export class ChannelOrchestrator {
     if (this._fileCheckOverrides.has('sidebar')) return Boolean(this._fileCheckOverrides.get('sidebar')());
     try {
       const p = path.join(this._rootDir, 'vendor', 'sidebar-studio', 'sidebar-client.js');
+      const mp = path.join(this._rootDir, 'vendor', 'sidebar-studio', 'sidebar-client-modals.js');
       let st;
+      let mSt;
       try {
         st = fs.statSync(p);
+        mSt = fs.statSync(mp);
       } catch {
         this._safeSidebarFileCache = { path: p, sig: '', ok: false };
         return false;
       }
-      if (!st.isFile()) {
+      if (!st.isFile() || !mSt.isFile()) {
         this._safeSidebarFileCache = { path: p, sig: '', ok: false };
         return false;
       }
-      const sig = `${st.mtimeMs}:${st.size}:${st.ctimeMs}`;
+      const sig = `${st.mtimeMs}:${st.size}:${st.ctimeMs}|${mSt.mtimeMs}:${mSt.size}:${mSt.ctimeMs}`;
       if (this._safeSidebarFileCache && this._safeSidebarFileCache.path === p && this._safeSidebarFileCache.sig === sig) {
         return this._safeSidebarFileCache.ok;
       }
       const src = fs.readFileSync(p, 'utf8');
+      const modalsSrc = fs.readFileSync(mp, 'utf8');
       const cdp = this.getCdp();
-      const ok =
+      const clientSafe =
         typeof cdp?.isSafeV2SidebarClientSource === 'function'
           ? Boolean(cdp.isSafeV2SidebarClientSource(src))
           : src.includes('SIDEBAR_STUDIO_CLIENT_V2') && !/setPrefValues?/i.test(src);
+      const ok = clientSafe && !/setPrefValues?/i.test(modalsSrc);
       this._safeSidebarFileCache = { path: p, sig, ok };
       return ok;
     } catch {

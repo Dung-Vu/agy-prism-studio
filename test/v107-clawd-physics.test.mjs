@@ -718,6 +718,7 @@ test('mini-crab fast dash uses smooth .1s linear transition (0 steps()) and chas
   };
   vmSandbox.globalThis = vmSandbox;
   vmSandbox.window = vmSandbox;
+  vm.runInNewContext(fs.readFileSync(path.join(ROOT, 'src', 'runtime', 'mascot-rig-core.js'), 'utf8'), vmSandbox);
   vm.runInNewContext(rigSrc, vmSandbox);
   const detRig = vmSandbox.__agDualMascotRig;
   assert.ok(detRig && typeof detRig.mountDualMascotStage === 'function');

@@ -4211,7 +4211,7 @@ export class SidebarStudioService {
           if (expErr && expErr.code !== 1) throw expErr;
         }
       } else if (platform === 'darwin') {
-        await this._execFile('/usr/bin/open', [realPath], { timeout: 15000 });
+        await this._execFile('/usr/bin/open', ['-R', realPath], { timeout: 15000 });
       } else {
         return fail('openDirFailed', { detail: `Unsupported platform: ${platform}` });
       }

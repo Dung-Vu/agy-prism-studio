@@ -27,7 +27,7 @@ const PERIODIC_PICKER_ALL_GLOBALS_STR =
   '__agPeriodic2dStyle,__agPeriodic2dView,__agPeriodic2dPicker,' +
   '__agPrismKeyboard3D,__agPrismPeriodicKeyboard3D,__agPrismOledScreen,__agPrismGrainAssets,' +
   '__agPeriodicAudioFx,__agPeriodicModelCatalog,__agPeriodicHostBridge,__agPeriodicOrchLiveBadge,__agPeriodicBentoUi,' +
-  '__agPeriodicPbrGrainAssets,__agPeriodicOledScreen,__agPeriodicKeyboard3D';
+  '__agPeriodicPbrGrainAssets,__agPeriodicOledScreen,__agPeriodicKeyboard3D,__agPeriodicKeyboard3DMath,__agPeriodicKeyboard3DChassis,__agPeriodicKeyboard3DTextures,__agPeriodicPickerDeck';
 
 function createStudioChannelBuilders({ rootDir, readConfig, detectSystemUiLocale, bundleCache }) {
   function readCompiledMascotStageAssets(opts = null) {
@@ -460,7 +460,7 @@ ${CHANNEL_MAIN_FRAME_HOST_GUARD}
     });
   }
 
-  // Ch8 mode-conditioned on-demand bundle: standard packs 7 light 2D modules, keyboard3d packs 9 3D modules, off=''; supports seamless hot-swap
+  // Ch8 mode-conditioned on-demand bundle: standard packs 7 light 2D modules, keyboard3d packs 13 3D modules, off=''; supports seamless hot-swap
   function buildPeriodicPickerExpression(config = null, opts = null) {
     const cfg = config && typeof config === 'object' ? reconcileConfigAliases(config) : readConfig();
     const targetMode = resolvePeriodicPickerMode(cfg);

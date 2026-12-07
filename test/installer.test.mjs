@@ -1034,6 +1034,7 @@ test(
         watcherAsm,
         path.join(ROOT_DIR, 'installer', 'common', 'MiniJson.cs'),
         path.join(ROOT_DIR, 'installer', 'common', 'CdpClient.cs'),
+        path.join(ROOT_DIR, 'installer', 'common', 'WindowsLnkCodec.cs'),
         path.join(ROOT_DIR, 'installer', 'common', 'RuntimeChannels.cs'),
         path.join(ROOT_DIR, 'installer', 'watcher', 'Program.cs'),
         path.join(ROOT_DIR, 'installer', 'watcher', 'FilePicker.cs'),
@@ -1077,6 +1078,7 @@ test(
         setupAsm,
         path.join(ROOT_DIR, 'installer', 'common', 'MiniJson.cs'),
         path.join(ROOT_DIR, 'installer', 'common', 'CdpClient.cs'),
+        path.join(ROOT_DIR, 'installer', 'common', 'WindowsLnkCodec.cs'),
         path.join(ROOT_DIR, 'installer', 'common', 'InstallerStrings.cs'),
         path.join(ROOT_DIR, 'installer', 'common', 'RuntimeChannels.cs'),
         path.join(ROOT_DIR, 'installer', 'common', 'InstallManifest.cs'),
@@ -1423,6 +1425,7 @@ test('Windows C# CdpClient ReconcileConfigAliases (#5) & BuildConfigRefreshExpre
           '/r:System.Net.Http.dll',
           path.join(ROOT_DIR, 'installer', 'common', 'MiniJson.cs'),
           path.join(ROOT_DIR, 'installer', 'common', 'CdpClient.cs'),
+          path.join(ROOT_DIR, 'installer', 'common', 'WindowsLnkCodec.cs'),
           probeCs,
         ],
         { stdio: 'pipe' }
@@ -2001,15 +2004,19 @@ test('Windows C# installer & watcher bilingual vi/en i18n coverage: InstallerI18
     return calls;
   }
 
-  for (const [label, rawSrc] of [
-    ['installer/common/CdpClient.cs', cdpCs],
-    ['installer/common/InstallerStrings.cs', installerStringsCs],
-    ['installer/setup/Program.cs', setupCs],
-    ['installer/watcher/Program.cs', watcherCs],
+  const lnkCodecCs = fs.readFileSync(path.join(ROOT_DIR, 'installer', 'common', 'WindowsLnkCodec.cs'), 'utf8');
+  for (const [label, rawSrc, requireTr] of [
+    ['installer/common/CdpClient.cs', cdpCs, true],
+    ['installer/common/WindowsLnkCodec.cs', lnkCodecCs, false],
+    ['installer/common/InstallerStrings.cs', installerStringsCs, true],
+    ['installer/setup/Program.cs', setupCs, true],
+    ['installer/watcher/Program.cs', watcherCs, true],
   ]) {
     const code = stripCommentsPreserveLines(rawSrc);
     const trCalls = extractTrCalls(code);
-    assert.ok(trCalls.length > 0, `${label} must contain InstallerI18n.Tr/TrFormat calls`);
+    if (requireTr) {
+      assert.ok(trCalls.length > 0, `${label} must contain InstallerI18n.Tr/TrFormat calls`);
+    }
     for (const c of trCalls) {
       assert.ok(c.args.length >= 2, `${label} Tr call missing English arg: ${c.args[0]}`);
       assert.ok(c.args[0].length > 2, `${label} Tr call has empty Vietnamese arg for: ${c.args[1]}`);
@@ -2138,6 +2145,7 @@ test(
           '/r:System.Windows.Forms.dll',
           path.join(ROOT_DIR, 'installer', 'common', 'MiniJson.cs'),
           path.join(ROOT_DIR, 'installer', 'common', 'CdpClient.cs'),
+          path.join(ROOT_DIR, 'installer', 'common', 'WindowsLnkCodec.cs'),
           probeCs,
         ],
         { stdio: 'pipe' }
@@ -2453,6 +2461,7 @@ test('Phase 4A P0: C# CdpClient fixes bundleUnchanged/destroy() and static runti
           '/r:System.Windows.Forms.dll',
           path.join(ROOT_DIR, 'installer', 'common', 'MiniJson.cs'),
           path.join(ROOT_DIR, 'installer', 'common', 'CdpClient.cs'),
+          path.join(ROOT_DIR, 'installer', 'common', 'WindowsLnkCodec.cs'),
           path.join(ROOT_DIR, 'installer', 'common', 'RuntimeChannels.cs'),
           probeCs,
         ],
@@ -2616,6 +2625,7 @@ test(
           '/r:System.Net.Http.dll',
           path.join(ROOT_DIR, 'installer', 'common', 'MiniJson.cs'),
           path.join(ROOT_DIR, 'installer', 'common', 'CdpClient.cs'),
+          path.join(ROOT_DIR, 'installer', 'common', 'WindowsLnkCodec.cs'),
           probeCs,
         ],
         { stdio: 'pipe' }
@@ -2811,6 +2821,7 @@ test(
           '/r:System.Windows.Forms.dll',
           path.join(ROOT_DIR, 'installer', 'common', 'MiniJson.cs'),
           path.join(ROOT_DIR, 'installer', 'common', 'CdpClient.cs'),
+          path.join(ROOT_DIR, 'installer', 'common', 'WindowsLnkCodec.cs'),
           path.join(ROOT_DIR, 'installer', 'common', 'InstallManifest.cs'),
           probeCs,
         ],
@@ -2960,6 +2971,7 @@ test(
           '/r:System.Net.Http.dll',
           path.join(ROOT_DIR, 'installer', 'common', 'MiniJson.cs'),
           path.join(ROOT_DIR, 'installer', 'common', 'CdpClient.cs'),
+          path.join(ROOT_DIR, 'installer', 'common', 'WindowsLnkCodec.cs'),
           probeCs,
         ],
         { stdio: 'pipe' }

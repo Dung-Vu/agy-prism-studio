@@ -399,6 +399,7 @@ function createMiniDom() {
 test('1) dual-mascot-rig: typing keeps Canvas rc frame cache 100% hit (0 redraws), coalesces burst keys in 1 rAF, GPU-nods via translate3d, and reads <=4 tail chars for ?/!', () => {
   const env = createMiniDom();
   const rigSrc = fs.readFileSync(path.join(ROOT, 'dual-mascot-rig.js'), 'utf8');
+  vm.runInNewContext(fs.readFileSync(path.join(ROOT, 'src', 'runtime', 'mascot-rig-core.js'), 'utf8'), env.win);
   vm.runInNewContext(rigSrc, env.win);
   const host = env.makeEl('div', { rect: { left: 0, top: 0, width: 420, height: 60, right: 420, bottom: 60 } });
   env.body.appendChild(host);

@@ -12,6 +12,7 @@ import {
   isBlockedSsrfHost,
   isPrivateOrReservedIp,
   verifyOutboundUrlSafety,
+  pinnedOutboundRequest,
   assertNoSymlink,
   atomicWriteFileExclusiveSync,
 } from '../../src/security/net-guard.mjs';
@@ -606,12 +607,14 @@ export class AiProfileStore {
       throw new Error('Plaintext http:// is blocked for non-loopback endpoints');
     }
 
-    await verifyOutboundUrlSafety(url, {
+    const useCustomFetch =
+      this._hasCustomFetch || (typeof this.fetchImpl === 'function' && this.fetchImpl !== globalThis.fetch);
+    const safety = await verifyOutboundUrlSafety(url, {
       dnsLookup: this._dnsLookup,
-      skipDnsLookup: this._hasCustomFetch && !this._dnsLookup,
+      skipDnsLookup: useCustomFetch && !this._dnsLookup,
       allowPrivateIp: this._allowPrivateIp,
     });
-    if (!this.fetchImpl) throw new Error('Fetch unavailable in runtime');
+    if (useCustomFetch && !this.fetchImpl) throw new Error('Fetch unavailable in runtime');
 
     const { timeoutMs, allowInsecureHttp: _unusedAllowHttp, ...fetchOpts } = opts && typeof opts === 'object' ? opts : {};
     const safeInit = { ...fetchOpts, redirect: 'error' };
@@ -624,7 +627,12 @@ export class AiProfileStore {
     if (managedTimeout) safeInit.signal = managedTimeout.signal;
 
     try {
-      return await this.fetchImpl(url, safeInit);
+      if (useCustomFetch) return await this.fetchImpl(url, safeInit);
+      return await pinnedOutboundRequest(url, safeInit, {
+        safety,
+        dnsLookup: this._dnsLookup,
+        allowPrivateIp: this._allowPrivateIp,
+      });
     } finally {
       if (managedTimeout) managedTimeout.cleanup();
     }

@@ -307,7 +307,7 @@ export function resolveSafeAddonsDir({
 }
 
 // Validate HTTPS allowlist URL (no port/userInfo/traversal, repo-locked hosts).
-export function isTrustedAddonUrl(rawUrl) {
+export function isTrustedAddonUrl(rawUrl, { allowRedirectCdnHosts = true } = {}) {
   if (typeof rawUrl !== 'string') return false;
   const trimmed = rawUrl.trim();
   if (!trimmed || trimmed.length > 4096) return false;
@@ -326,6 +326,8 @@ export function isTrustedAddonUrl(rawUrl) {
 
   const host = u.hostname.toLowerCase();
   if (!TRUSTED_HOST_SET.has(host)) return false;
+  const requiredPrefix = REPO_LOCKED_HOST_PREFIXES[host];
+  if (!allowRedirectCdnHosts && !requiredPrefix) return false;
 
   // Extract raw path portion to block encoded traversal or unnormalized .. segments
   const schemeEnd = trimmed.indexOf('://') + 3;
@@ -340,7 +342,6 @@ export function isTrustedAddonUrl(rawUrl) {
   if (!normPathname || normPathname.includes('\\') || normPathname.includes('\0')) return false;
   if (normPathname.split('/').some((seg) => seg === '..' || seg === '.')) return false;
 
-  const requiredPrefix = REPO_LOCKED_HOST_PREFIXES[host];
   if (requiredPrefix) {
     const lowerPath = normPathname.toLowerCase();
     if (!lowerPath.startsWith(requiredPrefix)) return false;
@@ -456,15 +457,15 @@ export function validateAddonManifest(rawManifest, { manifestUrl = null, require
     let resolvedUrl = null;
     if (item.url !== undefined && item.url !== null && String(item.url).trim() !== '') {
       const candUrl = String(item.url).trim();
-      if (!isTrustedAddonUrl(candUrl)) {
+      if (!isTrustedAddonUrl(candUrl, { allowRedirectCdnHosts: false })) {
         return { ok: false, error: 'untrusted_addon_url', file: relCheck.normalized };
       }
       resolvedUrl = candUrl;
     } else if (requireFileUrls) {
-      if (manifestUrl && isTrustedAddonUrl(manifestUrl)) {
+      if (manifestUrl && isTrustedAddonUrl(manifestUrl, { allowRedirectCdnHosts: false })) {
         try {
           const derived = new URL(relCheck.normalized, manifestUrl).toString();
-          if (!isTrustedAddonUrl(derived)) {
+          if (!isTrustedAddonUrl(derived, { allowRedirectCdnHosts: false })) {
             return { ok: false, error: 'untrusted_addon_url', file: relCheck.normalized };
           }
           resolvedUrl = derived;
@@ -883,7 +884,7 @@ export class AddonRegistry {
     if (typeof this.fetchFn !== 'function') {
       throw new Error('fetch_unavailable');
     }
-    if (!isTrustedAddonUrl(rawUrl)) {
+    if (!isTrustedAddonUrl(rawUrl, { allowRedirectCdnHosts: redirectCount > 0 })) {
       throw new Error(redirectCount > 0 ? 'untrusted_redirect_url' : 'untrusted_addon_url');
     }
     const signal =
@@ -931,7 +932,7 @@ export class AddonRegistry {
 
   // Fetch allowlisted manifest/files, verify SHA-256 in memory, and stage atomically.
   async install({ manifestUrl, expectedManifestSha256 = null, id: expectedId = null } = {}) {
-    if (!isTrustedAddonUrl(manifestUrl)) {
+    if (!isTrustedAddonUrl(manifestUrl, { allowRedirectCdnHosts: false })) {
       return { ok: false, error: 'untrusted_addon_url' };
     }
     if (expectedManifestSha256 !== null && expectedManifestSha256 !== undefined) {

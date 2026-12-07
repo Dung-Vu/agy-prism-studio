@@ -19,37 +19,35 @@ final class AttachedEntry {
     private let ctxLock = NSLock()
     var mainFrameId: String = ""
     var hasFrameTree: Bool = false
+    var hostVerified: Bool = false
+    private var bindingsAdded: Bool = false
     var contextFrames: [Int: FrameContextMeta] = [:]
 
     init(session: CdpSession, scriptId: String? = nil, omniScriptId: String? = nil, inlineDiffScriptId: String? = nil, title: String) {
-        self.session = session
-        self.scriptId = scriptId
-        self.omniScriptId = omniScriptId
-        self.inlineDiffScriptId = inlineDiffScriptId
-        self.title = title
+        self.session = session; self.scriptId = scriptId; self.omniScriptId = omniScriptId; self.inlineDiffScriptId = inlineDiffScriptId; self.title = title
     }
 
-    func setMainFrame(_ id: String) { guard !id.isEmpty else { return }; ctxLock.lock(); mainFrameId = id; hasFrameTree = true; ctxLock.unlock() }
+    func setMainFrame(_ id: String, revokeHost: Bool = false) { guard !id.isEmpty else { return }; ctxLock.lock(); mainFrameId = id; hasFrameTree = true; if revokeHost { hostVerified = false }; ctxLock.unlock() }
+    func setHostVerified(_ v: Bool) { ctxLock.lock(); hostVerified = v; ctxLock.unlock() }
+    func isHostVerified() -> Bool { ctxLock.lock(); defer { ctxLock.unlock() }; return hostVerified }
+    func claimBindingsAdd() -> Bool { ctxLock.lock(); defer { ctxLock.unlock() }; if bindingsAdded { return false }; bindingsAdded = true; return true }
+    func resetBindingsAdded() { ctxLock.lock(); bindingsAdded = false; ctxLock.unlock() }
     func recordContext(id: Int, meta: FrameContextMeta) { ctxLock.lock(); contextFrames[id] = meta; ctxLock.unlock() }
-    func removeContext(id: Int) { ctxLock.lock(); contextFrames.removeValue(forKey: id); ctxLock.unlock() }
-    func clearContexts() { ctxLock.lock(); contextFrames.removeAll(); ctxLock.unlock() }
+    func removeContext(id: Int) {
+        ctxLock.lock()
+        if let m = contextFrames.removeValue(forKey: id), m.isDefault, m.contextType == "default", !mainFrameId.isEmpty, m.frameId == mainFrameId { hostVerified = false }
+        ctxLock.unlock()
+    }
+    func clearContexts() { ctxLock.lock(); contextFrames.removeAll(); hostVerified = false; ctxLock.unlock() }
 
     func isTrustedMainFrameBinding(_ params: [String: JsonValue]) -> Bool {
         ctxLock.lock()
         defer { ctxLock.unlock() }
-        if let ctxId = params["executionContextId"]?.intValue,
-           let meta = contextFrames[ctxId] {
-            if !meta.isDefault { return false }
-            if !meta.contextType.isEmpty && meta.contextType != "default" { return false }
-            if !mainFrameId.isEmpty && !meta.frameId.isEmpty && meta.frameId != mainFrameId {
-                return false
-            }
-            return true
-        }
-        if hasFrameTree {
-            if params["executionContextId"]?.intValue == nil { return false }
-            if !contextFrames.isEmpty { return false }
-        }
+        guard hostVerified, hasFrameTree, !mainFrameId.isEmpty,
+              let ctxId = params["executionContextId"]?.intValue,
+              let meta = contextFrames[ctxId],
+              meta.isDefault, meta.contextType == "default",
+              !meta.frameId.isEmpty, meta.frameId == mainFrameId else { return false }
         return true
     }
 }
@@ -107,28 +105,19 @@ final class WatcherApp {
 
     static func writeResult(outFile: String?, ok: Bool, message: String, pages: [String]?) {
         guard let outFile = outFile, !outFile.isEmpty else { return }
-        var obj: [String: JsonValue] = [
-            "ok": .bool(ok),
-            "message": .string(message)
-        ]
-        if let pages = pages {
-            obj["pages"] = .array(pages.map { .string($0) })
-        }
-        let text = MiniJson.stringify(.object(obj), pretty: true) + "\n"
-        try? text.write(toFile: outFile, atomically: true, encoding: .utf8)
+        var obj: [String: JsonValue] = ["ok": .bool(ok), "message": .string(message)]
+        if let pages = pages { obj["pages"] = .array(pages.map { .string($0) }) }
+        try? (MiniJson.stringify(.object(obj), pretty: true) + "\n").write(toFile: outFile, atomically: true, encoding: .utf8)
     }
 
     private func readPidFile() -> Int32? {
-        guard let text = try? String(contentsOfFile: pidFile, encoding: .utf8) else { return nil }
-        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        if let pid = Int32(trimmed), pid > 0 { return pid }
-        return nil
+        guard let t = try? String(contentsOfFile: pidFile, encoding: .utf8),
+              let pid = Int32(t.trimmingCharacters(in: .whitespacesAndNewlines)), pid > 0 else { return nil }
+        return pid
     }
 
     private func releasePidFile(selfPid: Int32) {
-        if let current = readPidFile(), current == selfPid {
-            try? FileManager.default.removeItem(atPath: pidFile)
-        }
+        if let cur = readPidFile(), cur == selfPid { try? FileManager.default.removeItem(atPath: pidFile) }
     }
 
     func runOnce(overridePort: Int?, outFile: String?) -> Int32 {
@@ -210,64 +199,36 @@ final class WatcherApp {
         let fm = FileManager.default
         guard let names = try? fm.contentsOfDirectory(atPath: baseDir) else { return [:] }
         var stamp: [String: String] = [:]
-        for name in names {
-            if name.hasPrefix(".") { continue }
-            let lower = name.lowercased()
-            if !lower.hasSuffix(".css") && !lower.hasSuffix(".js") && !lower.hasSuffix(".json") {
-                continue
+        func rec(_ key: String, _ full: String) {
+            if let a = try? fm.attributesOfItem(atPath: full) {
+                stamp[key] = "\((a[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0):\((a[.size] as? NSNumber)?.int64Value ?? 0)"
             }
-            let full = (baseDir as NSString).appendingPathComponent(name)
-            if let attrs = try? fm.attributesOfItem(atPath: full) {
-                let mtime = (attrs[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0
-                let size = (attrs[.size] as? NSNumber)?.int64Value ?? 0
-                stamp[name] = "\(mtime):\(size)"
-            }
+        }
+        for name in names where !name.hasPrefix(".") {
+            let l = name.lowercased()
+            if l.hasSuffix(".css") || l.hasSuffix(".js") || l.hasSuffix(".json") { rec(name, (baseDir as NSString).appendingPathComponent(name)) }
         }
         let rtDir = (baseDir as NSString).appendingPathComponent("src/runtime")
-        if let rtNames = try? fm.contentsOfDirectory(atPath: rtDir) {
-            for name in rtNames where !name.hasPrefix(".") && name.lowercased().hasSuffix(".js") {
-                let full = (rtDir as NSString).appendingPathComponent(name)
-                if let attrs = try? fm.attributesOfItem(atPath: full) {
-                    let mtime = (attrs[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0
-                    let size = (attrs[.size] as? NSNumber)?.int64Value ?? 0
-                    stamp["src/runtime/\(name)"] = "\(mtime):\(size)"
-                }
-            }
+        for name in (try? fm.contentsOfDirectory(atPath: rtDir)) ?? [] where !name.hasPrefix(".") && name.lowercased().hasSuffix(".js") {
+            rec("src/runtime/\(name)", (rtDir as NSString).appendingPathComponent(name))
         }
-        for vendorRel in [
-            "vendor/omni-viewer/omni-client.js",
-            "vendor/inline-diff/inline-diff-client.js",
-        ] + RuntimeChannelFallback.watchedRelPaths {
-            let vendorFull = (baseDir as NSString).appendingPathComponent(vendorRel)
-            if let attrs = try? fm.attributesOfItem(atPath: vendorFull) {
-                let mtime = (attrs[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0
-                let size = (attrs[.size] as? NSNumber)?.int64Value ?? 0
-                stamp[vendorRel] = "\(mtime):\(size)"
-            }
+        for rel in ["vendor/omni-viewer/omni-client.js", "vendor/inline-diff/inline-diff-client.js"] + RuntimeChannelFallback.watchedRelPaths {
+            rec(rel, (baseDir as NSString).appendingPathComponent(rel))
         }
         return stamp
     }
 
     private func firstChangedFile(oldStamp: [String: String], newStamp: [String: String]) -> String? {
-        for (k, v) in newStamp {
-            if oldStamp[k] != v { return k }
-        }
-        for k in oldStamp.keys where newStamp[k] == nil {
-            return k
-        }
+        for (k, v) in newStamp where oldStamp[k] != v { return k }
+        for k in oldStamp.keys where newStamp[k] == nil { return k }
         return nil
     }
 
     func runWatch(overridePort: Int?) -> Int32 {
         try? FileManager.default.createDirectory(atPath: baseDir, withIntermediateDirectories: true, attributes: nil)
         let lockFd = open(lockFile, O_CREAT | O_RDWR, 0o644)
-        if lockFd < 0 {
-            return 1
-        }
-        if flock(lockFd, LOCK_EX | LOCK_NB) != 0 {
-            close(lockFd)
-            return 0
-        }
+        if lockFd < 0 { return 1 }
+        if flock(lockFd, LOCK_EX | LOCK_NB) != 0 { close(lockFd); return 0 }
 
         let selfPid = getpid()
         try? String(selfPid).write(toFile: pidFile, atomically: true, encoding: .utf8)
@@ -275,20 +236,12 @@ final class WatcherApp {
         try? "".write(toFile: logFile, atomically: false, encoding: .utf8)
 
         var manifest: PluginManifest
-        var currentExpr = ""
-        var currentOmniExpr = ""
-        var currentInlineDiffExpr = ""
+        var currentExpr = "", currentOmniExpr = "", currentInlineDiffExpr = ""
         var currentRuntimeChannels: [String: String] = [:]
         var fallbackScriptsLoaded = false
-        do {
-            manifest = try PluginManifest.load(baseDir: baseDir)
-        } catch {
-            log(InstallerI18n.tr(
-                "[!] Khởi tạo thất bại: \(error.localizedDescription)",
-                "[!] Failed to initialize: \(error.localizedDescription)"))
-            releasePidFile(selfPid: selfPid)
-            flock(lockFd, LOCK_UN)
-            close(lockFd)
+        do { manifest = try PluginManifest.load(baseDir: baseDir) } catch {
+            log(InstallerI18n.tr("[!] Khởi tạo thất bại: \(error.localizedDescription)", "[!] Failed to initialize: \(error.localizedDescription)"))
+            releasePidFile(selfPid: selfPid); flock(lockFd, LOCK_UN); close(lockFd)
             return 1
         }
 
@@ -355,18 +308,33 @@ final class WatcherApp {
             RuntimeChannelFallback.removeNewDocScript(sess, scriptId: oldId)
             return src.isEmpty ? nil : RuntimeChannelFallback.addNewDocScript(sess, source: src)
         }
+        let syncBindings: (AttachedEntry, Bool) -> Void = { entry, enable in
+            stateLock.lock(); let bn = manifest.settingBinding; stateLock.unlock()
+            let names = bn == "__agClaudeStyleSetting" ? [bn] : [bn, "__agClaudeStyleSetting"]
+            if enable {
+                guard entry.claimBindingsAdd() else { return }
+                var anyAdded = false
+                for n in names { if (try? entry.session.send("Runtime.addBinding", params: ["name": .string(n)], timeoutMs: 5000)) != nil { anyAdded = true } }
+                if !anyAdded { entry.resetBindingsAdded() }
+            } else {
+                entry.resetBindingsAdded()
+                for n in names { _ = try? entry.session.send("Runtime.removeBinding", params: ["name": .string(n)], timeoutMs: 3000) }
+            }
+        }
         let applyToEntry: (AttachedEntry, String, String, String, [String: String]) throws -> JsonValue = { entry, exprToUse, omniExprToUse, inlineDiffExprToUse, runtimeChannelsToUse in
             RuntimeChannelFallback.removeNewDocScript(entry.session, scriptId: entry.scriptId)
             let addRes = try entry.session.send("Page.addScriptToEvaluateOnNewDocument", params: ["source": .string(exprToUse)], timeoutMs: 15000)
             if let newId = addRes["identifier"]?.stringValue { entry.scriptId = newId }
             let mainVal = try entry.session.evaluate(exprToUse, awaitPromise: false)
             if mainVal.objectValue?["status"]?.stringValue == "skipped-non-host" {
+                entry.setHostVerified(false); syncBindings(entry, false)
                 RuntimeChannelFallback.removeNewDocScript(entry.session, scriptId: entry.scriptId); entry.scriptId = nil
                 RuntimeChannelFallback.removeNewDocScript(entry.session, scriptId: entry.omniScriptId); entry.omniScriptId = nil
                 RuntimeChannelFallback.removeNewDocScript(entry.session, scriptId: entry.inlineDiffScriptId); entry.inlineDiffScriptId = nil
                 RuntimeChannelFallback.removeAllScripts(entry.session, scriptIds: &entry.runtimeChannelScriptIds)
                 return mainVal
             }
+            entry.setHostVerified(true); syncBindings(entry, true)
             let hadOmni = (entry.omniScriptId?.isEmpty == false)
             entry.omniScriptId = replaceDocScript(entry.session, entry.omniScriptId, omniExprToUse)
             if !omniExprToUse.isEmpty { _ = try? entry.session.evaluate(omniExprToUse, awaitPromise: false) }
@@ -408,28 +376,24 @@ final class WatcherApp {
                 }
 
                 s.on("Runtime.executionContextCreated") { cp in
-                    guard let ctx = cp["context"]?.objectValue,
-                          let cid = ctx["id"]?.intValue else { return }
+                    guard let ctx = cp["context"]?.objectValue, let cid = ctx["id"]?.intValue else { return }
                     let aux = ctx["auxData"]?.objectValue ?? [:]
-                    let fid = aux["frameId"]?.stringValue ?? ""
-                    let isDef = aux["isDefault"]?.boolValue ?? true
-                    let cType = aux["type"]?.stringValue ?? "default"
-                    entry.recordContext(id: cid, meta: FrameContextMeta(frameId: fid, isDefault: isDef, contextType: cType))
+                    let isDef = aux["isDefault"]?.boolValue ?? false
+                    let cType = aux["type"]?.stringValue ?? (isDef ? "default" : "")
+                    entry.recordContext(id: cid, meta: FrameContextMeta(frameId: aux["frameId"]?.stringValue ?? "", isDefault: isDef, contextType: cType))
                 }
-                s.on("Runtime.executionContextDestroyed") { dp in
-                    if let cid = dp["executionContextId"]?.intValue {
-                        entry.removeContext(id: cid)
+                s.on("Runtime.executionContextDestroyed") { dp in if let cid = dp["executionContextId"]?.intValue { entry.removeContext(id: cid) } }
+                s.on("Runtime.executionContextsCleared") { _ in entry.clearContexts(); DispatchQueue.global(qos: .utility).async { syncBindings(entry, false) } }
+                s.on("Page.frameNavigated") { fp in
+                    if let frame = fp["frame"]?.objectValue, (frame["parentId"]?.stringValue ?? "").isEmpty, let fid = frame["id"]?.stringValue, !fid.isEmpty {
+                        entry.setMainFrame(fid, revokeHost: true); DispatchQueue.global(qos: .utility).async { syncBindings(entry, false) }
                     }
                 }
-                s.on("Runtime.executionContextsCleared") { _ in
-                    entry.clearContexts()
-                }
-                s.on("Page.frameNavigated") { fp in
-                    if let frame = fp["frame"]?.objectValue {
-                        let parentId = frame["parentId"]?.stringValue ?? ""
-                        if parentId.isEmpty, let fid = frame["id"]?.stringValue, !fid.isEmpty {
-                            entry.setMainFrame(fid)
-                        }
+                s.on("Page.loadEventFired") { _ in
+                    guard !entry.isHostVerified() else { return }
+                    DispatchQueue.global(qos: .utility).async {
+                        stateLock.lock(); let e = currentExpr, o = currentOmniExpr, d = currentInlineDiffExpr, r = currentRuntimeChannels; stateLock.unlock()
+                        if !e.isEmpty { _ = try? applyToEntry(entry, e, o, d, r) }
                     }
                 }
 
@@ -442,7 +406,8 @@ final class WatcherApp {
                 s.on("Runtime.bindingCalled") { params in
                     guard entry.isTrustedMainFrameBinding(params) else { return }
                     guard let name = params["name"]?.stringValue,
-                          let payloadStr = params["payload"]?.stringValue else { return }
+                          let payloadStr = params["payload"]?.stringValue,
+                          payloadStr.utf8.count <= 8192 else { return }
                     stateLock.lock()
                     let manifestSnap = manifest
                     stateLock.unlock()
@@ -479,19 +444,10 @@ final class WatcherApp {
                 _ = try s.send("Runtime.enable", params: nil, timeoutMs: 5000)
                 ensureFallbackScriptsLoaded()
                 stateLock.lock()
-                let bindingName = manifest.settingBinding
                 let exprSnap = currentExpr
                 let omniSnap = currentOmniExpr
                 let inlineDiffSnap = currentInlineDiffExpr
                 let runtimeChannelsSnap = currentRuntimeChannels
-                stateLock.unlock()
-
-                _ = try s.send("Runtime.addBinding", params: ["name": .string(bindingName)], timeoutMs: 5000)
-                if bindingName != "__agClaudeStyleSetting" {
-                    _ = try? s.send("Runtime.addBinding", params: ["name": .string("__agClaudeStyleSetting")], timeoutMs: 5000)
-                }
-
-                stateLock.lock()
                 attached[page.id] = entry
                 attaching.remove(page.id)
                 stateLock.unlock()
@@ -560,7 +516,7 @@ final class WatcherApp {
 
                 var n = 0
                 for entry in entries {
-                    if let fastExpr = fastCfgExpr {
+                    if let fastExpr = fastCfgExpr, entry.isHostVerified() {
                         entry.scriptId = replaceDocScript(entry.session, entry.scriptId, nextExpr)
                         let hadOmni = (entry.omniScriptId?.isEmpty == false) || !prevOmniExpr.isEmpty
                         entry.omniScriptId = replaceDocScript(entry.session, entry.omniScriptId, nextOmniExpr)
@@ -919,7 +875,7 @@ final class WatcherApp {
         if (env["NODE_ENV"] ?? "").caseInsensitiveCompare("test") == .orderedSame { return false }
         if !(env["NODE_TEST_CONTEXT"] ?? "").isEmpty { return false }
         if env["AG_PRISM_NO_AUTO_ARCHIVE_ON_EXIT"] == "1" { return false }
-        if isTempSandboxDir(self.baseDir) { return false }
+        if LaunchGuard.isTempSandboxDir(self.baseDir) { return false }
         return true
     }
 

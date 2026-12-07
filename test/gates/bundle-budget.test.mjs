@@ -49,7 +49,7 @@ function listTrackedFiles() {
   }
 }
 
-test('Law 4: Channel 1 (auto + vi + en) < 390,000 B, pulse-vial-bridge.js < 31,000 B, incremental configRefresh < 4,096 B', () => {
+test('Law 4: Channel 1 (auto + vi + en) < 310,000 B, pulse-vial-bridge.js < 31,000 B, incremental & disabled-mask configRefresh < 4,096 B', () => {
   const summary = [];
   for (const locale of TARGET_LOCALES) {
     const expr = cdp.buildInjectExpression({ ...cdp.DEFAULT_CONFIG, language: locale });
@@ -84,6 +84,38 @@ test('Law 4: Channel 1 (auto + vi + en) < 390,000 B, pulse-vial-bridge.js < 31,0
     refreshBytes < CONFIG_REFRESH_HARD_LIMIT,
     `Incremental configRefresh payload ${refreshBytes} B exceeds hard limit ${CONFIG_REFRESH_HARD_LIMIT} B`
   );
+
+  // Disabled-channel mask combinations (periodicModelPicker:'off' and all 5 mask bits off simultaneously) must stay < 4,096 B (P2-15)
+  const disabledMaskConfigs = [
+    ['periodicOff', { ...cdp.DEFAULT_CONFIG, periodicModelPicker: 'off' }],
+    ['mascotOff', { ...cdp.DEFAULT_CONFIG, mascot: 'off' }],
+    ['allOff', {
+      ...cdp.DEFAULT_CONFIG,
+      periodicModelPicker: 'off',
+      mascot: 'off',
+      homeLayout: 'off',
+      homeRipple: false,
+      homeGlow: false,
+      convRipple: 'off',
+      ambientIntensity: '0',
+      telemetryModule: 'off',
+      effortSliderModule: 'off',
+      sidebarNavFold: 'off',
+      scrollBottomMotion: 'instant',
+      sidebarRestyle: false,
+      motionLevel: 'off',
+      contextMenu: false,
+      projectPartitions: 'off',
+    }],
+  ];
+  for (const [label, maskCfg] of disabledMaskConfigs) {
+    const maskExpr = cdp.buildConfigRefreshExpression(maskCfg);
+    const maskBytes = Buffer.byteLength(maskExpr, 'utf8');
+    assert.ok(
+      maskBytes < CONFIG_REFRESH_HARD_LIMIT,
+      `Disabled-mask configRefresh [${label}] payload ${maskBytes} B exceeds hard limit ${CONFIG_REFRESH_HARD_LIMIT} B`
+    );
+  }
 
   // Verify Ch12 (homeStudio) & Ch15 (workbenchEnhancer) ship deferred Vietnamese UI slices cleanly before Ch9 loads
   const viCfg = { ...cdp.DEFAULT_CONFIG, language: 'vi', homeLayout: 'studio', sidebarNavFold: 'on' };
@@ -158,9 +190,16 @@ test('Law 4+: Declarative CHANNEL_REGISTRY multi-channel payloads stay within pe
     lines.push(`${ch.id}=${ch.bytes}B/${ch.budgetBytes}B`);
   }
 
-  // All deferred runtime channels (incl. Ch18 rippleEngine) must compile/inject 0 B when off
-  const offloadedDisabledCfg = {
+  // All 14 toggleable deferred channels (Ch2-Ch3, Ch6-Ch8, Ch10-Ch18) must compile/inject 0 B when disabled
+  const allDisabledCfg = {
     ...cdp.DEFAULT_CONFIG,
+    omniModule: 'off',
+    sidebarStudio: 'off',
+    inlineDiffModule: 'off',
+    wallpaperModule: 'off',
+    periodicModelPicker: 'off',
+    mascot: 'off',
+    suggesterModule: 'off',
     homeLayout: 'off',
     homeRipple: false,
     homeGlow: false,
@@ -175,16 +214,23 @@ test('Law 4+: Declarative CHANNEL_REGISTRY multi-channel payloads stay within pe
     contextMenu: false,
     projectPartitions: 'off',
   };
-  const offReport = cdp.getChannelBudgetReport(offloadedDisabledCfg, { noDiskCache: true });
-  for (const id of ['rippleEngine', 'telemetry', 'effortSlider', 'workbenchEnhancer', 'contextMenu', 'projectPartitions']) {
+  const offReport = cdp.getChannelBudgetReport(allDisabledCfg, { noDiskCache: true });
+  const toggleableChannelIds = cdp.CHANNEL_REGISTRY.map((c) => c.id).filter((id) => id !== 'settings');
+  assert.equal(toggleableChannelIds.length, 14, 'Expected 14 toggleable channels in CHANNEL_REGISTRY');
+  let configGatedBuildersChecked = 0;
+  for (const id of toggleableChannelIds) {
     const ch = cdp.findChannel(id);
-    assert.ok(ch, `Offloaded channel ${id} must be registered`);
-    assert.equal(ch.shouldEnable(offloadedDisabledCfg), false, `${id} shouldEnable must be false when gated off`);
-    assert.equal(ch.build(offloadedDisabledCfg, { noDiskCache: true }), '', `${id} build must return empty string when gated off`);
+    assert.ok(ch, `Toggleable channel ${id} must be registered`);
+    assert.equal(ch.shouldEnable(allDisabledCfg), false, `${id} shouldEnable must be false when gated off`);
+    if (!ch.bindingConst) {
+      assert.equal(ch.build(allDisabledCfg, { noDiskCache: true }), '', `${id} build must return empty string when gated off`);
+      configGatedBuildersChecked += 1;
+    }
     const row = offReport.channels.find((c) => c.id === id);
-    assert.equal(row.enabled, false);
-    assert.equal(row.bytes, 0);
+    assert.equal(row.enabled, false, `${id} budget report row must be disabled`);
+    assert.equal(row.bytes, 0, `${id} budget report row must be 0 B when disabled`);
   }
+  assert.equal(configGatedBuildersChecked, 9, 'Expected 9 config-gated channel builders returning 0 B directly');
   // Wave 2 tight budgets: Ch9 < 125 KB (0 eval via compactStaticStringArrayMap), Ch10 mascot <= 129,500 B, Ch18 rippleEngine <= 98,304 B
   const ch9Row = report.channels.find((c) => c.id === 'settings');
   assert.ok(ch9Row && ch9Row.bytes < CH9_HARD_LIMIT, `Ch9 settings payload (${ch9Row?.bytes} B) must stay < ${CH9_HARD_LIMIT} B after Mascot Casting Stage extraction`);

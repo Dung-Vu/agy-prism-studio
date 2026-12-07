@@ -237,15 +237,21 @@ ${CHANNEL_OMNI_SIDEBAR_HOST_GUARD}
     if (!fs.existsSync(sidebarPath)) {
       return { minCode: '', codeHash: '' };
     }
+    const modalsPath = path.join(rootDir, 'vendor', 'sidebar-studio', 'sidebar-client-modals.js');
+    const hasModals = fs.existsSync(modalsPath);
     const i18nPath = path.join(rootDir, 'vendor', 'sidebar-studio', 'sidebar-i18n.json');
     const hasI18n = fs.existsSync(i18nPath);
-    const sig = `${getFileSig(sidebarPath)}|${hasI18n ? getFileSig(i18nPath) : ''}|${targetLang}`;
+    const sig = `${hasModals ? getFileSig(modalsPath) : ''}|${getFileSig(sidebarPath)}|${hasI18n ? getFileSig(i18nPath) : ''}|${targetLang}`;
     const cachePath = resolveBundleCachePathOption(opts);
     const curMem = bundleCache.getChannelMemCache('sidebar');
     if (!cachePath && curMem && curMem.sig === sig && curMem.codeHash) {
       return curMem;
     }
-    const fileEntries = [{ rel: 'vendor/sidebar-studio/sidebar-client.js', fullPath: sidebarPath }];
+    const fileEntries = [];
+    if (hasModals) {
+      fileEntries.push({ rel: 'vendor/sidebar-studio/sidebar-client-modals.js', fullPath: modalsPath });
+    }
+    fileEntries.push({ rel: 'vendor/sidebar-studio/sidebar-client.js', fullPath: sidebarPath });
     if (hasI18n) {
       fileEntries.push({ rel: 'vendor/sidebar-studio/sidebar-i18n.json', fullPath: i18nPath });
     }
@@ -260,8 +266,17 @@ ${CHANNEL_OMNI_SIDEBAR_HOST_GUARD}
         if (!isSafeV2SidebarClientSource(rawText)) {
           return { minCode: '', codeHash: '' };
         }
+        let modalsText = '';
+        if (hasModals) {
+          modalsText = fs.readFileSync(modalsPath, 'utf8');
+          if (/setPrefValues?/i.test(modalsText)) {
+            return { minCode: '', codeHash: '' };
+          }
+        }
         const i18nPrefix = buildSidebarI18nPrefix(i18nPath, targetLang);
-        const minClient = minifySingleSource(rawText, { allowMemberProps: false });
+        const minModals = modalsText ? minifySingleSource(modalsText, { allowMemberProps: false }) : '';
+        const minMain = minifySingleSource(rawText, { allowMemberProps: false });
+        const minClient = minModals ? `${minModals};\n${minMain}` : minMain;
         const minCode = i18nPrefix ? `${i18nPrefix}${minClient}` : minClient;
         const codeHash = computeHash(minCode);
         return { minCode, codeHash };
@@ -377,7 +392,7 @@ ${CHANNEL_OMNI_SIDEBAR_HOST_GUARD}
     const cleanupSidebarDom = (preserveRuntimeState = false) => {
       try { window.__agPrismSidebar?.destroy?.({ preserveRuntimeState: Boolean(preserveRuntimeState) }); } catch {}
       try { delete window.__agPrismSidebar; } catch {}
-      if (!preserveRuntimeState) { try { delete window.__agPrismSidebarI18n; } catch {} }
+      if (!preserveRuntimeState) { try { delete window.__agPrismSidebarI18n; delete window.__agPrismSidebarModals; delete globalThis.__agPrismSidebarModals; } catch {} }
       try {
         document.getElementById('ag-prism-sidebar-studio-css')?.remove();
         document.querySelectorAll('[data-ag-prism-sidebar-owned="1"], .ag-prism-sidebar-studio, .ag-prism-sidebar-rail, .ag-prism-sidebar-popover, .ag-prism-sidebar-modal').forEach((n) => n.remove());

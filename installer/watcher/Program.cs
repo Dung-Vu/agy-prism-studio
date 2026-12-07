@@ -25,36 +25,24 @@ namespace AgyClaudeStyle.Watcher
         public readonly Dictionary<string, string> RuntimeChannelScriptIds = new Dictionary<string, string>(StringComparer.Ordinal);
         public string Title;
         public string MainFrameId;
-        public bool HasFrameTree;
+        public volatile bool HasFrameTree;
+        public volatile bool HostVerified;
+        public int BindingsAdded;
         public readonly ConcurrentDictionary<long, FrameContextMeta> ContextFrames = new ConcurrentDictionary<long, FrameContextMeta>();
 
         public bool IsTrustedMainFrameBinding(Dictionary<string, object> p)
         {
-            object ctxIdObj = null;
-            bool hasCtxId = p != null && p.TryGetValue("executionContextId", out ctxIdObj) && ctxIdObj != null;
-            long ctxId = 0;
-            if (hasCtxId)
-            {
-                try { ctxId = Convert.ToInt64(ctxIdObj); }
-                catch { hasCtxId = false; }
-            }
+            if (!HostVerified || !HasFrameTree || string.IsNullOrEmpty(MainFrameId) || p == null) return false;
+            object ctxIdObj;
+            if (!p.TryGetValue("executionContextId", out ctxIdObj) || ctxIdObj == null) return false;
+            long ctxId;
+            try { ctxId = Convert.ToInt64(ctxIdObj); }
+            catch { return false; }
             FrameContextMeta meta;
-            if (hasCtxId && ContextFrames.TryGetValue(ctxId, out meta) && meta != null)
-            {
-                if (!meta.IsDefault) return false;
-                if (!string.IsNullOrEmpty(meta.ContextType) && !string.Equals(meta.ContextType, "default", StringComparison.Ordinal)) return false;
-                if (!string.IsNullOrEmpty(MainFrameId) && !string.IsNullOrEmpty(meta.FrameId) &&
-                    !string.Equals(meta.FrameId, MainFrameId, StringComparison.Ordinal))
-                {
-                    return false;
-                }
-                return true;
-            }
-            if (HasFrameTree)
-            {
-                if (!hasCtxId) return false;
-                if (ContextFrames.Count > 0) return false;
-            }
+            if (!ContextFrames.TryGetValue(ctxId, out meta) || meta == null) return false;
+            if (!meta.IsDefault) return false;
+            if (!string.Equals(meta.ContextType, "default", StringComparison.Ordinal)) return false;
+            if (string.IsNullOrEmpty(meta.FrameId) || !string.Equals(meta.FrameId, MainFrameId, StringComparison.Ordinal)) return false;
             return true;
         }
     }
@@ -154,22 +142,11 @@ namespace AgyClaudeStyle.Watcher
 
             try
             {
-                if (mode == "once")
-                {
-                    return RunOnceAsync(overridePort, outFile).GetAwaiter().GetResult();
-                }
-                if (mode == "remove")
-                {
-                    return RunRemoveAsync(overridePort, outFile).GetAwaiter().GetResult();
-                }
+                if (mode == "once") return RunOnceAsync(overridePort, outFile).GetAwaiter().GetResult();
+                if (mode == "remove") return RunRemoveAsync(overridePort, outFile).GetAwaiter().GetResult();
                 return RunWatchAsync(overridePort).GetAwaiter().GetResult();
             }
-            catch (Exception ex)
-            {
-                Log("[!] Fatal error: " + ex.Message);
-                WriteResult(outFile, false, ex.Message, null);
-                return 1;
-            }
+            catch (Exception ex) { Log("[!] Fatal error: " + ex.Message); WriteResult(outFile, false, ex.Message, null); return 1; }
         }
 
         private static string BuildHelpText()
@@ -236,27 +213,16 @@ namespace AgyClaudeStyle.Watcher
             try
             {
                 Dictionary<string, object> res = new Dictionary<string, object>(StringComparer.Ordinal);
-                res["ok"] = ok;
-                res["message"] = message ?? "";
+                res["ok"] = ok; res["message"] = message ?? "";
                 if (pages != null) res["pages"] = pages;
                 File.WriteAllText(outFile, MiniJson.Stringify(res, true), new UTF8Encoding(false));
             }
             catch { }
         }
-
-        public static string GetDirHash(string dir)
-        {
-            return CdpHelper.ComputeHash(Path.GetFullPath(dir).TrimEnd('\\', '/').ToLowerInvariant());
-        }
-
+        public static string GetDirHash(string dir) { return CdpHelper.ComputeHash(Path.GetFullPath(dir).TrimEnd('\\', '/').ToLowerInvariant()); }
         private static int? ReadPidFile()
         {
-            try
-            {
-                if (!File.Exists(_pidFile)) return null;
-                int pid;
-                if (int.TryParse(File.ReadAllText(_pidFile, Encoding.UTF8).Trim(), out pid) && pid > 0) return pid;
-            }
+            try { int pid; if (File.Exists(_pidFile) && int.TryParse(File.ReadAllText(_pidFile, Encoding.UTF8).Trim(), out pid) && pid > 0) return pid; }
             catch { }
             return null;
         }
@@ -513,6 +479,55 @@ namespace AgyClaudeStyle.Watcher
                     ReleasePidFile(selfPid);
                 };
 
+                Func<AttachedEntry, bool, Task> syncBindingsAsync = async (entry, enable) =>
+                {
+                    if (entry == null || entry.Session == null || entry.Session.IsClosed) return;
+                    string bName;
+                    lock (exprLock) { bName = manifest.SettingBinding; }
+                    if (enable)
+                    {
+                        if (Interlocked.CompareExchange(ref entry.BindingsAdded, 1, 0) != 0) return;
+                        try
+                        {
+                            Dictionary<string, object> bp = new Dictionary<string, object>(StringComparer.Ordinal);
+                            bp["name"] = bName;
+                            await entry.Session.SendAsync("Runtime.addBinding", bp, 5000).ConfigureAwait(false);
+                            if (!string.Equals(bName, "__agClaudeStyleSetting", StringComparison.Ordinal))
+                            {
+                                try
+                                {
+                                    Dictionary<string, object> lb = new Dictionary<string, object>(StringComparer.Ordinal);
+                                    lb["name"] = "__agClaudeStyleSetting";
+                                    await entry.Session.SendAsync("Runtime.addBinding", lb, 5000).ConfigureAwait(false);
+                                }
+                                catch { }
+                            }
+                        }
+                        catch
+                        {
+                            Interlocked.Exchange(ref entry.BindingsAdded, 0);
+                            throw;
+                        }
+                    }
+                    else
+                    {
+                        Interlocked.Exchange(ref entry.BindingsAdded, 0);
+                        string[] names = string.Equals(bName, "__agClaudeStyleSetting", StringComparison.Ordinal)
+                            ? new string[] { bName }
+                            : new string[] { bName, "__agClaudeStyleSetting" };
+                        for (int bi = 0; bi < names.Length; bi++)
+                        {
+                            try
+                            {
+                                Dictionary<string, object> rp = new Dictionary<string, object>(StringComparer.Ordinal);
+                                rp["name"] = names[bi];
+                                await entry.Session.SendAsync("Runtime.removeBinding", rp, 3000).ConfigureAwait(false);
+                            }
+                            catch { }
+                        }
+                    }
+                };
+
                 Func<AttachedEntry, string, string, string, Dictionary<string, string>, Task<Dictionary<string, object>>> applyAsync = async (entry, exprToUse, omniExprToUse, inlineDiffExprToUse, runtimeChannelsToUse) =>
                 {
                     await RuntimeChannelFallback.RemoveNewDocScriptAsync(entry.Session, entry.ScriptId).ConfigureAwait(false);
@@ -523,6 +538,8 @@ namespace AgyClaudeStyle.Watcher
                     if (evalDict != null && evalDict.TryGetValue("status", out statusVal) &&
                         string.Equals(statusVal as string, "skipped-non-host", StringComparison.Ordinal))
                     {
+                        entry.HostVerified = false;
+                        await syncBindingsAsync(entry, false).ConfigureAwait(false);
                         await RuntimeChannelFallback.RemoveNewDocScriptAsync(entry.Session, entry.ScriptId).ConfigureAwait(false);
                         entry.ScriptId = null;
                         await RuntimeChannelFallback.RemoveNewDocScriptAsync(entry.Session, entry.OmniScriptId).ConfigureAwait(false);
@@ -532,6 +549,8 @@ namespace AgyClaudeStyle.Watcher
                         await RuntimeChannelFallback.RemoveAllScriptsAsync(entry.Session, entry.RuntimeChannelScriptIds).ConfigureAwait(false);
                         return evalDict;
                     }
+                    entry.HostVerified = true;
+                    await syncBindingsAsync(entry, true).ConfigureAwait(false);
 
                     bool hadOmni = !string.IsNullOrEmpty(entry.OmniScriptId);
                     await RuntimeChannelFallback.RemoveNewDocScriptAsync(entry.Session, entry.OmniScriptId).ConfigureAwait(false);
@@ -607,8 +626,8 @@ namespace AgyClaudeStyle.Watcher
                             long cid;
                             try { cid = Convert.ToInt64(idObj); } catch { return; }
                             FrameContextMeta meta = new FrameContextMeta();
-                            meta.IsDefault = true;
-                            meta.ContextType = "default";
+                            meta.IsDefault = false;
+                            meta.ContextType = "";
                             meta.FrameId = "";
                             object auxObj;
                             if (ctxDict.TryGetValue("auxData", out auxObj) && auxObj is Dictionary<string, object>)
@@ -620,6 +639,7 @@ namespace AgyClaudeStyle.Watcher
                                 if (aux.TryGetValue("isDefault", out defObj) && defObj is bool) meta.IsDefault = (bool)defObj;
                                 object tObj;
                                 if (aux.TryGetValue("type", out tObj) && tObj is string) meta.ContextType = (string)tObj;
+                                else if (meta.IsDefault) meta.ContextType = "default";
                             }
                             entry.ContextFrames[cid] = meta;
                         });
@@ -631,7 +651,14 @@ namespace AgyClaudeStyle.Watcher
                                 try
                                 {
                                     FrameContextMeta removedMeta;
-                                    entry.ContextFrames.TryRemove(Convert.ToInt64(idObj), out removedMeta);
+                                    if (entry.ContextFrames.TryRemove(Convert.ToInt64(idObj), out removedMeta) &&
+                                        removedMeta != null && removedMeta.IsDefault &&
+                                        string.Equals(removedMeta.ContextType, "default", StringComparison.Ordinal) &&
+                                        !string.IsNullOrEmpty(entry.MainFrameId) &&
+                                        string.Equals(removedMeta.FrameId, entry.MainFrameId, StringComparison.Ordinal))
+                                    {
+                                        entry.HostVerified = false;
+                                    }
                                 }
                                 catch { }
                             }
@@ -639,6 +666,8 @@ namespace AgyClaudeStyle.Watcher
                         session.On("Runtime.executionContextsCleared", (cp) =>
                         {
                             entry.ContextFrames.Clear();
+                            entry.HostVerified = false;
+                            Task.Run(async () => { try { await syncBindingsAsync(entry, false).ConfigureAwait(false); } catch { } });
                         });
                         session.On("Page.frameNavigated", (fp) =>
                         {
@@ -653,8 +682,25 @@ namespace AgyClaudeStyle.Watcher
                                 {
                                     entry.MainFrameId = (string)fidObj;
                                     entry.HasFrameTree = true;
+                                    entry.HostVerified = false;
+                                    Task.Run(async () => { try { await syncBindingsAsync(entry, false).ConfigureAwait(false); } catch { } });
                                 }
                             }
+                        });
+                        session.On("Page.loadEventFired", (lp) =>
+                        {
+                            if (entry.HostVerified || entry.Session == null || entry.Session.IsClosed) return;
+                            Task.Run(async () =>
+                            {
+                                try
+                                {
+                                    string eS, oS, iS;
+                                    Dictionary<string, string> rS;
+                                    lock (exprLock) { eS = currentExpr; oS = currentOmniExpr; iS = currentInlineDiffExpr; rS = currentRuntimeChannels; }
+                                    if (!string.IsNullOrEmpty(eS)) await applyAsync(entry, eS, oS, iS, rS).ConfigureAwait(false);
+                                }
+                                catch { }
+                            });
                         });
 
                         await session.SendAsync("Page.enable", null, 5000).ConfigureAwait(false);
@@ -691,9 +737,11 @@ namespace AgyClaudeStyle.Watcher
                                 return;
                             }
                             if (!p.TryGetValue("payload", out payloadObj) || !(payloadObj is string)) return;
+                            string payloadStr = (string)payloadObj;
+                            if (payloadStr.Length > 8192) return;
                             try
                             {
-                                Dictionary<string, object> kv = MiniJson.ParseObject((string)payloadObj);
+                                Dictionary<string, object> kv = MiniJson.ParseObject(payloadStr);
                                 object actObj;
                                 object entriesObj;
                                 if (kv.TryGetValue("action", out actObj) &&
@@ -740,20 +788,6 @@ namespace AgyClaudeStyle.Watcher
                         });
 
                         await session.SendAsync("Runtime.enable", null, 5000).ConfigureAwait(false);
-                        Dictionary<string, object> bindParams = new Dictionary<string, object>(StringComparer.Ordinal);
-                        bindParams["name"] = manifest.SettingBinding;
-                        await session.SendAsync("Runtime.addBinding", bindParams, 5000).ConfigureAwait(false);
-                        if (!string.Equals(manifest.SettingBinding, "__agClaudeStyleSetting", StringComparison.Ordinal))
-                        {
-                            try
-                            {
-                                Dictionary<string, object> legacyBind = new Dictionary<string, object>(StringComparer.Ordinal);
-                                legacyBind["name"] = "__agClaudeStyleSetting";
-                                await session.SendAsync("Runtime.addBinding", legacyBind, 5000).ConfigureAwait(false);
-                            }
-                            catch { }
-                        }
-
                         ensureFallbackScriptsLoaded();
                         string exprSnapshot;
                         string omniSnapshot;
@@ -857,7 +891,7 @@ namespace AgyClaudeStyle.Watcher
                                             if (entry == null) continue;
                                             try
                                             {
-                                                if (!string.IsNullOrEmpty(fastCfgExpr))
+                                                if (!string.IsNullOrEmpty(fastCfgExpr) && entry.HostVerified)
                                                 {
                                                     await RuntimeChannelFallback.RemoveNewDocScriptAsync(entry.Session, entry.ScriptId).ConfigureAwait(false);
                                                     entry.ScriptId = await RuntimeChannelFallback.AddNewDocScriptAsync(entry.Session, nextExpr).ConfigureAwait(false);

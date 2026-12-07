@@ -10,7 +10,7 @@ import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { buildIcns } from '../scripts/build-common.mjs';
-import { buildMacosApp, generateInfoPlist } from '../scripts/build-macos.mjs';
+import { buildMacosApp, detectSupportedSwiftArches, generateInfoPlist } from '../scripts/build-macos.mjs';
 
 const require = createRequire(import.meta.url);
 const __filename = fileURLToPath(import.meta.url);
@@ -78,6 +78,18 @@ function createMockCdpServer() {
     let result = {};
     if (msg.method === 'Page.addScriptToEvaluateOnNewDocument') {
       result = { identifier: 'script-' + receivedCalls.length };
+    } else if (msg.method === 'Page.getFrameTree') {
+      result = { frameTree: { frame: { id: 'MAIN_FRAME' } } };
+    } else if (msg.method === 'Runtime.enable') {
+      sendWsMessage(socket, {
+        method: 'Runtime.executionContextCreated',
+        params: {
+          context: {
+            id: 1,
+            auxData: { frameId: 'MAIN_FRAME', isDefault: true, type: 'default' },
+          },
+        },
+      });
     } else if (msg.method === 'Runtime.evaluate') {
       const expr = msg.params && msg.params.expression ? msg.params.expression : '';
       if (expr.startsWith('Boolean(window.__agPrism') || expr === 'Boolean(window.__agClaudeStyle)') {
@@ -99,7 +111,8 @@ function createMockCdpServer() {
           expr.includes('__agPrismTelemetry') ||
           expr.includes('__agPrismEffortSlider') ||
           expr.includes('__agPrismHostEnhancer') ||
-          expr.includes('__agPrismContextMenu'))
+          expr.includes('__agPrismContextMenu') ||
+          expr.includes('__agPrismRippleEngine'))
       ) {
         result = {
           result: {
@@ -253,11 +266,11 @@ function createMockCdpServer() {
       await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
       return server.address().port;
     },
-    emitBindingCalled(name, payload) {
+    emitBindingCalled(name, payload, executionContextId = 1) {
       for (const s of sockets) {
         sendWsMessage(s, {
           method: 'Runtime.bindingCalled',
-          params: { name, payload: JSON.stringify(payload) },
+          params: { name, payload: JSON.stringify(payload), executionContextId },
         });
       }
     },
@@ -530,7 +543,8 @@ test(
     const mockCdp = createMockCdpServer();
 
     try {
-      const buildRes = buildMacosApp({ appOut: appPath, createDmg: false });
+      const targetArches = process.env.CI ? ['arm64', 'x86_64'] : detectSupportedSwiftArches();
+      const buildRes = buildMacosApp({ appOut: appPath, createDmg: false, arches: targetArches });
       assert.ok(fs.existsSync(appPath));
       assert.ok(buildRes.appSizeBytes > 100 * 1024);
 
@@ -541,8 +555,9 @@ test(
 
       for (const bin of [installerBin, watcherBundleBin]) {
         const archs = execFileSync('lipo', ['-archs', bin], { encoding: 'utf8' }).trim().split(/\s+/);
-        assert.ok(archs.includes('arm64'), `${path.basename(bin)} includes arm64`);
-        assert.ok(archs.includes('x86_64'), `${path.basename(bin)} includes x86_64`);
+        for (const expectedArch of targetArches) {
+          assert.ok(archs.includes(expectedArch), `${path.basename(bin)} includes ${expectedArch}`);
+        }
       }
 
       execFileSync('codesign', ['--verify', '--deep', '--strict', appPath], { stdio: 'inherit' });
@@ -827,7 +842,7 @@ test('macOS lossless wrapper launcher: sandbox creation, Info.plist/marker/scrip
     assert.ok(plist.includes('<key>CFBundleIconFile</key>'));
     assert.ok(plist.includes('<string>AppIcon</string>'));
     assert.match(plist, /<key>LSUIElement<\/key>\s*<false\/>/);
-    assert.match(plist, /<key>LSMinimumSystemVersion<\/key>\s*<string>12\.0<\/string>/);
+    assert.match(plist, /<key>LSMinimumSystemVersion<\/key>\s*<string>11\.0<\/string>/);
 
     // Verify marker JSON
     const marker = JSON.parse(fs.readFileSync(created.markerPath, 'utf8'));

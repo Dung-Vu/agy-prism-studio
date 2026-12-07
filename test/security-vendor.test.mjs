@@ -266,7 +266,11 @@ function createSidebarClientHarness({
     timers.delete(id);
   };
 
-  vm.runInNewContext(clientCode, {
+  const modalsCode = fs.readFileSync(
+    path.join(ROOT_DIR, 'vendor', 'sidebar-studio', 'sidebar-client-modals.js'),
+    'utf8'
+  );
+  const sbCtx = {
     window: win,
     globalThis: win,
     document: doc,
@@ -274,7 +278,9 @@ function createSidebarClientHarness({
     getComputedStyle: win.getComputedStyle,
     setTimeout: fakeSetTimeout,
     clearTimeout: fakeClearTimeout,
-  });
+  };
+  vm.runInNewContext(modalsCode, sbCtx);
+  vm.runInNewContext(clientCode, sbCtx);
 
   return {
     win,

@@ -183,7 +183,7 @@ function isAllowedTelemetryOverrideDir(candidatePath, hostConfigDir = null) {
   const home = path.resolve(os.homedir());
   const allowedRoots = [path.join(home, ".gemini"), os.tmpdir()];
   if (process.platform === "darwin") {
-    allowedRoots.push("/tmp", "/private/tmp");
+    allowedRoots.push("/tmp", "/private/tmp", normalizeMacosSystemRootPrefix(os.tmpdir()));
   }
   if (hostConfigDir) {
     const resolvedCfg = path.resolve(hostConfigDir);
@@ -202,7 +202,13 @@ function isAllowedTelemetryOverrideDir(candidatePath, hostConfigDir = null) {
 }
 
 function resolveTelemetryDir(hostConfigDir, explicitTelemetryDir = null) {
-  if (explicitTelemetryDir) return path.resolve(explicitTelemetryDir);
+  if (explicitTelemetryDir !== null && explicitTelemetryDir !== undefined) {
+    const explicitStr = typeof explicitTelemetryDir === "string" ? explicitTelemetryDir.trim() : "";
+    if (!explicitStr || !isAllowedTelemetryOverrideDir(explicitStr, hostConfigDir)) {
+      return null;
+    }
+    return path.resolve(explicitStr);
+  }
   const rawEnv = process.env.AG_PRISM_TELEMETRY_DIR || process.env.AGY_PRISM_STUDIO_TELEMETRY_DIR;
   if (rawEnv) {
     const envDir = rawEnv.trim();
@@ -223,7 +229,7 @@ function isAllowedAddonsOverrideDir(candidatePath, hostConfigDir = null) {
   const home = path.resolve(os.homedir());
   const allowedRoots = [path.join(home, ".gemini"), os.tmpdir()];
   if (process.platform === "darwin") {
-    allowedRoots.push("/tmp", "/private/tmp");
+    allowedRoots.push("/tmp", "/private/tmp", normalizeMacosSystemRootPrefix(os.tmpdir()));
   }
   if (hostConfigDir) {
     const resolvedCfg = path.resolve(hostConfigDir);
@@ -702,7 +708,7 @@ function generateMacosLauncherInfoPlist(version = resolveDefaultPluginVersion())
   <key>CFBundleVersion</key>
   <string>${safeBundleVer}</string>
   <key>LSMinimumSystemVersion</key>
-  <string>12.0</string>
+  <string>11.0</string>
   <key>LSUIElement</key>
   <false/>
   <key>NSHighResolutionCapable</key>
@@ -1740,6 +1746,7 @@ async function uninstallPlugin(opts = {}) {
       try {
         const pluginDataDir = path.dirname(telemetryDir);
         const sidecarDataDir = path.dirname(pluginDataDir);
+        assertNoSymbolicLinkInChain(telemetryDir, null, "telemetry directory");
         assertNotSymbolicLink(sidecarDataDir, "sidecar_data directory");
         assertNotSymbolicLink(pluginDataDir, "sidecar_data/agy-prism-studio directory");
         const telStat = assertNotSymbolicLink(telemetryDir, "telemetry directory");

@@ -45,7 +45,7 @@ function stripJsComments(src) {
 
 const ALL_FILES = listRepoFiles();
 
-test('Law 7a: CDP domain strict allowlist (only Page.* / Runtime.* / Target.* / Browser.close; probe read-only Performance)', () => {
+test('Law 7a: CDP domain strict allowlist (only Page.* / Runtime.* / Target.* / Browser.close)', () => {
   // 1) Strict context-aware allowlist: ANY Domain.method literal in .send/.sendAsync/.on/method: fails unless explicitly allowlisted
   //    (catches known AND unknown/future CDP domains alike, including Audits.*, DOMStorage.*, IndexedDB.*, ServiceWorker.*, IO.*, Log.*, etc.)
   const cdpProtocolCallRe =
@@ -62,14 +62,10 @@ test('Law 7a: CDP domain strict allowlist (only Page.* / Runtime.* / Target.* / 
     'WebAudio', 'WebAuthn',
   ]);
   const rawCdpLiteralRe = /['"]([A-Z][A-Za-z0-9]+\.[a-z][A-Za-z0-9]+)['"]/g;
-  const PROBE_READONLY_METHODS = new Set(['Performance.enable', 'Performance.getMetrics']);
 
-  const isAllowedCdpMethod = (rel, method) => {
+  const isAllowedCdpMethod = (_rel, method) => {
     const domain = method.split('.')[0];
     if (domain === 'Page' || domain === 'Runtime' || domain === 'Target' || method === 'Browser.close') {
-      return true;
-    }
-    if (rel === 'scripts/probe-host-compat.mjs' && PROBE_READONLY_METHODS.has(method)) {
       return true;
     }
     return false;
@@ -148,7 +144,6 @@ test('Law 7c: Repo-wide AV redline gate (including vendor/, src/, installer/ and
   // Blocks passing destructive/self-delete or ad-hoc inline JS code to spawn/execFile regardless of variable naming.
   const ALLOWED_READONLY_DASH_E_PROBES = new Set([
     'src/platform/host-relaunch.cjs',
-    'tools/patch-asar.cjs',
   ]);
   const DESTRUCTIVE_INLINE_CODE_RE =
     /\b(?:rmSync|unlinkSync|rmdirSync|writeFileSync|renameSync|chmodSync|child_process)\b|\bfs\.(?:rm|unlink|rmdir)\b/;

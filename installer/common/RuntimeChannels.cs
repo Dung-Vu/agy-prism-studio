@@ -68,7 +68,7 @@ namespace AgyClaudeStyle
                 string scrollMode = GetLowerString(reconciled, "scrollBottomMotion");
                 string motionMode = GetLowerString(reconciled, "motionLevel");
                 bool scrollOff = scrollMode == "instant" || scrollMode == "off";
-                bool motionOff = motionMode == "off" || motionMode == "minimal";
+                bool motionOff = motionMode == "off";
                 if (restyleOff && navFoldOff && scrollOff && motionOff) return false;
                 return true;
             }

@@ -256,55 +256,190 @@ function createCh1Templates({
     return pmAuto ? { active: primary, keys, vals, pmAuto } : { active: primary, keys, vals };
   }
 
-  function getConfigRefreshTemplate(flags = 31) {
+  const REFRESH_ALIAS_PAIRS = [
+    ['lang', 'language'], ['homeMode', 'homeLayout'], ['ripple', 'homeRipple'],
+    ['composer', 'composerRestyle'], ['promptStyle', 'placeholderStyle'], ['sidebar', 'sidebarRestyle'],
+  ];
+
+  // Safe single-quoted JS string literal (keeps '"' unescaped to save bytes on embedded JSON)
+  const SQ_MAP = { '\\': '\\\\', "'": "\\'", '\n': '\\n', '\r': '\\r', '</': '<\\/', '\u2028': '\\u2028', '\u2029': '\\u2029' };
+  const quoteSingleJs = (str) => `'${str.replace(/[\\'\n\r\u2028\u2029]|<\//g, (m) => SQ_MAP[m])}'`;
+
+  // Pure-JS printable-ASCII hybrid packer (Stage 1: 1-byte BPE; Stage 2: base-85 LZ77; 0 eval, 0 CJK, 100% lossless)
+  function packRefreshBlobInit(text) {
+    const plain = `k=${quoteSingleJs(text)}.split('\\n')`;
+    const escCands = ['~', '!', '$', '#', '%', '&'].filter((ch) => !text.includes(ch));
+    if (!escCands.length) return plain;
+
+    const enc85 = (v) => String.fromCharCode(v + 40 + (v >= 52 ? 1 : 0));
+    const packVariant = (useShortEsc) => {
+      const lzEsc = escCands[0];
+      const lzShortEsc = useShortEsc && escCands.length >= 2 ? escCands[1] : '';
+      const used = new Set([lzEsc.charCodeAt(0)]);
+      if (lzShortEsc) used.add(lzShortEsc.charCodeAt(0));
+      for (let i = 0; i < text.length; i++) used.add(text.charCodeAt(i));
+      const free = [];
+      for (let c = 33; c <= 126; c++) {
+        if (c !== 39 && c !== 60 && c !== 92 && !used.has(c)) free.push(String.fromCharCode(c));
+      }
+
+      let cur = text;
+      const rules = [];
+      const sep = free.length >= 2 ? free.shift() : '';
+      if (sep) {
+        for (const tok of free) {
+          const counts = new Map();
+          for (let len = 2; len <= 14; len++) {
+            for (let i = 0; i <= cur.length - len; i++) {
+              const sub = cur.slice(i, i + len);
+              if (!sub.includes(sep)) counts.set(sub, (counts.get(sub) || 0) + 1);
+            }
+          }
+          let bestSub = '', bestSaving = 0;
+          for (const [sub, rawCnt] of counts) {
+            if (rawCnt < 2 || rawCnt * (sub.length - 1) - (sub.length + 2) <= bestSaving) continue;
+            let cnt = 0, pos = 0;
+            while ((pos = cur.indexOf(sub, pos)) !== -1) { cnt++; pos += sub.length; }
+            const saving = cnt * (sub.length - 1) - (sub.length + 2);
+            if (saving > bestSaving || (saving === bestSaving && sub.length > bestSub.length)) {
+              bestSaving = saving;
+              bestSub = sub;
+            }
+          }
+          if (bestSaving < 3) break;
+          cur = cur.split(bestSub).join(tok);
+          rules.push(tok + bestSub);
+        }
+      }
+
+      const n = cur.length;
+      const scanWin = (idx, minL, maxW, maxL, isShort) => {
+        let gain = 0, len = 0, dist = 0, short = isShort;
+        const cap = Math.min(maxL, n - idx);
+        if (idx === 0 || cap < minL) return { gain, len, dist, short };
+        const winStart = Math.max(0, idx - maxW);
+        const needle = cur.slice(idx, idx + minL);
+        let pos = cur.lastIndexOf(needle, idx - 1);
+        while (pos >= winStart) {
+          let l = minL;
+          while (l < cap && cur.charCodeAt(pos + l) === cur.charCodeAt(idx + l)) l++;
+          const useS = isShort || (Boolean(lzShortEsc) && idx - pos <= 85 && l <= 88);
+          const g = l - (useS ? 3 : 4);
+          if (g > gain) { gain = g; len = l; dist = idx - pos; short = useS; if (l === cap) break; }
+          if (pos === 0) break;
+          pos = cur.lastIndexOf(needle, pos - 1);
+        }
+        return { gain, len, dist, short };
+      };
+      const findBest = (idx) => {
+        const far = scanWin(idx, 5, 7224, 89, false);
+        if (!lzShortEsc) return far;
+        const sh = scanWin(idx, 4, 85, 88, true);
+        return sh.gain > far.gain ? sh : far;
+      };
+
+      const out = [];
+      for (let i = 0; i < n;) {
+        const m = findBest(i);
+        if (m.gain > 0) {
+          if (i + 1 < n && findBest(i + 1).gain > m.gain + 1) { out.push(cur[i++]); continue; }
+          const d = m.dist - 1;
+          if (m.short) out.push(lzShortEsc, enc85(d), enc85(m.len - 4));
+          else out.push(lzEsc, enc85(Math.floor(d / 85)), enc85(d % 85), enc85(m.len - 5));
+          i += m.len;
+        } else out.push(cur[i++]);
+      }
+      const dictStr = rules.length ? rules.reverse().join(sep) : '';
+      const bpeLoop = dictStr
+        ? `for(let r of ${quoteSingleJs(dictStr)}.split(${quoteSingleJs(sep)}))s=s.split(r[0]).join(r.slice(1));`
+        : '';
+      const pLit = quoteSingleJs(out.join(''));
+      const eLit = quoteSingleJs(lzEsc);
+      if (lzShortEsc) {
+        const sLit = quoteSingleJs(lzShortEsc);
+        return `p=${pLit},s='',g=j=>(j=p.charCodeAt(j))-40-(j>92);for(let i=0;i<p.length;i++){let q=p[i];if(q==${eLit}||q==${sLit}){let a=q==${sLit},d=(a?g(++i):g(++i)*85+g(++i))+1,l=g(++i)+(a?4:5);for(;l--;)s+=s.at(-d)}else s+=q}${bpeLoop}let k=s.split('\\n')`;
+      }
+      return `p=${pLit},s='',g=j=>(j=p.charCodeAt(j))-40-(j>92);for(let i=0;i<p.length;i++)if(p[i]==${eLit}){let d=g(++i)*85+g(++i)+1,l=g(++i)+5;for(;l--;)s+=s.at(-d)}else s+=p[i];${bpeLoop}let k=s.split('\\n')`;
+    };
+
+    let best = plain;
+    for (const flag of escCands.length >= 2 ? [false, true] : [false]) {
+      const cand = packVariant(flag);
+      if (Buffer.byteLength(cand, 'utf8') < Buffer.byteLength(best, 'utf8')) best = cand;
+    }
+    return best;
+  }
+
+  function buildConfigRefreshPlan(flags = 31) {
     const mask = typeof flags === 'number' ? flags & 31 : 31;
     const cached = _configRefreshTemplates.get(mask);
     if (cached) return cached;
-    const reBlock =
-      mask & 16
-        ? `if(!(e?.homeLayout!=='off'&&(e?.homeRipple!==!1||e?.homeGlow!==!1))&&!(e?.convRipple&&e.convRipple!=='off')&&(c(e?.ambientIntensity)||e?.ambientIntensity==='0'||e?.ambientIntensity===0)){T(()=>{b.detachRippleEngine?.();P('RippleWorker')?.disposeAll?.();rm('.ag-cs-ripple-host,.ag-cs-ripple-layer');dw('PrismRippleEngine,PrismRippleWorker,CsRippleCore,PrismHomeRippleHost','__ag')})}`
-        : '';
-    const sbBlock =
-      mask & 8
-        ? `const ss=()=>P('Sidebar')?.sync?.(e,P('SidebarMeta')||null);if(e?.sidebarStudio!=='on'){T(()=>{ss();P('Sidebar')?.destroy?.();delete W.__agPrismSidebar});T(()=>{ra('mode,chat-kind,chat-telemetry','data-ag-prism-');ra(',-palette,-accent','data-ag-cs-space')})}else T(ss);`
-        : `T(()=>P('Sidebar')?.sync?.(e,P('SidebarMeta')||null));`;
-    const msBlock =
-      mask & 4
-        ? `if(c(e?.mascot)){T(()=>{W.__agDualMascotRig?.dispose?.();P('MascotHop')?.dispose?.()});T(()=>b.sync?.());T(()=>qa(S('crab,dual-stage,crab-stage,mascot-stage','.ag-cs-').concat(S('mascot-stage,habitat-prop','.ag-v2-')).join(',')).forEach(n=>{T(()=>n.__agMascotApi?.dispose?.());n.remove?.()}));T(()=>qa('[data-ag-cs-crab-anchor]').forEach(n=>n.removeAttribute?.('data-ag-cs-crab-anchor')));rm('#ag-prism-mascot-hop-style,.ag-prism-mascot-hop-layer');ra('has-crab,mascot-drag','data-ag-cs-');dw('__agDualMascotRig,__agPrismMascotArt,__agPrismMascotHop')}`
-        : '';
-    const hsBlock =
-      mask & 2
-        ? `if(e?.homeLayout&&e.homeLayout!=='studio'){T(()=>{b.detachHomeStudio?.();D.getElementById?.('ag-prism-studio-v101-css')?.remove?.();rm('.ag-cs-home-panel-seat,.ag-cs-home-panel');ra('data-ag-prism-scope');dw('PrismHomeStudioPanel,HomeStudioPanel,PrismHomeStorage','__ag')})}`
-        : '';
-    const ppBlock =
-      mask & 1
-        ? `if(c(e?.periodicModelPicker)){T(()=>{P('PeriodicStub')?.destroy?.();P('PeriodicPicker')?.destroy?.();ra('data-ag-prism-periodic-picker,data-ag-pp-open,data-ag-pp-holding');rm('#ag-prism-periodic-stub-css,#ag-prism-periodic-picker-css,#ag-prism-periodic-picker-root,.ag-pp-hold-ring,.ag-pp-mini-keycap');dw('PeriodicStub,PeriodicStubFactory,PeriodicPicker,PeriodicPickerFactory,Keyboard3D,PeriodicKeyboard3D,OledScreen,GrainAssets','__agPrism');dw('PendingOpen,FullLoaded,StubHash,2dStyle,2dView,2dPicker,AudioFx,ModelCatalog,HostBridge,OrchLiveBadge,MockHost,BentoUi,PbrGrainAssets,OledScreen,Keyboard3D','__agPeriodic')})}`
-        : '';
-    const rawTpl = `(()=>{
-const d=__AG_REF_CFG__,W=window,D=document,G=globalThis,b=W.__agPrism||W.__agClaudeStyle;
-if(!(b&&b.version===__AG_REF_VER__&&b.codeHash===d.codeHash&&typeof b.refreshConfig==='function'))return{refreshed:!1};
-const c=v=>v==='off'||v===!1,T=f=>{try{f()}catch{}},S=(s,p='')=>s.split(',').map(x=>p+x);
-if(d.__pmAuto)T(()=>(W.__agDomBus||G.__agDomBus)?.resolveAutoBootPerfMode?.(d,W));
-if(b.refreshConfig(d)===!1)return{refreshed:!0,skippedStale:!0,version:b.version};
-const e=b.getState?.()?.cfg||d,de=D.documentElement,qa=s=>D.querySelectorAll?.(s)||[],rm=s=>qa(s).forEach(n=>n.remove?.()),ra=(s,p='')=>de&&S(s,p).forEach(a=>de.removeAttribute?.(a)),P=k=>W['__agPrism'+k],dw=(s,p='')=>S(s,p).forEach(k=>{T(()=>delete W[k]);T(()=>delete G[k])}),sd=(k,on)=>T(()=>(on?P(k)?.sync?.(e):P(k)?.destroy?.()));
-T(()=>(c(e?.telemetryModule)?(b.detachTelemetry?.(),P('Telemetry')?.destroy?.()):(P('Telemetry')?.sync?.(e),b.syncTelemetry?.())));
-sd('EffortSlider',!c(e?.effortSliderModule));
-if(c(e?.contextMenu))T(()=>P('ContextMenu')?.destroy?.());
-T(()=>P('InlineDiff')?.sync?.(e));
-T(()=>(e?.omniModule==='off'?P('Omni')?.destroy?.():P('Omni')?.sync?.(e,P('OmniServerMeta')||null)));
-${sbBlock}
-${msBlock}
-${hsBlock}
-${ppBlock}
-${reBlock}
-sd('ProjectPartitions',e?.projectPartitions==='on'||e?.projectPartitions===!0);
-if(de)de.setAttribute('data-ag-prism-sidebar-studio',e?.sidebarStudio==='on'?'on':'off');
-T(()=>{const m=e?.performanceMode;if(P('DomBus')?.applyPerformanceMode)P('DomBus').applyPerformanceMode(m,D,W);else if(de&&m)de.setAttribute('data-ag-cs-perf-mode',m==='eco'?'performance':m==='auto'?'balanced':m);P('ApplyIgnoreReducedMotion')?.(!!e?.ignoreReducedMotion);P('FontCustomizer')?.applyCustomFonts?.(e,D)});
-return{refreshed:!0,version:b.version};
-})()`;
-    const min = minifySingleSource(rawTpl);
-    _configRefreshTemplates.set(mask, min);
-    return min;
+
+    const rows = [];
+    const rowIdx = {};
+    const addRow = (name, sel, attrs, globs) => { rowIdx[name] = rows.length + 1; rows.push(`${sel};${attrs};${globs}`); };
+    addRow('tel', '', '', '__agPrismCapsuleSkin,__agCsPulseBridgeInst');
+    addRow('eff', '', '', '__agEffortSliderI18n');
+    if (mask & 8) addRow('sb', '', 'data-ag-prism-mode,data-ag-prism-chat-kind,data-ag-prism-chat-telemetry,data-ag-cs-space,data-ag-cs-space-palette,data-ag-cs-space-accent', '__agPrismSidebar,__agPrismSidebarModals,__agPrismSidebarI18n');
+    if (mask & 4) addRow('ms', '#ag-prism-mascot-hop-style,.ag-prism-mascot-hop-layer', 'data-ag-cs-has-crab,data-ag-cs-mascot-drag', '__agDualMascotRig,__agPrismMascotArt,__agPrismMascotHop,__agPrismMascotRigCore');
+    if (mask & 2) addRow('hs', '#ag-prism-studio-v101-css,.ag-cs-home-panel-seat,.ag-cs-home-panel', 'data-ag-prism-scope', '__agPrismHomeStudioPanel,__agHomeStudioPanel,__agPrismHomeStorage,__agCsUsageCore');
+    if (mask & 1) addRow('pp', '#ag-prism-periodic-stub-css,#ag-prism-periodic-picker-css,#ag-prism-periodic-picker-root,.ag-pp-hold-ring,.ag-pp-mini-keycap', 'data-ag-prism-periodic-picker,data-ag-pp-open,data-ag-pp-holding', '__agPrismPeriodicStub,__agPrismPeriodicStubFactory,__agPrismPeriodicPicker,__agPrismPeriodicPickerFactory,__agPrismKeyboard3D,__agPrismPeriodicKeyboard3D,__agPrismOledScreen,__agPrismGrainAssets,__agPeriodicPendingOpen,__agPeriodicFullLoaded,__agPeriodicStubHash,__agPeriodic2dStyle,__agPeriodic2dView,__agPeriodic2dPicker,__agPeriodicAudioFx,__agPeriodicModelCatalog,__agPeriodicHostBridge,__agPeriodicOrchLiveBadge,__agPeriodicMockHost,__agPeriodicBentoUi,__agPeriodicPbrGrainAssets,__agPeriodicOledScreen,__agPeriodicKeyboard3D,__agPeriodicKeyboard3DMath,__agPeriodicKeyboard3DChassis,__agPeriodicKeyboard3DTextures,__agPeriodicPickerDeck,__prismPickerMode');
+    if (mask & 16) addRow('re', '.ag-cs-ripple-host,.ag-cs-ripple-layer', '', '__agPrismRippleEngine,__agPrismRippleWorker,__agCsRippleCore,__agPrismHomeRippleHost');
+    let msStageIdx = -1;
+    if (mask & 4) { msStageIdx = rows.length + 1; rows.push('.ag-cs-crab,.ag-cs-dual-stage,.ag-cs-crab-stage,.ag-cs-mascot-stage,.ag-v2-mascot-stage,.ag-v2-habitat-prop'); }
+
+    const dict = [];
+    const I = (s) => { let idx = dict.indexOf(s); if (idx < 0) { idx = dict.length; dict.push(s); } return idx; };
+    const iSync = I('sync'), iDest = I('destroy'), iDisp = I('dispose'), iRem = I('remove');
+    const iTel = I('Telemetry'), iEff = I('EffortSlider'), iCtx = I('ContextMenu'), iIdf = I('InlineDiff');
+    const iOmn = I('Omni'), iOmM = I('OmniServerMeta'), iSb = I('Sidebar'), iSbM = I('SidebarMeta');
+    const iPp = I('ProjectPartitions'), iDb = I('DomBus'), iRm = I('ApplyIgnoreReducedMotion'), iFc = I('FontCustomizer');
+    const iSbAttr = I('data-ag-prism-sidebar-studio'), iPfAttr = I('data-ag-cs-perf-mode');
+    const iTelK = I('telemetryModule'), iEffK = I('effortSliderModule'), iCtxK = I('contextMenu');
+    const iOmnK = I('omniModule'), iSbK = I('sidebarStudio'), iPpK = I('projectPartitions');
+    const iPfK = I('performanceMode'), iRmK = I('ignoreReducedMotion');
+    const iDetTel = I('detachTelemetry'), iSynTel = I('syncTelemetry');
+    const iAppPf = I('applyPerformanceMode'), iAppFc = I('applyCustomFonts');
+    const iRemAttr = I('removeAttribute'), iSetAttr = I('setAttribute');
+    const iPulseInst = I('__agCsPulseBridgeInst'), iDomBusG = I('__agDomBus'), iResAuto = I('resolveAutoBootPerfMode');
+    const iQsa = I('querySelectorAll'), iDocEl = I('documentElement');
+    const iHomeLay = mask & 18 ? I('homeLayout') : -1;
+    const hlDecl = (mask & 18) === 18 ? `L=E(${iHomeLay}),` : '';
+    const hlRef = (mask & 18) === 18 ? 'L' : `E(${iHomeLay})`;
+
+    const sb = mask & 8 ? `let u=()=>S(${iSb},P(${iSbM}));E(${iSbK})!='on'?(u(),Z(${iSb}),R(${rowIdx.sb})):u();` : `S(${iSb},P(${iSbM}));`;
+    const ms = mask & 4 ? `if(c(e.mascot)){C(W[m[${I('__agDualMascotRig')}]]||G[m[${I('__agDualMascotRig')}]],${iDisp});C(P(${I('MascotHop')}),${iDisp});C(b,${iSync});Q(k[${msStageIdx}],x=>{C(x[m[${I('__agMascotApi')}]],${iDisp});C(x,${iRem})});Q('['+m[${I('data-ag-cs-crab-anchor')}]+']',x=>C(x,${iRemAttr},m[${I('data-ag-cs-crab-anchor')}]));R(${rowIdx.ms})}` : '';
+    const hs = mask & 2 ? `if(${hlRef}&&${hlRef}!='studio'){C(b,${I('detachHomeStudio')});R(${rowIdx.hs})}` : '';
+    const pp = mask & 1 ? `if(c(E(${I('periodicModelPicker')}))){Z(${I('PeriodicStub')});Z(${I('PeriodicPicker')});R(${rowIdx.pp})}` : '';
+    const iAmb = mask & 16 ? I('ambientIntensity') : -1;
+    const re = mask & 16 ? `if(!(${hlRef}!='off'&&(E(${I('homeRipple')})!==!1||E(${I('homeGlow')})!==!1))&&!(E(${I('convRipple')})&&E(${I('convRipple')})!='off')&&(c(E(${iAmb}))||E(${iAmb})=='0')){C(b,${I('detachRippleEngine')});C(P(${I('RippleWorker')}),${I('disposeAll')});R(${rowIdx.re})}` : '';
+    const dictRowIdx = rows.length + 1;
+    rows.push(dict.join(','));
+
+    const tailTpl =
+      `,m=k[${dictRowIdx}].split(','),d={...JSON.parse(k[0]),__AG_REF_PAL__"codeHash":__AG_REF_HASH__,__fromFile:__AG_REF_FF__},V=__AG_REF_VER__,W=window,D=document,G=globalThis,b=W.__agPrism||W.__agClaudeStyle;` +
+      `if(!(b&&b.version===V&&b.codeHash===d.codeHash&&typeof b.refreshConfig=='function'))return{refreshed:!1};` +
+      `let c=v=>v=='off'||v===!1,T=g=>{try{g()}catch{}},C=(o,i,...a)=>T(()=>o[m[i]](...a)),r={refreshed:!0,version:V};` +
+      `if(d.__pmAuto)C(W[m[${iDomBusG}]]||G[m[${iDomBusG}]],${iResAuto},d,W);` +
+      `if(b.refreshConfig(d)===!1)return{...r,skippedStale:!0};` +
+      `let e=b.getState?.()?.cfg||d,h=D[m[${iDocEl}]],E=i=>e[m[i]],${hlDecl}Q=(s,f)=>T(()=>D[m[${iQsa}]]?.(s)?.forEach?.(f)),P=i=>W['__agPrism'+m[i]],S=(i,a)=>C(P(i),${iSync},e,a??null),Y=i=>C(P(i),${iSync},e),Z=i=>C(P(i),${iDest}),F=(s,f)=>s&&s.split(',').forEach(f),A=(i,v)=>h&&h[m[${iSetAttr}]](m[i],v),` +
+      `R=i=>T(()=>{let[s,a,g]=k[i].split(';');s&&Q(s,x=>C(x,${iRem}));h&&F(a,x=>C(h,${iRemAttr},x));F(g,x=>T(()=>{delete W[x];delete G[x]}))});` +
+      `c(E(${iTelK}))?(C(b,${iDetTel}),Z(${iTel}),C(W[m[${iPulseInst}]]||G[m[${iPulseInst}]],${iDest}),R(1)):(Y(${iTel}),C(b,${iSynTel}));` +
+      `c(E(${iEffK}))?(Z(${iEff}),R(2)):Y(${iEff});` +
+      `c(E(${iCtxK}))&&Z(${iCtx});Y(${iIdf});E(${iOmnK})=='off'?Z(${iOmn}):S(${iOmn},P(${iOmM}));` +
+      sb + ms + hs + pp + re +
+      `(E(${iPpK})=='on'||E(${iPpK})===!0?Y(${iPp}):Z(${iPp}));A(${iSbAttr},E(${iSbK})=='on'?'on':'off');` +
+      `T(()=>{let f=E(${iPfK}),u=P(${iDb});u?.[m[${iAppPf}]]?u[m[${iAppPf}]](f,D,W):f&&A(${iPfAttr},f=='eco'?'performance':f=='auto'?'balanced':f);P(${iRm})?.(!!E(${iRmK}));C(P(${iFc}),${iAppFc},e,D)});` +
+      `return r})()`;
+
+    const plan = { rows, tailTpl };
+    _configRefreshTemplates.set(mask, plan);
+    return plan;
+  }
+
+  function getConfigRefreshTemplate(flags = 31) {
+    const { rows, tailTpl } = buildConfigRefreshPlan(flags);
+    return `(()=>{let ${packRefreshBlobInit(['{}', ...rows].join('\n'))}${tailTpl}`.replace('__AG_REF_PAL__', '');
   }
 
   function buildConfigRefreshExpression(customConfig, extraMeta = null) {
@@ -330,18 +465,31 @@ return{refreshed:!0,version:b.version};
       (config.convRipple && config.convRipple !== 'off') ||
       (config.ambientIntensity !== 'off' && config.ambientIntensity !== false && config.ambientIntensity !== '0' && config.ambientIntensity !== 0);
     const reOff = hasRippleKeys && rippleOn ? 0 : 16;
-    const bootCfg = {
-      ...config,
+
+    const compactCfg = { ...config };
+    for (const [alias, canon] of REFRESH_ALIAS_PAIRS) {
+      if (canon in compactCfg) delete compactCfg[alias];
+    }
+    const restObj = {
+      ...compactCfg,
       ...(uiSlice ? { __uiSlice: uiSlice } : {}),
       ...(pmAuto ? { __pmAuto: pmAuto } : {}),
       ...(cleanExtraMeta || {}),
-      binding: SETTING_BINDING,
-      codeHash,
-      __fromFile: true,
     };
-    return getConfigRefreshTemplate(reOff | sbOff | msOff | hsOff | ppOff)
-      .replace('__AG_REF_CFG__', () => JSON.stringify(bootCfg))
-      .replace('__AG_REF_VER__', () => JSON.stringify(pluginVersion));
+    if (restObj.binding === SETTING_BINDING) delete restObj.binding;
+    let palLiteral = '';
+    if (typeof restObj.palette === 'string') {
+      palLiteral = `"palette":${serializeJsonForEval(restObj.palette)},`;
+      delete restObj.palette;
+    }
+
+    const { rows, tailTpl } = buildConfigRefreshPlan(reOff | sbOff | msOff | hsOff | ppOff);
+    const kInit = packRefreshBlobInit([JSON.stringify(restObj), ...rows].join('\n'));
+    return `(()=>{let ${kInit}${tailTpl}`
+      .replace('__AG_REF_PAL__', () => palLiteral)
+      .replace('__AG_REF_HASH__', () => serializeJsonForEval(codeHash))
+      .replace('__AG_REF_FF__', '!0')
+      .replace('__AG_REF_VER__', () => quoteSingleJs(pluginVersion));
   }
 
   function getInjectWrapperTemplate() {

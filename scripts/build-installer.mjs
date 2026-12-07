@@ -99,6 +99,7 @@ function compileWatcherBinary({ csc, icoPath, stageDir, watcherOut, verInfo }) {
   }
   const commonMiniJson = path.join(ROOT_DIR, 'installer', 'common', 'MiniJson.cs');
   const commonCdpClient = path.join(ROOT_DIR, 'installer', 'common', 'CdpClient.cs');
+  const commonWindowsLnkCodec = path.join(ROOT_DIR, 'installer', 'common', 'WindowsLnkCodec.cs');
   const commonRuntimeChannels = path.join(ROOT_DIR, 'installer', 'common', 'RuntimeChannels.cs');
   const watcherMain = path.join(ROOT_DIR, 'installer', 'watcher', 'Program.cs');
   const watcherPicker = path.join(ROOT_DIR, 'installer', 'watcher', 'FilePicker.cs');
@@ -121,6 +122,7 @@ function compileWatcherBinary({ csc, icoPath, stageDir, watcherOut, verInfo }) {
     watcherAsmInfoPath,
     commonMiniJson,
     commonCdpClient,
+    commonWindowsLnkCodec,
     commonRuntimeChannels,
     watcherMain,
     watcherPicker,
@@ -244,6 +246,7 @@ function buildInstaller({
     const setupManifest = path.join(ROOT_DIR, 'installer', 'setup', 'app.manifest');
     const commonMiniJson = path.join(ROOT_DIR, 'installer', 'common', 'MiniJson.cs');
     const commonCdpClient = path.join(ROOT_DIR, 'installer', 'common', 'CdpClient.cs');
+    const commonWindowsLnkCodec = path.join(ROOT_DIR, 'installer', 'common', 'WindowsLnkCodec.cs');
     const commonRuntimeChannels = path.join(ROOT_DIR, 'installer', 'common', 'RuntimeChannels.cs');
     const commonInstallerStrings = path.join(ROOT_DIR, 'installer', 'common', 'InstallerStrings.cs');
     const commonInstallManifest = path.join(ROOT_DIR, 'installer', 'common', 'InstallManifest.cs');
@@ -271,6 +274,7 @@ function buildInstaller({
       installerAsmInfoPath,
       commonMiniJson,
       commonCdpClient,
+      commonWindowsLnkCodec,
       commonRuntimeChannels,
       commonInstallerStrings,
       commonInstallManifest,

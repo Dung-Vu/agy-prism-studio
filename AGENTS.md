@@ -10,10 +10,11 @@ Tài liệu này quy định các nguyên tắc kỹ thuật cốt lõi khi phá
 - **Phân lớp một chiều, 0 vòng phụ thuộc**:
   - `src/{utils,config,cdp,compat,compiler,channels,platform}/` dùng `.cjs`.
   - `src/daemon/` và `src/security/` dùng `.mjs`.
+  - `src/runtime/` dùng `.js` (mô-đun trình duyệt thuần, không import API Node hay `sidecars/`).
   - Không dùng `require('*.mjs')` đồng bộ từ `.cjs`, không dùng prototype mixin (`Object.assign(*.prototype, ...)`).
   - File mới tạo giữ gọn `<= 800` dòng và `<= 40 KB`; không làm phình các file cũ trong `LEGACY_SIZE_RATCHET`.
 - **Đăng ký kênh tập trung**: Mọi kênh nạp theo nhu cầu (`15` kênh: `Ch2–Ch3`, `Ch6–Ch18`, bao gồm `Ch18 rippleEngine`) khai báo duy nhất tại [`src/channels/registry.cjs`](./src/channels/registry.cjs) và hàm dọn dẹp tại [`src/channels/channel-teardowns.cjs`](./src/channels/channel-teardowns.cjs). Khi tắt phải đảm bảo `0 B` nạp vào trang.
-- **Ngân sách bundle**: `Ch1` (`auto` / `vi` / `en`) `< 390,000 B` (`<= 389,200 B`), `configRefresh < 4,096 B`, từng kênh không vượt `budgetBytes`.
+- **Ngân sách bundle**: `Ch1` (`auto` / `vi` / `en`) `< 310,000 B`, `configRefresh < 4,096 B` (kể cả khi tắt đồng thời các kênh), từng kênh không vượt `budgetBytes`.
 - **Đồng bộ cấu hình & manifest**: Mọi khóa cấu hình khai báo tại [`src/config/schema.cjs`](./src/config/schema.cjs) và đồng bộ 100% với [`config.example.json`](./config.example.json), C# (`installer/common/CdpClient.cs`, `RuntimeChannels.cs`) và Swift (`installer/macos/Common/CdpClient.swift`, `RuntimeChannels.swift` — gồm `Ch18 rippleEngine`); danh sách bảo toàn và `PURGE_DATA_FILES` đồng bộ giữa [`src/platform/install-manifest.cjs`](./src/platform/install-manifest.cjs) với `installer/common/InstallManifest.cs` và `installer/macos/Common/InstallManifest.swift`.
 
 ---

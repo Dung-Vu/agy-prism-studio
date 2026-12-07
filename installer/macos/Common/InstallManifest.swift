@@ -375,6 +375,40 @@ enum InstallManifestHelper {
         }
     }
 
+    private static func migrateDirNoSymlink(
+        from srcDir: String,
+        to dstDir: String,
+        isSymbolicLink: (String) -> Bool,
+        isRegularFile: (String) -> Bool,
+        depth: Int = 0
+    ) {
+        guard depth <= 16, !srcDir.isEmpty, !dstDir.isEmpty else { return }
+        let fm = FileManager.default
+        var srcIsDir: ObjCBool = false
+        guard fm.fileExists(atPath: srcDir, isDirectory: &srcIsDir), srcIsDir.boolValue, !isSymbolicLink(srcDir) else { return }
+        if isSymbolicLink(dstDir) { return }
+        var dstIsDir: ObjCBool = false
+        if fm.fileExists(atPath: dstDir, isDirectory: &dstIsDir) {
+            if !dstIsDir.boolValue { return }
+        } else {
+            do { try fm.createDirectory(atPath: dstDir, withIntermediateDirectories: true) } catch { return }
+        }
+        if isSymbolicLink(dstDir) { return }
+        guard let entries = try? fm.contentsOfDirectory(atPath: srcDir) else { return }
+        for name in entries {
+            let s = (srcDir as NSString).appendingPathComponent(name)
+            let d = (dstDir as NSString).appendingPathComponent(name)
+            if isSymbolicLink(s) || isSymbolicLink(d) { continue }
+            var childIsDir: ObjCBool = false
+            guard fm.fileExists(atPath: s, isDirectory: &childIsDir) else { continue }
+            if childIsDir.boolValue {
+                migrateDirNoSymlink(from: s, to: d, isSymbolicLink: isSymbolicLink, isRegularFile: isRegularFile, depth: depth + 1)
+            } else if isRegularFile(s) && !fm.fileExists(atPath: d) {
+                try? fm.copyItem(atPath: s, toPath: d)
+            }
+        }
+    }
+
     static func cleanupLegacySiblingPluginDirs(
         pluginDir: String,
         stopDaemon: (String) -> Void,
@@ -404,6 +438,13 @@ enum InstallManifestHelper {
                 let d = (normPlugin as NSString).appendingPathComponent(extra)
                 if isRegularFile(s) && !fm.fileExists(atPath: d) && !isSymbolicLink(d) {
                     try? fm.copyItem(atPath: s, toPath: d)
+                }
+            }
+            for sub in ["wallpapers", "backups"] {
+                let s = (legacyDir as NSString).appendingPathComponent(sub)
+                let d = (normPlugin as NSString).appendingPathComponent(sub)
+                if fm.fileExists(atPath: s) && !isSymbolicLink(s) && !isDangerousRoot(s) && !isDangerousRoot(d) {
+                    migrateDirNoSymlink(from: s, to: d, isSymbolicLink: isSymbolicLink, isRegularFile: isRegularFile)
                 }
             }
             clearReadOnly(legacyDir)

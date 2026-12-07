@@ -48,6 +48,7 @@ test('all hardened installer source files use pure LF and UTF-8 without BOM', ()
   const files = [
     path.join(ROOT_DIR, 'installer', 'setup', 'Program.cs'),
     path.join(ROOT_DIR, 'installer', 'common', 'CdpClient.cs'),
+    path.join(ROOT_DIR, 'installer', 'common', 'WindowsLnkCodec.cs'),
     path.join(ROOT_DIR, 'installer', 'watcher', 'Program.cs'),
     path.join(ROOT_DIR, 'installer', 'macos', 'Setup', 'main.swift'),
     path.join(ROOT_DIR, 'installer', 'macos', 'Common', 'CdpClient.swift'),
@@ -128,6 +129,7 @@ test(
           '/r:System.Net.Http.dll',
           path.join(ROOT_DIR, 'installer', 'common', 'MiniJson.cs'),
           path.join(ROOT_DIR, 'installer', 'common', 'CdpClient.cs'),
+          path.join(ROOT_DIR, 'installer', 'common', 'WindowsLnkCodec.cs'),
           probeCs,
         ],
         { stdio: 'pipe' }
@@ -564,6 +566,7 @@ test(
           '/r:System.Net.Http.dll',
           path.join(ROOT_DIR, 'installer', 'common', 'MiniJson.cs'),
           path.join(ROOT_DIR, 'installer', 'common', 'CdpClient.cs'),
+          path.join(ROOT_DIR, 'installer', 'common', 'WindowsLnkCodec.cs'),
           probeCs,
         ],
         { stdio: 'pipe' }
@@ -893,6 +896,7 @@ test(
           '/r:System.Windows.Forms.dll',
           path.join(ROOT_DIR, 'installer', 'common', 'MiniJson.cs'),
           path.join(ROOT_DIR, 'installer', 'common', 'CdpClient.cs'),
+          path.join(ROOT_DIR, 'installer', 'common', 'WindowsLnkCodec.cs'),
           path.join(ROOT_DIR, 'installer', 'common', 'InstallerStrings.cs'),
           path.join(ROOT_DIR, 'installer', 'common', 'InstallManifest.cs'),
           path.join(ROOT_DIR, 'installer', 'setup', 'Program.cs'),
@@ -1091,6 +1095,7 @@ test(
           '/r:System.Net.Http.dll',
           path.join(ROOT_DIR, 'installer', 'common', 'MiniJson.cs'),
           path.join(ROOT_DIR, 'installer', 'common', 'CdpClient.cs'),
+          path.join(ROOT_DIR, 'installer', 'common', 'WindowsLnkCodec.cs'),
           probeCs,
         ],
         { stdio: 'pipe' }

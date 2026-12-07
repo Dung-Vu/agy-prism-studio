@@ -45,7 +45,7 @@ enum RuntimeChannelFallback {
             let scrollMode = lowerString(reconciled, "scrollBottomMotion")
             let motionMode = lowerString(reconciled, "motionLevel")
             let scrollOff = (scrollMode == "instant" || scrollMode == "off")
-            let motionOff = (motionMode == "off" || motionMode == "minimal")
+            let motionOff = (motionMode == "off")
             if restyleOff && navFoldOff && scrollOff && motionOff { return false }
             return true
         case "contextMenu":

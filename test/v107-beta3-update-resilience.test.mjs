@@ -258,6 +258,7 @@ test('Blind spot 1 & 4 (Windows C#): dead port probe, non-default shortcut scan,
         '/r:System.Net.Http.dll',
         path.join(ROOT_DIR, 'installer', 'common', 'MiniJson.cs'),
         path.join(ROOT_DIR, 'installer', 'common', 'CdpClient.cs'),
+        path.join(ROOT_DIR, 'installer', 'common', 'WindowsLnkCodec.cs'),
         probeCs,
       ],
       { stdio: 'pipe' }
@@ -455,6 +456,7 @@ test('Blind spot 1 (Windows Watcher E2E): stale dead-port DevToolsActivePort no 
       watcherAsm,
       path.join(ROOT_DIR, 'installer', 'common', 'MiniJson.cs'),
       path.join(ROOT_DIR, 'installer', 'common', 'CdpClient.cs'),
+      path.join(ROOT_DIR, 'installer', 'common', 'WindowsLnkCodec.cs'),
       path.join(ROOT_DIR, 'installer', 'common', 'RuntimeChannels.cs'),
       path.join(ROOT_DIR, 'installer', 'watcher', 'Program.cs'),
       path.join(ROOT_DIR, 'installer', 'watcher', 'FilePicker.cs'),
@@ -1040,6 +1042,7 @@ test('#229 [P1-6] (Windows C#): in-memory hostKey dedup fallback, ACCESS_DENIED/
         '/r:System.Net.Http.dll',
         path.join(ROOT_DIR, 'installer', 'common', 'MiniJson.cs'),
         path.join(ROOT_DIR, 'installer', 'common', 'CdpClient.cs'),
+        path.join(ROOT_DIR, 'installer', 'common', 'WindowsLnkCodec.cs'),
         probeCs,
       ],
       { stdio: 'pipe' }

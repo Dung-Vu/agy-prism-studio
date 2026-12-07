@@ -1103,6 +1103,8 @@ test('Scenario 7 (R1-R5 hardening): single commit on drag release + 0 prototype 
   };
   sbCtx.window = sbCtx;
   sbCtx.globalThis = sbCtx;
+  const sbModalsSrc = fs.readFileSync(path.join(ROOT, 'vendor', 'sidebar-studio', 'sidebar-client-modals.js'), 'utf8');
+  vm.runInNewContext(sbModalsSrc, sbCtx);
   vm.runInNewContext(sbSrc, sbCtx);
   sbCtx.__agPrismSidebar.sync({ sidebarStudio: 'on' });
   await new Promise((r) => setTimeout(r, 15));

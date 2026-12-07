@@ -48,102 +48,42 @@ function normalizeViewerLang(raw) {
 }
 
 const MIME_BY_EXT = Object.freeze({
-  '.mp4': 'video/mp4',
-  '.m4v': 'video/mp4',
-  '.mov': 'video/quicktime',
-  '.webm': 'video/webm',
-  '.mkv': 'video/x-matroska',
-  '.ogv': 'video/ogg',
-  '.avi': 'video/x-msvideo',
-  '.mp3': 'audio/mpeg',
-  '.wav': 'audio/wav',
-  '.ogg': 'audio/ogg',
-  '.opus': 'audio/opus',
-  '.m4a': 'audio/mp4',
-  '.aac': 'audio/aac',
-  '.flac': 'audio/flac',
-  '.svg': 'image/svg+xml',
-  '.png': 'image/png',
-  '.jpg': 'image/jpeg',
-  '.jpeg': 'image/jpeg',
-  '.webp': 'image/webp',
-  '.gif': 'image/gif',
-  '.ico': 'image/x-icon',
-  '.avif': 'image/avif',
-  '.bmp': 'image/bmp',
-  '.html': 'text/html; charset=utf-8',
-  '.htm': 'text/html; charset=utf-8',
-  '.pdf': 'application/pdf',
-  '.csv': 'text/csv; charset=utf-8',
-  '.tsv': 'text/tab-separated-values; charset=utf-8',
-  '.jsonl': 'application/x-ndjson; charset=utf-8',
-  '.ndjson': 'application/x-ndjson; charset=utf-8',
-  '.ttf': 'font/ttf',
-  '.otf': 'font/otf',
-  '.woff': 'font/woff',
-  '.woff2': 'font/woff2',
-  '.mmd': 'text/plain; charset=utf-8',
-  '.mermaid': 'text/plain; charset=utf-8',
-  '.css': 'text/css; charset=utf-8',
-  '.js': 'text/javascript; charset=utf-8',
-  '.mjs': 'text/javascript; charset=utf-8',
-  '.cjs': 'text/javascript; charset=utf-8',
-  '.json': 'application/json; charset=utf-8',
-  '.map': 'application/json; charset=utf-8',
-  '.wasm': 'application/wasm',
-  '.xml': 'application/xml; charset=utf-8',
-  '.md': 'text/markdown; charset=utf-8',
-  '.txt': 'text/plain; charset=utf-8',
-  '.log': 'text/plain; charset=utf-8',
-  '.yml': 'text/yaml; charset=utf-8',
-  '.yaml': 'text/yaml; charset=utf-8',
+  '.mp4': 'video/mp4', '.m4v': 'video/mp4', '.mov': 'video/quicktime', '.webm': 'video/webm',
+  '.mkv': 'video/x-matroska', '.ogv': 'video/ogg', '.avi': 'video/x-msvideo',
+  '.mp3': 'audio/mpeg', '.wav': 'audio/wav', '.ogg': 'audio/ogg', '.opus': 'audio/opus',
+  '.m4a': 'audio/mp4', '.aac': 'audio/aac', '.flac': 'audio/flac',
+  '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg',
+  '.webp': 'image/webp', '.gif': 'image/gif', '.ico': 'image/x-icon', '.avif': 'image/avif', '.bmp': 'image/bmp',
+  '.html': 'text/html; charset=utf-8', '.htm': 'text/html; charset=utf-8', '.pdf': 'application/pdf',
+  '.csv': 'text/csv; charset=utf-8', '.tsv': 'text/tab-separated-values; charset=utf-8',
+  '.jsonl': 'application/x-ndjson; charset=utf-8', '.ndjson': 'application/x-ndjson; charset=utf-8',
+  '.ttf': 'font/ttf', '.otf': 'font/otf', '.woff': 'font/woff', '.woff2': 'font/woff2',
+  '.mmd': 'text/plain; charset=utf-8', '.mermaid': 'text/plain; charset=utf-8',
+  '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
+  '.mjs': 'text/javascript; charset=utf-8', '.cjs': 'text/javascript; charset=utf-8',
+  '.json': 'application/json; charset=utf-8', '.map': 'application/json; charset=utf-8',
+  '.wasm': 'application/wasm', '.xml': 'application/xml; charset=utf-8',
+  '.md': 'text/markdown; charset=utf-8', '.txt': 'text/plain; charset=utf-8',
+  '.log': 'text/plain; charset=utf-8', '.yml': 'text/yaml; charset=utf-8', '.yaml': 'text/yaml; charset=utf-8',
 });
 
 const KIND_BY_EXT = Object.freeze({
-  '.mp4': 'video',
-  '.m4v': 'video',
-  '.mov': 'video',
-  '.webm': 'video',
-  '.mkv': 'video',
-  '.ogv': 'video',
-  '.avi': 'video',
-  '.mp3': 'audio',
-  '.wav': 'audio',
-  '.ogg': 'audio',
-  '.opus': 'audio',
-  '.m4a': 'audio',
-  '.aac': 'audio',
-  '.flac': 'audio',
-  '.svg': 'svg',
-  '.png': 'image',
-  '.jpg': 'image',
-  '.jpeg': 'image',
-  '.webp': 'image',
-  '.gif': 'image',
-  '.ico': 'image',
-  '.avif': 'image',
-  '.bmp': 'image',
-  '.html': 'html',
-  '.htm': 'html',
-  '.pdf': 'pdf',
-  '.csv': 'table',
-  '.tsv': 'table',
-  '.jsonl': 'table',
-  '.ndjson': 'table',
-  '.ttf': 'font',
-  '.otf': 'font',
-  '.woff': 'font',
-  '.woff2': 'font',
-  '.mmd': 'mermaid',
-  '.mermaid': 'mermaid',
+  '.mp4': 'video', '.m4v': 'video', '.mov': 'video', '.webm': 'video', '.mkv': 'video', '.ogv': 'video', '.avi': 'video',
+  '.mp3': 'audio', '.wav': 'audio', '.ogg': 'audio', '.opus': 'audio', '.m4a': 'audio', '.aac': 'audio', '.flac': 'audio',
+  '.svg': 'svg', '.png': 'image', '.jpg': 'image', '.jpeg': 'image', '.webp': 'image', '.gif': 'image', '.ico': 'image', '.avif': 'image', '.bmp': 'image',
+  '.html': 'html', '.htm': 'html', '.pdf': 'pdf',
+  '.csv': 'table', '.tsv': 'table', '.jsonl': 'table', '.ndjson': 'table',
+  '.ttf': 'font', '.otf': 'font', '.woff': 'font', '.woff2': 'font',
+  '.mmd': 'mermaid', '.mermaid': 'mermaid',
 });
 
 const BLOCKED_EXTERNAL_EXEC_EXTS = new Set([
-  '.bat', '.cmd', '.ps1', '.psm1', '.psd1', '.vbs', '.vbe', '.vba', '.wsf', '.wsh', '.ws', '.wsc',
-  '.sct', '.hta', '.scr', '.pif', '.com', '.msi', '.msp', '.msix', '.appx', '.reg', '.lnk', '.url',
-  '.scf', '.exe', '.dll', '.cpl', '.msc', '.jar', '.jse', '.js', '.cjs', '.mjs', '.appref-ms',
-  '.search-ms', '.library-ms', '.settingcontent-ms', '.diagcab', '.theme', '.deskthemepack',
-  '.app', '.command', '.terminal', '.pkg', '.dmg', '.scpt', '.applescript', '.workflow', '.action',
+  '.bat', '.cmd', '.ps1', '.psm1', '.psd1', '.vbs', '.vbe', '.vba', '.vb', '.vbx', '.wsf', '.wsh', '.ws', '.wsc',
+  '.sct', '.hta', '.scr', '.pif', '.com', '.msi', '.msp', '.msix', '.appx', '.reg', '.lnk', '.url', '.application',
+  '.scf', '.exe', '.dll', '.cpl', '.msc', '.jar', '.jse', '.js', '.cjs', '.mjs', '.appref-ms', '.py', '.pyw', '.jnlp',
+  '.search-ms', '.searchconnector-ms', '.website', '.library-ms', '.settingcontent-ms', '.diagcab', '.theme', '.deskthemepack',
+  '.app', '.command', '.terminal', '.tool', '.pkg', '.mpkg', '.dmg', '.scpt', '.scptd', '.osa', '.applescript',
+  '.workflow', '.action', '.prefpane', '.qlgenerator', '.plugin', '.xpc', '.kext',
   '.inetloc', '.webloc', '.sh', '.zsh', '.bash', '.chm', '.iso', '.img', '.vhd', '.vhdx', '.inf',
 ]);
 
@@ -399,37 +339,25 @@ function trimIncompleteUtf8Tail(buf) {
   return len;
 }
 
+const httpErr = (statusCode, msg, code) => Object.assign(new Error(msg), { statusCode, ...(code ? { code } : {}) });
+const spawnDetached = (cmd, args, opts = {}) => {
+  const c = spawn(cmd, args, { detached: true, stdio: 'ignore', ...opts });
+  c.on('error', () => {});
+  c.unref();
+};
+
 async function resolveSafeFileRealPath(absPath, { allowDir = false } = {}) {
-  if (!absPath || isBlockedUncPath(absPath)) {
-    const err = new Error('Blocked unsafe or remote UNC path');
-    err.statusCode = 403;
-    throw err;
-  }
-  if (isSensitiveFilePath(absPath)) {
-    const err = new Error('Access to sensitive file blocked');
-    err.statusCode = 403;
-    throw err;
-  }
+  if (!absPath || isBlockedUncPath(absPath)) throw httpErr(403, 'Blocked unsafe or remote UNC path');
+  if (isSensitiveFilePath(absPath)) throw httpErr(403, 'Access to sensitive file blocked');
   let realTarget;
   try {
     realTarget = await fs.promises.realpath(absPath);
   } catch (e) {
-    const err = new Error('Target file not found');
-    err.code = e?.code || 'ENOENT';
-    err.statusCode = 404;
-    throw err;
+    throw httpErr(404, 'Target file not found', e?.code || 'ENOENT');
   }
-  if (isBlockedUncPath(realTarget) || isSensitiveFilePath(realTarget)) {
-    const err = new Error('Access to sensitive target blocked');
-    err.statusCode = 403;
-    throw err;
-  }
+  if (isBlockedUncPath(realTarget) || isSensitiveFilePath(realTarget)) throw httpErr(403, 'Access to sensitive target blocked');
   const st = await fs.promises.stat(realTarget);
-  if (!st.isFile() && !(allowDir && st.isDirectory())) {
-    const err = new Error('Target is not a regular file');
-    err.statusCode = 400;
-    throw err;
-  }
+  if (!st.isFile() && !(allowDir && st.isDirectory())) throw httpErr(400, 'Target is not a regular file');
   return { realTarget, stat: st };
 }
 
@@ -683,18 +611,12 @@ export class OmniServer {
   _resolveCorsHeaders(req, { isSandbox = false } = {}) {
     const rawOrigin = typeof req.headers?.origin === 'string' ? req.headers.origin.trim() : '';
     const corsHeaders = { Vary: 'Origin' };
-    if (!rawOrigin) {
-      return corsHeaders;
-    }
+    if (!rawOrigin) return corsHeaders;
     if (rawOrigin === 'null') {
-      if (isSandbox) {
-        corsHeaders['Access-Control-Allow-Origin'] = 'null';
-      }
+      if (isSandbox) corsHeaders['Access-Control-Allow-Origin'] = 'null';
       return corsHeaders;
     }
-    if (this._isTrustedLocalOrigin(rawOrigin)) {
-      corsHeaders['Access-Control-Allow-Origin'] = rawOrigin;
-    }
+    if (this._isTrustedLocalOrigin(rawOrigin)) corsHeaders['Access-Control-Allow-Origin'] = rawOrigin;
     return corsHeaders;
   }
 
@@ -778,32 +700,44 @@ export class OmniServer {
       baseHeaders['Content-Security-Policy'] = "default-src 'none'; style-src 'unsafe-inline'; sandbox";
     }
 
+    const openFlags = process.platform !== 'win32' && typeof fs.constants?.O_NOFOLLOW === 'number'
+      ? fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW : 'r';
+    let fd = null;
+    try {
+      fd = fs.openSync(realTarget, openFlags);
+      const fdSt = fs.fstatSync(fd);
+      if (!fdSt.isFile() || (process.platform !== 'win32' && (fdSt.dev !== st.dev || fdSt.ino !== st.ino))) {
+        try { fs.closeSync(fd); } catch {}
+        return this._sendJson(res, 403, { ok: false, error: 'File changed during open' });
+      }
+      st = fdSt;
+    } catch (err) {
+      if (fd !== null) { try { fs.closeSync(fd); } catch {} }
+      return this._sendJson(res, err?.code === 'ELOOP' ? 403 : 404, { ok: false, error: 'File unavailable' });
+    }
+    const closeFd = () => { if (fd !== null) { try { fs.closeSync(fd); } catch {} fd = null; } };
     const rangeInfo = parseHttpByteRange(req.headers.range, st.size);
     if (rangeInfo && rangeInfo.unsatisfiable) {
-      res.writeHead(416, {
-        ...baseHeaders,
-        'Content-Range': `bytes */${st.size}`,
-        'Content-Length': 0,
-      });
+      closeFd();
+      res.writeHead(416, { ...baseHeaders, 'Content-Range': `bytes */${st.size}`, 'Content-Length': 0 });
       res.end();
       return;
     }
 
     const isHead = req.method === 'HEAD';
     if (rangeInfo) {
-      res.writeHead(206, {
-        ...baseHeaders,
-        'Content-Range': `bytes ${rangeInfo.start}-${rangeInfo.end}/${st.size}`,
-        'Content-Length': rangeInfo.length,
-      });
+      res.writeHead(206, { ...baseHeaders, 'Content-Range': `bytes ${rangeInfo.start}-${rangeInfo.end}/${st.size}`, 'Content-Length': rangeInfo.length });
     } else {
       res.writeHead(200, { ...baseHeaders, 'Content-Length': st.size });
     }
     if (isHead || (!rangeInfo && st.size === 0)) {
+      closeFd();
       res.end();
       return;
     }
-    const stream = fs.createReadStream(realTarget, rangeInfo ? { start: rangeInfo.start, end: rangeInfo.end } : undefined);
+    const streamOpts = rangeInfo ? { fd, autoClose: true, start: rangeInfo.start, end: rangeInfo.end } : { fd, autoClose: true };
+    const stream = fs.createReadStream('', streamOpts);
+    fd = null;
     const cleanup = () => {
       if (!stream.destroyed) stream.destroy();
     };
@@ -858,58 +792,30 @@ export class OmniServer {
       // 1. Single-directory read-only subtoken sandbox route: /sandbox/<sandboxTok>/<mountId>/<relPath...>
       if (isSandboxRoute) {
         const rawSegs = rawPathname.slice('/sandbox/'.length).split('/');
-        if (rawSegs.length < 3) {
-          return this._sendJson(res, 404, { ok: false, error: 'Invalid sandbox path' });
-        }
-        let pathTok = '';
-        let mountId = '';
-        let decodedRelSegs;
+        if (rawSegs.length < 3) return this._sendJson(res, 404, { ok: false, error: 'Invalid sandbox path' });
+        let pathTok = '', mountId = '', decodedRelSegs;
         try {
           pathTok = decodeURIComponent(rawSegs[0]);
           mountId = decodeURIComponent(rawSegs[1]);
           decodedRelSegs = rawSegs.slice(2).map((s) => decodeURIComponent(s));
-        } catch {
-          return this._sendJson(res, 400, { ok: false, error: 'Malformed URI encoding' });
-        }
-        if (!/^[0-9a-f]{16}$/.test(mountId)) {
-          return this._sendJson(res, 404, { ok: false, error: 'Invalid sandbox mount' });
-        }
+        } catch { return this._sendJson(res, 400, { ok: false, error: 'Malformed URI encoding' }); }
+        if (!/^[0-9a-f]{16}$/.test(mountId)) return this._sendJson(res, 404, { ok: false, error: 'Invalid sandbox mount' });
         const expectedSandboxTok = this._deriveSandboxToken(mountId);
-        if (!constantTimeTokenMatch(expectedSandboxTok, pathTok)) {
-          return this._sendJson(res, 401, { ok: false, error: 'Unauthorized sandbox token' });
-        }
-        if (decodedRelSegs.some((seg) => seg === '..' || seg.includes('\0') || seg.includes('\\'))) {
-          return this._sendJson(res, 403, { ok: false, error: 'Sandbox path traversal blocked' });
-        }
+        if (!constantTimeTokenMatch(expectedSandboxTok, pathTok)) return this._sendJson(res, 401, { ok: false, error: 'Unauthorized sandbox token' });
+        if (decodedRelSegs.some((seg) => seg === '..' || seg.includes('\0') || seg.includes('\\'))) return this._sendJson(res, 403, { ok: false, error: 'Sandbox path traversal blocked' });
         const realRoot = this._resolveSandboxRoot(mountId);
-        if (!realRoot) {
-          return this._sendJson(res, 404, { ok: false, error: 'Sandbox mount expired or not found' });
-        }
+        if (!realRoot) return this._sendJson(res, 404, { ok: false, error: 'Sandbox mount expired or not found' });
         const subRel = decodedRelSegs.filter(Boolean).join(path.sep);
-        if (!subRel) {
-          return this._sendJson(res, 404, { ok: false, error: 'Missing sandbox file path' });
-        }
+        if (!subRel) return this._sendJson(res, 404, { ok: false, error: 'Missing sandbox file path' });
         const candidate = path.resolve(realRoot, subRel);
         const relToRoot = path.relative(realRoot, candidate);
-        if (!relToRoot || relToRoot.startsWith('..') || path.isAbsolute(relToRoot)) {
-          return this._sendJson(res, 403, { ok: false, error: 'Sandbox path traversal blocked' });
-        }
-        if (isSensitiveFilePath(candidate)) {
-          return this._sendJson(res, 403, { ok: false, error: 'Access to sensitive file blocked' });
-        }
+        if (!relToRoot || relToRoot.startsWith('..') || path.isAbsolute(relToRoot)) return this._sendJson(res, 403, { ok: false, error: 'Sandbox path traversal blocked' });
+        if (isSensitiveFilePath(candidate)) return this._sendJson(res, 403, { ok: false, error: 'Access to sensitive file blocked' });
         let realTarget;
-        try {
-          realTarget = await fs.promises.realpath(candidate);
-        } catch {
-          return this._sendJson(res, 404, { ok: false, error: 'Sandbox asset not found' });
-        }
-        if (isSensitiveFilePath(realTarget)) {
-          return this._sendJson(res, 403, { ok: false, error: 'Access to sensitive file blocked' });
-        }
+        try { realTarget = await fs.promises.realpath(candidate); } catch { return this._sendJson(res, 404, { ok: false, error: 'Sandbox asset not found' }); }
+        if (isSensitiveFilePath(realTarget)) return this._sendJson(res, 403, { ok: false, error: 'Access to sensitive file blocked' });
         const realRel = path.relative(realRoot, realTarget);
-        if (!realRel || realRel.startsWith('..') || path.isAbsolute(realRel)) {
-          return this._sendJson(res, 403, { ok: false, error: 'Sandbox symlink escape blocked' });
-        }
+        if (!realRel || realRel.startsWith('..') || path.isAbsolute(realRel)) return this._sendJson(res, 403, { ok: false, error: 'Sandbox symlink escape blocked' });
         return await this._serveFileStream(req, res, realTarget, { isSandbox: true });
       }
 
@@ -1202,27 +1108,13 @@ export class OmniServer {
         await this.execHooks.revealInFolder(absPath, { isDir });
         return { ok: true, absPath, isDir };
       }
-      const spawnDetached = (cmd, args, opts = {}) => {
-        const c = spawn(cmd, args, { detached: true, stdio: 'ignore', ...opts });
-        c.on('error', () => {});
-        c.unref();
-      };
       if (process.platform === 'win32') {
         const winPath = realTarget.replace(/\//g, '\\');
-        if (winPath.includes('"') || /[\x00-\x1f]/.test(winPath)) {
-          return { ok: false, error: 'Unsafe target path characters' };
-        }
-        if (isDir) {
-          spawnDetached('explorer.exe', [winPath], { windowsHide: false });
-        } else {
-          // Wrap path in double quotes with windowsVerbatimArguments so paths containing commas `,` are not split by Explorer
-          spawnDetached('explorer.exe', [`/select,"${winPath}"`], {
-            windowsHide: false,
-            windowsVerbatimArguments: true,
-          });
-        }
+        if (winPath.includes('"') || /[\x00-\x1f]/.test(winPath)) return { ok: false, error: 'Unsafe target path characters' };
+        if (isDir) spawnDetached('explorer.exe', [winPath], { windowsHide: false });
+        else spawnDetached('explorer.exe', [`/select,"${winPath}"`], { windowsHide: false, windowsVerbatimArguments: true });
       } else if (process.platform === 'darwin') {
-        spawnDetached('open', isDir ? [realTarget] : ['-R', realTarget]);
+        spawnDetached('open', ['-R', realTarget]);
       } else {
         return { ok: false, error: `Unsupported platform: ${process.platform}` };
       }
@@ -1230,32 +1122,20 @@ export class OmniServer {
     }
 
     if (act === 'openExternal') {
-      const spawnDetached = (cmd, args, opts = {}) => {
-        const c = spawn(cmd, args, { detached: true, stdio: 'ignore', ...opts });
-        c.on('error', () => {});
-        c.unref();
-      };
       const rawTarget = String(rawParams.target ?? rawParams.url ?? rawParams.path ?? '').trim();
-      if (!rawTarget || /[\x00-\x1f\x7f]/.test(rawTarget)) {
-        return { ok: false, blocked: true, error: 'Invalid or unsafe target' };
-      }
-      if (isBlockedUncPath(rawTarget)) {
-        return { ok: false, blocked: true, error: 'Blocked remote UNC path' };
-      }
+      if (!rawTarget || /[\x00-\x1f\x7f]/.test(rawTarget)) return { ok: false, blocked: true, error: 'Invalid or unsafe target' };
+      if (isBlockedUncPath(rawTarget)) return { ok: false, blocked: true, error: 'Blocked remote UNC path' };
 
       // Branch A: web or mailto protocol allowlist (http / https / mailto)
       if (/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(rawTarget) && !/^[A-Za-z]:[\\/]/.test(rawTarget) && !/^file:\/\//i.test(rawTarget)) {
         let parsedUrl;
-        try {
-          parsedUrl = new URL(rawTarget);
-        } catch {
-          return { ok: false, blocked: true, error: 'Malformed URL' };
-        }
+        try { parsedUrl = new URL(rawTarget); } catch { return { ok: false, blocked: true, error: 'Malformed URL' }; }
         const proto = parsedUrl.protocol.toLowerCase();
-        if (proto !== 'http:' && proto !== 'https:' && proto !== 'mailto:') {
-          return { ok: false, blocked: true, error: `Blocked unsafe protocol: ${proto}` };
-        }
+        if (proto !== 'http:' && proto !== 'https:' && proto !== 'mailto:') return { ok: false, blocked: true, error: `Blocked unsafe protocol: ${proto}` };
         const safeHref = parsedUrl.href;
+        if (/["`<>\s\\\x00-\x1f\x7f]/.test(safeHref) || (proto === 'mailto:' && /["`<>\s\\]/.test(rawTarget.split('?')[0]))) {
+          return { ok: false, blocked: true, error: 'Blocked unsafe URL characters' };
+        }
         if (this.execHooks && typeof this.execHooks.openExternal === 'function') {
           await this.execHooks.openExternal(safeHref, { kind: 'url' });
           return { ok: true, target: safeHref, kind: 'url' };
@@ -1270,15 +1150,10 @@ export class OmniServer {
       const parsed = parseRawPathInput(rawTarget, rawParams.workspaceHint || '');
       if (parsed.blockedUnc) return { ok: false, blocked: true, error: 'Blocked remote UNC path' };
       if (!parsed.cleanPath) return { ok: false, error: 'Invalid file path' };
-      if (isSensitiveFilePath(parsed.cleanPath)) {
-        return { ok: false, blocked: true, error: 'Blocked sensitive file' };
-      }
+      if (isSensitiveFilePath(parsed.cleanPath)) return { ok: false, blocked: true, error: 'Blocked sensitive file' };
       const lexExt = path.extname(parsed.cleanPath).toLowerCase();
-      if (BLOCKED_EXTERNAL_EXEC_EXTS.has(lexExt)) {
-        return { ok: false, blocked: true, error: `Blocked executable extension: ${lexExt}` };
-      }
-      let realTarget;
-      let st;
+      if (BLOCKED_EXTERNAL_EXEC_EXTS.has(lexExt)) return { ok: false, blocked: true, error: `Blocked executable extension: ${lexExt}` };
+      let realTarget, st;
       try {
         const resolved = await resolveSafeFileRealPath(parsed.cleanPath, { allowDir: true });
         realTarget = resolved.realTarget;
@@ -1287,11 +1162,11 @@ export class OmniServer {
         return { ok: false, blocked: /blocked|sensitive|unc/i.test(String(err?.message || '')), error: err?.message || 'Target file does not exist' };
       }
       const realExt = path.extname(realTarget).toLowerCase();
-      if (BLOCKED_EXTERNAL_EXEC_EXTS.has(realExt)) {
-        return { ok: false, blocked: true, error: `Blocked executable target extension: ${realExt}` };
-      }
-      if (!st.isFile() && !st.isDirectory()) {
-        return { ok: false, error: 'Unsupported target type' };
+      if (BLOCKED_EXTERNAL_EXEC_EXTS.has(realExt)) return { ok: false, blocked: true, error: `Blocked executable target extension: ${realExt}` };
+      if (!st.isFile() && !st.isDirectory()) return { ok: false, error: 'Unsupported target type' };
+      if (process.platform !== 'win32' && st.isFile() && (st.mode & 0o111) !== 0) return { ok: false, blocked: true, error: 'Blocked executable file mode' };
+      if (process.platform === 'darwin' && st.isDirectory() && fs.existsSync(path.join(realTarget, 'Contents', 'Info.plist'))) {
+        return { ok: false, blocked: true, error: 'Blocked macOS executable bundle' };
       }
       if (this.execHooks && typeof this.execHooks.openExternal === 'function') {
         await this.execHooks.openExternal(realTarget, { kind: 'file' });

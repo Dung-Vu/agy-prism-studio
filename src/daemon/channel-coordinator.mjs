@@ -29,7 +29,7 @@ export function lookupRegistryChannel(cdpMod, id) {
 export function extractTargetCodeHash(expr) {
   const str = typeof expr === 'string' ? expr : '';
   if (!str) return '';
-  const m = /const targetHash = "([^"]+)"/.exec(str);
+  const m = /\bconst\s+targetHash\s*=\s*"([^"]+)"/.exec(str);
   if (m && m[1]) return m[1];
   return crypto.createHash('sha256').update(str).digest('hex').slice(0, 16);
 }
@@ -82,10 +82,10 @@ export function readCdpTreeSig(rootDir) {
 export function hasChannelAssetFile(rootDir, cdpMod, id) {
   if (typeof rootDir !== 'string' || !rootDir) return false;
   const reg = lookupRegistryChannel(cdpMod, id);
-  const rel = Array.isArray(reg?.files) && reg.files.length > 0 ? reg.files[0] : '';
-  if (!rel) return false;
+  const files = Array.isArray(reg?.files) ? reg.files.filter((f) => typeof f === 'string' && f) : [];
+  if (files.length === 0) return false;
   try {
-    return fs.existsSync(path.join(rootDir, ...rel.split('/')));
+    return files.every((rel) => fs.existsSync(path.join(rootDir, ...rel.split('/'))));
   } catch {
     return false;
   }
@@ -113,6 +113,8 @@ export function buildSidebarCleanupExpression(force = false) {
           window.__agPrismSidebarResolve ||
           window.__agPrismSidebarMeta ||
           window.__agPrismSidebarI18n ||
+          window.__agPrismSidebarModals ||
+          globalThis.__agPrismSidebarModals ||
           document.getElementById('ag-prism-sidebar-studio-css') ||
           document.querySelector('[data-ag-prism-sidebar-owned="1"], .ag-prism-sidebar-studio, .ag-prism-sidebar-rail, .ag-prism-sidebar-popover, .ag-prism-sidebar-modal')
         );
@@ -126,7 +128,7 @@ export function buildSidebarCleanupExpression(force = false) {
         try { window.__agPrismSidebar?.destroy?.({ preserveRuntimeState: false }); } catch {}
         try { window.__agPrismSidebarBridge?.dispose?.(); } catch {}
         try { delete window.__agPrismSidebar; } catch {}
-        for (const k of ['__agPrismSidebarBridge', '__agPrismSidebarResolve', '__agPrismSidebarMeta', '__agPrismSidebarI18n', '__agPrismSidebarHostOps', '__agPrismSidebarLastSendError', '__agPrismSidebarLastStartStage', '__agPrismSidebarLastStartFallback', '__agPrismSidebarLastSendFallback']) {
+        for (const k of ['__agPrismSidebarBridge', '__agPrismSidebarResolve', '__agPrismSidebarMeta', '__agPrismSidebarI18n', '__agPrismSidebarModals', '__agPrismSidebarHostOps', '__agPrismSidebarLastSendError', '__agPrismSidebarLastStartStage', '__agPrismSidebarLastStartFallback', '__agPrismSidebarLastSendFallback']) {
           try { delete window[k]; delete globalThis[k]; } catch {}
         }
         try { delete window.${SIDEBAR_BINDING}; } catch {}

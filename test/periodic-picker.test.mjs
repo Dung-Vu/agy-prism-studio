@@ -18,8 +18,12 @@ const PERIODIC_MODULE_ORDER = [
   'host-bridge.js',
   'orch-live-badge.js',
   'oled-cyber-screen.js',
+  'keyboard-3d-math.js',
+  'keyboard-3d-chassis.js',
+  'keyboard-3d-textures.js',
   'keyboard-3d-gl.js',
   'bento-ui.js',
+  'periodic-picker-deck.js',
   'periodic-picker.js',
 ];
 const ALL_PERIODIC_FILES = PERIODIC_MODULE_ORDER.map((name) => path.join(PERIODIC_PICKER_DIR, name));
@@ -1025,6 +1029,13 @@ function createPeriodicSandbox({
 
 function loadPeriodicModuleInSandbox(env, fileName) {
   if (!env._loadedModules) env._loadedModules = new Set();
+  if (fileName === 'keyboard-3d-gl.js') {
+    for (const dep of ['keyboard-3d-math.js', 'keyboard-3d-chassis.js', 'keyboard-3d-textures.js']) {
+      loadPeriodicModuleInSandbox(env, dep);
+    }
+  } else if (fileName === 'periodic-picker.js') {
+    loadPeriodicModuleInSandbox(env, 'periodic-picker-deck.js');
+  }
   if (!env._loadedModules.has(fileName)) {
     const code = fs.readFileSync(path.join(PERIODIC_PICKER_DIR, fileName), 'utf8');
     vm.runInContext(code, env.sandbox);
@@ -1314,7 +1325,7 @@ test('Live Sync keycap levitation, Thinking Level switching, second-click/Enter 
   inst.destroy();
 });
 
-test('Security static audit (8 vendor files: 0 innerHTML, 0 setPrefValue, 0 local paths, 0 API keys, 0 C2PA residuals) and 8-module symmetric teardown', () => {
+test('Security static audit (13 vendor files: 0 innerHTML, 0 setPrefValue, 0 local paths, 0 API keys, 0 C2PA residuals) and 13-module symmetric teardown', () => {
   const apiKeyPattern =
     /(?:AIza[0-9A-Za-z_-]{20,}|sk-[A-Za-z0-9_-]{16,}|ghp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|xox[baprs]-[0-9A-Za-z-]{10,}|ya29\.[0-9A-Za-z_-]{20,}|-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----|\b(?:GEMINI_API_KEY|OPENAI_API_KEY|ANTHROPIC_API_KEY)\b)/;
   const c2paTextPattern = /(?:c2pa|jumbf|content.?credentials)/i;
@@ -1378,7 +1389,7 @@ test('Security static audit (8 vendor files: 0 innerHTML, 0 setPrefValue, 0 loca
     }
   }
 
-  // Verify 8-module Channel 8 bundle compile gate & symmetric cleanup via PERIODIC_PICKER_REMOVE_EXPRESSION and REMOVE_EXPRESSION
+  // Verify 13-module Channel 8 bundle compile gate & symmetric cleanup via PERIODIC_PICKER_REMOVE_EXPRESSION and REMOVE_EXPRESSION
   const mainExpr = cdp.buildInjectExpression(cdp.DEFAULT_CONFIG);
   assert.ok(Buffer.byteLength(mainExpr, 'utf8') < 690 * 1024);
   assert.equal(mainExpr.includes('__agPrismGrainAssets'), false, 'Channel 1 must not embed __agPrismGrainAssets');
@@ -1387,8 +1398,12 @@ test('Security static audit (8 vendor files: 0 innerHTML, 0 setPrefValue, 0 loca
   assert.equal(mainExpr.includes('__agPeriodicHostBridge'), false, 'Channel 1 must not embed __agPeriodicHostBridge');
   assert.equal(mainExpr.includes('__agPeriodicOrchLiveBadge'), false, 'Channel 1 must not embed __agPeriodicOrchLiveBadge');
   assert.equal(mainExpr.includes('__agPrismOledScreen'), false, 'Channel 1 must not embed __agPrismOledScreen');
+  assert.equal(mainExpr.includes('__agPeriodicKeyboard3DMath'), false, 'Channel 1 must not embed __agPeriodicKeyboard3DMath');
+  assert.equal(mainExpr.includes('__agPeriodicKeyboard3DChassis'), false, 'Channel 1 must not embed __agPeriodicKeyboard3DChassis');
+  assert.equal(mainExpr.includes('__agPeriodicKeyboard3DTextures'), false, 'Channel 1 must not embed __agPeriodicKeyboard3DTextures');
   assert.equal(mainExpr.includes('__agPrismKeyboard3D'), false, 'Channel 1 must not embed __agPrismKeyboard3D');
   assert.equal(mainExpr.includes('__agPeriodicBentoUi'), false, 'Channel 1 must not embed __agPeriodicBentoUi');
+  assert.equal(mainExpr.includes('__agPeriodicPickerDeck'), false, 'Channel 1 must not embed __agPeriodicPickerDeck');
   assert.equal(mainExpr.includes('__agPrismPeriodicPickerFactory'), false, 'Channel 1 must not embed __agPrismPeriodicPickerFactory');
 
   const mountExpr = cdp.buildPeriodicPickerExpression({ ...cdp.DEFAULT_CONFIG, periodicModelPicker: 'keyboard3d' });
@@ -1399,8 +1414,12 @@ test('Security static audit (8 vendor files: 0 innerHTML, 0 setPrefValue, 0 loca
   assert.equal(mountExpr.includes('__agPeriodicHostBridge'), true, 'Channel 8 must bundle host-bridge.js');
   assert.equal(mountExpr.includes('__agPeriodicOrchLiveBadge'), true, 'Channel 8 must bundle orch-live-badge.js');
   assert.equal(mountExpr.includes('__agPrismOledScreen'), true, 'Channel 8 must bundle oled-cyber-screen.js');
+  assert.equal(mountExpr.includes('__agPeriodicKeyboard3DMath'), true, 'Channel 8 must bundle keyboard-3d-math.js');
+  assert.equal(mountExpr.includes('__agPeriodicKeyboard3DChassis'), true, 'Channel 8 must bundle keyboard-3d-chassis.js');
+  assert.equal(mountExpr.includes('__agPeriodicKeyboard3DTextures'), true, 'Channel 8 must bundle keyboard-3d-textures.js');
   assert.equal(mountExpr.includes('__agPrismKeyboard3D'), true, 'Channel 8 must bundle keyboard-3d-gl.js');
   assert.equal(mountExpr.includes('__agPeriodicBentoUi'), true, 'Channel 8 must bundle bento-ui.js');
+  assert.equal(mountExpr.includes('__agPeriodicPickerDeck'), true, 'Channel 8 must bundle periodic-picker-deck.js');
   assert.equal(mountExpr.includes('__agPrismPeriodicPickerFactory'), true, 'Channel 8 must bundle periodic-picker.js');
 
   for (const cleanupExpr of [cdp.PERIODIC_PICKER_REMOVE_EXPRESSION, cdp.REMOVE_EXPRESSION]) {
@@ -1453,6 +1472,10 @@ test('Security static audit (8 vendor files: 0 innerHTML, 0 setPrefValue, 0 loca
       '__agPrismPeriodicPickerFactory',
       '__agPrismKeyboard3D',
       '__agPrismPeriodicKeyboard3D',
+      '__agPeriodicKeyboard3DMath',
+      '__agPeriodicKeyboard3DChassis',
+      '__agPeriodicKeyboard3DTextures',
+      '__agPeriodicPickerDeck',
       '__agPrismOledScreen',
       '__agPrismGrainAssets',
       '__agPeriodicAudioFx',
@@ -3472,7 +3495,7 @@ test('V9/V11 Apple 1:1 Async Co-Orbit Physics (dragChassisOrbitDelta & endChassi
 });
 
 test('V9 Chassis Completion & Zero-Stick-Figure Static Audit (No DIAMOND_MESH_3D, Frosted Quartz Well getEffortUvRects(), Pure LF, 0 innerHTML, 0 setPrefValue)', () => {
-  // 1) All 8 vendor files: pure LF (\n, 0 CRLF), 0 innerHTML, 0 setPrefValue
+  // 1) All 13 vendor files: pure LF (\n, 0 CRLF), 0 innerHTML, 0 setPrefValue
   for (const filePath of ALL_PERIODIC_FILES) {
     const src = fs.readFileSync(filePath, 'utf8');
     const name = path.basename(filePath);
@@ -5454,7 +5477,8 @@ test('V13.1 Review Hardening: Daemon hash-level hot-heal upgrade, AUX-06 anti-sm
   assert.equal(mockEntry.lastPeriodicPickerScriptSig, 'standard:newHash99');
 
   // 2) AUX-06 anti-smear sharpness & main-key top slit isolation
-  assert.ok(glSrc.includes("var auxWeight = isAllCaps ? '700 ' : '600 '"), 'AUX-06 lowercase labels must use clean SemiBold 600 weight to prevent mipmap smearing');
+  const kbTexSrc = fs.readFileSync(path.join(PERIODIC_PICKER_DIR, 'keyboard-3d-textures.js'), 'utf8');
+  assert.ok(kbTexSrc.includes("var auxWeight = isAllCaps ? '700 ' : '600 '"), 'AUX-06 lowercase labels must use clean SemiBold 600 weight to prevent mipmap smearing');
   assert.ok(glSrc.includes('float isAuxKey = step(zSeed, -50.0);'), 'Shader must apply dedicated sharper mipmap bias for AUX-06 keycaps');
   assert.ok(glSrc.includes('isAvail > 0.20 && v_part > 0.85 && zSeed < -50.0'), 'Top micro-LED slit must stay scoped to AUX-06 keycaps and never collide with 6C numeral/diamond badge');
 
@@ -7390,7 +7414,7 @@ test('v1.0.8-beta (k) effortMemory shared persistence key "ag.prism.effortMemory
   inst.destroy();
 });
 
-test('v1.0.8-beta (l) #ag-prism-periodic-picker-root 5+1 anti-translate attrs + 0 hardcoded CJK across 8 modules when zh=false', () => {
+test('v1.0.8-beta (l) #ag-prism-periodic-picker-root 5+1 anti-translate attrs + 0 hardcoded CJK across 13 modules when zh=false', () => {
   const i18nEnv = createPeriodicSandbox({ lang: 'en-US' });
   const factory = loadPeriodicFactoryInSandbox(i18nEnv);
 
@@ -7420,7 +7444,7 @@ test('v1.0.8-beta (l) #ag-prism-periodic-picker-root 5+1 anti-translate attrs + 
   assert.equal(rootEl.getAttribute('data-no-translate'), '1');
   assert.equal(rootEl.classList.contains('notranslate'), true);
 
-  // 2) zh=false across 8 modules emits strictly ZERO CJK characters
+  // 2) zh=false across 13 modules emits strictly ZERO CJK characters
   const cjkRe = /[\u4e00-\u9fff]/;
   assert.equal(cjkRe.test(rootEl.textContent), false, `EN DOM must have 0 CJK chars, got sample: ${rootEl.textContent.slice(0, 200)}`);
 
@@ -7689,7 +7713,7 @@ test('v1.0.8-beta live-fix (2) Long-press blocks native popup, re-long-press clo
   assert.equal(counts.activeRafs, 0);
 });
 
-test('v1.0.8-beta perf-dom-bg: 3D hit-layer pointer isolation, event bubble firewall, 0-root-var hover, 0-DOM-telemetry sweep, shell reuse & 8-module 0fps sleep', () => {
+test('v1.0.8-beta perf-dom-bg: 3D hit-layer pointer isolation, event bubble firewall, 0-root-var hover, 0-DOM-telemetry sweep, shell reuse & 13-module 0fps sleep', () => {
   const env = createPeriodicSandbox({ mock2d: true, mockWebGL2: false });
   loadPeriodicModuleInSandbox(env, 'pbr-grain-assets.js');
   loadPeriodicModuleInSandbox(env, 'audio-fx.js');

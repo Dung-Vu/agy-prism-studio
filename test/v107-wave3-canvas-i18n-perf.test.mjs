@@ -204,9 +204,10 @@ function makeMascotDomMock(clock, opts = {}) {
     clearInterval: clock.clearInterval,
     requestAnimationFrame: clock.requestAnimationFrame,
     cancelAnimationFrame: clock.cancelAnimationFrame,
-    Math, Number, String, Boolean, Array, Object, Map, Set, Date, JSON,
+    Math, Number, String, Boolean, Array, Object, Map, Set, WeakMap, WeakSet, Date, JSON,
   };
   sb.globalThis = sb;
+  vm.runInNewContext(fs.readFileSync(path.join(ROOT, 'src', 'runtime', 'mascot-rig-core.js'), 'utf8'), sb);
   vm.runInNewContext(src, sb);
   return { rig: sb.__agDualMascotRig, hostEl, doc, win, winBus, docBus };
 }

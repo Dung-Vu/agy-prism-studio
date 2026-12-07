@@ -508,6 +508,45 @@ namespace AgyClaudeStyle.Installer
             catch { }
         }
 
+        private static void MigrateDirNoReparse(
+            string srcDir,
+            string dstDir,
+            Func<string, bool> isReparse,
+            Action<string, string> copyFile,
+            int depth)
+        {
+            if (depth > 16 || string.IsNullOrEmpty(srcDir) || string.IsNullOrEmpty(dstDir)) return;
+            if (!Directory.Exists(srcDir) || isReparse(srcDir)) return;
+            if (isReparse(dstDir)) return;
+            if (File.Exists(dstDir)) return;
+            try { Directory.CreateDirectory(dstDir); } catch { return; }
+            if (isReparse(dstDir)) return;
+            string[] files;
+            try { files = Directory.GetFiles(srcDir); } catch { files = new string[0]; }
+            for (int i = 0; i < files.Length; i++)
+            {
+                string srcFile = files[i];
+                if (isReparse(srcFile)) continue;
+                string name = Path.GetFileName(srcFile);
+                if (string.IsNullOrEmpty(name)) continue;
+                string dstFile = Path.Combine(dstDir, name);
+                if (!File.Exists(dstFile) && !Directory.Exists(dstFile) && !isReparse(dstFile))
+                {
+                    try { copyFile(srcFile, dstFile); } catch { }
+                }
+            }
+            string[] subDirs;
+            try { subDirs = Directory.GetDirectories(srcDir); } catch { subDirs = new string[0]; }
+            for (int i = 0; i < subDirs.Length; i++)
+            {
+                string subSrc = subDirs[i];
+                if (isReparse(subSrc)) continue;
+                string name = Path.GetFileName(subSrc);
+                if (string.IsNullOrEmpty(name)) continue;
+                MigrateDirNoReparse(subSrc, Path.Combine(dstDir, name), isReparse, copyFile, depth + 1);
+            }
+        }
+
         public static void CleanupLegacySiblingPluginDirs(
             string pluginDir,
             Action<string> stopDaemon,
@@ -526,6 +565,7 @@ namespace AgyClaudeStyle.Installer
                 if (string.IsNullOrEmpty(parent)) return;
                 string[] legacyNames = new string[] { "obsidian-prism", "antigravity-prism" };
                 string[] extraFiles = new string[] { "project-partitions.json", "custom.css" };
+                string[] extraDirs = new string[] { "wallpapers", "backups" };
                 for (int n = 0; n < legacyNames.Length; n++)
                 {
                     string legacyDir = Path.Combine(parent, legacyNames[n]);
@@ -546,6 +586,15 @@ namespace AgyClaudeStyle.Installer
                         if (File.Exists(srcExtra) && !isReparse(srcExtra) && !File.Exists(dstExtra) && !isReparse(dstExtra))
                         {
                             try { copyFile(srcExtra, dstExtra); } catch { }
+                        }
+                    }
+                    for (int d = 0; d < extraDirs.Length; d++)
+                    {
+                        string srcSub = Path.Combine(legacyDir, extraDirs[d]);
+                        string dstSub = Path.Combine(normPlugin, extraDirs[d]);
+                        if (Directory.Exists(srcSub) && !isReparse(srcSub) && !isDangerousRoot(srcSub) && !isDangerousRoot(dstSub))
+                        {
+                            MigrateDirNoReparse(srcSub, dstSub, isReparse, copyFile, 0);
                         }
                     }
                     safeDeleteDir(legacyDir);

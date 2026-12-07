@@ -135,22 +135,15 @@
     releaseHabitatStyle(ref, null);
   };
 
-  const F = (rows, ox = 0, oy = 0, extra = null) =>
-    extra ? { rows, ox, oy, ...extra } : { rows, ox, oy };
+  const _RC = (typeof globalThis !== 'undefined' && globalThis.__agPrismMascotRigCore) || (typeof window !== 'undefined' && window.__agPrismMascotRigCore) || (typeof require === 'function' ? require('./src/runtime/mascot-rig-core.js') : null);
+  if (!_RC || !Array.isArray(_RC.p) || !_RC.pub) throw new Error('Missing mascot-rig-core');
+  const [F, mirrorFrame, recolorFrame, RIGID_LAYERS, SYM_LAYERS, shiftFrame, computeLayersFrameIdx, BLINK_SINGLE, BLINK_DOUBLE, miniBlinkFrame, CHROMA_HEX] = _RC.p;
+  const _P = _RC.pub;
+  const {
+    DOZE_TICK, drawLayerSet, renderPixelLayers, classifyPairEncounter, stepMiniCrabCorridor,
+    evalChromaColorAt, resolveGroundSeparation, chooseObstacleAction, parseMascotSpec, encodeMascotSpec,
+  } = _P;
   const rep = (s, n) => Array(n).fill(s);
-
-  function mirrorFrame(fr, partW) {
-    const w = max(...fr.rows.map((r) => r.length));
-    const rows = fr.rows.map((r) => r.padEnd(w, '.').split('').reverse().join(''));
-    return F(rows, partW - (fr.ox + w), fr.oy, fr.grounded ? { grounded: true } : null);
-  }
-
-  function recolorFrame(fr, map) {
-    return {
-      ...fr,
-      rows: fr.rows.map((r) => r.replace(/./g, (ch) => map[ch] || ch)),
-    };
-  }
 
   const SPRITE_ATLAS_RAW =
     'c.shadow!w12=2,10,g:12h;w14=1,10,g:14h;w10=3,10,g:10h|c.body!stand=2,0:12#*8;tall=2,-1:12#*9;squash=1,2:.12s./14#*6;squash2=1,4:.12s./14#*4;flat=2,7:12s/12#*2;turnL=2,0:11#s*8;turnR=~turnL;leanR=2,0:.12#*4/12#.*4;leanL=~leanR;peek=2,2:12#*6|c.eyes!open=4,2:o6.o*2;openL=@open,3,2;openR=@open,5,2;half=4,3:o6.o;shut=3,3:oo6.oo;happy=3,2:.o6.o./o.o4.o.o;squint=4,2:o6.o/.o4.o./o6.o;wide=3,2:oo6.oo*2;peekOpen=@open,4,4;peekHalf=@half,4,5;flatEyes=4,8:oo4.oo;blink=3,3:ss6.ss;upL=@open,3,1;up=@open,4,1;upR=@open,5,1|c.mouth!small=6,5:.ss.;yawn=6,5:4s/.ss.|c.legs!stand=2,8:.#.#4.#.#.*2;crouch=2,9:.#.#4.#.#.;tuck=2,8:..#.#..#.#..*2;walkA=2,8:.#.s4.#.s./.#6.#3.;walkB=~walkA;dangle=2,8:.#.#4.#.#./.#.#8.*2;dangle2=~dangle;flailA=2,8:#3.#..#3.#/#10.#;flailB=2,8:..#.#..#.#../4.#..#4.;flailC=2,8:#..#4.#..#/3.#4.#..#|c.clawL!stub=0,5:##*2;front=0,5:ss*2;up=0,-2:##*2/#.;peekGrip=1,7:ss;flatLeft=@peekGrip,0,8;open=0,4:##/.#/##|c.clawR!stub=14,5:##*2;front=14,5:ss*2;up=14,-2:##*2/.#;low=14,8:3#*2;reach1=14,4:3.##/5#;write1=@front,13,6;write2=@front;peekGrip=13,7:ss;flatRight=@peekGrip,14,8;open=14,4:##/#./##;waveOut=14,-1:.##*2/#..|k.ears!stand=2,-1:#10.#/##8.##;nod=@stand,2,0;loaf=@stand,2,2;airplane=0,0:##12.##/3#10.3#;peek=@stand,2,1;flat=1,6:#12.#;twitchL=2,-1:11.#/##8.##;twitchR=~twitchL|k.body!stand=2,1:12#*7;loaf=1,4:.12s./14#*5;stretch=2,0:s11#/12#*2/.11#*2/..10#/12#*2;turnL=2,1:11#s*7;turnR=~turnL;leanR=2,1:.12#*4/12#.*3;leanL=~leanR|k.eyes!loafShut=3,6:oo6.oo;loafHalf=4,6:o6.o|k.paws!none=0,0:;groom1=12,4:ss*2;groom2=@groom1,12,3;cheer=0,2:#14.#*2;up=0,-1:##12.##*2;peekGrip=1,7:ss10.ss;write1=@groom1,13,5;write2=@groom1,14,6;upR=14,0:##*2|' +
@@ -297,32 +290,11 @@
     });
   })();
 
-  const RIGID_LAYERS = new WeakSet();
-  const SYM_LAYERS = new WeakSet();
   Object.values(PROPS).forEach((l) => RIGID_LAYERS.add(l));
   Object.values(SYMS).forEach((l) => {
     RIGID_LAYERS.add(l);
     SYM_LAYERS.add(l);
   });
-
-  const SHIFT_CACHE = new WeakMap();
-  function shiftFrame(fr, dx, dy) {
-    if (!fr || (!dx && !dy)) return fr;
-    let bucket = SHIFT_CACHE.get(fr);
-    if (!bucket) {
-      bucket = new Map();
-      SHIFT_CACHE.set(fr, bucket);
-    }
-    const key = dx + ',' + dy;
-    let out = bucket.get(key);
-    if (!out) {
-      out = { ...fr, ox: fr.ox + dx, oy: fr.oy + dy };
-      bucket.set(key, out);
-      if (RIGID_LAYERS.has(fr)) RIGID_LAYERS.add(out);
-      if (SYM_LAYERS.has(fr)) SYM_LAYERS.add(out);
-    }
-    return out;
-  }
 
   function resolveClawdStandGrid() {
     const grid = Array.from({ length: 10 }, () => Array(16).fill('.'));
@@ -346,275 +318,6 @@
     return grid.map((r) => r.join(''));
   }
 
-  function drawLayerSet(ctx, oxGrid, oyGrid, pxSize, palette, layers, colorResolver = null) {
-    let lf = '';
-    for (const part of layers) {
-      if (!part || !part.rows || !part.rows.length) continue;
-      for (let ry = 0; ry < part.rows.length; ry++) {
-        const row = part.rows[ry], py = (oyGrid + part.oy + ry) * pxSize, gy = part.oy + ry;
-        for (let rx = 0; rx < row.length; rx++) {
-          const ch = row[rx];
-          if (ch === '.' || ch === ' ') continue;
-          const gx = part.ox + rx;
-          const color = colorResolver ? colorResolver(ch, gx, gy, palette) : palette[ch];
-          if (!color) continue;
-          let r = 1;
-          while (rx + r < row.length) {
-            const nc = row[rx + r];
-            if (nc === '.' || nc === ' ') break;
-            if ((colorResolver ? colorResolver(nc, gx + r, gy, palette) : palette[nc]) !== color) break;
-            r++;
-          }
-          if (color !== lf) ctx.fillStyle = lf = color;
-          ctx.fillRect((oxGrid + gx) * pxSize, py, pxSize * r, pxSize);
-          rx += r - 1;
-        }
-      }
-    }
-  }
-
-  function compositeGrid(layers) {
-    let minX = Infinity;
-    let minY = Infinity;
-    let maxX = -Infinity;
-    let maxY = -Infinity;
-    for (const part of layers) {
-      if (!part || !part.rows) continue;
-      part.rows.forEach((row, ry) => {
-        for (let rx = 0; rx < row.length; rx++) {
-          const ch = row[rx];
-          if (ch === '.' || ch === ' ') continue;
-          const x = part.ox + rx;
-          const y = part.oy + ry;
-          if (x < minX) minX = x;
-          if (x > maxX) maxX = x;
-          if (y < minY) minY = y;
-          if (y > maxY) maxY = y;
-        }
-      });
-    }
-    if (minX === Infinity) return null;
-    const W = maxX - minX + 1;
-    const H = maxY - minY + 1;
-    const g = Array.from({ length: H }, () => Array(W).fill('.'));
-    for (const part of layers) {
-      if (!part || !part.rows) continue;
-      part.rows.forEach((row, ry) => {
-        for (let rx = 0; rx < row.length; rx++) {
-          const ch = row[rx];
-          if (ch === '.' || ch === ' ') continue;
-          g[part.oy + ry - minY][part.ox + rx - minX] = ch;
-        }
-      });
-    }
-    return { g, minX, minY, W, H };
-  }
-
-  function pickSeams(lines, count, remove, protectTail) {
-    const n = lines.length;
-    if (!count || n < 3) return new Set();
-    const center = (n - 1) / 2;
-    const cand = [];
-    for (let i = 0; i < n; i++) {
-      const line = lines[i];
-      const blank = !/[^.]/.test(line);
-      const pure = !blank && /^[#.]+$/.test(line);
-      const same = (i > 0 && lines[i - 1] === line) || (i < n - 1 && lines[i + 1] === line);
-      let score = abs(i - center) + (pure ? 0 : same ? 2 : 20);
-      if (blank) score += 40;
-      if (protectTail && i >= n - protectTail) score += 30;
-      if (i === 0 || i === n - 1) score += 8;
-      cand.push({ i, score, pure });
-    }
-    cand.sort((a, b) => a.score - b.score || a.i - b.i);
-    const chosen = new Set();
-    const limit = min(count, n - 2);
-    for (const c of cand) {
-      if (chosen.size >= limit) break;
-      if (remove && !c.pure) {
-        const ok = (j) => j >= 0 && j < n && !chosen.has(j) && lines[j] === lines[c.i];
-        if (!ok(c.i - 1) && !ok(c.i + 1)) continue;
-      }
-      chosen.add(c.i);
-    }
-    for (const c of cand) {
-      if (chosen.size >= limit) break;
-      chosen.add(c.i);
-    }
-    return chosen;
-  }
-
-  function buildSeamMap(n, removeSet, dupSet) {
-    const map = [];
-    for (let i = 0; i < n; i++) {
-      if (removeSet.has(i)) continue;
-      map.push(i);
-      if (dupSet.has(i)) map.push(i);
-    }
-    return map;
-  }
-
-  /**
-   * Integer-grid squash/stretch for elastic parts; returns { layer, shiftX(x), shiftY(y) }.
-   * sqW / sqH are integer grid deltas (+ = widen/tall, - = narrow/flat).
-   */
-  function squashLayersToGrid(layers, sqW, sqH) {
-    const comp = compositeGrid(layers);
-    if (!comp) return null;
-    const { g, minX, minY, W, H } = comp;
-    const rowsStr = g.map((r) => r.join(''));
-    const colsStr = Array.from({ length: W }, (_, x) => g.map((r) => r[x]).join(''));
-    const dw = max(-(W - 2), round(sqW || 0));
-    const dh = max(-(H - 2), round(sqH || 0));
-    const colPick = pickSeams(colsStr, abs(dw), dw < 0, 0);
-    const rowPick = pickSeams(rowsStr, abs(dh), dh < 0, 2);
-    const colMap = buildSeamMap(W, dw < 0 ? colPick : new Set(), dw > 0 ? colPick : new Set());
-    const rowMap = buildSeamMap(H, dh < 0 ? rowPick : new Set(), dh > 0 ? rowPick : new Set());
-    const newW = colMap.length;
-    const newH = rowMap.length;
-    const left = minX + round((W - newW) / 2); // horizontal center anchor
-    const top = minY + (H - newH); // bottom edge anchor
-    const rows = rowMap.map((ry) => colMap.map((cx) => g[ry][cx]).join(''));
-    const targetOf = (map, src, n) => {
-      for (let s = src; s < n; s++) {
-        const t = map.indexOf(s);
-        if (t >= 0) return t;
-      }
-      return map.length;
-    };
-    const shiftY = (y) => {
-      if (y > minY + H - 1) return 0;
-      const src = max(0, y - minY);
-      return top + targetOf(rowMap, src, H) - (minY + src);
-    };
-    const shiftX = (x) => {
-      const src = clamp(x - minX, 0, W - 1);
-      return left + targetOf(colMap, src, W) - (minX + src);
-    };
-    return { layer: { rows, ox: left, oy: top }, shiftX, shiftY };
-  }
-
-  const DOZE_TICK = 400;
-  const LAYER_SIG_MAP = new WeakMap();
-
-  function computeLayersFrameIdx(layers) {
-    let key = '';
-    for (let i = 0; i < layers.length; i++) {
-      const l = layers[i];
-      if (!l) continue;
-      let sig = LAYER_SIG_MAP.get(l);
-      if (sig === undefined) {
-        sig = Array.isArray(l.rows)
-          ? `${l.ox || 0},${l.oy || 0},${l.grounded ? 1 : 0}:${l.rows.join('/')}`
-          : String(i);
-        LAYER_SIG_MAP.set(l, sig);
-      }
-      key += (key ? '|' : '') + sig;
-    }
-    return key;
-  }
-
-  function renderPixelLayers(canvas, dpr, oxGrid, oyGrid, pxSize, palette, layers, options = {}) {
-    const ctx = options.ctx || canvas._ctx || (canvas._ctx = canvas.getContext('2d'));
-    if (!ctx) return;
-    const cssW = canvas.width / dpr;
-    const cssH = canvas.height / dpr;
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.clearRect(0, 0, cssW, cssH);
-    ctx.imageSmoothingEnabled = false;
-
-    const mirror = !!options.mirror;
-    const tyPx = round(Number(options.tyPx || 0) / pxSize) * pxSize;
-    const rotDeg = Number(options.rotDeg || 0);
-    const clipBottomY = options.clipBottomY;
-    const sqW =
-      options.sqW !== undefined ? round(options.sqW) : round(16 * (Number(options.sxScale || 1) - 1));
-    const sqH =
-      options.sqH !== undefined ? round(options.sqH) : round(10 * (Number(options.syScale || 1) - 1));
-
-    const anchorX = (oxGrid + 8) * pxSize;
-    const anchorY = (oyGrid + 10) * pxSize;
-
-    const groundedLayers = [];
-    const bodyLayers = [];
-    const rigidLayers = [];
-    for (const layer of layers) {
-      if (!layer) continue;
-      if (layer.grounded) groundedLayers.push(layer);
-      else if (RIGID_LAYERS.has(layer)) rigidLayers.push(layer);
-      else bodyLayers.push(layer);
-    }
-
-    let elasticLayers;
-    if ((sqW || sqH) && bodyLayers.length) {
-      const sq = squashLayersToGrid(bodyLayers, sqW, sqH);
-      if (sq) {
-        elasticLayers = [sq.layer];
-        for (const r of rigidLayers) {
-          const w = max(1, ...r.rows.map((row) => row.length));
-          const dx = round((sq.shiftX(r.ox) + sq.shiftX(r.ox + w - 1)) / 2);
-          const dy = sq.shiftY(r.oy + r.rows.length - 1);
-          elasticLayers.push(shiftFrame(r, dx, dy));
-        }
-      }
-    }
-    if (!elasticLayers) elasticLayers = [...bodyLayers, ...rigidLayers];
-
-    ctx.save();
-    if (typeof clipBottomY === 'number' && isFn(ctx.clip)) {
-      ctx.beginPath();
-      if (isFn(ctx.rect)) ctx.rect(0, 0, cssW, clipBottomY);
-      else { ctx.moveTo(0, 0); ctx.lineTo(cssW, 0); ctx.lineTo(cssW, clipBottomY); ctx.lineTo(0, clipBottomY); ctx.closePath(); }
-      ctx.clip();
-    }
-    if (groundedLayers.length) {
-      ctx.save();
-      if (mirror) { ctx.translate(anchorX, 0); ctx.scale(-1, 1); ctx.translate(-anchorX, 0); }
-      drawLayerSet(ctx, oxGrid, oyGrid, pxSize, palette, groundedLayers);
-      ctx.restore();
-    }
-    const paintElastic = (c2) => {
-      c2.save(); c2.translate(0, tyPx);
-      if (mirror) {
-        const flipSet = [], symSet = [];
-        for (const l of elasticLayers) (SYM_LAYERS.has(l) ? symSet : flipSet).push(l);
-        c2.save(); c2.translate(anchorX, 0); c2.scale(-1, 1); c2.translate(-anchorX, 0);
-        drawLayerSet(c2, oxGrid, oyGrid, pxSize, palette, flipSet, options.colorResolver || null);
-        if (isFn(options.overlayPainter)) options.overlayPainter(c2, oxGrid, oyGrid, pxSize);
-        c2.restore();
-        if (symSet.length) {
-          const placed = symSet.map((s) => ({ ...s, ox: 16 - (s.ox + max(1, ...s.rows.map((r) => r.length))) }));
-          drawLayerSet(c2, oxGrid, oyGrid, pxSize, palette, placed, options.colorResolver || null);
-        }
-      } else {
-        drawLayerSet(c2, oxGrid, oyGrid, pxSize, palette, elasticLayers, options.colorResolver || null);
-        if (isFn(options.overlayPainter)) options.overlayPainter(c2, oxGrid, oyGrid, pxSize);
-      }
-      if (isFn(options.rimPainter)) options.rimPainter(c2, cssW, oxGrid, oyGrid, pxSize);
-      c2.restore();
-    };
-    if (!rotDeg) {
-      paintElastic(ctx);
-    } else {
-      const rotC = (c2) => { c2.translate(anchorX, anchorY); c2.rotate((rotDeg * PI) / 180); c2.translate(-anchorX, -anchorY); };
-      let off = canvas.__agRotOff;
-      const docRef = canvas.ownerDocument;
-      if (!off && docRef && isFn(docRef.createElement)) off = canvas.__agRotOff = docRef.createElement('canvas');
-      const offCtx = off ? off._ctx || (off._ctx = off.getContext('2d')) : null;
-      if (!offCtx) {
-        rotC(ctx); paintElastic(ctx);
-      } else {
-        if (off.width !== canvas.width || off.height !== canvas.height) { off.width = canvas.width; off.height = canvas.height; }
-        offCtx.setTransform(dpr, 0, 0, dpr, 0, 0); offCtx.clearRect(0, 0, cssW, cssH); offCtx.imageSmoothingEnabled = false;
-        paintElastic(offCtx);
-        ctx.imageSmoothingEnabled = false;
-        rotC(ctx);
-        ctx.drawImage(off, 0, 0, cssW, cssH);
-      }
-    }
-    ctx.restore();
-  }
-
   const BLINKABLE_POSES = new Set(['idle', 'walk', 'lookNod', 'readAlong', 'gaze']);
   const SLOW_TAIL_POSES = new Set(['idle', 'lookNod', 'readAlong', 'gaze']);
   const CRYSTAL_HIDE_POSES = new Set([
@@ -625,7 +328,7 @@
   const YAWN_STRETCH_SPLIT = 10;
 
   const PLANT_STAGES_C = [[5, 'seed'], [9, 'p1'], [13, 'p2'], [17, 'p3'], [23, 'p4'], [27, 'wilt1'], [31, 'wilt2']];
-  const PLANT_STAGES_K = [[5, 'seed'], [9, 'p1'], [13, 'p2'], [17, 'p3'], [23, 'p4']];
+  const PLANT_STAGES_K = PLANT_STAGES_C.slice(0, 5);
   const pickStage = (t, v, fb) => { for (const [lim, k] of t) if (v < lim) return k; return fb; };
 
   const POSE_DSL_RAW =
@@ -633,7 +336,6 @@
     'dangle:sh=~,e=wide,l=dangle/flailA/dangle2/flailB~4,C:b=turnL/turnR~f,C:L=up,C:R=up,K:a=airplane,K:t=puff|' +
     'write:l=crouch,z=1,1=sheet,2=quill1/quill2~f,C:b=stand/turnR~f,C:R=write1/write2~f,K:a=stand/nod~f,K:w=write1/write2~f,K:t=sway/curl~f|' +
     'happy:e=happy,C:b=squash/stand~f,C:l=crouch/stand~f,C:L=up,C:R=up,K:a=nod/stand~f,K:w=cheer,K:t=up/puff~f|' +
-    'pet:e=happy,C:b=squash/stand~f,C:l=crouch/stand~f,C:L=up,C:R=up,K:a=nod/stand~f,K:w=cheer,K:t=up/puff~f|' +
     'jiggle:l=flailA/flailB/flailC~3,e=happy,C:L=up,C:R=up,K:a=stand,K:t=puff|' +
     'peek:z=1,N:l=crouch,e=open/open/open/half~4,C:L=front,C:R=front,K:t=curl,W:e=peekOpen/peekOpen/peekOpen/loafHalf~4,W:w=tuck,W:t=loaf|' +
     'angry:b=squash/stand~f,l=walkA/walkB~f,C:e=squint,K:a=airplane,K:e=wide,K:t=puff|' +
@@ -696,7 +398,7 @@
       }
       return [scope, prop, 0, prop === 'sink' ? +rawV : rawV];
     });
-  }
+  } POSE_DSL.pet = POSE_DSL.happy;
 
   function applyDslPose(s, rules, c) {
     for (const [sc, prop, mode, val] of rules) {
@@ -915,351 +617,6 @@
 
     const ears = resolvePart(p.ears, s.ears), paws = resolvePart(p.paws, s.paws), tail = resolvePart(p.tail, s.tail);
     return [backProp, shadow, sh(tail), legs, sh(body), sh(mouth), sh(ears), sh(eyes), sh(paws), prop1, prop2, extraSym].filter(Boolean);
-  }
-
-  const BLINK_SINGLE = ['half', 'closed', 'half'];
-  const BLINK_DOUBLE = ['half', 'closed', 'half', 'closed', 'half'];
-  // Mini-crab blink frame cache: replaces eye 'o' with shade 's'
-  const MINI_BLINK_CACHE = new WeakMap();
-  function miniBlinkFrame(fr) {
-    let out = MINI_BLINK_CACHE.get(fr);
-    if (!out) {
-      out = recolorFrame(fr, { o: 's' });
-      MINI_BLINK_CACHE.set(fr, out);
-    }
-    return out;
-  }
-
-  // -- Pure geometry bump & pass-by detection (shared by patrol / drag / tests) --
-  const CRAB_ENCOUNTER_SEQ = new WeakMap();
-
-  function classifyPairEncounter(opts = {}) {
-    const {
-      xA = 0,
-      yA = 0,
-      walkingA = false,
-      dirA = 1,
-      xB = 0,
-      yB = 0,
-      walkingB = false,
-      dirB = -1,
-      contactDist = 42,
-      verticalTol = 22,
-    } = opts;
-    if (abs(yA - yB) > verticalTol) return null;
-    const dx = xB - xA;
-    if (abs(dx) >= contactDist) return null;
-    if (!walkingA && !walkingB) return null;
-    const sign = dx >= 0 ? 1 : -1;
-    const dA = dirA >= 0 ? 1 : -1;
-    const dB = dirB >= 0 ? 1 : -1;
-
-    // 1. Head-on mutual approach -> bump
-    if (walkingA && walkingB && dA * sign > 0 && dB * sign < 0) {
-      return { kind: 'bump', sign };
-    }
-    // 2. Single actor approaching idle peer before crossing -> passBy
-    if (walkingA && !walkingB && dA * sign > 0 && abs(dx) >= 10) {
-      return { kind: 'passBy', mover: 'A', stationary: 'B', dir: dA };
-    }
-    if (walkingB && !walkingA && dB * sign < 0 && abs(dx) >= 10) {
-      return { kind: 'passBy', mover: 'B', stationary: 'A', dir: dB };
-    }
-    // 3. Same-direction walk overtaking ahead peer -> passBy
-    if (walkingA && walkingB && dA === dB && abs(dx) >= 8) {
-      const rearIsA = dA > 0 ? xA < xB : xA > xB;
-      return {
-        kind: 'passBy',
-        mover: rearIsA ? 'A' : 'B',
-        stationary: rearIsA ? 'B' : 'A',
-        dir: dA,
-      };
-    }
-    return null;
-  }
-
-  // -- Mini 3-crab corridor stroll, claw-bump & vault-over logic --
-  function stepMiniCrabCorridor(crabs, opts = {}) {
-    const minX = isFin(opts.minX) ? opts.minX : 2;
-    const maxX = max(minX + 16, isFin(opts.maxX) ? opts.maxX : 220);
-    const contactDist = isFin(opts.contactDist) ? opts.contactDist : 26;
-    const nowTick = isFin(opts.nowTick) ? opts.nowTick : 0;
-    const events = [];
-    if (!Array.isArray(crabs) || crabs.length === 0) return events;
-
-    let pairCounts = CRAB_ENCOUNTER_SEQ.get(crabs);
-    if (!pairCounts) {
-      pairCounts = new Map();
-      CRAB_ENCOUNTER_SEQ.set(crabs, pairCounts);
-    }
-
-    // 1. Free mini-crabs cruise at constant speed and turn at corridor bounds
-    for (const mc of crabs) {
-      if (!mc || mc.act) continue;
-      if (!isFin(mc.px)) mc.px = isFin(mc.x) ? mc.x : minX;
-      if ((mc.bumpUntilTick || -1) > nowTick) {
-        mc.px = clamp(mc.px, minX, maxX);
-        continue;
-      }
-      const spd = isFin(mc.speed) ? mc.speed : 1.0;
-      mc.dir = mc.dir >= 0 ? 1 : -1;
-      let next = mc.px + mc.dir * spd;
-      if (next <= minX) {
-        next = minX;
-        mc.dir = 1;
-      } else if (next >= maxX) {
-        next = maxX;
-        mc.dir = -1;
-      }
-      mc.px = next;
-    }
-
-    // 2. Pairwise contact: head-on alternates crabBump/crabPass; same-dir overtake -> crabPass
-    for (let i = 0; i < crabs.length; i++) {
-      const a = crabs[i];
-      if (!a || a.act || (a.cooldownTick || -99) > nowTick) continue;
-      for (let j = i + 1; j < crabs.length; j++) {
-        const b = crabs[j];
-        if (!b || b.act || (b.cooldownTick || -99) > nowTick) continue;
-        const dx = b.px - a.px;
-        if (abs(dx) >= contactDist) continue;
-        const sign = dx >= 0 ? 1 : -1;
-        const dA = a.dir >= 0 ? 1 : -1;
-        const dB = b.dir >= 0 ? 1 : -1;
-        const headOn = dA * sign > 0 && dB * sign < 0;
-        const sameDirChase = dA === dB && abs(dx) >= 4;
-        if (!headOn && !sameDirChase) continue;
-
-        const doPass = (vaulter, yielded) => {
-          vaulter.px = clamp(vaulter.px + vaulter.dir * 8, minX, maxX);
-          vaulter.passHopUntilTick = nowTick + 4;
-          yielded.blinkAt = nowTick;
-          a.cooldownTick = b.cooldownTick = nowTick + 9;
-          events.push({ type: 'crabPass', pair: `${vaulter.id}-${yielded.id}` });
-        };
-        if (headOn) {
-          const pairKey = [a.id, b.id].sort().join('-');
-          const count = pairCounts.get(pairKey) || 0;
-          pairCounts.set(pairKey, count + 1);
-          if (count % 2 === 0) {
-            a.px = clamp(a.px - sign * 3, minX, maxX);
-            b.px = clamp(b.px + sign * 3, minX, maxX);
-            a.dir = -sign;
-            b.dir = sign;
-            a.bumpUntilTick = b.bumpUntilTick = nowTick + 3;
-            a.cooldownTick = b.cooldownTick = nowTick + 8;
-            events.push({ type: 'crabBump', pair: `${a.id}-${b.id}` });
-          } else {
-            doPass(a, b);
-          }
-        } else {
-          const rearIsA = dA > 0 ? a.px < b.px : a.px > b.px;
-          doPass(rearIsA ? a : b, rearIsA ? b : a);
-        }
-        break;
-      }
-    }
-    return events;
-  }
-
-  // -- Google 4-color prism spectrum interp, 1D rigid-body separation & obstacle decision --
-  const CHROMA_STOPS = [
-    [0x42, 0x85, 0xf4], // #4285F4 Cobalt Blue
-    [0x9b, 0x72, 0xcb], // #9B72CB Amethyst Iris
-    [0xea, 0x43, 0x35], // #EA4335 Coral Red
-    [0xfb, 0xbc, 0x04], // #FBBC04 Warm Amber
-    [0x5c, 0xc6, 0xfc], // #5CC6FC Sky Cyan
-  ];
-  const CHROMA_HEX = ['#4285F4', '#9B72CB', '#EA4335', '#FBBC04', '#5CC6FC'];
-
-  const CHROMA_CACHE = Object.create(null);
-
-  function evalChromaColorAt(gx, gy, phase = 0, isShadow = false) {
-    const sum = gx + gy;
-    const pNorm = ((phase % 1) + 1) % 1;
-    const pStep = round(pNorm * 12);
-    const cacheable = Number.isInteger(sum) && sum >= -64 && sum <= 128 && abs(pNorm * 12 - pStep) < 1e-5;
-    let cKey = 0;
-    if (cacheable) {
-      cKey = ((pStep % 12) << 9) | ((sum + 64) << 1) | (isShadow ? 1 : 0);
-      const hit = CHROMA_CACHE[cKey];
-      if (hit) return hit;
-    }
-    const raw = (sum * 0.068 - (cacheable ? (pStep % 12) / 12 : phase)) % 1;
-    const u = (raw < 0 ? raw + 1 : raw) * CHROMA_STOPS.length;
-    const i0 = floor(u) % CHROMA_STOPS.length;
-    const i1 = (i0 + 1) % CHROMA_STOPS.length;
-    const t = u - floor(u);
-    const s = t * t * (3 - 2 * t);
-    const c0 = CHROMA_STOPS[i0];
-    const c1 = CHROMA_STOPS[i1];
-    let r = c0[0] + (c1[0] - c0[0]) * s;
-    let g = c0[1] + (c1[1] - c0[1]) * s;
-    let b = c0[2] + (c1[2] - c0[2]) * s;
-    if (isShadow) {
-      r = r * 0.68 + 18 * 0.14;
-      g = g * 0.68 + 22 * 0.14;
-      b = b * 0.72 + 40 * 0.14;
-    }
-    const hex = (v) => clamp(round(v), 0, 255).toString(16).padStart(2, '0');
-    const out = `#${hex(r)}${hex(g)}${hex(b)}`;
-    if (cacheable) CHROMA_CACHE[cKey] = out;
-    return out;
-  }
-
-  /**
-   * 1D ground rigid-body anti-overlap & open-space separation solver.
-   * Input bodies: Array<{ id: string, cx: number, halfW: number, locked?: boolean }>
-   * Updates non-locked cx in place to enforce net gap >= minGap (default 6px).
-   */
-  function resolveGroundSeparation(bodies, stageMinX = 12, stageMaxX = 708, minGap = 6) {
-    const clampB = (b) => { if (!b.locked) b.cx = clamp(b.cx, stageMinX + b.halfW, stageMaxX - b.halfW); };
-    if (!Array.isArray(bodies) || bodies.length < 2) {
-      if (Array.isArray(bodies) && bodies.length === 1) clampB(bodies[0]);
-      return bodies;
-    }
-    const span = max(40, stageMaxX - stageMinX);
-    const totalHalfW = bodies.reduce((s, b) => s + b.halfW * 2, 0);
-    const maxFeasibleGap = bodies.length > 1 ? max(0, (span - totalHalfW) / (bodies.length - 1)) : minGap;
-    const effGap = min(minGap, maxFeasibleGap);
-
-    const ordered = bodies
-      .map((b, idx) => ({ b, idx }))
-      .sort((a, z) => (abs(a.b.cx - z.b.cx) > 0.01 ? a.b.cx - z.b.cx : a.idx - z.idx))
-      .map((x) => x.b);
-
-    for (const b of ordered) clampB(b);
-
-    for (let iter = 0; iter < 6; iter++) {
-      let moved = false;
-      for (let i = 0; i < ordered.length - 1; i++) {
-        const left = ordered[i], right = ordered[i + 1], req = left.halfW + right.halfW + effGap, dist = right.cx - left.cx;
-        if (dist >= req - 0.01) continue;
-        const overlap = req - dist;
-        moved = true;
-        if (left.locked && right.locked) continue;
-        if (left.locked) right.cx += overlap;
-        else if (right.locked) left.cx -= overlap;
-        else {
-          const leftRoom = max(0, left.cx - left.halfW - stageMinX);
-          const rightRoom = max(0, stageMaxX - (right.cx + right.halfW));
-          const sumRoom = leftRoom + rightRoom;
-          const wRight = sumRoom > 1 ? rightRoom / sumRoom : 0.5;
-          left.cx -= overlap * (1 - wRight);
-          right.cx += overlap * wRight;
-        }
-        clampB(left); clampB(right);
-      }
-      // Second unidirectional sweep resolves residual wall compression
-      for (let i = 0; i < ordered.length - 1; i++) {
-        const l = ordered[i];
-        const r = ordered[i + 1];
-        const req = l.halfW + r.halfW + effGap;
-        if (r.cx - l.cx < req && !r.locked) {
-          r.cx = min(stageMaxX - r.halfW, l.cx + req);
-        }
-      }
-      for (let i = ordered.length - 1; i > 0; i--) {
-        const l = ordered[i - 1];
-        const r = ordered[i];
-        const req = l.halfW + r.halfW + effGap;
-        if (r.cx - l.cx < req && !l.locked) {
-          l.cx = max(stageMinX + l.halfW, r.cx - req);
-        }
-      }
-      if (!moved) break;
-    }
-    return bodies;
-  }
-
-  /**
-   * Patrol obstacle-handling decision (3 behaviors):
-   * - 'leapfrog': parabolic vault over peer (~26px peak) and keep walking
-   * - 'autoPerch': hop onto peer/tower head for a ride
-   * - 'greetTurn': pause to blink/peek/wave, then politely turn around
-   */
-  function chooseObstacleAction(opts = {}) {
-    const canLeap = opts.canLeap !== false;
-    const canPerch = !!opts.canPerch;
-    const roll = isFin(opts.roll) ? opts.roll : random();
-    if (canLeap && canPerch) {
-      if (roll < 0.42) return 'leapfrog';
-      if (roll < 0.74) return 'autoPerch';
-      return 'greetTurn';
-    }
-    if (canLeap) return roll < 0.58 ? 'leapfrog' : 'greetTurn';
-    if (canPerch) return roll < 0.52 ? 'autoPerch' : 'greetTurn';
-    return 'greetTurn';
-  }
-
-  // -- Free-pick mascot roster codec (compat with 5 presets + dual alias; per-species 0/1, max 4 main) --
-  const MASCOT_SPECIES_ORDER = ['c', 'k', 'd', 'w'];
-  const MASCOT_MAX_PER_SPECIES = 1;
-  const MASCOT_MAX_TOTAL = 4;
-  const MASCOT_PRESET_MAP = {
-    off: { c: 0, k: 0, d: 0, w: 0, minis: false },
-    crab: { c: 1, k: 1, d: 0, w: 0, minis: false },
-    dual: { c: 1, k: 1, d: 0, w: 0, minis: false },
-    minis: { c: 1, k: 1, d: 0, w: 0, minis: true },
-    quad: { c: 1, k: 1, d: 1, w: 1, minis: false },
-    'quad-minis': { c: 1, k: 1, d: 1, w: 1, minis: true },
-  };
-
-  function parseMascotSpec(raw) {
-    if (raw === false) return { c: 0, k: 0, d: 0, w: 0, minis: false };
-    if (typeof raw !== 'string') return null;
-    if (hasOwn(MASCOT_PRESET_MAP, raw)) return { ...MASCOT_PRESET_MAP[raw] };
-    if (!raw.startsWith('r:') || raw.length <= 2) return null;
-    const m = /^r:(?:([ckdw][0-4](?:,[ckdw][0-4])*)?(\+m)?)$/.exec(raw);
-    if (!m) return null;
-    const out = { c: 0, k: 0, d: 0, w: 0, minis: Boolean(m[2]) };
-    const seen = new Set();
-    let rawTotal = 0;
-    let total = 0;
-    if (m[1]) {
-      for (const tok of m[1].split(',')) {
-        const sp = tok[0];
-        const cnt = Number(tok.slice(1));
-        if (seen.has(sp) || !Number.isInteger(cnt) || cnt < 0 || cnt > 4) return null;
-        seen.add(sp);
-        rawTotal += cnt;
-        const clamped = cnt > 0 ? 1 : 0;
-        out[sp] = clamped;
-        total += clamped;
-      }
-    }
-    if (rawTotal > 6 || total > MASCOT_MAX_TOTAL) return null;
-    return out;
-  }
-
-  function encodeMascotSpec(spec) {
-    const src = spec && typeof spec === 'object' ? spec : {};
-    const counts = { c: 0, k: 0, d: 0, w: 0 };
-    let rem = MASCOT_MAX_TOTAL;
-    for (const sp of MASCOT_SPECIES_ORDER) {
-      const n = clamp(Number(src[sp]) > 0 ? 1 : 0, 0, min(MASCOT_MAX_PER_SPECIES, rem));
-      counts[sp] = n;
-      rem -= n;
-    }
-    const minis = Boolean(src.minis);
-    const total = counts.c + counts.k + counts.d + counts.w;
-    if (total === 0 && !minis) return 'off';
-    if (counts.c === 1 && counts.k === 1 && counts.d === 0 && counts.w === 0) return minis ? 'minis' : 'crab';
-    if (counts.c === 1 && counts.k === 1 && counts.d === 1 && counts.w === 1) return minis ? 'quad-minis' : 'quad';
-    const parts = [];
-    for (const sp of MASCOT_SPECIES_ORDER) {
-      if (counts[sp] > 0) parts.push(sp + counts[sp]);
-    }
-    return 'r:' + parts.join(',') + (minis ? '+m' : '');
-  }
-
-  function normalizeMascotValue(raw, fallback = 'crab') {
-    const parsed = parseMascotSpec(raw);
-    return parsed ? encodeMascotSpec(parsed) : fallback;
-  }
-
-  function isValidMascotValue(raw) {
-    return typeof raw === 'string' && parseMascotSpec(raw) !== null;
   }
 
   function mountDualMascotStage(hostEl, options = {}) {
@@ -4491,11 +3848,10 @@
   };
 
   return {
-    PX, TICK, DOZE_TICK, OFFICIAL_OPEN_REF, PALETTES, CLAWD_PARTS, CAT_PARTS, DRAGON_PARTS, WHALE_PARTS,
-    MINI_SPRITES, MINI_ANIM_FRAMES, PROPS, SYMS, mascotArt, MASCOT_SPECIES_ORDER, MASCOT_MAX_PER_SPECIES, MASCOT_MAX_TOTAL,
+    ..._P,
+    PX, TICK, OFFICIAL_OPEN_REF, PALETTES, CLAWD_PARTS, CAT_PARTS, DRAGON_PARTS, WHALE_PARTS,
+    MINI_SPRITES, MINI_ANIM_FRAMES, PROPS, SYMS, mascotArt,
     HABITAT_MODES, HABITAT_LIGHT_KIND, HABITAT_LIGHT_STYLE_ID, HABITAT_LIGHT_CSS, resolveHabitatModeForTime,
-    parseMascotSpec, encodeMascotSpec, normalizeMascotValue, isValidMascotValue, resolveClawdStandGrid,
-    drawLayerSet, renderPixelLayers, buildClipLayers, classifyPairEncounter, stepMiniCrabCorridor,
-    evalChromaColorAt, resolveGroundSeparation, chooseObstacleAction, mountDualMascotStage, dispose: disposeHabitatStyle,
+    resolveClawdStandGrid, buildClipLayers, mountDualMascotStage, dispose: disposeHabitatStyle,
   };
 });

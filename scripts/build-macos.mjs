@@ -91,10 +91,48 @@ function ensureMacosTools() {
   return { sdkPath, swiftc, lipo };
 }
 
-function compileUniversalSwift({ swiftc, lipo, sdkPath, sources, frameworks = [], outputPath, stageDir, name }) {
-  const arches = ['arm64', 'x86_64'];
+function detectSupportedSwiftArches({ swiftc, lipo } = {}) {
+  const allArches = ['arm64', 'x86_64'];
+  if (process.platform !== 'darwin') {
+    return allArches;
+  }
+  const hostArch = process.arch === 'arm64' ? 'arm64' : 'x86_64';
+  try {
+    const resolvedSwiftc = swiftc || execFileSync('xcrun', ['--find', 'swiftc'], { encoding: 'utf8' }).trim();
+    const resolvedLipo = lipo || execFileSync('xcrun', ['--find', 'lipo'], { encoding: 'utf8' }).trim();
+    const swiftLibDir = path.join(path.dirname(path.dirname(resolvedSwiftc)), 'lib', 'swift', 'macosx');
+    const compatLibs = ['libswiftCompatibility56.a', 'libswiftCompatibilityConcurrency.a']
+      .map((name) => path.join(swiftLibDir, name))
+      .filter((p) => fs.existsSync(p));
+    if (compatLibs.length === 0) {
+      return allArches;
+    }
+    let supported = [...allArches];
+    for (const libPath of compatLibs) {
+      const out = execFileSync(resolvedLipo, ['-archs', libPath], { encoding: 'utf8' }).trim();
+      const tokens = new Set(out.split(/\s+/).filter(Boolean));
+      supported = supported.filter((arch) => tokens.has(arch));
+    }
+    return supported.length > 0 ? supported : [hostArch];
+  } catch {
+    return [hostArch];
+  }
+}
+
+function compileUniversalSwift({
+  swiftc,
+  lipo,
+  sdkPath,
+  sources,
+  frameworks = [],
+  outputPath,
+  stageDir,
+  name,
+  arches = ['arm64', 'x86_64'],
+}) {
+  const targetArches = Array.isArray(arches) && arches.length > 0 ? arches : ['arm64', 'x86_64'];
   const slices = [];
-  for (const arch of arches) {
+  for (const arch of targetArches) {
     const sliceOut = path.join(stageDir, `${name}-${arch}`);
     const args = [
       '-swift-version', '5',
@@ -110,7 +148,11 @@ function compileUniversalSwift({ swiftc, lipo, sdkPath, sources, frameworks = []
     execFileSync(swiftc, args, { stdio: 'inherit' });
     slices.push(sliceOut);
   }
-  execFileSync(lipo, ['-create', ...slices, '-output', outputPath], { stdio: 'inherit' });
+  if (slices.length === 1) {
+    fs.copyFileSync(slices[0], outputPath);
+  } else {
+    execFileSync(lipo, ['-create', ...slices, '-output', outputPath], { stdio: 'inherit' });
+  }
   fs.chmodSync(outputPath, 0o755);
 }
 
@@ -178,7 +220,9 @@ function buildMacosApp({
   createDmg = true,
   configPath,
   version = cdp.PLUGIN_VERSION,
+  arches = ['arm64', 'x86_64'],
 } = {}) {
+  const targetArches = Array.isArray(arches) && arches.length > 0 ? [...arches] : ['arm64', 'x86_64'];
   const { sdkPath, swiftc, lipo } = ensureMacosTools();
   const stageDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-prism-macos-build-'));
 
@@ -202,6 +246,7 @@ function buildMacosApp({
       outputPath: watcherOut,
       stageDir,
       name: 'watcher',
+      arches: targetArches,
     });
 
     const setupOut = path.join(stageDir, 'AGY Prism Studio');
@@ -214,6 +259,7 @@ function buildMacosApp({
       outputPath: setupOut,
       stageDir,
       name: 'setup',
+      arches: targetArches,
     });
 
     const stagedApp = path.join(stageDir, 'AGY Prism Studio.app');
@@ -298,6 +344,7 @@ function buildMacosApp({
       dmgSizeBytes,
       watcherSizeBytes: fs.statSync(watcherOut).size,
       fileCount: payloadEntries.length,
+      arches: targetArches,
     };
   } finally {
     fs.rmSync(stageDir, { recursive: true, force: true });
@@ -333,5 +380,6 @@ if (process.argv[1] && path.resolve(process.argv[1]) === __filename) {
 
 export {
   generateInfoPlist,
+  detectSupportedSwiftArches,
   buildMacosApp,
 };

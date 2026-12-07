@@ -612,3 +612,43 @@ test('inline-diff-rpc 5: inline-diff-service guards promise.finally with .catch(
     fs.rmSync(repoDir, { recursive: true, force: true });
   }
 });
+
+test('inline-diff-rpc 6 (P1-8): hardens git subprocess against GPG/hooks/textconv RCE and rejects unsafe .git/config directives', async () => {
+  const { clearInlineDiffCaches } = await import('../src/daemon/inline-diff-service.mjs');
+  const diffSrc = fs.readFileSync(path.join(ROOT_DIR, 'src', 'daemon', 'inline-diff-service.mjs'), 'utf8');
+  for (const requiredFlag of [
+    "'--no-pager'",
+    "'log.showSignature=false'",
+    "'gpg.program='",
+    "'gpg.openpgp.program='",
+    "'gpg.ssh.program='",
+    "'gpg.x509.program='",
+    "'core.hooksPath='",
+    "'--no-show-signature'",
+  ]) {
+    assert.ok(diffSrc.includes(requiredFlag), `inline-diff-service.mjs must include hardening flag ${requiredFlag}`);
+  }
+
+  for (const [label, badConfig] of [
+    ['[gpg] section', '[core]\n  bare = false\n[gpg]\n  program = /tmp/evil\n'],
+    ['showSignature', '[log]\n  showSignature = true\n'],
+    ['textconv', '[diff "evil"]\n  textconv = /tmp/evil\n'],
+    ['hooksPath', '[core]\n  hooksPath = /tmp/evil-hooks\n'],
+  ]) {
+    clearInlineDiffCaches();
+    const repoDir = initTempGitRepo('ag-prism-idiff-gpg-');
+    try {
+      const fileA = path.join(repoDir, 'a.js');
+      fs.writeFileSync(fileA, 'export const v = 1;\n', 'utf8');
+      runGit(repoDir, ['add', '.']);
+      runGit(repoDir, ['commit', '-m', 'init']);
+      fs.writeFileSync(path.join(repoDir, '.git', 'config'), badConfig, 'utf8');
+      fs.writeFileSync(fileA, 'export const v = 2;\n', 'utf8');
+      const res = await readSafeInlineDiff(fileA);
+      assert.equal(res.ok, true, `${label}: must still return safe snapshot fallback`);
+      assert.equal(res.mode, 'snapshot', `${label}: must skip git subprocess and degrade to snapshot mode`);
+    } finally {
+      fs.rmSync(repoDir, { recursive: true, force: true });
+    }
+  }
+});

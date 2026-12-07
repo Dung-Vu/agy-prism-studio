@@ -2233,3 +2233,122 @@ test('PR #219 hardening: missing __agPrismCapsuleSkin fallback, shadowRoot/query
   assert.equal(host.shadowRoot.querySelector('style[data-pv-static="1"]'), null);
   assert.equal(tdEnv.doc.querySelector('style[data-pv-static="1"]'), null);
 });
+
+test('P2-22 regressions: pulse-vial-bridge quota tab listeners flush on re-render (0 unbounded growth) & out-of-order __agPrismMetricsResolve restores cleanly', async () => {
+  const env = createPulseMockEnv();
+  const origResolve = () => 'original';
+  env.win.__agPrismMetricsResolve = origResolve;
+  const pendingCalls = [];
+  env.win.__agPrismMetricsCall = (raw) => {
+    pendingCalls.push(JSON.parse(raw));
+  };
+  // Disable agPulseHost so bridge uses __agPrismMetricsCall/__agPrismMetricsResolve directly
+  delete env.win.agPulseHost;
+
+  const nowMs = Date.now();
+  // Track click listener registrations/removals across created buttons (verifies o3 flushes .pv-qtab listeners)
+  let totalButtonClicksAdded = 0;
+  let totalButtonClicksRemoved = 0;
+  let activeButtonClickListeners = 0;
+  const origCreateEl = env.doc.createElement.bind(env.doc);
+  env.doc.createElement = (tag) => {
+    const el = origCreateEl(tag);
+    if (String(tag).toLowerCase() === 'button') {
+      const origAdd = el.addEventListener.bind(el);
+      const origRem = el.removeEventListener.bind(el);
+      el.addEventListener = (t, fn, opts) => {
+        if (t === 'click') {
+          totalButtonClicksAdded += 1;
+          activeButtonClickListeners += 1;
+        }
+        return origAdd(t, fn, opts);
+      };
+      el.removeEventListener = (t, fn, opts) => {
+        if (t === 'click') {
+          totalButtonClicksRemoved += 1;
+          activeButtonClickListeners = Math.max(0, activeButtonClickListeners - 1);
+        }
+        return origRem(t, fn, opts);
+      };
+    }
+    return el;
+  };
+
+  const makeSnap = (frac, idx = 0) => ({
+    quotaContext: `acct-${idx % 2}`,
+    groups: [
+      {
+        id: 'gemini',
+        name: 'Gemini',
+        windows: {
+          '5h': { available: true, id: 'gemini-5h', remaining: frac, resetAt: new Date(nowMs + 3600000).toISOString() },
+        },
+      },
+      {
+        id: 'claude',
+        name: 'Claude',
+        windows: {
+          '5h': { available: true, id: 'claude-5h', remaining: 0.6, resetAt: new Date(nowMs + 7200000).toISOString() },
+        },
+      },
+    ],
+    speed: { context: { usedFraction: 0.4, usedTokens: 40000, maxTokens: 100000, model: 'Gemini' } },
+    sig: `sig-${frac}-${idx}`,
+  });
+
+  const bridge = bridgeMod.mountPulseVialBridge({ win: env.win, doc: env.doc, autoPoll: false, allowMultiple: true });
+  try {
+    // 1) Out-of-order concurrent metrics requests (id2 resolves BEFORE id1) must both complete and restore origResolve
+    const p1 = bridge.sync();
+    await new Promise((r) => setTimeout(r, 10));
+    assert.ok(pendingCalls.length >= 1, 'Expected at least 1 __agPrismMetricsCall');
+    const req1 = pendingCalls[0];
+    // Switch cascadeId on a second concurrent bridge sharing env.win so inflight keys differ (true overlapping IDs)
+    const env2 = createPulseMockEnv({ cascadeId: '22222222-2222-4333-8444-555555555555' });
+    const bridge2 = bridgeMod.mountPulseVialBridge({ win: env.win, doc: env2.doc, autoPoll: false, allowMultiple: true });
+    await new Promise((r) => setTimeout(r, 10));
+    assert.ok(pendingCalls.length >= 2, 'Expected 2nd concurrent __agPrismMetricsCall with distinct cascadeId');
+    const req2 = pendingCalls[pendingCalls.length - 1];
+    assert.notEqual(req2.id, req1.id, 'Concurrent metrics calls must allocate distinct request IDs');
+
+    // Resolve req2 BEFORE req1 (out-of-order!)
+    env.win.__agPrismMetricsResolve(req2.id, makeSnap(0.75, 1));
+    env.win.__agPrismMetricsResolve(req1.id, makeSnap(0.8, 2));
+    await p1;
+    bridge2.destroy();
+    assert.equal(
+      env.win.__agPrismMetricsResolve,
+      origResolve,
+      'Out-of-order resolution must cleanly restore original window.__agPrismMetricsResolve with 0 wrapper leak'
+    );
+
+    // 2) Repeated quota re-renders genuinely render 2 .pv-qtab buttons and flush previous listeners (0 unbounded growth)
+    const sr = env.getPulseHost().shadowRoot;
+    assert.equal(sr.querySelectorAll('[data-ag-pulse-qgroup]').length, 2, 'Must render 2 quota group tabs');
+    for (let i = 0; i < 12; i += 1) {
+      const sp = bridge.sync();
+      await new Promise((r) => setTimeout(r, 5));
+      const latest = pendingCalls[pendingCalls.length - 1];
+      if (latest && typeof env.win.__agPrismMetricsResolve === 'function') {
+        env.win.__agPrismMetricsResolve(latest.id, makeSnap(0.5 + (i % 4) * 0.1, i + 3));
+      }
+      await sp;
+    }
+    assert.ok(
+      totalButtonClicksAdded >= 24,
+      `Expected >=24 quota tab click registrations across 12 re-renders (got ${totalButtonClicksAdded})`
+    );
+    assert.ok(
+      totalButtonClicksRemoved >= 20,
+      `Expected stale quota tab click listeners to be removed on re-render (removed=${totalButtonClicksRemoved}, added=${totalButtonClicksAdded})`
+    );
+    assert.ok(
+      activeButtonClickListeners <= 6,
+      `Quota tab click listeners must stay bounded after 12 re-renders (got ${activeButtonClickListeners})`
+    );
+  } finally {
+    bridge.destroy();
+  }
+  assert.equal(activeButtonClickListeners, 0, 'destroy() must remove all button click listeners');
+  assert.equal(env.win.__agPrismMetricsResolve, origResolve, 'destroy() must leave original __agPrismMetricsResolve intact');
+});

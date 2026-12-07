@@ -690,14 +690,18 @@ enum CdpHelper {
     private static func toBoolOnOff(_ val: JsonValue?) -> Bool {
         guard let v = val else { return true }
         if case .bool(let b) = v { return b }
-        if let s = v.stringValue?.lowercased() { return s != "off" && s != "false" }
+        if let s = v.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
+            return s != "off" && s != "false"
+        }
         return true
     }
 
     private static func toStrictOnBool(_ val: JsonValue?) -> Bool {
         guard let v = val else { return false }
         if case .bool(let b) = v { return b }
-        if let s = v.stringValue?.lowercased() { return s == "on" || s == "true" }
+        if let s = v.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
+            return s == "on" || s == "true"
+        }
         return false
     }
 
@@ -1255,9 +1259,11 @@ enum CdpHelper {
                     }
                 }
             }
-            let cacheFile = (cfgDir as NSString).appendingPathComponent("agy-prism-studio-thought-cache.json")
-            if !isSymbolicLinkOrUnsafePath(cacheFile) && fm.fileExists(atPath: cacheFile) {
-                try? fm.removeItem(atPath: cacheFile)
+            for cacheName in ["agy-prism-studio-thought-cache.json", "obsidian-prism-thought-cache.json"] {
+                let cacheFile = (cfgDir as NSString).appendingPathComponent(cacheName)
+                if !isSymbolicLinkOrUnsafePath(cacheFile) && fm.fileExists(atPath: cacheFile) {
+                    try? fm.removeItem(atPath: cacheFile)
+                }
             }
             return true
         } catch {
@@ -1946,16 +1952,17 @@ enum CdpHelper {
             "const liveState=typeof api.getState==='function'?api.getState():null,e=(liveState&&liveState.cfg)||nextCfg,de=D.documentElement;\n" +
             "const qa=(s)=>D.querySelectorAll?.(s)||[],rm=(s)=>qa(s).forEach((n)=>n.remove?.()),ra=(s)=>de&&s.split(',').forEach((a)=>de.removeAttribute?.(a));\n" +
             "const P=(k)=>w['__agPrism'+k],dw=(s,p='')=>s.split(',').forEach((k)=>{T(()=>delete w[p+k]);T(()=>delete G[p+k]);});\n" +
-            "T(()=>(off(e?.telemetryModule)?(api.detachTelemetry?.(),P('Telemetry')?.destroy?.()):(P('Telemetry')?.sync?.(e),api.syncTelemetry?.())));\n" +
-            "T(()=>(off(e?.effortSliderModule)?P('EffortSlider')?.destroy?.():P('EffortSlider')?.sync?.(e)));\n" +
+            "T(()=>(off(e?.telemetryModule)?(api.detachTelemetry?.(),P('Telemetry')?.destroy?.(),dw('__agPrismCapsuleSkin,__agCsPulseBridgeInst')):(P('Telemetry')?.sync?.(e),api.syncTelemetry?.())));\n" +
+            "T(()=>(off(e?.effortSliderModule)?(P('EffortSlider')?.destroy?.(),dw('__agEffortSliderI18n')):P('EffortSlider')?.sync?.(e)));\n" +
             "if(off(e?.contextMenu))T(()=>P('ContextMenu')?.destroy?.());\n" +
             "T(()=>P('InlineDiff')?.sync?.(e));\n" +
             "T(()=>(e?.omniModule==='off'?P('Omni')?.destroy?.():P('Omni')?.sync?.(e,P('OmniServerMeta')||null)));\n" +
-            "if(e?.sidebarStudio!=='on'){T(()=>{P('Sidebar')?.sync?.(e,P('SidebarMeta')||null);P('Sidebar')?.destroy?.();delete w.__agPrismSidebar;});T(()=>ra('data-ag-prism-mode,data-ag-prism-chat-kind,data-ag-prism-chat-telemetry,data-ag-cs-space,data-ag-cs-space-palette,data-ag-cs-space-accent'));}\n" +
+            "if(e?.sidebarStudio!=='on'){T(()=>{P('Sidebar')?.sync?.(e,P('SidebarMeta')||null);P('Sidebar')?.destroy?.();dw('__agPrismSidebar,__agPrismSidebarModals');});T(()=>ra('data-ag-prism-mode,data-ag-prism-chat-kind,data-ag-prism-chat-telemetry,data-ag-cs-space,data-ag-cs-space-palette,data-ag-cs-space-accent'));}\n" +
             "else T(()=>P('Sidebar')?.sync?.(e,P('SidebarMeta')||null));\n" +
-            "if(off(e?.mascot)){T(()=>(w.__agPrismMascotHop||G.__agPrismMascotHop)?.dispose?.());T(()=>w.__agDualMascotRig?.dispose?.());T(()=>api.sync?.());T(()=>D.getElementById?.('ag-prism-mascot-hop-style')?.remove?.());T(()=>qa('.ag-cs-crab,.ag-cs-dual-stage,.ag-cs-crab-stage,.ag-cs-mascot-stage,.ag-v2-mascot-stage,.ag-v2-habitat-prop,.ag-prism-mascot-hop-layer').forEach((n)=>{T(()=>n.__agMascotApi?.dispose?.());n.remove?.();}));T(()=>qa('[data-ag-cs-crab-anchor]').forEach((n)=>n.removeAttribute?.('data-ag-cs-crab-anchor')));ra('data-ag-cs-has-crab,data-ag-cs-mascot-drag');dw('__agDualMascotRig,__agPrismMascotArt,__agPrismMascotHop');}\n" +
-            "if(e?.homeLayout&&e.homeLayout!=='studio')T(()=>{api.detachHomeStudio?.();D.getElementById?.('ag-prism-studio-v101-css')?.remove?.();rm('.ag-cs-home-panel-seat,.ag-cs-home-panel');ra('data-ag-prism-scope');dw('__agPrismHomeStudioPanel,__agHomeStudioPanel');});\n" +
-            "if(off(e?.periodicModelPicker))T(()=>{P('PeriodicStub')?.destroy?.();P('PeriodicPicker')?.destroy?.();ra('data-ag-prism-periodic-picker,data-ag-pp-open,data-ag-pp-holding');rm('#ag-prism-periodic-stub-css,#ag-prism-periodic-picker-css,#ag-prism-periodic-picker-root,.ag-pp-hold-ring,.ag-pp-mini-keycap');dw('PeriodicStub,PeriodicStubFactory,PeriodicPicker,PeriodicPickerFactory,Keyboard3D,PeriodicKeyboard3D,OledScreen,GrainAssets','__agPrism');dw('PendingOpen,FullLoaded,StubHash,AudioFx,ModelCatalog,HostBridge,OrchLiveBadge,MockHost,BentoUi,PbrGrainAssets,OledScreen,Keyboard3D,2dStyle,2dView,2dPicker','__agPeriodic');dw('__prismPickerMode');});\n" +
+            "if(off(e?.mascot)){T(()=>(w.__agPrismMascotHop||G.__agPrismMascotHop)?.dispose?.());T(()=>w.__agDualMascotRig?.dispose?.());T(()=>api.sync?.());T(()=>D.getElementById?.('ag-prism-mascot-hop-style')?.remove?.());T(()=>qa('.ag-cs-crab,.ag-cs-dual-stage,.ag-cs-crab-stage,.ag-cs-mascot-stage,.ag-v2-mascot-stage,.ag-v2-habitat-prop,.ag-prism-mascot-hop-layer').forEach((n)=>{T(()=>n.__agMascotApi?.dispose?.());n.remove?.();}));T(()=>qa('[data-ag-cs-crab-anchor]').forEach((n)=>n.removeAttribute?.('data-ag-cs-crab-anchor')));ra('data-ag-cs-has-crab,data-ag-cs-mascot-drag');dw('__agDualMascotRig,__agPrismMascotArt,__agPrismMascotHop,__agPrismMascotRigCore');}\n" +
+            "if(e?.homeLayout&&e.homeLayout!=='studio')T(()=>{api.detachHomeStudio?.();D.getElementById?.('ag-prism-studio-v101-css')?.remove?.();rm('.ag-cs-home-panel-seat,.ag-cs-home-panel');ra('data-ag-prism-scope');dw('__agPrismHomeStudioPanel,__agHomeStudioPanel,__agPrismHomeStorage,__agCsUsageCore');});\n" +
+            "if(!(e?.homeLayout!=='off'&&(e?.homeRipple!==!1||e?.homeGlow!==!1))&&!(e?.convRipple&&e.convRipple!=='off')&&(off(e?.ambientIntensity)||e?.ambientIntensity==='0'||e?.ambientIntensity===0))T(()=>{api.detachRippleEngine?.();P('RippleWorker')?.disposeAll?.();rm('.ag-cs-ripple-host,.ag-cs-ripple-layer');dw('PrismRippleEngine,PrismRippleWorker,CsRippleCore,PrismHomeRippleHost','__ag');});\n" +
+            "if(off(e?.periodicModelPicker))T(()=>{P('PeriodicStub')?.destroy?.();P('PeriodicPicker')?.destroy?.();ra('data-ag-prism-periodic-picker,data-ag-pp-open,data-ag-pp-holding');rm('#ag-prism-periodic-stub-css,#ag-prism-periodic-picker-css,#ag-prism-periodic-picker-root,.ag-pp-hold-ring,.ag-pp-mini-keycap');dw('PeriodicStub,PeriodicStubFactory,PeriodicPicker,PeriodicPickerFactory,Keyboard3D,PeriodicKeyboard3D,OledScreen,GrainAssets','__agPrism');dw('PendingOpen,FullLoaded,StubHash,AudioFx,ModelCatalog,HostBridge,OrchLiveBadge,MockHost,BentoUi,PbrGrainAssets,OledScreen,Keyboard3D,Keyboard3DMath,Keyboard3DChassis,Keyboard3DTextures,PickerDeck,2dStyle,2dView,2dPicker','__agPeriodic');dw('__prismPickerMode');});\n" +
             "T(()=>P('ProjectPartitions')?.[e?.projectPartitions==='on'||e?.projectPartitions===true?'sync':'destroy']?.(e));\n" +
             "if(de){de.setAttribute('data-ag-prism-sidebar-studio',e&&e.sidebarStudio==='on'?'on':'off');}\n" +
             "T(()=>{const pm=e&&e.performanceMode,bus=P('DomBus')||w.__agDomBus||G.__agDomBus;if(bus?.applyPerformanceMode)bus.applyPerformanceMode(pm,D,w);else if(de&&pm)de.setAttribute('data-ag-cs-perf-mode',pm==='eco'?'performance':pm==='auto'?'balanced':pm);P('ApplyIgnoreReducedMotion')?.(!!e?.ignoreReducedMotion);P('FontCustomizer')?.applyCustomFonts?.(e,D);});\n" +

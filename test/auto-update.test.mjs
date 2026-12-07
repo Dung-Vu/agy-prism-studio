@@ -788,6 +788,7 @@ test('settings-panel & 5-language i18n render autoUpdate(off default), update co
   const win = {
     document: doc,
     localStorage: storage,
+    navigator: { platform: 'Win32' },
     __agPrismRepoBridge: (payload) => {
       bridgeCalls.push(payload);
       if (payload.action === 'update-status' || payload.action === 'check-update') {

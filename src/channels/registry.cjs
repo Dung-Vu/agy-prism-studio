@@ -1,4 +1,4 @@
-// Declarative multi-channel microkernel registry (SSOT for all deferred channels Ch2-Ch3, Ch6-Ch17: CHANNEL_REGISTRY, cache formats, probes, manifests, budgets)
+// Declarative multi-channel microkernel registry (SSOT for all deferred channels Ch2-Ch3, Ch6-Ch18: CHANNEL_REGISTRY, cache formats, probes, manifests, budgets)
 'use strict';
 
 const { reconcileConfigAliases } = require('../config/schema.cjs');
@@ -12,8 +12,12 @@ const PERIODIC_PICKER_MODULE_FILES = Object.freeze([
   'host-bridge.js',
   'orch-live-badge.js',
   'oled-cyber-screen.js',
+  'keyboard-3d-math.js',
+  'keyboard-3d-chassis.js',
+  'keyboard-3d-textures.js',
   'keyboard-3d-gl.js',
   'bento-ui.js',
+  'periodic-picker-deck.js',
   'periodic-picker.js',
 ]);
 
@@ -146,7 +150,7 @@ const CHANNEL_STATIC_SPECS = Object.freeze([
   defineSpec({
     id: 'sidebar', cacheFormat: 'minCode', channelNumber: 3, order: 30, tier: 'core',
     label: 'Sidebar Studio', configKeys: ['sidebarStudio', 'language'],
-    files: ['vendor/sidebar-studio/sidebar-client.js', 'vendor/sidebar-studio/sidebar-i18n.json'], mountGlobal: '__agPrismSidebar', bindingConst: 'SIDEBAR_BINDING',
+    files: ['vendor/sidebar-studio/sidebar-client-modals.js', 'vendor/sidebar-studio/sidebar-client.js', 'vendor/sidebar-studio/sidebar-i18n.json'], mountGlobal: '__agPrismSidebar', bindingConst: 'SIDEBAR_BINDING',
     probeHashKey: '', probeExtraKeys: ['hasSidebarBridge'], hashMode: 'none', budgetBytes: 144 * 1024,
     probeLines: [
       "hasSidebarBridge: Boolean(window.__agPrismSidebarBridge && typeof window.__agPrismSidebarBridge.call === 'function')",
@@ -245,7 +249,7 @@ const CHANNEL_STATIC_SPECS = Object.freeze([
   }),
   defineSpec({
     id: 'mascot', channelNumber: 10, order: 100, tier: 'addon',
-    label: 'Dual Mascot Rig', configKeys: ['mascot'], files: ['src/runtime/mascot-hop-transition.js', 'dual-mascot-rig.js'],
+    label: 'Dual Mascot Rig', configKeys: ['mascot'], files: ['src/runtime/mascot-hop-transition.js', 'src/runtime/mascot-rig-core.js', 'dual-mascot-rig.js'],
     mountGlobal: '__agDualMascotRig', budgetBytes: 128 * 1024,
     probeLines: [
       'hasMascot: Boolean(window.__agDualMascotRig || globalThis.__agDualMascotRig)',

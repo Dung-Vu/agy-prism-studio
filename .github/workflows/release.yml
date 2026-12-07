@@ -88,6 +88,34 @@ jobs:
           node-version: 22
       - name: Build Universal macOS App & DMG
         run: node scripts/build-macos.mjs --out dist/AGY-Prism-Studio-macOS-universal.dmg
+      - name: Smoke-test macOS Universal App (codesign, --help, --status, LaunchGuard)
+        shell: bash
+        run: |
+          set -euo pipefail
+          APP_DIR="AGY Prism Studio.app"
+          SETUP_BIN="${APP_DIR}/Contents/MacOS/AGY Prism Studio"
+          WATCHER_BIN="${APP_DIR}/Contents/MacOS/agy-prism-studio-watcher"
+          codesign --verify --deep --strict "${APP_DIR}"
+          lipo -info "${SETUP_BIN}" | grep -q 'arm64'
+          lipo -info "${SETUP_BIN}" | grep -q 'x86_64'
+          lipo -info "${WATCHER_BIN}" | grep -q 'arm64'
+          lipo -info "${WATCHER_BIN}" | grep -q 'x86_64'
+          HELP_FILE="${RUNNER_TEMP}/mac-help.txt"
+          STATUS_FILE="${RUNNER_TEMP}/mac-status.json"
+          "${SETUP_BIN}" --help --lang en --out "${HELP_FILE}"
+          grep -q -- '--uninstall' "${HELP_FILE}"
+          grep -q -- '--purge-data' "${HELP_FILE}"
+          "${SETUP_BIN}" --status --out "${STATUS_FILE}"
+          node -e '
+            const fs = require("node:fs");
+            const st = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
+            if (typeof st.installDir !== "string" || typeof st.uiLang !== "string") {
+              throw new Error("Invalid macOS --status JSON");
+            }
+            console.log(`macOS smoke OK: installed=${st.installed} version=${st.version} uiLang=${st.uiLang}`);
+          ' "${STATUS_FILE}"
+          LG_OUT="$("${WATCHER_BIN}" --self-test-launch-guard)"
+          echo "${LG_OUT}" | grep -q 'LAUNCH_GUARD_SELF_TEST_OK'
       - uses: actions/upload-artifact@v7
         with:
           name: macos-dmg

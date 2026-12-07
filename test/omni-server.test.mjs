@@ -714,3 +714,64 @@ test('OmniServer CORS hardening: zero wildcard *, reflects verified local Origin
   assert.equal(evilOpt.statusCode, 403);
   assert.equal(evilOpt.headers['access-control-allow-origin'], undefined);
 });
+
+test('OmniServer P1-9 & P2-19 security regressions: macOS revealInFolder uses open -R, openExternal blocks POSIX +x, macOS .app bundles & unsafe mailto:', async (t) => {
+  const rootDir = path.resolve(import.meta.dirname, '..');
+  const omniSrc = fs.readFileSync(path.join(rootDir, 'vendor', 'omni-viewer', 'omni-server.mjs'), 'utf8');
+  assert.ok(
+    omniSrc.includes("spawnDetached('open', ['-R', realTarget])"),
+    'omni-server.mjs darwin revealInFolder must use open -R (never launch bundles via open [realTarget])'
+  );
+  assert.equal(
+    omniSrc.includes("spawnDetached('open', [realTarget])") && /revealInFolder[\s\S]{0,1200}spawnDetached\('open',\s*\[realTarget\]\)/.test(omniSrc),
+    false,
+    'omni-server.mjs revealInFolder must never invoke bare open [realTarget]'
+  );
+
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'omni-sec-p19-'));
+  const opened = [];
+  const server = new OmniServer({
+    execHooks: {
+      openExternal: async (target) => { opened.push(target); },
+    },
+  });
+  t.after(async () => {
+    await server.stop();
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  });
+
+  // 1) Unsafe mailto: URLs (quotes, backticks, spaces, control chars) rejected; clean mailto: allowed
+  for (const badMailto of [
+    'mailto:victim@example.com" --arg',
+    'mailto:victim@example.com`id`',
+    'mailto:victim@example.com\r\nfoo',
+    'mailto:bad user@example.com',
+  ]) {
+    const res = await server.handleRpcAction('openExternal', { target: badMailto });
+    assert.equal(res.ok, false, `openExternal must block unsafe mailto: ${badMailto}`);
+    assert.equal(res.blocked, true);
+  }
+  const okMailto = await server.handleRpcAction('openExternal', { target: 'mailto:user@example.com?subject=Hello' });
+  assert.equal(okMailto.ok, true);
+  assert.equal(opened.length, 1);
+
+  // 2) Extensionless POSIX executable (+x) blocked on non-win32
+  if (process.platform !== 'win32') {
+    const execNoExt = path.join(tmpDir, 'runme');
+    fs.writeFileSync(execNoExt, '#!/bin/sh\necho hi\n', { mode: 0o755 });
+    fs.chmodSync(execNoExt, 0o755);
+    const execRes = await server.handleRpcAction('openExternal', { target: execNoExt });
+    assert.equal(execRes.ok, false, 'openExternal must block extensionless POSIX +x files');
+    assert.equal(execRes.blocked, true);
+  }
+
+  // 3) macOS directory bundle containing Contents/Info.plist blocked on darwin even without .app extension
+  if (process.platform === 'darwin') {
+    const fakeBundle = path.join(tmpDir, 'DisguisedBundle');
+    fs.mkdirSync(path.join(fakeBundle, 'Contents'), { recursive: true });
+    fs.writeFileSync(path.join(fakeBundle, 'Contents', 'Info.plist'), '<plist></plist>', 'utf8');
+    const bundleRes = await server.handleRpcAction('openExternal', { target: fakeBundle });
+    assert.equal(bundleRes.ok, false, 'openExternal must block macOS bundles with Contents/Info.plist');
+    assert.equal(bundleRes.blocked, true);
+  }
+});

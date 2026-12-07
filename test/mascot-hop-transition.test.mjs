@@ -700,7 +700,7 @@ test('6) End-to-end ui-runtime + Ch10 mascot wiring, complete dispose/teardown &
   // Verify Ch10 registry + bundle compilation prepends mascot-hop-transition.js & stays within 128 KB budget
   const chMascot = cdp.findChannel('mascot');
   assert.ok(chMascot);
-  assert.deepEqual([...chMascot.files], ['src/runtime/mascot-hop-transition.js', 'dual-mascot-rig.js']);
+  assert.deepEqual([...chMascot.files], ['src/runtime/mascot-hop-transition.js', 'src/runtime/mascot-rig-core.js', 'dual-mascot-rig.js']);
   assert.equal(cdp.buildMascotChannelExpression({ ...cdp.DEFAULT_CONFIG, mascot: 'off' }, { noDiskCache: true }), '');
   const ch10Expr = cdp.buildMascotChannelExpression({ ...cdp.DEFAULT_CONFIG, mascot: 'crab' }, { noDiskCache: true });
   assert.ok(ch10Expr.includes('__agPrismMascotHop'), 'Ch10 compiled expression must prepend mascot-hop-transition.js');

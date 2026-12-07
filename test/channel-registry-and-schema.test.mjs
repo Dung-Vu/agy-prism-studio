@@ -86,7 +86,7 @@ test('CONFIG_SCHEMA is the single source of truth for DEFAULT_CONFIG, VALIDATORS
   assert.ok(schema && typeof schema === 'object' && !Array.isArray(schema));
   const exampleCfg = JSON.parse(fs.readFileSync(path.join(ROOT, 'config.example.json'), 'utf8'));
 
-  // config.example.json keys must match DEFAULT_CONFIG & CONFIG_SCHEMA non-optional keys (46 keys) 1:1
+  // config.example.json keys must match DEFAULT_CONFIG & CONFIG_SCHEMA non-optional keys (52 keys) 1:1
   const requiredSchemaKeys = Object.entries(schema)
     .filter(([, def]) => !def.optional)
     .map(([k]) => k)
@@ -451,7 +451,46 @@ test('Phase 4D: settings-panel schema aligns with schema.cjs, cdp.js prunes 8 zo
   assert.equal(installPluginSrc.includes('patch-asar.cjs'), false, 'tools/install-plugin.cjs must not require patch-asar.cjs');
   assert.ok(installPluginSrc.includes('src/platform/process-probe.cjs'));
 
-  // 5) REMOVE_EXPRESSION cleans all 16 audited globals + data-ag-prism-lang, preserves host data-theme, and drops 5 zombie deletes
+  // 5) REMOVE_EXPRESSION cleans ALL globals deleted by CHANNEL_TEARDOWN_MAP (incl. 6 newly extracted + 2 pre-existing) + data-ag-prism-lang, preserves host data-theme, and drops 5 zombie deletes
+  const { CHANNEL_TEARDOWN_MAP } = require(path.join(ROOT, 'src', 'channels', 'channel-teardowns.cjs'));
+  const teardownGlobals = new Set([
+    '__agPrismSidebarHostOps',
+    '__agPrismSidebarModals',
+    '__agPrismSidebarLastSendError',
+    '__agPrismSidebarLastStartStage',
+    '__agPrismSidebarLastStartFallback',
+    '__agPrismSidebarLastSendFallback',
+    '__agPulseExternalBridge',
+    '__agPulseRuntimeBridge',
+    '__agPulseRuntimeOwner',
+    '__agPrismMetricsBridge',
+    '__agPrismSvgUtil',
+    '__agPrismRipple',
+    '__agRippleForce2D',
+    '__agPeriodicMockHost',
+    '__agPrismOmniBootCfg',
+    '__agPrismOmniDisableAutoBoot',
+    '__agPrismResolveInlineDiff',
+    '__agPrismMascotRigCore',
+    '__agPeriodicKeyboard3DMath',
+    '__agPeriodicKeyboard3DChassis',
+    '__agPeriodicKeyboard3DTextures',
+    '__agPeriodicPickerDeck',
+    '__agPrismCapsuleSkin',
+    '__agEffortSliderI18n',
+  ]);
+  for (const expr of Object.values(CHANNEL_TEARDOWN_MAP)) {
+    for (const m of expr.matchAll(/\bdelete\s+(?:window|globalThis)\.([A-Za-z0-9_$]+)/g)) {
+      teardownGlobals.add(m[1]);
+    }
+    for (const m of expr.matchAll(/for\s*\(\s*const\s+\w+\s+of\s+\[([^\]]+)\]/g)) {
+      for (const s of m[1].matchAll(/'([^']+)'/g)) teardownGlobals.add(s[1]);
+    }
+  }
+  // External coexistence global is intentionally only deleted via __agPrismEffortSlider.destroy() when __prismOwned
+  teardownGlobals.delete('__agCodexEffortSliderInstance');
+  const auditedGlobals = [...teardownGlobals].sort();
+
   for (const zombieDel of ['__agCsCrabAssets', '__agCsEffortCore', '__agCsMascotCore', '__agCsPerfAssets', '__opChromaGatesSession']) {
     assert.equal(cdp.REMOVE_EXPRESSION.includes(zombieDel), false, `REMOVE_EXPRESSION must drop obsolete zombie delete ${zombieDel}`);
   }
@@ -470,24 +509,6 @@ test('Phase 4D: settings-panel schema aligns with schema.cjs, cdp.js prunes 8 zo
     querySelectorAll: () => [],
   };
   let bridgeDisposed = false;
-  const auditedGlobals = [
-    '__agPrismSidebarHostOps',
-    '__agPrismSidebarLastSendError',
-    '__agPrismSidebarLastStartStage',
-    '__agPrismSidebarLastStartFallback',
-    '__agPrismSidebarLastSendFallback',
-    '__agPulseExternalBridge',
-    '__agPulseRuntimeBridge',
-    '__agPulseRuntimeOwner',
-    '__agPrismMetricsBridge',
-    '__agPrismSvgUtil',
-    '__agPrismRipple',
-    '__agRippleForce2D',
-    '__agPeriodicMockHost',
-    '__agPrismOmniBootCfg',
-    '__agPrismOmniDisableAutoBoot',
-    '__agPrismResolveInlineDiff',
-  ];
   const remWin = { document: remDoc };
   for (const k of auditedGlobals) {
     remWin[k] = k === '__agPulseRuntimeBridge' ? { dispose() { bridgeDisposed = true; } } : 'active';
@@ -501,6 +522,54 @@ test('Phase 4D: settings-panel schema aligns with schema.cjs, cdp.js prunes 8 zo
   }
   assert.equal(rootAttrs.has('data-ag-prism-lang'), false, 'REMOVE_EXPRESSION must remove data-ag-prism-lang');
   assert.equal(rootAttrs.get('data-theme'), 'dark', 'REMOVE_EXPRESSION must NEVER delete host documentElement[data-theme]');
+});
+
+test('P1-7 regression: extractTargetCodeHash extracts exact embedded targetHash (not sha256 fallback) across all 15 channels', async () => {
+  const { extractTargetCodeHash, computeChannelHash } = await import('../src/daemon/channel-coordinator.mjs');
+  const allOnCfg = {
+    ...cdp.DEFAULT_CONFIG,
+    omniModule: 'on',
+    sidebarStudio: 'on',
+    inlineDiffModule: 'on',
+    wallpaperModule: 'on',
+    periodicModelPicker: 'on',
+    mascot: 'crab',
+    suggesterModule: 'on',
+    homeLayout: 'studio',
+    homeRipple: true,
+    homeGlow: true,
+    convRipple: 'medium',
+    ambientIntensity: '1',
+    telemetryModule: 'auto',
+    effortSliderModule: 'on',
+    sidebarNavFold: true,
+    scrollBottomMotion: 'smooth',
+    sidebarRestyle: true,
+    contextMenu: true,
+    projectPartitions: 'on',
+  };
+  assert.equal(cdp.CHANNEL_REGISTRY.length, 15, 'Expected all 15 channels in CHANNEL_REGISTRY');
+  for (const ch of cdp.CHANNEL_REGISTRY) {
+    const expr = ch.build(allOnCfg, { noDiskCache: true });
+    assert.ok(expr.length > 0, `Channel ${ch.id} must build non-empty expression under allOnCfg`);
+    if (ch.hashMode === 'none') {
+      assert.equal(computeChannelHash(ch, expr), '', `Channel ${ch.id} hashMode=none must return empty hash`);
+      continue;
+    }
+    const embedded = /\bconst\s+targetHash\s*=\s*"([^"]+)"/.exec(expr);
+    assert.ok(embedded && embedded[1], `Channel ${ch.id} must embed const targetHash="..."`);
+    const extracted = extractTargetCodeHash(expr);
+    assert.equal(
+      extracted,
+      embedded[1],
+      `extractTargetCodeHash(${ch.id}) returned "${extracted}" instead of embedded "${embedded[1]}"`
+    );
+    assert.equal(computeChannelHash(ch, expr), embedded[1], `computeChannelHash(${ch.id}) must match embedded targetHash`);
+  }
+  const fullPeriodic3d = cdp.buildPeriodicPickerExpression({ ...allOnCfg, periodicModelPicker: 'keyboard3d' }, { noDiskCache: true });
+  const m3d = /\bconst\s+targetHash\s*=\s*"([^"]+)"/.exec(fullPeriodic3d);
+  assert.ok(m3d && m3d[1]);
+  assert.equal(extractTargetCodeHash(fullPeriodic3d), m3d[1], 'extractTargetCodeHash must match full 3D periodicPicker targetHash');
 });
 
 test('Native CdpClient.cs & CdpClient.swift align 100% bidirectionally with all 55 keys in src/config/schema.cjs', () => {
@@ -520,7 +589,7 @@ test('Native CdpClient.cs & CdpClient.swift align 100% bidirectionally with all 
   };
 
   const verifyNativeSchema = (label, src, patterns) => {
-    // 1) All 54 schema keys must be explicitly present in native source
+    // 1) All 55 schema keys must be explicitly present in native source
     for (const k of allSchemaKeys) {
       assert.ok(src.includes(`"${k}"`), `${label} missing explicit schema key "${k}"`);
     }

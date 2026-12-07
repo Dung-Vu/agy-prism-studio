@@ -16,6 +16,7 @@ const hopMod = require(path.join(ROOT, 'src', 'runtime', 'mascot-hop-transition.
 const rigMod = require(path.join(ROOT, 'dual-mascot-rig.js'));
 const rimMod = require(path.join(ROOT, 'prism-rim-canvas.js'));
 const hopSrc = fs.readFileSync(path.join(ROOT, 'src', 'runtime', 'mascot-hop-transition.js'), 'utf8');
+const rigCoreSrc = fs.readFileSync(path.join(ROOT, 'src', 'runtime', 'mascot-rig-core.js'), 'utf8');
 const rigSrc = fs.readFileSync(path.join(ROOT, 'dual-mascot-rig.js'), 'utf8');
 const rimSrc = fs.readFileSync(path.join(ROOT, 'prism-rim-canvas.js'), 'utf8');
 const uiMainFactory = require(path.join(ROOT, 'ui-runtime.js'));
@@ -411,6 +412,7 @@ test('2) PR #114 home top-toolbar clearance + ask_question frame-0 peek/pointer-
 
   env.win.__agPrismI18nCore = i18nCore;
   env.win.__agPrismI18nLocales = i18nLocales;
+  vm.runInNewContext(rigCoreSrc, env.win);
   vm.runInNewContext(rigSrc, env.win);
   vm.runInNewContext(rimSrc, env.win);
   vm.runInNewContext(hopSrc, env.win);
@@ -580,6 +582,7 @@ test('3) Queued messages spring CSS + mascot hop-up & gravity-land animation (sq
   let sleepRafCalls = 0;
   env.win.requestAnimationFrame = () => { sleepRafCalls++; return sleepRafCalls; };
   env.doc.hidden = true;
+  vm.runInNewContext(rigCoreSrc, env.win);
   vm.runInNewContext(rigSrc, env.win);
   const sleepRig = env.win.__agDualMascotRig.mountDualMascotStage(sleepHost, { mascot: 'crab', reducedMotion: false });
   sleepRig.syncPowerState();

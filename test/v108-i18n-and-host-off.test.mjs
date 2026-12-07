@@ -646,8 +646,11 @@ test('Pre-release hardening: Ch1->Ch9 brand-mark slimming, Mascot cleanup select
     mEnv.rootEl.setAttribute('data-ag-cs-mascot-drag', '1');
     let rigDisposed = 0;
     let prismSynced = 0;
+    let hopDisposed = 0;
     mEnv.win.__agDualMascotRig = { dispose() { rigDisposed += 1; } };
     mEnv.win.__agPrismMascotArt = { source: 'ch10-rig' };
+    mEnv.win.__agPrismMascotHop = { dispose() { hopDisposed += 1; } };
+    mEnv.win.__agPrismMascotRigCore = { pub: {}, p: [] };
     mEnv.win.__agPrism = {
       version: cdp.PLUGIN_VERSION,
       getState: () => ({ cfg: { mascot: 'off' } }),
@@ -679,8 +682,11 @@ test('Pre-release hardening: Ch1->Ch9 brand-mark slimming, Mascot cleanup select
     assert.equal(anchor.hasAttribute('data-ag-cs-crab-anchor'), false, `${label}: must clear data-ag-cs-crab-anchor`);
     assert.equal(mEnv.rootEl.hasAttribute('data-ag-cs-has-crab'), false, `${label}: must clear data-ag-cs-has-crab`);
     assert.equal(mEnv.rootEl.hasAttribute('data-ag-cs-mascot-drag'), false, `${label}: must clear data-ag-cs-mascot-drag`);
+    assert.ok(hopDisposed >= 1, `${label}: must call __agPrismMascotHop.dispose() before deleting globals`);
     assert.equal(mEnv.win.__agDualMascotRig, undefined);
     assert.equal(mEnv.win.__agPrismMascotArt, undefined);
+    assert.equal(mEnv.win.__agPrismMascotHop, undefined);
+    assert.equal(mEnv.win.__agPrismMascotRigCore, undefined, `${label}: must delete __agPrismMascotRigCore`);
   }
 
   // 3) REMOVE_EXPRESSION cleans all 7 newly audited attributes

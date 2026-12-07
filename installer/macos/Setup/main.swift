@@ -1713,11 +1713,20 @@ enum InstallerCore {
         return false
     }
 
-    private static func isAllowedTelemetryOverrideDir(_ candidate: String, geminiRoot: String) -> Bool {
+    private static func resolveAllowedTelemetryOverrideDir(_ candidate: String, geminiRoot: String) -> (path: String, stopRoot: String)? {
         let trimmed = candidate.trimmingCharacters(in: .whitespacesAndNewlines)
-        if trimmed.isEmpty { return false }
+        if trimmed.isEmpty { return nil }
         let norm = normalizeSystemRootPrefix(trimmed)
-        if isDangerousRootPath(norm) { return false }
+        if isDangerousRootPath(norm) { return nil }
+        let segments = norm.split(separator: "/").map { $0.lowercased() }
+        if segments.contains("conversations_archive") ||
+           segments.contains("prism-knowledge-space") ||
+           segments.contains("antigravity-spark") {
+            return nil
+        }
+        guard segments.contains("telemetry") || segments.contains("agy-prism-studio") else {
+            return nil
+        }
         let home = normalizeSystemRootPrefix(FileManager.default.homeDirectoryForCurrentUser.path)
         var allowedRoots = [
             (home as NSString).appendingPathComponent(".gemini"),
@@ -1727,13 +1736,17 @@ enum InstallerCore {
         if !geminiRoot.isEmpty {
             allowedRoots.append(normalizeSystemRootPrefix(geminiRoot))
         }
-        let underAllowed = allowedRoots.contains { base in
+        for base in allowedRoots {
             let b = (base.count > 1 && base.hasSuffix("/")) ? String(base.dropLast()) : base
-            return !b.isEmpty && norm.hasPrefix(b + "/")
+            if !b.isEmpty && norm.hasPrefix(b + "/") {
+                return (norm, b)
+            }
         }
-        if !underAllowed { return false }
-        let segments = norm.split(separator: "/").map { $0.lowercased() }
-        return segments.contains("telemetry") || segments.contains("agy-prism-studio")
+        return nil
+    }
+
+    private static func isAllowedTelemetryOverrideDir(_ candidate: String, geminiRoot: String) -> Bool {
+        return resolveAllowedTelemetryOverrideDir(candidate, geminiRoot: geminiRoot) != nil
     }
 
     private static func resolveAllowedAddonsOverrideDir(_ candidate: String, geminiRoot: String) -> (path: String, stopRoot: String)? {
@@ -1957,22 +1970,24 @@ enum InstallerCore {
 
             let envTel = ProcessInfo.processInfo.environment["AG_PRISM_TELEMETRY_DIR"]?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
             let gRoot = geminiRoot ?? ""
-            let telemetryDir: String
+            let telemetryTarget: (path: String, stopRoot: String)?
             if !envTel.isEmpty {
-                telemetryDir = isAllowedTelemetryOverrideDir(envTel, geminiRoot: gRoot)
-                    ? normalizeSystemRootPrefix(envTel)
-                    : ""
+                telemetryTarget = resolveAllowedTelemetryOverrideDir(normalizeSystemRootPrefix(envTel), geminiRoot: gRoot)
             } else if !gRoot.isEmpty {
-                telemetryDir = ((gRoot as NSString).appendingPathComponent("antigravity") as NSString)
+                let defTel = ((gRoot as NSString).appendingPathComponent("antigravity") as NSString)
                     .appendingPathComponent("sidecar_data/agy-prism-studio/telemetry")
+                telemetryTarget = (normalizeSystemRootPrefix(defTel), normalizeSystemRootPrefix(gRoot))
             } else {
-                telemetryDir = ""
+                telemetryTarget = nil
             }
-            if !telemetryDir.isEmpty && fm.fileExists(atPath: telemetryDir) && !isDangerousRootPath(telemetryDir) {
-                let pluginDataDir = (telemetryDir as NSString).deletingLastPathComponent
+            if let target = telemetryTarget, !target.path.isEmpty, fm.fileExists(atPath: target.path), !isDangerousRootPath(target.path) {
+                let pluginDataDir = (target.path as NSString).deletingLastPathComponent
                 let sidecarDataDir = (pluginDataDir as NSString).deletingLastPathComponent
-                if !isSymbolicLink(sidecarDataDir) && !isSymbolicLink(pluginDataDir) && !isSymbolicLink(telemetryDir) {
-                    try? fm.removeItem(atPath: telemetryDir)
+                if !hasSymbolicLinkInChain(target.path, stopRoot: target.stopRoot) &&
+                   !isSymbolicLink(sidecarDataDir) &&
+                   !isSymbolicLink(pluginDataDir) &&
+                   !isSymbolicLink(target.path) {
+                    try? fm.removeItem(atPath: target.path)
                 }
             }
 
@@ -2158,6 +2173,7 @@ enum InstallerCore {
             "Đang xóa thư mục cài đặt: \(installDir)",
             "Removing installation directory: \(installDir)"))
         if FileManager.default.fileExists(atPath: installDir) && !isSymbolicLink(installDir) {
+            clearReadOnlyPermissionsNoSymlink(installDir)
             try? FileManager.default.removeItem(atPath: installDir)
         }
 

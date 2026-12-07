@@ -72,7 +72,7 @@ Mở tab **AGY Prism Studio** ở thanh điều hướng trái trong **Settings*
 npm run test:gates             # Chạy bộ cổng kiểm tra kiến trúc, bảo mật, ngân sách & i18n
 npm run version:check          # Kiểm tra đồng bộ phiên bản từ package.json
 npm test                       # Chạy toàn bộ unit test & gates
-npm run test:fast              # Chạy nhanh bộ test không gồm cổng nặng
+npm run test:fast              # Chạy nhanh bộ gates + unit test (bỏ qua 14 suite tích hợp nặng)
 npm run compat:probe -- --live # Kiểm tra tương thích DOM với cửa sổ Antigravity đang chạy
 npm run inject                 # Nạp thử một lần qua CDP
 npm run remove                 # Gỡ toàn bộ giao diện tùy biến và khôi phục gốc

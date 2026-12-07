@@ -5,7 +5,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { execFile, execFileSync } = require('child_process');
-const { IS_MAC, IS_WIN, APP_DATA } = require('../utils/fs-safe.cjs');
+const { IS_MAC, IS_WIN, APP_DATA, writeFileAtomicNoSymlinkSync } = require('../utils/fs-safe.cjs');
 const {
   readPort,
   readPidFromLockFile,
@@ -428,9 +428,7 @@ function recordRelaunchPromptState(pluginDir, hostPid, hostStartMs = 0, decision
     try {
       const dir = path.dirname(file);
       fs.mkdirSync(dir, { recursive: true });
-      const tmp = `${file}.${process.pid}.tmp`;
-      fs.writeFileSync(tmp, jsonText, { encoding: 'utf8', mode: 0o600 });
-      fs.renameSync(tmp, file);
+      writeFileAtomicNoSymlinkSync(file, jsonText, { encoding: 'utf8', mode: 0o600 });
     } catch {}
   }
   return payload;

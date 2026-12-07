@@ -63,6 +63,42 @@ export function resolveUninstallRunnerPath(rootDir, defaultRootDir, lstatFn = fs
   return candidates[0] || fileURLToPath(import.meta.url);
 }
 
+const SELF_ROOT_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
+
+function isContainedUninstallScript(scriptPath, targetDir) {
+  if (!scriptPath || scriptPath.includes('\0') || /^[\\/]{2}/.test(scriptPath)) return false;
+  try {
+    const st = fs.lstatSync(scriptPath);
+    if (st.isSymbolicLink() || !st.isFile()) return false;
+    const realScript = fs.realpathSync(scriptPath);
+    const allowedRoots = [SELF_ROOT_DIR];
+    if (targetDir && !targetDir.includes('\0') && !/^[\\/]{2}/.test(targetDir)) {
+      allowedRoots.push(path.resolve(targetDir));
+      const metaPath = path.join(path.resolve(targetDir), 'repo-meta.json');
+      try {
+        const mst = fs.lstatSync(metaPath);
+        if (!mst.isSymbolicLink() && mst.isFile()) {
+          const meta = JSON.parse(fs.readFileSync(metaPath, 'utf8'));
+          const srcDir = typeof meta?.sourceRepoDir === 'string' ? meta.sourceRepoDir.trim() : '';
+          if (srcDir && !srcDir.includes('\0') && !/^[\\/]{2}/.test(srcDir)) {
+            allowedRoots.push(path.resolve(srcDir));
+          }
+        }
+      } catch {}
+    }
+    for (const root of allowedRoots) {
+      try {
+        const rst = fs.lstatSync(root);
+        if (rst.isSymbolicLink() || !rst.isDirectory()) continue;
+        const realRoot = fs.realpathSync(root);
+        const rel = path.relative(realRoot, realScript).replace(/\\/g, '/');
+        if (rel === 'tools/install-plugin.cjs') return true;
+      } catch {}
+    }
+  } catch {}
+  return false;
+}
+
 export async function runUninstallFromEnv(env = process.env, opts = {}) {
   const homeDir = path.resolve(opts.homeDir || os.homedir());
   const scriptPath = typeof env.AG_PRISM_UNINSTALL_SCRIPT === 'string' ? env.AG_PRISM_UNINSTALL_SCRIPT.trim() : '';
@@ -71,19 +107,16 @@ export async function runUninstallFromEnv(env = process.env, opts = {}) {
   const cdpPortNum = Number(env.AG_PRISM_CDP_PORT);
   const cdpPort = Number.isInteger(cdpPortNum) && cdpPortNum > 0 ? cdpPortNum : undefined;
 
-  if (scriptPath) {
-    const st = fs.lstatSync(scriptPath);
-    if (!st.isSymbolicLink() && st.isFile()) {
-      const req = createRequire(import.meta.url);
-      const mod = req(scriptPath);
-      if (mod && typeof mod.uninstallPlugin === 'function') {
-        await mod.uninstallPlugin({
-          targetDir: targetDir || undefined,
-          purgeData,
-          cdpPort,
-        });
-        return { ok: true, mode: 'script' };
-      }
+  if (scriptPath && isContainedUninstallScript(scriptPath, targetDir)) {
+    const req = createRequire(import.meta.url);
+    const mod = req(scriptPath);
+    if (mod && typeof mod.uninstallPlugin === 'function') {
+      await mod.uninstallPlugin({
+        targetDir: targetDir || undefined,
+        purgeData,
+        cdpPort,
+      });
+      return { ok: true, mode: 'script' };
     }
   }
 

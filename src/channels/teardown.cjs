@@ -37,9 +37,16 @@ const REMOVE_EXPRESSION = `(() => {
       window.__agPrismTelemetry.destroy();
     }
   } catch (e) {}
+  try { (window.__agCsPulseBridgeInst || globalThis.__agCsPulseBridgeInst)?.destroy?.(); } catch (e) {}
   try {
     if (window.__agPrismEffortSlider && typeof window.__agPrismEffortSlider.destroy === 'function') {
       window.__agPrismEffortSlider.destroy();
+    }
+  } catch (e) {}
+  try {
+    if (window.__agCodexEffortSliderInstance && window.__agCodexEffortSliderInstance.__prismOwned) {
+      try { window.__agCodexEffortSliderInstance.stop?.(); } catch {}
+      delete window.__agCodexEffortSliderInstance;
     }
   } catch (e) {}
   try {
@@ -162,7 +169,7 @@ const REMOVE_EXPRESSION = `(() => {
   delete window.__agPrismSidebarBridge;
   delete window.__agPrismSidebarResolve;
   delete window.__agPrismSidebarMeta;
-  for (const k of ['__agPrismSidebarI18n', '__agPrismSidebarHostOps', '__agPrismSidebarLastSendError', '__agPrismSidebarLastStartStage', '__agPrismSidebarLastStartFallback', '__agPrismSidebarLastSendFallback']) {
+  for (const k of ['__agPrismSidebarI18n', '__agPrismSidebarModals', '__agPrismSidebarHostOps', '__agPrismSidebarLastSendError', '__agPrismSidebarLastStartStage', '__agPrismSidebarLastStartFallback', '__agPrismSidebarLastSendFallback']) {
     try { delete window[k]; } catch {}
     try { delete globalThis[k]; } catch {}
   }
@@ -202,7 +209,7 @@ const REMOVE_EXPRESSION = `(() => {
   delete window.__agPrismPeriodicKeyboard3D;
   delete window.__agPrismOledScreen;
   delete window.__agPrismGrainAssets;
-  for (const k of ['__agPrismPeriodicStub', '__agPrismPeriodicStubFactory', '__agPeriodicPendingOpen', '__agPeriodicFullLoaded', '__agPeriodicStubHash', '__prismPickerMode', '__agPeriodic2dStyle', '__agPeriodic2dView', '__agPeriodic2dPicker', '__agPeriodicAudioFx', '__agPeriodicModelCatalog', '__agPeriodicHostBridge', '__agPeriodicOrchLiveBadge', '__agPeriodicMockHost', '__agPeriodicBentoUi', '__agPeriodicPbrGrainAssets', '__agPeriodicOledScreen', '__agPeriodicKeyboard3D']) {
+  for (const k of ['__agPrismPeriodicStub', '__agPrismPeriodicStubFactory', '__agPeriodicPendingOpen', '__agPeriodicFullLoaded', '__agPeriodicStubHash', '__prismPickerMode', '__agPeriodic2dStyle', '__agPeriodic2dView', '__agPeriodic2dPicker', '__agPeriodicAudioFx', '__agPeriodicModelCatalog', '__agPeriodicHostBridge', '__agPeriodicOrchLiveBadge', '__agPeriodicMockHost', '__agPeriodicBentoUi', '__agPeriodicPbrGrainAssets', '__agPeriodicOledScreen', '__agPeriodicKeyboard3D', '__agPeriodicKeyboard3DMath', '__agPeriodicKeyboard3DChassis', '__agPeriodicKeyboard3DTextures', '__agPeriodicPickerDeck']) {
     try { delete window[k]; } catch {}
     try { delete globalThis[k]; } catch {}
   }
@@ -273,10 +280,10 @@ const REMOVE_EXPRESSION = `(() => {
   delete globalThis.AntigravityCodexEffortSlider;
   delete globalThis.__agCodexEffortSliderDisableAutoBoot;
   delete globalThis.__agCsUiMain;
-  delete globalThis.__agDualMascotRig;
-  delete globalThis.__agPrismMascotArt;
-  try { delete window.__agPrismMascotHop; } catch {}
-  try { delete globalThis.__agPrismMascotHop; } catch {}
+  for (const k of ['__agDualMascotRig', '__agPrismMascotArt', '__agPrismMascotHop', '__agPrismMascotRigCore', '__agPrismCapsuleSkin', '__agCsPulseBridgeInst', '__agEffortSliderI18n']) {
+    try { delete window[k]; } catch {}
+    try { delete globalThis[k]; } catch {}
+  }
   delete globalThis.__agCrystalPrismCore;
   delete globalThis.__agVialCore;
   delete globalThis.__agMotionEngine;

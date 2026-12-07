@@ -182,10 +182,47 @@ function sanitizeSecretText(t) {
   if (h.length > 3) o = o.replace(new RegExp([...new Set([h.replace(/\//g, '\\'), h.replace(/\\/g, '/')])].map((s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|'), process.platform === 'win32' ? 'gi' : 'g'), '<USER_HOME>');
   return o;
 }
+function writeFileAtomicExclusiveNoSymlinkSync(targetPath, content, mode = 0o600) {
+  if (typeof fs.lstatSync !== 'function' || typeof fs.renameSync !== 'function') {
+    fs.writeFileSync(targetPath, content, { encoding: 'utf8', mode });
+    return;
+  }
+  const resolved = path.resolve(targetPath);
+  const dir = path.dirname(resolved);
+  const dirSt = fs.lstatSync(dir);
+  if (dirSt.isSymbolicLink() || !dirSt.isDirectory()) throw new Error('Refusing symlink parent directory');
+  try {
+    const curSt = fs.lstatSync(resolved);
+    if (curSt.isSymbolicLink()) throw new Error('Refusing symlink target');
+  } catch (err) {
+    if (!err || err.code !== 'ENOENT') throw err;
+  }
+  const nonce =
+    globalThis.crypto && typeof globalThis.crypto.randomUUID === 'function'
+      ? globalThis.crypto.randomUUID().replace(/-/g, '').slice(0, 12)
+      : `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`;
+  const tmp = path.join(dir, `.${path.basename(resolved)}.${process.pid}.${nonce}.tmp`);
+  try {
+    fs.writeFileSync(tmp, content, { encoding: 'utf8', mode, flag: 'wx' });
+    fs.renameSync(tmp, resolved);
+  } catch (err) {
+    try { fs.unlinkSync(tmp); } catch {}
+    throw err;
+  }
+}
 function log(...a) {
   const l = sanitizeSecretText(a.map((x) => (typeof x === 'string' ? x : JSON.stringify(x))).join(' '));
   console.log(l);
-  if (WATCH) try { fs.appendFileSync(LOG_FILE, `[${new Date().toISOString()}] ${l}\n`, { encoding: 'utf8', mode: 0o600 }); } catch {}
+  if (WATCH) {
+    try {
+      const st = typeof fs.existsSync === 'function' && typeof fs.lstatSync === 'function' && fs.existsSync(LOG_FILE)
+        ? fs.lstatSync(LOG_FILE)
+        : null;
+      if (!st || (!st.isSymbolicLink() && st.isFile())) {
+        fs.appendFileSync(LOG_FILE, `[${new Date().toISOString()}] ${l}\n`, { encoding: 'utf8', mode: 0o600 });
+      }
+    } catch {}
+  }
 }
 
 const shortTitle = (p) => { const t = sanitizeSecretText(p.title || p.url || ''); return t.length > 60 ? t.slice(0, 57) + '...' : t; };
@@ -488,7 +525,7 @@ function acquireLock(onSignal) {
       }
     }
   } catch {}
-  fs.writeFileSync(PID_FILE, String(process.pid));
+  writeFileAtomicExclusiveNoSymlinkSync(PID_FILE, String(process.pid), 0o600);
   const release = () => {
     try {
       if (readPidFromLockFile(PID_FILE) === process.pid) {
@@ -523,7 +560,7 @@ async function watch() {
   };
   acquireLock(shutdownWatch);
   try {
-    fs.writeFileSync(LOG_FILE, '');
+    writeFileAtomicExclusiveNoSymlinkSync(LOG_FILE, '', 0o600);
   } catch {}
   log(`[*] Đã khởi động chế độ daemon AGY Prism Studio (PID ${process.pid}), kiểm tra cửa sổ mỗi 2 giây`);
 

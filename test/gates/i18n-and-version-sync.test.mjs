@@ -26,16 +26,22 @@ const BINARY_ASSET_EXT_RE = /\.(?:png|jpe?g|gif|webp|ico|icns|bmp|tiff?|woff2?|t
 
 function listRepoFiles() {
   try {
-    const out = execFileSync('git', ['ls-files'], {
+    const tracked = execFileSync('git', ['ls-files'], {
       cwd: ROOT,
       encoding: 'utf8',
       windowsHide: true,
       stdio: ['ignore', 'pipe', 'ignore'],
     });
-    return out
-      .split(/\r?\n/)
+    const untracked = execFileSync('git', ['ls-files', '--others', '--exclude-standard'], {
+      cwd: ROOT,
+      encoding: 'utf8',
+      windowsHide: true,
+      stdio: ['ignore', 'pipe', 'ignore'],
+    });
+    return [...new Set([...tracked.split(/\r?\n/), ...untracked.split(/\r?\n/)])]
       .map((s) => s.trim())
-      .filter((s) => s && fs.existsSync(path.join(ROOT, s)));
+      .filter((s) => s && fs.existsSync(path.join(ROOT, s)))
+      .sort();
   } catch {
     return [];
   }
@@ -108,9 +114,11 @@ test('Law 9a: Bilingual vi + en completeness, LANG_OPTIONS=[vi, en], 0 CJK in vi
     }
   }
 
-  // 4) Sidebar client has no standalone yue dictionary/option
-  const sidebarClientSrc = fs.readFileSync(path.join(ROOT, 'vendor/sidebar-studio/sidebar-client.js'), 'utf8');
-  assert.equal(/^\s*['"]?yue['"]?\s*:/m.test(sidebarClientSrc), false, 'sidebar-client.js must not declare standalone yue dictionary');
+  // 4) Sidebar client & modals have no standalone yue dictionary/option
+  for (const rel of ['vendor/sidebar-studio/sidebar-client.js', 'vendor/sidebar-studio/sidebar-client-modals.js']) {
+    const src = fs.readFileSync(path.join(ROOT, rel), 'utf8');
+    assert.equal(/^\s*['"]?yue['"]?\s*:/m.test(src), false, `${rel} must not declare standalone yue dictionary`);
+  }
 });
 
 test('Law 9b: Zero forbidden third-party game terms across all user-facing docs, metadata, UI copy, locales & src/', () => {
@@ -131,6 +139,7 @@ test('Law 9b: Zero forbidden third-party game terms across all user-facing docs,
     'vendor/omni-viewer/workbench-page.mjs',
     'vendor/sidebar-studio/state-machine.mjs',
     'vendor/sidebar-studio/sidebar-client.js',
+    'vendor/sidebar-studio/sidebar-client-modals.js',
   ]);
   for (const rel of tracked) {
     if (

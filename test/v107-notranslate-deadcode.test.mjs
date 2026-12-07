@@ -554,6 +554,8 @@ test('5) sidebar-client.js marks owned top-level roots (dock, chat-pane, chat-ho
   };
   sandbox.globalThis = sandbox;
 
+  const modalsSrc = fs.readFileSync(path.join(ROOT, 'vendor', 'sidebar-studio', 'sidebar-client-modals.js'), 'utf8');
+  vm.runInNewContext(modalsSrc, sandbox);
   vm.runInNewContext(clientSrc, sandbox);
   const sbApi = env.win.__agPrismSidebar;
   assert.ok(sbApi);

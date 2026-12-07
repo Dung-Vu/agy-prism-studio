@@ -86,16 +86,22 @@ const LEGACY_VERSIONED_TESTS = new Set([
 
 function listTrackedRootFiles() {
   try {
-    const out = execFileSync('git', ['ls-files', '--', ':!*/*'], {
+    const tracked = execFileSync('git', ['ls-files', '--', ':!*/*'], {
       cwd: ROOT,
       encoding: 'utf8',
       windowsHide: true,
       stdio: ['ignore', 'pipe', 'ignore'],
     });
-    return out
-      .split(/\r?\n/)
+    const untracked = execFileSync('git', ['ls-files', '--others', '--exclude-standard', '--', ':!*/*'], {
+      cwd: ROOT,
+      encoding: 'utf8',
+      windowsHide: true,
+      stdio: ['ignore', 'pipe', 'ignore'],
+    });
+    return [...new Set([...tracked.split(/\r?\n/), ...untracked.split(/\r?\n/)])]
       .map((l) => l.trim())
-      .filter((l) => l && !l.includes('/') && fs.existsSync(path.join(ROOT, l)));
+      .filter((l) => l && !l.includes('/') && fs.existsSync(path.join(ROOT, l)))
+      .sort();
   } catch {
     const ignored = new Set(['config.json', '.bundle-cache.json', '.DS_Store', 'package-lock.json']);
     return fs
@@ -214,13 +220,15 @@ test('Phase 1 test naming ratchet & package.json fast/gates scripts + shared Min
   );
   assert.ok(pkg.scripts.test.includes('test/gates/'), 'npm test must include test/gates/*.test.mjs');
 
-  // 2b) All 5 architectural fitness gate suites are present in test/gates/
+  // 2b) All 7 architectural, performance & parity fitness gate suites are present in test/gates/
   for (const gateFile of [
     'repo-hygiene.test.mjs',
     'architecture-fitness.test.mjs',
     'bundle-budget.test.mjs',
     'security-redteam.test.mjs',
     'i18n-and-version-sync.test.mjs',
+    'performance-fitness.test.mjs',
+    'platform-parity.test.mjs',
   ]) {
     assert.ok(fs.existsSync(path.join(ROOT, 'test', 'gates', gateFile)), `Expected gate test to exist: test/gates/${gateFile}`);
   }

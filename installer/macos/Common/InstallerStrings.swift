@@ -30,7 +30,7 @@ enum InstallerStrings {
           <key>CFBundleVersion</key>
           <string>\(safeBundleVer)</string>
           <key>LSMinimumSystemVersion</key>
-          <string>12.0</string>
+          <string>11.0</string>
           <key>LSUIElement</key>
           <false/>
           <key>NSHighResolutionCapable</key>

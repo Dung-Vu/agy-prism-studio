@@ -36,6 +36,7 @@ const INLINE_DIFF_GIT_STATUS_MAX_BUFFER = 256 * 1024;
 const INLINE_DIFF_MAX_GIT_CONFIG_BYTES = 64 * 1024;
 const INLINE_DIFF_UNSAFE_GIT_CONFIG_FILTER_RE = /^[ \t]*\[[ \t]*(?:filter|include|includeif)\b/im;
 const INLINE_DIFF_UNSAFE_GIT_CONFIG_FSMONITOR_RE = /\bfsmonitor\s*=/i;
+const INLINE_DIFF_UNSAFE_GIT_CONFIG_EXEC_RE = /^[ \t]*\[[ \t]*gpg\b|\b(?:showsignature|textconv|hookspath|sshcommand)\s*=/im;
 
 const inlineDiffLruCache = new Map();
 const inlineDiffInFlight = new Map();
@@ -82,9 +83,11 @@ function execGitInlineDiff(args, { timeoutMs = INLINE_DIFF_REV_PARSE_TIMEOUT_MS,
   const safeCwd = resolveSafeGitCwd();
   if (!safeCwd) return Promise.resolve({ ok: false, code: 'INVALID_CWD', stdout: '' });
   const fullArgs = [
-    '--no-optional-locks', '--literal-pathspecs',
+    '--no-pager', '--no-optional-locks', '--literal-pathspecs',
     '-c', 'protocol.ext.allow=never', '-c', 'submodule.recurse=false',
     '-c', 'core.fsmonitor=false', '-c', 'core.pager=cat', '-c', 'diff.external=',
+    '-c', 'log.showSignature=false', '-c', 'gpg.program=', '-c', 'gpg.openpgp.program=',
+    '-c', 'gpg.ssh.program=', '-c', 'gpg.x509.program=', '-c', 'core.hooksPath=',
     ...args,
   ];
   inlineDiffStats.gitExecCount += 1;
@@ -356,7 +359,8 @@ function hasUnsafeGitConfig(gitDir, commonGitDir = null, { noCache = false } = {
     if (typeof content !== 'string') return true;
     const unsafe =
       INLINE_DIFF_UNSAFE_GIT_CONFIG_FILTER_RE.test(content) ||
-      INLINE_DIFF_UNSAFE_GIT_CONFIG_FSMONITOR_RE.test(content);
+      INLINE_DIFF_UNSAFE_GIT_CONFIG_FSMONITOR_RE.test(content) ||
+      INLINE_DIFF_UNSAFE_GIT_CONFIG_EXEC_RE.test(content);
     if (!noCache && cfgKey) setBoundedTtlEntry(gitConfigSafeCache, cfgKey, { at: now, sig, unsafe });
     if (unsafe) return true;
   }
@@ -693,7 +697,7 @@ export async function readSafeInlineDiff(rawUri, opts = {}) {
 
           if (!rawDiff.trim() && wantCommitFallback) {
             const logRes = await execGitInlineDiff(
-              ['-C', realRepoRoot, 'log', '-n', '1', '-p', '--no-color', '--no-ext-diff', '--no-textconv', '--unified=2', '--', gitRelPath],
+              ['-C', realRepoRoot, 'log', '-n', '1', '-p', '--no-show-signature', '--no-color', '--no-ext-diff', '--no-textconv', '--unified=2', '--', gitRelPath],
               { timeoutMs: diffTimeoutMs, maxBuffer: gitMaxBuffer }
             );
             if (logRes.ok || logRes.code === 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER') {

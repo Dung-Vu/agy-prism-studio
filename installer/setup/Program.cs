@@ -173,8 +173,9 @@ namespace AgyClaudeStyle.Installer
             string rootPrefix = !string.IsNullOrEmpty(rootNorm)
                 ? rootNorm.TrimEnd('\\', '/') + Path.DirectorySeparatorChar
                 : null;
+            bool reachedStop = string.IsNullOrEmpty(rootNorm);
 
-            while (!string.IsNullOrEmpty(cur))
+            for (int depth = 0; depth < 64 && !string.IsNullOrEmpty(cur); depth++)
             {
                 uint tag;
                 if (IsReparsePoint(cur, out tag))
@@ -190,12 +191,18 @@ namespace AgyClaudeStyle.Installer
                 {
                     if (string.Equals(cur, rootNorm, StringComparison.OrdinalIgnoreCase))
                     {
+                        reachedStop = true;
                         break;
                     }
                     if (!string.IsNullOrEmpty(rootPrefix) &&
                         !cur.StartsWith(rootPrefix, StringComparison.OrdinalIgnoreCase))
                     {
-                        break;
+                        throw new InvalidOperationException(InstallerI18n.TrFormat(
+                            "Đường dẫn nằm ngoài thư mục gốc cho phép [{0}]; đã từ chối thao tác: {1}",
+                            "Path is outside expected stop root [{0}]; operation refused: {1}",
+                            rootNorm,
+                            dirPath
+                        ));
                     }
                 }
                 string parent = Path.GetDirectoryName(cur);
@@ -204,6 +211,15 @@ namespace AgyClaudeStyle.Installer
                     break;
                 }
                 cur = NormalizeDirPath(parent);
+            }
+            if (!reachedStop)
+            {
+                throw new InvalidOperationException(InstallerI18n.TrFormat(
+                    "Không thể xác minh chuỗi thư mục tới gốc cho phép [{0}]; đã từ chối thao tác: {1}",
+                    "Could not verify directory chain to stop root [{0}]; operation refused: {1}",
+                    rootNorm ?? "",
+                    dirPath
+                ));
             }
         }
 
@@ -347,19 +363,38 @@ namespace AgyClaudeStyle.Installer
             return false;
         }
 
-        private static bool IsAllowedTelemetryOverrideDir(string candidate, string geminiRoot)
+        private static bool IsAllowedTelemetryOverrideDir(string candidate, string geminiRoot, out string matchedRoot)
         {
+            matchedRoot = null;
             if (string.IsNullOrEmpty(candidate) || string.IsNullOrEmpty(candidate.Trim())) return false;
             string norm;
             try { norm = NormalizeDirPath(candidate.Trim()); }
             catch { return false; }
             if (IsDangerousRootPath(norm)) return false;
 
+            string[] segs = norm.Split(new char[] { Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar }, StringSplitOptions.RemoveEmptyEntries);
+            bool owned = false;
+            for (int i = 0; i < segs.Length; i++)
+            {
+                if (string.Equals(segs[i], "conversations_archive", StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(segs[i], "prism-knowledge-space", StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(segs[i], "antigravity-spark", StringComparison.OrdinalIgnoreCase))
+                {
+                    return false;
+                }
+                if (string.Equals(segs[i], "telemetry", StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(segs[i], "agy-prism-studio", StringComparison.OrdinalIgnoreCase))
+                {
+                    owned = true;
+                }
+            }
+            if (!owned) return false;
+
             List<string> allowedRoots = new List<string>();
             Action<string> addBase = (b) =>
             {
                 if (string.IsNullOrEmpty(b)) return;
-                try { allowedRoots.Add(NormalizeDirPath(b).TrimEnd('\\', '/') + Path.DirectorySeparatorChar); } catch { }
+                try { allowedRoots.Add(NormalizeDirPath(b)); } catch { }
             };
             if (!string.IsNullOrEmpty(geminiRoot)) addBase(geminiRoot);
             string userHome = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
@@ -367,23 +402,13 @@ namespace AgyClaudeStyle.Installer
             if (!string.IsNullOrEmpty(userHome)) addBase(Path.Combine(userHome, ".gemini"));
             addBase(Path.GetTempPath());
 
-            bool underAllowed = false;
             for (int i = 0; i < allowedRoots.Count; i++)
             {
-                if (norm.StartsWith(allowedRoots[i], StringComparison.OrdinalIgnoreCase))
+                string root = allowedRoots[i];
+                string prefix = root.TrimEnd('\\', '/') + Path.DirectorySeparatorChar;
+                if (norm.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
                 {
-                    underAllowed = true;
-                    break;
-                }
-            }
-            if (!underAllowed) return false;
-
-            string[] segs = norm.Split(new char[] { Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar }, StringSplitOptions.RemoveEmptyEntries);
-            for (int i = 0; i < segs.Length; i++)
-            {
-                if (string.Equals(segs[i], "telemetry", StringComparison.OrdinalIgnoreCase) ||
-                    string.Equals(segs[i], "agy-prism-studio", StringComparison.OrdinalIgnoreCase))
-                {
+                    matchedRoot = root;
                     return true;
                 }
             }
@@ -651,18 +676,34 @@ namespace AgyClaudeStyle.Installer
             }
             if (string.IsNullOrEmpty(chosen)) return;
 
+            string tmpPath = null;
             try
             {
                 Directory.CreateDirectory(hostCfgDir);
                 if (IsReparsePoint(hostCfgDir)) return;
                 string backupPath = Path.Combine(hostCfgDir, "agy-prism-studio-config.backup.json");
                 if (IsReparsePoint(backupPath)) return;
-                string tmpPath = backupPath + ".tmp." + Process.GetCurrentProcess().Id;
-                File.Copy(chosen, tmpPath, true);
-                if (File.Exists(backupPath)) File.Delete(backupPath);
-                File.Move(tmpPath, backupPath);
+                tmpPath = backupPath + ".tmp." + Process.GetCurrentProcess().Id + "." + Guid.NewGuid().ToString("N");
+                if (IsReparsePoint(tmpPath)) return;
+                byte[] bytes = File.ReadAllBytes(chosen);
+                using (FileStream fs = new FileStream(tmpPath, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                {
+                    fs.Write(bytes, 0, bytes.Length);
+                    fs.Flush(true);
+                }
+                if (IsReparsePoint(backupPath)) return;
+                CdpHelper.ClearReadOnlyAndHiddenAttributes(backupPath);
+                CdpHelper.AtomicReplaceFile(tmpPath, backupPath);
+                tmpPath = null;
             }
             catch { }
+            finally
+            {
+                if (!string.IsNullOrEmpty(tmpPath))
+                {
+                    try { if (File.Exists(tmpPath) && !IsReparsePoint(tmpPath)) File.Delete(tmpPath); } catch { }
+                }
+            }
         }
 
         private static bool RestoreUserConfigBackupIfNeeded(string installDir, string pluginDir)
@@ -760,11 +801,14 @@ namespace AgyClaudeStyle.Installer
                 string envTel = Environment.GetEnvironmentVariable("AG_PRISM_TELEMETRY_DIR");
                 string geminiRoot = Path.GetDirectoryName(hostCfgDir);
                 string telemetryDir = null;
+                string telemetryStopRoot = geminiRoot;
                 if (!string.IsNullOrEmpty(envTel) && !string.IsNullOrEmpty(envTel.Trim()))
                 {
-                    if (IsAllowedTelemetryOverrideDir(envTel, geminiRoot))
+                    string matchedTelRoot;
+                    if (IsAllowedTelemetryOverrideDir(envTel, geminiRoot, out matchedTelRoot))
                     {
                         telemetryDir = NormalizeDirPath(envTel.Trim());
+                        telemetryStopRoot = matchedTelRoot;
                     }
                 }
                 else if (!string.IsNullOrEmpty(geminiRoot))
@@ -775,8 +819,7 @@ namespace AgyClaudeStyle.Installer
                 {
                     try
                     {
-                        string stopRoot = Path.GetDirectoryName(hostCfgDir);
-                        AssertNoReparsePointChain(telemetryDir, stopRoot);
+                        AssertNoReparsePointChain(telemetryDir, telemetryStopRoot);
                         SafeDeleteDirectory(telemetryDir);
                     }
                     catch { }

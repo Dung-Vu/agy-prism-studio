@@ -78,11 +78,11 @@ const VERSION_LEN_SLACK_BYTES = 16;
 const LEGACY_SIZE_RATCHET = Object.freeze({
   'conv-aura.js': { maxLines: 1269, maxBytes: 49696 },
   'crystal-prism-core.js': { maxLines: 1203, maxBytes: 46570 },
-  'dual-mascot-rig.js': { maxLines: 5460, maxBytes: 230380 },
+  'dual-mascot-rig.js': { maxLines: 3858, maxBytes: 202692 },
   'home-studio-panel.js': { maxLines: 1112, maxBytes: 63268 },
   'host-workbench-enhancer.js': { maxLines: 2136, maxBytes: 84614 },
   'inject.js': { maxLines: 1359, maxBytes: 63566 },
-  'installer/common/CdpClient.cs': { maxLines: 4819, maxBytes: 230283 },
+  'installer/common/CdpClient.cs': { maxLines: 3796, maxBytes: 190854 },
   'installer/macos/Common/CdpClient.swift': { maxLines: 2418, maxBytes: 121111 },
   'installer/macos/Setup/main.swift': { maxLines: 3216, maxBytes: 154603 },
   'installer/macos/Watcher/main.swift': { maxLines: 1556, maxBytes: 73129 },
@@ -105,18 +105,18 @@ const LEGACY_SIZE_RATCHET = Object.freeze({
   'vendor/omni-viewer/workbench-page.mjs': { maxLines: 2937, maxBytes: 117057 },
   'vendor/periodic-picker/bento-ui.js': { maxLines: 3138, maxBytes: 194699 },
   'vendor/periodic-picker/host-bridge.js': { maxLines: 1761, maxBytes: 72885 },
-  'vendor/periodic-picker/keyboard-3d-gl.js': { maxLines: 12818, maxBytes: 578998 },
+  'vendor/periodic-picker/keyboard-3d-gl.js': { maxLines: 10675, maxBytes: 490300 },
   'vendor/periodic-picker/model-catalog.js': { maxLines: 1796, maxBytes: 70612 },
   'vendor/periodic-picker/oled-cyber-screen.js': { maxLines: 3174, maxBytes: 124737 },
   'vendor/periodic-picker/pbr-grain-assets.js': { maxLines: 138, maxBytes: 304988 },
-  'vendor/periodic-picker/periodic-picker.js': { maxLines: 6914, maxBytes: 317665 },
+  'vendor/periodic-picker/periodic-picker.js': { maxLines: 5700, maxBytes: 279000 },
   'vendor/prompt-suggester/suggester-client.js': { maxLines: 1409, maxBytes: 53927 },
   'vendor/prompt-suggester/suggester-service.mjs': { maxLines: 1005, maxBytes: 36688 },
   'vendor/prompt-suggester/suggester-settings-ui.js': { maxLines: 1062, maxBytes: 50170 },
   'vendor/pulse-dashboard/inline-fallback.js': { maxLines: 1317, maxBytes: 59912 },
   'vendor/pulse-dashboard/sidecars/panel/renderer-rpc-adapter.mjs': { maxLines: 1495, maxBytes: 75285 },
   'vendor/pulse-dashboard/sidecars/panel/usage.mjs': { maxLines: 806, maxBytes: 62178 },
-  'vendor/sidebar-studio/sidebar-client.js': { maxLines: 5620, maxBytes: 290544 },
+  'vendor/sidebar-studio/sidebar-client.js': { maxLines: 4949, maxBytes: 263750 },
   'vendor/sidebar-studio/sidebar-service.mjs': { maxLines: 4294, maxBytes: 168999 },
   'vendor/sidebar-studio/state-machine.mjs': { maxLines: 2896, maxBytes: 104931 },
   'vendor/wallpaper/wallpaper-service.mjs': { maxLines: 1791, maxBytes: 58950 },
@@ -155,7 +155,8 @@ function getSrcInternalLayer(rel) {
 
 function isBrowserOnlyModule(rel) {
   if (!rel.includes('/') && rel.endsWith('.js') && !ROOT_NODE_SCRIPTS.has(rel)) return true;
-  if (/^vendor\/.*(?:-client|-settings-ui)\.js$/.test(rel)) return true;
+  if (/^src\/runtime\/.*\.js$/.test(rel)) return true;
+  if (/^vendor\/.*(?:-client(?:-[a-z0-9-]+)?|-settings-ui)\.js$/.test(rel)) return true;
   if (/^vendor\/(?:clawd-mascot|periodic-picker)\/.*\.js$/.test(rel)) return true;
   if (rel === 'vendor/pulse-dashboard/inline-fallback.js') return true;
   return false;
@@ -189,6 +190,10 @@ test('Law 1: Zero external runtime node_modules dependencies, 0 static/Worker cy
       } else if (/^src\/(?:utils|config|cdp|compat|compiler|channels|platform)\//.test(f)) {
         if (!f.endsWith('.cjs')) {
           extViolations.push(`${f}: src/{utils,config,cdp,compat,compiler,channels,platform}/ modules must use .cjs`);
+        }
+      } else if (/^src\/runtime\//.test(f)) {
+        if (!f.endsWith('.js')) {
+          extViolations.push(`${f}: src/runtime/ browser modules must use .js`);
         }
       }
     }

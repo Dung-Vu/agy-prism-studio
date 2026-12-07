@@ -140,12 +140,13 @@ function createAddonChannelBuilders({ rootDir, readConfig, readProjectPartitions
 
   function readCompiledMascotAssets(opts = null) {
     const hopPath = path.join(rootDir, 'src', 'runtime', 'mascot-hop-transition.js');
+    const corePath = path.join(rootDir, 'src', 'runtime', 'mascot-rig-core.js');
     const mascotPath = path.join(rootDir, 'dual-mascot-rig.js');
-    if (!fs.existsSync(mascotPath)) {
+    if (!fs.existsSync(mascotPath) || !fs.existsSync(corePath)) {
       return { sig: '', minRuntime: '', codeHash: '' };
     }
     const hasHop = fs.existsSync(hopPath);
-    const sig = `${hasHop ? getFileSig(hopPath) : '0'}|${getFileSig(mascotPath)}`;
+    const sig = `${hasHop ? getFileSig(hopPath) : '0'}|${getFileSig(corePath)}|${getFileSig(mascotPath)}`;
     const cachePath = resolveBundleCachePathOption(opts);
     const curMem = bundleCache.getChannelMemCache('mascot');
     if (!cachePath && curMem && curMem.sig === sig && curMem.codeHash) {
@@ -153,7 +154,10 @@ function createAddonChannelBuilders({ rootDir, readConfig, readProjectPartitions
     }
     const fileEntries = [];
     if (hasHop) fileEntries.push({ rel: 'src/runtime/mascot-hop-transition.js', fullPath: hopPath });
-    fileEntries.push({ rel: 'dual-mascot-rig.js', fullPath: mascotPath });
+    fileEntries.push(
+      { rel: 'src/runtime/mascot-rig-core.js', fullPath: corePath },
+      { rel: 'dual-mascot-rig.js', fullPath: mascotPath }
+    );
     return bundleCache.resolveChannelAssetsWithDiskCache({
       channelName: 'mascot',
       sig,
@@ -162,7 +166,14 @@ function createAddonChannelBuilders({ rootDir, readConfig, readProjectPartitions
       compileFn: () => {
         const parts = [];
         if (hasHop) parts.push(minifySingleSource(fs.readFileSync(hopPath, 'utf8'), { allowMemberProps: true }));
-        parts.push(minifySingleSource(fs.readFileSync(mascotPath, 'utf8'), { allowMemberProps: false }));
+        const coreSrc = fs
+          .readFileSync(corePath, 'utf8')
+          .replace(/\r?\n[ \t]*if\s*\(\s*typeof\s+module\s*===\s*['"]object['"]\s*&&\s*module\.exports\s*\)\s*\{\s*module\.exports\s*=\s*api;?\s*\}/, '');
+        parts.push(minifySingleSource(coreSrc, { allowMemberProps: false }));
+        const rigSrc = fs
+          .readFileSync(mascotPath, 'utf8')
+          .replace(/\|\|\s*\(\s*typeof\s+require\s*===\s*['"]function['"]\s*\?\s*require\(\s*['"]\.\/src\/runtime\/mascot-rig-core\.js['"]\s*\)\s*:\s*null\s*\)/, '');
+        parts.push(minifySingleSource(rigSrc, { allowMemberProps: false }));
         const minRuntime = parts.join(';\n');
         const codeHash = computeHash(minRuntime);
         return { minRuntime, codeHash };
@@ -181,7 +192,7 @@ function createAddonChannelBuilders({ rootDir, readConfig, readProjectPartitions
     });
   }
 
-  // Ch10: Mascots (mascot-hop-transition.js + dual-mascot-rig.js) config-gated injection (0 B when mascot === 'off')
+  // Ch10: Mascots (mascot-hop-transition.js + mascot-rig-core.js + dual-mascot-rig.js) config-gated injection (0 B when mascot === 'off')
   function buildMascotChannelExpression(config = null, opts = null) {
     const cfg = config && typeof config === 'object' ? reconcileConfigAliases(config) : readConfig();
     if (!shouldEnableMascot(cfg)) {
@@ -192,7 +203,7 @@ function createAddonChannelBuilders({ rootDir, readConfig, readProjectPartitions
       return '';
     }
     const hashJson = serializeJsonForEval(codeHash);
-    return `(()=>{const W=window,G=globalThis,D=document,T=f=>{try{f()}catch{}},qa=s=>D.querySelectorAll?.(s)||[];try{let sf=1;try{sf=W.self!==W.top}catch{}if(sf)return{ok:!1,status:'skipped-subframe'};const a=W.__agPrism||W.__agClaudeStyle,lc=W.__agPrism?.getState?.()?.cfg;if(lc&&(lc.mascot==='off'||lc.mascot===!1)){T(()=>(W.__agPrismMascotHop||G.__agPrismMascotHop)?.dispose?.());T(()=>W.__agDualMascotRig?.dispose?.());T(()=>a?.sync?.());T(()=>D.getElementById?.('ag-prism-mascot-hop-style')?.remove?.());T(()=>qa('.ag-cs-crab,.ag-cs-dual-stage,.ag-cs-crab-stage,.ag-cs-mascot-stage,.ag-v2-mascot-stage,.ag-v2-habitat-prop,.ag-prism-mascot-hop-layer').forEach(n=>{T(()=>n.__agMascotApi?.dispose?.());n.remove?.()}));T(()=>qa('[data-ag-cs-crab-anchor]').forEach(n=>n.removeAttribute?.('data-ag-cs-crab-anchor')));T(()=>['has-crab','mascot-drag'].forEach(k=>D.documentElement?.removeAttribute?.('data-ag-cs-'+k)));for(const k of'__agDualMascotRig,__agPrismMascotArt,__agPrismMascotHop'.split(','))T(()=>{delete W[k];delete G[k]});return{ok:!0,status:'off',skippedByLiveCfg:!0}}const targetHash=${hashJson},ex=G.__agDualMascotRig||W.__agDualMascotRig;if(ex&&ex.__prismCodeHash===targetHash){T(()=>a?.sync?.());return{ok:!0,reused:!0,codeHash:targetHash}}${minRuntime};T(()=>{const m=G.__agDualMascotRig||W.__agDualMascotRig;if(m&&typeof m==='object'){m.__prismCodeHash=targetHash;W.__agDualMascotRig=m}});T(()=>a?.sync?.());return{ok:!0,codeHash:targetHash}}catch(e){return{ok:!1,status:'error',channel:'mascot',error:String(e&&e.message||e).slice(0,300),stack:String(e&&e.stack||'').slice(0,600)}}})()`;
+    return `(()=>{let W=window,G=globalThis,D=document,T=f=>{try{return f()}catch{}},q=s=>D.querySelectorAll?.(s)||[],R='__agDualMascotRig',M='__agPrismMascot';try{if(T(()=>W.self!==W.top)??1)return{ok:!1,status:'skipped-subframe'};let p=W.__agPrism,a=p||W.__agClaudeStyle,l=p?.getState?.()?.cfg;if(l&&(l.mascot=='off'||l.mascot===!1)){let H=M+'Hop',A='data-ag-cs-',K=A+'crab-anchor';T(()=>(W[H]||G[H])?.dispose?.());T(()=>W[R]?.dispose?.());T(()=>a?.sync?.());T(()=>q('#ag-prism-mascot-hop-style,.ag-prism-mascot-hop-layer,.ag-cs-crab,.ag-cs-dual-stage,.ag-cs-crab-stage,.ag-cs-mascot-stage,.ag-v2-mascot-stage,.ag-v2-habitat-prop').forEach(n=>{T(()=>n.__agMascotApi?.dispose?.());n.remove?.()}));T(()=>q('['+K+']').forEach(n=>n.removeAttribute?.(K)));T(()=>['has-crab','mascot-drag'].forEach(k=>D.documentElement?.removeAttribute?.(A+k)));for(let k of[R,M+'Art',H,M+'RigCore'])T(()=>{delete W[k];delete G[k]});return{ok:!0,status:'off',skippedByLiveCfg:!0}}const targetHash=${hashJson};let x=G[R]||W[R];if(x&&x.__prismCodeHash===targetHash){T(()=>a?.sync?.());return{ok:!0,reused:!0,codeHash:targetHash}}${minRuntime};T(()=>{let m=G[R]||W[R];if(m&&typeof m=='object'){m.__prismCodeHash=targetHash;W[R]=m}});T(()=>a?.sync?.());return{ok:!0,codeHash:targetHash}}catch(e){return{ok:!1,status:'error',channel:'mascot',error:String(e?.message||e).slice(0,300),stack:String(e?.stack||'').slice(0,600)}}})()`;
   }
 
   function readCompiledSuggesterAssets(opts = null) {

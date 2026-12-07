@@ -376,6 +376,11 @@ test('Audit #16 regression: SidebarStudioService.revealFolder() enforces explici
       const res = await darwinSvc.revealFolder({ path: tmpDir });
       assert.equal(res.ok, true);
       assert.equal(execCalls.at(-1)?.cmd, '/usr/bin/open');
+      assert.deepEqual(
+        execCalls.at(-1)?.args,
+        ['-R', fs.realpathSync(tmpDir)],
+        'macOS revealFolder must pass -R so Finder reveals directories/bundles without launching them (P1-9)'
+      );
     } finally {
       await darwinSvc.dispose();
     }

@@ -3937,8 +3937,12 @@ test('Channel 1 budget (< 684,500 B), periodicModelPicker default standard, styl
     'host-bridge.js',
     'orch-live-badge.js',
     'oled-cyber-screen.js',
+    'keyboard-3d-math.js',
+    'keyboard-3d-chassis.js',
+    'keyboard-3d-textures.js',
     'keyboard-3d-gl.js',
     'bento-ui.js',
+    'periodic-picker-deck.js',
     'periodic-picker.js',
   ]);
 

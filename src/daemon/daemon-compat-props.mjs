@@ -120,13 +120,19 @@ export class PrismDaemonCompatBase {
   get _sidebarServicePromise() { return this._s().channelOrchestrator.services._sidebarServicePromise; }
   set _sidebarServicePromise(v) { this._s().channelOrchestrator.services._sidebarServicePromise = v; }
 
-  // ---- Deferred channel expression and hash slots (Ch2-Ch3, Ch6-Ch17) ----
+  // ---- Deferred channel expression and hash slots (Ch2-Ch3, Ch6-Ch18) ----
   get omniExpr() { return this._s().channelOrchestrator.getChannelExpr('omni'); }
   set omniExpr(v) { this._s().channelOrchestrator.setChannelExpr('omni', v); }
+  get omniCodeHash() { return this._s().channelOrchestrator.getChannelHash('omni'); }
+  set omniCodeHash(v) { this._s().channelOrchestrator.setChannelHash('omni', v); }
   get sidebarExpr() { return this._s().channelOrchestrator.getChannelExpr('sidebar'); }
   set sidebarExpr(v) { this._s().channelOrchestrator.setChannelExpr('sidebar', v); }
+  get sidebarCodeHash() { return this._s().channelOrchestrator.getChannelHash('sidebar'); }
+  set sidebarCodeHash(v) { this._s().channelOrchestrator.setChannelHash('sidebar', v); }
   get inlineDiffExpr() { return this._s().channelOrchestrator.getChannelExpr('inlineDiff'); }
   set inlineDiffExpr(v) { this._s().channelOrchestrator.setChannelExpr('inlineDiff', v); }
+  get inlineDiffCodeHash() { return this._s().channelOrchestrator.getChannelHash('inlineDiff'); }
+  set inlineDiffCodeHash(v) { this._s().channelOrchestrator.setChannelHash('inlineDiff', v); }
   get wallpaperExpr() { return this._s().channelOrchestrator.getChannelExpr('wallpaper'); }
   set wallpaperExpr(v) { this._s().channelOrchestrator.setChannelExpr('wallpaper', v); }
   get wallpaperCodeHash() { return this._s().channelOrchestrator.getChannelHash('wallpaper'); }
@@ -135,6 +141,8 @@ export class PrismDaemonCompatBase {
   set _wallpaperHashSource(v) { this._s().channelOrchestrator.setChannelHashSource('wallpaper', v); }
   get suggesterExpr() { return this._s().channelOrchestrator.getChannelExpr('suggester'); }
   set suggesterExpr(v) { this._s().channelOrchestrator.setChannelExpr('suggester', v); }
+  get suggesterCodeHash() { return this._s().channelOrchestrator.getChannelHash('suggester'); }
+  set suggesterCodeHash(v) { this._s().channelOrchestrator.setChannelHash('suggester', v); }
   get periodicPickerExpr() { return this._s().channelOrchestrator.getChannelExpr('periodicPicker'); }
   set periodicPickerExpr(v) { this._s().channelOrchestrator.setChannelExpr('periodicPicker', v); }
   get periodicPickerCodeHash() { return this._s().channelOrchestrator.getChannelHash('periodicPicker'); }
@@ -173,6 +181,10 @@ export class PrismDaemonCompatBase {
   set projectPartitionsExpr(v) { this._s().channelOrchestrator.setChannelExpr('projectPartitions', v); }
   get projectPartitionsCodeHash() { return this._s().channelOrchestrator.getChannelHash('projectPartitions'); }
   set projectPartitionsCodeHash(v) { this._s().channelOrchestrator.setChannelHash('projectPartitions', v); }
+  get rippleEngineExpr() { return this._s().channelOrchestrator.getChannelExpr('rippleEngine'); }
+  set rippleEngineExpr(v) { this._s().channelOrchestrator.setChannelExpr('rippleEngine', v); }
+  get rippleEngineCodeHash() { return this._s().channelOrchestrator.getChannelHash('rippleEngine'); }
+  set rippleEngineCodeHash(v) { this._s().channelOrchestrator.setChannelHash('rippleEngine', v); }
 
   // ---- TelemetrySubsystem ----
   get _lazyStore() { return this._s().telemetrySubsystem._lazyStore; }

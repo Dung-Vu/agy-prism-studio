@@ -5,7 +5,7 @@ import { RELEASES_PAGE_URL } from '../../sidecars/daemon/update-service.mjs';
 import { sanitizeSecretText } from '../../sidecars/daemon/redact.mjs';
 import { copyUpdatedRuntimeFromRepo } from '../platform/repo-sync.cjs';
 import { PKG_VERSION, isBlockedUncPath } from './constants.mjs';
-import { execGit, sanitizeGitRemoteUrl } from './fs-atomic.mjs';
+import { assertNotSymlinkSync, execGit, sanitizeGitRemoteUrl } from './fs-atomic.mjs';
 
 export function resolveGitRepoDir(upd) {
   const candidates = [];
@@ -15,20 +15,31 @@ export function resolveGitRepoDir(upd) {
   const repoMetaPath = path.join(upd.rootDir, 'repo-meta.json');
   if (fs.existsSync(repoMetaPath)) {
     try {
-      const meta = JSON.parse(fs.readFileSync(repoMetaPath, 'utf8'));
-      if (meta && meta.sourceRepoDir) {
-        const src = path.resolve(meta.sourceRepoDir);
-        candidates.push(src);
-        const parent = path.dirname(src);
-        candidates.push(path.join(parent, 'agy-prism-studio'));
+      const metaStat = assertNotSymlinkSync(repoMetaPath, 'repo-meta.json');
+      if (metaStat && metaStat.isFile()) {
+        const meta = JSON.parse(fs.readFileSync(repoMetaPath, 'utf8'));
+        const rawSrc = typeof meta?.sourceRepoDir === 'string' ? meta.sourceRepoDir.trim() : '';
+        if (rawSrc && !rawSrc.includes('\0') && !isBlockedUncPath(rawSrc)) {
+          const src = path.resolve(rawSrc);
+          if (!isBlockedUncPath(src)) {
+            candidates.push(src);
+            const parent = path.dirname(src);
+            candidates.push(path.join(parent, 'agy-prism-studio'));
+          }
+        }
       }
     } catch {}
   }
 
   for (const cand of candidates) {
     try {
-      if (cand && fs.existsSync(path.join(cand, '.git'))) {
-        return cand;
+      if (!cand || typeof cand !== 'string' || cand.includes('\0') || isBlockedUncPath(cand)) continue;
+      const candStat = fs.lstatSync(cand);
+      if (candStat.isSymbolicLink() || !candStat.isDirectory()) continue;
+      const gitEntry = path.join(cand, '.git');
+      if (fs.existsSync(gitEntry)) {
+        const gitStat = fs.lstatSync(gitEntry);
+        if (!gitStat.isSymbolicLink()) return cand;
       }
     } catch {}
   }

@@ -2,8 +2,12 @@
 import crypto from 'node:crypto';
 import dns from 'node:dns';
 import fs from 'node:fs';
+import http from 'node:http';
+import https from 'node:https';
 import net from 'node:net';
 import path from 'node:path';
+import { Readable } from 'node:stream';
+import zlib from 'node:zlib';
 
 export const BLOCKED_AI_PORTS = new Set([
   21, 22, 23, 25, 53, 110, 135, 139, 143, 445, 1433, 3306, 3389, 5432, 6379, 11211, 27017,
@@ -214,7 +218,8 @@ export async function verifyOutboundUrlSafety(urlStr, opts = {}) {
 
   // Allow explicit local loopback endpoints (e.g. http://127.0.0.1:11434 / http://localhost:1234 / http://[::1]:8000)
   if (isExplicitLoopbackHost(host)) {
-    return { ok: true, host, loopback: true };
+    const resolvedAddresses = net.isIP(host) !== 0 ? [host] : undefined;
+    return resolvedAddresses ? { ok: true, host, loopback: true, resolvedAddresses } : { ok: true, host, loopback: true };
   }
 
   // Non-loopback IP literal: block private/reserved ranges unless allowPrivateIp is explicitly set
@@ -262,6 +267,246 @@ export async function verifyOutboundUrlSafety(urlStr, opts = {}) {
     }
   }
   return { ok: true, host, resolvedAddresses: addresses };
+}
+
+function isLoopbackIpAddress(ip) {
+  const clean = String(ip || '').trim().toLowerCase().replace(/^\[|\]$/g, '');
+  if (clean === '::1') return true;
+  const octets = parseIpv4Octets(clean);
+  if (octets) return octets[0] === 127;
+  const hextets = parseIpv6Hextets(clean);
+  if (hextets && hextets[0] === 0 && hextets[1] === 0 && hextets[2] === 0 && hextets[3] === 0 && hextets[4] === 0 && hextets[5] === 0xffff) {
+    return ((hextets[6] >> 8) & 0xff) === 127;
+  }
+  return false;
+}
+
+function normalizeRequestHeaders(rawHeaders, hostHeader) {
+  const out = {};
+  if (rawHeaders instanceof Headers) {
+    for (const [k, v] of rawHeaders.entries()) out[k] = v;
+  } else if (Array.isArray(rawHeaders)) {
+    for (const entry of rawHeaders) {
+      if (Array.isArray(entry) && entry.length >= 2) out[String(entry[0])] = String(entry[1]);
+    }
+  } else if (rawHeaders && typeof rawHeaders === 'object') {
+    for (const [k, v] of Object.entries(rawHeaders)) {
+      if (v !== undefined && v !== null) out[k] = String(v);
+    }
+  }
+  const hasHost = Object.keys(out).some((k) => k.toLowerCase() === 'host');
+  if (!hasHost && hostHeader) out.Host = hostHeader;
+  return out;
+}
+
+function normalizeRequestBody(rawBody) {
+  if (rawBody === undefined || rawBody === null) return null;
+  if (Buffer.isBuffer(rawBody)) return rawBody;
+  if (typeof rawBody === 'string') return Buffer.from(rawBody, 'utf8');
+  if (rawBody instanceof Uint8Array) return Buffer.from(rawBody.buffer, rawBody.byteOffset, rawBody.byteLength);
+  if (rawBody instanceof ArrayBuffer) return Buffer.from(rawBody);
+  return Buffer.from(String(rawBody), 'utf8');
+}
+
+function buildAbortError(signal) {
+  if (signal && signal.reason instanceof Error) return signal.reason;
+  const msg = signal && signal.reason ? String(signal.reason) : 'The operation was aborted';
+  return typeof DOMException === 'function'
+    ? new DOMException(msg, 'AbortError')
+    : Object.assign(new Error(msg), { name: 'AbortError' });
+}
+
+/**
+ * Zero-dep DNS-pinned HTTP/HTTPS request helper eliminating DNS-rebinding TOCTOU.
+ * Pins the exact IP address(es) returned by verifyOutboundUrlSafety() into the socket lookup
+ * while preserving original Host header and TLS SNI servername verification.
+ */
+export async function pinnedOutboundRequest(urlStr, init = {}, guardOpts = {}) {
+  let parsed;
+  try {
+    parsed = new URL(String(urlStr || ''));
+  } catch {
+    throw new Error('Invalid request URL');
+  }
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+    throw new Error(`Unsupported request protocol: ${parsed.protocol}`);
+  }
+  const safety =
+    guardOpts?.safety && guardOpts.safety.ok
+      ? guardOpts.safety
+      : await verifyOutboundUrlSafety(parsed.href, {
+          dnsLookup: guardOpts?.dnsLookup,
+          allowPrivateIp: guardOpts?.allowPrivateIp === true,
+        });
+
+  const cleanHost = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, '').replace(/\.$/, '');
+  let verifiedIps = Array.isArray(safety.resolvedAddresses)
+    ? safety.resolvedAddresses.filter((ip) => net.isIP(ip) !== 0)
+    : [];
+
+  if (verifiedIps.length === 0 && safety.loopback) {
+    if (net.isIP(cleanHost) !== 0) {
+      verifiedIps = [cleanHost];
+    } else {
+      const lookupFn =
+        typeof guardOpts?.dnsLookup === 'function'
+          ? guardOpts.dnsLookup
+          : (h) => dns.promises.lookup(h, { all: true });
+      const recs = await lookupFn(cleanHost, { all: true });
+      const list = Array.isArray(recs) ? recs : recs ? [recs] : [];
+      const addrs = list
+        .map((r) => (typeof r === 'string' ? r : r && typeof r.address === 'string' ? r.address : ''))
+        .filter((ip) => net.isIP(ip) !== 0);
+      if (addrs.length === 0 || !addrs.every(isLoopbackIpAddress)) {
+        throw new Error(`Blocked non-loopback DNS resolution for loopback host ${cleanHost}`);
+      }
+      verifiedIps = addrs;
+    }
+  }
+
+  if (verifiedIps.length === 0) {
+    throw new Error(`No verified IP address available for pinned request to ${cleanHost}`);
+  }
+
+  const pinnedEntries = verifiedIps.map((ip) => ({ address: ip, family: net.isIP(ip) }));
+  const pinnedLookup = (_hostname, lookupOpts, cb) => {
+    const callback = typeof lookupOpts === 'function' ? lookupOpts : cb;
+    const wantAll = typeof lookupOpts === 'object' && lookupOpts !== null && lookupOpts.all === true;
+    const reqFamily = typeof lookupOpts === 'object' && lookupOpts !== null ? Number(lookupOpts.family || 0) : 0;
+    const matching = reqFamily === 4 || reqFamily === 6
+      ? pinnedEntries.filter((e) => e.family === reqFamily)
+      : pinnedEntries;
+    const chosen = matching.length > 0 ? matching : pinnedEntries;
+    if (wantAll) {
+      callback(null, chosen.map((e) => ({ address: e.address, family: e.family })));
+    } else {
+      callback(null, chosen[0].address, chosen[0].family);
+    }
+  };
+
+  const signal = init?.signal || null;
+  if (signal?.aborted) throw buildAbortError(signal);
+
+  const method = String(init?.method || 'GET').toUpperCase();
+  const redirectMode = init?.redirect || 'error';
+  const headers = normalizeRequestHeaders(init?.headers, parsed.host);
+  if (!Object.keys(headers).some((k) => k.toLowerCase() === 'accept-encoding')) {
+    headers['Accept-Encoding'] = 'identity';
+  }
+  const bodyBuf = normalizeRequestBody(init?.body);
+  if (bodyBuf !== null && !Object.keys(headers).some((k) => k.toLowerCase() === 'content-length')) {
+    headers['Content-Length'] = String(bodyBuf.byteLength);
+  }
+
+  const isHttps = parsed.protocol === 'https:';
+  const transport = isHttps ? https : http;
+  const reqOpts = {
+    protocol: parsed.protocol,
+    hostname: cleanHost,
+    port: parsed.port ? Number(parsed.port) : isHttps ? 443 : 80,
+    path: `${parsed.pathname}${parsed.search}`,
+    method,
+    headers,
+    agent: false,
+    lookup: pinnedLookup,
+    ...(isHttps && net.isIP(cleanHost) === 0 ? { servername: cleanHost } : {}),
+  };
+
+  return await new Promise((resolve, reject) => {
+    let settled = false;
+    let activeRes = null;
+    const onAbort = () => {
+      const err = buildAbortError(signal);
+      if (activeRes && !activeRes.destroyed) activeRes.destroy(err);
+      if (!req.destroyed) req.destroy(err);
+      if (!settled) {
+        settled = true;
+        reject(err);
+      }
+    };
+    const cleanupAbort = () => {
+      if (signal && typeof signal.removeEventListener === 'function') {
+        signal.removeEventListener('abort', onAbort);
+      }
+    };
+
+    const req = transport.request(reqOpts, (res) => {
+      activeRes = res;
+      const status = Number(res.statusCode || 0);
+      if (status >= 300 && status < 400 && redirectMode !== 'manual') {
+        res.destroy();
+        cleanupAbort();
+        if (!settled) {
+          settled = true;
+          reject(new Error(`Redirect blocked (HTTP ${status})`));
+        }
+        return;
+      }
+      if (status < 200 || status > 599) {
+        res.destroy();
+        cleanupAbort();
+        if (!settled) {
+          settled = true;
+          reject(new Error(`Invalid upstream HTTP status: ${status}`));
+        }
+        return;
+      }
+
+      const respHeaders = new Headers();
+      for (const [k, v] of Object.entries(res.headers || {})) {
+        if (v === undefined) continue;
+        if (Array.isArray(v)) {
+          for (const item of v) respHeaders.append(k, String(item));
+        } else {
+          respHeaders.append(k, String(v));
+        }
+      }
+
+      res.once('end', cleanupAbort);
+      res.once('close', cleanupAbort);
+      res.once('error', cleanupAbort);
+
+      const nullBody = method === 'HEAD' || status === 204 || status === 205 || status === 304;
+      let bodySource = res;
+      if (nullBody) {
+        res.resume();
+        cleanupAbort();
+      } else {
+        const enc = String(res.headers?.['content-encoding'] || '').trim().toLowerCase();
+        if (enc === 'gzip' || enc === 'x-gzip' || enc === 'deflate' || enc === 'br') {
+          const dec = enc === 'br' ? zlib.createBrotliDecompress() : enc === 'deflate' ? zlib.createInflate() : zlib.createGunzip();
+          res.on('error', (e) => dec.destroy(e));
+          bodySource = res.pipe(dec);
+          respHeaders.delete('content-encoding');
+          respHeaders.delete('content-length');
+        }
+      }
+      const webBody = nullBody ? null : Readable.toWeb(bodySource);
+      const response = new Response(webBody, {
+        status,
+        statusText: res.statusMessage || '',
+        headers: respHeaders,
+      });
+      if (!settled) {
+        settled = true;
+        resolve(response);
+      }
+    });
+
+    req.once('error', (err) => {
+      cleanupAbort();
+      if (!settled) {
+        settled = true;
+        reject(err);
+      }
+    });
+
+    if (signal && typeof signal.addEventListener === 'function') {
+      signal.addEventListener('abort', onAbort, { once: true });
+    }
+    if (bodyBuf !== null) req.write(bodyBuf);
+    req.end();
+  });
 }
 
 const IS_WIN_PLATFORM = process.platform === 'win32';

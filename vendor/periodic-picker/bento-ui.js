@@ -2409,7 +2409,6 @@
       var tele = params.telemetry || { available: false, reason: 'offline' };
       var lang = params.lang ? (normalizePeriodicLang(params.lang) || 'en') : resolveLocale(doc, rt);
       var pack = getBentoI18nPack(lang);
-      var zh = false;
       var profile = params.profile || resolvePrismThemeProfile(doc, rt);
       var stageMode = params.stageMode || 'drawer';
       var muted = Boolean(params.muted);

@@ -118,7 +118,18 @@ function createPerfSandbox({ withPath2D = false } = {}) {
   const ctx = vm.createContext(sandbox);
   return {
     win, doc, measureCounters,
-    loadFile: (fp) => vm.runInContext(fs.readFileSync(fp, 'utf8'), ctx, { filename: fp }),
+    loadFile: (fp) => {
+      if (path.basename(fp) === 'keyboard-3d-gl.js') {
+        for (const dep of ['keyboard-3d-math.js', 'keyboard-3d-chassis.js', 'keyboard-3d-textures.js']) {
+          const dfp = path.join(PP_DIR, dep);
+          vm.runInContext(fs.readFileSync(dfp, 'utf8'), ctx, { filename: dfp });
+        }
+      } else if (path.basename(fp) === 'periodic-picker.js') {
+        const dfp = path.join(PP_DIR, 'periodic-picker-deck.js');
+        vm.runInContext(fs.readFileSync(dfp, 'utf8'), ctx, { filename: dfp });
+      }
+      return vm.runInContext(fs.readFileSync(fp, 'utf8'), ctx, { filename: fp });
+    },
     makeCanvas(w = 960, h = 552) {
       const gl = createMockWebGL2();
       return {
@@ -524,7 +535,7 @@ function createBatchBPickerEnv() {
     setTimeout: win.setTimeout.bind(win), clearTimeout: win.clearTimeout.bind(win),
     requestAnimationFrame: win.requestAnimationFrame.bind(win), cancelAnimationFrame: win.cancelAnimationFrame.bind(win),
   });
-  for (const rel of ['pbr-grain-assets.js', 'oled-cyber-screen.js', 'keyboard-3d-gl.js', 'model-catalog.js', 'host-bridge.js', 'bento-ui.js', 'audio-fx.js', 'periodic-picker.js']) {
+  for (const rel of ['pbr-grain-assets.js', 'oled-cyber-screen.js', 'keyboard-3d-math.js', 'keyboard-3d-chassis.js', 'keyboard-3d-textures.js', 'keyboard-3d-gl.js', 'model-catalog.js', 'host-bridge.js', 'bento-ui.js', 'audio-fx.js', 'periodic-picker-deck.js', 'periodic-picker.js']) {
     const fp = path.join(PP_DIR, rel);
     vm.runInContext(fs.readFileSync(fp, 'utf8'), ctx, { filename: fp });
   }

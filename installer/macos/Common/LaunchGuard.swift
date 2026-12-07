@@ -207,17 +207,24 @@ extension CdpHelper {
 }
 
 enum LaunchGuard {
+    private static func normalizeTempPrefix(_ rawPath: String) -> String {
+        let std = URL(fileURLWithPath: rawPath).standardizedFileURL.path
+        let clean = (std.count > 1 && std.hasSuffix("/")) ? String(std.dropLast()) : std
+        if clean == "/tmp" { return "/private/tmp" }
+        if clean.hasPrefix("/tmp/") { return "/private" + clean }
+        if clean == "/var" { return "/private/var" }
+        if clean.hasPrefix("/var/") { return "/private" + clean }
+        return clean
+    }
+
     static func isTempSandboxDir(_ dir: String) -> Bool {
-        let std = URL(fileURLWithPath: dir).standardizedFileURL.path
-        let tmp = URL(fileURLWithPath: NSTemporaryDirectory()).standardizedFileURL.path
-        if std == "/tmp" || std.hasPrefix("/tmp/") || std == "/private/tmp" || std.hasPrefix("/private/tmp/") {
+        let std = normalizeTempPrefix(dir)
+        let tmp = normalizeTempPrefix(NSTemporaryDirectory())
+        if std == "/private/tmp" || std.hasPrefix("/private/tmp/") {
             return true
         }
-        if !tmp.isEmpty {
-            let cleanTmp = tmp.hasSuffix("/") ? String(tmp.dropLast()) : tmp
-            if std == cleanTmp || std.hasPrefix(cleanTmp + "/") {
-                return true
-            }
+        if !tmp.isEmpty && (std == tmp || std.hasPrefix(tmp + "/")) {
+            return true
         }
         return false
     }
@@ -502,6 +509,17 @@ enum LaunchGuard {
         guard verify(CdpHelper.hasRemoteDebuggingPortFlag("/Applications/Antigravity.app/Contents/MacOS/Antigravity --remote-debugging-port 9222"), "detects space arg") else { return 1 }
         guard verify(!CdpHelper.hasRemoteDebuggingPortFlag("/Applications/Antigravity.app/Contents/MacOS/Antigravity"), "rejects bare command") else { return 1 }
         guard verify(!CdpHelper.hasRemoteDebuggingPortFlag("/Applications/Antigravity.app/Contents/MacOS/Antigravity --remote-debugging-port-fake=1"), "rejects partial-prefix flag") else { return 1 }
+
+        // 5. Temp sandbox dir normalization (/var <-> /private/var, /tmp <-> /private/tmp)
+        guard verify(isTempSandboxDir("/tmp/ag-prism-test"), "detects /tmp sandbox") else { return 1 }
+        guard verify(isTempSandboxDir("/private/tmp/ag-prism-test"), "detects /private/tmp sandbox") else { return 1 }
+        let sysTmp = URL(fileURLWithPath: NSTemporaryDirectory()).standardizedFileURL.path
+        let sysTmpSub = (sysTmp as NSString).appendingPathComponent("ag-prism-sandbox")
+        guard verify(isTempSandboxDir(sysTmpSub), "detects NSTemporaryDirectory sandbox") else { return 1 }
+        if sysTmpSub.hasPrefix("/var/") {
+            guard verify(isTempSandboxDir("/private" + sysTmpSub), "detects /private/var symlink-resolved NSTemporaryDirectory sandbox") else { return 1 }
+        }
+        guard verify(!isTempSandboxDir("/Users/example/Library/Application Support/agy-prism-studio"), "rejects non-temp Application Support dir") else { return 1 }
 
         print("LAUNCH_GUARD_SELF_TEST_OK")
         return 0

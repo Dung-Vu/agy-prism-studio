@@ -979,6 +979,7 @@ test('Bug 4: performance-only drains disable prism-rim-canvas, cap dual-mascot-r
       sb.window = sb;
       sb.globalThis = sb;
       doc.defaultView = sb;
+      vm.runInNewContext(fs.readFileSync(path.join(ROOT, 'src', 'runtime', 'mascot-rig-core.js'), 'utf8'), sb);
       vm.runInNewContext(rigSrc, sb);
       const rig = sb.__agDualMascotRig.mountDualMascotStage(host, { mode: 'crab' });
       const actorCvs = host.querySelectorAll('canvas').filter((c) => c.width > 0);
