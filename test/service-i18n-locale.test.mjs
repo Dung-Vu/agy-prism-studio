@@ -5,7 +5,6 @@ import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 
-import { ThoughtTranslatorService } from '../vendor/thought-translator/translator-service.mjs';
 import { SidebarStudioService, validateSparkBoxName } from '../vendor/sidebar-studio/sidebar-service.mjs';
 import { handleStorageAction } from '../src/daemon/storage-guard-actions.mjs';
 import { handleRestoreArchiveAction } from '../src/daemon/storage-guard-coordinator.mjs';
@@ -80,7 +79,6 @@ test('service-locale.cjs: vi + en normalization, config priority, auto detection
 
 test('All backend service i18n catalogs cover vi + en cleanly (0 CJK, 0 yue, 0 forbidden terms, cmd-safe banners)', () => {
   const catalogs = [
-    ['TRANSLATOR_MESSAGES', messagesCore.TRANSLATOR_MESSAGES],
     ['SIDEBAR_MESSAGES', messagesCore.SIDEBAR_MESSAGES],
     ['STORAGE_MESSAGES', messagesStorage.STORAGE_MESSAGES],
     ['INSTALL_SUMMARY_I18N', installSummaryI18n.INSTALL_SUMMARY_I18N],
@@ -105,91 +103,6 @@ test('All backend service i18n catalogs cover vi + en cleanly (0 CJK, 0 yue, 0 f
       const val = messagesStorage.STORAGE_MESSAGES[loc][k];
       assert.equal(/[&|<>^%!"]/.test(val), false, `STORAGE_MESSAGES[${loc}].${k} contains unsafe cmd char: "${val}"`);
     }
-  }
-});
-
-test('ThoughtTranslatorService localizes default profile names and testConnection errors across vi/en', async () => {
-  const tmp = mkTmp('ag-thought-i18n-');
-  try {
-    let seenPrompt = '';
-    const mkSvc = (lang, fetchImpl) =>
-      new ThoughtTranslatorService({
-        configDir: path.join(tmp, lang || 'default'),
-        language: lang,
-        fetchImpl,
-      });
-
-    for (const loc of CANONICAL_LOCALES) {
-      const svc = mkSvc(loc, async (_url, init) => {
-        const body = JSON.parse(init.body);
-        seenPrompt = body?.messages?.[0]?.content || '';
-        return { ok: true, status: 200, text: async () => 'not-json' };
-      });
-      const defStore = svc.loadStore();
-      assert.equal(CJK_RE.test(defStore.profiles[0].name), false, `${loc} default profile name leaked CJK`);
-      const norm = svc._normalizeStore({
-        profiles: [{ id: 'p1', name: '', baseUrl: 'https://api.openai.com/v1', model: 'gpt-4o-mini' }],
-      });
-      assert.equal(CJK_RE.test(norm.profiles[0].name), false, `${loc} fallback profile name leaked CJK`);
-
-      const noKey = await svc.testConnection({ model: 'gpt-4o-mini', baseUrl: 'https://api.openai.com/v1', apiKey: '' });
-      assert.equal(noKey.ok, false);
-      assert.equal(noKey.code, 'MISSING_API_KEY');
-      assert.equal(CJK_RE.test(noKey.error), false, `${loc} missingApiKey leaked CJK: ${noKey.error}`);
-
-      const badJson = await svc.testConnection({ model: 'gpt-4o-mini', baseUrl: 'https://api.openai.com/v1', apiKey: 'sk-test' });
-      assert.equal(badJson.ok, false);
-      assert.equal(badJson.code, 'INVALID_JSON');
-      assert.equal(CJK_RE.test(badJson.error), false, `${loc} invalidJson leaked CJK: ${badJson.error}`);
-      assert.equal(CJK_RE.test(seenPrompt), false, `${loc} test probe leaked CJK: ${seenPrompt}`);
-
-      svc.saveConfig({
-        activeProfileId: 'empty-model',
-        profiles: [{ id: 'empty-model', name: 'Empty', baseUrl: 'https://api.openai.com/v1', apiKey: 'sk-test', model: '' }],
-      });
-      const noModel = await svc.testConnection({});
-      assert.equal(noModel.ok, false);
-      assert.equal(noModel.code, 'MISSING_MODEL');
-      assert.equal(CJK_RE.test(noModel.error), false, `${loc} missingModel leaked CJK: ${noModel.error}`);
-    }
-
-    // vi and empty reply (length + normal) — use distinct subdir from loop above
-    let finishReason = 'length';
-    const viSvc = new ThoughtTranslatorService({
-      configDir: path.join(tmp, 'vi-empty-reply'),
-      language: 'vi',
-      fetchImpl: async (_url, init) => {
-        seenPrompt = JSON.parse(init.body)?.messages?.[0]?.content || '';
-        return {
-          ok: true,
-          status: 200,
-          text: async () => JSON.stringify({ choices: [{ finish_reason: finishReason, message: { content: '' } }] }),
-        };
-      },
-    });
-    assert.equal(viSvc.loadStore().profiles[0].name, 'Hồ sơ chính tương thích OpenAI');
-    const viEmptyLen = await viSvc.testConnection({ model: 'gpt-4o-mini', baseUrl: 'https://api.openai.com/v1', apiKey: 'sk-test' });
-    assert.equal(viEmptyLen.ok, false);
-    assert.equal(viEmptyLen.code, 'EMPTY_REPLY_LENGTH');
-    assert.ok(viEmptyLen.error.includes('token đầu ra'));
-    assert.ok(seenPrompt.includes('Chỉ trả lời'));
-
-    finishReason = 'stop';
-    const viEmpty = await viSvc.testConnection({ model: 'gpt-4o-mini', baseUrl: 'https://api.openai.com/v1', apiKey: 'sk-test' });
-    assert.equal(viEmpty.ok, false);
-    assert.equal(viEmpty.code, 'EMPTY_REPLY');
-    assert.ok(viEmpty.error.includes('không trả về nội dung'));
-
-    viSvc.saveConfig({
-      activeProfileId: 'empty-model',
-      profiles: [{ id: 'empty-model', name: 'Empty', baseUrl: 'https://api.openai.com/v1', apiKey: 'sk-test', model: '' }],
-    });
-    const viMissing = await viSvc.testConnection({});
-    assert.equal(viMissing.ok, false);
-    assert.equal(viMissing.code, 'MISSING_MODEL');
-    assert.ok(viMissing.error.includes('Model ID'));
-  } finally {
-    fs.rmSync(tmp, { recursive: true, force: true });
   }
 });
 
@@ -386,10 +299,8 @@ test('tools/install-plugin.cjs self-check summary switches cleanly per locale an
     shortcuts: { patched: ['a'], alreadySet: ['b'], skipped: ['c'], error: 'warn-msg' },
     launcher: { created: true, appPath: '/tmp/AGY Prism Studio.app' },
     selfCheck: {
-      hasThoughtTranslator: true,
       hasWallpaperChannel: true,
       watcherInstalled: false,
-      thoughtTranslateMode: 'off',
       bareAntigravityRunning: true,
     },
   };
@@ -433,4 +344,51 @@ test('tools/install-plugin.cjs self-check summary switches cleanly per locale an
     false,
     'macOS launcher NOT_FOUND_MSG must switch by LOCALE_HINT instead of hardcoding bilingual string'
   );
+});
+
+test('Audit #16 regression: SidebarStudioService.revealFolder() enforces explicit darwin/win32 platform guard and rejects linux cleanly', async () => {
+  const tmpDir = mkTmp('ag-reveal-platform-');
+  const execCalls = [];
+  const makeSvc = (platform) =>
+    new SidebarStudioService({
+      statePath: path.join(tmpDir, `sidebar-${platform}.json`),
+      platform,
+      language: 'en',
+      execFile: async (cmd, args) => {
+        execCalls.push({ platform, cmd, args });
+        return { stdout: '', stderr: '' };
+      },
+    });
+
+  try {
+    const linuxSvc = makeSvc('linux');
+    try {
+      const res = await linuxSvc.revealFolder({ path: tmpDir });
+      assert.equal(res.ok, false, 'linux platform must fail closed in revealFolder()');
+      assert.match(String(res.error || ''), /Unsupported platform:\s*linux/i);
+      assert.equal(execCalls.length, 0, 'linux platform must never invoke /usr/bin/open or explorer.exe');
+    } finally {
+      await linuxSvc.dispose();
+    }
+
+    const darwinSvc = makeSvc('darwin');
+    try {
+      const res = await darwinSvc.revealFolder({ path: tmpDir });
+      assert.equal(res.ok, true);
+      assert.equal(execCalls.at(-1)?.cmd, '/usr/bin/open');
+    } finally {
+      await darwinSvc.dispose();
+    }
+
+    const winSvc = makeSvc('win32');
+    try {
+      const res = await winSvc.revealFolder({ path: tmpDir });
+      assert.equal(res.ok, true);
+      assert.equal(execCalls.at(-1)?.cmd, 'explorer.exe');
+    } finally {
+      await winSvc.dispose();
+    }
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
 });

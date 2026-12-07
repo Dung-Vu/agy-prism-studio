@@ -1152,3 +1152,19 @@ test(
   }
 );
 
+test('Phase 4 hardening contracts: detached Win32 process launch without handle inheritance & symlink-safe .watcher-state.json', () => {
+  const miniJsonCs = fs.readFileSync(path.join(ROOT_DIR, 'installer', 'common', 'MiniJson.cs'), 'utf8');
+  const cdpCs = fs.readFileSync(path.join(ROOT_DIR, 'installer', 'common', 'CdpClient.cs'), 'utf8');
+  const setupCs = fs.readFileSync(path.join(ROOT_DIR, 'installer', 'setup', 'Program.cs'), 'utf8');
+  const watcherCs = fs.readFileSync(path.join(ROOT_DIR, 'installer', 'watcher', 'Program.cs'), 'utf8');
+
+  assert.ok(miniJsonCs.includes('CreateProcessW'), 'DetachedProcessLauncher must use Win32 CreateProcessW');
+  assert.match(miniJsonCs, /CreateProcessW\([\s\S]*?,\s*false,\s*flags,/, 'CreateProcessW must set bInheritHandles = false');
+  assert.ok(miniJsonCs.includes('CdpHelper.IsUnsafeReparsePoint(pluginDir)'), 'WriteWatcherStateFile must reject reparse point pluginDir');
+  assert.ok(miniJsonCs.includes('CdpHelper.IsUnsafeReparsePoint(statePath)'), 'WriteWatcherStateFile must reject reparse point .watcher-state.json');
+  assert.ok(cdpCs.includes('StartDetachedProcessNoInherit'), 'CdpClient.cs must route daemon & relaunch through StartDetachedProcessNoInherit');
+  assert.ok(setupCs.includes('DetachedProcessLauncher.Start(watcherExe'), 'setup Program.cs must launch watcher via DetachedProcessLauncher.Start');
+  assert.ok(setupCs.includes('CdpHelper.StartDetachedProcessNoInherit(_antigravityExe'), 'setup GUI launch button must use StartDetachedProcessNoInherit');
+  assert.ok(watcherCs.includes('CdpHelper.WriteWatcherStateFile(_pluginDir, _pidFile, _baseDir)'), 'watcher Program.cs must refresh .watcher-state.json after writing .watch.pid');
+});
+

@@ -371,7 +371,7 @@ test('Issue #149 home-ripple-host independently controls homeGlow and homeRipple
   }
 });
 
-test('Issue #149 9-locale i18n copy (0 CJK in non-CJK) and settings-ext-beta4 homeGlow toggle row', () => {
+test('Issue #149 bilingual (vi + en) i18n copy (0 CJK) and settings-ext-beta4 homeGlow toggle row', () => {
   const i18nSrc = fs.readFileSync(path.join(ROOT, 'src/runtime/i18n-ext-beta4.js'), 'utf8');
   const sb = { globalThis: null };
   sb.globalThis = sb;
@@ -380,17 +380,17 @@ test('Issue #149 9-locale i18n copy (0 CJK in non-CJK) and settings-ext-beta4 ho
 
   const ext = sb.__agPrismI18nExtBeta4;
   assert.ok(ext, 'i18n-ext-beta4 must register __agPrismI18nExtBeta4');
-  const langs = ['zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'es', 'fr', 'de', 'tr'];
-  const nonCjk = new Set(['en', 'ko', 'es', 'fr', 'de', 'tr']);
+  const langs = ['vi', 'en'];
+  const titles = new Set();
   for (const lang of langs) {
     const s = ext.getStrings(lang);
     assert.ok(s?.setHomeGlowTitle, `${lang} missing setHomeGlowTitle`);
     assert.ok(s?.setHomeGlowDesc, `${lang} missing setHomeGlowDesc`);
-    if (nonCjk.has(lang)) {
-      assert.equal(CJK_RE.test(s.setHomeGlowTitle), false, `${lang} title must have 0 CJK`);
-      assert.equal(CJK_RE.test(s.setHomeGlowDesc), false, `${lang} desc must have 0 CJK`);
-    }
+    assert.equal(CJK_RE.test(s.setHomeGlowTitle), false, `${lang} title must have 0 CJK`);
+    assert.equal(CJK_RE.test(s.setHomeGlowDesc), false, `${lang} desc must have 0 CJK`);
+    titles.add(s.setHomeGlowTitle);
   }
+  assert.equal(titles.size, 2, 'vi and en setHomeGlowTitle must be distinct');
 
   // Verify settings-panel presets & ui-runtime integration
   const spSrc = fs.readFileSync(path.join(ROOT, 'settings-panel.js'), 'utf8');

@@ -1,4 +1,4 @@
-// AGY Prism Studio - Project Partitions UI primitives, 9-locale i18n, icons & compact CSS
+// AGY Prism Studio - Project Partitions UI primitives, bilingual vi/en i18n, icons & compact CSS
 (function (root) {
   'use strict';
   const G = root || (typeof globalThis !== 'undefined' ? globalThis : typeof window !== 'undefined' ? window : null);
@@ -21,10 +21,10 @@
     ['data-ag-owned', '1'],
   ];
 
-  // Pure ASCII CSS, zero :has(, zero backdrop-filter, balanced delimiters
+  // Pure ASCII CSS, zero :has(, frosted glassmorphism on popups/dialogs, balanced delimiters
   const PARTITIONS_CSS = [
-    '.ag-prism-part-popup,.ag-prism-part-dialog{--ag-prism-pp-bg:var(--ag-cs-ov-bg,var(--ag-cs-menu-bg,rgba(14,16,22,.96)));--ag-prism-pp-dlg-bg:var(--ag-cs-panel-bg,var(--card,#181920));--ag-prism-pp-bd:var(--ag-cs-menu-bd,rgba(255,255,255,.10));--ag-prism-pp-sh:inset 0 1px 0 rgba(255,255,255,.12),0 22px 48px -14px rgba(0,0,0,.70);--ag-prism-pp-hv:rgba(186,210,255,.075);--ag-prism-pp-sel:rgba(130,174,255,.11);--ag-prism-pp-err:#F28B82;--ag-prism-pp-sep:rgba(214,226,255,.10);--ag-prism-pp-inp:var(--ag-cs-tonal-0,rgba(0,0,0,.22));}',
-    'html[data-ag-cs-style][data-ag-cs-theme="light"] :is(.ag-prism-part-popup,.ag-prism-part-dialog),html[data-ag-cs-style]>body:is(.theme-light,.light-theme,.light) :is(.ag-prism-part-popup,.ag-prism-part-dialog){--ag-prism-pp-bg:var(--ag-cs-menu-bg-l,rgba(252,253,255,.97));--ag-prism-pp-dlg-bg:var(--ag-cs-panel-bg,rgba(255,255,255,.98));--ag-prism-pp-bd:rgba(15,23,42,.10);--ag-prism-pp-sh:0 1px 3px rgba(15,23,42,.08),0 18px 38px -12px rgba(15,23,42,.15);--ag-prism-pp-hv:rgba(15,23,42,.052);--ag-prism-pp-sel:color-mix(in srgb,var(--primary,#2563EB) 10%,transparent);--ag-prism-pp-err:#DC2626;--ag-prism-pp-sep:rgba(15,23,42,.09);--ag-prism-pp-inp:#FFFFFF;}',
+    '.ag-prism-part-popup,.ag-prism-part-dialog{--ag-prism-pp-bg:var(--ag-cs-ov-bg,var(--ag-cs-menu-bg,rgba(14,16,22,.82)));--ag-prism-pp-dlg-bg:var(--ag-cs-panel-bg,rgba(20,22,28,.86));--ag-prism-pp-bd:var(--ag-cs-menu-bd,rgba(255,255,255,.12));--ag-prism-pp-sh:inset 0 1px 0 rgba(255,255,255,.12),0 22px 48px -14px rgba(0,0,0,.70);--ag-prism-pp-hv:rgba(186,210,255,.075);--ag-prism-pp-sel:rgba(130,174,255,.11);--ag-prism-pp-err:#F28B82;--ag-prism-pp-sep:rgba(214,226,255,.10);--ag-prism-pp-inp:var(--ag-cs-tonal-0,rgba(0,0,0,.22));}',
+    'html[data-ag-cs-style][data-ag-cs-theme="light"] :is(.ag-prism-part-popup,.ag-prism-part-dialog),html[data-ag-cs-style]>body:is(.theme-light,.light-theme,.light) :is(.ag-prism-part-popup,.ag-prism-part-dialog){--ag-prism-pp-bg:var(--ag-cs-menu-bg-l,rgba(252,253,255,.84));--ag-prism-pp-dlg-bg:var(--ag-cs-panel-bg,rgba(255,255,255,.88));--ag-prism-pp-bd:rgba(15,23,42,.12);--ag-prism-pp-sh:0 1px 3px rgba(15,23,42,.08),0 18px 38px -12px rgba(15,23,42,.15);--ag-prism-pp-hv:rgba(15,23,42,.052);--ag-prism-pp-sel:color-mix(in srgb,var(--primary,#2563EB) 10%,transparent);--ag-prism-pp-err:#DC2626;--ag-prism-pp-sep:rgba(15,23,42,.09);--ag-prism-pp-inp:#FFFFFF;}',
     '.ag-prism-partitions-root{display:flex;flex-direction:column;gap:4px;padding:2px 0 6px;width:100%;box-sizing:border-box;contain:style;user-select:none;}',
     '.ag-prism-part-section,.ag-prism-part-project{display:flex;flex-direction:column;width:100%;}',
     '.ag-prism-part-sec-head{display:flex;align-items:center;justify-content:space-between;gap:4px;padding:4px 6px 4px 8px;min-height:24px;box-sizing:border-box;border-radius:var(--ag-cs-r-sm,8px);}',
@@ -67,7 +67,7 @@
     '.ag-prism-part-menu-item{width:100%;display:flex !important;align-items:center !important;gap:8px !important;border:0 !important;background:transparent;color:var(--foreground);text-align:left;cursor:pointer;font-family:inherit;box-sizing:border-box;}',
     '.ag-prism-part-menu-badge{max-width:74px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px;line-height:1;padding:2px 6px;border-radius:999px;background:color-mix(in srgb,var(--primary,#669DF6) 14%,transparent);color:var(--primary,#8AB4F8);flex-shrink:0;}',
     '.ag-prism-part-menu-chev{display:inline-flex;align-items:center;margin-left:2px;opacity:.65;flex-shrink:0;}',
-    '.ag-prism-part-popup{position:fixed;z-index:2147483640;min-width:176px;max-width:250px;padding:5px;border-radius:13px;background-color:var(--ag-prism-pp-bg);background-image:radial-gradient(110% 64px at 50% 0%,rgba(255,255,255,.046),transparent 72%),linear-gradient(rgba(255,255,255,.024) 0%,transparent 36%);border:1px solid var(--ag-prism-pp-bd);box-shadow:var(--ag-prism-pp-sh);color:var(--foreground);font-family:var(--font-sans,inherit);display:flex;flex-direction:column;gap:1px;box-sizing:border-box;animation:ag-part-pop-in 140ms var(--ag-ease-out,cubic-bezier(.22,1,.36,1)) both;}',
+    '.ag-prism-part-popup{position:fixed;z-index:2147483640;min-width:176px;max-width:250px;padding:5px;border-radius:13px;background-color:var(--ag-prism-pp-bg);background-image:radial-gradient(110% 64px at 50% 0%,rgba(255,255,255,.046),transparent 72%),linear-gradient(rgba(255,255,255,.024) 0%,transparent 36%);backdrop-filter:blur(16px) saturate(1.25);-webkit-backdrop-filter:blur(16px) saturate(1.25);border:1px solid var(--ag-prism-pp-bd);box-shadow:var(--ag-prism-pp-sh);color:var(--foreground);font-family:var(--font-sans,inherit);display:flex;flex-direction:column;gap:1px;box-sizing:border-box;animation:ag-part-pop-in 140ms var(--ag-ease-out,cubic-bezier(.22,1,.36,1)) both;}',
     '@keyframes ag-part-pop-in{from{opacity:0;transform:scale(.965);}to{opacity:1;transform:scale(1);}}',
     '.ag-prism-part-popup-item{appearance:none;border:none;background:transparent;color:var(--foreground);width:100%;min-height:30px;padding:4px 9px;border-radius:8px;display:flex;align-items:center;gap:8px;font-size:13px;line-height:18px;font-family:inherit;cursor:pointer;text-align:left;transition:background-color 120ms ease,color 120ms ease;}',
     '.ag-prism-part-popup-item:hover:not(:disabled),.ag-prism-part-popup-item[data-highlighted="1"]{background-color:var(--ag-prism-pp-hv);color:var(--foreground);}',
@@ -79,8 +79,8 @@
     '.ag-prism-part-popup-check{display:inline-flex;align-items:center;color:var(--primary,#8AB4F8);flex-shrink:0;}',
     '.ag-prism-part-popup-sep{height:1px;margin:4px 8px;background:linear-gradient(90deg,transparent,var(--ag-prism-pp-sep) 14%,var(--ag-prism-pp-sep) 86%,transparent);}',
     '.ag-prism-part-popup-empty{padding:6px 10px;font-size:12px;color:var(--muted-foreground);opacity:.72;}',
-    '.ag-prism-part-dialog-backdrop{position:fixed;inset:0;z-index:2147483645;background:rgba(0,0,0,.44);display:flex;align-items:center;justify-content:center;padding:16px;}',
-    '.ag-prism-part-dialog{width:min(340px,100%);padding:16px;border-radius:14px;background-color:var(--ag-prism-pp-dlg-bg);border:1px solid var(--ag-prism-pp-bd);box-shadow:var(--ag-prism-pp-sh);color:var(--foreground);font-family:var(--font-sans,inherit);display:flex;flex-direction:column;gap:10px;box-sizing:border-box;animation:ag-part-pop-in 150ms var(--ag-ease-out,cubic-bezier(.22,1,.36,1)) both;}',
+    '.ag-prism-part-dialog-backdrop{position:fixed;inset:0;z-index:2147483645;background:rgba(0,0,0,.44);backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px);display:flex;align-items:center;justify-content:center;padding:16px;}',
+    '.ag-prism-part-dialog{width:min(340px,100%);padding:16px;border-radius:14px;background-color:var(--ag-prism-pp-dlg-bg);backdrop-filter:blur(16px) saturate(1.25);-webkit-backdrop-filter:blur(16px) saturate(1.25);border:1px solid var(--ag-prism-pp-bd);box-shadow:var(--ag-prism-pp-sh);color:var(--foreground);font-family:var(--font-sans,inherit);display:flex;flex-direction:column;gap:10px;box-sizing:border-box;animation:ag-part-pop-in 150ms var(--ag-ease-out,cubic-bezier(.22,1,.36,1)) both;}',
     '.ag-prism-part-dialog-title{font-size:14px;font-weight:600;color:var(--foreground);}',
     '.ag-prism-part-dialog-input{width:100%;height:34px;padding:0 10px;border-radius:9px;border:1px solid var(--ag-prism-pp-bd);background:var(--ag-prism-pp-inp);color:var(--foreground);font-size:13px;font-family:inherit;outline:none;box-sizing:border-box;transition:border-color 130ms ease,box-shadow 130ms ease;}',
     '.ag-prism-part-dialog-input:focus{border-color:var(--primary,#669DF6);box-shadow:0 0 0 2px color-mix(in srgb,var(--primary,#669DF6) 24%,transparent);}',
@@ -111,11 +111,27 @@
     en: 'Partition|New Partition|Rename Partition|Delete Partition|Move Up|Move Down|Remove from Partition|No partitions yet|No projects|No conversations|Copy Project Name|Project Settings|Show in File Explorer|Delete Project|New Conversation in Project|Project options|Partition options|Show more|Show less|Partition name|Confirm|Cancel|Project name copied|Moved to "{0}"|Moved back to Projects|Created partition "{0}"|Renamed to "{0}"|Partition deleted; projects returned to Projects|Partition name already exists|Partition name cannot be empty|Untitled|now',
     vi: "Phân vùng|Phân vùng mới|Đổi tên phân vùng|Xóa phân vùng|Chuyển lên|Chuyển xuống|Gỡ khỏi phân vùng|Chưa có phân vùng|Chưa có dự án|Chưa có hội thoại|Sao chép tên dự án|Cài đặt dự án|Hiện trong File Explorer|Xóa dự án|Cuộc trò chuyện mới trong dự án|Tùy chọn dự án|Tùy chọn phân vùng|Hiện thêm|Thu gọn|Tên phân vùng|Xác nhận|Hủy|Đã sao chép tên dự án|Đã chuyển vào \"{0}\"|Đã chuyển về Projects|Đã tạo phân vùng \"{0}\"|Đã đổi tên thành \"{0}\"|Đã xóa phân vùng; các dự án đã trở về Projects|Tên phân vùng đã tồn tại|Tên phân vùng không được để trống|Chưa đặt tên|vừa xong",
   };
+  const isMacPlatform = () => {
+    try {
+      const nav = (typeof navigator !== 'undefined' && navigator) || G?.navigator || null;
+      return /mac/i.test(String(nav?.platform || nav?.userAgent || ''));
+    } catch {
+      return false;
+    }
+  };
+  const REVEAL_FINDER_LABEL = { en: 'Reveal in Finder', vi: 'Hiện trong Finder' };
   const I18N = {};
   for (const [k, raw] of Object.entries(I18N_PACKS)) {
     const arr = raw.split('|');
     const obj = {};
     for (let i = 0; i < I18N_KEYS.length; i++) obj[I18N_KEYS[i]] = arr[i] || '';
+    const winReveal = obj.revealInExplorer;
+    const macReveal = REVEAL_FINDER_LABEL[k] || 'Reveal in Finder';
+    Object.defineProperty(obj, 'revealInExplorer', {
+      enumerable: true,
+      configurable: true,
+      get: () => (isMacPlatform() ? macReveal : winReveal),
+    });
     I18N[k] = obj;
   }
 

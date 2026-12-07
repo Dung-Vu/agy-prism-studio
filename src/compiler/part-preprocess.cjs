@@ -17,8 +17,6 @@ const {
   decodeSimpleJsString,
   hasLoneUtf16Surrogate,
   decodeSimpleTemplateBody,
-  compactStaticStringArrayMap,
-  minifyEmbeddedCssTemplate,
 } = require('./js-serializer.cjs');
 
 // On-demand standalone channel modules (kept outside Ch1 for <390 KB budget; still synced via SYNC_ROOT_FILES)
@@ -29,6 +27,8 @@ const DEFERRED_ROOT_MODULES = [
   'settings-panel.js',
   'usage-core.js',
   'home-studio-panel.js',
+  'ripple-core.js',
+  'home-ripple-host.js',
   'vial-core.js',
   'pulse-vial-bridge.js',
   'host-workbench-enhancer.js',
@@ -40,14 +40,11 @@ const RUNTIME_PARTS = [
   'src/runtime/reduced-motion-guard.js',
   'src/runtime/font-customizer.js',
   'src/runtime/titlebar-overlay.js',
-  'src/runtime/ripple-worker.js',
   'i18n-core.js',
   'animated-icons.js',
   'motion-engine.js',
-  'ripple-core.js',
   'conv-aura.js',
   'smooth-caret.js',
-  'home-ripple-host.js',
   'model-glyph-crystal.js',
   'stream-choreography.js',
   'prism-rim-canvas.js',
@@ -208,35 +205,8 @@ function stripUnusedUpstreamMenuObserver(src) {
   });
 }
 
-function preprocessPartToUnits(partName, rawSource, rootDir = path.resolve(__dirname, '..', '..')) {
-  const glslCleaned = minifyEmbeddedGlslTemplates(rawSource);
-  if (
-    partName === 'pulse-vial-bridge.js' ||
-    partName === 'settings-panel.js' ||
-    partName === 'home-studio-panel.js' ||
-    partName === 'vendor/pulse-dashboard/inline-fallback.js'
-  ) {
-    return [{ key: partName, src: minifyEmbeddedCssTemplate(glslCleaned), prefix: '' }];
-  }
-  if (partName === 'i18n-locales.js') {
-    return [{ key: partName, src: compactStaticStringArrayMap(glslCleaned, 'UI_TABLE'), prefix: '' }];
-  }
-  if (partName === 'vendor/effort-slider/slider-coexist.js') {
-    const upstreamPath = path.join(rootDir, 'vendor', 'effort-slider', 'upstream-client.js');
-    if (fs.existsSync(upstreamPath) && !glslCleaned.includes('AntigravityCodexEffortSlider = exportsObj')) {
-      const upstreamRaw = stripUnusedUpstreamMenuObserver(fs.readFileSync(upstreamPath, 'utf8'));
-      return [
-        {
-          key: 'vendor/effort-slider/upstream-client.js',
-          src: upstreamRaw,
-          prefix:
-            'globalThis.__agCodexEffortSliderDisableAutoBoot=!0;if(typeof window!=="undefined")window.__agCodexEffortSliderDisableAutoBoot=!0;\n',
-        },
-        { key: partName, src: glslCleaned, prefix: '' },
-      ];
-    }
-  }
-  return [{ key: partName, src: glslCleaned, prefix: '' }];
+function preprocessPartToUnits(partName, rawSource) {
+  return [{ key: partName, src: minifyEmbeddedGlslTemplates(rawSource), prefix: '' }];
 }
 
 function desugarInterpolatedTemplateTokens(tokens) {

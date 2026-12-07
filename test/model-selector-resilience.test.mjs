@@ -310,7 +310,7 @@ function createSimEnv(options = {}) {
       this.records = [];
       observers.push(this);
     }
-    observe() {}
+    observe(target, opts) { this.target = target; this.opts = opts; }
     disconnect() { this.records = []; }
     takeRecords() { const r = this.records.slice(); this.records = []; return r; }
     trigger(recs) { this.cb(recs, this); }
@@ -739,7 +739,8 @@ test('Scenario 5 (Multi-trigger split + custom model + dual-Observer anti-storm 
   assert.equal(rCustom.nativeCalled, true);
 
   // Trigger 50 high-freq DOM mutations (incl. panel changes & ignored glyph/caret nodes) -> throttled within 32ms window
-  const mo = env.observers[0];
+  const mo = env.observers.find((o) => o.target === env.body && o.opts?.childList);
+  assert.ok(mo, 'Expected effort-slider childList MutationObserver attached to document.body');
   const baseScans = ctl.getState().perfStats.executedScans;
   const glyphNode = env.makeEl('span', { className: 'ag-cs-panel-row-glyph' });
   panel.appendChild(glyphNode);
@@ -1279,12 +1280,12 @@ test('Scenario 8 (Orchestrator cluster entry + right submenu keeps menu open): c
   env.body.appendChild(l3Overlay);
 
   // Vietnamese-localized pure L3 effort submenu sharing the same outer .agy-overlay as L2 -> hide only the L3 menu, never hide shared subOverlay
-  const zhL3Menu = env.makeEl('div', { attrs: { role: 'menu' } });
-  zhL3Menu.appendChild(env.makeEl('div', { attrs: { role: 'menuitem' }, text: 'Thấp' }));
-  zhL3Menu.appendChild(env.makeEl('div', { attrs: { role: 'menuitem' }, text: 'Trung bình ✓' }));
-  zhL3Menu.appendChild(env.makeEl('div', { attrs: { role: 'menuitem' }, text: 'Cao' }));
-  zhL3Menu.appendChild(env.makeEl('div', { attrs: { role: 'menuitem' }, text: 'Rất cao' }));
-  subOverlay.appendChild(zhL3Menu);
+  const viL3Menu = env.makeEl('div', { attrs: { role: 'menu' } });
+  viL3Menu.appendChild(env.makeEl('div', { attrs: { role: 'menuitem' }, text: 'Thấp' }));
+  viL3Menu.appendChild(env.makeEl('div', { attrs: { role: 'menuitem' }, text: 'Trung bình ✓' }));
+  viL3Menu.appendChild(env.makeEl('div', { attrs: { role: 'menuitem' }, text: 'Cao' }));
+  viL3Menu.appendChild(env.makeEl('div', { attrs: { role: 'menuitem' }, text: 'Rất cao' }));
+  subOverlay.appendChild(viL3Menu);
 
   const unrelatedMenu = env.makeEl('div', { attrs: { role: 'menu' } });
   const copyItem = env.makeEl('div', { attrs: { role: 'menuitem' }, text: 'Copy' });
@@ -1301,7 +1302,7 @@ test('Scenario 8 (Orchestrator cluster entry + right submenu keeps menu open): c
   assert.equal(subNeon.getAttribute('data-ces-model-selected'), 'true');
   assert.equal(l3Menu.getAttribute('data-ag-cs-orch-l3'), '1', 'Redundant Layer 3 effort submenu must be hidden');
   assert.equal(l3Overlay.getAttribute('data-ag-cs-orch-l3'), '1', 'Layer 3 dedicated overlay must be hidden');
-  assert.equal(zhL3Menu.getAttribute('data-ag-cs-orch-l3'), '1', 'Localized Chinese Layer 3 effort submenu must be hidden');
+  assert.equal(viL3Menu.getAttribute('data-ag-cs-orch-l3'), '1', 'Localized Vietnamese Layer 3 effort submenu must be hidden');
   assert.equal(subOverlay.hasAttribute('data-ag-cs-orch-l3'), false, 'Shared overlay containing Layer 2 must NEVER be hidden as Layer 3');
   assert.equal(unrelatedMenu.hasAttribute('data-ag-cs-model-submenu'), false, 'Unrelated context menu must never be touched');
   assert.equal(unrelatedMenu.hasAttribute('data-ag-cs-orch-l3'), false, 'Unrelated context menu must never be hidden as Layer 3');

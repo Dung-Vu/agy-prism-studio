@@ -1025,15 +1025,14 @@ test('Defense 3: optional Go native GOMEMLIMIT enforces strict preset allowlist,
   const winCalls = [];
   const winExec = async (bin, args, opts) => {
     winCalls.push({ bin, args, opts });
-    assert.equal(bin, 'reg.exe', 'Windows GOMEMLIMIT must invoke reg.exe exclusively');
     assert.equal(opts?.windowsHide, true);
-    if (args[0] === 'add') {
-      assert.deepEqual(args.slice(0, 6), ['add', 'HKCU\\Environment', '/v', 'GOMEMLIMIT', '/t', 'REG_SZ']);
-      assert.equal(args[6], '/d');
-      assert.equal(args[8], '/f');
-      winUserVal = args[7];
-      return 'The operation completed successfully.\r\n';
+    if (bin === 'setx.exe') {
+      assert.equal(args.length, 2, 'Windows GOMEMLIMIT set must invoke setx.exe with [GOMEMLIMIT, value]');
+      assert.equal(args[0], 'GOMEMLIMIT');
+      winUserVal = args[1];
+      return 'SUCCESS: Specified value was saved.\r\n';
     }
+    assert.equal(bin, 'reg.exe', 'Windows GOMEMLIMIT query/delete must invoke reg.exe');
     if (args[0] === 'delete') {
       assert.deepEqual(args, ['delete', 'HKCU\\Environment', '/v', 'GOMEMLIMIT', '/f']);
       if (!winUserVal) {
@@ -1060,7 +1059,8 @@ test('Defense 3: optional Go native GOMEMLIMIT enforces strict preset allowlist,
   assert.equal(winSet.currentValue, '2GiB');
   assert.equal(winSet.source, 'win-user-env');
   assert.equal(winSet.restartRequired, true);
-  assert.deepEqual(winCalls[0].args, ['add', 'HKCU\\Environment', '/v', 'GOMEMLIMIT', '/t', 'REG_SZ', '/d', '2GiB', '/f']);
+  assert.equal(winCalls[0].bin, 'setx.exe');
+  assert.deepEqual(winCalls[0].args, ['GOMEMLIMIT', '2GiB']);
 
   const winClear = await clearGoMemLimit({ platform: 'win32', execAsync: winExec, env: { GOMEMLIMIT: '2GiB' } });
   assert.equal(winClear.ok, true);
@@ -1850,23 +1850,20 @@ test('Follow-up 1: language="auto" resolves live target page data-ag-cs-lang (an
   }
 });
 
-test('Follow-up 2: main.mjs statically imports conversation-archive.mjs, stop() synchronously flushes index & spawns detached archiver, and Win/macOS Watchers enforce autoArchiveOnExit fallback contracts', async () => {
-  // 1) Static import contract (zero dynamic await import('./conversation-archive.mjs') race across daemon entry & modules)
+test('Follow-up 2: daemon lazily imports conversation-archive.mjs on cold boot, stop() spawns detached archiver cleanly (sync when pre-warmed, async fallback otherwise), and Win/macOS Watchers enforce autoArchiveOnExit fallback contracts', async () => {
+  // 1) Lazy import contract: cold boot avoids top-level static import of 139 KB conversation-archive.mjs while stop() stays safe
   const loopSrc = fs.readFileSync(path.join(ROOT, 'src/daemon/daemon-loop.mjs'), 'utf8');
   const mainSrc = fs.readFileSync(path.join(ROOT, 'sidecars/daemon/main.mjs'), 'utf8');
   const storageActionsSrc = fs.readFileSync(path.join(ROOT, 'src/daemon/storage-guard-actions.mjs'), 'utf8');
   const storageCoordSrc = fs.readFileSync(path.join(ROOT, 'src/daemon/storage-guard-coordinator.mjs'), 'utf8');
-  assert.match(loopSrc, /^import \* as conversationArchive from '\.\.\/\.\.\/sidecars\/daemon\/conversation-archive\.mjs';/m, 'daemon-loop.mjs must statically import conversation-archive.mjs at top level');
-  for (const [label, src] of [
-    ['sidecars/daemon/main.mjs', mainSrc],
-    ['src/daemon/daemon-loop.mjs', loopSrc],
-    ['src/daemon/storage-guard-actions.mjs', storageActionsSrc],
-    ['src/daemon/storage-guard-coordinator.mjs', storageCoordSrc],
-  ]) {
-    assert.equal(/await\s+import\([^)]*conversation-archive\.mjs/.test(src), false, `${label} must have 0 dynamic await import() calls to conversation-archive.mjs`);
-  }
+  assert.equal(/^import .*conversation-archive\.mjs/m.test(loopSrc), false, 'daemon-loop.mjs must not statically import conversation-archive.mjs at cold boot');
+  assert.equal(/^import .*conversation-archive\.mjs/m.test(storageActionsSrc), false, 'storage-guard-actions.mjs must lazily import conversation-archive.mjs');
+  assert.equal(/^import .*conversation-archive\.mjs/m.test(storageCoordSrc), false, 'storage-guard-coordinator.mjs must lazily import conversation-archive.mjs');
+  assert.ok(mainSrc.indexOf('module.enableCompileCache') < mainSrc.indexOf("import('../../src/daemon/index.mjs')"), 'main.mjs must enable compile-cache BEFORE dynamically importing src/daemon/index.mjs');
 
-  // 2) Synchronous stop() flush & detached archive spawn BEFORE any microtask/await completes
+  // 2) Pre-warmed synchronous stop() flush & detached archive spawn BEFORE any microtask/await completes
+  const { ensureConversationArchive } = await import('../src/daemon/storage-guard-actions.mjs');
+  await ensureConversationArchive();
   const tmpRoot = mkTmp('prism-sync-stop-');
   try {
     const convDir = path.join(tmpRoot, 'conversations');

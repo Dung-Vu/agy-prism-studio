@@ -12,15 +12,15 @@ Tài liệu này quy định các nguyên tắc kỹ thuật cốt lõi khi phá
   - `src/daemon/` và `src/security/` dùng `.mjs`.
   - Không dùng `require('*.mjs')` đồng bộ từ `.cjs`, không dùng prototype mixin (`Object.assign(*.prototype, ...)`).
   - File mới tạo giữ gọn `<= 800` dòng và `<= 40 KB`; không làm phình các file cũ trong `LEGACY_SIZE_RATCHET`.
-- **Đăng ký kênh tập trung**: Mọi kênh nạp theo nhu cầu (`Ch2–Ch17`) khai báo duy nhất tại [`src/channels/registry.cjs`](./src/channels/registry.cjs) và hàm dọn dẹp tại [`src/channels/channel-teardowns.cjs`](./src/channels/channel-teardowns.cjs). Khi tắt phải đảm bảo `0 B` nạp vào trang.
+- **Đăng ký kênh tập trung**: Mọi kênh nạp theo nhu cầu (`15` kênh: `Ch2–Ch3`, `Ch6–Ch18`, bao gồm `Ch18 rippleEngine`) khai báo duy nhất tại [`src/channels/registry.cjs`](./src/channels/registry.cjs) và hàm dọn dẹp tại [`src/channels/channel-teardowns.cjs`](./src/channels/channel-teardowns.cjs). Khi tắt phải đảm bảo `0 B` nạp vào trang.
 - **Ngân sách bundle**: `Ch1` (`auto` / `vi` / `en`) `< 390,000 B` (`<= 389,200 B`), `configRefresh < 4,096 B`, từng kênh không vượt `budgetBytes`.
-- **Đồng bộ cấu hình**: Mọi khóa cấu hình khai báo tại [`src/config/schema.cjs`](./src/config/schema.cjs) và đồng bộ 100% với [`config.example.json`](./config.example.json), C# (`installer/common/CdpClient.cs`) và Swift (`installer/macos/Common/CdpClient.swift`).
+- **Đồng bộ cấu hình & manifest**: Mọi khóa cấu hình khai báo tại [`src/config/schema.cjs`](./src/config/schema.cjs) và đồng bộ 100% với [`config.example.json`](./config.example.json), C# (`installer/common/CdpClient.cs`, `RuntimeChannels.cs`) và Swift (`installer/macos/Common/CdpClient.swift`, `RuntimeChannels.swift` — gồm `Ch18 rippleEngine`); danh sách bảo toàn và `PURGE_DATA_FILES` đồng bộ giữa [`src/platform/install-manifest.cjs`](./src/platform/install-manifest.cjs) với `installer/common/InstallManifest.cs` và `installer/macos/Common/InstallManifest.swift`.
 
 ---
 
 ## 2. Quy tắc bảo mật & an toàn với Antigravity
 
-- **Chỉ dùng CDP trong danh sách trắng**: `Page.*`, `Runtime.*`, `Target.*`, `Browser.close` (riêng `scripts/probe-host-compat.mjs` được phép dùng `Performance.enable` / `Performance.getMetrics` chỉ đọc).
+- **Chỉ dùng CDP trong danh sách trắng**: `Page.*`, `Runtime.*`, `Target.*`, `Browser.close` (riêng `scripts/probe-host-compat.mjs` chỉ dùng `Runtime.evaluate` chỉ đọc để dò selector DOM).
 - **Không chạm vào `app.asar` và cơ sở dữ liệu `.db` / `state.vscdb`** của Antigravity.
 - **0 `innerHTML` / `outerHTML` / `insertAdjacentHTML`** ở mã chạy thực tế.
 - **CSS sạch**: 0 `:has(`, 100% ASCII trong `style.css`.
@@ -32,8 +32,8 @@ Tài liệu này quy định các nguyên tắc kỹ thuật cốt lõi khi phá
 
 ## 3. Ngôn ngữ & trải nghiệm giao diện
 
-- **Song ngữ `vi + en`**: Tiếng Việt (`vi`) là ngôn ngữ hiển thị mặc định và duy nhất trong menu chọn ngôn ngữ; tiếng Anh (`en`) là ngôn ngữ nguồn và dự phòng/khôi phục gốc.
-- **0 ký tự Hán tự (CJK)** trong toàn bộ chuỗi UI/từ điển `vi` & `en`.
+- **Song ngữ `vi + en`**: Tiếng Việt (`vi`) là ngôn ngữ hiển thị mặc định, đồng thời hiển thị cả hai lựa chọn Tiếng Việt (`vi`) và Tiếng Anh (`en`) trong menu chọn ngôn ngữ; tiếng Anh (`en`) là ngôn ngữ nguồn và khôi phục gốc.
+- **0 ký tự CJK** trong toàn bộ mã nguồn, từ điển và test (`Law 9c`).
 - **Trải nghiệm mượt (không tối ưu kiểu cắt giảm chất lượng)**: Giữ nguyên hiệu ứng kính mờ (`backdrop-filter`) và animation GPU mượt ở chế độ mặc định (`balanced`/`quality`); không lạm dụng `content-visibility: auto` làm gãy thanh mã `position: sticky`.
 
 ---

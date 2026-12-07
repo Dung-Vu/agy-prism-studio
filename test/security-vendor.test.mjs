@@ -8,11 +8,11 @@ import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
 
 import {
-  ThoughtTranslatorService,
-  normalizeOpenAiBaseUrl,
-  validateOpenAiBaseUrl,
+  AiProfileStore,
+  normalizeBaseUrl,
+  validateUpstreamUrl,
   isKeylessAllowedEndpoint,
-} from '../vendor/thought-translator/translator-service.mjs';
+} from '../vendor/prompt-suggester/ai-profile-store.mjs';
 import { PromptSuggesterService } from '../vendor/prompt-suggester/suggester-service.mjs';
 import { OmniServer } from '../vendor/omni-viewer/omni-server.mjs';
 import { createLiveHostAdapter } from '../vendor/sidebar-studio/live-host-adapter.mjs';
@@ -461,7 +461,7 @@ test('P1 sidebar-client: bounded FIFO cap (<= 256) and off/destroy clear for res
   h.win.__agPrismSidebar.destroy();
 });
 
-test('P1 translator-service: blocks IPv6/multicast SSRF variants, keeps explicit http/LAN compatibility, preserves baseUrlError, and never leaks 3rd-party API keys to api.openai.com', async () => {
+test('P1 ai-profile-store: blocks IPv6/multicast SSRF variants, enforces fail-closed defaults with opt-in http/LAN compatibility, preserves baseUrlError, and never leaks 3rd-party API keys to api.openai.com', async () => {
   // 1) Cloud metadata / unspecified / link-local / multicast / dangerous ports / non-HTTP(S) schemes are always blocked
   const blockedUrls = [
     'http://169.254.169.254/latest/meta-data/',
@@ -497,21 +497,20 @@ test('P1 translator-service: blocks IPv6/multicast SSRF variants, keeps explicit
   ];
 
   for (const url of blockedUrls) {
-    const check = validateOpenAiBaseUrl(url);
-    assert.equal(check.ok, false, `validateOpenAiBaseUrl must block dangerous URL: ${url}`);
+    const check = validateUpstreamUrl(url, { allowInsecureHttp: true, allowPrivateIp: true });
+    assert.equal(check.ok, false, `validateUpstreamUrl must block dangerous URL even with opt-in: ${url}`);
     assert.equal(isKeylessAllowedEndpoint(url), false, `isKeylessAllowedEndpoint must reject dangerous URL: ${url}`);
-    // Preserves legacy normalizeOpenAiBaseUrl fallback contract
-    assert.equal(normalizeOpenAiBaseUrl(url), 'https://api.openai.com/v1');
+    assert.equal(normalizeBaseUrl(url), 'https://api.openai.com/v1');
   }
 
-  // 2) Loopback allows http:// (insecureHttp: false); explicit public/LAN http:// is allowed by default (insecureHttp: true) unless allowInsecureHttp: false
+  // 2) Loopback allows http:// (insecureHttp: false); non-loopback http:// and private IPs fail closed by default and require explicit opt-in
   const allowedLoopbackUrls = [
     'http://127.0.0.1:11434/v1',
     'http://[::1]:8000/v1',
     'http://localhost:1234/v1',
   ];
   for (const url of allowedLoopbackUrls) {
-    const check = validateOpenAiBaseUrl(url);
+    const check = validateUpstreamUrl(url);
     assert.equal(check.ok, true, `Valid local loopback endpoint should be allowed by default: ${url}`);
     assert.equal(check.insecureHttp, false, `Local loopback must not be flagged insecureHttp: ${url}`);
     assert.equal(isKeylessAllowedEndpoint(url), true, `Valid local loopback endpoint should allow keyless access: ${url}`);
@@ -527,25 +526,24 @@ test('P1 translator-service: blocks IPv6/multicast SSRF variants, keeps explicit
     'http://[fc00::1]:11434/v1',
   ];
   for (const url of nonLoopbackHttpUrls) {
-    const allowedByDefault = validateOpenAiBaseUrl(url);
-    assert.equal(allowedByDefault.ok, true, `Explicit user-provided http:// should be allowed by default: ${url}`);
-    assert.equal(allowedByDefault.insecureHttp, true, `Non-loopback http:// must set insecureHttp: true: ${url}`);
-    const strictBlocked = validateOpenAiBaseUrl(url, { allowInsecureHttp: false });
-    assert.equal(strictBlocked.ok, false, `allowInsecureHttp: false must still block non-loopback http://: ${url}`);
-    assert.equal(strictBlocked.reason, 'insecure-http');
+    const defaultBlocked = validateUpstreamUrl(url);
+    assert.equal(defaultBlocked.ok, false, `Non-loopback http:// or private IP must be blocked by default: ${url}`);
+    const optInAllowed = validateUpstreamUrl(url, { allowInsecureHttp: true, allowPrivateIp: true });
+    assert.equal(optInAllowed.ok, true, `Explicit opt-in should allow http/LAN URL: ${url}`);
+    assert.equal(optInAllowed.insecureHttp, true, `Non-loopback http:// must set insecureHttp: true: ${url}`);
   }
   for (const url of nonLoopbackHttpUrls.slice(2)) {
     assert.equal(isKeylessAllowedEndpoint(url), true, `Private LAN endpoint should still qualify as keyless: ${url}`);
   }
-  // Scheme completion for bare addresses: public domains default to https://; loopback and RFC1918 LAN default to http://
-  assert.equal(validateOpenAiBaseUrl('api.example.com/v1').url, 'https://api.example.com/v1');
-  assert.equal(validateOpenAiBaseUrl('api.example.com/v1').insecureHttp, false);
-  assert.equal(validateOpenAiBaseUrl('localhost.evil.com/v1').url, 'https://localhost.evil.com/v1');
-  assert.equal(validateOpenAiBaseUrl('10.evil.com/v1').url, 'https://10.evil.com/v1');
-  assert.equal(validateOpenAiBaseUrl('192.168.1.20:11434/v1').url, 'http://192.168.1.20:11434/v1');
-  assert.equal(validateOpenAiBaseUrl('10.0.0.8:8000/v1').url, 'http://10.0.0.8:8000/v1');
-  assert.equal(validateOpenAiBaseUrl('172.16.0.5:8000/v1').url, 'http://172.16.0.5:8000/v1');
-  assert.equal(validateOpenAiBaseUrl('localhost:11434/v1').url, 'http://localhost:11434/v1');
+  // Scheme completion for bare addresses: public domains default to https://; loopback and opt-in RFC1918 LAN default to http://
+  assert.equal(validateUpstreamUrl('api.example.com/v1').url, 'https://api.example.com/v1');
+  assert.equal(validateUpstreamUrl('api.example.com/v1').insecureHttp, false);
+  assert.equal(validateUpstreamUrl('localhost.evil.com/v1').url, 'https://localhost.evil.com/v1');
+  assert.equal(validateUpstreamUrl('10.evil.com/v1').url, 'https://10.evil.com/v1');
+  assert.equal(validateUpstreamUrl('192.168.1.20:11434/v1', { allowInsecureHttp: true, allowPrivateIp: true }).url, 'http://192.168.1.20:11434/v1');
+  assert.equal(validateUpstreamUrl('10.0.0.8:8000/v1', { allowInsecureHttp: true, allowPrivateIp: true }).url, 'http://10.0.0.8:8000/v1');
+  assert.equal(validateUpstreamUrl('172.16.0.5:8000/v1', { allowInsecureHttp: true, allowPrivateIp: true }).url, 'http://172.16.0.5:8000/v1');
+  assert.equal(validateUpstreamUrl('localhost:11434/v1').url, 'http://localhost:11434/v1');
 
   // 3) isKeylessAllowedEndpoint must not falsely allow public domains starting with fc/fd
   assert.equal(isKeylessAllowedEndpoint('https://fc2.com/v1'), false);
@@ -554,7 +552,7 @@ test('P1 translator-service: blocks IPv6/multicast SSRF variants, keeps explicit
   assert.equal(isKeylessAllowedEndpoint('https://fd99.example.org/v1'), false);
 
   // 4) Explicit http:// public/LAN channels persist without reverting to OpenAI and never leak 3rd-party keys to api.openai.com
-  const tmpDir = mkRealTempDir('prism-sec-trans-');
+  const tmpDir = mkRealTempDir('prism-sec-aiprof-');
   try {
     const fetchCalls = [];
     const spyFetch = async (url, init) => {
@@ -565,7 +563,7 @@ test('P1 translator-service: blocks IPv6/multicast SSRF variants, keeps explicit
       });
     };
 
-    const svc = new ThoughtTranslatorService({
+    const svc = new AiProfileStore({
       configDir: tmpDir,
       fetchImpl: spyFetch,
       allowInsecureHttp: true,
@@ -598,7 +596,7 @@ test('P1 translator-service: blocks IPv6/multicast SSRF variants, keeps explicit
     assert.equal(savedCompat.profiles[1].baseUrl, 'http://192.168.1.20:11434/v1');
 
     // Reloading persisted config from disk keeps original http:// and LAN URLs without reverting to OpenAI
-    const svcCompatReload = new ThoughtTranslatorService({
+    const svcCompatReload = new AiProfileStore({
       configDir: tmpDir,
       fetchImpl: spyFetch,
       allowInsecureHttp: true,
@@ -615,7 +613,7 @@ test('P1 translator-service: blocks IPv6/multicast SSRF variants, keeps explicit
     assert.equal(fetchCalls[1].url, 'http://192.168.1.20:11434/v1/models');
 
     // PromptSuggesterService reuses the same provider config for public http:// and LAN Ollama
-    const sgSvc = new PromptSuggesterService({ configDir: tmpDir, translatorService: svcCompatReload });
+    const sgSvc = new PromptSuggesterService({ configDir: tmpDir, aiProfileStore: svcCompatReload });
     const sgState = await sgSvc.getPublicState();
     assert.equal(sgState.ok, true);
     assert.equal(sgState.backend.aiReady, true);
@@ -631,7 +629,7 @@ test('P1 translator-service: blocks IPv6/multicast SSRF variants, keeps explicit
     fetchCalls.length = 0;
 
     // Default strict mode (without allowInsecureHttp/allowPrivateIp) fails closed on non-loopback http:// and RFC1918 while allowing loopback Ollama
-    const strictSvc = new ThoughtTranslatorService({
+    const strictSvc = new AiProfileStore({
       configDir: path.join(tmpDir, 'strict-http'),
       fetchImpl: spyFetch,
     });
@@ -664,7 +662,7 @@ test('P1 translator-service: blocks IPv6/multicast SSRF variants, keeps explicit
     assert.equal(tcRes.ok, false);
     assert.match(tcRes.error, /Blocked Base URL/);
 
-    // 4b) Saving a profile with a blocked URL + 3rd-party key surfaces baseUrlError and fails closed without contacting api.openai.com
+    // 4b) Saving a profile with a blocked URL refuses persistence and surfaces error; poisoned disk config loads with baseUrlError and fails closed without hitting api.openai.com
     const blockedSave = svc.saveConfig({
       activeProfileId: 'evil-ssrf',
       profiles: [
@@ -679,26 +677,34 @@ test('P1 translator-service: blocks IPv6/multicast SSRF variants, keeps explicit
     });
     assert.equal(blockedSave.ok, false, 'saveConfig must return ok: false for blocked SSRF URLs instead of swallowing errors');
     assert.match(blockedSave.error, /Blocked Base URL/);
-    assert.match(blockedSave.profiles[0].baseUrlError || '', /Blocked Base URL/);
 
-    const trRes = await svc.translateThought({
-      text: 'Verify third-party API key is never leaked to OpenAI when custom baseUrl is blocked.',
-      mode: 'ai',
-    });
-    assert.equal(trRes.ok, false);
-    assert.match(trRes.error, /Blocked Base URL/);
-
-    // Simulating restart reload from disk must also stay blocked instead of reverting to api.openai.com and keep baseUrlError
-    const svcReloaded = new ThoughtTranslatorService({ configDir: tmpDir, fetchImpl: spyFetch });
+    // Simulate poisoned disk file containing a blocked SSRF URL -> reload must keep baseUrl='' + baseUrlError and fail closed
+    const poisonedDir = path.join(tmpDir, 'poisoned-disk');
+    fs.mkdirSync(poisonedDir, { recursive: true });
+    fs.writeFileSync(
+      path.join(poisonedDir, 'ai-profiles.json'),
+      JSON.stringify({
+        version: 1,
+        activeProfileId: 'evil-ssrf',
+        profiles: [
+          {
+            id: 'evil-ssrf',
+            name: 'Blocked Custom',
+            baseUrl: 'http://169.254.169.254/latest/meta-data/',
+            apiKey: thirdPartyKey,
+            model: 'deepseek-chat',
+          },
+        ],
+      }),
+      'utf8'
+    );
+    const svcReloaded = new AiProfileStore({ configDir: poisonedDir, fetchImpl: spyFetch });
     const reloadedErrCfg = svcReloaded.getSanitizedConfig();
     assert.equal(reloadedErrCfg.profiles[0].baseUrl, '');
     assert.match(reloadedErrCfg.profiles[0].baseUrlError || '', /Blocked Base URL/);
-    const trReloaded = await svcReloaded.translateThought({
-      text: 'Reloaded profile with blocked baseUrl must stay fail-closed without hitting OpenAI.',
-      mode: 'ai',
-    });
-    assert.equal(trReloaded.ok, false);
-    assert.match(trReloaded.error, /Blocked Base URL/);
+    const tcReloaded = await svcReloaded.testConnection({});
+    assert.equal(tcReloaded.ok, false);
+    assert.match(tcReloaded.error, /Blocked Base URL/);
     assert.equal(fetchCalls.length, 0, 'fetchImpl must have 0 calls on blocked URLs and never send 3rd-party keys to api.openai.com');
 
     // 4c) Empty baseUrl explicitly uses the default OpenAI endpoint (regression compatibility)
@@ -859,8 +865,8 @@ test('P2 pulse-dashboard: store LRU preserves processing background sessions & b
   }
 });
 
-test('security-vendor 7: ThoughtTranslatorService _request blocks DNS-rebinding SSRF (direct & HTTP proxy), allows explicit loopback/LAN/http, and forces redirect=error', async () => {
-  const tmpDir = mkRealTempDir('prism-tt-ssrf-');
+test('security-vendor 7: AiProfileStore _request blocks DNS-rebinding SSRF, allows explicit loopback/opt-in LAN/http, and forces redirect=error', async () => {
+  const tmpDir = mkRealTempDir('prism-ai-ssrf-');
   try {
     const blockedIps = [
       { address: '127.0.0.1', family: 4 },
@@ -875,12 +881,11 @@ test('security-vendor 7: ThoughtTranslatorService _request blocks DNS-rebinding 
       { address: '::ffff:127.0.0.1', family: 6 },
     ];
 
-    // 1) Direct DNS rebinding to private/metadata/loopback IPs is always blocked (even with _allowPrivateIp=true), 0 fetch calls
+    // 1) Direct DNS rebinding to private/metadata/loopback IPs is always blocked, 0 fetch calls
     for (const ipEntry of blockedIps) {
       let fetchCalls = 0;
-      const svc = new ThoughtTranslatorService({
+      const svc = new AiProfileStore({
         configFile: path.join(tmpDir, 'direct.json'),
-        cacheFile: path.join(tmpDir, 'direct-cache.json'),
         dnsLookup: async () => [ipEntry],
         fetchImpl: async () => {
           fetchCalls += 1;
@@ -895,34 +900,10 @@ test('security-vendor 7: ThoughtTranslatorService _request blocks DNS-rebinding 
       assert.equal(fetchCalls, 0, `fetchImpl must not execute for rebinding IP ${ipEntry.address}`);
     }
 
-    // 2) HTTP proxy path also re-validates DNS rebinding and blocks private/metadata IPs immediately
-    const proxySvc = new ThoughtTranslatorService({
-      configFile: path.join(tmpDir, 'proxy.json'),
-      cacheFile: path.join(tmpDir, 'proxy-cache.json'),
-      dnsLookup: async () => [{ address: '169.254.169.254', family: 4 }],
-    });
-    let proxyFetchInvoked = false;
-    proxySvc._fetchViaProxy = async () => {
-      proxyFetchInvoked = true;
-      return { ok: true, status: 200, text: async () => '{}' };
-    };
-    await assert.rejects(
-      () =>
-        proxySvc._request(
-          'https://metadata-rebind.evil.example/latest/meta-data/',
-          { method: 'GET' },
-          { proxyMode: 'custom', customProxyUrl: 'http://127.0.0.1:7890' }
-        ),
-      /SSRF|private|loopback|reserved|internal|DNS/i,
-      'DNS rebinding must also be blocked on HTTP proxy path'
-    );
-    assert.equal(proxyFetchInvoked, false, '_fetchViaProxy must not run when DNS resolves to blocked metadata IP');
-
-    // 3) Default strict mode allows loopback Ollama and public https://, blocks non-loopback http:// and RFC1918; opt-in enables LAN/http relays, all with redirect='error'
+    // 2) Default strict mode allows loopback Ollama and public https://, blocks non-loopback http:// and RFC1918; opt-in enables LAN/http relays, all with redirect='error'
     const captured = [];
-    const okSvc = new ThoughtTranslatorService({
+    const okSvc = new AiProfileStore({
       configFile: path.join(tmpDir, 'ok.json'),
-      cacheFile: path.join(tmpDir, 'ok-cache.json'),
       dnsLookup: async (host) =>
         host === 'api.public.example'
           ? [{ address: '93.184.216.34', family: 4 }]
@@ -940,14 +921,13 @@ test('security-vendor 7: ThoughtTranslatorService _request blocks DNS-rebinding 
       headers: { Authorization: 'Bearer sk-secret-token' },
     });
     assert.equal(captured.length, 3);
-    await assert.rejects(() => okSvc._request('http://192.168.1.20:11434/v1/models', { method: 'GET' }), /SSRF|Blocked/i);
+    await assert.rejects(() => okSvc._request('http://192.168.1.20:11434/v1/models', { method: 'GET' }), /SSRF|Blocked|Plaintext http/i);
     const blockedPlainHttp = await okSvc.fetchModels({ baseUrl: 'http://216.36.109.246/v1' });
     assert.equal(blockedPlainHttp.ok, false);
     assert.match(blockedPlainHttp.error, /Plaintext http:\/\/ is blocked/i);
 
-    const optInSvc = new ThoughtTranslatorService({
+    const optInSvc = new AiProfileStore({
       configFile: path.join(tmpDir, 'opt-in.json'),
-      cacheFile: path.join(tmpDir, 'opt-in-cache.json'),
       allowInsecureHttp: true,
       allowPrivateIp: true,
       dnsLookup: async () => [{ address: '127.0.0.1', family: 4 }],
@@ -972,7 +952,7 @@ test('security-vendor 7: ThoughtTranslatorService _request blocks DNS-rebinding 
       'http://[ff02::1]:8000/v1/models',
       'http://[fd00:ec2::254]/latest/meta-data/',
     ]) {
-      await assert.rejects(() => okSvc._request(badDirect, { method: 'GET' }), /SSRF|Blocked/i);
+      await assert.rejects(() => okSvc._request(badDirect, { method: 'GET' }), /SSRF|Blocked|Plaintext http/i);
       await assert.rejects(() => optInSvc._request(badDirect, { method: 'GET' }), /SSRF|Blocked/i);
     }
   } finally {
@@ -980,53 +960,36 @@ test('security-vendor 7: ThoughtTranslatorService _request blocks DNS-rebinding 
   }
 });
 
-test('security-vendor 8: ThoughtTranslatorService _persistStore and _flushCacheToDisk reject symlink/junction paths and write atomically', () => {
-  const tmpDir = mkRealTempDir('prism-tt-atomic-');
+test('security-vendor 8: AiProfileStore _persistStore rejects symlink/junction paths and writes atomically', () => {
+  const tmpDir = mkRealTempDir('prism-ai-atomic-');
   try {
     // 1) Normal atomic disk persistence verification
     const cleanDir = path.join(tmpDir, 'clean');
-    const configFile = path.join(cleanDir, 'thought-translator.json');
-    const cacheFile = path.join(cleanDir, 'thought-translator-cache.json');
-    const svc = new ThoughtTranslatorService({ configFile, cacheFile });
-    const persisted = svc._persistStore({ ...svc._config, model: 'gpt-4o-mini' });
+    const configFile = path.join(cleanDir, 'ai-profiles.json');
+    const svc = new AiProfileStore({ configFile });
+    const persisted = svc._persistStore({ ...svc.loadStore(), activeProfileId: 'default' });
     assert.equal(persisted?.ok, true);
     assert.equal(fs.existsSync(configFile), true);
-    assert.equal(JSON.parse(fs.readFileSync(configFile, 'utf8')).model, 'gpt-4o-mini');
-
-    svc.memCache.set('k-atomic', 'Kiểm tra ghi nguyên tử');
-    svc._flushCacheToDisk();
-    assert.equal(fs.existsSync(cacheFile), true);
-    assert.match(fs.readFileSync(cacheFile, 'utf8'), /Kiểm tra ghi nguyên tử/);
+    assert.equal(JSON.parse(fs.readFileSync(configFile, 'utf8')).activeProfileId, 'default');
 
     // 2) Must reject writes when parent directory is a symlink/junction without touching decoy files in target dir
     const victimDir = path.join(tmpDir, 'victim-real');
     fs.mkdirSync(victimDir, { recursive: true });
-    const victimStore = path.join(victimDir, 'store.json');
-    const victimCache = path.join(victimDir, 'cache.json');
+    const victimStore = path.join(victimDir, 'ai-profiles.json');
     fs.writeFileSync(victimStore, '{"sentinel":"do-not-touch"}\n', 'utf8');
-    fs.writeFileSync(victimCache, '{"sentinel":"cache-untouched"}\n', 'utf8');
 
     const linkDir = path.join(tmpDir, 'link-dir');
     fs.symlinkSync(victimDir, linkDir, process.platform === 'win32' ? 'junction' : 'dir');
 
-    const linkSvc = new ThoughtTranslatorService({
-      configFile: path.join(linkDir, 'store.json'),
-      cacheFile: path.join(linkDir, 'cache.json'),
+    const linkSvc = new AiProfileStore({
+      configFile: path.join(linkDir, 'ai-profiles.json'),
     });
-    const storeWriteRes = linkSvc._persistStore({ ...linkSvc._config, model: 'evil-overwrite' });
+    const storeWriteRes = linkSvc._persistStore({ version: 1, activeProfileId: 'evil', profiles: [] });
     assert.equal(Boolean(storeWriteRes?.ok), false, '_persistStore must refuse writing through symlink/junction path');
     assert.equal(
       JSON.parse(fs.readFileSync(victimStore, 'utf8')).sentinel,
       'do-not-touch',
       'Victim store file must remain untouched'
-    );
-
-    linkSvc.memCache.set('k-evil', 'evil');
-    linkSvc._flushCacheToDisk();
-    assert.equal(
-      JSON.parse(fs.readFileSync(victimCache, 'utf8')).sentinel,
-      'cache-untouched',
-      '_flushCacheToDisk must refuse writing through symlink/junction path'
     );
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
@@ -1181,7 +1144,7 @@ test('security-vendor 10: effort-slider upstream-client dumpTrace redacts Window
   assert.match(copiedText, /<USER_HOME>/, 'Redacted trace must contain <USER_HOME> placeholder');
 });
 
-test('security-vendor 11: Static test-hygiene gate forbids unsafe ThoughtTranslatorService constructions across test/*.test.mjs', () => {
+test('security-vendor 11: Static test-hygiene gate forbids unsafe AiProfileStore constructions across test/*.test.mjs', () => {
   const testDir = path.join(ROOT_DIR, 'test');
   const testFiles = fs
     .readdirSync(testDir)
@@ -1196,7 +1159,7 @@ test('security-vendor 11: Static test-hygiene gate forbids unsafe ThoughtTransla
       .replace(/(["'`])(?:\\.|(?!\1)[^\\\n])*\1/g, (m) => m[0] + ' '.repeat(Math.max(0, m.length - 2)) + m[0]);
 
   const violations = [];
-  const ctorRe = /\bnew\s+ThoughtTranslatorService\s*\(/g;
+  const ctorRe = /\b(?:new\s+AiProfileStore|createAiProfileStore)\s*\(/g;
 
   for (const file of testFiles) {
     const raw = fs.readFileSync(path.join(testDir, file), 'utf8');
@@ -1215,10 +1178,10 @@ test('security-vendor 11: Static test-hygiene gate forbids unsafe ThoughtTransla
       const argText = clean.slice(m.index + m[0].length, idx - 1);
       const lineNo = raw.slice(0, m.index).split(/\r?\n/).length;
       if (/\bstorePath\b/.test(argText)) {
-        violations.push(`${file}:${lineNo} passes invalid option storePath (must use configFile/configDir/homeDir)`);
+        violations.push(`${file}:${lineNo} passes invalid option storePath (must use configPath/configFile/configDir/homeDir)`);
       }
-      if (!/\b(?:configFile|configDir|homeDir)\b/.test(argText)) {
-        violations.push(`${file}:${lineNo} omits configFile/configDir/homeDir isolation (risk of overwriting ~/.gemini/config/agy-prism-studio-thought.json)`);
+      if (!/\b(?:configPath|configFile|configDir|homeDir)\b/.test(argText)) {
+        violations.push(`${file}:${lineNo} omits configPath/configFile/configDir/homeDir isolation (risk of overwriting user ai-profiles.json)`);
       }
     }
   }
@@ -1226,203 +1189,6 @@ test('security-vendor 11: Static test-hygiene gate forbids unsafe ThoughtTransla
   assert.deepEqual(
     violations,
     [],
-    `Unsafe ThoughtTranslatorService test constructions detected:\n${violations.join('\n')}`
+    `Unsafe AiProfileStore test constructions detected:\n${violations.join('\n')}`
   );
-});
-
-test('security-vendor 12: thought-settings-ui preserves explicit http:// URLs and surfaces baseUrlError instead of reverting to api.openai.com', async () => {
-  const uiCode = fs.readFileSync(
-    path.join(ROOT_DIR, 'vendor', 'thought-translator', 'thought-settings-ui.js'),
-    'utf8'
-  );
-  const tmpDir = mkRealTempDir('prism-tt-ui-err-');
-  try {
-    const svc = new ThoughtTranslatorService({ configDir: tmpDir, allowInsecureHttp: true });
-    const listeners = new Map();
-    const makeEl = (tag) => {
-      const attrs = new Map();
-      const children = [];
-      const el = {
-        nodeType: 1,
-        tagName: String(tag || 'div').toUpperCase(),
-        className: '',
-        type: '',
-        value: '',
-        placeholder: '',
-        hidden: false,
-        disabled: false,
-        isConnected: true,
-        style: {},
-        children,
-        get firstChild() {
-          return children[0] || null;
-        },
-        set textContent(v) {
-          this._text = String(v ?? '');
-          children.length = 0;
-        },
-        get textContent() {
-          return this._text ?? children.map((c) => c.textContent).join('');
-        },
-        setAttribute(k, v) {
-          attrs.set(k, String(v));
-        },
-        getAttribute(k) {
-          return attrs.has(k) ? attrs.get(k) : null;
-        },
-        hasAttribute(k) {
-          return attrs.has(k);
-        },
-        removeAttribute(k) {
-          attrs.delete(k);
-        },
-        toggleAttribute(k, force) {
-          const next = force === undefined ? !attrs.has(k) : Boolean(force);
-          if (next) attrs.set(k, '');
-          else attrs.delete(k);
-          return next;
-        },
-        classList: {
-          add() {},
-          remove() {},
-          toggle() {},
-          contains: () => false,
-        },
-        appendChild(c) {
-          c.parentElement = el;
-          children.push(c);
-          return c;
-        },
-        insertBefore(c, ref) {
-          c.parentElement = el;
-          const i = ref ? children.indexOf(ref) : -1;
-          if (i >= 0) children.splice(i, 0, c);
-          else children.push(c);
-          return c;
-        },
-        removeChild(c) {
-          const i = children.indexOf(c);
-          if (i >= 0) children.splice(i, 1);
-          c.parentElement = null;
-        },
-        remove() {
-          if (el.parentElement) el.parentElement.removeChild(el);
-        },
-        addEventListener(type, fn) {
-          if (!listeners.has(el)) listeners.set(el, new Map());
-          listeners.get(el).set(type, fn);
-        },
-        querySelector(sel) {
-          const m = /^\[data-testid="([^"]+)"\]$/.exec(sel);
-          if (!m) return null;
-          const walk = (n) => {
-            if (n.getAttribute?.('data-testid') === m[1]) return n;
-            for (const ch of n.children || []) {
-              const hit = walk(ch);
-              if (hit) return hit;
-            }
-            return null;
-          };
-          return walk(el);
-        },
-        querySelectorAll() {
-          return [];
-        },
-      };
-      return el;
-    };
-
-    const mkEl = (tag, cls, txt) => {
-      const el = makeEl(tag);
-      if (cls) el.className = cls;
-      if (txt !== undefined && txt !== null) el.textContent = String(txt);
-      return el;
-    };
-    const doc = {
-      documentElement: makeEl('html'),
-      body: makeEl('body'),
-      createElement: makeEl,
-      querySelector: () => null,
-      querySelectorAll: () => [],
-    };
-    const api = {
-      getConfig: async () => svc.getSanitizedConfig(),
-      saveConfig: async (payload) => svc.saveConfig(payload),
-      testConnection: async (payload) => svc.testConnection(payload),
-      fetchModels: async (payload) => svc.fetchModels(payload),
-      scan() {},
-    };
-    const win = {
-      document: doc,
-      __agPrismThought: api,
-      URL,
-      setTimeout,
-      clearTimeout,
-    };
-    const ctx = vm.createContext({
-      window: win,
-      document: doc,
-      globalThis: win,
-      URL,
-      console,
-      setTimeout,
-      clearTimeout,
-      Promise,
-      Object,
-      Array,
-      Map,
-      Set,
-      Number,
-      String,
-      Boolean,
-      RegExp,
-      Error,
-      Date,
-      Math,
-      JSON,
-    });
-    ctx.globalThis = ctx;
-    vm.runInContext(uiCode, ctx);
-
-    const uiMod = ctx.__agPrismThoughtSettingsUi || win.__agPrismThoughtSettingsUi;
-    const handle = uiMod.createThoughtAiConfigBox({
-      mkEl,
-      btnClass: 'ag-cs-thought-btn',
-      ui: {},
-      lang: 'zh-CN',
-      getMode: () => 'ai',
-      runGuardedMut: (fn) => fn(),
-    });
-    await new Promise((r) => setTimeout(r, 20));
-
-    const urlInput = handle.box.querySelector('[data-testid="thought-base-url"]');
-    const saveBtn = handle.box.querySelector('[data-testid="thought-save-btn"]');
-    const statusEl = handle.box.querySelector('[data-testid="thought-status-badge"]');
-    assert.ok(urlInput && saveBtn && statusEl, 'Expected URL input, save button, and status element');
-
-    // 1) Saving a valid public http:// relay preserves the original URL instead of reverting to api.openai.com
-    urlInput.value = 'http://216.36.109.246/v1';
-    listeners.get(urlInput).get('input')({});
-    listeners.get(saveBtn).get('click')({});
-    await new Promise((r) => setTimeout(r, 20));
-    assert.equal(urlInput.value, 'http://216.36.109.246/v1');
-    assert.equal(statusEl.getAttribute('data-state'), 'ok');
-
-    // 2) Saving a blocked SSRF URL displays the real error and never reverts to api.openai.com
-    urlInput.value = 'http://169.254.169.254/latest/meta-data/';
-    listeners.get(urlInput).get('input')({});
-    listeners.get(saveBtn).get('click')({});
-    await new Promise((r) => setTimeout(r, 20));
-    assert.equal(statusEl.getAttribute('data-state'), 'err');
-    assert.match(statusEl.textContent, /Blocked Base URL/);
-    assert.notEqual(urlInput.value, 'https://api.openai.com/v1');
-
-    // 3) Cold-reloading blocked config does not revert to api.openai.com and immediately surfaces baseUrlError
-    await handle.reloadConfig();
-    assert.equal(urlInput.value, '', 'Reloaded profile with baseUrlError must not silently revert to api.openai.com');
-    assert.equal(statusEl.getAttribute('data-state'), 'err');
-    assert.match(statusEl.textContent, /Blocked Base URL/);
-  } finally {
-    fs.rmSync(tmpDir, { recursive: true, force: true });
-  }
 });

@@ -96,7 +96,6 @@ function createMockCdpServer() {
       } else if (
         expr.includes('const targetHash =') &&
         (expr.includes('__agPrismInlineDiff') ||
-          expr.includes('__agPrismThoughtSettingsUi') ||
           expr.includes('__agPrismTelemetry') ||
           expr.includes('__agPrismEffortSlider') ||
           expr.includes('__agPrismHostEnhancer') ||
@@ -109,7 +108,7 @@ function createMockCdpServer() {
           },
         };
       } else if (
-        (expr.includes('delete window.__agPrismInlineDiff') || expr.includes('delete window.__agPrismThoughtSettingsUi')) &&
+        expr.includes('delete window.__agPrismInlineDiff') &&
         expr.includes("status: 'off'") &&
         !expr.includes('const targetHash =')
       ) {
@@ -121,7 +120,7 @@ function createMockCdpServer() {
         };
       } else if (
         expr.includes('window.__agPrismRepoBridge') &&
-        expr.includes('window.__agPrismThoughtBridge') &&
+        expr.includes('window.__agPrismUsageBridge') &&
         !expr.includes('globalThis.__agCsUiMain')
       ) {
         result = {
@@ -353,27 +352,13 @@ test('macOS Swift installer & LaunchAgent contracts enforce KeepAlive <true/>, n
   assert.ok(watcherSwift.includes('isNativeDaemonAlive'), 'macOS Watcher politely yields when native Sidecar daemon is alive');
   assert.ok(watcherSwift.includes('patch-batch'), 'macOS Watcher supports patch-batch atomic config updates');
   assert.ok(cdpSwift.includes('bundleUnchanged'), 'macOS CdpClient implements bundleUnchanged -> refreshConfig fast path');
-  assert.ok(cdpSwift.includes('__agPrismThought?.sync?.(effectiveCfg)'), 'macOS CdpClient syncs __agPrismThought');
   assert.ok(cdpSwift.includes('isEligibleTarget'), 'macOS CdpClient filters non-host preview targets via isEligibleTarget');
   assert.ok(cdpSwift.includes('reconcileConfigAliases'), 'macOS CdpClient reconciles canonical & legacy config aliases');
   assert.ok(cdpSwift.includes('__fromFile'), 'macOS CdpClient marks file-driven config refresh with __fromFile');
   assert.ok(watcherSwift.includes('isTrustedMainFrameBinding'), 'macOS Watcher isolates privileged CDP bindings to top-level frame');
 
-  // Channel 5 (thought-translator on-demand injection) & stripForeignMount full-module destroy parity
-  assert.ok(cdpSwift.includes('static func shouldEnableThought('), 'macOS CdpClient implements shouldEnableThought');
-  assert.ok(cdpSwift.includes('static func buildThoughtExpression('), 'macOS CdpClient implements buildThoughtExpression');
-  assert.ok(cdpSwift.includes('static let thoughtRemoveExpression'), 'macOS CdpClient defines thoughtRemoveExpression');
-  assert.ok(cdpSwift.includes('vendor/thought-translator/thought-client.js'), 'macOS CdpClient loads thought-client.js');
-  assert.ok(cdpSwift.includes('vendor/thought-translator/thought-settings-ui.js'), 'macOS CdpClient loads thought-settings-ui.js');
-  assert.ok(cdpSwift.includes('resolveSafePluginFile'), 'macOS CdpClient validates thought asset paths safely');
-
-  const thoughtRemoveMatch = cdpSwift.match(/static let thoughtRemoveExpression:\s*String\s*=\s*"""\r?\n([\s\S]*?)\r?\n\s*"""/);
-  assert.ok(thoughtRemoveMatch, 'macOS CdpClient thoughtRemoveExpression literal must be parseable');
-  const swiftThoughtRemoveJs = thoughtRemoveMatch[1];
-  assert.doesNotThrow(() => new vm.Script(swiftThoughtRemoveJs), 'macOS thoughtRemoveExpression must be valid JS');
-  assert.ok(swiftThoughtRemoveJs.includes('window.__agPrismThought?.destroy?.()'));
-  assert.ok(swiftThoughtRemoveJs.includes('prism-thought-ai-config'));
-  assert.ok(swiftThoughtRemoveJs.includes('delete window.__agPrismThoughtSettingsUi'));
+  // Safe plugin path validation & stripForeignMount full-module destroy parity
+  assert.ok(cdpSwift.includes('resolveSafePluginFile'), 'macOS CdpClient validates plugin asset paths safely');
 
   const stripMatch = cdpSwift.match(/const stripForeignMount = \(\) => \{[\s\S]*?sb\.append\("    \};\\n"\)/);
   assert.ok(stripMatch, 'macOS CdpClient must define stripForeignMount');
@@ -391,21 +376,17 @@ test('macOS Swift installer & LaunchAgent contracts enforce KeepAlive <true/>, n
   assert.ok(stripBlock.includes('delete window.__agPrismOmni'), 'macOS stripForeignMount clears window.__agPrismOmni');
   assert.ok(stripBlock.includes('delete window.__agPrism;'), 'macOS stripForeignMount clears window.__agPrism');
 
-  assert.ok(watcherSwift.includes('var thoughtScriptId: String?'), 'macOS Watcher tracks thoughtScriptId per page');
-  assert.ok(watcherSwift.includes('CdpHelper.shouldEnableThought('), 'macOS Watcher checks shouldEnableThought before injecting Channel 5');
-  assert.ok(watcherSwift.includes('CdpHelper.buildThoughtExpression('), 'macOS Watcher builds Channel 5 thought expression on demand');
-  assert.ok(watcherSwift.includes('CdpHelper.thoughtRemoveExpression'), 'macOS Watcher cleans up Channel 5 with thoughtRemoveExpression when disabled');
   const stampMatch = watcherSwift.match(/private func computeDirStamp\(\)[\s\S]*?\n    \}/);
   assert.ok(stampMatch, 'macOS Watcher defines computeDirStamp()');
-  assert.ok(stampMatch[0].includes('vendor/thought-translator/thought-client.js'), 'macOS Watcher computeDirStamp scans thought-client.js');
-  assert.ok(stampMatch[0].includes('vendor/thought-translator/thought-settings-ui.js'), 'macOS Watcher computeDirStamp scans thought-settings-ui.js');
+  assert.ok(stampMatch[0].includes('vendor/omni-viewer/omni-client.js'), 'macOS Watcher computeDirStamp scans omni-client.js');
+  assert.ok(stampMatch[0].includes('vendor/inline-diff/inline-diff-client.js'), 'macOS Watcher computeDirStamp scans inline-diff-client.js');
 
   const buildMacosSrc = fs.readFileSync(path.join(ROOT_DIR, 'scripts', 'build-macos.mjs'), 'utf8');
   assert.ok(buildMacosSrc.includes('collectNativePluginEntries'), 'macOS app payload must bundle native-plugin Sidecar directory');
   assert.ok(buildMacosSrc.includes('collectOptionalOmniTopEntries'), 'macOS app payload must bundle top-level omni-client.js');
   assert.ok(buildMacosSrc.includes("'-volname', 'AGY Prism Studio'"), 'macOS DMG volume name must be AGY Prism Studio');
 
-  // SetFix #5 & #7b: Swift reconcileConfigAliases parity & buildConfigRefreshExpression thoughtView off removal
+  // SetFix #5 & #7b: Swift reconcileConfigAliases parity & buildConfigRefreshExpression refresh parity
   const reconcileMatch = cdpSwift.match(/static func reconcileConfigAliases\([\s\S]*?\n    \}/);
   assert.ok(reconcileMatch, 'macOS CdpClient must define reconcileConfigAliases');
   const reconcileBlock = reconcileMatch[0];
@@ -419,29 +400,19 @@ test('macOS Swift installer & LaunchAgent contracts enforce KeepAlive <true/>, n
   assert.ok(refreshFnMatch, 'macOS CdpClient must define buildConfigRefreshExpression');
   const refreshFnBlock = refreshFnMatch[0];
   assert.ok(
-    refreshFnBlock.includes("effectiveCfg.thoughtTranslate !== 'off'") &&
-      refreshFnBlock.includes("removeAttribute('data-ag-prism-thought-view')"),
-    'Swift buildConfigRefreshExpression must remove data-ag-prism-thought-view when thoughtTranslate is off'
+    refreshFnBlock.includes("de.setAttribute('data-ag-prism-sidebar-studio'"),
+    'Swift buildConfigRefreshExpression must sync data-ag-prism-sidebar-studio'
   );
-  // Extract the JS lines emitted for document.documentElement thoughtView sync and verify in VM
-  const tvJsSnippet = `((effectiveCfg) => {
-    if (document.documentElement) {
-      if (effectiveCfg && effectiveCfg.thoughtTranslate && effectiveCfg.thoughtTranslate !== 'off') document.documentElement.setAttribute('data-ag-prism-thought-view', effectiveCfg.thoughtView === 'bilingual' ? 'bilingual' : 'immersive');
-      else document.documentElement.removeAttribute('data-ag-prism-thought-view');
-    }
-  })`;
-  const swiftAttrs = new Map([['data-ag-prism-thought-view', 'bilingual']]);
-  const swiftHtml = {
-    hasAttribute: (k) => swiftAttrs.has(k),
-    getAttribute: (k) => (swiftAttrs.has(k) ? swiftAttrs.get(k) : null),
-    setAttribute: (k, v) => swiftAttrs.set(k, String(v)),
-    removeAttribute: (k) => swiftAttrs.delete(k),
-  };
-  const runThoughtSync = vm.runInNewContext(tvJsSnippet, { document: { documentElement: swiftHtml } });
-  runThoughtSync({ thoughtTranslate: 'off', thoughtView: 'bilingual' });
-  assert.equal(swiftHtml.hasAttribute('data-ag-prism-thought-view'), false);
-  runThoughtSync({ thoughtTranslate: 'machine', thoughtView: 'bilingual' });
-  assert.equal(swiftHtml.getAttribute('data-ag-prism-thought-view'), 'bilingual');
+  assert.equal(
+    refreshFnBlock.includes("setAttribute('data-ag-prism-thought-view'"),
+    false,
+    'Swift buildConfigRefreshExpression must not set retired data-ag-prism-thought-view'
+  );
+  assert.ok(
+    cdpSwift.includes("de.removeAttribute('data-ag-prism-thought-view')") &&
+      cdpSwift.includes("de.removeAttribute('data-ag-prism-host-i18n')"),
+    'Swift mount must defensively clear stale data-ag-prism-thought-view and data-ag-prism-host-i18n'
+  );
 });
 
 test('macOS main.swift P1-4: normalizes /tmp & /var system symlink prefixes and fails closed on non-ENOENT attributesOfItem errors', () => {
@@ -1220,7 +1191,7 @@ test('macOS Cold-start event-driven Launch Guard (default-on with opt-out): Laun
   assert.ok(buildMacosSrc.includes('LaunchGuard.swift'), 'build-macos.mjs compiles LaunchGuard.swift into watcher & setup');
   assert.ok(buildMacosSrc.includes("frameworks: ['AppKit']"), 'build-macos.mjs links AppKit for watcher binary');
 
-  // 7) CdpClient.swift string validator (custom fonts) & optional Ch5 tool-step-verbs.js prepend parity
+  // 7) CdpClient.swift string validator (custom fonts) parity
   assert.ok(
     cdpSwift.includes('if ruleStr == "string"') &&
       cdpSwift.includes('sv.utf16.count <= 160') &&
@@ -1229,11 +1200,6 @@ test('macOS Cold-start event-driven Launch Guard (default-on with opt-out): Laun
       cdpSwift.includes('"\\r"') &&
       cdpSwift.includes('"\\n"'),
     'CdpClient.swift validateConfigEntry must validate string rule (<=160 chars, no NUL/CR/LF via unicodeScalars)'
-  );
-  assert.ok(
-    cdpSwift.includes('vendor/thought-translator/tool-step-verbs.js') &&
-      cdpSwift.includes('verbsSource + ";\\n" + rawClientSource'),
-    'CdpClient.swift buildThoughtExpression must safely prepend optional tool-step-verbs.js before thought-client.js'
   );
 });
 
@@ -1378,4 +1344,111 @@ test('macOS Swift P0/P1/P2 audit regressions: legacy obsidian-prism launcher/cle
   // P1 #10: release.yml verifies tag matches package.json version
   assert.ok(releaseYml.includes('Verify release tag matches package.json version'));
   assert.ok(releaseYml.includes('v${PKG_VER}') && releaseYml.includes('${TAG_NAME}'));
+
+  // Phase 4 macOS Swift parity: chatFont schema (no harmony), stale host-i18n attribute cleanup, copy, motionLevel=ultra, UI accent & button labels, release.yml AGY Dock removal
+  assert.equal(cdpSwift.includes(',harmony,'), false, 'CdpClient.swift chatFont schema must exclude harmony');
+  assert.ok(cdpSwift.includes('Bootstrapped AGY Prism Studio Sidecar Daemon'), 'CdpClient.swift must use AGY Prism Studio Sidecar Daemon copy');
+  assert.equal(cdpSwift.includes('5-channel Sidecar Daemon'), false, 'CdpClient.swift must remove stale 5-channel Sidecar Daemon text');
+  assert.ok(
+    cdpSwift.includes("de.removeAttribute('data-ag-prism-host-i18n')"),
+    'CdpClient.swift mount must defensively clear stale data-ag-prism-host-i18n'
+  );
+  assert.equal(cdpSwift.includes("window.__agPrismHostI18n?.setMode?.('off')"), false, 'CdpClient.swift must not keep legacy setMode(off) call');
+  assert.ok(setupSwift.includes('activeCfg["motionLevel"]?.stringValue ?? "ultra"'), 'macOS Setup motionLevel fallback must be ultra');
+  assert.ok(setupSwift.includes('Self.srgb(96, 165, 250)'), 'macOS Setup subtitle must use blue accent');
+  assert.ok(setupSwift.includes('Self.srgb(37, 99, 235)'), 'macOS Setup primary button must use blue accent');
+  assert.equal(setupSwift.includes('Self.srgb(217, 119, 87)'), false, 'macOS Setup must remove legacy terracotta accent');
+  assert.ok(setupSwift.includes('InstallerI18n.tr("Gỡ & Đặt lại", "Uninstall & Reset")'), 'macOS Setup must align Uninstall & Reset button label');
+  assert.ok(setupSwift.includes('InstallerI18n.tr("Mở thư mục config", "Open Config Dir")'), 'macOS Setup must align Open Config Dir button label');
+  assert.equal(releaseYml.includes('build-agy-dock-zip'), false, 'release.yml must remove AGY Dock zip step');
+});
+
+test('Audit #6, #7, #8, #9 & #22 regressions: macOS Watcher dir stamp, Setup --help/uiLang/Palette, CdpClient __agPrismCssMgr/bridges & teardown parity', () => {
+  const watcherSwift = fs.readFileSync(path.join(ROOT_DIR, 'installer/macos/Watcher/main.swift'), 'utf8');
+  const setupSwift = fs.readFileSync(path.join(ROOT_DIR, 'installer/macos/Setup/main.swift'), 'utf8');
+  const winSetupCs = fs.readFileSync(path.join(ROOT_DIR, 'installer/setup/Program.cs'), 'utf8');
+  const cdpSwift = fs.readFileSync(path.join(ROOT_DIR, 'installer/macos/Common/CdpClient.swift'), 'utf8');
+  const cdpCs = fs.readFileSync(path.join(ROOT_DIR, 'installer/common/CdpClient.cs'), 'utf8');
+  const chTeardownSrc = fs.readFileSync(path.join(ROOT_DIR, 'src/channels/channel-teardowns.cjs'), 'utf8');
+  const teardownSrc = fs.readFileSync(path.join(ROOT_DIR, 'src/channels/teardown.cjs'), 'utf8');
+
+  // #6: macOS Watcher computeDirStamp watches vendor clients and RuntimeChannelFallback.watchedRelPaths
+  const stampMatch = watcherSwift.match(/func computeDirStamp\([\s\S]*?\n\}/);
+  assert.ok(stampMatch, 'Watcher/main.swift must define computeDirStamp()');
+  assert.ok(
+    stampMatch[0].includes('"vendor/inline-diff/inline-diff-client.js"') &&
+      stampMatch[0].includes('RuntimeChannelFallback.watchedRelPaths'),
+    'macOS Watcher computeDirStamp must track inline-diff-client.js and RuntimeChannelFallback.watchedRelPaths'
+  );
+
+  // #7 & #22: macOS Setup supports --help/-h, emits uiLang in status JSON, uses Palette= in English summary, and falls back language to "vi"
+  assert.ok(setupSwift.includes('var showHelp = false') && setupSwift.includes('a == "--help" || a == "-h"'), 'macOS Setup must parse --help / -h');
+  assert.ok(setupSwift.includes('func buildInstallerHelpText()'), 'macOS Setup must define buildInstallerHelpText()');
+  assert.ok(setupSwift.includes('"uiLang": .string(InstallerI18n.currentLanguage)'), 'macOS Setup status JSON must emit uiLang');
+  assert.ok(setupSwift.includes('Lang=\\(lang) | Palette=\\(palette)'), 'macOS Setup English summary must use Palette=');
+  assert.ok(setupSwift.includes('activeCfg["language"]?.stringValue ?? "vi"'), 'macOS Setup summary language fallback must be "vi"');
+  assert.ok(winSetupCs.includes('activeCfg.ContainsKey("language") ? activeCfg["language"] : "vi"'), 'Windows Setup summary language fallback must be "vi"');
+
+  // #8: CdpClient.swift & CdpClient.cs parity for __agPrismCssMgr (adoptedStyleSheets) & renderer bridges
+  for (const [label, src] of [
+    ['CdpClient.swift', cdpSwift],
+    ['CdpClient.cs', cdpCs],
+  ]) {
+    assert.ok(src.includes('__agPrismCssMgr'), `${label} must define __agPrismCssMgr`);
+    assert.ok(src.includes('adoptedStyleSheets') && src.includes('CSSStyleSheet') && src.includes('replaceSync'), `${label} must support constructable adoptedStyleSheets`);
+    for (const bridge of ['__agPrismRepoBridge', '__agPrismUsageBridge', '__agPrismOmniBridge']) {
+      assert.ok(src.includes(bridge), `${label} must handle ${bridge}`);
+    }
+  }
+
+  // #9: Teardown parity for __agPrismResolveInlineDiff (all 4) & defensive prism-thought-general-config cleanup (full teardown + native foreign-mount)
+  for (const [label, src] of [
+    ['src/channels/channel-teardowns.cjs', chTeardownSrc],
+    ['src/channels/teardown.cjs', teardownSrc],
+    ['installer/macos/Common/CdpClient.swift', cdpSwift],
+    ['installer/common/CdpClient.cs', cdpCs],
+  ]) {
+    assert.ok(src.includes('__agPrismResolveInlineDiff'), `${label} teardown must clean __agPrismResolveInlineDiff`);
+  }
+  for (const [label, src] of [
+    ['src/channels/teardown.cjs', teardownSrc],
+    ['installer/macos/Common/CdpClient.swift', cdpSwift],
+    ['installer/common/CdpClient.cs', cdpCs],
+  ]) {
+    assert.ok(src.includes('prism-thought-general-config'), `${label} teardown must defensively clean legacy prism-thought-general-config`);
+  }
+});
+
+test('Wave 1 P0.2 & P0.3 macOS contracts: explicitOverridePort never pins ephemeral ports & InstallManifest.swift reads purgeDataFiles and purges ai-profiles.json + thought-translator', () => {
+  const cdpSwift = fs.readFileSync(path.join(ROOT_DIR, 'installer/macos/Common/CdpClient.swift'), 'utf8');
+  const setupSwift = fs.readFileSync(path.join(ROOT_DIR, 'installer/macos/Setup/main.swift'), 'utf8');
+  const watcherSwift = fs.readFileSync(path.join(ROOT_DIR, 'installer/macos/Watcher/main.swift'), 'utf8');
+  const manifestSwift = fs.readFileSync(path.join(ROOT_DIR, 'installer/macos/Common/InstallManifest.swift'), 'utf8');
+
+  // P0.2: ensureNativeDaemonRunning takes explicitOverridePort and no caller passes ephemeral livePort/newPort/rawPort
+  assert.match(cdpSwift, /static func ensureNativeDaemonRunning\([\s\S]{0,120}explicitOverridePort:\s*Int\?\s*=\s*nil/);
+  for (const [label, src] of [
+    ['installer/macos/Setup/main.swift', setupSwift],
+    ['installer/macos/Watcher/main.swift', watcherSwift],
+  ]) {
+    const calls = [...src.matchAll(/ensureNativeDaemonRunning\(([\s\S]*?)\)/g)].map((m) => m[1]);
+    assert.ok(calls.length >= 1, `${label} must call ensureNativeDaemonRunning`);
+    for (const args of calls) {
+      assert.ok(args.includes('explicitOverridePort:'), `${label} must pass explicitOverridePort: label`);
+      assert.equal(
+        /explicitOverridePort:\s*(?:newPort|activeLivePort|livePort|rawPort)\b/.test(args),
+        false,
+        `${label} must NEVER pass ephemeral port as explicitOverridePort: ${args}`
+      );
+    }
+  }
+
+  // P0.3: InstallManifest.swift reads purgeDataFiles from install-manifest.json, defaults include ai-profiles.json, and purges sidecar_data/agy-prism-studio/{ai-profiles.json,thought-translator}
+  assert.ok(manifestSwift.includes('defaultPurgeDataFiles'), 'InstallManifest.swift must define defaultPurgeDataFiles');
+  assert.ok(manifestSwift.includes('"agy-prism-studio-ai-profiles.json"'), 'defaultPurgeDataFiles must include agy-prism-studio-ai-profiles.json');
+  assert.ok(manifestSwift.includes('static func loadFromDir('), 'InstallManifest.swift must define loadFromDir');
+  assert.ok(manifestSwift.includes('static func resolvePurgeDataFiles('), 'InstallManifest.swift must define resolvePurgeDataFiles');
+  assert.ok(manifestSwift.includes('"ai-profiles.json"'), 'purgeLegacyAndCompileCache must purge sidecar_data/agy-prism-studio/ai-profiles.json');
+  assert.ok(manifestSwift.includes('sidecar_data/agy-prism-studio/thought-translator'), 'purgeLegacyAndCompileCache must purge legacy thought-translator/');
+  assert.ok(setupSwift.includes('resolvePurgeDataFiles('), 'macOS Setup uninstall must resolve purgeDataFiles via InstallManifestHelper');
 });

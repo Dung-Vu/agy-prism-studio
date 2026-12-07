@@ -3,7 +3,6 @@ import fs from 'node:fs';
 import { sanitizeSecretText, sanitizeLogLine } from '../../sidecars/daemon/redact.mjs';
 
 export const DAEMON_LOG_MAX_BYTES = 512 * 1024;
-const LOG_BURST_WINDOW_MS = 50;
 const LOG_FLUSH_DELAY_MS = 120;
 const LOG_BUFFER_MAX_BYTES = 4096;
 
@@ -41,6 +40,8 @@ export class DaemonLogger {
     this._pendingBytes = 0;
     this._flushTimer = null;
     this._asyncFlushPromise = null;
+    this._pendingRotate = false;
+    this._pendingFlushImmediate = false;
     this._lastLogAt = 0;
     registerProcessExitFlush(this);
   }
@@ -120,8 +121,17 @@ export class DaemonLogger {
       .catch(() => {})
       .finally(() => {
         if (this._asyncFlushPromise === task) this._asyncFlushPromise = null;
+        const flushNow = this._pendingFlushImmediate;
+        this._pendingFlushImmediate = false;
+        if (this._pendingRotate) {
+          this._pendingRotate = false;
+          try {
+            this._rotateLogFile();
+            this._logBytes = this._pendingBytes;
+          } catch {}
+        }
         if (this._pendingLines.length > 0) {
-          if (this._pendingBytes >= LOG_BUFFER_MAX_BYTES) void this._flushAsync();
+          if (flushNow || this._pendingBytes >= LOG_BUFFER_MAX_BYTES) void this._flushAsync();
           else this._scheduleFlush();
         }
       });
@@ -163,9 +173,14 @@ export class DaemonLogger {
         const lineBytes = Buffer.byteLength(line, 'utf8');
         const needsRotate =
           this._logBytes > 0 && (this._logBytes >= this.maxBytes || this._logBytes + lineBytes > this.maxBytes);
+        const asyncBusy = Boolean(this._asyncFlushPromise);
         if (needsRotate) {
-          this.flush();
-          this._rotateLogFile();
+          if (asyncBusy) {
+            this._pendingRotate = true;
+          } else {
+            this.flush();
+            this._rotateLogFile();
+          }
         }
         const isColdFirst = this._lastLogAt === 0 && opts?.buffered !== true;
         const syncNow =
@@ -177,7 +192,9 @@ export class DaemonLogger {
         this._logBytes += lineBytes;
         this._pendingLines.push(line);
         this._pendingBytes += lineBytes;
-        if (syncNow) {
+        if (asyncBusy && this._pendingRotate) {
+          if (syncNow) this._pendingFlushImmediate = true;
+        } else if (syncNow) {
           this.flush();
         } else if (this._pendingBytes >= LOG_BUFFER_MAX_BYTES) {
           void this._flushAsync();

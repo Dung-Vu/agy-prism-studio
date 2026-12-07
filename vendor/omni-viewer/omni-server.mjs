@@ -139,10 +139,12 @@ const KIND_BY_EXT = Object.freeze({
 });
 
 const BLOCKED_EXTERNAL_EXEC_EXTS = new Set([
-  '.bat', '.cmd', '.ps1', '.psm1', '.psd1', '.vbs', '.vbe', '.wsf', '.wsh', '.ws', '.sct',
-  '.hta', '.scr', '.pif', '.com', '.msi', '.msp', '.reg', '.lnk', '.url', '.scf', '.exe',
-  '.dll', '.cpl', '.msc', '.jar', '.jse', '.js', '.cjs', '.mjs', '.appref-ms', '.search-ms',
-  '.library-ms', '.app', '.command', '.terminal', '.chm', '.iso', '.img', '.vhd', '.vhdx', '.inf',
+  '.bat', '.cmd', '.ps1', '.psm1', '.psd1', '.vbs', '.vbe', '.vba', '.wsf', '.wsh', '.ws', '.wsc',
+  '.sct', '.hta', '.scr', '.pif', '.com', '.msi', '.msp', '.msix', '.appx', '.reg', '.lnk', '.url',
+  '.scf', '.exe', '.dll', '.cpl', '.msc', '.jar', '.jse', '.js', '.cjs', '.mjs', '.appref-ms',
+  '.search-ms', '.library-ms', '.settingcontent-ms', '.diagcab', '.theme', '.deskthemepack',
+  '.app', '.command', '.terminal', '.pkg', '.dmg', '.scpt', '.applescript', '.workflow', '.action',
+  '.inetloc', '.webloc', '.sh', '.zsh', '.bash', '.chm', '.iso', '.img', '.vhd', '.vhdx', '.inf',
 ]);
 
 const _sr = JSON.parse(fs.readFileSync(new URL('../../sidecars/daemon/sensitive-path-rules.json', import.meta.url), 'utf8'));
@@ -1207,9 +1209,22 @@ export class OmniServer {
       };
       if (process.platform === 'win32') {
         const winPath = realTarget.replace(/\//g, '\\');
-        spawnDetached('explorer.exe', isDir ? [winPath] : [`/select,${winPath}`], { windowsHide: false });
-      } else {
+        if (winPath.includes('"') || /[\x00-\x1f]/.test(winPath)) {
+          return { ok: false, error: 'Unsafe target path characters' };
+        }
+        if (isDir) {
+          spawnDetached('explorer.exe', [winPath], { windowsHide: false });
+        } else {
+          // Wrap path in double quotes with windowsVerbatimArguments so paths containing commas `,` are not split by Explorer
+          spawnDetached('explorer.exe', [`/select,"${winPath}"`], {
+            windowsHide: false,
+            windowsVerbatimArguments: true,
+          });
+        }
+      } else if (process.platform === 'darwin') {
         spawnDetached('open', isDir ? [realTarget] : ['-R', realTarget]);
+      } else {
+        return { ok: false, error: `Unsupported platform: ${process.platform}` };
       }
       return { ok: true, absPath, isDir };
     }
@@ -1246,7 +1261,8 @@ export class OmniServer {
           return { ok: true, target: safeHref, kind: 'url' };
         }
         if (process.platform === 'win32') spawnDetached('rundll32.exe', ['url.dll,FileProtocolHandler', safeHref], { windowsHide: true });
-        else spawnDetached('open', [safeHref]);
+        else if (process.platform === 'darwin') spawnDetached('open', [safeHref]);
+        else return { ok: false, error: `Unsupported platform: ${process.platform}` };
         return { ok: true, target: safeHref, kind: 'url' };
       }
 
@@ -1282,7 +1298,8 @@ export class OmniServer {
         return { ok: true, target: realTarget, kind: 'file' };
       }
       if (process.platform === 'win32') spawnDetached('explorer.exe', [realTarget.replace(/\//g, '\\')], { windowsHide: false });
-      else spawnDetached('open', [realTarget]);
+      else if (process.platform === 'darwin') spawnDetached('open', [realTarget]);
+      else return { ok: false, error: `Unsupported platform: ${process.platform}` };
       return { ok: true, target: realTarget, kind: 'file' };
     }
 

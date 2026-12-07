@@ -41,6 +41,21 @@ namespace AgyClaudeStyle.Installer
             "backups/",
         };
 
+        // Mirrors SSOT PURGE_DATA_FILES in src/platform/install-manifest.cjs as fallback when manifest is absent.
+        public static readonly string[] DefaultPurgeDataFiles = new string[]
+        {
+            "agy-prism-studio-config.backup.json",
+            "agy-prism-studio-ai-profiles.json",
+            "agy-prism-studio-thought.json",
+            "agy-prism-studio-thought-cache.json",
+            "agy-prism-studio-usage-rollup-cache.json",
+            "agy-prism-studio-storage-guard-state.json",
+            "agy-prism-studio-sidebar.json",
+            "agy-prism-studio-sidebar.json.lock",
+            "agy-prism-studio-wallpaper.json",
+            "agy-prism-studio-suggester.json",
+        };
+
         private static readonly int[] RetryBackoffsMs = new int[] { 100, 250, 500 };
 
         public static bool IsSafeManagedRelPath(string relPath, bool allowTrailingSlash)
@@ -109,6 +124,45 @@ namespace AgyClaudeStyle.Installer
                 }
             }
             return false;
+        }
+
+        public static InstallManifestInfo LoadFromDir(string dirPath, Func<string, bool> isReparse = null)
+        {
+            InstallManifestInfo info = CreateDefault();
+            if (string.IsNullOrEmpty(dirPath)) return info;
+            try
+            {
+                if (isReparse != null && isReparse(dirPath)) return info;
+                string manifestPath = Path.Combine(dirPath, "install-manifest.json");
+                if (!File.Exists(manifestPath) || (isReparse != null && isReparse(manifestPath))) return info;
+                return ParseJson(File.ReadAllText(manifestPath, Encoding.UTF8));
+            }
+            catch
+            {
+                return info;
+            }
+        }
+
+        public static string[] ResolvePurgeDataFiles(InstallManifestInfo manifest, string[] fallbackFiles = null)
+        {
+            List<string> merged = new List<string>();
+            HashSet<string> seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            Action<IList<string>> addSafe = (items) =>
+            {
+                if (items == null) return;
+                for (int i = 0; i < items.Count; i++)
+                {
+                    string raw = items[i];
+                    if (string.IsNullOrEmpty(raw)) continue;
+                    string name = raw.Trim();
+                    if (!IsSafeManagedRelPath(name, false) || name.IndexOf('/') >= 0 || name.IndexOf('\\') >= 0) continue;
+                    if (seen.Add(name)) merged.Add(name);
+                }
+            };
+            if (manifest != null) addSafe(manifest.PurgeDataFiles);
+            addSafe(fallbackFiles ?? DefaultPurgeDataFiles);
+            if (merged.Count == 0) addSafe(DefaultPurgeDataFiles);
+            return merged.ToArray();
         }
 
         public static InstallManifestInfo LoadFromZip(ZipArchive archive, string entryPath)
@@ -525,9 +579,16 @@ namespace AgyClaudeStyle.Installer
             }
             if (!string.IsNullOrEmpty(geminiRoot))
             {
+                string pluginSidecarDir = Path.Combine(geminiRoot, "antigravity", "sidecar_data", "agy-prism-studio");
+                string aiProfilesFile = Path.Combine(pluginSidecarDir, "ai-profiles.json");
+                if (File.Exists(aiProfilesFile) && !isDangerousRoot(aiProfilesFile))
+                {
+                    try { assertNoReparseChain(aiProfilesFile, geminiRoot); safeDeleteFile(aiProfilesFile); } catch { }
+                }
                 string[] extraSidecarDirs = new string[]
                 {
-                    Path.Combine(geminiRoot, "antigravity", "sidecar_data", "agy-prism-studio", "compile-cache"),
+                    Path.Combine(pluginSidecarDir, "thought-translator"),
+                    Path.Combine(pluginSidecarDir, "compile-cache"),
                     Path.Combine(geminiRoot, "antigravity", "sidecar_data", "obsidian-prism"),
                 };
                 for (int i = 0; i < extraSidecarDirs.Length; i++)
@@ -537,6 +598,18 @@ namespace AgyClaudeStyle.Installer
                     {
                         try { assertNoReparseChain(d, geminiRoot); safeDeleteDir(d); } catch { }
                     }
+                }
+                if (Directory.Exists(pluginSidecarDir) && !isDangerousRoot(pluginSidecarDir))
+                {
+                    try
+                    {
+                        assertNoReparseChain(pluginSidecarDir, geminiRoot);
+                        if (Directory.GetFileSystemEntries(pluginSidecarDir).Length == 0)
+                        {
+                            Directory.Delete(pluginSidecarDir, false);
+                        }
+                    }
+                    catch { }
                 }
             }
         }

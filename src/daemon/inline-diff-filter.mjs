@@ -1,7 +1,7 @@
 // AGY Prism Studio inline diff sensitive-path filter and URI/unified-diff parser (Tier 1)
 import fs from 'node:fs';
 import path from 'node:path';
-import { isBlockedUncPath } from '../../vendor/omni-viewer/omni-server.mjs';
+import { isBlockedUncPath } from './constants.mjs';
 
 export const INLINE_DIFF_MAX_URI_LENGTH = 2048;
 export const INLINE_DIFF_MAX_PAYLOAD_BYTES = 16384;
@@ -92,9 +92,10 @@ export function isSensitiveInlineDiffPath(filePath) {
   for (const b of basesToCheck) {
     if (b.startsWith('.env')) return true;
     if (b.endsWith('_history')) return true;
-    if (/^(?:agy-prism-studio|obsidian-prism)-(?:thought|suggester|wallpaper|sidebar|storage-guard|usage-rollup|config\.backup)/.test(b) && (b.endsWith('.json') || b.endsWith('.json.tmp'))) {
+    if (/^(?:agy-prism-studio|obsidian-prism)-(?:ai-profiles|thought|suggester|wallpaper|sidebar|storage-guard|usage-rollup|config\.backup)/.test(b) && (b.endsWith('.json') || b.endsWith('.json.tmp'))) {
       return true;
     }
+    if (b === 'ai-profiles.json' || b === 'ai-profiles.json.tmp') return true;
     if (/^config\.backup(?:\.|$)/.test(b)) return true;
     if (INLINE_DIFF_SENSITIVE_BASENAMES.has(b)) return true;
     if (INLINE_DIFF_SENSITIVE_SSH_KEYS.has(b)) return true;
@@ -367,7 +368,7 @@ export function isCumulativeDiff(additions, deletions, hints) {
 
 export function parseInlineUnifiedDiff(
   rawDiff,
-  { maxLines = INLINE_DIFF_MAX_DIFF_LINES, maxLineChars = INLINE_DIFF_MAX_LINE_CHARS, hints = null, expand = false } = {}
+  { maxLines = INLINE_DIFF_MAX_DIFF_LINES, maxLineChars = INLINE_DIFF_MAX_LINE_CHARS, hints = null } = {}
 ) {
   const normalized = String(rawDiff || '').replace(/\r\n/g, '\n');
   const rawLines = normalized.split('\n');

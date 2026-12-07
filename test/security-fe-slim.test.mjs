@@ -789,7 +789,6 @@ test('settings-panel persists Beta sub-tab, localizes Conversation DB Health acr
       isSettingButtonMatch: (_k, valJson, cur) => JSON.parse(valJson) === cur,
       saveSetting: (k, v) => { state[k] = v; },
       saveSettingsBatch: (p) => Object.assign(state, p),
-      getThoughtTranslateMode: () => state.thoughtTranslate,
       handledGroupClicks: new WeakSet(),
       runSettingsGroupGlide: () => {},
       runGuardedMut: (fn) => fn(),
@@ -957,8 +956,8 @@ test('Main bundle budget <= 704,000 B (< 690 KiB / 706,560 B CI hard limit), sid
   assert.ok(manifest.includes(`version="${win4Version}"`), `app.manifest must reflect ${win4Version}`);
   for (const rel of [
     'vendor/omni-viewer/omni-client.js',
-    'vendor/thought-translator/thought-client.js',
-    'vendor/thought-translator/thought-settings-ui.js',
+    'vendor/prompt-suggester/ai-profile-store.mjs',
+    'vendor/prompt-suggester/suggester-client.js',
     'vendor/wallpaper/wallpaper-client.js',
     'vendor/wallpaper/wallpaper-settings-ui.js',
   ]) {

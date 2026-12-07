@@ -37,6 +37,13 @@ jobs:
             echo "ERROR: Tag ${TAG_NAME} does not match package.json version v${PKG_VER}"
             exit 1
           fi
+      - name: Secret & private-path hygiene gate
+        shell: bash
+        run: |
+          if git grep -nE '(^|[^A-Za-z0-9_-])(sk-[A-Za-z0-9_-]{20,}|AIza[A-Za-z0-9_-]{20,}|ghp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,})' -- . ':!test/'; then
+            echo "ERROR: Potential secret token detected in tracked source!"
+            exit 1
+          fi
       - name: Run full test suite
         run: node scripts/run-tests.mjs --no-gates
 
@@ -52,6 +59,20 @@ jobs:
           node-version: 22
       - name: Build standalone Windows installer
         run: npm run build:installer
+      - name: Smoke-test Windows installer (--help & --status)
+        shell: pwsh
+        run: |
+          $helpFile = Join-Path $env:RUNNER_TEMP 'win-help.txt'
+          $statusFile = Join-Path $env:RUNNER_TEMP 'win-status.json'
+          & .\dist\agy-prism-studio-installer.exe --help --lang en --out $helpFile
+          if ($LASTEXITCODE -ne 0) { throw "Installer --help failed ($LASTEXITCODE)" }
+          $helpText = Get-Content -Raw $helpFile
+          if ($helpText -notmatch '--uninstall' -or $helpText -notmatch '--purge-data') { throw 'Unexpected --help output' }
+          & .\dist\agy-prism-studio-installer.exe --status --out $statusFile
+          if ($LASTEXITCODE -ne 0) { throw "Installer --status failed ($LASTEXITCODE)" }
+          $st = Get-Content -Raw $statusFile | ConvertFrom-Json
+          if ($null -eq $st.installDir -or $null -eq $st.uiLang) { throw 'Invalid --status JSON' }
+          Write-Host "Smoke test OK: installed=$($st.installed) version=$($st.version) watcherAlive=$($st.watcherAlive) uiLang=$($st.uiLang)"
       - uses: actions/upload-artifact@v7
         with:
           name: windows-installer
@@ -85,15 +106,6 @@ jobs:
       - uses: actions/download-artifact@v8
         with:
           path: artifacts
-      - name: Build plugin zip (stable releases only)
-        env:
-          TAG_NAME: ${{ github.ref_name }}
-        run: |
-          if [[ "${TAG_NAME#v}" != *-* ]]; then
-            node scripts/build-agy-dock-zip.mjs --out-dir artifacts/plugin-zip --version "${TAG_NAME#v}"
-          else
-            echo "Prerelease ${TAG_NAME}: skipping plugin zip"
-          fi
       - name: Generate release notes from CHANGELOG.md
         env:
           TAG_NAME: ${{ github.ref_name }}
@@ -122,9 +134,6 @@ jobs:
           - **Windows (`x64`)**: `agy-prism-studio-installer.exe`
           - **macOS (`Universal: Apple Silicon + Intel`)**: `AGY-Prism-Studio-macOS-universal.dmg`
           EOF
-            if [[ "${VERSION}" != *-* ]]; then
-              printf -- '- **Plugin Package (`.zip`)**: `dung-vu.agy-prism-studio-v%s.zip`\n' "${VERSION}"
-            fi
             printf '\n**Full Changelog**: [CHANGELOG.md](https://github.com/%s/blob/%s/CHANGELOG.md) · [Commits (%s)](https://github.com/%s/commits/%s)\n' \
               "${REPO_SLUG}" "${TAG_NAME}" "${TAG_NAME}" "${REPO_SLUG}" "${TAG_NAME}"
           } > release-notes.md
@@ -133,7 +142,7 @@ jobs:
           (
             cd artifacts
             shopt -s nullglob
-            FILES=(windows-installer/* macos-dmg/* plugin-zip/*.zip)
+            FILES=(windows-installer/* macos-dmg/*)
             sha256sum -- "${FILES[@]}" | sed -E 's|^([0-9a-fA-F]{64}  ).*/|\1|' > SHA256SUMS.txt
           )
           cat artifacts/SHA256SUMS.txt
@@ -145,7 +154,7 @@ jobs:
           COMMIT_SHA: ${{ github.sha }}
         run: |
           shopt -s nullglob
-          ASSETS=(artifacts/windows-installer/* artifacts/macos-dmg/* artifacts/plugin-zip/*.zip artifacts/SHA256SUMS.txt)
+          ASSETS=(artifacts/windows-installer/* artifacts/macos-dmg/* artifacts/SHA256SUMS.txt)
           PRERELEASE_CREATE_ARGS=()
           PRERELEASE_EDIT_ARGS=(--prerelease=false)
           if [[ "${TAG_NAME#v}" == *-* ]]; then

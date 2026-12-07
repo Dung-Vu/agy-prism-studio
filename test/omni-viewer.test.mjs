@@ -1584,7 +1584,7 @@ test('Battle 3: strict HTML sandbox="allow-scripts", srcdoc CSP meta, /sandbox-i
   }
 
   for (const [lang, expectedBadge, expectedLightChecker] of [
-    ['vi', 'Cách ly Sandbox', 'Bàn cờ sáng'],
+    ['vi', 'Cách ly Sandbox', 'Ô caro sáng'],
     ['en', 'Sandbox Isolated', 'Light Checker'],
   ]) {
     const p = renderWorkbenchHtml({

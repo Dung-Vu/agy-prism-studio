@@ -289,70 +289,6 @@ function makeMiniDoc() {
   return doc;
 }
 
-// -- P0-1: host-i18n-runtime.js vi/en 0 CJK injection and cross-TextNode rewrite guards --
-test('P0-1: host-i18n-runtime.js injects 0 Chinese into vi locale with Type/Also-includes localization', () => {
-  const revSrc = fs.readFileSync(path.join(ROOT, 'vendor', 'host-i18n', 'reverse-patterns.js'), 'utf8');
-  const rtSrc = fs.readFileSync(path.join(ROOT, 'vendor', 'host-i18n', 'host-i18n-runtime.js'), 'utf8');
-  const viDict = JSON.parse(fs.readFileSync(path.join(ROOT, 'vendor', 'host-i18n', 'vi.json'), 'utf8'));
-
-  const runForLocale = (locale, dict) => {
-    const doc = makeMiniDoc();
-    // Case 1: plan-command-fyi-alert (matches real DOM <span>Type <code>/plan</code> to plan</span>)
-    const alertDiv = doc.createElement('div');
-    alertDiv.setAttribute('data-testid', 'plan-command-fyi-alert');
-    const pAlert = doc.createElement('span');
-    pAlert.appendChild(doc.createTextNode('Type'));
-    const codeSpan = doc.createElement('code');
-    codeSpan.appendChild(doc.createTextNode('/plan'));
-    pAlert.appendChild(codeSpan);
-    pAlert.appendChild(doc.createTextNode(' to plan'));
-    alertDiv.appendChild(pAlert);
-    doc.body.appendChild(alertDiv);
-
-    // Case 2: Also includes ... when working in this project.
-    const incDiv = doc.createElement('div');
-    incDiv.appendChild(doc.createTextNode('Also includes'));
-    const chip = doc.createElement('span');
-    chip.appendChild(doc.createTextNode('AGENTS.md'));
-    incDiv.appendChild(chip);
-    incDiv.appendChild(doc.createTextNode('when working in this project.'));
-    doc.body.appendChild(incDiv);
-
-    const sandbox = {
-      console,
-      setTimeout,
-      clearTimeout,
-      setInterval,
-      clearInterval,
-      document: doc,
-      Node: { TEXT_NODE: 3, ELEMENT_NODE: 1 },
-      NodeFilter: { SHOW_TEXT: 4, SHOW_ELEMENT: 1 },
-      MutationObserver: class { observe() {} disconnect() {} },
-      performance: { now: () => 0 },
-      requestAnimationFrame: (fn) => setTimeout(fn, 0),
-      cancelAnimationFrame: clearTimeout,
-      location: { href: 'vscode-file://vscode-app/index.html', protocol: 'vscode-file:' },
-      navigator: { language: locale },
-    };
-    sandbox.window = sandbox;
-    sandbox.globalThis = sandbox;
-    vm.runInNewContext(revSrc, sandbox);
-    vm.runInNewContext(rtSrc, sandbox);
-    const factory = sandbox.__agPrismHostI18nFactory;
-    assert.equal(typeof factory.mountHostI18n, 'function');
-    const inst = factory.mountHostI18n({ window: sandbox, document: doc, dict, mode: 'on', locale });
-    const out = { alertText: alertDiv.textContent, incText: incDiv.textContent };
-    inst.destroy();
-    return out;
-  };
-
-  const viOut = runForLocale('vi', viDict);
-  assert.equal(CJK_RE.test(viOut.alertText), false, `vi plan-command-fyi-alert leaked Chinese: ${viOut.alertText}`);
-  assert.equal(CJK_RE.test(viOut.incText), false, `vi Also-includes leaked Chinese: ${viOut.incText}`);
-  assert.ok(viOut.alertText.includes('Nhập'), `vi alert should translate Type -> Nhập, got: ${viOut.alertText}`);
-  assert.ok(viOut.incText.includes('Cũng bao gồm') && viOut.incText.includes('khi làm việc trong dự án này.'), `vi sandwich rewrite missing, got: ${viOut.incText}`);
-});
-
 // -- P0-2: settings-panel.js STORAGE_WB_UI vi + en completeness --
 test('P0-2: settings-panel.js STORAGE_WB_UI supports vi + en with 0 CJK', () => {
   const src = fs.readFileSync(path.join(ROOT, 'settings-panel.js'), 'utf8');
@@ -562,31 +498,21 @@ test('P0-4: sidebar-client + sidebar-i18n.json + Ch3 support vi + en independent
   }
 });
 
-// ── P1-5: periodic-2d-view.js & periodic-picker.js + periodic-i18n-9loc.js ──
+// -- P1-5: periodic-2d-view.js & 3D periodic-picker (consolidated catalog, zero periodic-i18n-9loc.js) --
 test('P1-5: periodic-2d-view & 3D periodic-picker support vi + en with 0 CJK', () => {
   const cdp = require('../cdp.js');
   const p2dSrc = fs.readFileSync(path.join(ROOT, 'vendor', 'periodic-picker', 'periodic-2d-view.js'), 'utf8');
-  const i18n9 = require('../vendor/periodic-picker/periodic-i18n-9loc.js');
+  const catalog = require('../vendor/periodic-picker/model-catalog.js');
 
-  // 1) periodic-2d-view.js vi accents & copy
+  // 1) periodic-2d-view.js vi accents & copy (no dead toZhTwElement)
   assert.ok(p2dSrc.includes('Bảng tuần hoàn') && p2dSrc.includes('Mức độ suy nghĩ'), 'periodic-2d-view.js must include Vietnamese copy');
   assert.ok(p2dSrc.includes('Phi kim hoạt động') && p2dSrc.includes('Kim loại chuyển tiếp'), 'periodic-2d-view.js must include Vietnamese element groups');
 
-  // 2) periodic-i18n-9loc.js vi + en + 0 CJK
-  assert.equal(Object.prototype.hasOwnProperty.call(i18n9.PACKS, 'yue'), false);
+  // 2) model-catalog.js vi + en + 0 CJK, Ch8 3D fits budget
+  const catDump = JSON.stringify({ elements: catalog.ELEMENTS, groups: catalog.GROUPS, catalogVi: catalog.CATALOG_VI });
+  assert.equal(BANNED_RE.test(catDump), false, 'banned word in model-catalog.js');
+  assert.equal(CJK_RE.test(catDump), false, 'CJK leak in model-catalog.js');
   for (const lang of LOCALES_2) {
-    const pk = i18n9.getPack(lang);
-    assert.ok(pk && pk.groups && pk.eff && pk.elTag && pk.elLore && pk.elScenes && pk.auxTag && pk.auxScenes, `missing pack fields for ${lang}`);
-    const dumped = JSON.stringify(pk);
-    assert.equal(BANNED_RE.test(dumped), false, `banned word in periodic-i18n-9loc.${lang}`);
-    assert.equal(CJK_RE.test(dumped), false, `CJK leak in periodic-i18n-9loc.${lang}`);
-    // Verify sliceRuntimeScript works and Ch8 3D fits budget
-    const sliceJs = i18n9.sliceRuntimeScript(lang);
-    const sb = {};
-    sb.globalThis = sb;
-    sb.window = sb;
-    vm.runInNewContext(sliceJs, sb);
-    assert.ok(sb.__agPeriodicI18n9Loc && typeof sb.__agPeriodicI18n9Loc.getPack === 'function');
     const ch8 = cdp.buildPeriodicPickerExpression({ language: lang, periodicModelPicker: 'keyboard3d' }, { noDiskCache: true });
     assert.ok(Buffer.byteLength(ch8, 'utf8') <= 839680, `Ch8 3D (${lang}) exceeded 839,680 B: ${Buffer.byteLength(ch8, 'utf8')}`);
   }
@@ -638,12 +564,12 @@ test('Hot-switch language cfgSig convergence, disk/mem cache isolation, and keyb
     const sSig = sbSpec.cfgSig({ sidebarStudio: 'on', language: lang });
     const pSig = ppSpec.cfgSig({ periodicModelPicker: 'keyboard3d', language: lang });
     assert.equal(sSig, lang === 'auto' ? 'on' : `on:${lang}`);
-    assert.equal(pSig, lang === 'auto' ? 'keyboard3d' : `keyboard3d:${lang}`);
+    assert.equal(pSig, 'keyboard3d');
     sbSigs.add(sSig);
     ppSigs.add(pSig);
   }
   assert.equal(sbSigs.size, 3, 'sidebar.cfgSig must distinguish vi, en, and auto');
-  assert.equal(ppSigs.size, 3, 'periodicPicker.cfgSig (keyboard3d) must distinguish vi, en, and auto');
+  assert.equal(ppSigs.size, 1, 'periodicPicker.cfgSig (keyboard3d) must stay language-independent so vi<->en avoids 813 KB teardown');
 
   // 2) Same disk cache path + in-memory cache across consecutive language compilations never cross-pollute
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'prism-i18n-cache-'));
@@ -671,17 +597,15 @@ test('Hot-switch language cfgSig convergence, disk/mem cache isolation, and keyb
       if (ppHashes.has(lang)) {
         assert.equal(ppHash, ppHashes.get(lang), `Ch8 3D (${lang}) repeat build must stay deterministic`);
       } else {
-        for (const [otherLang, otherHash] of ppHashes.entries()) {
-          assert.notEqual(ppHash, otherHash, `Ch8 3D (${lang}) must not collide with cached ${otherLang}`);
-        }
         ppHashes.set(lang, ppHash);
       }
     }
+    assert.equal(ppHashes.get('vi'), ppHashes.get('en'), 'Consolidated bilingual Ch8 3D must share a deterministic targetHash across vi and en');
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 
-  // 3) E2E runBroadcastConfigRefresh: live language switch with 3D full delivered must tear down full, reset periodicPickerFullDelivered, and remount stub
+  // 3) E2E runBroadcastConfigRefresh: live language switch with 3D full delivered keeps 3D bundle live (0 redundant 813 KB teardown)
   const stubExpr = cdp.buildPeriodicPickerStubExpression({ periodicModelPicker: 'keyboard3d', language: 'vi' }, { noDiskCache: true });
   const stubHash = (stubExpr.match(/const targetHash = "([^"]+)"/) || [])[1] || 'stubhash';
   const prevSig = computeSpecCfgSig(ppSpec, { periodicModelPicker: 'keyboard3d', language: 'vi' }, stubHash);
@@ -742,10 +666,16 @@ test('Hot-switch language cfgSig convergence, disk/mem cache isolation, and keyb
 
   await runBroadcastConfigRefresh(orch);
 
-  assert.equal(entry.periodicPickerFullDelivered, false, 'Hot-switching language in keyboard3d must reset periodicPickerFullDelivered');
-  assert.equal(entry.lastPeriodicPickerSig, `keyboard3d:en:${stubHash}`, 'lastPeriodicPickerSig must update to new language en');
-  const cleanupCallIdx = evalCalls.findIndex((s) => s.includes('__agPeriodicFullLoaded') && s.includes('__agPeriodicI18n9Loc') && s.includes("status: 'off'"));
-  const stubReevalIdx = evalCalls.findIndex((s, i) => i > cleanupCallIdx && s.includes('__agPrismPeriodicStub'));
-  assert.ok(cleanupCallIdx >= 0, 'Must evaluate Ch8 full cleanup expression before re-arming stub on 3D language hot-switch');
-  assert.ok(stubReevalIdx > cleanupCallIdx, 'Must re-evaluate stub after cleaning up old-locale 3D full bundle');
+  assert.equal(entry.periodicPickerFullDelivered, true, 'Hot-switching vi<->en in keyboard3d must keep periodicPickerFullDelivered=true without 813 KB teardown');
+  assert.equal(entry.lastPeriodicPickerSig, `keyboard3d:${stubHash}`, 'lastPeriodicPickerSig must stay language-independent across vi<->en');
+  assert.equal(
+    evalCalls.some((s) => s.includes('__agPeriodicFullLoaded') && s.includes("status: 'off'")),
+    false,
+    'Must NOT evaluate Ch8 full cleanup on vi<->en language switch because keyboard3d bundle is bilingual'
+  );
+  assert.equal(
+    evalCalls.some((s) => s.includes('__agPrismPeriodicStub')),
+    false,
+    'Must NOT re-evaluate Ch8 stub on vi<->en language switch when keyboard3d is already live'
+  );
 });

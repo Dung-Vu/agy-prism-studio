@@ -3,15 +3,14 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { createRequire } from 'node:module';
-import { OmniServer, OMNI_BINDING } from '../../vendor/omni-viewer/omni-server.mjs';
 import { copyUpdatedRuntimeFromRepo } from '../platform/repo-sync.cjs';
 import {
   DEFAULT_ROOT_DIR,
   METRICS_BINDING,
   REPO_BINDING,
-  THOUGHT_BINDING,
   USAGE_BINDING,
   INLINE_DIFF_BINDING,
+  OMNI_BINDING,
   SIDEBAR_BINDING,
   WALLPAPER_BINDING,
   SUGGESTER_BINDING,
@@ -71,11 +70,9 @@ import {
   RpcDispatcher,
   isTrustedMainFrameBindingCall,
   isTrustedHostContext,
-  resolveTrustedBroadcastContextId,
 } from './rpc-dispatcher.mjs';
-import { deliverPeriodicPickerFullToEntry } from './channel-sync-engine.mjs';
+import { ensureConversationArchive } from './storage-guard-actions.mjs';
 import { DaemonLoop } from './daemon-loop.mjs';
-import { SwarmSessionManager } from './swarm-session-manager.mjs';
 import { PrismDaemonCompatBase } from './daemon-compat-props.mjs';
 
 const require = createRequire(import.meta.url);
@@ -98,7 +95,7 @@ export class PrismDaemon extends PrismDaemonCompatBase {
       pollIntervalMs = 3000,
       enabledCheck = () => isPluginEnabledInHostConfig(),
       metricsProvider = null,
-      thoughtService = null,
+      aiProfileStore = null,
       wallpaperService = null,
       suggesterService = null,
       omniExecHooks = null,
@@ -163,18 +160,6 @@ export class PrismDaemon extends PrismDaemonCompatBase {
       redact: (t) => this._redactSensitiveText(t),
       isOmniEnabled: () => this._isOmniEnabled(),
       isSidebarStudioEnabled: () => this._isSidebarStudioEnabled(),
-      isSwarmTargetInfo: (info) => this._isSwarmTargetInfo(info),
-      hasSwarmSession: (tid) => this.channelOrchestrator.swarmManager.swarmSessions.has(tid),
-      onSwarmTargetEvent: (info) => this.channelOrchestrator.swarmManager.handleSwarmTargetEvent(info),
-      onSwarmCloseAllLocal: () => this.channelOrchestrator.swarmManager.cleanupAllSwarmSessionsLocal(),
-      onSwarmCleanupLocal: (tid) => this.channelOrchestrator.swarmManager.cleanupSwarmSessionLocal(tid),
-      onSwarmCleanupBySessionId: (sid) => this.channelOrchestrator.swarmManager.cleanupSwarmBySessionId(sid),
-      onScanExistingSwarmTargets: (bs) => this.channelOrchestrator.swarmManager.scanExistingSwarmTargets(bs),
-      onDetachAllSwarmSessions: (c) => this.channelOrchestrator.swarmManager.detachAllSwarmSessions(c),
-      onInjectSwarmIntoSubFrame: (e, f, c) => this.channelOrchestrator.swarmManager.injectSwarmIntoSubFrame(e, f, c),
-      onCleanupSwarmSubFrames: (e, c) => this.channelOrchestrator.swarmManager.cleanupSwarmSubFrames(e, c),
-      onSyncIsolatedHostI18n: (e, p, o) => this.channelOrchestrator.swarmManager.syncIsolatedHostI18n(e, p, o),
-      onForceMainWorldHostI18nOffRescan: (e) => this.channelOrchestrator.swarmManager.forceMainWorldHostI18nOffRescan(e),
       onBindingCall: (e, p) => this.handleBindingCall(e, p),
       onApplyEntry: (e) => this.applyToEntry(e),
       onVerifyAndHealEntry: (e, f) => this.verifyAndHealEntry(e, f),
@@ -201,7 +186,7 @@ export class PrismDaemon extends PrismDaemonCompatBase {
       bundleCachePath,
       omniExecHooks,
       sidebarService,
-      thoughtService,
+      aiProfileStore,
       wallpaperService,
       suggesterService,
       sessionRegistry: this.sessionRegistry,
@@ -212,7 +197,12 @@ export class PrismDaemon extends PrismDaemonCompatBase {
       redact: (t) => this._redactSensitiveText(t),
       resolveTelemetryDataDir: () => this.telemetrySubsystem.resolveDataDir(),
       onTelemetryDisabled: () => this.telemetrySubsystem.releaseIdle(true),
-      onAutoArchiveSettingChanged: () => this.updateStorageSubsystem.invalidateStorageHealthCache(),
+      onAutoArchiveSettingChanged: () => {
+        this.updateStorageSubsystem.invalidateStorageHealthCache();
+        if (this.updateStorageSubsystem.getAutoArchiveOnExitSetting()) {
+          void ensureConversationArchive().catch(() => {});
+        }
+      },
       onConfigRefreshed: (cfg) => this.updateStorageSubsystem.syncUpdateServiceChannel(cfg),
       onCdpReloaded: (freshCdp) => this.updateStorageSubsystem?.handleCdpReloaded?.(freshCdp),
       getMethodOverride: getOwnMethod,
@@ -249,7 +239,7 @@ export class PrismDaemon extends PrismDaemonCompatBase {
       invokeApplyToEntry: (e) => this.applyToEntry(e),
       invokeBroadcastConfigRefresh: () => this.broadcastConfigRefresh(),
       invokeStop: (c, o) => this.stop(c, o),
-      getCdpPort: () => this.cdpPort || 0,
+      getCdpPort: () => this.browserPort || this.overridePort || 0,
     });
 
     this.relaunchGuard = new RelaunchGuard({
@@ -316,17 +306,10 @@ export class PrismDaemon extends PrismDaemonCompatBase {
   isCurrentOwner() { return this._s().pidLock.isCurrentOwner(); }
   releaseOwnership() { return this._s().pidLock.releaseOwnership(); }
 
-  _runExclusive(entry, fn) { return this._s().sessionRegistry.runExclusive(entry, fn); }
   _runEntryExclusive(entry, fn) { return this._s().sessionRegistry.runExclusive(entry, fn); }
   _hasMainDefaultContext(entry) { return this._s().sessionRegistry.hasMainDefaultContext(entry); }
-  _findCurrentMainDefaultContextId(entry) { return this._s().sessionRegistry.findCurrentMainDefaultContextId(entry); }
   _markSidebarHostVerified(entry, doc, ok) { return this._s().sessionRegistry.markSidebarHostVerified(entry, doc, ok); }
   _ensureMainFrameId(entry, timeoutMs, retries) { return this._s().sessionRegistry.ensureMainFrameId(entry, timeoutMs, retries); }
-  _targetKey(target) { return this._s().sessionRegistry.targetKey(target); }
-  _normalizeIgnoreUrl(u) { return this._s().sessionRegistry.normalizeIgnoreUrl(u); }
-  _markTargetIgnored(t, u) { return this._s().sessionRegistry.markTargetIgnored(t, u); }
-  _isTargetIgnored(t) { return this._s().sessionRegistry.isTargetIgnored(t); }
-  _isEligibleDaemonTarget(t) { return this._s().sessionRegistry.isEligibleDaemonTarget(t); }
   _pickActiveSidebarHostEntry() { return this._s().sessionRegistry.pickActiveSidebarHostEntry(); }
   closeBrowserDiscovery() { return this._s().sessionRegistry.closeBrowserDiscovery(); }
   _computeCoalescedTickDelay(ms) { return this._s().sessionRegistry.computeCoalescedTickDelay(ms); }
@@ -340,7 +323,6 @@ export class PrismDaemon extends PrismDaemonCompatBase {
   resolveBundleCachePath() { return this._s().channelOrchestrator.resolveBundleCachePath(); }
   _readCdpTreeSig() { return this._s().channelOrchestrator.readCdpTreeSig(); }
   _readCdpFileSig() { return this._s().channelOrchestrator.readCdpFileSig(); }
-  _resolveBundleCachePath() { return this._s().channelOrchestrator.resolveBundleCachePath(); }
   _buildWallpaperExprForConfig(cfg, opts) { return this._s().channelOrchestrator.buildChannelExpr('wallpaper', cfg, opts); }
   _syncHomeStudioOnEntry(entry, cfg, opts) { return this._s().channelOrchestrator.syncChannelOnEntry('homeStudio', entry, cfg, opts); }
   _scheduleBundleCacheFlush() { return this._s().channelOrchestrator.scheduleBundleCacheFlush(); }
@@ -348,40 +330,13 @@ export class PrismDaemon extends PrismDaemonCompatBase {
   _hasSafeV2SidebarClientFile() { return this._s().channelOrchestrator.hasSafeV2SidebarClientFile(); }
   _hasWallpaperClientFile() { return this._s().channelOrchestrator.hasChannelFile('wallpaper'); }
   _hasSuggesterClientFile() { return this._s().channelOrchestrator.hasChannelFile('suggester'); }
-  _hasPeriodicPickerClientFile() { return this._s().channelOrchestrator.hasChannelFile('periodicPicker'); }
-  _hasMascotClientFile() { return this._s().channelOrchestrator.hasChannelFile('mascot'); }
-  _hasHomeStudioClientFile() { return this._s().channelOrchestrator.hasChannelFile('homeStudio'); }
   _isOmniEnabled(cfg) { return this._s().channelOrchestrator.isChannelEnabled('omni', cfg); }
   _isSidebarStudioEnabled(cfg) { return this._s().channelOrchestrator.isChannelEnabled('sidebar', cfg); }
-  _isHostI18nEnabled(cfg) { return this._s().channelOrchestrator.isChannelEnabled('hostI18n', cfg); }
-  _isThoughtEnabled(cfg) { return this._s().channelOrchestrator.isChannelEnabled('thought', cfg); }
   _isInlineDiffEnabled(cfg) { return this._s().channelOrchestrator.isChannelEnabled('inlineDiff', cfg); }
   _isWallpaperEnabled(cfg) { return this._s().channelOrchestrator.isChannelEnabled('wallpaper', cfg); }
-  _isSuggesterEnabled(cfg) { return this._s().channelOrchestrator.isChannelEnabled('suggester', cfg); }
   _isPeriodicPickerEnabled(cfg) { return this._s().channelOrchestrator.isChannelEnabled('periodicPicker', cfg); }
-  _isMascotEnabled(cfg) { return this._s().channelOrchestrator.isChannelEnabled('mascot', cfg); }
-  _isHomeStudioEnabled(cfg) { return this._s().channelOrchestrator.isChannelEnabled('homeStudio', cfg); }
   _getChannelCodeHash(id, expr) { return this._s().channelOrchestrator.getChannelExprHash(id, expr); }
   _getChannelCfgSig(id, cfg, expr) { return this._s().channelOrchestrator.getChannelCfgSig(id, cfg, expr); }
-  _getPeriodicPickerCodeHash(expr) { return this._getChannelCodeHash('periodicPicker', expr); }
-  _getPeriodicPickerCfgSig(cfg, expr) { return this._getChannelCfgSig('periodicPicker', cfg, expr); }
-  _getWallpaperCodeHash(expr) { return this._getChannelCodeHash('wallpaper', expr); }
-  _getWallpaperCfgSig(cfg, expr) { return this._getChannelCfgSig('wallpaper', cfg, expr); }
-  _getThoughtCodeHash(expr) { return this._getChannelCodeHash('thought', expr); }
-  _getThoughtCfgSig(cfg, expr) { return this._getChannelCfgSig('thought', cfg, expr); }
-  _getInlineDiffCodeHash(expr) { return this._getChannelCodeHash('inlineDiff', expr); }
-  _getInlineDiffCfgSig(cfg, expr) { return this._getChannelCfgSig('inlineDiff', cfg, expr); }
-  _getSuggesterCodeHash(expr) { return this._getChannelCodeHash('suggester', expr); }
-  _getSuggesterCfgSig(cfg, expr) { return this._getChannelCfgSig('suggester', cfg, expr); }
-  _getMascotCodeHash(expr) { return this._getChannelCodeHash('mascot', expr); }
-  _getMascotCfgSig(cfg, expr) { return this._getChannelCfgSig('mascot', cfg, expr); }
-  _getHomeStudioCodeHash(expr) { return this._getChannelCodeHash('homeStudio', expr); }
-  _getHomeStudioCfgSig(cfg, expr) { return this._getChannelCfgSig('homeStudio', cfg, expr); }
-  _ensureSettingsExpr(o) { return this._s().channelOrchestrator.ensureSettingsExpr(o); }
-  _ensureHomeStudioExpr(c, o) { return this._s().channelOrchestrator.ensureChannelExpr('homeStudio', c, o); }
-  _deliverSettingsChannelToEntry(e, ctx) { return this._s().channelOrchestrator.deliverSettingsChannelToEntry(e, ctx); }
-  _deliverHomeStudioChannelToEntry(e, ctx) { return this._s().channelOrchestrator.deliverHomeStudioChannelToEntry(e, ctx); }
-  _deliverPeriodicPickerFullToEntry(e, ctx) { return deliverPeriodicPickerFullToEntry(this._s().channelOrchestrator, e, ctx); }
   _teardownAllEntryChannelScripts(e, s, o) { return this._s().channelOrchestrator.teardownAllEntryChannelScripts(e, s, o); }
   _resolveWatchedConfigPath() { return this._s().channelOrchestrator.resolveWatchedConfigPath(); }
   _syncConfigFingerprintFromDisk(p) { return this._s().channelOrchestrator.syncConfigFingerprintFromDisk(p); }
@@ -396,97 +351,45 @@ export class PrismDaemon extends PrismDaemonCompatBase {
   _verifyAndHealEntryUnlocked(entry, force = false) { return this._s().channelOrchestrator.verifyAndHealEntryUnlocked(entry, force); }
   ensureOmniServer() { return this._s().channelOrchestrator.services.ensureOmniServer(); }
   ensureSidebarService() { return this._s().channelOrchestrator.services.ensureSidebarService(); }
-  ensureThoughtService() { return this._s().channelOrchestrator.services.ensureThoughtService(); }
+  ensureAiProfileStore() { return this._s().channelOrchestrator.services.ensureAiProfileStore(); }
   ensureWallpaperService() { return this._s().channelOrchestrator.services.ensureWallpaperService(); }
   ensureSuggesterService() { return this._s().channelOrchestrator.services.ensureSuggesterService(); }
 
-  _isSwarmI18nEnabled(cfg) { return this._s().channelOrchestrator.swarmManager.isSwarmI18nEnabled(cfg); }
-  _isSwarmTargetInfo(info) { return this._s().channelOrchestrator.swarmManager.isSwarmTargetInfo(info); }
-  _ensureSwarmI18nExpr(cfg) { return this._s().channelOrchestrator.swarmManager.ensureSwarmI18nExpr(cfg); }
-  _attachSwarmTarget(info, cfg) { return this._s().channelOrchestrator.swarmManager.attachSwarmTarget(info, cfg); }
-  _detachSwarmSession(tid, clean) { return this._s().channelOrchestrator.swarmManager.detachSwarmSession(tid, clean); }
-  _detachAllSwarmSessions(clean) { return this._s().channelOrchestrator.swarmManager.detachAllSwarmSessions(clean); }
-  _handleSwarmTargetEvent(info) { return this._s().channelOrchestrator.swarmManager.handleSwarmTargetEvent(info); }
-  _scanExistingSwarmTargets(bs) { return this._s().channelOrchestrator.swarmManager.scanExistingSwarmTargets(bs); }
-  _syncSwarmSessionsForConfig(cfg) { return this._s().channelOrchestrator.swarmManager.syncSwarmSessionsForConfig(cfg); }
-  _getMainFrameIsolatedContextIds(entry, filterIds) {
-    if (typeof this._s === 'function') return this._s().channelOrchestrator.swarmManager.getMainFrameIsolatedContextIds(entry, filterIds);
-    return new SwarmSessionManager({ getCdp: () => this.cdp }).getMainFrameIsolatedContextIds(entry, filterIds);
-  }
-  _syncIsolatedHostI18n(e, p, o) {
-    if (typeof this._s === 'function') return this._s().channelOrchestrator.swarmManager.syncIsolatedHostI18n(e, p, o);
-    return new SwarmSessionManager({ getCdp: () => this.cdp }).syncIsolatedHostI18n(e, p, o);
-  }
-
-  _isTelemetryDisabled(cfg) { return this._s().telemetrySubsystem.isDisabled(cfg); }
   _releaseIdleTelemetry(force) { return this._s().telemetrySubsystem.releaseIdle(force); }
   _resolveTelemetryDataDir() { return this._s().telemetrySubsystem.resolveDataDir(); }
-  _syncClientCdpPort(c) { return this._s().telemetrySubsystem.syncClientCdpPort(c); }
   ensureLazyDesktopUsage() { return this._s().telemetrySubsystem.ensureLazyDesktopUsage(); }
   ensureMetricsCollector(entry = null) { return this._s().telemetrySubsystem.ensureMetricsCollector(entry); }
   ensureLsClient() { return this._s().telemetrySubsystem.ensureLsClient(); }
-  _resolveActiveUsageCachePath() { return this._s().telemetrySubsystem.resolveUsageCachePath(); }
   _loadUsageDiskCache() { return this._s().telemetrySubsystem.loadUsageDiskCache(); }
-  _getUsageDiskCacheScope(s, c) { return this._s().telemetrySubsystem.getUsageDiskCacheScope(s, c); }
   _putUsageDiskCache(id, sc, lm, rec, sk, dm) { return this._s().telemetrySubsystem.putUsageDiskCache(id, sc, lm, rec, sk, dm); }
   _flushUsageDiskCache() { return this._s().telemetrySubsystem.flushUsageDiskCache(); }
   _flushUsageDiskCacheAsync() { return this._s().telemetrySubsystem.flushUsageDiskCacheAsync(); }
-  _resolveEntryScopeKey(e) { return this._s().telemetrySubsystem.resolveEntryScopeKey(e); }
   _getRendererRpcCandidates(o) { return this._s().telemetrySubsystem.getRendererRpcCandidates(o); }
   _createScopedRendererClient(e, sk, o) { return this._s().telemetrySubsystem.createScopedRendererClient(e, sk, o); }
-  _resolveActiveRpcScope() { return this._s().telemetrySubsystem.resolveActiveRpcScope(); }
-  _evalRendererRpcOnEntry(e, m, b, t, o) { return this._s().telemetrySubsystem.evalRendererRpcOnEntry(e, m, b, t, o); }
   _invokeRendererLsRpc(m, b, o) { return this._s().telemetrySubsystem.invokeRendererLsRpc(m, b, o); }
-  _fetchFullGeneratorMetadata(c, id) { return this._s().telemetrySubsystem.fetchFullGeneratorMetadata(c, id); }
   _discoverLocalAppConversations() { return this._s().telemetrySubsystem.discoverLocalAppConversations(); }
-  _getDiscoveredSubagents(sk) { return this._s().telemetrySubsystem.getDiscoveredSubagents(sk); }
-  _recordDiscoveredSubagents(p, t, w, s) { return this._s().telemetrySubsystem.recordDiscoveredSubagents(p, t, w, s); }
   _rememberDiscoveredSubagentList(items, sk) { return this._s().telemetrySubsystem.rememberDiscoveredSubagentList(items, sk); }
-  _fetchBackendTrajectorySummaries(c, u, f, ctx) { return this._s().telemetrySubsystem.fetchBackendTrajectorySummaries(c, u, f, ctx); }
   fetchUsageRollupBatch(items, opts) { return this._s().telemetrySubsystem.fetchUsageRollupBatch(items, opts); }
 
   resolveGitRepoDir() { return this._s().updateStorageSubsystem.resolveGitRepoDir(); }
-  _getAutoUpdateSetting() { return this._s().updateStorageSubsystem.getAutoUpdateSetting(); }
   _inspectGitRepoState(o) { return this._s().updateStorageSubsystem.inspectGitRepoState(o); }
-  _executeGitPullHotReload(g, a) { return this._s().updateStorageSubsystem.executeGitPullHotReload(g, a); }
-  _getUpdateChannelSetting(c) { return this._s().updateStorageSubsystem.getUpdateChannelSetting(c); }
-  _syncUpdateServiceChannel(c) { return this._s().updateStorageSubsystem.syncUpdateServiceChannel(c); }
-  _extractExplicitUpdateChannel(r) { return this._s().updateStorageSubsystem.extractExplicitUpdateChannel(r); }
-  _buildCombinedUpdateStatus(o) { return this._s().updateStorageSubsystem.buildCombinedUpdateStatus(o); }
   runUpdateCheck(o) { return this._s().updateStorageSubsystem.runUpdateCheck(o); }
   executeRepoAction(r, s) { return this._s().updateStorageSubsystem.executeRepoAction(r, s); }
   scheduleDaemonRestart(o) { return this._s().updateStorageSubsystem.scheduleDaemonRestart(o); }
   checkCoreRuntimeDrift(o) { return this._s().updateStorageSubsystem.checkDiskCoreDriftAndRestart(o); }
-  _getAutoArchiveOnExitSetting() { return this._s().updateStorageSubsystem.getAutoArchiveOnExitSetting(); }
-  _readStorageGuardState() { return this._s().updateStorageSubsystem.readStorageGuardState(); }
-  _writeStorageGuardState(p) { return this._s().updateStorageSubsystem.writeStorageGuardState(p); }
   _rememberVisibleMainIds(ids) { return this._s().updateStorageSubsystem.rememberVisibleMainIds(ids); }
-  _collectArchiveExtraSignals(c, v, e) { return this._s().updateStorageSubsystem.collectArchiveExtraSignals(c, v, e); }
-  _flushCatalogIndexFromMemory(a, c, d) { return this._s().updateStorageSubsystem.flushCatalogIndexFromMemory(a, c, d); }
-  _checkActiveHostIdleState(o) { return this._s().updateStorageSubsystem.checkActiveHostIdleState(o); }
   _snapshotUsageBeforeArchive(c, o) { return this._s().updateStorageSubsystem.snapshotUsageBeforeArchive(c, o); }
   _resolveCdpQuitTarget(o) { return this._s().updateStorageSubsystem.resolveCdpQuitTarget(o); }
   _handleStorageAction(a, o, r) { return this._s().updateStorageSubsystem.handleStorageAction(a, o, r); }
-  _handleRestoreArchiveAction(r, o) { return this._s().updateStorageSubsystem.handleRestoreArchiveAction(r, o); }
-  _handleStorageSnoozeAction(r) { return this._s().updateStorageSubsystem.handleStorageSnoozeAction(r); }
-  _handleGoMemLimitAction(a, r) { return this._s().updateStorageSubsystem.handleGoMemLimitAction(a, r); }
-  _handleAddonsAction(a, r) { return this._s().updateStorageSubsystem.handleAddonsAction(a, r); }
   _resolveStorageGuardLanguage(e, c, o) { return this._s().updateStorageSubsystem.resolveStorageGuardLanguage(e, c, o); }
   _checkStorageGuardAndNotify(o) { return this._s().updateStorageSubsystem.checkStorageGuardAndNotify(o); }
   _maybeRunAutoArchiveOnExit(o) { return this._s().updateStorageSubsystem.maybeRunAutoArchiveOnExit(o); }
-  _handleUninstallAction(r) { return this._s().updateStorageSubsystem.handleUninstallAction(r); }
 
-  _isRelaunchGuardAllowed() { return this._s().relaunchGuard.isRelaunchGuardAllowed(); }
-  _readDiskRawConfig() { return this._s().relaunchGuard.readDiskRawConfig(); }
-  _resetShortcutBackoff(r) { return this._s().relaunchGuard.resetShortcutBackoff(r); }
   _maybeSyncShortcuts(f, o) { return this._s().relaunchGuard.maybeSyncShortcuts(f, o); }
-  _handleMissingCdpPort() { return this._s().relaunchGuard.handleMissingCdpPort(); }
 
   _isTrustedMainFrameBindingCall(e, ctx) { return isTrustedMainFrameBindingCall(e, ctx); }
-  _resolveTrustedBroadcastContextId(other) { return resolveTrustedBroadcastContextId(other); }
   handleBindingCall(entry, params) { return this._s().rpcDispatcher.handleBindingCall(entry, params); }
 
-  _recoverPendingRunInBackgroundOnBoot() { return this._s().daemonLoop.recoverPendingRunInBackgroundOnBoot(); }
   tick() { return this._s().daemonLoop.tick(); }
   start(opts) { return this._s().daemonLoop.start(opts); }
   stop(cleanPageDom = false, _testOverrides = null) { return this._s().daemonLoop.stop(cleanPageDom, _testOverrides); }
@@ -581,13 +484,11 @@ export {
   copyUpdatedRuntimeFromRepo,
   METRICS_BINDING,
   REPO_BINDING,
-  THOUGHT_BINDING,
   USAGE_BINDING,
   INLINE_DIFF_BINDING,
   SIDEBAR_BINDING,
   WALLPAPER_BINDING,
   SUGGESTER_BINDING,
-  OmniServer,
   OMNI_BINDING,
   resolveStorageGuardStatePath,
   resolveUsageCachePath,

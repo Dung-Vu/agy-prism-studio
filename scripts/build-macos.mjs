@@ -6,6 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { parseSemver } from './bump-version.mjs';
 import {
   ROOT_DIR,
   cdp,
@@ -32,8 +33,10 @@ function escapeXml(str) {
 
 function generateInfoPlist(version = cdp.PLUGIN_VERSION) {
   const safeShortVersion = escapeXml(version);
+  const parsedVer = parseSemver(version);
   const numericMatch = String(version).match(/^\d+(?:\.\d+){0,2}/);
-  const safeBundleVersion = escapeXml(numericMatch ? numericMatch[0] : '1.0.9.2');
+  const fallbackVer = parseSemver(cdp.PLUGIN_VERSION)?.windows4 || '1.0.9.2';
+  const safeBundleVersion = escapeXml(parsedVer?.windows4 || (numericMatch ? numericMatch[0] : fallbackVer));
   return `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
@@ -95,6 +98,7 @@ function compileUniversalSwift({ swiftc, lipo, sdkPath, sources, frameworks = []
     const sliceOut = path.join(stageDir, `${name}-${arch}`);
     const args = [
       '-swift-version', '5',
+      '-warnings-as-errors',
       '-O',
       '-sdk', sdkPath,
       '-target', `${arch}-apple-macos11.0`,
@@ -193,7 +197,7 @@ function buildMacosApp({
       swiftc,
       lipo,
       sdkPath,
-      sources: [commonMiniJson, commonCdpClient, commonLaunchGuard, commonRuntimeChannels, commonInstallerStrings, watcherMain],
+      sources: [commonMiniJson, commonCdpClient, commonLaunchGuard, commonRuntimeChannels, watcherMain],
       frameworks: ['AppKit'],
       outputPath: watcherOut,
       stageDir,
@@ -232,14 +236,13 @@ function buildMacosApp({
     generateIcnsFile(path.join(resourcesDir, 'AppIcon.icns'), stageDir);
 
     const manifest = createManifest();
-    const manifestJson = JSON.stringify(manifest, null, 2) + '\n';
+    const manifestJson = JSON.stringify(manifest) + '\n';
     const activeConfigFile = resolveActiveConfigFile(configPath);
 
     const topEntries = [
       { name: 'manifest.json', data: Buffer.from(manifestJson, 'utf8') },
       { name: 'style.css', data: Buffer.from(cdp.readCss(), 'utf8') },
       { name: 'config.json', data: fs.readFileSync(activeConfigFile) },
-      { name: 'config.example.json', data: fs.readFileSync(path.join(ROOT_DIR, 'config.example.json')) },
       ...manifest.parts.map((part) => ({
         name: part,
         data: Buffer.from(cdp.prepareRuntimePart(part, fs.readFileSync(path.join(ROOT_DIR, part), 'utf8')), 'utf8'),
@@ -256,7 +259,6 @@ function buildMacosApp({
       ...topEntries,
       { name: INSTALL_MANIFEST_FILENAME, data: installManifestPayload.buffer },
       ...nativeEntries,
-      { name: `native-plugin/${INSTALL_MANIFEST_FILENAME}`, data: installManifestPayload.buffer },
     ];
 
     for (const entry of payloadEntries) {
@@ -265,7 +267,9 @@ function buildMacosApp({
       fs.writeFileSync(dest, entry.data);
     }
 
-    execFileSync('codesign', ['--force', '--deep', '--sign', '-', stagedApp], { stdio: 'inherit' });
+    execFileSync('codesign', ['--force', '--sign', '-', path.join(macosDir, 'agy-prism-studio-watcher')], { stdio: 'inherit' });
+    execFileSync('codesign', ['--force', '--sign', '-', path.join(macosDir, 'AGY Prism Studio')], { stdio: 'inherit' });
+    execFileSync('codesign', ['--force', '--sign', '-', stagedApp], { stdio: 'inherit' });
 
     if (fs.existsSync(appOut)) {
       fs.rmSync(appOut, { recursive: true, force: true });

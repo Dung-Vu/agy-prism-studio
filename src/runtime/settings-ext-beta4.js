@@ -25,27 +25,26 @@
     compact: 'optQuotaCompact',
     both: 'optQuotaBoth',
   });
-  const CHAT_FONT_MODES = Object.freeze(['default', 'system-sans', 'noto-sans', 'inter', 'harmony', 'custom']);
+  const CHAT_FONT_MODES = Object.freeze(['default', 'system-sans', 'noto-sans', 'inter', 'custom']);
   const CHAT_FONT_OPT_KEYS = Object.freeze({
     default: 'optChatFontDefault',
     'system-sans': 'optChatFontSystemSans',
     'noto-sans': 'optChatFontNotoSans',
     inter: 'optChatFontInter',
-    harmony: 'optChatFontHarmony',
     custom: 'optFontCustom',
   });
 
   const EXT_CSS = [
     '.ag-cs-font-select{min-width:148px;max-width:210px;height:28px;padding:0 8px;border-radius:var(--ag-cs-r-sm,6px);border:1px solid var(--ag-cs-border-1,rgba(148,163,184,.26));background-color:var(--ag-cs-tonal-2,#13161E);color:var(--foreground,#F2F2F5);font-size:12px;font-weight:500;outline:0;cursor:pointer;}',
     '.ag-cs-font-select option{background-color:var(--ag-cs-tonal-2,#13161E);color:var(--foreground,#F2F2F5);}',
-    'html[data-ag-cs-theme="light"] .ag-cs-font-select,html[data-ag-cs-theme="light"] .ag-cs-font-select option{background-color:#FFFFFF;color:#0F172A;border-color:rgba(15,23,42,.18);}',
+    'html[data-ag-cs-theme="light"] .ag-cs-font-select,html[data-ag-cs-theme="light"] .ag-cs-font-select option,html[data-ag-cs-style]>body:is(.theme-light,.light-theme,.light) .ag-cs-font-select,html[data-ag-cs-style]>body:is(.theme-light,.light-theme,.light) .ag-cs-font-select option{background-color:#FFFFFF;color:#0F172A;border-color:rgba(15,23,42,.18);}',
     '.ag-cs-font-custom-box{margin:0 0 10px;padding:8px 10px;border-radius:8px;border:1px solid var(--ag-cs-border-1,rgba(148,163,184,.22));background:var(--ag-cs-tonal-1,rgba(148,163,184,.06));display:flex;flex-direction:column;gap:6px;}',
     '.ag-cs-font-custom-row{display:flex;align-items:center;gap:6px;flex-wrap:wrap;}',
     '.ag-cs-font-input{flex:1 1 200px;min-width:140px;height:28px;padding:0 9px;border-radius:6px;border:1px solid var(--ag-cs-border-1,rgba(148,163,184,.28));background:var(--ag-cs-tonal-0,rgba(0,0,0,.22));color:var(--foreground,#F2F2F5);font-size:12px;outline:0;}',
-    'html[data-ag-cs-theme="light"] .ag-cs-font-input{background:#FFFFFF;color:#0F172A;border-color:rgba(15,23,42,.18);}',
+    'html[data-ag-cs-theme="light"] .ag-cs-font-input,html[data-ag-cs-style]>body:is(.theme-light,.light-theme,.light) .ag-cs-font-input{background:#FFFFFF;color:#0F172A;border-color:rgba(15,23,42,.18);}',
     '.ag-cs-font-input:focus{border-color:var(--primary,#669DF6);}',
     '.ag-cs-font-act-btn{height:28px;padding:0 9px;border-radius:6px;border:1px solid var(--ag-cs-border-1,rgba(148,163,184,.28));background:var(--ag-cs-tonal-3,rgba(148,163,184,.12));color:var(--foreground,#F2F2F5);font-size:11.5px;font-weight:500;cursor:pointer;white-space:nowrap;}',
-    'html[data-ag-cs-theme="light"] .ag-cs-font-act-btn{background:#F1F5F9;color:#0F172A;border-color:rgba(15,23,42,.16);}',
+    'html[data-ag-cs-theme="light"] .ag-cs-font-act-btn,html[data-ag-cs-style]>body:is(.theme-light,.light-theme,.light) .ag-cs-font-act-btn{background:#F1F5F9;color:#0F172A;border-color:rgba(15,23,42,.16);}',
     '.ag-cs-font-act-btn:hover{border-color:var(--primary,#669DF6);}',
     '.ag-cs-font-hint{font-size:11px;line-height:1.4;color:var(--muted-foreground,#94A3B8);}',
     '.ag-cs-font-hint[data-tone="warn"]{color:var(--warning,#F2B84B);}',
@@ -339,7 +338,12 @@
       sa(btn, 'data-ag-cs-ext-key', key); sa(btn, 'data-ag-cs-ext-val', JSON.stringify(val)); sa(btn, 'data-ag-cs-ext-role', roleTag);
       btn.addEventListener('click', (ev) => {
         ev?.stopPropagation?.();
+        const hadFocus = doc.activeElement === btn || ev?.detail === 0;
         onPick(val, row);
+        if (hadFocus) {
+          const nextFocus = Array.from(grp.children || []).find((s) => s !== btn && s.tagName === 'BUTTON' && s.tabIndex === 0);
+          try { nextFocus?.focus?.(); } catch {}
+        }
       });
       grp.appendChild(btn);
     }
@@ -380,6 +384,9 @@
     if (!grp) return;
     sa(grp, 'data-switch-on', val ? '1' : '0');
     const btns = grp.querySelectorAll ? grp.querySelectorAll(`button[data-ag-cs-ext-key="${key}"]`) : [];
+    const ownerDoc = row.ownerDocument || (typeof document !== 'undefined' ? document : null);
+    let lostFocus = false;
+    let focusTarget = null;
     for (let i = 0; i < btns.length; i++) {
       const b = btns[i], isOnBtn = ga(b, 'data-ag-cs-ext-role') === 'on';
       const lbl = isOnBtn ? (extUi.onLabel || 'On') : (extUi.offLabel || 'Off');
@@ -387,8 +394,11 @@
       const act = isOnBtn === val;
       sa(b, 'aria-pressed', act ? 'true' : 'false');
       if (act) sa(b, 'data-pressed'); else ra(b, 'data-pressed');
+      if (act && ownerDoc && ownerDoc.activeElement === b) lostFocus = true;
+      if (!act) focusTarget = b;
       b.tabIndex = act ? -1 : 0; sa(b, 'tabindex', act ? '-1' : '0');
     }
+    if (lostFocus && focusTarget) try { focusTarget.focus?.(); } catch {}
   }
 
   function ensureChatFontRow(rootEl, doc, ctx) {
@@ -398,6 +408,7 @@
     if (!codeRow || !codeRow.parentElement) return null;
     const sel = mk(doc, 'select', 'ag-cs-font-select');
     sa(sel, 'data-ag-cs-ext-select', 'chatFont');
+    sa(sel, 'aria-label', 'Chat Body Font');
     for (let i = 0; i < CHAT_FONT_MODES.length; i++) {
       const m = CHAT_FONT_MODES[i], opt = mk(doc, 'option');
       opt.value = m; sa(opt, 'value', m); sel.appendChild(opt);
@@ -600,6 +611,7 @@
 
         const sel = chatRow.__extSelect;
         if (sel) {
+          sa(sel, 'aria-label', extUi.setChatFontTitle || 'Chat Body Font');
           const opts = sel.children || [];
           for (let i = 0; i < opts.length; i++) {
             const opt = opts[i];

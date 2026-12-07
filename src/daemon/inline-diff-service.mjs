@@ -26,6 +26,8 @@ import {
 } from './inline-diff-filter.mjs';
 
 const INLINE_DIFF_CACHE_MAX = 128;
+const INLINE_DIFF_CACHE_MAX_BYTES = 8 * 1024 * 1024;
+const INLINE_DIFF_CACHE_TTL_MS = 5 * 60 * 1000;
 const INLINE_DIFF_MAX_CONCURRENCY = 3;
 const INLINE_DIFF_MAX_QUEUE = 16;
 const INLINE_DIFF_GIT_TTL_MS = 2500;
@@ -47,28 +49,18 @@ const inlineDiffStats = {
   statusCacheHits: 0,
   statusInFlightDedups: 0,
 };
+let inlineDiffCacheBytes = 0;
 let inlineDiffActiveCount = 0;
 const inlineDiffWaitQueue = [];
 
 export function getInlineDiffStats() {
-  return {
-    ...inlineDiffStats,
-    cacheSize: inlineDiffLruCache.size,
-    cacheMax: INLINE_DIFF_CACHE_MAX,
-    gitRootCacheSize: gitRootTtlCache.size,
-    repoStatusCacheSize: repoStatusTtlCache.size,
-  };
+  return { ...inlineDiffStats, cacheSize: inlineDiffLruCache.size, cacheBytes: inlineDiffCacheBytes, cacheMax: INLINE_DIFF_CACHE_MAX, cacheMaxBytes: INLINE_DIFF_CACHE_MAX_BYTES, gitRootCacheSize: gitRootTtlCache.size, repoStatusCacheSize: repoStatusTtlCache.size };
 }
 
 export function clearInlineDiffCaches() {
-  inlineDiffLruCache.clear();
-  gitRootTtlCache.clear();
-  gitConfigSafeCache.clear();
-  repoStatusTtlCache.clear();
-  inlineDiffStats.gitExecCount = 0;
-  inlineDiffStats.rootCacheHits = 0;
-  inlineDiffStats.statusCacheHits = 0;
-  inlineDiffStats.statusInFlightDedups = 0;
+  inlineDiffLruCache.clear(); inlineDiffCacheBytes = 0;
+  gitRootTtlCache.clear(); gitConfigSafeCache.clear(); repoStatusTtlCache.clear();
+  inlineDiffStats.gitExecCount = inlineDiffStats.rootCacheHits = inlineDiffStats.statusCacheHits = inlineDiffStats.statusInFlightDedups = 0;
 }
 
 function resolveSafeGitCwd() {
@@ -86,27 +78,13 @@ function resolveSafeGitCwd() {
   }
 }
 
-function execGitInlineDiff(
-  args,
-  { timeoutMs = INLINE_DIFF_REV_PARSE_TIMEOUT_MS, maxBuffer = INLINE_DIFF_GIT_MAX_BUFFER } = {}
-) {
+function execGitInlineDiff(args, { timeoutMs = INLINE_DIFF_REV_PARSE_TIMEOUT_MS, maxBuffer = INLINE_DIFF_GIT_MAX_BUFFER } = {}) {
   const safeCwd = resolveSafeGitCwd();
-  if (!safeCwd) {
-    return Promise.resolve({ ok: false, code: 'INVALID_CWD', stdout: '' });
-  }
+  if (!safeCwd) return Promise.resolve({ ok: false, code: 'INVALID_CWD', stdout: '' });
   const fullArgs = [
-    '--no-optional-locks',
-    '--literal-pathspecs',
-    '-c',
-    'protocol.ext.allow=never',
-    '-c',
-    'submodule.recurse=false',
-    '-c',
-    'core.fsmonitor=false',
-    '-c',
-    'core.pager=cat',
-    '-c',
-    'diff.external=',
+    '--no-optional-locks', '--literal-pathspecs',
+    '-c', 'protocol.ext.allow=never', '-c', 'submodule.recurse=false',
+    '-c', 'core.fsmonitor=false', '-c', 'core.pager=cat', '-c', 'diff.external=',
     ...args,
   ];
   inlineDiffStats.gitExecCount += 1;
@@ -459,22 +437,41 @@ async function getRepoGitStatusSnapshot(realRepoRoot, indexMtimeMs, { timeoutMs,
   return promise;
 }
 
+const estimateInlineDiffBytes = (v) => ((v?.rawDiff?.length || v?.rawText?.length || 0) * 2) + 256;
+
+function pruneExpiredInlineDiffCache(now) {
+  for (const [k, rec] of inlineDiffLruCache.entries()) {
+    if (now - rec.at <= INLINE_DIFF_CACHE_TTL_MS) break;
+    inlineDiffLruCache.delete(k); inlineDiffCacheBytes = Math.max(0, inlineDiffCacheBytes - rec.bytes);
+  }
+}
+
 function getInlineDiffCached(cacheKey) {
   const hit = inlineDiffLruCache.get(cacheKey);
   if (!hit) return null;
-  inlineDiffLruCache.delete(cacheKey);
-  inlineDiffLruCache.set(cacheKey, hit);
-  return hit;
+  const now = Date.now();
+  if (now - hit.at > INLINE_DIFF_CACHE_TTL_MS) {
+    inlineDiffLruCache.delete(cacheKey); inlineDiffCacheBytes = Math.max(0, inlineDiffCacheBytes - hit.bytes);
+    return null;
+  }
+  hit.at = now; inlineDiffLruCache.delete(cacheKey); inlineDiffLruCache.set(cacheKey, hit);
+  return hit.value;
 }
 
 function setInlineDiffCached(cacheKey, value) {
   if (!value || !value.ok) return value;
-  while (inlineDiffLruCache.size >= INLINE_DIFF_CACHE_MAX) {
-    const oldest = inlineDiffLruCache.keys().next().value;
-    if (oldest === undefined) break;
-    inlineDiffLruCache.delete(oldest);
+  const now = Date.now(), bytes = estimateInlineDiffBytes(value);
+  pruneExpiredInlineDiffCache(now);
+  const prev = inlineDiffLruCache.get(cacheKey);
+  if (prev) { inlineDiffLruCache.delete(cacheKey); inlineDiffCacheBytes = Math.max(0, inlineDiffCacheBytes - prev.bytes); }
+  if (bytes > INLINE_DIFF_CACHE_MAX_BYTES) return value;
+  while (inlineDiffLruCache.size >= INLINE_DIFF_CACHE_MAX || inlineDiffCacheBytes + bytes > INLINE_DIFF_CACHE_MAX_BYTES) {
+    const oldestKey = inlineDiffLruCache.keys().next().value;
+    if (oldestKey === undefined) break;
+    const oldest = inlineDiffLruCache.get(oldestKey);
+    inlineDiffLruCache.delete(oldestKey); inlineDiffCacheBytes = Math.max(0, inlineDiffCacheBytes - (oldest?.bytes || 0));
   }
-  inlineDiffLruCache.set(cacheKey, value);
+  inlineDiffLruCache.set(cacheKey, { value, bytes, at: now }); inlineDiffCacheBytes += bytes;
   return value;
 }
 

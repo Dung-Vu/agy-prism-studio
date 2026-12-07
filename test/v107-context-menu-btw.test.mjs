@@ -650,7 +650,7 @@ test('6. Contextmenu interception scope, Shift+Right-click escape hatch, disable
     env.makeEl('div', { attrs: { role: 'dialog' } }),
     env.makeEl('div', { attrs: { role: 'menu' } }),
     env.makeEl('div', { className: 'ag-omni-menu' }),
-    env.makeEl('section', { id: 'ag-prism-settings-sec' }),
+    env.makeEl('section', { id: 'ag-cs-settings-sec' }),
     env.makeEl('div', { className: 'ces-set' }),
     env.makeEl('div', { attrs: { 'data-ag-zh-widget': '1' } }),
     env.makeEl('a', { attrs: { href: 'https://example.com/docs' } }),

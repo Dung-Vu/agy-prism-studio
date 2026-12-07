@@ -541,8 +541,8 @@
       return clamp(e0 + (e1 - e0) * frac, 0.28, 1.0);
     }
 
-    function hasCjkText(str) {
-      return /[\u4e00-\u9fff]/.test(String(str || ''));
+    function hasNonAsciiText(str) {
+      return /[^\x20-\x7e]/.test(String(str || ''));
     }
 
     function extractElementUpperName(info) {
@@ -1823,14 +1823,14 @@
       if (!labelText || alpha <= 0.005) return;
       var isLight = Boolean(tokens && tokens.isLight);
       var isMono = Boolean(tokens && tokens.isMono);
-      var isCjk = hasCjkText(labelText);
+      var isNonAscii = hasNonAsciiText(labelText);
 
       ctx.save();
       ctx.globalAlpha = clamp(alpha, 0, 1);
 
-      var fontPx = isCjk ? 22 : 20;
-      ctx.font = '600 ' + fontPx + 'px ' + (isCjk ? SANS_STACK : MONO_STACK);
-      setLetterSpacingSafe(ctx, isCjk ? '0.02em' : '0.06em');
+      var fontPx = isNonAscii ? 21 : 20;
+      ctx.font = '600 ' + fontPx + 'px ' + (isNonAscii ? SANS_STACK : MONO_STACK);
+      setLetterSpacingSafe(ctx, isNonAscii ? '0.02em' : '0.06em');
       var fitLabel = truncateText(ctx, labelText, 240);
       var txtW = measureTextSafe(ctx, fitLabel);
 

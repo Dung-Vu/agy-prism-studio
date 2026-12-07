@@ -173,11 +173,18 @@
     let rootEl = null, dimEl = null, mediaEl = null, mediaTag = '', activeSrc = '', activeObjectUrl = '';
     let renderMode = 'idle', lastError = '', blobFallbackTriedRev = -1, blobFallbackInFlight = false;
     let htmlObserver = null, bodyObserver = null, listenersBound = false, videoPausedByRule = false, adoptedSheet = null;
-
-    function notifySubscribers() {
-      const snap = getState();
-      for (const fn of subscribers) { try { fn(snap); } catch {} }
-    }
+    const isLight = () => doc.documentElement?.getAttribute?.('data-ag-cs-theme') === 'light' || /\b(?:theme-light|light-theme|light)\b/.test(String(doc.body?.className || ''));
+    const defConv = () => (isLight() ? 0.66 : 0.52);
+    let lastLight = isLight();
+    const notifySubscribers = () => { const s = getState(); for (const fn of subscribers) { try { fn(s); } catch {} } };
+    const syncThemeContrast = () => {
+      if (destroyed) return;
+      const next = isLight();
+      if (next === lastLight) return;
+      lastLight = next;
+      if (state.enabled && rootEl) applyCssVars();
+      notifySubscribers();
+    };
 
     function revokeActiveObjectUrl() {
       if (!activeObjectUrl) return;
@@ -300,7 +307,7 @@
         else mediaEl?.style?.setProperty?.(CSS_VARS[i], vals[i]);
       }
       if (state.convOverlay !== null && Number.isFinite(Number(state.convOverlay))) {
-        doc.body?.style?.setProperty?.(CONV_SCRIM_VAR, `${Math.round(clampNum(state.convOverlay, 0, 1, 0.52) * 100)}%`);
+        doc.body?.style?.setProperty?.(CONV_SCRIM_VAR, `${Math.round(clampNum(state.convOverlay, 0, 1, defConv()) * 100)}%`);
       } else {
         doc.body?.style?.removeProperty?.(CONV_SCRIM_VAR);
       }
@@ -422,18 +429,28 @@
       const MO = win.MutationObserver || (typeof MutationObserver === 'function' ? MutationObserver : null);
       if (typeof MO === 'function') {
         if (doc.documentElement) {
-          htmlObserver = new MO((records) => {
+          htmlObserver = new MO((rs) => {
             if (destroyed) return;
-            for (let i = 0; i < records.length; i++) {
-              if (records[i]?.attributeName === 'data-ag-cs-win-blur') winBlurred = doc.documentElement.getAttribute('data-ag-cs-win-blur') === '1';
+            let th = false;
+            for (let i = 0; i < rs.length; i++) {
+              const a = rs[i]?.attributeName;
+              if (a === 'data-ag-cs-win-blur') winBlurred = doc.documentElement.getAttribute(a) === '1';
+              else if (a === 'data-ag-cs-theme') th = true;
             }
+            if (th) syncThemeContrast();
             syncVideoPlayback();
           });
           try { htmlObserver.observe(doc.documentElement, { attributes: true, attributeFilter: ['data-ag-cs-win-blur', 'data-ag-prism-mode', 'data-ag-cs-motion', 'data-ag-cs-theme', 'data-ag-pp-open', 'data-ag-cs-perf-mode'] }); } catch {}
         }
         if (doc.body) {
-          bodyObserver = new MO(() => { if (!destroyed) { syncHoleAvoidance(); syncVideoPlayback(); } });
-          try { bodyObserver.observe(doc.body, { attributes: true, attributeFilter: ['data-has-browser-hole', 'data-has-drawer-browser-hole'] }); } catch {}
+          bodyObserver = new MO((rs) => {
+            if (destroyed) return;
+            let hole = !rs?.length, cls = false;
+            for (let i = 0; i < (rs?.length || 0); i++) { if (rs[i]?.attributeName === 'class') cls = true; else hole = true; }
+            if (cls) syncThemeContrast();
+            if (hole) { syncHoleAvoidance(); syncVideoPlayback(); }
+          });
+          try { bodyObserver.observe(doc.body, { attributes: true, attributeFilter: ['data-has-browser-hole', 'data-has-drawer-browser-hole', 'class'] }); } catch {}
         }
       }
     }
@@ -521,32 +538,11 @@
     }
 
     function getState() {
-      return {
-        ...state,
-        renderMode,
-        lastError,
-        holeHidden: isBrowserHoleActive(),
-        videoPaused: videoPausedByRule,
-        hasObjectUrl: Boolean(activeObjectUrl),
-        bridgeOnline: bridge.isOnline(),
-      };
+      const hasCo = state.convOverlay !== null && Number.isFinite(Number(state.convOverlay));
+      return { ...state, theme: isLight() ? 'light' : 'dark', effectiveConvOverlay: hasCo ? state.convOverlay : defConv(), renderMode, lastError, holeHidden: isBrowserHoleActive(), videoPaused: videoPausedByRule, hasObjectUrl: Boolean(activeObjectUrl), bridgeOnline: bridge.isOnline() };
     }
 
-    function getDebugState() {
-      return {
-        destroyed,
-        renderMode,
-        lastError,
-        mediaTag,
-        hasRoot: Boolean(rootEl && rootEl.parentElement),
-        hasStyle: Boolean(adoptedSheet || (doc.getElementById && doc.getElementById(WALLPAPER_STYLE_ID))),
-        holeHidden: isBrowserHoleActive(),
-        videoPaused: videoPausedByRule,
-        hasObjectUrl: Boolean(activeObjectUrl),
-        activeObjectUrl,
-        listenersBound,
-      };
-    }
+    const getDebugState = () => ({ destroyed, renderMode, lastError, mediaTag, hasRoot: Boolean(rootEl && rootEl.parentElement), hasStyle: Boolean(adoptedSheet || doc.getElementById?.(WALLPAPER_STYLE_ID)), holeHidden: isBrowserHoleActive(), videoPaused: videoPausedByRule, hasObjectUrl: Boolean(activeObjectUrl), activeObjectUrl, listenersBound });
 
     function subscribe(fn) {
       if (typeof fn !== 'function') return () => {};

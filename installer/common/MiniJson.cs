@@ -1,7 +1,10 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Globalization;
+using System.IO;
+using System.Runtime.InteropServices;
 using System.Text;
 
 namespace AgyClaudeStyle
@@ -328,6 +331,209 @@ namespace AgyClaudeStyle
                 }
             }
             sb.Append('"');
+        }
+    }
+
+    internal static class DetachedProcessLauncher
+    {
+        private const uint DETACHED_PROCESS = 0x00000008u;
+        private const uint CREATE_NEW_PROCESS_GROUP = 0x00000200u;
+        private const uint CREATE_UNICODE_ENVIRONMENT = 0x00000400u;
+        private const uint CREATE_NO_WINDOW = 0x08000000u;
+
+#pragma warning disable 0649
+        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+        private struct STARTUPINFOW
+        {
+            public int cb;
+            public string lpReserved;
+            public string lpDesktop;
+            public string lpTitle;
+            public int dwX;
+            public int dwY;
+            public int dwXSize;
+            public int dwYSize;
+            public int dwXCountChars;
+            public int dwYCountChars;
+            public int dwFillAttribute;
+            public int dwFlags;
+            public short wShowWindow;
+            public short cbReserved2;
+            public IntPtr lpReserved2;
+            public IntPtr hStdInput;
+            public IntPtr hStdOutput;
+            public IntPtr hStdError;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct PROCESS_INFORMATION
+        {
+            public IntPtr hProcess;
+            public IntPtr hThread;
+            public int dwProcessId;
+            public int dwThreadId;
+        }
+#pragma warning restore 0649
+
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool CreateProcessW(
+            string lpApplicationName,
+            StringBuilder lpCommandLine,
+            IntPtr lpProcessAttributes,
+            IntPtr lpThreadAttributes,
+            [MarshalAs(UnmanagedType.Bool)] bool bInheritHandles,
+            uint dwCreationFlags,
+            IntPtr lpEnvironment,
+            string lpCurrentDirectory,
+            ref STARTUPINFOW lpStartupInfo,
+            out PROCESS_INFORMATION lpProcessInformation);
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool CloseHandle(IntPtr hObject);
+
+        private static byte[] BuildUnicodeEnvironmentBytes(Dictionary<string, string> extraEnv)
+        {
+            SortedDictionary<string, string> merged = new SortedDictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            foreach (DictionaryEntry de in Environment.GetEnvironmentVariables())
+            {
+                string k = de.Key as string;
+                if (string.IsNullOrEmpty(k)) continue;
+                merged[k] = de.Value as string ?? "";
+            }
+            if (extraEnv != null)
+            {
+                foreach (KeyValuePair<string, string> kv in extraEnv)
+                {
+                    if (string.IsNullOrEmpty(kv.Key)) continue;
+                    if (kv.Value == null) merged.Remove(kv.Key);
+                    else merged[kv.Key] = kv.Value;
+                }
+            }
+            StringBuilder sb = new StringBuilder(4096);
+            foreach (KeyValuePair<string, string> kv in merged)
+            {
+                sb.Append(kv.Key).Append('=').Append(kv.Value).Append('\0');
+            }
+            if (sb.Length == 0) sb.Append('\0');
+            sb.Append('\0');
+            return Encoding.Unicode.GetBytes(sb.ToString());
+        }
+
+        internal static bool Start(
+            string exePath,
+            string arguments,
+            string workingDir,
+            Dictionary<string, string> extraEnv,
+            out int pid,
+            out int win32Error)
+        {
+            pid = 0;
+            win32Error = 0;
+            if (string.IsNullOrEmpty(exePath))
+            {
+                win32Error = 87;
+                return false;
+            }
+            StringBuilder cmdLine = new StringBuilder(exePath.Length + (arguments != null ? arguments.Length : 0) + 8);
+            cmdLine.Append('"').Append(exePath).Append('"');
+            if (!string.IsNullOrEmpty(arguments))
+            {
+                cmdLine.Append(' ').Append(arguments);
+            }
+            STARTUPINFOW si = new STARTUPINFOW();
+            si.cb = Marshal.SizeOf(typeof(STARTUPINFOW));
+            PROCESS_INFORMATION pi;
+            uint flags = CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP | DETACHED_PROCESS;
+            IntPtr envPtr = IntPtr.Zero;
+            try
+            {
+                if (extraEnv != null && extraEnv.Count > 0)
+                {
+                    byte[] envBytes = BuildUnicodeEnvironmentBytes(extraEnv);
+                    envPtr = Marshal.AllocHGlobal(envBytes.Length);
+                    Marshal.Copy(envBytes, 0, envPtr, envBytes.Length);
+                    flags |= CREATE_UNICODE_ENVIRONMENT;
+                }
+                bool ok = CreateProcessW(
+                    exePath,
+                    cmdLine,
+                    IntPtr.Zero,
+                    IntPtr.Zero,
+                    false,
+                    flags,
+                    envPtr,
+                    string.IsNullOrEmpty(workingDir) ? null : workingDir,
+                    ref si,
+                    out pi);
+                if (!ok)
+                {
+                    win32Error = Marshal.GetLastWin32Error();
+                    return false;
+                }
+                pid = pi.dwProcessId;
+                if (pi.hThread != IntPtr.Zero) CloseHandle(pi.hThread);
+                if (pi.hProcess != IntPtr.Zero) CloseHandle(pi.hProcess);
+                return true;
+            }
+            finally
+            {
+                if (envPtr != IntPtr.Zero) Marshal.FreeHGlobal(envPtr);
+            }
+        }
+
+        internal static void WriteWatcherStateFile(string pluginDir, string pidFile, string installDir)
+        {
+            if (string.IsNullOrEmpty(pluginDir) || string.IsNullOrEmpty(pidFile)) return;
+            string tmpPath = null;
+            try
+            {
+                if (!Directory.Exists(pluginDir)) return;
+                if (CdpHelper.IsUnsafeReparsePoint(pluginDir)) return;
+                string statePath = Path.Combine(pluginDir, ".watcher-state.json");
+                if (CdpHelper.IsUnsafeReparsePoint(statePath)) return;
+                tmpPath = statePath + "." + Process.GetCurrentProcess().Id + ".tmp";
+                if (CdpHelper.IsUnsafeReparsePoint(tmpPath)) return;
+
+                string fullPidFile = Path.GetFullPath(pidFile);
+                string fullInstallDir = string.IsNullOrEmpty(installDir)
+                    ? (Path.GetDirectoryName(fullPidFile) ?? "")
+                    : Path.GetFullPath(installDir);
+
+                Dictionary<string, object> payload = new Dictionary<string, object>(StringComparer.Ordinal);
+                payload["pidFile"] = fullPidFile;
+                payload["installDir"] = fullInstallDir;
+                string json = MiniJson.Stringify(payload, false) + "\n";
+
+                File.WriteAllText(tmpPath, json, new UTF8Encoding(false));
+                if (File.Exists(statePath))
+                {
+                    CdpHelper.ClearReadOnlyAndHiddenAttributes(statePath);
+                    try
+                    {
+                        File.Replace(tmpPath, statePath, null, true);
+                    }
+                    catch
+                    {
+                        File.Copy(tmpPath, statePath, true);
+                        try { File.Delete(tmpPath); } catch { }
+                    }
+                }
+                else
+                {
+                    File.Move(tmpPath, statePath);
+                }
+                tmpPath = null;
+            }
+            catch { }
+            finally
+            {
+                if (!string.IsNullOrEmpty(tmpPath))
+                {
+                    try { if (File.Exists(tmpPath)) File.Delete(tmpPath); } catch { }
+                }
+            }
         }
     }
 }

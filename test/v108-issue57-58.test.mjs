@@ -530,13 +530,13 @@ test('Channel 10 hot-reload: updating window.__agDualMascotRig and calling sync(
   assert.equal(disposedV2, 1, 'destroy() must dispose active rigV2');
 });
 
-test('Gate checks: Channel 1 stays < 549,500 B across all 9 languages and edited files have 0 BOM / 0 CRLF / 0 :has() / 0 non-ASCII CSS', () => {
-  for (const lang of ['auto', 'zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'es', 'fr', 'de']) {
+test('Gate checks: Channel 1 stays < 390,000 B across auto/vi/en and edited files have 0 BOM / 0 CRLF / 0 :has() / 0 non-ASCII CSS', () => {
+  for (const lang of ['auto', 'vi', 'en']) {
     const bytes = Buffer.byteLength(
       cdp.buildInjectExpression({ ...cdp.DEFAULT_CONFIG, language: lang }, { bundleCachePath: '' }),
       'utf8'
     );
-    assert.ok(bytes < 549500, `Channel 1 (${lang}) must stay < 549,500 B, got ${bytes}`);
+    assert.ok(bytes < 390000, `Channel 1 (${lang}) must stay < 390,000 B, got ${bytes}`);
   }
 
   const css = fs.readFileSync(path.join(ROOT, 'style.css'), 'utf8');

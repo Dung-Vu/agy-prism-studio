@@ -5,7 +5,6 @@ import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import {
   copyFileSync,
-  existsSync,
   lstatSync,
   mkdirSync,
   readdirSync,
@@ -118,12 +117,14 @@ export function platformPaths({ platform = process.platform, home = homedir(), e
 
 export function agentExecutables({ platform = process.platform, home = homedir(), env = process.env, arch = process.arch } = {}) {
   if (env.ANTIGRAVITY_AGENTAPI_EXE) return [env.ANTIGRAVITY_AGENTAPI_EXE];
-  const roots =
-    platform === 'win32'
-      ? [join(env.LOCALAPPDATA || join(home, 'AppData', 'Local'), 'Programs', 'antigravity', 'resources')]
-      : platform === 'darwin'
-      ? ['/Applications/Antigravity.app/Contents/Resources', join(home, 'Applications', 'Antigravity.app', 'Contents', 'Resources')]
-      : ['/opt/Antigravity/resources', '/opt/antigravity/resources', '/usr/share/antigravity/resources'];
+  let roots;
+  if (platform === 'win32') {
+    roots = [join(env.LOCALAPPDATA || join(home, 'AppData', 'Local'), 'Programs', 'antigravity', 'resources')];
+  } else if (platform === 'darwin') {
+    roots = ['/Applications/Antigravity.app/Contents/Resources', join(home, 'Applications', 'Antigravity.app', 'Contents', 'Resources')];
+  } else {
+    throw new Error('Supported platforms: Windows, macOS');
+  }
   if (env.AG_PULSE_APP_RESOURCES) roots.unshift(env.AG_PULSE_APP_RESOURCES);
   try {
     const saved = JSON.parse(readFileSync(platformPaths({ platform, home, env }).settings, 'utf8').replace(/^\uFEFF/, ''));
@@ -131,14 +132,7 @@ export function agentExecutables({ platform = process.platform, home = homedir()
   } catch {}
   const names =
     platform === 'win32'
-      ? ['language_server.exe']
+      ? [`language_server_windows_${arch === 'arm64' ? 'arm64' : 'x64'}.exe`, 'language_server.exe']
       : ['language_server', `language_server_macos_${arch === 'arm64' ? 'arm' : 'x'}64`, 'language_server_macos'];
   return roots.flatMap((root) => names.map((name) => join(root, 'bin', name)));
-}
-
-export function installedAgentExecutable(options) {
-  const candidates = agentExecutables(options);
-  const file = candidates.find((candidate) => existsSync(candidate));
-  if (!file) throw new Error('Bundled language server not found; set ANTIGRAVITY_AGENTAPI_EXE to the installed host binary.');
-  return file;
 }

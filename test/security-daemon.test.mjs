@@ -10,8 +10,9 @@ import * as arch from '../sidecars/daemon/conversation-archive.mjs';
 import {
   PrismDaemon,
   OMNI_BINDING,
+  REPO_BINDING,
   SIDEBAR_BINDING,
-  THOUGHT_BINDING,
+  USAGE_BINDING,
   WALLPAPER_BINDING,
   copyUpdatedRuntimeFromRepo,
   writeFileAtomicSync,
@@ -332,7 +333,6 @@ test('security-daemon 4: verifyAndHealEntry serializes via _runEntryExclusive to
           prismAttr: '1.0.6',
           hasPrism: true,
           hasRepoBridge: true,
-          hasThoughtBridge: true,
           hasUsageBridge: true,
           hasOmniBridge: true,
           hasOmniServerMeta: true,
@@ -603,7 +603,6 @@ test('security-daemon 7: SIDEBAR_BINDING has zero exposure in disabled state and
             prismAttr: daemon.cdp.PLUGIN_VERSION,
             hasPrism: true,
             hasRepoBridge: true,
-            hasThoughtBridge: true,
             hasUsageBridge: true,
             hasOmniBridge: true,
             hasOmniServerMeta: true,
@@ -777,7 +776,7 @@ test('security-daemon 9: omniModule="off" lazy-start skips ensureOmniServer & om
     });
     fs.writeFileSync(
       path.join(targetPluginDir, 'config.json'),
-      JSON.stringify({ omniModule: 'off', sidebarStudio: 'off', hostLocalization: 'off' }, null, 2),
+      JSON.stringify({ omniModule: 'off', sidebarStudio: 'off' }, null, 2),
       'utf8'
     );
 
@@ -817,6 +816,7 @@ test('security-daemon 9: omniModule="off" lazy-start skips ensureOmniServer & om
     assert.equal(watchCalls.at(-1).recursive, true, 'AG_PRISM_DEV_WATCH=1 must opt into recursive dev watching');
     delete process.env.AG_PRISM_DEV_WATCH;
     await daemon.stop(false);
+    daemon.channelOrchestrator.services.markStarted();
     fs.watch = origWatch;
 
     // 2) With omniModule==="off", attachTarget + verifyAndHealEntry + broadcastConfigRefresh never start OmniServer
@@ -859,7 +859,6 @@ test('security-daemon 9: omniModule="off" lazy-start skips ensureOmniServer & om
             prismAttr: daemon.cdp.PLUGIN_VERSION,
             hasPrism: true,
             hasRepoBridge: true,
-            hasThoughtBridge: true,
             hasUsageBridge: true,
             hasOmniBridge: false,
             hasOmniServerMeta: false,
@@ -868,7 +867,6 @@ test('security-daemon 9: omniModule="off" lazy-start skips ensureOmniServer & om
             hasSidebarBridge: false,
             hasSidebar: false,
             sidebarMode: 'off',
-            hasHostI18n: false,
             hasInlineDiff: true,
             codeHash: daemon.codeHash,
             hasLegacyCss: false,
@@ -967,7 +965,6 @@ test('security-daemon 10: self-heals missing mainFrameId after initial Page.getF
         {
           omniModule: 'off',
           sidebarStudio: 'off',
-          hostLocalization: 'off',
           updateChannel: 'stable',
           telemetryModule: 'auto',
         },
@@ -1043,7 +1040,6 @@ test('security-daemon 10: self-heals missing mainFrameId after initial Page.getF
             prismAttr: daemon.cdp.PLUGIN_VERSION,
             hasPrism: true,
             hasRepoBridge: true,
-            hasThoughtBridge: true,
             hasUsageBridge: true,
             hasOmniBridge: false,
             hasOmniServerMeta: false,
@@ -1052,7 +1048,6 @@ test('security-daemon 10: self-heals missing mainFrameId after initial Page.getF
             hasSidebarBridge: false,
             hasSidebar: false,
             sidebarMode: 'off',
-            hasHostI18n: false,
             hasInlineDiff: true,
             codeHash: daemon.codeHash,
             hasLegacyCss: false,
@@ -1090,7 +1085,8 @@ test('security-daemon 10: self-heals missing mainFrameId after initial Page.getF
     assert.equal(daemon.cdp.readConfig().updateChannel, 'stable');
 
     // 3) FrameTree recovers: concurrent sub-iframe + main-frame binding calls coalesce into 1 Page.getFrameTree RPC;
-    //    sub-iframe stays 100% fail-closed while main-frame THOUGHT_BINDING & SETTING_BINDING succeed immediately!
+    //    sub-iframe stays 100% fail-closed while main-frame REPO_BINDING & SETTING_BINDING succeed immediately!
+    daemon.executeRepoAction = async () => ({ ok: true, status: 'clean' });
     shouldFailFrameTree = false;
     await Promise.all([
       daemon.handleBindingCall(entry, {
@@ -1099,13 +1095,13 @@ test('security-daemon 10: self-heals missing mainFrameId after initial Page.getF
         executionContextId: 2,
       }),
       daemon.handleBindingCall(entry, {
-        name: THOUGHT_BINDING,
-        payload: JSON.stringify({ id: 999, action: 'cache-stats' }),
+        name: REPO_BINDING,
+        payload: JSON.stringify({ id: 999, action: 'status' }),
         executionContextId: 2,
       }),
       daemon.handleBindingCall(entry, {
-        name: THOUGHT_BINDING,
-        payload: JSON.stringify({ id: 101, action: 'cache-stats' }),
+        name: REPO_BINDING,
+        payload: JSON.stringify({ id: 101, action: 'status' }),
         executionContextId: 1,
       }),
       daemon.handleBindingCall(entry, {
@@ -1125,15 +1121,15 @@ test('security-daemon 10: self-heals missing mainFrameId after initial Page.getF
     assert.equal(
       evalResponses.some((r) => r.contextId === 2 || r.expression.includes('999')),
       false,
-      'Sub-iframe THOUGHT_BINDING must never receive a response'
+      'Sub-iframe REPO_BINDING must never receive a response'
     );
 
     // Main-frame calls must succeed after self-healing mainFrameId
     assert.equal(daemon.cdp.readConfig().telemetryModule, 'off', 'Main-frame SETTING_BINDING must succeed after mainFrameId self-heal');
     assert.equal(
-      evalResponses.some((r) => r.contextId === 1 && r.expression.includes('__agPrismThoughtResolve(101,')),
+      evalResponses.some((r) => r.contextId === 1 && r.expression.includes('__agPrismRepoBridge.resolve(101,')),
       true,
-      'Main-frame THOUGHT_BINDING must resolve cleanly after mainFrameId self-heal'
+      'Main-frame REPO_BINDING must resolve cleanly after mainFrameId self-heal'
     );
 
     // 4) _verifyAndHealEntryUnlocked resyncs Runtime contexts via Runtime.disable -> Runtime.enable if main default context is missing
@@ -1155,8 +1151,8 @@ test('security-daemon 10: self-heals missing mainFrameId after initial Page.getF
     assert.equal(daemon._hasMainDefaultContext(entry), true, 'Main default context must be restored after Runtime resync');
 
     await daemon.handleBindingCall(entry, {
-      name: THOUGHT_BINDING,
-      payload: JSON.stringify({ id: 102, action: 'cache-stats' }),
+      name: REPO_BINDING,
+      payload: JSON.stringify({ id: 102, action: 'status' }),
       executionContextId: 1,
     });
     await daemon.handleBindingCall(entry, {
@@ -1165,9 +1161,9 @@ test('security-daemon 10: self-heals missing mainFrameId after initial Page.getF
       executionContextId: 2,
     });
     assert.equal(
-      evalResponses.some((r) => r.contextId === 1 && r.expression.includes('__agPrismThoughtResolve(102,')),
+      evalResponses.some((r) => r.contextId === 1 && r.expression.includes('__agPrismRepoBridge.resolve(102,')),
       true,
-      'Main-frame THOUGHT_BINDING must work after Runtime context resync'
+      'Main-frame REPO_BINDING must work after Runtime context resync'
     );
     assert.equal(daemon.cdp.readConfig().updateChannel, 'stable', 'Sub-iframe must remain 100% blocked after Runtime context resync');
   } finally {
@@ -1269,7 +1265,6 @@ test('security-daemon 11 (#229 P1-2, P1-4, P2-4): WALLPAPER_BINDING forbids inli
             prismAttr: cdpMod.PLUGIN_VERSION,
             hasPrism: domAliveIsHost,
             hasRepoBridge: domAliveIsHost,
-            hasThoughtBridge: domAliveIsHost,
             hasUsageBridge: domAliveIsHost,
             hasOmniBridge: false,
             hasOmniServerMeta: false,
@@ -1278,7 +1273,6 @@ test('security-daemon 11 (#229 P1-2, P1-4, P2-4): WALLPAPER_BINDING forbids inli
             hasSidebarBridge: false,
             hasSidebar: false,
             sidebarMode: 'off',
-            hasHostI18n: false,
             hasInlineDiff: domAliveIsHost,
             hasWallpaper: domAliveIsHost,
             hasWallpaperUi: domAliveIsHost,
@@ -1322,7 +1316,8 @@ test('security-daemon 11 (#229 P1-2, P1-4, P2-4): WALLPAPER_BINDING forbids inli
         return origBuildWp(cfg, opts);
       },
     };
-    const expr1 = daemon._buildWallpaperExprForConfig();
+    const wpEnabledCfg = { ...daemon.cdp.DEFAULT_CONFIG, wallpaperModule: 'on' };
+    const expr1 = daemon._buildWallpaperExprForConfig(wpEnabledCfg);
     assert.ok(expr1 && expr1.length > 0, 'buildWallpaperExpression must still return valid script');
     assert.equal(expr1.includes(secretToken), false, 'NewDocument wallpaperExpr must NOT inline mediaUrl Bearer Token');
     assert.equal(expr1.includes(secretPath), false, 'NewDocument wallpaperExpr must NOT inline mediaPath');
@@ -1332,7 +1327,7 @@ test('security-daemon 11 (#229 P1-2, P1-4, P2-4): WALLPAPER_BINDING forbids inli
       '_buildWallpaperExprForConfig must NOT pass initialWallpaperConfig to buildWallpaperExpression'
     );
     // Even if external cacheOpts carries initialWallpaperConfig, it must be stripped
-    const expr2 = daemon._buildWallpaperExprForConfig(null, {
+    const expr2 = daemon._buildWallpaperExprForConfig(wpEnabledCfg, {
       initialWallpaperConfig: { mediaUrl: 'http://127.0.0.1:45555/media?token=LEAKED_FROM_OPTS' },
     });
     assert.equal(expr2.includes('LEAKED_FROM_OPTS'), false, 'Explicit initialWallpaperConfig in cacheOpts must be stripped');
@@ -1927,4 +1922,122 @@ test('Renderer quota cooldown follows the account and canonical scope across win
   client.discover = async () => ({ mode: 'renderer-proxy' });
   try { await client.call(quota, { forceRefresh: true }); } finally { client.dispose(); }
   assert.deepEqual(sends.slice(3), [true, undefined]);
+});
+
+test('Audit #3, #4 & #21 regressions: inject.js Ch6 off + sidebarHostVerified/mascot-stage guards, handleUsageBinding telemetry-off gate & daemon.projectPartitionsExpr', async () => {
+  // #3 & #4 static contract checks on inject.js
+  const injectSrc = fs.readFileSync(path.join(ROOT_DIR, 'inject.js'), 'utf8');
+  assert.ok(
+    injectSrc.includes("const isInlineDiffEnabledForConfig = (cfg) => cfg?.inlineDiffModule !== 'off' && cfg?.inlineDiffModule !== false;"),
+    'inject.js must define Ch6 inlineDiffModule off guard'
+  );
+  assert.ok(
+    injectSrc.includes('isInlineDiffEnabledForConfig(freshCfg)') && injectSrc.includes('syncInlineDiffOnEntry'),
+    'inject.js must gate Ch6 expression build and teardown on inlineDiffModule config'
+  );
+  assert.ok(
+    injectSrc.includes('if (!isTrustedMainFrameContext(entry, executionContextId) || entry.sidebarHostVerified !== true) return;'),
+    'inject.js Runtime.bindingCalled must enforce sidebarHostVerified === true before OMNI_BINDING and SETTING_BINDING'
+  );
+  assert.ok(
+    injectSrc.includes("parsed.action === 'request-mascot-stage'") && injectSrc.includes('buildMascotStageChannelExpression'),
+    'inject.js SETTING_BINDING must support request-mascot-stage on-demand delivery'
+  );
+
+  // Runtime checks on PrismDaemon: sidebarHostVerified guard, request-mascot-stage, handleUsageBinding telemetry-off gate & projectPartitionsExpr
+  const daemon = new PrismDaemon({
+    rootDir: ROOT_DIR,
+    bundleCachePath: false,
+    enableAutoUpdateTimer: false,
+    enableStorageGuardTimer: false,
+    silent: true,
+  });
+  try {
+    // #21: daemon.projectPartitionsExpr compat getter/setter delegates to channelOrchestrator
+    daemon.projectPartitionsExpr = '(() => ({ ok: true, ch: "partitions" }))()';
+    assert.equal(daemon.projectPartitionsExpr, '(() => ({ ok: true, ch: "partitions" }))()');
+    assert.equal(daemon.channelOrchestrator.getChannelExpr('projectPartitions'), '(() => ({ ok: true, ch: "partitions" }))()');
+
+    let stageDelivered = 0;
+    let omniInvoked = 0;
+    let usageBatchCalls = 0;
+    let releaseIdleCalls = 0;
+    const evalSent = [];
+
+    daemon.channelOrchestrator.deliverMascotStageToEntry = async () => {
+      stageDelivered += 1;
+      return { ok: true, status: 'mounted' };
+    };
+    daemon.channelOrchestrator.isChannelEnabled = () => true;
+    daemon.channelOrchestrator.ensureOmniServer = async () => ({
+      handleRpcAction: async () => {
+        omniInvoked += 1;
+        return { ok: true };
+      },
+    });
+    daemon.telemetrySubsystem._customMetricsProvider = null;
+    daemon.telemetrySubsystem.isDisabled = () => true;
+    daemon.telemetrySubsystem.releaseIdle = (force) => {
+      if (force) releaseIdleCalls += 1;
+      return true;
+    };
+    daemon.telemetrySubsystem.fetchUsageRollupBatch = async () => {
+      usageBatchCalls += 1;
+      return { ok: true, records: [] };
+    };
+
+    const makeEntry = (verified) => ({
+      session: {
+        closed: false,
+        send: async (method, params) => {
+          if (method === 'Runtime.evaluate') evalSent.push(params?.expression || '');
+          return {};
+        },
+      },
+      hasFrameTree: true,
+      mainFrameId: 'MAIN-FRAME',
+      sidebarDocument: 1,
+      sidebarVerifiedDocument: 1,
+      sidebarHostVerified: verified,
+      sidebarHostContextId: 10,
+      contextFrames: new Map([[10, { frameId: 'MAIN-FRAME', isDefault: true, type: 'default', docGen: 1 }]]),
+    });
+
+    // Unverified host must be blocked for both OMNI_BINDING and SETTING_BINDING (request-mascot-stage)
+    const unverified = makeEntry(false);
+    await daemon.handleBindingCall(unverified, {
+      name: OMNI_BINDING,
+      payload: JSON.stringify({ id: 1, action: 'health' }),
+      executionContextId: 10,
+    });
+    await daemon.handleBindingCall(unverified, {
+      name: cdpMod.SETTING_BINDING,
+      payload: JSON.stringify({ action: 'request-mascot-stage' }),
+      executionContextId: 10,
+    });
+    assert.equal(omniInvoked, 0, 'Unverified host must block OMNI_BINDING');
+    assert.equal(stageDelivered, 0, 'Unverified host must block SETTING_BINDING request-mascot-stage');
+
+    // Verified host allows request-mascot-stage
+    const verified = makeEntry(true);
+    await daemon.handleBindingCall(verified, {
+      name: cdpMod.SETTING_BINDING,
+      payload: JSON.stringify({ action: 'request-mascot-stage' }),
+      executionContextId: 10,
+    });
+    assert.equal(stageDelivered, 1, 'Verified host must dispatch request-mascot-stage');
+
+    // #21: handleUsageBinding telemetry-off gate returns disabled payload without invoking fetchUsageRollupBatch
+    await daemon.handleBindingCall(verified, {
+      name: USAGE_BINDING,
+      payload: JSON.stringify({ id: 42, action: 'fetch-batch', items: [] }),
+      executionContextId: 10,
+    });
+    assert.equal(usageBatchCalls, 0, 'Telemetry-off gate must skip fetchUsageRollupBatch');
+    assert.equal(releaseIdleCalls, 1, 'Telemetry-off gate must call releaseIdle(true)');
+    const usageReply = evalSent.find((e) => e.includes('__agPrismUsageResolve') && e.includes('42'));
+    assert.ok(usageReply && usageReply.includes('"disabled":true') && usageReply.includes('"ok":false'), `Expected disabled usage reply, got: ${usageReply}`);
+  } finally {
+    await daemon.stop(false);
+  }
 });

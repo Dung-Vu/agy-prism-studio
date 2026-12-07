@@ -375,7 +375,7 @@ test('model-glyph-crystal (#2a & #8b): effortSliderModule="off" blocks/cleans or
     },
     isDestroyed: () => false,
     isComposerRestyleEnabled: () => true,
-    isZh: () => true,
+    getLang: () => 'vi',
     isDarkTheme: () => isDark,
     motionReduced: () => false,
     getMinFrameGapMs: () => 0,

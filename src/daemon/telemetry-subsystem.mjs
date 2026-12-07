@@ -61,7 +61,11 @@ export class TelemetrySubsystem {
     this._entryStores = new Map();
     this._lazyStore = null;
     this._lazyUsage = null;
+    this._lazyUsagePromise = null;
     this._lazyLsClient = null;
+    this._lazyLsClientPromise = null;
+    this._lastFlushedUsageSha256 = '';
+    this._syncFlushRecoveryJson = null;
     this._backendSummariesCache = null;
     this._backendSummariesAt = 0;
     this._usageCachePathOpt = usageCachePath;
@@ -189,13 +193,17 @@ export class TelemetrySubsystem {
       } catch {}
     }
     this._lazyUsage = null;
+    this._lazyUsagePromise = null;
     this._lazyStore = null;
     this._lazyLsClient = null;
+    this._lazyLsClientPromise = null;
     this._backendSummariesCache = null;
     this._backendSummariesAt = 0;
     this._scopedTrajCache?.clear?.();
     this._scopedTrajInFlight?.clear?.();
     await this.waitPendingUsageFlush();
     this._usageDiskCache = null;
+    this._lastFlushedUsageSha256 = '';
+    this._syncFlushRecoveryJson = null;
   }
 }

@@ -1,7 +1,6 @@
 // Antigravity host UI resilient selector contract registry (L0 pure-data & read-only evaluator, 0 side effects, 0 deps)
 'use strict';
 
-const CONTRACT_TIERS = Object.freeze({ CRITICAL: 'critical', MAJOR: 'major', OPTIONAL: 'optional' });
 const PROBE_STATUSES = Object.freeze({ OK: 'OK', FALLBACK_ONLY: 'FALLBACK_ONLY', BROKEN_CRITICAL: 'BROKEN_CRITICAL' });
 
 const mkContract = (id, tier, scope, sinceHostVersion, affectedModules, primary, fallback, structural) =>
@@ -90,7 +89,7 @@ const HOST_SELECTOR_CONTRACTS = Object.freeze([
   ),
   mkContract(
     'stepPlan', 'optional', 'overlay', '2.34.0',
-    ['style.css', 'ui-runtime.js', 'vendor/thought-translator/thought-client.js'],
+    ['style.css', 'ui-runtime.js'],
     ['[data-testid="step-plan"], [data-testid="agent-plan-card"]', 'Task plan / thought step card stable anchor'],
     ['[data-testid*="thought"], [data-testid*="plan-step"]', 'Thought/step fuzzy attribute semantic fallback'],
     ['[data-testid="conversation-view"] details', 'Collapsible details tag structural fallback']
@@ -257,7 +256,6 @@ const HOST_INTERACTION_SELECTORS = Object.freeze({
 });
 
 module.exports = {
-  CONTRACT_TIERS,
   PROBE_STATUSES,
   HOST_SELECTOR_CONTRACTS,
   HOST_INTERACTION_SELECTORS,

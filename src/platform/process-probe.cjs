@@ -331,7 +331,7 @@ function createProcessProbe({ rootDir = path.resolve(__dirname, '..', '..'), por
     try {
       process.kill(n, 0);
     } catch (err) {
-      return Boolean(err && err.code === 'EPERM');
+      if (!err || err.code !== 'EPERM') return false;
     }
     const info = inspectProcessSync(n);
     if (!info) return false;

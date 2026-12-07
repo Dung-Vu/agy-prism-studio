@@ -22,7 +22,7 @@
     '[data-side-panel-focus-scope="true"], [data-testid="side-question-panel"], [data-testid="subagent-tab-conversation"]';
 
   const RUNNING_SEL =
-    '[data-testid="input-cancel-button"], [data-testid="stop-button"], [data-testid="cancel-button"], [data-testid="agent-loading"], [data-testid="thinking-collapsible-trigger"][data-op-thought-state="streaming"]';
+    '[data-testid="input-cancel-button"], [data-testid="stop-button"], [data-testid="cancel-button"], [data-testid="agent-loading"]';
 
   // Overlay & blocking panel selectors (exclude picker, model menu, omni menu, context menu, sidebar popovers, dialogs, settings)
   const BLOCKING_UI_SEL = [
@@ -230,7 +230,7 @@
   function extractCleanNodeText(node) {
     if (!node) return '';
     const SKIP_SEL =
-      '[data-testid="worked-for-collapsible"], [data-testid="tool-group-collapsible"], [data-testid="changed-files-card"], [data-testid="user-message-actions"], [data-testid="step-plan"], .ag-prism-thought-overlay, .ag-prism-thought-raw-toggle, button, script, style, svg, [aria-hidden="true"]';
+      '[data-testid="worked-for-collapsible"], [data-testid="tool-group-collapsible"], [data-testid="changed-files-card"], [data-testid="user-message-actions"], [data-testid="step-plan"], button, script, style, svg, [aria-hidden="true"]';
 
     const walk = (n) => {
       if (!n) return '';
@@ -628,8 +628,45 @@
       return edEl.closest?.('[data-ag-cs-caret-host]') || edEl.parentElement || null;
     };
 
+    let ghostMeasureRaf = 0;
+    let rootOverlaySyncRaf = 0;
+    const cancelGhostMeasureRaf = () => {
+      if (!ghostMeasureRaf) return;
+      try { (win?.cancelAnimationFrame || cancelAnimationFrame)?.(ghostMeasureRaf); } catch {}
+      ghostMeasureRaf = 0;
+    };
+    const cancelRootOverlaySync = () => {
+      if (!rootOverlaySyncRaf) return;
+      try { (win?.cancelAnimationFrame || cancelAnimationFrame)?.(rootOverlaySyncRaf); } catch {}
+      rootOverlaySyncRaf = 0;
+    };
+    const scheduleGhostMeasure = (hostEl, ovEl) => {
+      cancelGhostMeasureRaf();
+      const measure = () => {
+        ghostMeasureRaf = 0;
+        if (destroyed || !hostEl || !ovEl || ovEl.isConnected === false || hostEl.getAttribute?.(GHOST_ACTIVE_ATTR) !== '1') return;
+        try {
+          const neededH = Math.min(104, Math.max(40, (ovEl.offsetHeight || 22) + 14));
+          hostEl.style?.setProperty?.('--ag-prism-ghost-min-h', `${neededH}px`);
+        } catch {}
+      };
+      const rAF = win?.requestAnimationFrame || (typeof requestAnimationFrame === 'function' ? requestAnimationFrame : null);
+      if (rAF) ghostMeasureRaf = rAF(measure);
+      else measure();
+    };
+    const scheduleRootOverlaySync = () => {
+      if (destroyed || !config.enabled || rootOverlaySyncRaf) return;
+      const run = () => {
+        rootOverlaySyncRaf = 0;
+        if (!destroyed && config.enabled && !doc.hidden) syncOverlayForActiveCascade();
+      };
+      const rAF = win?.requestAnimationFrame || (typeof requestAnimationFrame === 'function' ? requestAnimationFrame : null);
+      if (rAF) rootOverlaySyncRaf = rAF(run);
+      else run();
+    };
     const drainMutObserver = () => { if (mutObserver && typeof mutObserver.takeRecords === 'function') try { mutObserver.takeRecords(); } catch {} };
     const removeOverlayDom = () => {
+      cancelGhostMeasureRaf();
       lastOverlayHost = null; lastOverlaySig = '';
       if (!doc.querySelectorAll) return;
       const ov = doc.querySelectorAll(`[data-testid="${OVERLAY_TESTID}"]`), hs = doc.querySelectorAll(`[${GHOST_ACTIVE_ATTR}]`);
@@ -715,10 +752,7 @@
       tabBtn.appendChild(kbd);
       overlay.appendChild(tabBtn);
       host.setAttribute(GHOST_ACTIVE_ATTR, '1');
-      try {
-        const neededH = Math.min(104, Math.max(40, (overlay.offsetHeight || 22) + 14));
-        host.style?.setProperty?.('--ag-prism-ghost-min-h', `${neededH}px`);
-      } catch {}
+      scheduleGhostMeasure(host, overlay);
       lastOverlayHost = host; lastOverlaySig = nextSig;
       drainMutObserver();
       return true;
@@ -1166,11 +1200,14 @@ const m = muts[i];
 if (m.type === 'attributes' && m.target === doc.documentElement) { sawRootAttr = true; continue; }
 if ((m.type === 'childList' || m.type === 'attributes') && !isSuggesterNoise(m, b)) { scheduleMutCheck(); return; }
 }
-if (sawRootAttr) syncOverlayForActiveCascade();
+if (sawRootAttr) {
+  if (hasBlockingUiOpen(doc)) { cancelRootOverlaySync(); removeOverlayDom(); }
+  else scheduleRootOverlaySync();
+}
 };
 const obsOpts = {
 childList: true, subtree: true, attributes: true,
-attributeFilter: 'data-cascade-id|data-ag-cs-row-running|data-ag-cs-lang|data-ag-prism-lang|data-ag-pp-open|data-ag-cs-model-menu|hidden|class|data-op-thought-state'.split('|'),
+attributeFilter: 'data-cascade-id|data-ag-cs-row-running|data-ag-cs-lang|data-ag-prism-lang|data-ag-pp-open|data-ag-cs-model-menu|hidden|class'.split('|'),
 };
 if (domBus?.subscribe) mutObserver = { disconnect: domBus.subscribe('suggester-dom', onMut, { doc, win, priority: 'low', observeOptions: obsOpts }) };
 else { mutObserver = new win.MutationObserver(onMut); mutObserver.observe(doc.documentElement, obsOpts); }
@@ -1183,6 +1220,8 @@ clearTtlTimer();
 clearComposerSyncTimer();
 clearMutDebounce();
 cancelMountRaf();
+cancelGhostMeasureRaf();
+cancelRootOverlaySync();
       isComposing = false;
       suppressUntilMs = 0;
       lastOverlayHost = null; lastOverlaySig = ''; pendingHiddenCheck = false;

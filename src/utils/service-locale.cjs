@@ -6,8 +6,6 @@ const SUPPORTED_SERVICE_LOCALES = Object.freeze([
   'en',
 ]);
 
-const NON_CJK_SERVICE_LOCALES = Object.freeze(['vi', 'en']);
-
 function normalizeServiceLocale(raw, fallback = 'en') {
   const s = String(raw || '')
     .trim()
@@ -146,7 +144,6 @@ function createMessageResolver(catalog) {
 
 module.exports = {
   SUPPORTED_SERVICE_LOCALES,
-  NON_CJK_SERVICE_LOCALES,
   normalizeServiceLocale,
   detectSystemServiceLocale,
   resolveServiceLocale,

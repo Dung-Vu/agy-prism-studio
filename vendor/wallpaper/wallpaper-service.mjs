@@ -11,6 +11,7 @@ import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { resolveWindowsWatcherExePath } from '../../src/security/win-picker.mjs';
+import { atomicWriteFileExclusiveSync } from '../../src/security/net-guard.mjs';
 
 export const WALLPAPER_CONFIG_FILENAME = 'agy-prism-studio-wallpaper.json';
 const LEGACY_WALLPAPER_CONFIG_FILENAME = 'obsidian-prism-wallpaper.json';
@@ -122,8 +123,9 @@ const AVIF_BRANDS = new Set(['avif', 'avis']);
 const WIN_WALLPAPER_FILE_FILTER =
   'Wallpapers (*.jpg;*.jpeg;*.png;*.webp;*.gif;*.avif;*.mp4;*.webm)|*.jpg;*.jpeg;*.png;*.webp;*.gif;*.avif;*.mp4;*.webm|Images (*.jpg;*.jpeg;*.png;*.webp;*.gif;*.avif)|*.jpg;*.jpeg;*.png;*.webp;*.gif;*.avif|Videos (*.mp4;*.webm)|*.mp4;*.webm';
 
+// Unfiltered choose file so .webm (no native macOS LaunchServices UTI) stays selectable; strict extension + magic-byte checks enforce ALLOWED_MEDIA_EXTENSIONS after selection.
 const MAC_PICK_MEDIA_SCRIPT =
-  'POSIX path of (choose file with prompt "Select Wallpaper" of type {"public.jpeg", "public.png", "public.webp", "com.compuserve.gif", "public.avif", "public.mpeg-4", "org.webmproject.webm"})';
+  'POSIX path of (choose file with prompt "Select Wallpaper (JPG, PNG, WebP, GIF, AVIF, MP4, WebM)")';
 
 function clampNumber(val, min, max, fallback, decimals = 2) {
   const n = Number(val);
@@ -212,13 +214,20 @@ function isWithinOrEqualDir(targetPath, rootDir) {
   return t.startsWith(prefix);
 }
 
+function isAllowedDarwinSystemSymlink(cur, resolved, st) {
+  if (process.platform === 'win32' || cur === resolved || !st || st.uid !== 0) return false;
+  const norm = stripTrailingSlashes(cur.replace(/\\/g, '/'));
+  return norm === '/var' || norm === '/tmp' || norm === '/etc';
+}
+
 function hasSymlinkInChain(targetPath, stopRoot = '') {
-  let cur = path.resolve(targetPath);
+  const resolved = path.resolve(targetPath);
+  let cur = resolved;
   const stop = stopRoot ? normalizeCmpPath(stopRoot) : '';
   for (let depth = 0; depth < 64; depth++) {
     try {
       const st = fs.lstatSync(cur);
-      if (st.isSymbolicLink()) return true;
+      if (st.isSymbolicLink() && !isAllowedDarwinSystemSymlink(cur, resolved, st)) return true;
     } catch (err) {
       if (err && err.code !== 'ENOENT') return true;
     }
@@ -751,71 +760,10 @@ export function writeConfigFileAtomicSync(configPath, cfg, fsImpl = fs) {
     throw new Error(`Refusing symbolic link wallpaper config path: ${resolved}`);
   }
   const content = JSON.stringify(sanitizeStoredConfig(cfg), null, 2) + '\n';
-  const tmpPath = path.join(dir, `.agy-prism-studio-wallpaper.${process.pid}.${crypto.randomBytes(6).toString('hex')}.tmp`);
-  let fd = null;
+  atomicWriteFileExclusiveSync(resolved, content, 0o600);
   try {
-    fd = fsImpl.openSync(tmpPath, 'wx', 0o600);
-    fsImpl.writeFileSync(fd, content, 'utf8');
-    fsImpl.closeSync(fd);
-    fd = null;
-    try {
-      fsImpl.chmodSync(tmpPath, 0o600);
-    } catch {}
-    let renamed = false;
-    let lastErr = null;
-    const isWin = process.platform === 'win32';
-    for (let attempt = 0; attempt < 3; attempt++) {
-      try {
-        fsImpl.renameSync(tmpPath, resolved);
-        renamed = true;
-        break;
-      } catch (err) {
-        lastErr = err;
-        if (!isWin || !['EBUSY', 'EPERM', 'EACCES', 'EEXIST'].includes(err && err.code)) {
-          throw err;
-        }
-      }
-    }
-    if (!renamed) {
-      if (isWin && ['EBUSY', 'EPERM', 'EACCES', 'EEXIST'].includes(lastErr && lastErr.code)) {
-        if (isSymlinkPathSync(dir) || isSymlinkPathSync(resolved) || hasSymlinkInChain(resolved, matchedRoot)) {
-          throw new Error(`Refusing symbolic link wallpaper config path: ${resolved}`);
-        }
-        try {
-          const dstStat = fsImpl.lstatSync(resolved);
-          if (dstStat.isSymbolicLink()) {
-            throw new Error(`Refusing symbolic link wallpaper config path: ${resolved}`);
-          }
-          if (typeof dstStat.nlink === 'number' && dstStat.nlink > 1) {
-            throw new Error(`Refusing hardlinked wallpaper config path (nlink=${dstStat.nlink}): ${resolved}`);
-          }
-        } catch (statErr) {
-          if (!statErr || statErr.code !== 'ENOENT') {
-            throw statErr;
-          }
-        }
-        fsImpl.copyFileSync(tmpPath, resolved);
-        try {
-          fsImpl.unlinkSync(tmpPath);
-        } catch {}
-      } else {
-        throw lastErr;
-      }
-    }
-    try {
-      fsImpl.chmodSync(resolved, 0o600);
-    } catch {}
-  } catch (err) {
-    if (fd !== null) {
-      try {
-        fsImpl.closeSync(fd);
-      } catch {}
-    }
-    try {
-      fsImpl.unlinkSync(tmpPath);
-    } catch {}
-    throw err;
-  }
+    fsImpl.chmodSync(resolved, 0o600);
+  } catch {}
 }
 
 function timingSafeStrEqual(a, b) {

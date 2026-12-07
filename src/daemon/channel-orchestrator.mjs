@@ -1,4 +1,4 @@
-// AGY Prism Studio channel orchestration subsystem (ChannelOrchestrator: consumes CHANNEL_REGISTRY, manages 17-channel builds, disk cache, config broadcast, healing, and backend services)
+// AGY Prism Studio channel orchestration subsystem (ChannelOrchestrator: consumes CHANNEL_REGISTRY, manages deferred channel builds, disk cache, config broadcast, healing, and backend services)
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
@@ -25,7 +25,6 @@ import {
   buildSidebarCleanupExpression,
 } from './channel-coordinator.mjs';
 import { ChannelServiceManager } from './channel-services.mjs';
-import { SwarmSessionManager } from './swarm-session-manager.mjs';
 import {
   ensureChannelBinding,
   removeChannelBinding,
@@ -56,6 +55,7 @@ export class ChannelOrchestrator {
     }
     this._cdpFileSig = readCdpTreeSig(this._rootDir);
     this._bundleCacheFlushTimer = null;
+    this._onDemandEvictTimers = new Map();
     this._safeSidebarFileCache = null;
     this._clientFileExistsCache = new Map();
 
@@ -77,7 +77,7 @@ export class ChannelOrchestrator {
       pickActiveSidebarHostEntry: () => this.sessionRegistry.pickActiveSidebarHostEntry(),
       omniExecHooks: deps.omniExecHooks || null,
       sidebarService: deps.sidebarService || null,
-      thoughtService: deps.thoughtService || null,
+      aiProfileStore: deps.aiProfileStore || null,
       wallpaperService: deps.wallpaperService || null,
       suggesterService: deps.suggesterService || null,
       onOmniServerStarted: (srv) => {
@@ -97,18 +97,6 @@ export class ChannelOrchestrator {
           this.setChannelExpr('sidebar', this.buildSidebarExprForCurrentClient());
         }
       },
-    });
-
-    this.swarmManager = new SwarmSessionManager({
-      getCdp: () => this.getCdp(),
-      isRunning: () => this.isRunning(),
-      log: (m) => this.log(m),
-      redact: (t) => this.redact(t),
-      getBrowserSession: () => this.sessionRegistry.browserSession,
-      getSessions: () => this.sessionRegistry.sessions,
-      getManagedTimers: () => this.sessionRegistry._managedTimers,
-      getChannelCacheOpts: (defer) => this.getChannelCacheOpts(defer),
-      scheduleBundleCacheFlush: () => this.scheduleBundleCacheFlush(),
     });
   }
 
@@ -145,34 +133,24 @@ export class ChannelOrchestrator {
   }
 
   getChannelExpr(id) {
-    if (id === 'swarmI18n') return this.swarmManager.swarmI18nExpr;
     return this._getSlot(id).expr;
   }
 
   setChannelExpr(id, expr) {
     const next = typeof expr === 'string' ? expr : expr === null || expr === undefined ? '' : expr;
-    if (id === 'swarmI18n') {
-      this.swarmManager.swarmI18nExpr = next;
-    } else {
-      const spec = this.getRegisteredChannel(id);
-      const slot = this._getSlot(id);
-      slot.expr = next;
-      slot.hashSrc = typeof next === 'string' ? next : '';
-      slot.hash = typeof next === 'string' && next ? computeChannelHash(spec, next) : '';
-    }
+    const spec = this.getRegisteredChannel(id);
+    const slot = this._getSlot(id);
+    slot.expr = next;
+    slot.hashSrc = typeof next === 'string' ? next : '';
+    slot.hash = typeof next === 'string' && next ? computeChannelHash(spec, next) : '';
     return next;
   }
 
   getChannelHash(id) {
-    if (id === 'swarmI18n') return this.swarmManager.swarmI18nCodeHash;
     return this._getSlot(id).hash;
   }
 
   setChannelHash(id, hash) {
-    if (id === 'swarmI18n') {
-      this.swarmManager.swarmI18nCodeHash = String(hash || '');
-      return;
-    }
     this._getSlot(id).hash = String(hash || '');
   }
 
@@ -204,7 +182,6 @@ export class ChannelOrchestrator {
     if (!spec) return '';
     const cdp = this.getCdp();
     const cfg = cfgOverride || (typeof cdp?.readConfig === 'function' ? cdp.readConfig() : {}) || {};
-    if (spec.id === 'thought' && !this.isChannelEnabled(spec, cfg)) return '';
     const hash = spec.hashMode !== 'none' ? this.getChannelExprHash(spec, exprOverride) : '';
     return computeSpecCfgSig(spec, cfg, hash);
   }
@@ -262,9 +239,9 @@ export class ChannelOrchestrator {
     }
     const cdp = this.getCdp();
     const cacheFileName =
-      typeof cdp?.BUNDLE_CACHE_FILENAME === 'string' && cdp.BUNDLE_CACHE_FILENAME
-        ? cdp.BUNDLE_CACHE_FILENAME
-        : '.bundle-cache.json';
+      typeof cdp?.BUNDLE_CACHE_SHARD_DIRNAME === 'string' && cdp.BUNDLE_CACHE_SHARD_DIRNAME
+        ? cdp.BUNDLE_CACHE_SHARD_DIRNAME
+        : '.bundle-cache';
 
     if (!this.isGitSourceDir(this._rootDir) && this.isWritableCacheDir(this._rootDir)) {
       return path.join(this._rootDir, cacheFileName);
@@ -301,6 +278,21 @@ export class ChannelOrchestrator {
       clearTimeout(this._bundleCacheFlushTimer);
       this._bundleCacheFlushTimer = null;
     }
+    for (const t of this._onDemandEvictTimers.values()) clearTimeout(t);
+    this._onDemandEvictTimers.clear();
+  }
+
+  scheduleOnDemandChannelEviction(id, delayMs = 60000) {
+    if (!id || !this.isRunning()) return;
+    const prev = this._onDemandEvictTimers.get(id);
+    if (prev) clearTimeout(prev);
+    const timer = setTimeout(() => {
+      this._onDemandEvictTimers.delete(id);
+      const slot = this._channelStore.get(id);
+      if (slot) { slot.expr = ''; slot.hashSrc = ''; }
+    }, delayMs);
+    timer.unref?.();
+    this._onDemandEvictTimers.set(id, timer);
   }
 
   getChannelCacheOpts(deferCacheWrite = true) {
@@ -422,22 +414,12 @@ export class ChannelOrchestrator {
       return this.setChannelExpr('sidebar', shouldBuild ? this.buildSidebarExprForCurrentClient(cacheOpts, cfg) : '');
     }
 
-    if (id === 'hostI18n') {
-      if (typeof cdp?.buildHostI18nExpression !== 'function' || !this.isChannelEnabled(spec, cfg)) {
-        return this.setChannelExpr('hostI18n', '');
-      }
-      const opts = cacheOpts !== undefined ? cacheOpts : this.getChannelCacheOpts(true);
-      const expr = opts ? buildFn(cfg, null, opts) : buildFn(cfg);
-      if (cacheOpts === undefined && opts && this.isRunning()) this.scheduleBundleCacheFlush();
-      return this.setChannelExpr('hostI18n', expr);
-    }
-
     if (typeof cdpBuildFn !== 'function') {
       return this.setChannelExpr(id, '');
     }
     const isAlwaysOnTrackable = Boolean(spec.tracksSkippedNonHost && !spec.fields?.cdpShouldFn);
-    const needFileGuard = !isAlwaysOnTrackable && id !== 'thought';
-    if ((!isAlwaysOnTrackable && !this.isChannelEnabled(spec, cfg)) || (needFileGuard && !this.hasChannelFile(spec))) {
+    const needFileGuard = !isAlwaysOnTrackable;
+    if (!this.isChannelEnabled(spec, cfg) || (needFileGuard && !this.hasChannelFile(spec))) {
       return this.setChannelExpr(id, '');
     }
 
@@ -507,11 +489,10 @@ export class ChannelOrchestrator {
     const m = typeof this.injectExpr === 'string' ? this.injectExpr.match(/"codeHash":"([^"]+)"/) : null;
     this.codeHash = m ? m[1] : '';
 
-    // Table-driven precompilation of all precompileOnBoot channels (14); on-demand channels (swarmI18n / settings) remain cleared until needed
+    // Table-driven precompilation of all precompileOnBoot channels; on-demand channels (settings) remain cleared until needed
     for (const spec of CHANNEL_STATIC_SPECS) {
       if (!spec.precompileOnBoot) {
-        if (spec.id === 'swarmI18n') this.swarmManager.resetCompiledCache();
-        else this.setChannelExpr(spec.id, '');
+        this.setChannelExpr(spec.id, '');
         continue;
       }
       this.buildChannelExpr(spec, cfg, cacheOpts, { allowSidebarWithoutReadConfig: true });
@@ -597,7 +578,7 @@ export class ChannelOrchestrator {
       }
     }
     if (count === 0) return false;
-    const cfgPath = path.join(this._rootDir, 'config.json');
+    const cfgPath = this.resolveWatchedConfigPath();
     const current = cdp.readConfig();
     const expandedPatch = typeof cdp.reconcileConfigAliases === 'function' ? cdp.reconcileConfigAliases(validPatch) : validPatch;
     const next = { ...current, ...expandedPatch };
@@ -635,6 +616,7 @@ export class ChannelOrchestrator {
       if (val?.ok) {
         entry.settingsChannelDelivered = true;
         recordChannelSuccess(entry, 'settings', { codeHash: this.getChannelExprHash('settings', expr) });
+        this.scheduleOnDemandChannelEviction('settings');
         return true;
       }
       const errObj = caughtErr
@@ -646,6 +628,39 @@ export class ChannelOrchestrator {
       return false;
     } finally {
       entry._settingsChannelInFlight = false;
+    }
+  }
+
+  async deliverMascotStageToEntry(entry, executionContextId = null) {
+    if (!entry || entry.session?.closed) return { ok: false, action: 'request-mascot-stage', error: 'session_closed' };
+    if (entry._mascotStageInFlight) return { ok: true, action: 'request-mascot-stage', inFlight: true };
+    const cdp = this.getCdp();
+    if (typeof cdp?.buildMascotStageChannelExpression !== 'function') {
+      return { ok: false, action: 'request-mascot-stage', error: 'builder_unavailable' };
+    }
+    const opts = this.getChannelCacheOpts(true);
+    const expr = opts ? cdp.buildMascotStageChannelExpression(opts) : cdp.buildMascotStageChannelExpression();
+    if (!expr) return { ok: false, action: 'request-mascot-stage', error: 'assets_unavailable' };
+    if (opts && this.isRunning()) this.scheduleBundleCacheFlush();
+    entry._mascotStageInFlight = true;
+    try {
+      const evalParams = { expression: expr, returnByValue: true };
+      if (typeof executionContextId === 'number' && executionContextId > 0) evalParams.contextId = executionContextId;
+      let caughtErr = null;
+      const res = await entry.session.send('Runtime.evaluate', evalParams, 8000).catch((err) => {
+        caughtErr = err;
+        return null;
+      });
+      const val = res?.result?.value;
+      if (val?.ok) return { ok: true, action: 'request-mascot-stage', reused: Boolean(val.reused), codeHash: val.codeHash || '' };
+      const errMsg = caughtErr
+        ? String(caughtErr.message || caughtErr).slice(0, 300)
+        : res?.exceptionDetails
+          ? String(res.exceptionDetails.exception?.description || res.exceptionDetails.text || 'exception').slice(0, 300)
+          : String(val?.error || val?.status || 'eval_failed');
+      return { ok: false, action: 'request-mascot-stage', error: errMsg };
+    } finally {
+      entry._mascotStageInFlight = false;
     }
   }
 
@@ -716,7 +731,7 @@ export class ChannelOrchestrator {
 
   ensureOmniServer() { return typeof this._deps.ensureOmniServer === 'function' ? this._deps.ensureOmniServer() : this.services.ensureOmniServer(); }
   ensureSidebarService() { return typeof this._deps.ensureSidebarService === 'function' ? this._deps.ensureSidebarService() : this.services.ensureSidebarService(); }
-  ensureThoughtService() { return this.services.ensureThoughtService(); }
+  ensureAiProfileStore() { return this.services.ensureAiProfileStore(); }
   ensureWallpaperService() { return this.services.ensureWallpaperService(); }
   ensureSuggesterService() { return this.services.ensureSuggesterService(); }
 }

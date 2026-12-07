@@ -8,7 +8,7 @@
   const toNum = (v) => { const t = typeof v, n = t === 'number' || t === 'bigint' || t === 'string' ? Number(v) : 0; return isFin(n) ? n : 0; };
   const markNoTr = (e) => { if (e?.setAttribute) for (const s of 'translate=no,data-no-translate=true,data-ag-localization-skip=true,data-agy-no-translate=true,data-antigravity-zh-skip=1,data-ag-no-i18n='.split(',')) { const p = s.split('='); e.setAttribute(p[0], p[1]); } return e; };
 
-  const STUDIO_EXTRA_CSS = '.ag-cs-home-panel' + '-body{display:flex;flex-direction:column;gap:12px;box-sizing:border-box;flex:auto;min-height:0;padding:14px;overflow:hidden auto}.' + 'ag-cs-home-panel' + '-head{flex-wrap:wrap;row-gap:8px}.ag-cs-home-tab,.ag-cs-home-range{white-space:nowrap}.ag-cs-home-ws-select{color-scheme:inherit}.ag-cs-home-ws-select option{background:var(--card,#141418);color:var(--foreground,#F2F2F5);}.agy-home{--_a:var(--ag-cs-accent);--_b:1px solid var(--_kb)}.ag-cs-hs-tg,.ag-cs-home-local-note{font-size:11px}.ag-cs-hs-tg{display:inline-flex;align-items:center;gap:4px;height:24px;padding:0 8px;border:var(--_b);border-radius:6px;background:var(--_tb);color:var(--foreground);font-family:inherit;font-weight:500;white-space:nowrap;cursor:pointer;&:hover{background:var(--ag-cs-hover-wash)}&[aria-pressed="true"]{color:var(--_a);border-color:color-mix(in srgb,currentColor 32%,#0000);background:color-mix(in srgb,currentColor 11%,#0000)}& svg{width:12px;height:12px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}}:is(.ag-cs-home-ws-select,.ag-cs-hs-tg,.ag-cs-quota-refresh):focus-visible{outline:2px solid var(--_a);outline-offset:1px}.ag-cs-home-local-note{line-height:1.4;color:var(--muted-foreground);opacity:.86;padding-top:8px;border-top:var(--_b)}html :is(.ag-cs-home-chart-seg,.ag-cs-home-model-swatch)[data-ag-mc]{background-color:var(--_mc-d);}:is(html[data-ag-cs-theme="light"],html>body:is(.theme-light,.light-theme,.light)) :is(.ag-cs-home-chart-seg,.ag-cs-home-model-swatch)[data-ag-mc]{background-color:var(--_mc-l);}';
+  const STUDIO_EXTRA_CSS = '.ag-cs-home-panel' + '-body{display:flex;flex-direction:column;gap:12px;box-sizing:border-box;flex:auto;min-height:0;padding:14px;overflow:hidden auto}.' + 'ag-cs-home-panel' + '-head{flex-wrap:wrap;row-gap:8px}.ag-cs-home-tab,.ag-cs-home-range{white-space:nowrap}.ag-cs-home-ws-select{color-scheme:inherit}.ag-cs-home-ws-select option{background:var(--card,#141418);color:var(--foreground,#F2F2F5);}.agy-home{--_a:var(--ag-cs-accent);--_b:1px solid var(--_kb)}.ag-cs-hs-tg,.ag-cs-home-local-note{font-size:11px}.ag-cs-hs-tg,.ag-cs-home-settings-btn{display:inline-flex;align-items:center;justify-content:center;gap:4px;height:24px;border:var(--_b);border-radius:6px;background:var(--_tb);color:var(--foreground);font-family:inherit;font-weight:500;white-space:nowrap;cursor:pointer;&:hover{background:var(--ag-cs-hover-wash)}& svg{width:12px;height:12px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}}.ag-cs-hs-tg{padding:0 8px;&[aria-pressed="true"]{color:var(--_a);border-color:color-mix(in srgb,currentColor 32%,#0000);background:color-mix(in srgb,currentColor 11%,#0000)}}.ag-cs-home-settings-btn{width:24px;padding:0;color:var(--muted-foreground);&:hover{color:var(--foreground)}}:is(.ag-cs-home-ws-select,.ag-cs-hs-tg,.ag-cs-home-settings-btn,.ag-cs-quota-refresh):focus-visible{outline:2px solid var(--_a);outline-offset:1px}.ag-cs-home-local-note{line-height:1.4;color:var(--muted-foreground);opacity:.86;padding-top:8px;border-top:var(--_b)}html :is(.ag-cs-home-chart-seg,.ag-cs-home-model-swatch)[data-ag-mc]{background-color:var(--_mc-d);}:is(html[data-ag-cs-theme="light"],html>body:is(.theme-light,.light-theme,.light)) :is(.ag-cs-home-chart-seg,.ag-cs-home-model-swatch)[data-ag-mc]{background-color:var(--_mc-l);}';
 
   const pH = (s) => s.split(' ').map((p) => p.split('/').map((x) => '#' + x));
   const [P_GM, P_CL, P_GP, P_DS, P_OV] = '4F8BFF/2563EB 22D3EE/0891B2 818CF8/4F46E5 2DD4BF/0D9488 93C5FD/1E40AF|F59E0B/D97706 FB7185/E11D48 F97316/C2410C FBBF24/B45309 F43F5E/BE123C|34D399/059669 A3E635/65A30D 4ADE80/16A34A 5EEAD4/0F766E|A78BFA/7C3AED E879F9/C026D3 C084FC/9333EA F472B6/DB2777|38BDF8/0284C7 EC4899/BE185D 84CC16/4D7C0F FB923C/EA580C C4B5FD/6D28D9 FACC15/CA8A04 14B8A6/115E59 94A3B8/475569'.split('|').map(pH);
@@ -198,7 +198,7 @@ vi|subagent|token||vào|ra|Quota thấp|Còn ít|Dồi dào|Làm gì tiếp theo
     const detectCurrentWorkspaceName = (entries) => {
       try {
         const t = getDoc()?.title, c = t && String(t).replace(REMOTE_TITLE_RE, ' ').split(/\s+[-—|]\s+/).map((s) => s.trim()).find((p) => p && !/antigravity/i.test(p) && p.length <= 64);
-        if (c && /^[a-zA-Z0-9._\-\u4e00-\u9fa5]+$/.test(c)) return c;
+        if (c && !/^\.+$/.test(c) && /^[\p{Script=Latin}\p{N}._\- \u0300-\u036F]+$/u.test(c)) return c;
       } catch {}
       let latestSec = 0, latestWs = '';
       for (const [eid, sum] of entries || []) { const m = extractMeta(sum, eid); if (!m.subagent && m.workspace && m.lastModifiedSec >= latestSec) { latestSec = m.lastModifiedSec; latestWs = m.workspace; } }
@@ -548,19 +548,52 @@ vi|subagent|token||vào|ra|Quota thấp|Còn ít|Dồi dào|Làm gì tiếp theo
 
       const d = getDoc(), ae = d?.activeElement;
       let focusSel = '';
-      if (ae && panel.contains?.(ae)) for (const a of ['data-ag-scope-toggle', 'data-tab', 'data-range', 'data-ag-cs-ws-filter']) { const v = ae.getAttribute?.(a); if (v != null) { focusSel = a === 'data-ag-scope-toggle' ? `[${a}]` : `[${a}="${v}"]`; break; } }
+      if (ae && panel.contains?.(ae)) for (const a of ['data-ag-scope-toggle', 'data-tab', 'data-range', 'data-ag-cs-ws-filter', 'data-ag-cs-open-settings']) { const v = ae.getAttribute?.(a); if (v != null) { focusSel = a === 'data-ag-scope-toggle' || a === 'data-ag-cs-open-settings' ? `[${a}]` : `[${a}="${v}"]`; break; } }
+
+      const openPrismSettings = () => {
+        const w = getWin();
+        if (w) w.__agPrismOpenSettingsIntent = Date.now();
+        if (d?.querySelector?.('[role="dialog"]')) {
+          try { G.__agPrismHostEnhancer?.syncSettingsDialogChrome?.(d, runGuardedMut); } catch {}
+          return;
+        }
+        const hostBtn = d?.querySelectorAll?.('button, [role="button"]') ? Array.from(d.querySelectorAll('button, [role="button"]')).find((b) => {
+          if (!b || b.hidden || b.closest?.('#ag-cs-settings-sec, .ag-cs-home-panel')) return false;
+          const m = `${b.getAttribute?.('data-testid') || ''} ${b.getAttribute?.('aria-label') || ''} ${b.getAttribute?.('title') || ''}`;
+          return /\bsettings\b|cài đặt/i.test(m);
+        }) : null;
+        if (hostBtn?.click) { hostBtn.click(); return; }
+        try {
+          const isMac = /mac/i.test(String(w?.navigator?.platform || w?.navigator?.userAgent || ''));
+          const KE = w?.KeyboardEvent || (typeof KeyboardEvent === 'function' ? KeyboardEvent : null);
+          const ev = KE ? new KE('keydown', { key: ',', code: 'Comma', ctrlKey: !isMac, metaKey: isMac, bubbles: true, cancelable: true }) : null;
+          if (ev) (d?.body || d?.documentElement || w)?.dispatchEvent?.(ev);
+        } catch {}
+      };
 
       const clrEl = (e) => { if (G.__agPrismSvgUtil) G.__agPrismSvgUtil.mount(e); else if (e.replaceChildren) e.replaceChildren(); else for (let c; (c = e.firstChild || e.children?.[0]); ) e.removeChild ? e.removeChild(c) : (e.children.length = 0); };
       runGuardedMut(() => { clrEl(panel);
 
-        const headLeft = dv(HC + 'head-left'), tabs = dv(HC + 'tabs');
+        const headLeft = dv(HC + 'head-left'), tabs = dv(HC + 'tabs', { role: 'tablist', 'aria-label': lang === 'vi' ? 'Chế độ xem Studio' : 'Studio views' });
+        const tabIds = ['overview', 'models', 'quotas'];
         for (const [id, k, fbT] of [['overview', 'tabOverview', 'Overview'], ['models', 'tabModels', 'Models'], ['quotas', 'tabQuotas', 'Quotas']]) {
+          const sel = activeTab === id;
           ap(tabs, bt(HC + 'tab', ui[k] || fbT, () => {
             activeTab = id;
             if (id === 'quotas' && !liveQuotaSnap && !inCooldown(lastQuotaTabTriggerAt, 20000)) { lastQuotaTabTriggerAt = Date.now(); void refreshLiveTelemetrySnapshot(false, { quotaRefresh: true, ignoreFailCooldown: true }); }
             renderHomePanel();
-          }, dAct('data-tab', id, activeTab === id)));
+          }, { ...dAct('data-tab', id, sel), role: 'tab', 'aria-selected': String(sel), tabindex: sel ? '0' : '-1' }));
         }
+        tabs.addEventListener?.('keydown', (ev) => {
+          const k = ev?.key;
+          if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(k)) return;
+          ev.preventDefault?.();
+          const cur = tabIds.indexOf(activeTab);
+          const nxt = k === 'Home' ? 0 : k === 'End' ? tabIds.length - 1 : (cur + (k === 'ArrowRight' ? 1 : -1) + tabIds.length) % tabIds.length;
+          activeTab = tabIds[nxt];
+          renderHomePanel();
+          panel.querySelector?.(`[data-tab="${activeTab}"]`)?.focus?.();
+        });
         ap(headLeft, tabs);
         const scopeLabel = formatScopeBadge(curScope);
         if (scopeLabel) { const badge = markNoTr(sp('ag-cs-home-scope-badge', scopeLabel, { 'data-scope': curScope, 'data-scope-kind': curScope.startsWith('ssh:') ? 'ssh' : 'remote' })); badge.title = scopeLabel; ap(headLeft, badge); }
@@ -583,10 +616,18 @@ vi|subagent|token||vào|ra|Quota thấp|Còn ít|Dồi dào|Làm gì tiếp theo
             tg.title = tTip;
             ap(headRight, tg);
           }
-          const ranges = dv(HC + 'ranges');
-          for (const r of usageCore.HOME_RANGES) ap(ranges, bt(HC + 'range', usageCore.homeRangeLabel?.(r, lang) || r.labelEn, () => { activeRange = r.id; renderHomePanel(); }, dAct('data-range', r.id, activeRange === r.id)));
+          const ranges = dv(HC + 'ranges', { role: 'group', 'aria-label': lang === 'vi' ? 'Khoảng thời gian' : 'Time range' });
+          for (const r of usageCore.HOME_RANGES) {
+            const on = activeRange === r.id;
+            ap(ranges, bt(HC + 'range', usageCore.homeRangeLabel?.(r, lang) || r.labelEn, () => { activeRange = r.id; renderHomePanel(); }, { ...dAct('data-range', r.id, on), 'aria-pressed': String(on) }));
+          }
           ap(headRight, ranges);
         }
+        const setLbl = lang === 'vi' ? 'Mở cài đặt AGY Prism Studio' : 'Open AGY Prism Studio Settings';
+        const gSv = isFn(d?.createElementNS) ? ap(mkSv(d, 'svg', ['viewBox', '0 0 24 24', 'aria-hidden', 'true', 'focusable', 'false']), mkSv(d, 'circle', ['cx', '12', 'cy', '12', 'r', '3']), mkSv(d, 'path', ['d', 'M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09c-.66 0-1.25.4-1.51 1Z'])) : null;
+        const setBtn = ap(bt(HC + 'settings-btn', '', openPrismSettings, { 'data-ag-cs-open-settings': '1', 'aria-label': setLbl }), gSv);
+        setBtn.title = setLbl;
+        ap(headRight, setBtn);
         ap(panel, ap(dv(HC + 'panel-head'), headLeft, headRight));
         if (isQuotasTab) return renderQuotasView(panel, lang, ui);
 

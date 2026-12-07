@@ -353,9 +353,10 @@ test('inject expression mounts cleanly without model-button or telemetry conflic
   try {
     const res = vm.runInNewContext(cdp.buildInjectExpression(cdp.DEFAULT_CONFIG), sandbox);
     assert.equal(res.status, 'ok');
-    // Load Channel 10 Mascot, Channel 12 Home Studio, Channel 9 Settings & Phase 3B offloaded Channels 13~16 on demand
+    // Load Channel 10 Mascot, Channel 12 Home Studio, Channel 18 Ripple Engine, Channel 9 Settings & Phase 3B offloaded Channels 13~16 on demand
     vm.runInNewContext(cdp.buildMascotChannelExpression(cdp.DEFAULT_CONFIG), sandbox);
     vm.runInNewContext(cdp.buildHomeStudioChannelExpression(cdp.DEFAULT_CONFIG), sandbox);
+    vm.runInNewContext(cdp.buildRippleEngineChannelExpression(cdp.DEFAULT_CONFIG), sandbox);
     vm.runInNewContext(cdp.buildSettingsChannelExpression(), sandbox);
     vm.runInNewContext(cdp.buildTelemetryChannelExpression(cdp.DEFAULT_CONFIG), sandbox);
     vm.runInNewContext(cdp.buildEffortSliderChannelExpression(cdp.DEFAULT_CONFIG), sandbox);
@@ -459,68 +460,34 @@ test('inject expression mounts cleanly without model-button or telemetry conflic
       'Expected vector AGY Prism Studio brand mark in collapsible header'
     );
 
-    // Default collapsed ('0') on first visit; clicking banner expands and persists '1'
+    // Default open ('1') on first visit for discoverability; clicking banner collapses ('0') and clicking again re-expands ('1')
     const foldHead = settingsSec.querySelector('.ag-cs-settings-fold-head');
     const foldBody = settingsSec.querySelector('.ag-cs-settings-fold-body');
     assert.ok(foldHead && foldBody, 'Expected collapsible banner header and body');
+    assert.equal(settingsSec.getAttribute('data-open'), '1');
+    assert.equal(foldHead.getAttribute('aria-expanded'), 'true');
+    assert.ok(foldBody.children.length > 0, 'First-visit open settings foldBody must hydrate immediately');
+    foldHead.dispatch('click');
     assert.equal(settingsSec.getAttribute('data-open'), '0');
     assert.equal(foldHead.getAttribute('aria-expanded'), 'false');
-    assert.equal(foldBody.children.length, 0, 'Collapsed settings foldBody must be lazily deferred until first expand');
+    assert.equal(sandbox.localStorage.getItem('ag-prism:settings-open'), '0');
     foldHead.dispatch('click');
     assert.equal(settingsSec.getAttribute('data-open'), '1');
     assert.equal(foldHead.getAttribute('aria-expanded'), 'true');
-    assert.ok(foldBody.children.length > 0, 'Expanding foldHead must lazily hydrate settings foldBody');
     assert.equal(sandbox.localStorage.getItem('ag-prism:settings-open'), '1');
 
     const settingGroups = settingsSec.querySelectorAll('.ag-cs-settings-group');
-    assert.equal(settingGroups.length, 6);
+    assert.equal(settingGroups.length, 5);
     assert.deepEqual(
       settingGroups.map((g) => g.getAttribute('data-ag-cs-group')),
-      ['appearance', 'interaction', 'thought', 'modules', 'beta', 'about']
+      ['appearance', 'interaction', 'modules', 'beta', 'about']
     );
-    const thoughtCfgBoxBefore = settingsSec.querySelector('[data-testid="prism-thought-ai-config"]');
-    assert.equal(thoughtCfgBoxBefore, null, 'Default off mode must NOT bundle or mount Channel 5 thought AI config card');
-    assert.equal(sandbox.window.__agPrismThought, undefined, 'Default off mode must have 0 thought runtime');
-    assert.equal(sandbox.window.__agPrismThoughtSettingsUi, undefined, 'Default off mode must have 0 thought UI runtime');
 
-    // Hot-plug Channel 5 while settings panel is already open
-    sandbox.window.__agPrism.refreshConfig({ ...cdp.DEFAULT_CONFIG, thoughtTranslate: 'ai' });
-    const thoughtExprAi = cdp.buildThoughtExpression({ ...cdp.DEFAULT_CONFIG, thoughtTranslate: 'ai' });
-    assert.ok(thoughtExprAi.length > 0, 'Expected non-empty Channel 5 expression in ai mode');
-    const thoughtMountRes = vm.runInNewContext(thoughtExprAi, sandbox);
-    assert.equal(thoughtMountRes.ok, true);
-    assert.equal(thoughtMountRes.status, 'mounted');
-    const thoughtCfgBox = settingsSec.querySelector('[data-testid="prism-thought-ai-config"]');
-    assert.ok(thoughtCfgBox, 'Expected built-in OpenAI thought translator config card hot-mounted into open settingsSec');
-    assert.equal(thoughtCfgBox.hidden, false, 'Thought AI config card should be visible when mode is ai');
-
-    // Verify About section: Git status/sync button + 9 upstream repo external links + GPL-3.0 & upstream MIT notices + Google disclaimer
+    // Verify About section: Git status/sync button, streamlined without static Credits/GPL clutter, plus Google disclaimer
     const aboutBox = settingsSec.querySelector('.ag-cs-about-box');
     assert.ok(aboutBox, 'Expected .ag-cs-about-box inside About group');
-    const creditLinks = aboutBox.querySelectorAll('a');
-    assert.equal(creditLinks.length, 9, 'Expected all 9 upstream credited repository links');
-    assert.deepEqual(
-      creditLinks.map((a) => a.getAttribute('href')),
-      [
-        'https://github.com/0DNANCY/agy-claude-style',
-        'https://github.com/ATtacK030130/antigrative-dashboard',
-        'https://github.com/LLYSH-HANNARI/antigravity-Codex-Claude-effort-slider',
-        'https://github.com/yiheng8023/antigravity-chinese',
-        'https://github.com/Nwflower/dsh-claude-style',
-        'https://github.com/Microqian2th/dsh-codex-effort-slider',
-        'https://github.com/mobius/dsh-performance-slider',
-        'https://github.com/claudenoshujin/claude-web',
-        'https://github.com/wp3171216237/dsh-TUI',
-      ]
-    );
-    for (const a of creditLinks) {
-      assert.equal(a.getAttribute('target'), '_blank');
-      assert.equal(a.getAttribute('rel'), 'noopener noreferrer');
-    }
-    const licPreText = aboutBox.querySelector('details.ag-cs-about-license pre')?.textContent || '';
-    assert.ok(licPreText.includes('GNU General Public License v3.0'));
-    assert.ok(licPreText.includes('Dung-Vu'));
-    assert.ok(licPreText.includes('AGY Prism Studio'));
+    assert.equal(aboutBox.querySelector('.ag-cs-about-credits'), null, 'Static upstream credits block must stay removed');
+    assert.equal(aboutBox.querySelector('details.ag-cs-about-license'), null, 'Static GPL license accordion must stay removed');
     assert.ok(
       aboutBox.querySelector('.ag-cs-about-disclaimer')?.textContent?.includes('Google LLC')
     );
@@ -532,7 +499,7 @@ test('inject expression mounts cleanly without model-button or telemetry conflic
         .map((b) => b.getAttribute('data-ag-cs-key'))
         .filter(Boolean)
     );
-    assert.equal(settingKeys.size, 38);
+    assert.equal(settingKeys.size, 34);
     assert.ok(settingKeys.has('darkAura'), 'Expected darkAura setting key in Appearance panel');
     assert.ok(settingKeys.has('darkAuraStyle'), 'Expected darkAuraStyle setting key in Appearance panel');
     for (const expectedKey of [
@@ -546,7 +513,6 @@ test('inject expression mounts cleanly without model-button or telemetry conflic
       'convRipple',
       'logoInk',
       'language',
-      'hostLocalization',
       'effortMemory',
       'periodicModelPicker',
       'composerRestyle',
@@ -557,8 +523,6 @@ test('inject expression mounts cleanly without model-button or telemetry conflic
       'sidebarRestyle',
       'sidebarCompact',
       'sidebarNavFold',
-      'thoughtTranslate',
-      'thoughtTrigger',
       'telemetryModule',
       'sidebarStudio',
       'autoUpdate',
@@ -569,7 +533,6 @@ test('inject expression mounts cleanly without model-button or telemetry conflic
       'codeFont',
       'codeLigatures',
       'ambientIntensity',
-      'thoughtView',
     ]) {
       assert.ok(settingKeys.has(expectedKey), `Missing settings control for ${expectedKey}`);
     }
@@ -597,8 +560,13 @@ test('inject expression mounts cleanly without model-button or telemetry conflic
       assert.equal(placeholder.getAttribute('data-ag-cs-placeholder'), expectedPlaceholder);
     };
 
-    // Verify vi-only visible language button (0 retired locales, 0 yue) + en/vi live sync via refreshConfig & button click
-    assert.equal(getLangBtns().length, 1, 'Expected exactly 1 visible language button (vi)');
+    // Verify bilingual vi + en visible language buttons (0 retired locales, 0 yue) + en/vi live sync via refreshConfig & button click
+    assert.equal(getLangBtns().length, 2, 'Expected exactly 2 visible language buttons (vi, en)');
+    assert.deepEqual(
+      getLangBtns().map((b) => b.getAttribute('data-ag-cs-val')),
+      ['"vi"', '"en"'],
+      'Visible language buttons must be [vi, en]'
+    );
     assert.equal(getLangBtns().some((b) => b.getAttribute('data-ag-cs-val') === '"yue"'), false, 'yue button must be removed');
     assert.equal(getLangBtns().some((b) => b.getAttribute('data-ag-cs-val') === '"zh-CN"'), false, 'retired locales must not appear');
 
@@ -639,7 +607,6 @@ test('inject expression mounts cleanly without model-button or telemetry conflic
     assert.equal(html.getAttribute('data-ag-cs-code-font'), 'default');
     assert.equal(html.getAttribute('data-ag-cs-ligatures'), '0');
     assert.equal(html.getAttribute('data-ag-cs-ambient'), '1');
-    assert.equal(html.getAttribute('data-ag-prism-thought-view'), null);
 
     const beforeBatchLen = bindingCalls.length;
     sandbox.window.__agPrism.saveSettingsBatch({
@@ -648,15 +615,12 @@ test('inject expression mounts cleanly without model-button or telemetry conflic
       codeFont: 'jetbrains',
       codeLigatures: true,
       ambientIntensity: '70',
-      thoughtTranslate: 'machine',
-      thoughtView: 'bilingual',
     });
     assert.equal(html.getAttribute('data-ag-cs-accent'), 'iris');
     assert.equal(html.getAttribute('data-ag-cs-corners'), 'soft');
     assert.equal(html.getAttribute('data-ag-cs-code-font'), 'jetbrains');
     assert.equal(html.getAttribute('data-ag-cs-ligatures'), '1');
     assert.equal(html.getAttribute('data-ag-cs-ambient'), '0.7');
-    assert.equal(html.getAttribute('data-ag-prism-thought-view'), 'bilingual');
     const batchCall = bindingCalls.slice(beforeBatchLen).find((c) => c.action === 'patch-batch');
     assert.ok(batchCall, 'Expected patch-batch payload over setting binding');
     assert.equal(batchCall.entries.accentTone, 'iris');
@@ -1085,9 +1049,10 @@ test('Q&A takeover card, side-question panel, and running tasks clear Clawd masc
   try {
     const res = vm.runInNewContext(cdp.buildInjectExpression(cdp.DEFAULT_CONFIG), sandbox);
     assert.equal(res.status, 'ok');
-    // Load Channel 10 Mascot, Channel 12 Home Studio, Channel 9 Settings & Phase 3B offloaded Channels 13~16 on demand
+    // Load Channel 10 Mascot, Channel 12 Home Studio, Channel 18 Ripple Engine, Channel 9 Settings & Phase 3B offloaded Channels 13~16 on demand
     vm.runInNewContext(cdp.buildMascotChannelExpression(cdp.DEFAULT_CONFIG), sandbox);
     vm.runInNewContext(cdp.buildHomeStudioChannelExpression(cdp.DEFAULT_CONFIG), sandbox);
+    vm.runInNewContext(cdp.buildRippleEngineChannelExpression(cdp.DEFAULT_CONFIG), sandbox);
     vm.runInNewContext(cdp.buildSettingsChannelExpression(), sandbox);
     vm.runInNewContext(cdp.buildTelemetryChannelExpression(cdp.DEFAULT_CONFIG), sandbox);
     vm.runInNewContext(cdp.buildEffortSliderChannelExpression(cdp.DEFAULT_CONFIG), sandbox);
@@ -1488,9 +1453,10 @@ test('v3.5.1 mounts dual mascot stage, brand optical glyphs, Orchestrator crysta
   try {
     const res = vm.runInNewContext(cdp.buildInjectExpression(cdp.DEFAULT_CONFIG), sandbox);
     assert.equal(res.status, 'ok');
-    // Load Channel 10 Mascot, Channel 12 Home Studio, Channel 9 Settings & Phase 3B offloaded Channels 13~16 on demand
+    // Load Channel 10 Mascot, Channel 12 Home Studio, Channel 18 Ripple Engine, Channel 9 Settings & Phase 3B offloaded Channels 13~16 on demand
     vm.runInNewContext(cdp.buildMascotChannelExpression(cdp.DEFAULT_CONFIG), sandbox);
     vm.runInNewContext(cdp.buildHomeStudioChannelExpression(cdp.DEFAULT_CONFIG), sandbox);
+    vm.runInNewContext(cdp.buildRippleEngineChannelExpression(cdp.DEFAULT_CONFIG), sandbox);
     vm.runInNewContext(cdp.buildSettingsChannelExpression(), sandbox);
     vm.runInNewContext(cdp.buildTelemetryChannelExpression(cdp.DEFAULT_CONFIG), sandbox);
     vm.runInNewContext(cdp.buildEffortSliderChannelExpression(cdp.DEFAULT_CONFIG), sandbox);
@@ -1912,6 +1878,7 @@ test('v3.6.1 auto-unfolds inner thinking & tool collapsibles idempotently and dr
   try {
     const res = vm.runInNewContext(injectExpr, sandbox);
     assert.equal(res.status, 'ok');
+    vm.runInNewContext(cdp.buildRippleEngineChannelExpression(cdp.DEFAULT_CONFIG), sandbox);
 
     // 1. Conversation aura mounts idempotently at convView.parentElement head in 'idle' phase
     const auraHost = stageWrap.querySelector('.ag-cs-conv-aura-host');
@@ -2377,6 +2344,7 @@ test('v3.7 orchestrates 4-tier motionLevel, Hero A~E optical transitions, dual-t
   try {
     const res = vm.runInNewContext(injectExpr, sandbox);
     assert.equal(res.status, 'ok');
+    vm.runInNewContext(cdp.buildRippleEngineChannelExpression(cdp.DEFAULT_CONFIG), sandbox);
 
     // 1. Default motionLevel = 'ultra' & host icons non-destructively hydrated (including <a data-testid="new-conversation-button">)
     assert.equal(html.getAttribute('data-ag-cs-motion'), 'ultra');
@@ -2520,8 +2488,8 @@ test('v3.7 orchestrates 4-tier motionLevel, Hero A~E optical transitions, dual-t
     sandbox.window.__agClaudeStyle.sync();
 
     assert.equal(thinkBody.getAttribute('data-ag-cs-thought-streaming'), '1');
-    const streamObs = activeObservers.find((o) => o.target === convView);
-    assert.ok(streamObs, 'Expected dedicated streaming MutationObserver attached to conversation-view');
+    const streamObs = activeObservers.find((o) => o.target === viewport);
+    assert.ok(streamObs, 'Expected dedicated streaming MutationObserver scoped to autoscroll-viewport');
 
     // Emit thought chunk, code line, and natural language prose paragraph
     const thoughtP = makeNode('p', { text: 'Analyzing optics...' });
@@ -2621,7 +2589,7 @@ test('v3.7 orchestrates 4-tier motionLevel, Hero A~E optical transitions, dual-t
   }
 });
 
-test('Prism v1.0 regression guard: Thought Translator overlay (.ag-prism-thought-overlay & .ag-prism-thought-raw-toggle) suffers 0 child mutations, 0 normalize, and 0 flicker; lightPreset & 0fps idle aura sleep work cleanly', async () => {
+test('Prism v1.0 regression guard: legacy storage migration, living/0fps idle aura sleep, repo sync, incremental icon hydration & lightPreset controls work cleanly', async () => {
   const injectExpr = cdp.buildInjectExpression(cdp.DEFAULT_CONFIG);
   const timers = new Set();
   const activeObservers = [];
@@ -2832,9 +2800,7 @@ test('Prism v1.0 regression guard: Thought Translator overlay (.ag-prism-thought
     return node;
   }
 
-  const html = makeNode('html', {
-    attrs: { 'data-ag-prism-thought-owner': 'agy-prism-studio-thought' },
-  });
+  const html = makeNode('html');
   const head = makeNode('head');
   const body = makeNode('body', { className: 'theme-light' });
   html.appendChild(head);
@@ -2846,24 +2812,13 @@ test('Prism v1.0 regression guard: Thought Translator overlay (.ag-prism-thought
     rect: { left: 0, top: 0, right: 1000, bottom: 750, width: 1000, height: 750 },
   });
 
-  // Construct Thought Chinese Thought Translation DOM inside expanded thinking panel
+  // Construct expanded thinking panel inside conversation view
   const thinkTrig = makeNode('button', {
-    attrs: { 'data-testid': 'thinking-collapsible-trigger', 'aria-expanded': 'true', 'data-op-thought-state': 'streaming' },
-    text: 'Đang suy nghĩ...',
+    attrs: { 'data-testid': 'thinking-collapsible-trigger', 'aria-expanded': 'true' },
+    text: 'Thought for 4s',
   });
-  const thinkPanel = makeNode('div', {
-    attrs: { 'data-op-zh-ready': '1' },
-  });
-  const thoughtOverlay = makeNode('div', { className: 'ag-prism-thought-overlay' });
-  const thoughtBody = makeNode('span', { className: 'ag-prism-thought-body', text: 'Đang lập kế hoạch lập lịch tăng dần...' });
-  const thoughtRawToggle = makeNode('button', { className: 'ag-prism-thought-raw-toggle', attrs: { 'aria-label': 'Copy / View original' } });
-  thoughtRawToggle.appendChild(makeNode('svg', { className: 'lucide-copy', attrs: { width: '14', height: '14' } }));
-  thoughtRawToggle.appendChild(makeTextNode('Original'));
-  thoughtOverlay.appendChild(thoughtBody);
-  thoughtOverlay.appendChild(thoughtRawToggle);
-  const hiddenEngP = makeNode('p', { hidden: true, text: 'Planning incremental scheduler...' });
-  thinkPanel.appendChild(thoughtOverlay);
-  thinkPanel.appendChild(hiddenEngP);
+  const thinkPanel = makeNode('div');
+  thinkPanel.appendChild(makeNode('p', { text: 'Planning incremental scheduler...' }));
   convView.appendChild(thinkTrig);
   convView.appendChild(thinkPanel);
 
@@ -2944,10 +2899,6 @@ test('Prism v1.0 regression guard: Thought Translator overlay (.ag-prism-thought
   docRef.defaultView = sandbox;
 
   try {
-    // Make conversation initially idle (temporarily clear streaming attr on thinkTrig) to test 0fps idle sleep first!
-    thinkTrig.removeAttribute('data-op-thought-state');
-    thinkTrig.textContent = 'Đã suy nghĩ 4 giây';
-
     const res = vm.runInNewContext(injectExpr, sandbox);
     assert.equal(res.status, 'ok');
 
@@ -3014,20 +2965,12 @@ test('Prism v1.0 regression guard: Thought Translator overlay (.ag-prism-thought
     assert.equal(repoChip.getAttribute('data-status'), 'updated');
     assert.ok(repoChip.textContent.includes('def5678'));
 
-    // ── Check ①: Thought Chinese thought translation 100% isolation & zero raw-toggle button flicker ──
-    const rawToggleMutBefore = thoughtRawToggle._attrMutations + thoughtRawToggle._classMutations;
-    const overlayMutBefore = thoughtOverlay._attrMutations + thoughtOverlay._classMutations;
-    assert.equal(thoughtRawToggle.hasAttribute('data-ag-cs-icon-injected'), false, 'Raw toggle button must NEVER be hijacked by host icon injector');
-    assert.equal(thoughtRawToggle.querySelector('.ag-anim-icon'), null);
-
-    // Enter streaming state
-    thinkTrig.setAttribute('data-op-thought-state', 'streaming');
-    thinkTrig.textContent = 'Đang suy nghĩ...';
+    // ── Check ①: Enter streaming state, verify start/running aura optics & incremental button hydration ──
+    thinkTrig.textContent = 'Thinking...';
     const cancelBtn = makeNode('button', { attrs: { 'data-testid': 'input-cancel-button' } });
     card.appendChild(cancelBtn);
     sandbox.window.__agPrism.sync();
 
-    // Outer shell gets comet streaming marker, while inner nodes remain untouched; verify start/running optics
     assert.equal(thinkPanel.getAttribute('data-ag-cs-thought-streaming'), '1', 'Outer panel shell should carry streaming comet attribute');
     const stStart = sandbox.window.__agPrism.getState();
     assert.equal(stStart.convAuraPhase, 'start');
@@ -3045,48 +2988,7 @@ test('Prism v1.0 regression guard: Thought Translator overlay (.ag-prism-thought
     const streamObs = activeObservers.find((o) => o.target === convView);
     assert.ok(rootObs && streamObs, 'Expected root and stream MutationObservers');
 
-    const syncCountBeforeThought = sandbox.window.__agPrism.getState().perf.syncCount;
-
-    // Simulate continuous Thought Chinese overlay updates + hidden native English streaming chunks
-    for (let step = 0; step < 5; step++) {
-      fakeNow += 80;
-      const newEngSpan = makeNode('span', { text: ` English step ${step}` });
-      hiddenEngP.appendChild(newEngSpan);
-      const newZhText = makeTextNode(` Bước suy luận tiếng Việt ${step}`);
-      thoughtBody.appendChild(newZhText);
-
-      // Fire root observer with Thought mutations -> must be 100% ignored (0 sync!)
-      rootObs.cb([
-        { type: 'childList', target: thoughtBody, addedNodes: [newZhText], removedNodes: [] },
-        { type: 'attributes', target: thoughtRawToggle, attributeName: 'class' },
-      ]);
-
-      // Fire streaming observer with both Thought overlay & hidden English child inside Thought-managed panel -> 0 chunks, 0 normalize!
-      streamObs.cb([
-        { type: 'childList', target: thoughtBody, addedNodes: [newZhText], removedNodes: [] },
-        { type: 'childList', target: hiddenEngP, addedNodes: [newEngSpan], removedNodes: [] },
-        { type: 'childList', target: thinkPanel, addedNodes: [newEngSpan], removedNodes: [] },
-      ]);
-    }
-
-    await new Promise((r) => setTimeout(r, 280));
-    assert.equal(sandbox.window.__agPrism.getState().perf.syncCount, syncCountBeforeThought, 'Thought overlay mutations must trigger 0 root syncs');
-    assert.equal(thinkPanel.querySelectorAll('.ag-cs-thought-chunk, .ag-cs-stream-chunk').length, 0, '0 chunk spans allowed inside Thought thought panel');
-    assert.equal(thinkPanel._normalizeCalls, 0, '0 normalize() calls allowed on Thought thought panel');
-    assert.equal(hiddenEngP._normalizeCalls, 0, '0 normalize() calls allowed on hidden English node inside Thought panel');
-    assert.equal(thoughtOverlay._normalizeCalls, 0, '0 normalize() calls allowed on Thought overlay');
-    assert.equal(
-      thoughtRawToggle._attrMutations + thoughtRawToggle._classMutations,
-      rawToggleMutBefore,
-      'Thought "Original" toggle button must experience 0 attribute/class mutations (zero flicker!)'
-    );
-    assert.equal(
-      thoughtOverlay._attrMutations + thoughtOverlay._classMutations,
-      overlayMutBefore,
-      'Thought overlay container must experience 0 attribute/class mutations'
-    );
-
-    // Also verify incremental button queue on non-Thought button insertion
+    // Verify incremental button queue on dynamic button insertion
     const fullRunsBefore = sandbox.window.__agPrism.getState().perf.iconFullRuns;
     const incRunsBefore = sandbox.window.__agPrism.getState().perf.iconIncrementalRuns;
     const dynamicCopyBtn = makeNode('button', { attrs: { 'aria-label': 'Copy snippet' } });
@@ -3194,28 +3096,17 @@ test('v1.0.1 compiler safety fixes, unified shared string pool (< 690 KiB CI bud
   const partOut = cdp.prepareRuntimePart('synthetic-test.js', unicodeAndClassSrc);
   assert.equal(vm.runInNewContext(partOut, {}), 'keep:42:128302');
 
-  // 5. Unified shared pool payload < 690 KiB CI hard ceiling (updated for Settings Uninstall & 5-lang Thought Translator) & warm config rebuild cache hit
+  // 5. Unified shared pool payload < 690 KiB CI hard ceiling & warm config rebuild cache hit
   const expr1 = cdp.buildInjectExpression();
   const payloadBytes = Buffer.byteLength(expr1, 'utf8');
   assert.ok(
     payloadBytes < 690 * 1024,
     `Expected unified bundle payload < ${690 * 1024} bytes (690 KiB), got ${payloadBytes}`
   );
-  // Omni & Channel 5 Thought modules must never bloat static RUNTIME_PARTS
+  // Omni modules must never bloat static RUNTIME_PARTS
   for (const part of cdp.RUNTIME_PARTS) {
     assert.equal(part.includes('omni-viewer'), false, `Omni module ${part} must load via second channel, not RUNTIME_PARTS`);
-    assert.equal(part.includes('thought-translator'), false, `Thought module ${part} must load via Channel 5, not RUNTIME_PARTS`);
   }
-  assert.equal(
-    cdp.RUNTIME_PARTS.includes('vendor/thought-translator/thought-client.js'),
-    false,
-    'vendor/thought-translator/thought-client.js must not appear in cdp.RUNTIME_PARTS'
-  );
-  assert.equal(
-    cdp.RUNTIME_PARTS.includes('vendor/thought-translator/thought-settings-ui.js'),
-    false,
-    'vendor/thought-translator/thought-settings-ui.js must not appear in cdp.RUNTIME_PARTS'
-  );
   const cacheStatsBeforeWarm = cdp.getBundleCacheStats();
   const tWarm0 = performance.now();
   const expr2 = cdp.buildInjectExpression({ palette: 'warm', motionLevel: 'subtle', accentTone: 'iris' });
@@ -3245,13 +3136,12 @@ test('v1.0.1 compiler safety fixes, unified shared string pool (< 690 KiB CI bud
   assert.ok(expr2.includes('"accentTone":"iris"'));
 
   // 6. Extracted/Wave2/Phase3B microkernel domain modules registered in RUNTIME_PARTS or DEFERRED_ROOT_MODULES & SYNC_ROOT_FILES
-  for (const offMod of ['home-studio-panel.js', 'vial-core.js', 'pulse-vial-bridge.js', 'host-workbench-enhancer.js', 'context-menu-btw.js']) {
+  for (const offMod of ['home-studio-panel.js', 'ripple-core.js', 'home-ripple-host.js', 'vial-core.js', 'pulse-vial-bridge.js', 'host-workbench-enhancer.js', 'context-menu-btw.js']) {
     assert.equal(cdp.RUNTIME_PARTS.includes(offMod), false, `${offMod} must be split out of Channel 1 RUNTIME_PARTS into a declarative channel`);
     assert.ok(cdp.DEFERRED_ROOT_MODULES.includes(offMod), `Missing ${offMod} in DEFERRED_ROOT_MODULES`);
     assert.ok(cdp.SYNC_ROOT_FILES.includes(offMod), `Missing ${offMod} in SYNC_ROOT_FILES`);
   }
   for (const modName of [
-    'home-ripple-host.js',
     'model-glyph-crystal.js',
     'stream-choreography.js',
     'prism-rim-canvas.js',
@@ -3260,7 +3150,7 @@ test('v1.0.1 compiler safety fixes, unified shared string pool (< 690 KiB CI bud
     assert.ok(cdp.SYNC_ROOT_FILES.includes(modName), `Missing ${modName} in SYNC_ROOT_FILES`);
   }
 
-  // 7. Lightweight config refresh expression + thought/usage bridge enhancements
+  // 7. Lightweight config refresh expression + usage bridge enhancements
   const refreshExpr = cdp.buildConfigRefreshExpression({ palette: 'warm', lightPreset: 'alabaster', accentTone: 'cobalt' });
   assert.ok(Buffer.byteLength(refreshExpr, 'utf8') < 4096);
   assert.ok(refreshExpr.includes('refreshConfig'));
@@ -3409,7 +3299,6 @@ test('v1.0.1 compiler safety fixes, unified shared string pool (< 690 KiB CI bud
           prismAttr: cdp.PLUGIN_VERSION,
           hasPrism: true,
           hasRepoBridge: true,
-          hasThoughtBridge: true,
           hasUsageBridge: true,
           hasOmniBridge: true,
           hasOmniServerMeta: true,

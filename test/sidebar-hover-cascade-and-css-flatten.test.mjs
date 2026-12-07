@@ -163,10 +163,9 @@ test('ui-runtime isolates sidebar hover mutations (0 sync/icon cascade), detects
   vm.runInNewContext(uiSrc, sb);
   sb.__agCsUiMain({ motionLevel: 'ultra', sidebarRestyle: true, homeLayout: 'off', homeRipple: false, darkAura: 'vivid', darkAuraStyle: 'neon' });
 
-  // 0) Red-Team Hardening #1: flattenMainStyleSheet() skips BOTH startup and hot-sync flattenCss() when CSS.supports('selector(&)') is true
-  assert.equal(styleRewrites, 0, 'startup must skip flattenMainStyleSheet when CSS Nesting is natively supported');
-  sb.__agPrism.flattenCss();
-  assert.equal(styleRewrites, 0, 'hot-sync W.__agPrism.flattenCss() must also early-return when CSS Nesting is natively supported');
+  // 0) Red-Team Hardening #1: dead runtime flattenMainStyleSheet / flattenCss is completely removed (0 startup style rewrites)
+  assert.equal(styleRewrites, 0, 'startup must perform 0 runtime style rewrites');
+  assert.equal(sb.__agPrism.flattenCss, undefined, 'dead runtime flattenCss API must be removed from ui-runtime.js');
 
   // 0b) Red-Team Hardening #3: 5s poll expectedThemeKey includes darkAura & darkAuraStyle (0 spurious theme refreshes)
   assert.equal(html.getAttribute('data-ag-cs-dark-aura'), 'vivid');
@@ -564,147 +563,9 @@ test('PR #76 real sidebar-split, 2-level Base UI HoverCard portal isolation, hos
     slCtl.destroy();
   }
 
-  // 4) host-i18n-runtime: skips pointerenter on sidebar rows/project-header & debounces rapid HoverCard mounts (120ms)
-  {
-    const i18nMod = require(path.join(ROOT, 'vendor/host-i18n/host-i18n-runtime.js'));
-    let moCb = null, hoverFn = null, rafCount = 0, tmSeq = 1;
-    const timers = new Map();
-    const html = mkEl('html'), body = mkEl('body');
-    const split = mkEl('div', { 'data-testid': 'sidebar-split' });
-    const sbPane = mkEl('div');
-    const projHdr = mkEl('button', { 'data-testid': 'project-header' });
-    const convRow = mkEl('div', { 'data-testid': 'conversation-row-sidebar' });
-    sbPane.appendChild(projHdr); sbPane.appendChild(convRow); split.appendChild(sbPane);
-    body.appendChild(split); html.appendChild(body);
-    const doc = {
-      documentElement: html, body, hidden: false, readyState: 'complete',
-      hasFocus: () => true,
-      createTreeWalker: () => ({ nextNode: () => null }),
-      querySelector: (s) => html.querySelector(s),
-      querySelectorAll: (s) => html.querySelectorAll(s),
-      addEventListener(t, fn) { if (t === 'pointerenter') hoverFn = fn; },
-      removeEventListener() {},
-    };
-    const win = {
-      document: doc, location: { pathname: '/' },
-      addEventListener() {}, removeEventListener() {},
-      MutationObserver: class { constructor(cb) { if (!moCb) moCb = cb; } observe() {} disconnect() {} takeRecords() { return []; } },
-    };
-    const inst = i18nMod.mountHostI18n({
-      root: win, doc, mode: 'on',
-      MutationObserver: win.MutationObserver,
-      nowFn: () => 5000,
-      rafFn: () => { rafCount++; return rafCount; },
-      cancelRafFn: () => {},
-      setTimeoutFn: (fn, ms) => { const id = tmSeq++; timers.set(id, { fn, ms }); return id; },
-      clearTimeoutFn: (id) => { timers.delete(id); },
-    });
-    assert.ok(moCb && hoverFn, 'host-i18n must install observer and pointerenter handler');
-
-    const tmBeforeHover = timers.size;
-    hoverFn({ type: 'pointerenter', target: convRow });
-    hoverFn({ type: 'pointerenter', target: projHdr });
-    assert.equal(timers.size, tmBeforeHover, 'host-i18n pointerenter on sidebar rows/project-header must early-return with 0 timers');
-
-    const raf0 = rafCount;
-    let lastHc = null;
-    for (let i = 0; i < 5; i++) {
-      const hc = mkTwoLevelHoverCard(`Updated ${i}d ago`, true);
-      body.appendChild(hc.portal);
-      moCb([{ type: 'childList', target: body, addedNodes: [hc.portal], removedNodes: [] }]);
-      if (i < 4) { body.removeChild(hc.portal); hc.portal.isConnected = false; }
-      lastHc = hc;
-    }
-    assert.equal(rafCount, raf0, 'Rapid HoverCard burst must trigger 0 immediate host-i18n rAF flushes');
-    const hcTimers = [...timers.values()].filter((t) => t.ms === 120);
-    assert.equal(hcTimers.length, 1, 'Rapid HoverCard burst must coalesce into exactly 1 120ms debounce timer');
-    hcTimers[0].fn();
-    assert.equal(rafCount, raf0 + 1, 'Settled connected HoverCard must flush once after 120ms debounce');
-    assert.equal(lastHc.portal.isConnected, true);
-    inst.destroy();
-  }
-
-  // 5) Vendor sidebar-split selector parity
+  // 4) Vendor sidebar-split selector parity
   for (const rel of ['vendor/omni-viewer/omni-client.js', 'vendor/prompt-suggester/suggester-client.js']) {
     const src = fs.readFileSync(path.join(ROOT, rel), 'utf8');
     assert.ok(src.includes('sidebar-split'), `${rel} must cover real [data-testid="sidebar-split"] sidebar container`);
-  }
-
-  // 6) PrismDaemon Ch4 hostI18nCodeHash hot-heal replaces stale hostI18nScriptId & re-evaluates
-  {
-    const daemon = new PrismDaemon({
-      rootDir: ROOT,
-      enableStorageGuardTimer: false,
-      enableAutoUpdateTimer: false,
-      silent: true,
-    });
-    daemon.cdp = {
-      ...cdp,
-      PLUGIN_VERSION: cdp.PLUGIN_VERSION,
-      readConfig: () => ({
-        ...cdp.DEFAULT_CONFIG,
-        mascot: 'off',
-        homeLayout: 'off',
-        periodicModelPicker: 'off',
-        telemetryModule: 'off',
-        omniModule: 'off',
-        sidebarStudio: 'off',
-        hostLocalization: 'on',
-        thoughtTranslate: 'off',
-      }),
-    };
-    daemon.codeHash = 'ch1-same-hash';
-    daemon.injectExpr = '(() => ({ status: "ok" }))()';
-    daemon.hostI18nExpr = '(() => { const targetHash = "hi-hash-new"; return { ok: true }; })()';
-    const ops = [];
-    const entry = {
-      wsUrl: 'ws://127.0.0.1/page/1',
-      pageId: 'p1',
-      title: 'Antigravity',
-      url: 'https://127.0.0.1:13605/c/1',
-      sidebarHostVerified: true,
-      inlineDiffSkipped: true,
-      wallpaperSkipped: true,
-      suggesterSkipped: true,
-      hostI18nMounted: true,
-      hostI18nScriptId: 'hi-script-old',
-      session: {
-        closed: false,
-        evaluate: async (expr) => {
-          if (typeof expr === 'string' && expr.includes('hi-hash-new')) {
-            ops.push('hi-eval');
-            return { ok: true };
-          }
-          return {
-            ready: true,
-            isHostDom: true,
-            prismAttr: cdp.PLUGIN_VERSION,
-            hasPrism: true,
-            hasRepoBridge: true,
-            hasThoughtBridge: true,
-            hasUsageBridge: true,
-            hasLegacyCss: false,
-            codeHash: 'ch1-same-hash',
-            hasHostI18n: true,
-            hostI18nMode: 'on',
-            hostI18nCodeHash: 'hi-hash-old',
-            hasSettingsPanel: false,
-            hasSettingsDialog: false,
-            settingsCodeHash: '',
-            needsSettingsChannel: false,
-          };
-        },
-        send: async (method, params) => {
-          if (method === 'Page.removeScriptToEvaluateOnNewDocument') ops.push(`rm:${params.identifier}`);
-          if (method === 'Page.addScriptToEvaluateOnNewDocument') { ops.push('add-hi'); return { identifier: 'hi-script-new' }; }
-          return { result: { value: null } };
-        },
-      },
-    };
-    await daemon.verifyAndHealEntry(entry, true);
-    assert.ok(ops.includes('rm:hi-script-old'), 'must remove stale hostI18nScriptId on hash mismatch');
-    assert.equal(entry.hostI18nScriptId, 'hi-script-new');
-    assert.ok(ops.includes('hi-eval'), 'must evaluate upgraded hostI18nExpr on hostI18nCodeHash mismatch');
-    await daemon.stop(false, { skipAutoArchive: true });
   }
 });

@@ -17,8 +17,7 @@ const settingsPanel = require(path.join(ROOT, 'settings-panel.js'));
 const i18nLocales = require(path.join(ROOT, 'i18n-locales.js'));
 const i18nCore = require(path.join(ROOT, 'i18n-core.js'));
 
-const SUPPORTED_8 = ['zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'es', 'fr', 'de', 'tr'];
-const NON_CJK_4 = ['en', 'es', 'fr', 'de', 'tr'];
+const BILINGUAL_LOCALES = ['vi', 'en'];
 const CJK_RE = /[\u4e00-\u9fff\u3400-\u4dbf]/;
 
 function makeTempDir(prefix) {
@@ -809,7 +808,6 @@ test('settings-panel (Ch9): lazy <details> drawer, 3-way mutually exclusive conf
       isSettingButtonMatch: (_k, valJson, cur) => JSON.parse(valJson) === cur,
       saveSetting: (k, v) => { state[k] = v; },
       saveSettingsBatch: (p) => Object.assign(state, p),
-      getThoughtTranslateMode: () => state.thoughtTranslate,
       handledGroupClicks: new WeakSet(),
       runSettingsGroupGlide: () => {},
       runGuardedMut: (fn) => fn(),
@@ -887,8 +885,8 @@ test('settings-panel (Ch9): lazy <details> drawer, 3-way mutually exclusive conf
     assert.equal(oldBox.hidden, true);
     assert.ok(chip.textContent.includes('archive-old-main.command'));
 
-    // 3) All 8 locales mount cleanly with 0 CJK leakage in non-CJK languages (en/es/fr/de)
-    for (const lang of SUPPORTED_8) {
+    // 3) Bilingual (vi + en) locales mount cleanly with 0 CJK leakage
+    for (const lang of BILINGUAL_LOCALES) {
       const { doc: langDoc } = createMiniDom();
       const lStore = new Map([['ag-prism:settings-open', '1'], ['ag-prism:settings-subtab', 'about']]);
       const lStorage = {
@@ -913,14 +911,12 @@ test('settings-panel (Ch9): lazy <details> drawer, 3-way mutually exclusive conf
         version: '1.0.8',
         getLang: () => lang,
         uiText: (l) => i18nLocales.getUiStrings(l),
-        isZh: () => lang === 'zh-CN' || lang === 'zh-TW',
         i18nCore,
         formatSettingsSummary: () => 'summary',
         resolveSettingRowActiveValue: (k) => lState[k],
         isSettingButtonMatch: (_k, valJson, cur) => JSON.parse(valJson) === cur,
         saveSetting: (k, v) => { lState[k] = v; },
         saveSettingsBatch: (p) => Object.assign(lState, p),
-        getThoughtTranslateMode: () => lState.thoughtTranslate,
         handledGroupClicks: new WeakSet(),
         runSettingsGroupGlide: () => {},
         runGuardedMut: (fn) => fn(),
@@ -928,10 +924,8 @@ test('settings-panel (Ch9): lazy <details> drawer, 3-way mutually exclusive conf
       await new Promise((r) => setTimeout(r, 10));
       const lSec = langDoc.getElementById(settingsPanel.SETTINGS_SEC_ID);
       assert.ok(lSec.querySelector('[data-ag-cs-storage-wb="1"]'), `Workbench drawer must mount for ${lang}`);
-      if (NON_CJK_4.includes(lang)) {
-        const cleaned = stripAllowedProperNouns(lSec.textContent);
-        assert.equal(CJK_RE.test(cleaned), false, `Settings panel (${lang}) leaked CJK: ${cleaned}`);
-      }
+      const cleaned = stripAllowedProperNouns(lSec.textContent);
+      assert.equal(CJK_RE.test(cleaned), false, `Settings panel (${lang}) leaked CJK: ${cleaned}`);
     }
   } finally {
     if (prevDoc === undefined) delete globalThis.document;
@@ -1631,7 +1625,7 @@ test('PR #206: isWindowsHostSidecarJobObject uses path.win32.basename cross-plat
         return { spawned: true, method: 'detached-spawn' };
       },
     };
-    for (const loc of ['en', 'zh-CN', 'tr']) {
+    for (const loc of ['vi', 'en']) {
       const res = scheduleOfflineArchiveTask(
         { rootDir: ROOT },
         fakeArch,
@@ -1644,6 +1638,11 @@ test('PR #206: isWindowsHostSidecarJobObject uses path.win32.basename cross-plat
       assert.equal(res.watcherRequired, true);
       assert.equal(res.error, storageMsgs.getStorageMessage('watcherRequiredWin32Sidecar', loc));
     }
+    assert.notEqual(
+      storageMsgs.getStorageMessage('watcherRequiredWin32Sidecar', 'vi'),
+      storageMsgs.getStorageMessage('watcherRequiredWin32Sidecar', 'en'),
+      'watcherRequiredWin32Sidecar must have distinct vi and en messages'
+    );
     assert.equal(spawnCalled, 0, 'Must not spawn doomed worker inside non-breakaway Windows Job Object');
 
     const resWatcher = scheduleOfflineArchiveTask(
@@ -1660,7 +1659,7 @@ test('PR #206: isWindowsHostSidecarJobObject uses path.win32.basename cross-plat
     // Coordinator & action propagation of watcherRequired
     const fakeUpd = {
       rootDir: ROOT,
-      getCdp: () => ({ readConfig: () => ({ language: 'tr' }) }),
+      getCdp: () => ({ readConfig: () => ({ language: 'vi' }) }),
       getBrowserPort: () => 0,
       getOverridePort: () => 0,
       getPortFile: () => '',
@@ -1670,7 +1669,7 @@ test('PR #206: isWindowsHostSidecarJobObject uses path.win32.basename cross-plat
     };
     const restoreRes = await handleRestoreArchiveAction(
       fakeUpd,
-      { confirm: true, batchName: 'latest', lang: 'tr' },
+      { confirm: true, batchName: 'latest', lang: 'en' },
       {
         convDir,
         archiveDir,
@@ -1686,7 +1685,7 @@ test('PR #206: isWindowsHostSidecarJobObject uses path.win32.basename cross-plat
     assert.equal(restoreRes.code, 'WATCHER_REQUIRED_WIN32_SIDECAR');
     assert.equal(restoreRes.watcherRequired, true);
     assert.equal(restoreRes.method, 'watcher-required');
-    assert.equal(restoreRes.error, storageMsgs.getStorageMessage('watcherRequiredWin32Sidecar', 'tr'));
+    assert.equal(restoreRes.error, storageMsgs.getStorageMessage('watcherRequiredWin32Sidecar', 'en'));
 
     const archiveActionRes = await handleStorageAction(
       fakeUpd,
@@ -1704,13 +1703,13 @@ test('PR #206: isWindowsHostSidecarJobObject uses path.win32.basename cross-plat
         execArgv: [],
         detectHost: async () => ({ pid: 0, exePath: '' }),
       },
-      { confirm: true, lang: 'zh-CN' }
+      { confirm: true, lang: 'vi' }
     );
     assert.equal(archiveActionRes.ok, false);
     assert.equal(archiveActionRes.code, 'WATCHER_REQUIRED_WIN32_SIDECAR');
     assert.equal(archiveActionRes.watcherRequired, true);
     assert.equal(archiveActionRes.method, 'watcher-required');
-    assert.equal(archiveActionRes.error, storageMsgs.getStorageMessage('watcherRequiredWin32Sidecar', 'zh-CN'));
+    assert.equal(archiveActionRes.error, storageMsgs.getStorageMessage('watcherRequiredWin32Sidecar', 'vi'));
   } finally {
     fs.rmSync(tmpRoot, { recursive: true, force: true });
   }
@@ -1872,5 +1871,510 @@ test('N4 archive lock prevents Windows PID-reuse permanent deadlock via TTL and 
     assert.equal(blockedRes.code, 'ARCHIVE_IN_PROGRESS');
   } finally {
     fs.rmSync(tmpRoot, { recursive: true, force: true });
+  }
+});
+
+test('Phase 4 Wave 1.2: AG_PRISM_STANDALONE_DAEMON=1 avoids Job Object false positive, .watcher-state.json discovers custom pidFile, and Job Object mode prepares offline archive script cleanly', async () => {
+  const {
+    isWindowsHostSidecarJobObject,
+    resolveWatcherPidFilePath,
+    isLocalWatcherAlive,
+    handleStorageAction,
+  } = await import('../src/daemon/storage-guard-actions.mjs');
+  const storageMsgs = require('../src/utils/service-messages-storage.cjs');
+  const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-prism-p4-sg-'));
+  try {
+    // 1) AG_PRISM_STANDALONE_DAEMON=1 clears false positive for Antigravity.exe without sidecar_sdk
+    const agExe = 'C:\\Users\\test\\AppData\\Local\\Programs\\Antigravity\\Antigravity.exe';
+    assert.equal(
+      isWindowsHostSidecarJobObject({ platform: 'win32', execPath: agExe, execArgv: [], env: { AG_PRISM_STANDALONE_DAEMON: '1' } }),
+      false,
+      'Standalone daemon spawned with AG_PRISM_STANDALONE_DAEMON=1 must NOT be flagged as host Job Object'
+    );
+    assert.equal(
+      isWindowsHostSidecarJobObject({ platform: 'win32', execPath: agExe, execArgv: ['--import=file:///sidecar_sdk/register_loader.js'], env: { AG_PRISM_STANDALONE_DAEMON: '1' } }),
+      true,
+      'True host sidecar_sdk process must remain detected as host Job Object'
+    );
+
+    // 2) .watcher-state.json custom pidFile discovery & UNC rejection
+    const pluginDir = path.join(tmpRoot, 'plugin');
+    const customDir = path.join(tmpRoot, 'custom-watcher');
+    fs.mkdirSync(pluginDir, { recursive: true });
+    fs.mkdirSync(customDir, { recursive: true });
+    const customPidFile = path.join(customDir, '.watch.pid');
+    fs.writeFileSync(customPidFile, '98765\n', 'utf8');
+    fs.writeFileSync(path.join(pluginDir, '.watcher-state.json'), JSON.stringify({ pidFile: customPidFile, installDir: customDir }), 'utf8');
+    assert.equal(resolveWatcherPidFilePath({ platform: 'win32', pluginDir }), path.resolve(customPidFile));
+    assert.equal(
+      isLocalWatcherAlive({ platform: 'win32', pluginDir, killFn: (pid, sig) => { assert.equal(pid, 98765); assert.equal(sig, 0); } }),
+      true
+    );
+    fs.writeFileSync(path.join(pluginDir, '.watcher-state.json'), JSON.stringify({ pidFile: '\\\\evil-server\\share\\.watch.pid' }), 'utf8');
+    assert.notEqual(resolveWatcherPidFilePath({ platform: 'win32', pluginDir, env: { LOCALAPPDATA: customDir } }), '\\\\evil-server\\share\\.watch.pid');
+
+    // 3) Graceful fallback inside host Job Object without Watcher: auto-generates offline archive helper + friendly jargon-free copy
+    const convDir = path.join(tmpRoot, 'conversations');
+    const archiveDir = path.join(tmpRoot, 'archive');
+    fs.mkdirSync(convDir, { recursive: true });
+    const fakeUpd = {
+      rootDir: ROOT,
+      getCdp: () => ({ readConfig: () => ({ language: 'vi' }) }),
+      getBrowserPort: () => 0,
+      getOverridePort: () => 0,
+      getPortFile: () => '',
+      invalidateStorageHealthCache: () => {},
+      telemetry: { flushUsageDiskCache: () => {} },
+      _storageGuardStateFile: path.join(tmpRoot, 'sg-state.json'),
+    };
+    const res = await handleStorageAction(
+      fakeUpd,
+      'archive-and-restart',
+      {
+        convDir,
+        archiveDir,
+        forceBusy: true,
+        skipUsageSnapshot: true,
+        summaries: new Map(),
+        lsMemoryMb: 0,
+        platform: 'win32',
+        watcherAlive: false,
+        inHostJobObject: true,
+        detectHost: async () => ({ pid: 0, exePath: '' }),
+      },
+      { confirm: true, lang: 'vi' }
+    );
+    assert.equal(res.ok, false);
+    assert.equal(res.code, 'WATCHER_REQUIRED_WIN32_SIDECAR');
+    assert.equal(res.fallbackPrepared, true, 'Must auto-prepare offline archive script on Job Object fallback');
+    assert.ok(typeof res.archiveScriptPath === 'string' && fs.existsSync(res.archiveScriptPath), 'Prepared offline archive script must exist on disk');
+    assert.equal(res.clipPath, res.archiveScriptPath);
+    for (const loc of ['en', 'vi']) {
+      const msg = storageMsgs.getStorageMessage('watcherRequiredWin32Sidecar', loc);
+      assert.equal(/Job Object/i.test(msg), false, `User-facing message (${loc}) must avoid raw Job Object jargon`);
+    }
+  } finally {
+    fs.rmSync(tmpRoot, { recursive: true, force: true });
+  }
+});
+
+test('Storage Guard sibling-host pre-flight, blocker diagnostics, safe timeout relaunch & banner failure notice', async () => {
+  const { handleStorageAction } = await import('../src/daemon/storage-guard-actions.mjs');
+  const { handleRestoreArchiveAction, checkStorageGuardAndNotify } = await import('../src/daemon/storage-guard-coordinator.mjs');
+  const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-prism-sg-sibling-'));
+  try {
+    // 1) Windows & macOS process parsers detect Antigravity IDE as a shared-DB blocker
+    const winCsv = [
+      '"explorer.exe","1000","Console","1","20,000 K"',
+      '"Antigravity IDE.exe","15796","Console","1","180,000 K"',
+    ].join('\r\n');
+    const winDet = arch.parseWindowsTasklistCsvDetailed(winCsv, { selfPid: 99999 });
+    assert.equal(winDet.running, true);
+    assert.deepEqual(winDet.blockers.map((b) => b.imageName), ['Antigravity IDE.exe']);
+
+    const macPs = [
+      '  100 /sbin/launchd',
+      ' 4200 /Applications/Antigravity IDE.app/Contents/MacOS/Antigravity IDE',
+    ].join('\n');
+    assert.equal(arch.parsePosixProcessList(macPs, { selfPid: 99999, selfPpid: 1 }), true);
+
+    // 2) inspectExternalSiblingHosts catches Antigravity IDE + shared agy, ignores Desktop & isolated agy acp
+    const winMixedCsv = [
+      '"Antigravity.exe","2000","Console","1","200,000 K"',
+      '"Antigravity IDE.exe","15796","Console","1","180,000 K"',
+      '"agy.exe","25216","Console","1","480,000 K"',
+      '"agy.exe","25217","Console","1","90,000 K"',
+    ].join('\r\n');
+    const winSib = arch.inspectExternalSiblingHosts({
+      platform: 'win32',
+      execFileSyncFn: () => winMixedCsv,
+      defaultGeminiDir: 'C:\\Users\\demo\\.gemini',
+      queryCommandLines: () => new Map([
+        [25216, '"C:\\Users\\demo\\.gemini\\bin\\agy.exe" --hub --app_data_dir=antigravity'],
+        [25217, '"C:\\Users\\demo\\.gemini\\bin\\agy.exe" acp --gemini-dir=C:\\tmp\\isolated-gemini'],
+      ]),
+    });
+    assert.equal(winSib.blocked, true);
+    assert.deepEqual(winSib.names, ['Antigravity IDE.exe', 'agy.exe']);
+    assert.equal(winSib.blockers.some((b) => b.pid === 25217), false, 'Isolated agy acp must not block');
+    assert.equal(winSib.blockers.some((b) => b.pid === 2000), false, 'Desktop Antigravity.exe itself is not a sibling');
+
+    const macMixedPs = [
+      '  500 /Applications/Antigravity.app/Contents/MacOS/Antigravity',
+      '  501 /Applications/Antigravity IDE.app/Contents/MacOS/Antigravity IDE',
+      '  502 /usr/local/bin/agy --hub --app_data_dir=antigravity',
+      '  503 /usr/local/bin/agy acp --gemini-dir=/tmp/isolated-gemini',
+    ].join('\n');
+    const macSib = arch.inspectExternalSiblingHosts({
+      platform: 'darwin',
+      execFileSyncFn: () => macMixedPs,
+      defaultGeminiDir: '/Users/demo/.gemini',
+    });
+    assert.equal(macSib.blocked, true);
+    assert.deepEqual(macSib.names, ['Antigravity IDE', 'agy']);
+    assert.equal(macSib.blockers.some((b) => b.pid === 503), false);
+
+    // 3) archive-and-restart & restore-archive refuse immediately on sibling host with clear error + offline helper
+    const convDir = path.join(tmpRoot, 'conversations');
+    const archiveDir = path.join(tmpRoot, 'archive');
+    fs.mkdirSync(convDir, { recursive: true });
+    fs.mkdirSync(archiveDir, { recursive: true });
+    const fakeUpd = {
+      rootDir: ROOT,
+      getCdp: () => ({ readConfig: () => ({ language: 'vi' }) }),
+      getBrowserPort: () => 0,
+      getOverridePort: () => 0,
+      getPortFile: () => '',
+      invalidateStorageHealthCache: () => {},
+      telemetry: { flushUsageDiskCache: () => {} },
+      _storageGuardStateFile: path.join(tmpRoot, 'sg-state.json'),
+    };
+    const sibBlockedRes = await handleStorageAction(
+      fakeUpd,
+      'archive-and-restart',
+      {
+        convDir,
+        archiveDir,
+        forceBusy: true,
+        skipUsageSnapshot: true,
+        summaries: new Map(),
+        lsMemoryMb: 0,
+        inspectExternalSiblingHosts: () => ({ blocked: true, names: ['Antigravity IDE.exe', 'agy.exe'], blockers: [] }),
+      },
+      { confirm: true, lang: 'vi' }
+    );
+    assert.equal(sibBlockedRes.ok, false);
+    assert.equal(sibBlockedRes.code, 'EXTERNAL_HOST_RUNNING');
+    assert.deepEqual(sibBlockedRes.blockers, ['Antigravity IDE.exe', 'agy.exe']);
+    assert.match(sibBlockedRes.error, /Antigravity IDE\.exe, agy\.exe/);
+    assert.equal(sibBlockedRes.fallbackPrepared, true);
+    assert.ok(fs.existsSync(sibBlockedRes.archiveScriptPath));
+
+    const restoreBlockedRes = await handleRestoreArchiveAction(
+      fakeUpd,
+      { confirm: true, lang: 'en' },
+      {
+        convDir,
+        archiveDir,
+        forceBusy: true,
+        inspectExternalSiblingHosts: () => ({ blocked: true, names: ['Antigravity IDE.exe'], blockers: [] }),
+      }
+    );
+    assert.equal(restoreBlockedRes.ok, false);
+    assert.equal(restoreBlockedRes.code, 'EXTERNAL_HOST_RUNNING');
+    assert.match(restoreBlockedRes.error, /Antigravity IDE\.exe/);
+
+    // 4) executeArchiveTaskSequence on HOST_EXIT_TIMEOUT: reports blockers + safely relaunches ONLY when only sibling blockers remain
+    let relaunchedArgs = null;
+    const siblingTimeoutRes = await arch.executeArchiveTaskSequence(
+      {
+        action: 'archive-and-restart',
+        convDir,
+        archiveDir,
+        exePath: 'C:\\Antigravity\\Antigravity.exe',
+        gracefulQuit: true,
+        relaunch: true,
+        waitExitTimeoutMs: 120,
+        pollMs: 30,
+        settleMs: 0,
+        recheckGapMs: 0,
+        lang: 'vi',
+      },
+      {
+        sleep: async () => {},
+        requestGracefulQuit: async () => true,
+        inspectProcesses: () => ({ running: true, blockers: [{ imageName: 'agy.exe', pid: 25216 }], ignoredAcp: [] }),
+        launchHost: async (exe, args) => { relaunchedArgs = { exe, args }; return true; },
+      }
+    );
+    assert.equal(siblingTimeoutRes.ok, false);
+    assert.equal(siblingTimeoutRes.code, 'HOST_EXIT_TIMEOUT');
+    assert.deepEqual(siblingTimeoutRes.blockers, ['agy.exe']);
+    assert.match(siblingTimeoutRes.error, /agy\.exe/);
+    assert.equal(siblingTimeoutRes.relaunched, true, 'Must relaunch Desktop when only external sibling kept DB busy');
+    assert.deepEqual(relaunchedArgs, { exe: 'C:\\Antigravity\\Antigravity.exe', args: ['--remote-debugging-port=0'] });
+    const persistedFail = arch.readLastArchiveResult(archiveDir);
+    assert.deepEqual(persistedFail?.blockers, ['agy.exe']);
+
+    let desktopStillRelaunched = false;
+    const lsStillTimeoutRes = await arch.executeArchiveTaskSequence(
+      {
+        action: 'archive-and-restart',
+        convDir,
+        archiveDir,
+        exePath: 'C:\\Antigravity\\Antigravity.exe',
+        gracefulQuit: true,
+        relaunch: true,
+        waitExitTimeoutMs: 120,
+        pollMs: 30,
+        settleMs: 0,
+        recheckGapMs: 0,
+        lang: 'en',
+      },
+      {
+        sleep: async () => {},
+        requestGracefulQuit: async () => true,
+        inspectProcesses: () => ({ running: true, blockers: [{ imageName: 'language_server_windows_x64.exe', pid: 888 }], ignoredAcp: [] }),
+        launchHost: async () => { desktopStillRelaunched = true; return true; },
+      }
+    );
+    assert.equal(lsStillTimeoutRes.code, 'HOST_EXIT_TIMEOUT');
+    assert.equal(lsStillTimeoutRes.relaunched, false, 'Must NOT relaunch while language_server is still running');
+    assert.equal(desktopStillRelaunched, false);
+
+    // 5) Storage Guard banner end-to-end: reads persisted failed .last-archive-result.json, mounts error in status & handles timeout
+    const bannerArchiveDir = path.join(tmpRoot, 'banner-archive');
+    fs.mkdirSync(bannerArchiveDir, { recursive: true });
+    arch.writeLastArchiveResult(bannerArchiveDir, {
+      action: 'archive-and-restart',
+      ok: false,
+      code: 'HOST_EXIT_TIMEOUT',
+      blockers: ['agy.exe'],
+      error: 'Hết thời gian chờ (agy.exe)',
+      relaunched: true,
+    });
+    let injectedExpr = '';
+    const mockUpdBanner = {
+      rootDir: ROOT,
+      isRunning: () => true,
+      getCdp: () => ({
+        readConfig: () => ({ language: 'vi', autoArchiveOnExit: false }),
+        resolveEffectiveLanguage: () => 'vi',
+      }),
+      getSessions: () => new Map([
+        ['t1', {
+          session: {
+            closed: false,
+            send: async (method, params) => {
+              if (method === 'Runtime.evaluate' && String(params?.expression || '').includes('ag-sg-status')) {
+                injectedExpr = params.expression;
+                return { result: { value: { mounted: true } } };
+              }
+              return { result: { value: { busy: false } } };
+            },
+          },
+        }],
+      ]),
+      telemetry: {
+        ensureLsClient: async () => ({ call: async () => ({ trajectorySummaries: {} }) }),
+        flushUsageDiskCache: () => {},
+      },
+      invalidateStorageHealthCache: () => {},
+      _storageGuardStateFile: path.join(tmpRoot, 'sg-banner-state.json'),
+    };
+    const notifyRes = await checkStorageGuardAndNotify(mockUpdBanner, {
+      now: Date.now(),
+      convDir,
+      archiveDir: bannerArchiveDir,
+      lsMemoryMb: 5120,
+      summaries: new Map(),
+      config: { language: 'vi', autoArchiveOnExit: false },
+    });
+    assert.equal(notifyRes.shown, true);
+    assert.ok(injectedExpr.includes('agy.exe'), 'Banner expression must carry recent failed archive error');
+
+    const { doc } = createMiniDom();
+    const origQsa = doc.querySelectorAll.bind(doc);
+    doc.querySelectorAll = (s) => (String(s).includes('*=') ? [] : origQsa(s));
+    const win = { __agPrismRepoBridge: async () => ({ ok: false, timeout: true }) };
+    const runExpr = new Function('window', 'document', `return (${injectedExpr});`);
+    const mounted = runExpr(win, doc);
+    assert.equal(mounted.mounted, true);
+    const statusEl = doc.querySelector('.ag-sg-status');
+    assert.equal(statusEl.getAttribute('data-tone'), 'err');
+    assert.match(statusEl.textContent, /agy\.exe/);
+
+    doc.querySelector('[data-ag-sg-action="confirm-archive-restart"]').click();
+    await new Promise((r) => setTimeout(r, 15));
+    assert.equal(statusEl.getAttribute('data-tone'), 'err');
+    assert.match(statusEl.textContent, /Hết thời gian chờ phản hồi từ daemon/);
+
+    // 6) ch1-templates.cjs RepoBridge grants 30000ms timeout for archive-and-restart & restore-archive
+    const ch1Src = fs.readFileSync(path.join(ROOT, 'src', 'compiler', 'ch1-templates.cjs'), 'utf8');
+    assert.match(ch1Src, /archive-and-restart[\s\S]{0,60}restore-archive[\s\S]{0,40}30000/);
+  } finally {
+    fs.rmSync(tmpRoot, { recursive: true, force: true });
+  }
+});
+
+test('Audit #5 & #20 regressions: archive task payload preserves lang="vi" and non-Windows helper scripts emit .command (never .sh)', () => {
+  const tmpRoot = makeTempDir('ag-prism-audit5-20-');
+  const convDir = path.join(tmpRoot, 'conversations');
+  const archiveDir = path.join(tmpRoot, 'archive');
+  fs.mkdirSync(convDir, { recursive: true });
+  fs.mkdirSync(archiveDir, { recursive: true });
+
+  const origPlatformDesc = Object.getOwnPropertyDescriptor(process, 'platform');
+  try {
+    // #5: writePendingArchiveTask -> buildSafeArchiveTaskPayload preserves lang="vi" and locale="vi", while normalizing retired codes to "en"
+    const viTask = arch.writePendingArchiveTask(
+      archiveDir,
+      { action: 'archive-and-restart', convDir, archiveDir, lang: 'vi' }
+    );
+    assert.equal(viTask.payload.lang, 'vi', 'buildSafeArchiveTaskPayload must preserve lang="vi"');
+    assert.equal(arch.readPendingArchiveTask(archiveDir)?.lang, 'vi');
+
+    const viLocaleTask = arch.writePendingArchiveTask(
+      archiveDir,
+      { action: 'archive-and-restart', convDir, archiveDir, locale: 'vi-VN' }
+    );
+    assert.equal(viLocaleTask.payload.lang, 'vi', 'buildSafeArchiveTaskPayload must normalize locale="vi-VN" to "vi"');
+
+    const retiredTask = arch.writePendingArchiveTask(
+      archiveDir,
+      { action: 'archive-and-restart', convDir, archiveDir, lang: 'zh-CN' }
+    );
+    assert.equal(retiredTask.payload.lang, 'en', 'Retired locale must safely fall back to "en"');
+    arch.clearPendingArchiveTask(archiveDir);
+
+    // #20: Non-Windows helper scripts use .command (never .sh)
+    Object.defineProperty(process, 'platform', { value: 'darwin', configurable: true });
+    const scriptsRes = arch.writeHelperScripts({
+      scriptPath: path.join(ROOT, 'sidecars', 'daemon', 'conversation-archive.mjs'),
+      archiveDir,
+      mode: 'subagents+old-main',
+      writeArchiveScript: true,
+      writeRestoreScript: true,
+      lang: 'vi',
+    });
+    assert.ok(scriptsRes.archiveScriptPath.endsWith('archive-old-main.command'), `Expected .command archive helper, got ${scriptsRes.archiveScriptPath}`);
+    assert.ok(scriptsRes.restoreScriptPath.endsWith('restore-latest-archive.command'), `Expected .command restore helper, got ${scriptsRes.restoreScriptPath}`);
+    assert.equal(scriptsRes.archiveScriptPath.endsWith('.sh'), false);
+    assert.equal(scriptsRes.restoreScriptPath.endsWith('.sh'), false);
+    const archBody = fs.readFileSync(scriptsRes.archiveScriptPath, 'utf8');
+    assert.ok(archBody.startsWith('#!/bin/sh\nset -eu\n') && archBody.includes('--lang=vi'));
+
+    const archSrc = fs.readFileSync(path.join(ROOT, 'sidecars', 'daemon', 'conversation-archive.mjs'), 'utf8');
+    assert.ok(archSrc.includes("const ext = '.command';"), 'Non-Windows helper script extension must stay pinned to .command');
+  } finally {
+    if (origPlatformDesc) Object.defineProperty(process, 'platform', origPlatformDesc);
+    fs.rmSync(tmpRoot, { recursive: true, force: true });
+  }
+});
+
+test('Wave 1 P1 Storage Guard fallback UI: EXTERNAL_HOST_RUNNING + fallbackPrepared + clipPath renders copyable path in both settings-panel and storage-guard-ui', async () => {
+  const prevDoc = globalThis.document;
+  const prevWin = globalThis.window;
+  const prevStorage = globalThis.localStorage;
+  const prevNav = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  const clipPath = 'C:\\Users\\demo\\.gemini\\antigravity\\archive\\archive-subagents.cmd';
+  const copiedValues = [];
+
+  try {
+    // 1) settings-panel.js Archive & Restart confirm error with fallbackPrepared + clipPath
+    const { doc } = createMiniDom();
+    const storeMap = new Map([['ag-prism:settings-open', '1'], ['ag-prism:settings-subtab', 'about']]);
+    const storage = {
+      getItem: (k) => (storeMap.has(k) ? storeMap.get(k) : null),
+      setItem: (k, v) => storeMap.set(k, String(v)),
+      removeItem: (k) => storeMap.delete(k),
+    };
+    const win = {
+      document: doc,
+      localStorage: storage,
+      navigator: { clipboard: { writeText: async (txt) => { copiedValues.push(txt); } } },
+      __agPrismRepoBridge: async (payload) => {
+        if (payload.action === 'archive-and-restart') {
+          return {
+            ok: false,
+            code: 'EXTERNAL_HOST_RUNNING',
+            error: 'External host agy.exe is running; run offline helper script after closing.',
+            fallbackPrepared: true,
+            clipPath,
+          };
+        }
+        return { ok: true, noRemote: true, branch: 'local' };
+      },
+    };
+    globalThis.document = doc;
+    globalThis.window = win;
+    globalThis.localStorage = storage;
+
+    const state = { ...settingsPanel.getDefaultSettingsPatch(), language: 'en' };
+    settingsPanel.mountOrSyncSettingsSection({
+      version: '1.0.10',
+      getLang: () => state.language,
+      uiText: (l) => i18nLocales.getUiStrings(l),
+      isZh: () => false,
+      i18nCore,
+      formatSettingsSummary: () => 'summary',
+      resolveSettingRowActiveValue: (k) => state[k],
+      isSettingButtonMatch: (_k, valJson, cur) => JSON.parse(valJson) === cur,
+      saveSetting: (k, v) => { state[k] = v; },
+      saveSettingsBatch: (p) => Object.assign(state, p),
+      handledGroupClicks: new WeakSet(),
+      runSettingsGroupGlide: () => {},
+      runGuardedMut: (fn) => fn(),
+    });
+    await new Promise((r) => setTimeout(r, 15));
+
+    const sec = doc.getElementById(settingsPanel.SETTINGS_SEC_ID);
+    const fbBox = sec.querySelector('[data-ag-cs-storage-fallback="1"]');
+    assert.ok(fbBox && fbBox.hidden === true, 'Fallback path box starts hidden');
+
+    sec.querySelector('[data-ag-cs-archive-restart="1"]').click();
+    sec.querySelector('[data-ag-cs-archive-restart-confirm="1"]').click();
+    await new Promise((r) => setTimeout(r, 20));
+
+    assert.equal(fbBox.hidden, false, 'EXTERNAL_HOST_RUNNING + fallbackPrepared must reveal [data-ag-cs-storage-fallback="1"]');
+    const fbCode = sec.querySelector('[data-ag-cs-storage-fallback-path="1"]');
+    assert.equal(fbCode.textContent, clipPath);
+    const fbCopyBtn = sec.querySelector('[data-ag-cs-storage-copy-path]');
+    assert.ok(fbCopyBtn, 'Expected [data-ag-cs-storage-copy-path] button');
+    fbCopyBtn.click();
+    assert.equal(copiedValues.at(-1), clipPath, 'Clicking settings-panel fallback copy button must copy clipPath');
+
+    // 2) sidecars/daemon/storage-guard-ui.mjs banner confirm error with fallbackPrepared + clipPath
+    const { doc: sgDoc } = createMiniDom();
+    const origQsa = sgDoc.querySelectorAll.bind(sgDoc);
+    sgDoc.querySelectorAll = (s) => (String(s).includes('*=') ? [] : origQsa(s));
+    const sgExpr = buildStorageGuardBannerExpression({
+      lang: 'en',
+      autoArchiveOnExit: false,
+      totalMb: 1200,
+      walMb: 20,
+      lsMemoryMb: 4096,
+      subagentCount: 12,
+      subagentMb: 300,
+    });
+    const sgWin = {
+      __agPrismRepoBridge: async (payload) => {
+        if (payload.action === 'archive-and-restart') {
+          return {
+            ok: false,
+            code: 'EXTERNAL_HOST_RUNNING',
+            error: 'External host agy.exe is running.',
+            fallbackPrepared: true,
+            clipPath,
+          };
+        }
+        return { ok: true };
+      },
+    };
+    const fakeNav = { clipboard: { writeText: async (txt) => { copiedValues.push(txt); } } };
+    const runSg = new Function('window', 'document', 'navigator', `return (${sgExpr});`);
+    const mounted = runSg(sgWin, sgDoc, fakeNav);
+    assert.equal(mounted.mounted, true);
+
+    sgDoc.querySelector('[data-ag-sg-action="confirm-archive-restart"]').click();
+    await new Promise((r) => setTimeout(r, 20));
+
+    const sgFbBox = sgDoc.querySelector('[data-ag-sg-fallback-box="1"]');
+    const sgFbPath = sgDoc.querySelector('[data-ag-sg-fallback-path="1"]');
+    const sgFbCopy = sgDoc.querySelector('[data-ag-sg-action="copy-fallback-path"]');
+    assert.ok(sgFbBox && sgFbBox.hidden === false, 'Banner must reveal [data-ag-sg-fallback-box="1"] on fallbackPrepared');
+    assert.equal(sgFbPath?.textContent, clipPath, 'Banner must display exact clipPath in [data-ag-sg-fallback-path="1"]');
+    assert.ok(sgFbCopy, 'Banner must render [data-ag-sg-action="copy-fallback-path"] button');
+    sgFbCopy.click();
+    await new Promise((r) => setTimeout(r, 10));
+    assert.equal(copiedValues.at(-1), clipPath, 'Clicking banner fallback copy button must copy clipPath');
+  } finally {
+    if (prevDoc === undefined) delete globalThis.document;
+    else globalThis.document = prevDoc;
+    if (prevWin === undefined) delete globalThis.window;
+    else globalThis.window = prevWin;
+    if (prevStorage === undefined) delete globalThis.localStorage;
+    else globalThis.localStorage = prevStorage;
+    if (prevNav) Object.defineProperty(globalThis, 'navigator', prevNav);
   }
 });

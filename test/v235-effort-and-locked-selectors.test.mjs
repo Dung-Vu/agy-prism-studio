@@ -495,7 +495,7 @@ test('v2.35.0: locked model trigger during running turn locks effort slider, blo
   }
 });
 
-test('v2.35.0: style.css handles locked model/permissions triggers with zero :has() and within 549,500 B Ch1 budget, and host-enhancer ignores locked permissions click', () => {
+test('v2.35.0: style.css handles locked model/permissions triggers with zero :has() and within 390,000 B Ch1 budget, and host-enhancer ignores locked permissions click', () => {
   const css = fs.readFileSync(path.join(ROOT, 'style.css'), 'utf8');
   assert.equal(/:has\(/.test(css), false, 'style.css must maintain 0 :has()');
   assert.match(
@@ -516,9 +516,9 @@ test('v2.35.0: style.css handles locked model/permissions triggers with zero :ha
     'light theme permissions-selector-trigger hover rule must exclude disabled/locked states'
   );
 
-  for (const lang of ['auto', 'zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'es', 'fr', 'de']) {
+  for (const lang of ['auto', 'vi', 'en']) {
     const payloadBytes = Buffer.byteLength(cdp.buildInjectExpression({ ...cdp.DEFAULT_CONFIG, language: lang }, { bundleCachePath: '' }), 'utf8');
-    assert.ok(payloadBytes < 549500, `Channel 1 (${lang}) payload must stay < 549,500 B, got ${payloadBytes}`);
+    assert.ok(payloadBytes < 390000, `Channel 1 (${lang}) payload must stay < 390,000 B, got ${payloadBytes}`);
   }
 
   // Verify host-workbench-enhancer ignores clicks on disabled permissions-selector-trigger

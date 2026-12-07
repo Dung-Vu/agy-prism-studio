@@ -100,7 +100,6 @@ function compileWatcherBinary({ csc, icoPath, stageDir, watcherOut, verInfo }) {
   const commonMiniJson = path.join(ROOT_DIR, 'installer', 'common', 'MiniJson.cs');
   const commonCdpClient = path.join(ROOT_DIR, 'installer', 'common', 'CdpClient.cs');
   const commonRuntimeChannels = path.join(ROOT_DIR, 'installer', 'common', 'RuntimeChannels.cs');
-  const commonInstallerStrings = path.join(ROOT_DIR, 'installer', 'common', 'InstallerStrings.cs');
   const watcherMain = path.join(ROOT_DIR, 'installer', 'watcher', 'Program.cs');
   const watcherPicker = path.join(ROOT_DIR, 'installer', 'watcher', 'FilePicker.cs');
 
@@ -123,7 +122,6 @@ function compileWatcherBinary({ csc, icoPath, stageDir, watcherOut, verInfo }) {
     commonMiniJson,
     commonCdpClient,
     commonRuntimeChannels,
-    commonInstallerStrings,
     watcherMain,
     watcherPicker,
   ], { stdio: 'inherit' });
@@ -189,7 +187,7 @@ function buildInstaller({
     fs.writeFileSync(icoPath, buildMultiResIco());
 
     const manifest = createManifest();
-    const manifestJson = JSON.stringify(manifest, null, 2) + '\n';
+    const manifestJson = JSON.stringify(manifest) + '\n';
     fs.writeFileSync(path.join(stageDir, 'manifest.json'), manifestJson, 'utf8');
 
     let watcherPath;
@@ -209,7 +207,6 @@ function buildInstaller({
       { name: 'manifest.json', data: Buffer.from(manifestJson, 'utf8') },
       { name: 'style.css', data: Buffer.from(cdp.readCss(), 'utf8') },
       { name: 'config.json', data: fs.readFileSync(activeConfigFile) },
-      { name: 'config.example.json', data: fs.readFileSync(path.join(ROOT_DIR, 'config.example.json')) },
       ...manifest.parts.map((part) => ({
         name: part,
         data: Buffer.from(cdp.prepareRuntimePart(part, fs.readFileSync(path.join(ROOT_DIR, part), 'utf8')), 'utf8'),
@@ -227,7 +224,6 @@ function buildInstaller({
       ...topEntries,
       { name: INSTALL_MANIFEST_FILENAME, data: installManifestPayload.buffer },
       ...nativeEntries,
-      { name: `native-plugin/${INSTALL_MANIFEST_FILENAME}`, data: installManifestPayload.buffer },
     ];
 
     const payloadZip = path.join(stageDir, 'payload.zip');

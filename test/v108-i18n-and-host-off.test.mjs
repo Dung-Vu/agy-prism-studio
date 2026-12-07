@@ -14,9 +14,6 @@ const cdp = require(path.join(ROOT, 'cdp.js'));
 const i18nCore = require(path.join(ROOT, 'i18n-core.js'));
 const i18nLocales = require(path.join(ROOT, 'i18n-locales.js'));
 const settingsPanel = require(path.join(ROOT, 'settings-panel.js'));
-const hostI18nRuntime = require(path.join(ROOT, 'vendor/host-i18n/host-i18n-runtime.js'));
-const reversePatterns = require(path.join(ROOT, 'vendor/host-i18n/reverse-patterns.js'));
-const viDict = JSON.parse(fs.readFileSync(path.join(ROOT, 'vendor/host-i18n/vi.json'), 'utf8'));
 
 const SUPPORTED_LOCALES = ['vi', 'en'];
 const CJK_RE = /[\u4e00-\u9fff\u3400-\u4dbf]/;
@@ -310,7 +307,7 @@ test('Battle 2: vi + en language contract, zero yue in UI/VALIDATORS, and legacy
   assert.deepEqual(i18nCore.SUPPORTED_LANG_IDS, SUPPORTED_LOCALES);
   assert.deepEqual(
     i18nCore.LANG_OPTIONS.map((o) => o.id),
-    ['vi']
+    ['vi', 'en']
   );
   assert.equal(i18nCore.LANG_OPTIONS.some((o) => o.id === 'yue'), false);
   assert.deepEqual(cdp.VALIDATORS.language, ['auto', ...SUPPORTED_LOCALES]);
@@ -447,111 +444,7 @@ test('Battle 2 Channel 1 Slimming (< 550 KB across all 9 language modes), SYNC_R
   }
 });
 
-test('Battle 2 hostLocalization="off": reverse English restoration, 3-tier gentle suppression, Prism vi isolation & lossless rollback', async () => {
-  // Channel 4 gating: off -> true (mounts reverse mode), on -> true, auto+en -> false (0 B)
-  assert.equal(cdp.shouldEnableHostI18n({ hostLocalization: 'off', language: 'vi' }), true);
-  assert.equal(cdp.shouldEnableHostI18n({ hostLocalization: 'on', language: 'en' }), true);
-  assert.equal(cdp.shouldEnableHostI18n({ hostLocalization: 'auto', language: 'en' }), false);
-  assert.equal(cdp.buildHostI18nExpression({ hostLocalization: 'auto', language: 'en' }), '');
-  const offExpr = cdp.buildHostI18nExpression({ hostLocalization: 'off', language: 'vi' });
-  assert.ok(offExpr.length > 50_000, 'hostLocalization=off must build Channel 4 reverse expression');
-  assert.ok(offExpr.includes('"off"'));
-
-  const env = createMiniDom('zh-CN');
-  let extLangCalls = [];
-  env.win.__antigravityZhSetLang = (l) => { extLangCalls.push(l); };
-
-  // Build host UI nodes localized in Vietnamese + protected Prism vi UI + user prose
-  const hostBtn1 = env.doc.createElement('button');
-  hostBtn1.textContent = 'Cài đặt ứng dụng';
-  const hostBtn2 = env.doc.createElement('button');
-  hostBtn2.textContent = 'Thao tác';
-  const hostSave = env.doc.createElement('span');
-  hostSave.textContent = 'Lưu';
-  const hostCopy = env.doc.createElement('span');
-  hostCopy.textContent = 'Sao chép';
-  env.body.appendChild(hostBtn1);
-  env.body.appendChild(hostBtn2);
-  env.body.appendChild(hostSave);
-  env.body.appendChild(hostCopy);
-
-  // Protected Prism UI (in vi!) must remain untouched even when hostLocalization='off'
-  const prismSec = env.doc.createElement('section');
-  prismSec.id = 'ag-cs-settings-sec';
-  const prismTitle = env.doc.createElement('span');
-  prismTitle.textContent = 'Cài đặt';
-  prismSec.appendChild(prismTitle);
-  env.body.appendChild(prismSec);
-
-  // Protected User Chat Prose must remain untouched
-  const userMsg = env.doc.createElement('div');
-  userMsg.setAttribute('data-testid', 'user-message');
-  const userText = env.doc.createElement('p');
-  userText.textContent = 'Cài đặt ứng dụng';
-  userMsg.appendChild(userText);
-  env.body.appendChild(userMsg);
-
-  const inst = hostI18nRuntime.mountHostI18n({
-    root: env.win,
-    doc: env.doc,
-    mode: 'off',
-    dict: viDict,
-    reversePatterns,
-  });
-
-  // Allow rAF / initial scan to complete deterministically even under parallel load
-  for (let w = 0; w < 20 && hostCopy.textContent !== 'Copy'; w++) {
-    await new Promise((r) => setTimeout(r, 15));
-  }
-
-  const st = inst.getStatus();
-  assert.equal(st.mode, 'off');
-  assert.equal(st.active, true);
-  assert.equal(st.status, 'off-enforced');
-  assert.equal(env.rootEl.getAttribute('data-ag-prism-host-i18n'), 'off-enforced');
-
-  // Verify host UI restored to clean English
-  assert.equal(hostBtn1.textContent, 'App Settings');
-  assert.equal(hostBtn2.textContent, 'Action');
-  assert.equal(hostSave.textContent, 'Save');
-  assert.equal(hostCopy.textContent, 'Copy');
-
-  // Verify Tier 1 cooperative switch & html[lang] restoration
-  assert.ok(extLangCalls.includes('en'), 'Tier 1 must cooperatively request en on __antigravityZhSetLang');
-  assert.equal(env.rootEl.getAttribute('lang'), 'en');
-
-  // Verify Tier 2 reversible skip attributes stamped on restored host parents
-  assert.equal(hostBtn1.getAttribute('data-ag-localization-skip'), 'true');
-  assert.equal(hostBtn1.getAttribute('data-antigravity-zh-skip'), '1');
-
-  // Verify strict Prism UI & User Prose isolation (ZERO damage!)
-  assert.equal(prismTitle.textContent, 'Cài đặt', 'Prism vi UI must NEVER be reverse-translated');
-  assert.equal(userText.textContent, 'Cài đặt ứng dụng', 'User chat message must NEVER be reverse-translated');
-
-  // Verify Tier 3 anti-ping-pong circuit breaker on aggressive external overwrites
-  const mo = env.observers.find((o) => o._connected);
-  assert.ok(mo, 'Expected active MutationObserver');
-  const tNode = hostBtn1.firstChild;
-  for (let i = 0; i < 4; i++) {
-    tNode.nodeValue = 'Cài đặt ứng dụng';
-    mo._emit([{ type: 'characterData', target: tNode, addedNodes: [], removedNodes: [] }]);
-    await new Promise((r) => setTimeout(r, 28));
-  }
-  const stBlocked = inst.getStatus();
-  assert.equal(stBlocked.status, 'off-blocked');
-  assert.equal(env.rootEl.getAttribute('data-ag-prism-host-i18n'), 'off-blocked');
-
-  // Verify lossless destroy() rollback (restores snapshots, removes skip attrs, restores html[lang], removes status attr)
-  inst.destroy();
-  assert.equal(hostBtn1.getAttribute('data-ag-localization-skip'), null);
-  assert.equal(hostBtn1.getAttribute('data-antigravity-zh-skip'), null);
-  assert.equal(env.rootEl.getAttribute('lang'), 'zh-CN');
-  assert.equal(env.rootEl.getAttribute('data-ag-prism-host-i18n'), null);
-  assert.equal(inst.getStatus().active, false);
-  assert.equal(inst.getStatus().status, 'off');
-});
-
-test('Battle 2 Settings Panel: displays off-enforced chip and off-blocked amber notice without CJK leak in EN', () => {
+test('Battle 2 Settings Panel: renders bilingual vi/en language switcher with 0 CJK leak in EN and omits retired hostLocalization', () => {
   const env = createMiniDom('en');
   const dlg = env.doc.createElement('div');
   dlg.setAttribute('role', 'dialog');
@@ -571,125 +464,35 @@ test('Battle 2 Settings Panel: displays off-enforced chip and off-blocked amber 
   globalThis.document = env.doc;
   globalThis.window = env.win;
 
-  const mountWithStatus = (statusAttr) => {
-    if (statusAttr) env.rootEl.setAttribute('data-ag-prism-host-i18n', statusAttr);
-    else env.rootEl.removeAttribute('data-ag-prism-host-i18n');
-    const sec = env.doc.getElementById('ag-cs-settings-sec');
-    if (sec) sec.remove();
+  try {
     settingsPanel.mountOrSyncSettingsSection({
       version: cdp.PLUGIN_VERSION,
       getLang: () => 'en',
       uiText: (l) => i18nLocales.getUiStrings(l || 'en'),
-      isZh: () => false,
       i18nCore,
       formatSettingsSummary: () => 'Obsidian · Daylight Crystal · Ultra',
-      resolveSettingRowActiveValue: (k) => (k === 'hostLocalization' ? 'off' : k === 'language' ? 'en' : undefined),
+      resolveSettingRowActiveValue: (k) => (k === 'language' ? 'en' : undefined),
       isSettingButtonMatch: (k, btnValJson, curVal) => JSON.stringify(curVal) === btnValJson,
       saveSetting: () => {},
       saveSettingsBatch: () => {},
-      getConfig: () => ({ ...cdp.DEFAULT_CONFIG, language: 'en', hostLocalization: 'off' }),
-      getThoughtTranslateMode: () => 'off',
+      getConfig: () => ({ ...cdp.DEFAULT_CONFIG, language: 'en' }),
       handledGroupClicks: new WeakSet(),
       runSettingsGroupGlide: () => {},
       runGuardedMut: (fn) => fn(),
     });
     env.doc.getElementById('ag-cs-settings-sec')?.__ensureFoldBody?.();
-  };
 
-  const stripAllowedProperNouns = (txt) =>
-    String(txt || '')
-      .replace(/\u7b80\u4f53\u4e2d\u6587|\u7e41\u9ad4\u4e2d\u6587|\u65e5\u672c\u8a9e|\ud55c\uad6d\uc5b4|\u6708\u4e0a\u5bd2/g, '');
-
-  try {
-    mountWithStatus('off-enforced');
-    const secEnforced = env.doc.getElementById('ag-cs-settings-sec');
-    assert.ok(secEnforced, 'Settings section must mount');
-    assert.equal(
-      CJK_RE.test(stripAllowedProperNouns(secEnforced.textContent)),
-      false,
-      `EN settings panel leaked CJK: ${stripAllowedProperNouns(secEnforced.textContent)}`
-    );
-    const langBtns = secEnforced.querySelectorAll('button[data-ag-cs-key="language"]');
-    assert.equal(langBtns.length, 1, 'Must render 1 visible language button (vi, no yue)');
-    assert.ok(
-      secEnforced.textContent.includes(i18nLocales.getUiStrings('en').hostLocStatusEnforced),
-      'Must show off-enforced status text'
-    );
-
-    mountWithStatus('off-blocked');
-    const secBlocked = env.doc.getElementById('ag-cs-settings-sec');
-    assert.ok(
-      secBlocked.textContent.includes(i18nLocales.getUiStrings('en').hostLocStatusBlocked),
-      'Must show off-blocked amber notice text'
-    );
-    assert.equal(
-      CJK_RE.test(stripAllowedProperNouns(secBlocked.textContent)),
-      false,
-      'EN settings panel (off-blocked) must have 0 CJK'
-    );
+    const sec = env.doc.getElementById('ag-cs-settings-sec');
+    assert.ok(sec, 'Settings section must mount');
+    assert.equal(CJK_RE.test(sec.textContent), false, `EN settings panel leaked CJK: ${sec.textContent}`);
+    const langBtns = sec.querySelectorAll('button[data-ag-cs-key="language"]');
+    assert.equal(langBtns.length, 2, 'Must render 2 visible language buttons (vi + en)');
+    const hiBtns = sec.querySelectorAll('button[data-ag-cs-key="hostLocalization"]');
+    assert.equal(hiBtns.length, 0, 'Retired hostLocalization row must not mount');
   } finally {
     globalThis.document = origDoc;
     globalThis.window = origWin;
   }
-});
-
-test('Battle 2 Regression: hostLocalization="off" restores under data-ag-cs-win-blur="1" & restores sidebar chrome while protecting user conversation titles', () => {
-  const env = createMiniDom('en');
-  // Simulate visible but unfocused window (data-ag-cs-win-blur="1")
-  env.rootEl.setAttribute('data-ag-cs-win-blur', '1');
-
-  const topBtn = env.doc.createElement('button');
-  topBtn.setAttribute('data-testid', 'title-menu-bar-item');
-  topBtn.textContent = 'Cài đặt ứng dụng';
-
-  const sidebarList = env.doc.createElement('div');
-  sidebarList.setAttribute('data-testid', 'conversation-list-sidebar');
-
-  const pinnedHdr = env.doc.createElement('div');
-  pinnedHdr.setAttribute('data-testid', 'pinned-section-header');
-  pinnedHdr.textContent = 'Đã ghim';
-
-  const projHdr = env.doc.createElement('div');
-  projHdr.setAttribute('data-testid', 'section-header');
-  projHdr.textContent = 'Dự án';
-
-  const convRow = env.doc.createElement('button');
-  convRow.setAttribute('data-testid', 'conversation-row-sidebar');
-  convRow.textContent = 'Tối ưu hiệu năng cài đặt và dự án';
-
-  const collapseBtn = env.doc.createElement('button');
-  collapseBtn.textContent = 'Thu gọn';
-
-  const copyBtn = env.doc.createElement('button');
-  copyBtn.textContent = 'Sao chép';
-
-  sidebarList.append(pinnedHdr, projHdr, convRow, collapseBtn, copyBtn);
-  env.body.append(topBtn, sidebarList);
-
-  const inst = hostI18nRuntime.mountHostI18n({
-    root: env.win,
-    doc: env.doc,
-    mode: 'off',
-    dict: viDict,
-    reversePatterns,
-  });
-
-  const st = inst.getStatus();
-  assert.equal(st.status, 'off-enforced');
-  assert.ok(st.restoredCount >= 5, `Expected >=5 restored nodes under win-blur, got ${st.restoredCount}`);
-  assert.equal(topBtn.textContent, 'App Settings');
-  assert.equal(pinnedHdr.textContent, 'Pinned');
-  assert.equal(projHdr.textContent, 'Project');
-  assert.equal(collapseBtn.textContent, 'Collapse');
-  assert.equal(copyBtn.textContent, 'Copy');
-  assert.equal(convRow.textContent, 'Tối ưu hiệu năng cài đặt và dự án', 'User Vietnamese conversation title must NEVER be altered');
-
-  // Switching back to auto / destroy restores everything losslessly
-  inst.destroy();
-  assert.equal(topBtn.textContent, 'Cài đặt ứng dụng');
-  assert.equal(pinnedHdr.textContent, 'Đã ghim');
-  assert.equal(collapseBtn.textContent, 'Thu gọn');
-  assert.equal(copyBtn.textContent, 'Sao chép');
 });
 
 test('Battle 2 Regression: Channel 1 hot-reload never clobbers full UI_TABLE with 43-key lite shim & requests Ch9 if stale settingsPanel has only lite shim', () => {
@@ -756,174 +559,7 @@ test('Battle 2 Regression: Channel 1 hot-reload never clobbers full UI_TABLE wit
   assert.equal(sandbox.__agCsLocales.getUiStrings('vi').setLanguageTitle, 'Ngôn ngữ giao diện');
 });
 
-test('Battle 2 Regression: Isolated Context pause/resume expressions reversibly mute yiheng8023 __AGY_CACHE__ without mutating Map.prototype or entries', () => {
-  assert.equal(typeof cdp.ISOLATED_HOST_I18N_PAUSE_EXPRESSION, 'string');
-  assert.equal(typeof cdp.ISOLATED_HOST_I18N_RESUME_EXPRESSION, 'string');
-
-  const cache = new Map([
-    ['App Settings', 'Cài đặt ứng dụng'],
-    ['View', 'Xem'],
-  ]);
-  let fullScanCalls = 0;
-  const isoSandbox = {
-    __AGY_I18N_INITIALIZED__: true,
-    __AGY_I18N_DATA__: { exact: { 'App Settings': 'Cài đặt ứng dụng' }, patterns: [] },
-    __AGY_CACHE__: cache,
-    __AGY_RUN_FULL_SCAN__: () => { fullScanCalls += 1; },
-  };
-  isoSandbox.globalThis = isoSandbox;
-
-  const r1 = vm.runInNewContext(cdp.ISOLATED_HOST_I18N_PAUSE_EXPRESSION, isoSandbox);
-  assert.equal(r1.ok, true);
-  assert.equal(r1.detected, true);
-  assert.equal(r1.paused, true);
-  assert.equal(r1.alreadyPaused, false);
-  assert.equal(r1.provider, 'yiheng8023');
-
-  // External translateSingleUnit checks cache.has(k) -> true, cache.get(k) -> null (O(1) short-circuit!)
-  assert.equal(cache.has('App Settings'), true);
-  assert.equal(cache.get('App Settings'), null);
-  assert.equal(cache.has('AnyNewString'), true);
-  assert.equal(cache.get('AnyNewString'), null);
-  // Map.prototype MUST remain untouched!
-  const unrelatedMap = new Map([['App Settings', 'Cài đặt ứng dụng']]);
-  assert.equal(unrelatedMap.get('App Settings'), 'Cài đặt ứng dụng');
-
-  // Idempotent second pause
-  const r2 = vm.runInNewContext(cdp.ISOLATED_HOST_I18N_PAUSE_EXPRESSION, isoSandbox);
-  assert.equal(r2.ok, true);
-  assert.equal(r2.paused, true);
-  assert.equal(r2.alreadyPaused, true);
-
-  // Resume restores exact original entries, removes own overrides, and triggers __AGY_RUN_FULL_SCAN__()
-  const r3 = vm.runInNewContext(cdp.ISOLATED_HOST_I18N_RESUME_EXPRESSION, isoSandbox);
-  assert.equal(r3.ok, true);
-  assert.equal(r3.resumed, true);
-  assert.equal(r3.provider, 'yiheng8023');
-  assert.equal(Object.prototype.hasOwnProperty.call(cache, 'has'), false);
-  assert.equal(Object.prototype.hasOwnProperty.call(cache, 'get'), false);
-  assert.equal(cache.get('App Settings'), 'Cài đặt ứng dụng');
-  assert.equal(cache.get('View'), 'Xem');
-  assert.equal(cache.size, 2);
-  assert.equal(fullScanCalls, 1);
-
-  // Clean isolated context without external localizer must be a zero-mutation no-op
-  const cleanSandbox = {};
-  cleanSandbox.globalThis = cleanSandbox;
-  const rClean = vm.runInNewContext(cdp.ISOLATED_HOST_I18N_PAUSE_EXPRESSION, cleanSandbox);
-  assert.equal(rClean.ok, true);
-  assert.equal(rClean.detected, false);
-  assert.equal(rClean.paused, false);
-  assert.equal('__agPrismIsoHostI18nState' in cleanSandbox, false);
-});
-
-test('Battle 2 Regression: Main World Tier 1 pauses yiheng8023 __AGY_CACHE__, forceReboot recovers from off-blocked, off-blocked calls __agPrism.sync(), and <style> never gets Tier 2 skip attrs', () => {
-  const env = createMiniDom('en');
-  const styleEl = env.doc.createElement('style');
-  styleEl.textContent = '.x { content: "Cài đặt"; }';
-  (env.doc.head || env.body).appendChild(styleEl);
-
-  const btn = env.doc.createElement('button');
-  btn.textContent = 'Cài đặt ứng dụng';
-  env.body.appendChild(btn);
-
-  let syncCalls = 0;
-  env.win.__agPrism = { sync: () => { syncCalls += 1; } };
-
-  const mainCache = new Map([['App Settings', 'Cài đặt ứng dụng']]);
-  let mainRescans = 0;
-  env.win.__AGY_I18N_INITIALIZED__ = true;
-  env.win.__AGY_CACHE__ = mainCache;
-  env.win.__AGY_RUN_FULL_SCAN__ = () => { mainRescans += 1; };
-
-  let now = 1000;
-  const timers = [];
-  const inst = hostI18nRuntime.mountHostI18n({
-    root: env.win,
-    doc: env.doc,
-    mode: 'off',
-    dict: viDict,
-    reversePatterns,
-    nowFn: () => now,
-    setTimeoutFn: (fn) => { timers.push(fn); return timers.length; },
-    clearTimeoutFn: () => {},
-  });
-
-  assert.equal(btn.textContent, 'App Settings');
-  assert.equal(mainCache.get('App Settings'), null, 'Main World yiheng8023 cache must be muted in off mode');
-  assert.equal(styleEl.getAttribute('data-ag-localization-skip'), null, '<style> must never get Tier 2 skip attrs');
-
-  // Simulate hostile external observer forcing 3 conflicts to trigger off-blocked
-  const mo = env.observers.find((o) => o._connected);
-  assert.ok(mo, 'Expected active MutationObserver');
-  const tn = btn.firstChild;
-  for (let i = 0; i < 3; i++) {
-    now += 20;
-    tn.nodeValue = 'Cài đặt ứng dụng';
-    mo._emit([{ type: 'characterData', target: tn, addedNodes: [], removedNodes: [] }]);
-    while (timers.length) timers.shift()();
-  }
-  assert.equal(inst.getStatus().status, 'off-blocked');
-  assert.ok(syncCalls >= 1, 'Transition to off-blocked must notify window.__agPrism.sync()');
-
-  // setMode('off', true) forceReboot must clear off-blocked & exemptElements and restore English cleanly
-  btn.textContent = 'Cài đặt ứng dụng';
-  const rebootSt = inst.setMode('off', true);
-  assert.equal(rebootSt.status, 'off-enforced');
-  assert.equal(btn.textContent, 'App Settings');
-
-  // destroy() must restore Main World __AGY_CACHE__ and trigger __AGY_RUN_FULL_SCAN__
-  inst.destroy();
-  assert.equal(mainCache.get('App Settings'), 'Cài đặt ứng dụng');
-  assert.ok(mainRescans >= 1);
-});
-
-test('Battle 2 Regression: Daemon _syncIsolatedHostI18n strictly targets main-frame isolated contexts only (never default or subframe)', async () => {
-  const daemonMod = await import('../sidecars/daemon/main.mjs');
-  const DaemonCls = daemonMod.PrismDaemon;
-  assert.ok(DaemonCls && DaemonCls.prototype && typeof DaemonCls.prototype._syncIsolatedHostI18n === 'function');
-
-  const evaluated = [];
-  const fakeDaemon = {
-    cdp,
-    _getMainFrameIsolatedContextIds: DaemonCls.prototype._getMainFrameIsolatedContextIds,
-    _syncIsolatedHostI18n: DaemonCls.prototype._syncIsolatedHostI18n,
-  };
-  const entry = {
-    mainFrameId: 'MAIN_FRAME',
-    isolatedHostI18nPaused: false,
-    isolatedHostI18nNoExtCtxs: new Set(),
-    contextFrames: new Map([
-      [1, { frameId: 'MAIN_FRAME', isDefault: true, type: 'default' }],
-      [2, { frameId: 'MAIN_FRAME', isDefault: false, type: 'isolated' }],
-      [3, { frameId: 'SUB_IFRAME', isDefault: false, type: 'isolated' }],
-      [4, { frameId: 'MAIN_FRAME', isDefault: false, type: 'worker' }],
-    ]),
-    session: {
-      closed: false,
-      send: async (method, params) => {
-        evaluated.push({ method, contextId: params.contextId, isPause: params.expression === cdp.ISOLATED_HOST_I18N_PAUSE_EXPRESSION });
-        if (params.expression === cdp.ISOLATED_HOST_I18N_PAUSE_EXPRESSION) {
-          return { result: { value: { ok: true, detected: true, paused: true, alreadyPaused: false, provider: 'yiheng8023' } } };
-        }
-        return { result: { value: { ok: true, resumed: true, provider: 'yiheng8023' } } };
-      },
-    },
-  };
-
-  const pRes = await fakeDaemon._syncIsolatedHostI18n(entry, true);
-  assert.equal(pRes.pausedAny, true);
-  assert.equal(pRes.newlyPaused, true);
-  assert.equal(entry.isolatedHostI18nPaused, true);
-  assert.deepEqual(evaluated.map((e) => e.contextId), [2], 'Must evaluate ONLY on main-frame isolated context id 2');
-
-  const rRes = await fakeDaemon._syncIsolatedHostI18n(entry, false);
-  assert.equal(rRes.resumedAny, true);
-  assert.equal(entry.isolatedHostI18nPaused, false);
-  assert.deepEqual(evaluated.map((e) => [e.contextId, e.isPause]), [[2, true], [2, false]]);
-});
-
-test('PR #50 Integration: _resolveStorageGuardLanguage honors Windows UI Display Language & installers default to auto while CdpClient.cs keeps off reverse channel', async () => {
+test('PR #50 Integration: _resolveStorageGuardLanguage honors Windows UI Display Language & installers default to auto with clean off destroy()', async () => {
   const daemonMod = await import('../sidecars/daemon/main.mjs');
   const { PrismDaemon } = daemonMod;
   const prevLcAll = process.env.LC_ALL;
@@ -957,18 +593,18 @@ test('PR #50 Integration: _resolveStorageGuardLanguage honors Windows UI Display
 
   // Installer C# / Swift source contracts
   const cdpCs = fs.readFileSync(path.join(ROOT, 'installer/common/CdpClient.cs'), 'utf8');
-  assert.ok(cdpCs.includes("navigator.languages && navigator.languages[0]"), 'CdpClient.cs must prioritize navigator.languages[0]');
-  assert.ok(cdpCs.includes("if (hiMode === 'off') window.__agPrismHostI18n?.setMode?.('off')"), 'CdpClient.cs must preserve hostLocalization="off" setMode("off") reverse channel');
+  assert.ok(cdpCs.includes('{ "language", "vi", "L" }'), 'CdpClient.cs must default language to "vi"');
+  assert.ok(cdpCs.includes('__agPrismHostI18n'), 'CdpClient.cs must preserve legacy __agPrismHostI18n teardown');
 
   const cdpSwift = fs.readFileSync(path.join(ROOT, 'installer/macos/Common/CdpClient.swift'), 'utf8');
-  assert.ok(cdpSwift.includes("navigator.languages && navigator.languages[0]"), 'CdpClient.swift must prioritize navigator.languages[0]');
-  assert.ok(cdpSwift.includes("if (hiMode === 'off') window.__agPrismHostI18n?.setMode?.('off')"), 'CdpClient.swift must preserve hostLocalization="off" setMode("off") reverse channel');
+  assert.ok(cdpSwift.includes('("language", "vi", "L")'), 'CdpClient.swift must default language to "vi"');
+  assert.ok(cdpSwift.includes('__agPrismHostI18n'), 'CdpClient.swift must preserve legacy __agPrismHostI18n teardown');
 
   const winSetup = fs.readFileSync(path.join(ROOT, 'installer/setup/Program.cs'), 'utf8');
-  assert.ok(winSetup.includes('activeCfg.ContainsKey("language") ? activeCfg["language"] : "auto"'), 'Windows Setup Program.cs must fallback language to "auto"');
+  assert.ok(winSetup.includes('activeCfg.ContainsKey("language") ? activeCfg["language"] : "vi"'), 'Windows Setup Program.cs must fallback language to "vi"');
 
   const macSetup = fs.readFileSync(path.join(ROOT, 'installer/macos/Setup/main.swift'), 'utf8');
-  assert.ok(macSetup.includes('activeCfg["language"]?.stringValue ?? "auto"'), 'macOS Setup main.swift must fallback language to "auto"');
+  assert.ok(macSetup.includes('activeCfg["language"]?.stringValue ?? "vi"'), 'macOS Setup main.swift must fallback language to "vi"');
 });
 
 test('Pre-release hardening: Ch1->Ch9 brand-mark slimming, Mascot cleanup selectors, REMOVE_EXPRESSION attrs, inject.js mascot refresh & v2.35.1 compat', async () => {
@@ -976,7 +612,7 @@ test('Pre-release hardening: Ch1->Ch9 brand-mark slimming, Mascot cleanup select
   const ch1Expr = cdp.buildInjectExpression({ ...cdp.DEFAULT_CONFIG, language: 'auto' });
   const ch1Bytes = Buffer.byteLength(ch1Expr, 'utf8');
   assert.equal(ch1Expr.includes('ag-cs-brand-logo-svg'), false, 'Channel 1 must NOT inline brand-mark-svg.js');
-  assert.ok(ch1Bytes < 549_500, `Channel 1 must keep safe headroom (< 549,500 B), got ${ch1Bytes} B`);
+  assert.ok(ch1Bytes < 390_000, `Channel 1 must keep safe headroom (< 390,000 B), got ${ch1Bytes} B`);
 
   const ch9Expr = cdp.buildSettingsChannelExpression();
   assert.ok(ch9Expr.includes('ag-cs-brand-logo-svg'), 'Channel 9 must bundle assets/brand-mark-svg.js');
@@ -1068,7 +704,7 @@ test('Pre-release hardening: Ch1->Ch9 brand-mark slimming, Mascot cleanup select
 
   // 4) inject.js createFastConfigRefreshBroadcaster supports Mascot enable -> disable lifecycle
   const injectMod = require(path.join(ROOT, 'inject.js'));
-  let mCfg = { ...cdp.DEFAULT_CONFIG, mascot: 'crab', omniModule: 'off', sidebarStudio: 'off', hostLocalization: 'auto', thoughtTranslate: 'off', periodicModelPicker: 'off' };
+  let mCfg = { ...cdp.DEFAULT_CONFIG, mascot: 'crab', omniModule: 'off', sidebarStudio: 'off', periodicModelPicker: 'off' };
   const evals = [];
   const sends = [];
   const mockEntry = {
@@ -1093,9 +729,6 @@ test('Pre-release hardening: Ch1->Ch9 brand-mark slimming, Mascot cleanup select
     readConfig: () => mCfg,
     buildInjectExpression: () => '__MAIN__',
     buildConfigRefreshExpression: () => '__REF__',
-    shouldEnableHostI18n: () => false,
-    hostI18nRemoveExpression: '',
-    getThoughtHooks: () => ({ shouldEnable: () => false, buildExpression: () => '', removeExpression: '' }),
     getInlineDiffHooks: () => ({ buildExpression: () => '', removeExpression: '' }),
     shouldEnablePeriodicPicker: () => false,
     periodicPickerRemoveExpression: '',

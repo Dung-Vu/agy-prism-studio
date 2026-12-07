@@ -791,16 +791,19 @@ if (params.method === 'CheckHostIdleState') {
         '[data-testid="input-cancel-button"]',
         '[data-testid="stop-button"]',
         '[data-testid="agent-loading"]',
-        '[data-testid="thinking-collapsible-trigger"][data-op-thought-state="streaming"]',
         '[data-testid="agent-input-box"] [data-testid="cancel-button"]',
         '[data-testid="stop-generation-button"]',
       ].join(',');
       const isVis = (el) => {
-        if (!el) return false;
-        if (el.hidden === true) return false;
+        if (!el || el.hidden === true) return false;
+        const st = el.style;
+        if (st && (st.display === 'none' || st.visibility === 'hidden')) return false;
         try {
           if (typeof el.closest === 'function' && el.closest('[hidden]')) return false;
-          if (el.style && (el.style.display === 'none' || el.style.visibility === 'hidden')) return false;
+          if (typeof el.checkVisibility === 'function') {
+            if (el.checkVisibility({ checkVisibilityCSS: true })) return true;
+            if (!st || st.display !== 'contents') return false;
+          }
           if (typeof getComputedStyle === 'function') {
             const cs = getComputedStyle(el);
             if (cs && (cs.display === 'none' || cs.visibility === 'hidden')) return false;

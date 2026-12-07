@@ -6,10 +6,17 @@ import os from 'node:os';
 import path from 'node:path';
 
 import {
+  assertNoSymlink,
+  atomicWriteFileExclusiveSync,
+} from '../../src/security/net-guard.mjs';
+import {
   buildNoThinkingParams,
+  chatSamplingParams,
+  extractMessageContentText,
   isKeylessAllowedEndpoint,
   redactSecrets,
-} from '../thought-translator/translator-service.mjs';
+  sameUrlOrigin,
+} from './ai-profile-store.mjs';
 
 export const ALLOWED_SUGGESTER_ACTIONS = new Set([
   'get-config',
@@ -87,62 +94,18 @@ export function curateChatModelList(rawModels = []) {
   });
 }
 
-function assertNoSymlinkSync(targetPath, label = 'path') {
+function statNoSymlinkSync(targetPath, opts = {}) {
+  const resolved = assertNoSymlink(targetPath, opts);
   try {
-    const st = fs.lstatSync(targetPath);
-    if (st.isSymbolicLink()) {
-      throw new Error(`Refusing symbolic link for ${label}`);
-    }
-    return st;
+    return fs.lstatSync(resolved);
   } catch (err) {
     if (err && err.code === 'ENOENT') return null;
     throw err;
   }
 }
 
-// Atomic disk write using random temp file and Windows lock-conflict backoff retries (aligned with translator-service.mjs)
 function atomicWriteJsonSync(filePath, dataObj) {
-  const dir = path.dirname(filePath);
-  if (!fs.existsSync(dir)) {
-    fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
-  }
-  assertNoSymlinkSync(dir, 'config directory');
-  assertNoSymlinkSync(filePath, 'config file');
-  const tmpPath = `${filePath}.${process.pid}.${crypto.randomBytes(6).toString('hex')}.tmp`;
-  const raw = JSON.stringify(dataObj, null, 2) + '\n';
-  try {
-    fs.writeFileSync(tmpPath, raw, { encoding: 'utf8', mode: 0o600 });
-    for (let attempt = 0; ; attempt++) {
-      try {
-        fs.renameSync(tmpPath, filePath);
-        break;
-      } catch (err) {
-        if (
-          process.platform !== 'win32' ||
-          attempt >= 3 ||
-          !['EBUSY', 'EPERM', 'EACCES', 'EEXIST'].includes(err?.code)
-        ) {
-          throw err;
-        }
-        try {
-          Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 15 * (attempt + 1));
-        } catch {}
-      }
-    }
-  } catch (err) {
-    try {
-      if (fs.existsSync(tmpPath)) fs.unlinkSync(tmpPath);
-    } catch {}
-    throw err;
-  }
-}
-
-function sameUrlOrigin(u1, u2) {
-  try {
-    return new URL(String(u1 || '').trim()).origin === new URL(String(u2 || '').trim()).origin;
-  } catch {
-    return false;
-  }
+  atomicWriteFileExclusiveSync(filePath, JSON.stringify(dataObj, null, 2) + '\n', 0o600);
 }
 
 // Redact all known secrets and built-in credential regexes so no saved profile API key leaks
@@ -224,7 +187,7 @@ export function sanitizeConversationTurns(rawTurns = [], explicitKeys = '') {
     if (!role) continue;
     let text = String(item.text || '')
       .replace(/\r\n/g, '\n')
-      .replace(/<\/?(?:conversation_turn|conversation_context|thought_source|system_instruction)\b[^>]*>/gi, '')
+      .replace(/<\/?(?:conversation_turn|conversation_context|system_instruction)\b[^>]*>/gi, '')
       .replace(/^(?:Agent working|Running\s*[^\n]*)\s*$/gim, '')
       .replace(/```[\w-]*\n([\s\S]*?)```/g, (full, code) => {
         const trimmedCode = String(code || '').trim();
@@ -371,11 +334,11 @@ function migrateLegacySuggesterConfigSync(targetPath) {
       if (!err || err.code !== 'ENOENT') return false;
     }
     const dir = path.dirname(resolved);
-    const dirStat = assertNoSymlinkSync(dir, 'config directory');
+    const dirStat = statNoSymlinkSync(dir, { expectDir: true });
     if (!dirStat || !dirStat.isDirectory()) return false;
     const legacyPath = path.join(dir, 'obsidian-prism-suggester.json');
     if (legacyPath === resolved) return false;
-    const srcStat = assertNoSymlinkSync(legacyPath, 'legacy suggester config');
+    const srcStat = statNoSymlinkSync(legacyPath);
     if (!srcStat || !srcStat.isFile()) return false;
     const raw = JSON.parse(fs.readFileSync(legacyPath, 'utf8'));
     atomicWriteJsonSync(resolved, sanitizeSuggesterConfig(raw));
@@ -390,9 +353,9 @@ export class PromptSuggesterService {
     const configDir = options.configDir || path.join(os.homedir(), '.gemini', 'config');
     this.configFile = options.configFile || path.join(configDir, 'agy-prism-studio-suggester.json');
     migrateLegacySuggesterConfigSync(this.configFile);
-    this._translatorService = options.translatorService || null;
-    this._getTranslatorService =
-      typeof options.getTranslatorService === 'function' ? options.getTranslatorService : null;
+    this._aiProfileStore = options.aiProfileStore || null;
+    this._getAiProfileStore =
+      typeof options.getAiProfileStore === 'function' ? options.getAiProfileStore : null;
     this._configCache = null;
     this._memCache = new Map();
     this._inflight = new Map();
@@ -406,7 +369,7 @@ export class PromptSuggesterService {
       };
     }
     try {
-      const st = assertNoSymlinkSync(this.configFile, 'suggester config');
+      const st = statNoSymlinkSync(this.configFile);
       if (st && st.isFile()) {
         const raw = JSON.parse(fs.readFileSync(this.configFile, 'utf8'));
         this._configCache = sanitizeSuggesterConfig(raw);
@@ -446,11 +409,11 @@ export class PromptSuggesterService {
     };
   }
 
-  async _resolveTranslator() {
-    if (this._translatorService) return this._translatorService;
-    if (this._getTranslatorService) {
+  async _resolveAiProfileStore() {
+    if (this._aiProfileStore) return this._aiProfileStore;
+    if (this._getAiProfileStore) {
       try {
-        return await this._getTranslatorService();
+        return await this._getAiProfileStore();
       } catch {
         return null;
       }
@@ -469,7 +432,7 @@ export class PromptSuggesterService {
 
   async _inspectAiBackend() {
     const cfg = this.loadConfig();
-    const tr = await this._resolveTranslator();
+    const tr = await this._resolveAiProfileStore();
     if (!tr || typeof tr._resolveEffectiveCredentials !== 'function') {
       return {
         ready: false,
@@ -480,6 +443,7 @@ export class PromptSuggesterService {
         profiles: [],
         baseUrl: '',
         apiKey: '',
+        allowInsecureHttp: false,
         allApiKeys: [],
       };
     }
@@ -529,12 +493,12 @@ export class PromptSuggesterService {
         : null;
 
       if (!targetProfile && rawProfiles.length > 0) {
-        const thoughtActive = rawProfiles.find((p) => p.id === store?.activeProfileId) || null;
-        if (thoughtActive && checkCreds(thoughtActive).ok) {
-          targetProfile = thoughtActive;
+        const storeActive = rawProfiles.find((p) => p.id === store?.activeProfileId) || null;
+        if (storeActive && checkCreds(storeActive).ok) {
+          targetProfile = storeActive;
         } else {
           targetProfile =
-            rawProfiles.find((p) => checkCreds(p).ok) || thoughtActive || rawProfiles[0];
+            rawProfiles.find((p) => checkCreds(p).ok) || storeActive || rawProfiles[0];
         }
       }
 
@@ -562,6 +526,7 @@ export class PromptSuggesterService {
         profiles: suggesterProfiles,
         baseUrl: String(chosen.creds?.baseUrl || '').trim(),
         apiKey: String(chosen.creds?.apiKey || '').trim(),
+        allowInsecureHttp: Boolean(chosen.creds?.allowInsecureHttp),
         allApiKeys,
       };
     } catch {
@@ -574,6 +539,7 @@ export class PromptSuggesterService {
         profiles: [],
         baseUrl: '',
         apiKey: '',
+        allowInsecureHttp: false,
         allApiKeys: [],
       };
     }
@@ -603,7 +569,7 @@ export class PromptSuggesterService {
   async saveWorkbenchConfig(payload = {}) {
     const curCfg = this.loadConfig();
     const nextModelsByProfile = { ...(curCfg.modelsByProfile || {}) };
-    const tr = await this._resolveTranslator();
+    const tr = await this._resolveAiProfileStore();
 
     if (Array.isArray(payload?.profiles) && tr && typeof tr.saveConfig === 'function') {
       const prevStore = typeof tr.loadStore === 'function' ? tr.loadStore() : {};
@@ -620,28 +586,34 @@ export class PromptSuggesterService {
           nextModelsByProfile[pid] = suggesterModel;
         }
 
-        const existingThoughtProf = prevMap.get(pid);
+        const existingProf = prevMap.get(pid);
         const rawKey = typeof p?.apiKey === 'string' ? p.apiKey.trim() : '';
+        const allowHttpOpt = {
+          allowInsecureHttp: Boolean(
+            p?.allowInsecureHttp ?? existingProf?.allowInsecureHttp ?? prevStore?.allowInsecureHttp
+          ),
+        };
         let inheritedKey = '';
-        if (!rawKey && p?.copyKeyFromId && !existingThoughtProf) {
+        if (!rawKey && p?.copyKeyFromId && !existingProf) {
           const srcProf = prevMap.get(p.copyKeyFromId);
-          if (srcProf && srcProf.apiKey && sameUrlOrigin(p?.baseUrl, srcProf.baseUrl)) {
+          if (srcProf && srcProf.apiKey && sameUrlOrigin(p?.baseUrl, srcProf.baseUrl, allowHttpOpt)) {
             inheritedKey = srcProf.apiKey;
           }
         }
 
-        // Sync only base profile credentials (id, name, baseUrl, apiKey) to shared store; keep translator model intact
-        const preservedThoughtModel = existingThoughtProf
-          ? existingThoughtProf.model
-          : suggesterModel || 'gpt-4o-mini';
+        const originMatches = !existingProf || sameUrlOrigin(p?.baseUrl, existingProf.baseUrl, allowHttpOpt);
+        const isMaskedKey = rawKey.includes('••••');
+        const effectiveKey = isMaskedKey ? (originMatches ? rawKey : '') : rawKey || inheritedKey;
+        const nextModel = suggesterModel || existingProf?.model || 'gpt-4o-mini';
 
         return {
           id: pid,
           name: p?.name,
           baseUrl: p?.baseUrl,
-          model: preservedThoughtModel,
-          apiKey: rawKey || inheritedKey,
-          keepExistingKey: Boolean(p?.keepExistingKey !== false && !inheritedKey),
+          model: nextModel,
+          apiKey: effectiveKey,
+          keepExistingKey: Boolean(p?.keepExistingKey !== false && !inheritedKey && originMatches),
+          ...(p?.allowInsecureHttp !== undefined ? { allowInsecureHttp: Boolean(p.allowInsecureHttp) } : {}),
         };
       });
 
@@ -650,12 +622,12 @@ export class PromptSuggesterService {
         if (!validIds.has(oldId)) delete nextModelsByProfile[oldId];
       }
 
-      const keptThoughtProfileId = providerSyncedProfiles.some((p) => p.id === prevStore?.activeProfileId)
+      const nextActiveProfileId = providerSyncedProfiles.some((p) => p.id === prevStore?.activeProfileId)
         ? prevStore.activeProfileId
         : providerSyncedProfiles[0]?.id || 'default';
 
       const saveRes = tr.saveConfig({
-        activeProfileId: keptThoughtProfileId,
+        activeProfileId: nextActiveProfileId,
         profiles: providerSyncedProfiles,
       });
       if (saveRes && saveRes.ok === false) {
@@ -676,7 +648,7 @@ export class PromptSuggesterService {
   async fetchModels(payload = {}) {
     const ai = await this._inspectAiBackend();
     if (!ai.tr || typeof ai.tr.fetchModels !== 'function') {
-      return { ok: false, error: 'Translator service unavailable' };
+      return { ok: false, error: 'AI profile service unavailable' };
     }
     const copyId = String(payload?.copyKeyFromId || '').trim();
     const copySrc = copyId ? ai.profiles.find((p) => p.id === copyId) : null;
@@ -685,6 +657,7 @@ export class PromptSuggesterService {
       profileId: lookupProfileId,
       baseUrl: payload?.baseUrl,
       apiKey: payload?.apiKey,
+      ...(payload?.allowInsecureHttp !== undefined ? { allowInsecureHttp: Boolean(payload.allowInsecureHttp) } : {}),
     });
     if (!res || !res.ok || !Array.isArray(res.models)) return res;
     const curated = curateChatModelList(res.models);
@@ -703,7 +676,7 @@ export class PromptSuggesterService {
     }
     const ai = await this._inspectAiBackend();
     if (!ai.tr || typeof ai.tr.testConnection !== 'function') {
-      return { ok: false, error: 'Translator service unavailable' };
+      return { ok: false, error: 'AI profile service unavailable' };
     }
     const lookupProfileId = String(
       payload?.activeProfileId || payload?.profileId || ai.selectedProfileId || ''
@@ -713,6 +686,7 @@ export class PromptSuggesterService {
       baseUrl: payload?.baseUrl,
       model: payload?.model || ai.model,
       apiKey: payload?.apiKey,
+      ...(payload?.allowInsecureHttp !== undefined ? { allowInsecureHttp: Boolean(payload.allowInsecureHttp) } : {}),
     });
   }
 
@@ -847,8 +821,7 @@ export class PromptSuggesterService {
         const payload = {
           model: targetModel,
           stream: false,
-          temperature: forceRefresh ? 0.4 : 0.2,
-          max_tokens: 400,
+          ...chatSamplingParams(targetModel, forceRefresh ? 0.4 : 0.2, 400),
           messages: chatMessages,
         };
         if (includeLowEffort && lowEffort) {
@@ -858,6 +831,7 @@ export class PromptSuggesterService {
           method: 'POST',
           headers,
           redirect: 'error',
+          allowInsecureHttp: ai.allowInsecureHttp === true,
           body: JSON.stringify(payload),
           signal: abortCtl.signal,
         });
@@ -887,9 +861,16 @@ export class PromptSuggesterService {
         typeof ai.tr._readResponseTextBounded === 'function'
           ? await ai.tr._readResponseTextBounded(res, 256 * 1024)
           : await res.text();
-      const data = JSON.parse(rawBody);
-      const rawContent = data?.choices?.[0]?.message?.content || data?.choices?.[0]?.text || '';
-      if (/^\s*(?:NOTHING|NONE|NULL)\s*\.?\s*$/i.test(String(rawContent || ''))) {
+      let data;
+      try {
+        data = JSON.parse(rawBody);
+      } catch {
+        return { ok: false, reason: 'upstream-error', error: 'Invalid JSON from upstream' };
+      }
+      const rawContent =
+        extractMessageContentText(data?.choices?.[0]?.message?.content) ||
+        extractMessageContentText(data?.choices?.[0]?.text);
+      if (/^\s*(?:NOTHING|NONE|NULL)\s*\.?\s*$/i.test(rawContent)) {
         return { ok: false, reason: 'no-clear-step' };
       }
       const suggestion = parseSingleSuggestion(rawContent);
@@ -913,7 +894,8 @@ export class PromptSuggesterService {
         cached: false,
       };
     } catch (err) {
-      if (abortCtl.signal.aborted && !String(err?.message || '').includes('timed out')) {
+      const abortReason = String(abortCtl.signal.reason?.message || abortCtl.signal.reason || err?.message || '');
+      if (abortCtl.signal.aborted && !/timed?\s*out/i.test(abortReason)) {
         return { ok: false, cancelled: true, reason: 'cancelled' };
       }
       return {

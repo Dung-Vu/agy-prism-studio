@@ -342,14 +342,14 @@ test('1) CSS bucket classifier: 0 mixed-rule misrouting, step-plan/overview rim-
   );
   assert.ok(rimPosRule && rimPosRule.includes('position:absolute!important'), 'step-plan & overview-shell .ag-cs-prism-rim-cv position:absolute!important must stay in core');
 
-  // Shared scrollbars, prefers-reduced-motion, global backdrop-filter:none, pre/code MUST NOT leak into viewHome/viewSettings/thoughtExt
+  // Shared scrollbars, prefers-reduced-motion, global backdrop-filter:none, pre/code MUST NOT leak into viewHome/viewSettings
   assert.equal(buckets.viewHome.includes('.ag-cs-prism-rim-cv'), false, 'viewHome must never swallow shared .ag-cs-prism-rim-cv rules');
   assert.equal(buckets.viewHome.includes('::-webkit-scrollbar'), false, 'viewHome must never swallow shared scrollbar rules');
   assert.equal(buckets.viewHome.includes('prefers-reduced-motion'), false, 'viewHome must never swallow global prefers-reduced-motion media block');
   assert.equal(buckets.viewSettings.includes('backdrop-filter:none'), false, 'viewSettings must never swallow global backdrop-filter:none degradation rules');
   assert.equal(buckets.viewSettings.includes('.agy-field'), false, 'viewSettings must never swallow shared .agy-field rules');
   assert.equal(buckets.viewSettings.includes('[data-slot="toggle-group"]'), false, 'viewSettings must never swallow shared [data-slot="toggle-group"] rules');
-  assert.equal(buckets.thoughtExt.includes('monaco-editor'), false, 'thoughtExt must never swallow shared pre/code font rules');
+  assert.equal(buckets.thoughtExt, undefined, 'Retired thoughtExt CSS bucket must remain absent');
 
   // Synthetic unit verification of strict multi-branch & :is() classification
   assert.equal(

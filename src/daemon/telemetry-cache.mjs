@@ -1,4 +1,5 @@
 // AGY Prism Studio telemetry lazy-load & 4MB LRU disk cache engine
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -19,6 +20,8 @@ import {
   writeFileAtomicAsync,
 } from './fs-atomic.mjs';
 import { normalizeUsageScopeKey, sanitizeUsageRecord, hasRealUsageRecord } from './telemetry-scope.mjs';
+
+const sha256Utf8 = (text) => crypto.createHash('sha256').update(String(text || ''), 'utf8').digest('hex');
 
 export function isTelemetryDisabled(tel, cfgOverride = null) {
   try {
@@ -54,13 +57,17 @@ export function releaseIdleTelemetry(tel, force = false) {
   const lsClient = tel._lazyLsClient && tel._lazyLsClient !== storeClient ? tel._lazyLsClient : null;
   const targets = [tel._lazyUsage, tel._lazyStore, lsClient];
   tel._lazyUsage = null;
+  tel._lazyUsagePromise = null;
   tel._lazyStore = null;
   tel._lazyLsClient = null;
+  tel._lazyLsClientPromise = null;
   tel._backendSummariesCache = null;
   tel._backendSummariesAt = 0;
   tel._scopedTrajCache?.clear?.();
   tel._scopedTrajInFlight?.clear?.();
   flushUsageDiskCache(tel);
+  tel._lastFlushedUsageSha256 = '';
+  tel._syncFlushRecoveryJson = null;
   // Always invalidate in-flight async flush generation even if memory cache is already empty, preventing late overwrites after release
   if (tel._usageCacheFlushPromise || tel._usageCacheTimer) {
     if (tel._usageCacheTimer) {
@@ -148,19 +155,30 @@ export function syncClientCdpPort(tel, clientOrStore) {
 
 export async function ensureLazyDesktopUsage(tel) {
   if (tel._lazyUsage || !tel._lazyStore) return tel._lazyUsage;
-  const telemetryDataDir = resolveTelemetryDataDir(tel);
-  const usageModUrl = new URL('../../vendor/pulse-dashboard/sidecars/panel/usage.mjs', import.meta.url);
-  const { DesktopUsage } = await import(usageModUrl.href);
-  tel._lazyUsage = new DesktopUsage(tel._lazyStore, { dataDir: telemetryDataDir });
-  tel._lazyStore.onTrajectory = (scope, id, raw, options) =>
-    typeof tel._lazyUsage.ingestLive === 'function'
-      ? tel._lazyUsage.ingestLive(scope, id, raw, options)
-      : tel._lazyUsage.ingest(scope, id, raw);
-  tel._lazyStore.onBackgroundResult = (scope, id, jobDb, options) =>
-    typeof tel._lazyUsage.ingestDisk === 'function'
-      ? tel._lazyUsage.ingestDisk(scope, id, jobDb, options)
-      : undefined;
-  return tel._lazyUsage;
+  if (tel._lazyUsagePromise) return tel._lazyUsagePromise;
+  const p = (async () => {
+    const telemetryDataDir = resolveTelemetryDataDir(tel);
+    const usageModUrl = new URL('../../vendor/pulse-dashboard/sidecars/panel/usage.mjs', import.meta.url);
+    const { DesktopUsage } = await import(usageModUrl.href);
+    if (tel._lazyUsage) return tel._lazyUsage;
+    if (!tel._lazyStore) return null;
+    tel._lazyUsage = new DesktopUsage(tel._lazyStore, { dataDir: telemetryDataDir });
+    tel._lazyStore.onTrajectory = (scope, id, raw, options) =>
+      typeof tel._lazyUsage.ingestLive === 'function'
+        ? tel._lazyUsage.ingestLive(scope, id, raw, options)
+        : tel._lazyUsage.ingest(scope, id, raw);
+    tel._lazyStore.onBackgroundResult = (scope, id, jobDb, options) =>
+      typeof tel._lazyUsage.ingestDisk === 'function'
+        ? tel._lazyUsage.ingestDisk(scope, id, jobDb, options)
+        : undefined;
+    return tel._lazyUsage;
+  })();
+  tel._lazyUsagePromise = p;
+  try {
+    return await p;
+  } finally {
+    if (tel._lazyUsagePromise === p) tel._lazyUsagePromise = null;
+  }
 }
 
 function createRendererHistory() {
@@ -268,16 +286,35 @@ export async function ensureLsClient(tel) {
     syncClientCdpPort(tel, tel._lazyLsClient);
     return tel._lazyLsClient;
   }
-  const activePort = discoverActivePort(tel._overridePort, tel._portFile);
-  const clientModUrl = new URL('../../vendor/pulse-dashboard/sidecars/panel/client.mjs', import.meta.url);
-  const { AntigravityClient } = await import(clientModUrl.href);
-  tel._lazyLsClient = new AntigravityClient({
-    rendererRpc: (m, b) => tel.invokeRendererLsRpc(m, b),
-    scopeResolver: () => tel.resolveActiveRpcScope(),
-    quotaGuard: tel._quotaForceRefreshGuard,
-    ...(activePort ? { cdpPort: activePort } : {}),
-  });
-  return tel._lazyLsClient;
+  if (tel._lazyLsClientPromise) return tel._lazyLsClientPromise;
+  const p = (async () => {
+    const activePort = discoverActivePort(tel._overridePort, tel._portFile);
+    const clientModUrl = new URL('../../vendor/pulse-dashboard/sidecars/panel/client.mjs', import.meta.url);
+    const { AntigravityClient } = await import(clientModUrl.href);
+    if (tel._lazyLsClient) {
+      syncClientCdpPort(tel, tel._lazyLsClient);
+      return tel._lazyLsClient;
+    }
+    if (tel._lazyStore && tel._lazyStore.client) {
+      tel._lazyLsClient = tel._lazyStore.client;
+      tel._lazyLsClient.setScopeResolver?.(() => tel.resolveActiveRpcScope());
+      syncClientCdpPort(tel, tel._lazyLsClient);
+      return tel._lazyLsClient;
+    }
+    tel._lazyLsClient = new AntigravityClient({
+      rendererRpc: (m, b) => tel.invokeRendererLsRpc(m, b),
+      scopeResolver: () => tel.resolveActiveRpcScope(),
+      quotaGuard: tel._quotaForceRefreshGuard,
+      ...(activePort ? { cdpPort: activePort } : {}),
+    });
+    return tel._lazyLsClient;
+  })();
+  tel._lazyLsClientPromise = p;
+  try {
+    return await p;
+  } finally {
+    if (tel._lazyLsClientPromise === p) tel._lazyLsClientPromise = null;
+  }
 }
 
 export function resolveActiveUsageCachePath(tel) {
@@ -597,6 +634,9 @@ function invalidateInFlightUsageFlush(tel) {
     stale
       .finally(() => {
         tel._usageCacheRetiredPromises?.delete?.(stale);
+        if (!tel._usageCacheRetiredPromises || tel._usageCacheRetiredPromises.size === 0) {
+          tel._syncFlushRecoveryJson = null;
+        }
       })
       .catch(() => {});
     tel._usageCacheFlushPromise = null;
@@ -628,11 +668,14 @@ export function flushUsageDiskCache(tel) {
     assertNotSymlinkSync(dir, 'usage cache directory');
     const serialized = buildUsageDiskCacheSerialized(tel);
     if (serialized !== null) {
-      if (tel._lastFlushedUsageJson === serialized && fs.existsSync(cacheFile)) {
+      const digest = sha256Utf8(serialized);
+      if (tel._lastFlushedUsageSha256 === digest && fs.existsSync(cacheFile)) {
         return;
       }
       writeFileAtomicSync(cacheFile, serialized, { mode: 0o600 });
-      tel._lastFlushedUsageJson = serialized;
+      tel._lastFlushedUsageSha256 = digest;
+      // Only hold transient recovery JSON while an invalidated async write is still in flight
+      tel._syncFlushRecoveryJson = tel._usageCacheRetiredPromises?.size > 0 ? serialized : null;
     }
   } catch {
     tel._usageCacheDirty = true;
@@ -660,6 +703,7 @@ export function flushUsageDiskCacheAsync(tel) {
     return Promise.resolve();
   }
   if (serialized === null) return Promise.resolve();
+  const digest = sha256Utf8(serialized);
   const task = (async () => {
     try {
       await assertNotSymlinkAsync(cacheFile, 'usage cache file');
@@ -667,7 +711,7 @@ export function flushUsageDiskCacheAsync(tel) {
       await fs.promises.mkdir(dir, { recursive: true, mode: 0o700 });
       await assertNotSymlinkAsync(dir, 'usage cache directory');
       if (isStale()) return;
-      if (tel._lastFlushedUsageJson === serialized) {
+      if (tel._lastFlushedUsageSha256 === digest) {
         try {
           await fs.promises.access(cacheFile);
           return;
@@ -680,15 +724,15 @@ export function flushUsageDiskCacheAsync(tel) {
       });
       if (wrote) {
         if (!isStale()) {
-          tel._lastFlushedUsageJson = serialized;
+          tel._lastFlushedUsageSha256 = digest;
         } else if (
-          typeof tel._lastFlushedUsageJson === 'string' &&
-          tel._lastFlushedUsageJson &&
-          tel._lastFlushedUsageJson !== serialized
+          typeof tel._syncFlushRecoveryJson === 'string' &&
+          tel._syncFlushRecoveryJson &&
+          tel._lastFlushedUsageSha256 !== digest
         ) {
           // Extreme libuv threadpool race fallback: if a stale rename completed after a sync write, immediately write back the latest confirmed snapshot
           const latestGen = tel._usageCacheFlushGen;
-          const latestJson = tel._lastFlushedUsageJson;
+          const latestJson = tel._syncFlushRecoveryJson;
           await writeFileAtomicAsync(cacheFile, latestJson, {
             mode: 0o600,
             shouldAbort: () => latestGen !== tel._usageCacheFlushGen || latestGen !== tel._usageCacheFlushEpoch,

@@ -11,7 +11,6 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import {
   PrismDaemon,
-  THOUGHT_BINDING,
   WALLPAPER_BINDING,
 } from '../sidecars/daemon/main.mjs';
 import {
@@ -559,11 +558,9 @@ test('Blind spot 2 (tools/install-plugin.cjs): --status upgrade fields, bilingua
       ],
     });
     assert.equal(installRes.ok, true);
-    assert.equal(installRes.selfCheck.hasThoughtTranslator, true);
     assert.equal(installRes.selfCheck.hasWallpaperChannel, true);
     assert.equal(installRes.selfCheck.bareAntigravityRunning, true);
     assert.equal(installRes.selfCheck.watcherInstalled, false);
-    assert.equal(installRes.selfCheck.thoughtTranslateMode, 'off');
 
     const statusBare = installTool.getPluginInstallStatus({
       targetDir,
@@ -573,7 +570,6 @@ test('Blind spot 2 (tools/install-plugin.cjs): --status upgrade fields, bilingua
       ],
     });
     assert.equal(statusBare.installed, true);
-    assert.equal(statusBare.hasThoughtTranslator, true);
     assert.equal(statusBare.hasWallpaperChannel, true);
     assert.equal(statusBare.bareAntigravityRunning, true);
     assert.equal(statusBare.watcherInstalled, false);
@@ -592,10 +588,10 @@ test('Blind spot 2 (tools/install-plugin.cjs): --status upgrade fields, bilingua
     assert.equal(statusWithWatcher.watcherInstalled, true);
     assert.equal(statusWithWatcher.bareAntigravityRunning, false);
 
-    // Self-check summary contains both Vietnamese and English guidance (thought translation off by default + bare-launch relaunch hint)
+    // Self-check summary contains both Vietnamese and English guidance (wallpaper status + bare-launch relaunch hint)
     const summary = installTool.formatInstallSelfCheckSummary(installRes);
-    assert.ok(summary.includes('Dịch suy nghĩ mặc định đang TẮT'));
-    assert.ok(summary.includes('Thought Translator is OFF by default'));
+    assert.ok(summary.includes('Hình nền (Ch7): sẵn sàng'));
+    assert.ok(summary.includes('Wallpaper(Ch7): ready'));
     assert.ok(summary.includes('--remote-debugging-port=0'));
     assert.ok(summary.includes('Action Required'));
 
@@ -607,7 +603,6 @@ test('Blind spot 2 (tools/install-plugin.cjs): --status upgrade fields, bilingua
     );
     const parsedCliStatus = JSON.parse(cliStatusOut);
     assert.equal(parsedCliStatus.installed, true);
-    assert.equal(parsedCliStatus.hasThoughtTranslator, true);
     assert.equal(parsedCliStatus.hasWallpaperChannel, true);
     assert.equal(typeof parsedCliStatus.bareAntigravityRunning, 'boolean');
     assert.equal(typeof parsedCliStatus.watcherInstalled, 'boolean');
@@ -743,17 +738,10 @@ test('Blind spot 5 (macOS Watcher): version+PID+startTime relaunch prompt auto-r
   assert.equal(stateMatches(savedDeclined, 500, 200000, '2.33.0(100)'), false, 'PID reuse with shifted startTime resets declined state');
 });
 
-test('Task 2: Daemon forwards thought diagnose and integrates Channel 7 wallpaper (mainFrame gate / non-host removeBinding / multi-window broadcast / stop dispose)', async () => {
-  const diagCalls = [];
+test('Task 2: Daemon integrates Channel 7 wallpaper (mainFrame gate / non-host removeBinding / multi-window broadcast / stop dispose)', async () => {
   const wallpaperActions = [];
   let disposedWallpaper = 0;
 
-  const mockThoughtSvc = {
-    async diagnose(input) {
-      diagCalls.push(input);
-      return { ok: true, mode: input.mode || 'ai', profileReady: true, connectivity: { ok: true, latencyMs: 12 } };
-    },
-  };
   const mockWallpaperSvc = {
     _cfg: { enabled: false, mediaPath: '', mediaType: 'none', mediaUrl: '', opacity: 0.25, blurPx: 0, dimOverlay: 0.4, fit: 'cover', pauseOnBlur: true },
     getConfigSync() {
@@ -780,7 +768,6 @@ test('Task 2: Daemon forwards thought diagnose and integrates Channel 7 wallpape
     enabledCheck: () => true,
     enableAutoUpdateTimer: false,
     silent: true,
-    thoughtService: mockThoughtSvc,
     wallpaperService: mockWallpaperSvc,
   });
   daemon.running = true;
@@ -804,8 +791,10 @@ test('Task 2: Daemon forwards thought diagnose and integrates Channel 7 wallpape
       'ws://host/2': hostSession2,
       'ws://other/1': nonHostSession,
     };
+    const origReadConfig = daemon.cdp.readConfig.bind(daemon.cdp);
     daemon.cdp = {
       ...daemon.cdp,
+      readConfig: () => ({ ...origReadConfig(), wallpaperModule: 'on' }),
       CdpSession: {
         connect: async (wsUrl) => sessionQueue[wsUrl],
       },
@@ -828,20 +817,7 @@ test('Task 2: Daemon forwards thought diagnose and integrates Channel 7 wallpape
     assert.equal(entry1.wallpaperMounted, true);
     assert.ok(entry1.wallpaperScriptId, 'Host window must register Channel 7 via Page.addScriptToEvaluateOnNewDocument');
 
-    // 2) THOUGHT_BINDING action === 'diagnose' forwards cleanly to translatorService.diagnose
-    await daemon.handleBindingCall(entry1, {
-      name: THOUGHT_BINDING,
-      payload: JSON.stringify({ id: 7, action: 'diagnose', input: { mode: 'ai', timeoutMs: 3000 } }),
-      executionContextId: 11,
-    });
-    assert.equal(diagCalls.length, 1);
-    assert.equal(diagCalls[0].mode, 'ai');
-    assert.ok(
-      hostSession1.getEvals().some((e) => String(e.expression).includes('__agPrismThoughtResolve(7,') && String(e.expression).includes('"profileReady":true')),
-      'diagnose result must resolve back to __agPrismThoughtResolve'
-    );
-
-    // 3) Child iframe calling WALLPAPER_BINDING must be strictly rejected by mainFrame gate
+    // 2) Child iframe calling WALLPAPER_BINDING must be strictly rejected by mainFrame gate
     hostSession1.emit('Runtime.executionContextCreated', {
       context: { id: 99, auxData: { frameId: 'SUB_IFRAME', isDefault: true, type: 'default' } },
     });

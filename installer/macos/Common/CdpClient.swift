@@ -572,18 +572,17 @@ enum CdpHelper {
         ("performanceMode", "balanced", "balanced,performance,quality,auto,eco"), ("targetFps", "180", "60,120,180,native"),
         ("telemetryModule", "auto", "A"), ("telemetryQuotaMode", "compact", "compact,both"),
         ("effortSliderModule", "auto", "A"), ("effortMemory", "on", "O"), ("periodicModelPicker", "standard", "standard,keyboard3d,off"),
-        ("thoughtTranslate", "off", "off,machine,ai"), ("thoughtTrigger", "preload", "preload,expand"),
         ("homeLayout", "studio", "studio,classic,off"), ("homeMode", "studio", "studio,classic,off"),
         ("convRipple", "off", "off,subtle,medium,full"), ("ripple", "on", "O"), ("composer", "on", "O"),
         ("placeholderStyle", "studio", "studio,host"), ("promptStyle", "studio", "studio,host"),
         ("mascot", "crab", "crab,minis,quad,quad-minis,dual,off"), ("logoInk", "accent", "accent,foreground"),
         ("sidebar", "on", "O"), ("sidebarNavFold", "off", "off,on"), ("projectPartitions", "off", "O"),
         ("scrollBottomMotion", "smooth", "smooth,instant"), ("accentTone", "follow", "follow,cobalt,iris,amber,mono"),
-        ("cornerStyle", "balanced", "sharp,balanced,soft"), ("chatFont", "default", "default,system-sans,noto-sans,inter,harmony,custom"),
+        ("cornerStyle", "balanced", "sharp,balanced,soft"), ("chatFont", "default", "default,system-sans,noto-sans,inter,custom"),
         ("codeFont", "default", "default,jetbrains,cascadia,sfmono,custom"), ("ambientIntensity", "100", "0,35,70,100"),
-        ("darkAura", "balanced", "subtle,balanced,vivid"), ("thoughtView", "immersive", "immersive,bilingual"),
+        ("darkAura", "balanced", "subtle,balanced,vivid"),
         ("omniModule", "on", "O"), ("linkTarget", "builtin", "builtin,external"),
-        ("sidebarStudio", "off", "O"), ("hostLocalization", "auto", "A"),
+        ("sidebarStudio", "off", "O"),
         ("autoUpdate", "off", "O"), ("updateChannel", "stable", "stable,beta"),
     ]
     private static let boolSchemaDefaultTrueKeys = ["homeRipple", "homeGlow", "composerRestyle", "sidebarRestyle", "smoothCaret", "contextMenu"]
@@ -1091,7 +1090,7 @@ enum CdpHelper {
         return !reachedStop
     }
 
-    private static func atomicWriteJsonObject(_ obj: [String: JsonValue], toFile path: String) throws {
+    private static func atomicWriteBytes(_ bytes: [UInt8], toFile path: String, mode: mode_t = 0o600) throws {
         guard !path.isEmpty else {
             throw CdpError(InstallerI18n.tr("Đường dẫn tệp đích bị trống", "Target file path is empty"))
         }
@@ -1107,10 +1106,8 @@ enum CdpHelper {
                 "Target file is a symbolic link or cannot be safely verified; overwrite refused: \(path)"))
         }
         let tmpPath = "\(path).tmp.\(getpid()).\(UUID().uuidString)"
-        let content = MiniJson.stringify(.object(obj), pretty: true) + "\n"
-        let bytes = Array(content.utf8)
         let openFlags: Int32 = O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW
-        let fd = open(tmpPath, openFlags, mode_t(0o600))
+        let fd = open(tmpPath, openFlags, mode)
         if fd < 0 {
             let errCode = errno
             throw CdpError(InstallerI18n.tr(
@@ -1150,6 +1147,7 @@ enum CdpHelper {
                 }
             }
         }
+        _ = fchmod(fd, mode)
         _ = fsync(fd)
         let closeRc = close(fd)
         closed = true
@@ -1176,6 +1174,22 @@ enum CdpHelper {
                 "Failed to atomically replace target file \(path) (errno=\(errCode))"))
         }
         committed = true
+    }
+
+    private static func atomicWriteJsonObject(_ obj: [String: JsonValue], toFile path: String) throws {
+        let content = MiniJson.stringify(.object(obj), pretty: true) + "\n"
+        try atomicWriteBytes(Array(content.utf8), toFile: path, mode: 0o600)
+    }
+
+    static func atomicCopyRegularFile(from srcPath: String, to dstPath: String) throws {
+        guard !srcPath.isEmpty, !dstPath.isEmpty else { return }
+        let srcDir = (srcPath as NSString).deletingLastPathComponent
+        if hasSymbolicLinkInHostConfigChain(srcDir) || isSymbolicLinkOrUnsafePath(srcPath) { return }
+        var st = stat()
+        guard lstat(srcPath, &st) == 0, (st.st_mode & S_IFMT) == S_IFREG else { return }
+        let srcMode = (st.st_mode & 0o666) != 0 ? mode_t(st.st_mode & 0o666) : mode_t(0o600)
+        let data = try Data(contentsOf: URL(fileURLWithPath: srcPath))
+        try atomicWriteBytes(Array(data), toFile: dstPath, mode: srcMode)
     }
 
     @discardableResult
@@ -1315,9 +1329,11 @@ enum CdpHelper {
     }
 
     @discardableResult
+    // Only pass --port when an explicit user override port (--cdp-port / --port) was supplied;
+    // never pass an ephemeral live port discovered from DevToolsActivePort (pins daemon across host restarts).
     static func ensureNativeDaemonRunning(
         pluginDir: String,
-        cdpPort: Int? = nil,
+        explicitOverridePort: Int? = nil,
         preferredApp: String? = nil,
         log: ((String) -> Void)? = nil
     ) -> Bool {
@@ -1341,7 +1357,7 @@ enum CdpHelper {
         guard let rt = runtime else { return false }
 
         var args = [daemonEntry, "--root", pluginDir]
-        if let port = cdpPort, port > 0 {
+        if let port = explicitOverridePort, port > 0 {
             args.append("--port")
             args.append(String(port))
         }
@@ -1368,8 +1384,8 @@ enum CdpHelper {
             while Date() < deadline {
                 if isNativeDaemonAlive(pluginDir: pluginDir) {
                     log?(InstallerI18n.tr(
-                        "Đã khởi chạy Sidecar Daemon gốc 5 kênh (\(rtLabel))",
-                        "Bootstrapped native 5-channel Sidecar Daemon (\(rtLabel))"))
+                        "Đã khởi chạy Sidecar Daemon AGY Prism Studio (\(rtLabel))",
+                        "Bootstrapped AGY Prism Studio Sidecar Daemon (\(rtLabel))"))
                     return true
                 }
                 if !proc.isRunning { break }
@@ -1460,17 +1476,53 @@ enum CdpHelper {
         }
     }
 
-    static func hasPromptedForHost(pid: Int32, startTimeMs: Int64, installDir: String, pluginDir: String) -> Bool {
-        guard pid > 0 else { return true }
-        if !pluginDir.isEmpty {
-            let pFile = (pluginDir as NSString).appendingPathComponent(".relaunch-prompt-state.json")
-            if stateFileMatchesHost(filePath: pFile, hostPid: pid, startTimeMs: startTimeMs) { return true }
-        }
-        if !installDir.isEmpty {
-            let iFile = (installDir as NSString).appendingPathComponent(".relaunch-prompt-state.json")
-            if stateFileMatchesHost(filePath: iFile, hostPid: pid, startTimeMs: startTimeMs) { return true }
-        }
-        return false
+    static func writeWatcherStateFile(pluginDir: String, pidFile: String, installDir: String) {
+        guard !pluginDir.isEmpty, !pidFile.isEmpty else { return }
+        let fm = FileManager.default
+        guard fm.fileExists(atPath: pluginDir), !isSymbolicLinkOrUnsafePath(pluginDir) else { return }
+        let statePath = (pluginDir as NSString).appendingPathComponent(".watcher-state.json")
+        guard !isSymbolicLinkOrUnsafePath(statePath) else { return }
+        let fullPid = URL(fileURLWithPath: pidFile).standardizedFileURL.path
+        let fullInst = installDir.isEmpty
+            ? (fullPid as NSString).deletingLastPathComponent
+            : URL(fileURLWithPath: installDir).standardizedFileURL.path
+        let payload: [String: JsonValue] = ["pidFile": .string(fullPid), "installDir": .string(fullInst)]
+        try? atomicWriteJsonObject(payload, toFile: statePath)
+    }
+
+    static func watcherHelpText() -> String {
+        return InstallerI18n.tr(
+            "Watcher nền AGY Prism Studio (agy-prism-studio-watcher)\n" +
+            "Cách dùng: agy-prism-studio-watcher [tùy chọn]\n\n" +
+            "Tùy chọn:\n" +
+            "  --watch               Theo dõi liên tục và nạp vào cửa sổ Antigravity (mặc định)\n" +
+            "  --once                Nạp một lần rồi thoát\n" +
+            "  --remove              Gỡ giao diện đã nạp và dừng Watcher đang chạy\n" +
+            "  --dir <dir>           Chỉ định thư mục Watcher\n" +
+            "  --plugin-dir <dir>    Chỉ định thư mục plugin gốc\n" +
+            "  --cdp-port <port>     Chỉ định cổng gỡ lỗi CDP\n" +
+            "  --no-native-daemon    Không tự động khởi chạy daemon nền cục bộ\n" +
+            "  --no-relaunch-prompt  Tắt hộp thoại nhắc mở lại khi khởi chạy thiếu cờ CDP\n" +
+            "  --no-auto-relaunch    Tắt tự động mở lại khi phát hiện khởi chạy thiếu cờ CDP\n" +
+            "  --lang <vi|en>        Đặt ngôn ngữ giao diện/log (ghi đè AG_PRISM_LANG và hệ thống)\n" +
+            "  --out <file>          Ghi kết quả ra tệp chỉ định\n" +
+            "  --help, -h            Hiển thị thông báo trợ giúp này\n",
+            "AGY Prism Studio Background Watcher (agy-prism-studio-watcher)\n" +
+            "Usage: agy-prism-studio-watcher [options]\n\n" +
+            "Options:\n" +
+            "  --watch               Continuously monitor and inject Antigravity windows (default)\n" +
+            "  --once                Inject once and exit\n" +
+            "  --remove              Remove injected UI and stop running watcher\n" +
+            "  --dir <dir>           Specify watcher directory\n" +
+            "  --plugin-dir <dir>    Specify native plugin directory\n" +
+            "  --cdp-port <port>     Specify CDP debug port\n" +
+            "  --no-native-daemon    Do not auto-start local background daemon\n" +
+            "  --no-relaunch-prompt  Disable bare-launch relaunch prompt\n" +
+            "  --no-auto-relaunch    Disable automatic bare-launch relaunch\n" +
+            "  --lang <vi|en>        Set UI/log language (overrides AG_PRISM_LANG and OS locale)\n" +
+            "  --out <file>          Write result to the specified file\n" +
+            "  --help, -h            Show this help message\n"
+        )
     }
 
     static func recordPromptedForHost(pid: Int32, startTimeMs: Int64, decision: String, installDir: String, pluginDir: String) {
@@ -1821,6 +1873,56 @@ enum CdpHelper {
         return partsContent.joined(separator: "\n")
     }
 
+    private static let ch1UiSliceKeys: [JsonValue] = [
+        "optHost", "optLightAlabaster", "optLightCrystal", "optMotionOff", "optMotionStandard",
+        "optMotionSubtle", "optMotionUltra", "optObsidian", "optWarm", "studioPlaceholder",
+    ].map { .string($0) }
+    private static let ch1UiSliceVi: [JsonValue] = [
+        "Theo Host", "Warm Alabaster", "Daylight Crystal", "Tắt", "Tiêu chuẩn",
+        "Nhẹ", "Đầy đủ", "Obsidian", "Alabaster Warm", "Mô tả tác vụ hoặc đặt câu hỏi",
+    ].map { .string($0) }
+    private static let ch1UiSliceEn: [JsonValue] = [
+        "Follow Host", "Warm Alabaster", "Daylight Crystal", "Off", "Standard",
+        "Subtle", "Ultra", "Obsidian", "Alabaster Warm", "How can I help you today?",
+    ].map { .string($0) }
+
+    private static func isConfigOffValue(_ cfg: [String: JsonValue]?, _ key: String) -> Bool {
+        guard let v = cfg?[key] else { return false }
+        if let b = v.boolValue { return !b }
+        if let s = v.stringValue {
+            let t = s.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            return t == "off" || t == "false"
+        }
+        return false
+    }
+
+    private static func buildCh1RuntimeUiSlice(_ cfg: [String: JsonValue], pmAuto: Int) -> JsonValue {
+        let rawLang = (cfg["language"]?.stringValue ?? cfg["lang"]?.stringValue ?? "")
+            .trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let isAuto = rawLang.isEmpty || rawLang == "auto"
+        let primary: String
+        if isAuto {
+            let pref = (Locale.preferredLanguages.first ?? Locale.current.identifier).lowercased()
+            primary = (pref == "vi" || pref.hasPrefix("vi-") || pref.hasPrefix("vi_")) ? "vi" : "en"
+        } else {
+            primary = (rawLang == "vi" || rawLang.hasPrefix("vi-")) ? "vi" : "en"
+        }
+        var vals: [String: JsonValue] = [:]
+        if isAuto {
+            vals["vi"] = .array(ch1UiSliceVi)
+            vals["en"] = .array(ch1UiSliceEn)
+        } else {
+            vals[primary] = .array(primary == "vi" ? ch1UiSliceVi : ch1UiSliceEn)
+        }
+        var slice: [String: JsonValue] = [
+            "active": .string(primary),
+            "keys": .array(ch1UiSliceKeys),
+            "vals": .object(vals),
+        ]
+        if pmAuto > 0 { slice["pmAuto"] = .int(Int64(pmAuto)) }
+        return .object(slice)
+    }
+
     static func buildConfigRefreshExpression(baseDir: String, manifest: PluginManifest) -> String {
         var nextCfg = readConfig(baseDir: baseDir, manifest: manifest)
         let codeHash = (try? readRuntimeBundle(baseDir: baseDir, manifest: manifest)).map { computeHash($0) } ?? ""
@@ -1829,105 +1931,65 @@ enum CdpHelper {
         nextCfg["__fromFile"] = .bool(true)
         let pmAuto = resolvePerfModeAutoTag(baseDir: baseDir)
         if pmAuto > 0 { nextCfg["__pmAuto"] = .int(Int64(pmAuto)) }
+        nextCfg["__uiSlice"] = buildCh1RuntimeUiSlice(nextCfg, pmAuto: pmAuto)
         let cfgJson = MiniJson.stringify(.object(nextCfg), pretty: false)
         let verJson = MiniJson.stringifyString(manifest.version)
         let hashJson = MiniJson.stringifyString(codeHash)
         var sb = ""
-        sb.reserveCapacity(cfgJson.count + 768)
-        sb.append("(() => {\n    const nextCfg = \(cfgJson);\n    const api = window.__agPrism || window.__agClaudeStyle;\n    if (!api || api.version !== \(verJson) || typeof api.refreshConfig !== 'function') return { ok: false, refreshed: false };\n    if (\(hashJson) && api.codeHash && api.codeHash !== \(hashJson)) return { ok: false, refreshed: false };\n" +
-            "    if (nextCfg.__pmAuto) try { (window.__agDomBus || globalThis.__agDomBus)?.resolveAutoBootPerfMode?.(nextCfg, window); } catch {}\n" +
-            "    api.refreshConfig(nextCfg);\n    const liveState = typeof api.getState === 'function' ? api.getState() : null;\n" +
-            "    const effectiveCfg = (liveState && liveState.cfg) || nextCfg, w = window, de = document.documentElement;\n" +
-            "    try { w.__agPrismTelemetry?.sync?.(effectiveCfg); } catch {}\n" +
-            "    try { w.__agPrismEffortSlider?.sync?.(effectiveCfg); } catch {}\n" +
-            "    try { w.__agPrismThought?.sync?.(effectiveCfg); } catch {}\n" +
-            "    try { w.__agPrismInlineDiff?.sync?.(effectiveCfg); } catch {}\n" +
-            "    try { if (effectiveCfg.omniModule === 'off') w.__agPrismOmni?.destroy?.(); else w.__agPrismOmni?.sync?.(effectiveCfg, w.__agPrismOmniServerMeta || null); } catch {}\n" +
-            "    if (effectiveCfg && effectiveCfg.sidebarStudio !== 'on') {\n" +
-            "      try { w.__agPrismSidebar?.sync?.(effectiveCfg, w.__agPrismSidebarMeta || null); } catch {}\n" +
-            "      try { w.__agPrismSidebar?.destroy?.(); } catch {}\n      try { delete w.__agPrismSidebar; } catch {}\n" +
-            "      try { if (de) ['data-ag-prism-mode', 'data-ag-prism-chat-kind', 'data-ag-prism-chat-telemetry', 'data-ag-cs-space', 'data-ag-cs-space-palette', 'data-ag-cs-space-accent'].forEach((a) => de.removeAttribute(a)); } catch {}\n" +
-            "    } else { try { w.__agPrismSidebar?.sync?.(effectiveCfg, w.__agPrismSidebarMeta || null); } catch {} }\n" +
-            "    try { const hiMode = effectiveCfg.hostLocalization; const hiLang = effectiveCfg.language; const navL = String((typeof navigator !== 'undefined' && ((navigator.languages && navigator.languages[0]) || navigator.language)) || '').trim(); if (hiMode === 'off') window.__agPrismHostI18n?.setMode?.('off'); else if (hiMode === 'on') w.__agPrismHostI18n?.setMode?.('on'); else if ((hiLang && hiLang !== 'vi' && hiLang !== 'auto') || ((!hiLang || hiLang === 'auto') && navL && !/^vi(?:$|-)/i.test(navL))) w.__agPrismHostI18n?.destroy?.(); else w.__agPrismHostI18n?.setMode?.('auto'); } catch {}\n" +
-            "    if (de) {\n" +
-            "      if (effectiveCfg && effectiveCfg.thoughtTranslate && effectiveCfg.thoughtTranslate !== 'off') de.setAttribute('data-ag-prism-thought-view', effectiveCfg.thoughtView === 'bilingual' ? 'bilingual' : 'immersive');\n" +
-            "      else de.removeAttribute('data-ag-prism-thought-view');\n" +
-            "      de.setAttribute('data-ag-prism-sidebar-studio', effectiveCfg && effectiveCfg.sidebarStudio === 'on' ? 'on' : 'off');\n" +
-            "      const pm = effectiveCfg && effectiveCfg.performanceMode, bus = w.__agPrismDomBus || w.__agDomBus || globalThis.__agDomBus;\n" +
-            "      if (bus?.applyPerformanceMode) { try { bus.applyPerformanceMode(pm, document, w); } catch {} }\n" +
-            "      else if (pm) de.setAttribute('data-ag-cs-perf-mode', pm === 'eco' ? 'performance' : pm === 'auto' ? 'balanced' : pm);\n" +
-            "    }\n    return { ok: true, refreshed: true, state: liveState };\n  })()"
-        )
+        sb.reserveCapacity(cfgJson.count + 2560)
+        sb.append("(() => {\nconst nextCfg=\(cfgJson),w=window,D=document,G=globalThis,api=w.__agPrism||w.__agClaudeStyle;\n" +
+            "if(!api||api.version!==\(verJson)||typeof api.refreshConfig!=='function')return{ok:false,refreshed:false};\n" +
+            "if(\(hashJson)&&api.codeHash&&api.codeHash!==\(hashJson))return{ok:false,refreshed:false};\n" +
+            "const off=(v)=>v==='off'||v===false,T=(f)=>{try{f();}catch{}};\n" +
+            "if(nextCfg.__pmAuto)T(()=>(window.__agDomBus || globalThis.__agDomBus)?.resolveAutoBootPerfMode?.(nextCfg, window));\n" +
+            "if(api.refreshConfig(nextCfg)===false)return{ok:true,refreshed:true,skippedStale:true,version:api.version};\n" +
+            "const liveState=typeof api.getState==='function'?api.getState():null,e=(liveState&&liveState.cfg)||nextCfg,de=D.documentElement;\n" +
+            "const qa=(s)=>D.querySelectorAll?.(s)||[],rm=(s)=>qa(s).forEach((n)=>n.remove?.()),ra=(s)=>de&&s.split(',').forEach((a)=>de.removeAttribute?.(a));\n" +
+            "const P=(k)=>w['__agPrism'+k],dw=(s,p='')=>s.split(',').forEach((k)=>{T(()=>delete w[p+k]);T(()=>delete G[p+k]);});\n" +
+            "T(()=>(off(e?.telemetryModule)?(api.detachTelemetry?.(),P('Telemetry')?.destroy?.()):(P('Telemetry')?.sync?.(e),api.syncTelemetry?.())));\n" +
+            "T(()=>(off(e?.effortSliderModule)?P('EffortSlider')?.destroy?.():P('EffortSlider')?.sync?.(e)));\n" +
+            "if(off(e?.contextMenu))T(()=>P('ContextMenu')?.destroy?.());\n" +
+            "T(()=>P('InlineDiff')?.sync?.(e));\n" +
+            "T(()=>(e?.omniModule==='off'?P('Omni')?.destroy?.():P('Omni')?.sync?.(e,P('OmniServerMeta')||null)));\n" +
+            "if(e?.sidebarStudio!=='on'){T(()=>{P('Sidebar')?.sync?.(e,P('SidebarMeta')||null);P('Sidebar')?.destroy?.();delete w.__agPrismSidebar;});T(()=>ra('data-ag-prism-mode,data-ag-prism-chat-kind,data-ag-prism-chat-telemetry,data-ag-cs-space,data-ag-cs-space-palette,data-ag-cs-space-accent'));}\n" +
+            "else T(()=>P('Sidebar')?.sync?.(e,P('SidebarMeta')||null));\n" +
+            "if(off(e?.mascot)){T(()=>(w.__agPrismMascotHop||G.__agPrismMascotHop)?.dispose?.());T(()=>w.__agDualMascotRig?.dispose?.());T(()=>api.sync?.());T(()=>D.getElementById?.('ag-prism-mascot-hop-style')?.remove?.());T(()=>qa('.ag-cs-crab,.ag-cs-dual-stage,.ag-cs-crab-stage,.ag-cs-mascot-stage,.ag-v2-mascot-stage,.ag-v2-habitat-prop,.ag-prism-mascot-hop-layer').forEach((n)=>{T(()=>n.__agMascotApi?.dispose?.());n.remove?.();}));T(()=>qa('[data-ag-cs-crab-anchor]').forEach((n)=>n.removeAttribute?.('data-ag-cs-crab-anchor')));ra('data-ag-cs-has-crab,data-ag-cs-mascot-drag');dw('__agDualMascotRig,__agPrismMascotArt,__agPrismMascotHop');}\n" +
+            "if(e?.homeLayout&&e.homeLayout!=='studio')T(()=>{api.detachHomeStudio?.();D.getElementById?.('ag-prism-studio-v101-css')?.remove?.();rm('.ag-cs-home-panel-seat,.ag-cs-home-panel');ra('data-ag-prism-scope');dw('__agPrismHomeStudioPanel,__agHomeStudioPanel');});\n" +
+            "if(off(e?.periodicModelPicker))T(()=>{P('PeriodicStub')?.destroy?.();P('PeriodicPicker')?.destroy?.();ra('data-ag-prism-periodic-picker,data-ag-pp-open,data-ag-pp-holding');rm('#ag-prism-periodic-stub-css,#ag-prism-periodic-picker-css,#ag-prism-periodic-picker-root,.ag-pp-hold-ring,.ag-pp-mini-keycap');dw('PeriodicStub,PeriodicStubFactory,PeriodicPicker,PeriodicPickerFactory,Keyboard3D,PeriodicKeyboard3D,OledScreen,GrainAssets','__agPrism');dw('PendingOpen,FullLoaded,StubHash,AudioFx,ModelCatalog,HostBridge,OrchLiveBadge,MockHost,BentoUi,PbrGrainAssets,OledScreen,Keyboard3D,2dStyle,2dView,2dPicker','__agPeriodic');dw('__prismPickerMode');});\n" +
+            "T(()=>P('ProjectPartitions')?.[e?.projectPartitions==='on'||e?.projectPartitions===true?'sync':'destroy']?.(e));\n" +
+            "if(de){de.setAttribute('data-ag-prism-sidebar-studio',e&&e.sidebarStudio==='on'?'on':'off');}\n" +
+            "T(()=>{const pm=e&&e.performanceMode,bus=P('DomBus')||w.__agDomBus||G.__agDomBus;if(bus?.applyPerformanceMode)bus.applyPerformanceMode(pm,D,w);else if(de&&pm)de.setAttribute('data-ag-cs-perf-mode',pm==='eco'?'performance':pm==='auto'?'balanced':pm);P('ApplyIgnoreReducedMotion')?.(!!e?.ignoreReducedMotion);P('FontCustomizer')?.applyCustomFonts?.(e,D);});\n" +
+            "return{ok:true,refreshed:true,state:liveState};})()")
         return sb
     }
 
-    static func buildOmniClientExpression(baseDir: String, manifest: PluginManifest) -> String {
-        let omniPath = (baseDir as NSString).appendingPathComponent("vendor/omni-viewer/omni-client.js")
-        guard let clientSource = try? String(contentsOfFile: omniPath, encoding: .utf8), !clientSource.isEmpty else {
-            return ""
-        }
-        let config = readConfig(baseDir: baseDir, manifest: manifest)
-        let cfgJson = MiniJson.stringify(.object(config), pretty: false)
-        let hashJson = MiniJson.stringifyString(computeHash(clientSource))
-        var sb = ""
-        sb.reserveCapacity(clientSource.count + cfgJson.count + 1024)
-        sb.append(
-            "(() => {\n" +
-            "  const href = String((typeof location !== 'undefined' && location && location.href) || '');\n" +
-            "  const ttl = String((typeof document !== 'undefined' && document && document.title) || '').trim();\n" +
-            "  if (/^(?:untitled|launchpad)$/i.test(ttl) || /\\/launchpad(?:\\.html)?(?:[?#]|$)/i.test(href)) return { ok: false, skipped: true };\n" +
-            "  if (/^(devtools:|chrome:|chrome-extension:|edge:|about:|data:|blob:|plugin:)/i.test(href)) return { ok: false, skipped: true };\n" +
-            "  if (/^https?:\\/\\/(127\\.0\\.0\\.1|localhost|\\[::1\\])(?::\\d+)?\\/(?:viewer|sandbox|stream|api)(?:[/?#]|$)/i.test(href)) return { ok: false, skipped: true };\n" +
-            "  const bootCfg = "
-        )
-        sb.append(cfgJson)
-        sb.append(";\n  const nextHash = ")
-        sb.append(hashJson)
-        sb.append(
-            ";\n  const liveCfg = (window.__agPrism && typeof window.__agPrism.getState === 'function' && window.__agPrism.getState()?.cfg) || bootCfg;\n" +
-            "  const serverMeta = window.__agPrismOmniServerMeta || null;\n" +
-            "  const prev = window.__agPrismOmni;\n" +
-            "  const reused = Boolean(prev && prev.codeHash === nextHash && typeof prev.sync === 'function');\n" +
-            "  if (!reused) {\n    try { prev?.destroy?.(); } catch {}\n    "
-        )
-        sb.append(clientSource)
-        sb.append(
-            "\n    if (window.__agPrismOmni && typeof window.__agPrismOmni === 'object') { try { window.__agPrismOmni.codeHash = nextHash; } catch {} }\n" +
-            "  }\n  try { window.__agPrismOmni?.sync?.(liveCfg, serverMeta); } catch {}\n" +
-            "  if (liveCfg && liveCfg.omniModule === 'off') return { ok: true, status: 'disabled' };\n" +
-            "  return { ok: true, status: reused ? 'synced' : (window.__agPrismOmni ? 'mounted' : 'ready') };\n})()"
-        )
-        return sb
-    }
-
-    static let thoughtRemoveExpression: String = """
+    static let omniRemoveExpression: String = """
     (() => {
-      try { window.__agPrismThought?.destroy?.(); } catch {}
-      try { document.querySelectorAll?.('[data-testid="prism-thought-ai-config"]')?.forEach?.((el) => el.remove()); } catch {}
-      try { delete window.__agPrismThought; } catch {}
-      try { delete globalThis.__agPrismThought; } catch {}
-      try { delete window.__agPrismThoughtSettingsUi; } catch {}
-      try { delete globalThis.__agPrismThoughtSettingsUi; } catch {}
-      try {
-        const sec = document.getElementById?.('ag-cs-settings-sec') || document.getElementById?.('ag-prism-settings-sec');
-        if (sec) {
-          sec.__prismThoughtUiHandle = null;
-          sec.__prismMountThoughtUi?.();
-        }
-      } catch {}
+      try { window.__agPrismOmni?.destroy?.(); } catch {}
+      try { document.getElementById?.('ag-prism-omni-css')?.remove?.(); } catch {}
+      try { document.querySelectorAll?.('.ag-omni-menu,.ag-omni-toast')?.forEach?.((el) => el.remove()); } catch {}
+      try { delete window.__agPrismOmni; delete globalThis.__agPrismOmni; } catch {}
       return { ok: true, status: 'off' };
     })()
     """
 
-    static func shouldEnableThought(_ cfg: [String: JsonValue]?) -> Bool {
-        guard let cfg = cfg else { return false }
-        let reconciled = reconcileConfigAliases(cfg)
-        guard let rawStr = reconciled["thoughtTranslate"]?.stringValue else { return false }
-        let raw = rawStr.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        if raw.isEmpty || raw == "off" || raw == "false" || raw == "0" || raw == "none" {
-            return false
+    static func buildOmniClientExpression(baseDir: String, manifest: PluginManifest) -> String {
+        return buildOmniClientExpression(baseDir: baseDir, cfg: readConfig(baseDir: baseDir, manifest: manifest))
+    }
+
+    static func buildOmniClientExpression(baseDir: String, cfg: [String: JsonValue]?) -> String {
+        let config = reconcileConfigAliases(cfg ?? [:])
+        if isConfigOffValue(config, "omniModule") { return "" }
+        guard let omniPath = resolveSafePluginFile(baseDir: baseDir, relPath: "vendor/omni-viewer/omni-client.js"),
+              let clientSource = try? String(contentsOfFile: omniPath, encoding: .utf8), !clientSource.isEmpty else {
+            return ""
         }
-        return raw == "machine" || raw == "ai" || raw == "on" || raw == "auto"
+        let cfgJson = MiniJson.stringify(.object(config), pretty: false)
+        let hashJson = MiniJson.stringifyString(computeHash(clientSource))
+        var sb = ""
+        sb.reserveCapacity(clientSource.count + cfgJson.count + 1024)
+        sb.append("(() => {\nconst h=String((typeof location!=='undefined'&&location&&location.href)||''),t=String((typeof document!=='undefined'&&document&&document.title)||'').trim();\nif(/^(?:untitled|launchpad)$/i.test(t)||/\\/launchpad(?:\\.html)?(?:[?#]|$)/i.test(h)||/^(?:devtools|chrome(?:-extension)?|edge|about|data|blob|plugin):/i.test(h)||/^https?:\\/\\/(127\\.0\\.0\\.1|localhost|\\[::1\\])(?::\\d+)?\\/(?:viewer|sandbox|stream|api)(?:[/?#]|$)/i.test(h))return{ok:false,skipped:true};\nconst bootCfg=\(cfgJson),nextHash=\(hashJson);\nconst liveCfg=(window.__agPrism&&typeof window.__agPrism.getState==='function'&&window.__agPrism.getState()?.cfg)||bootCfg;\nconst serverMeta = window.__agPrismOmniServerMeta || null,prev=window.__agPrismOmni,reused=Boolean(prev&&prev.codeHash===nextHash&&typeof prev.sync==='function');\nif(!reused){try{prev?.destroy?.();}catch{}\n\(clientSource)\nif(window.__agPrismOmni&&typeof window.__agPrismOmni==='object'){try{window.__agPrismOmni.codeHash=nextHash;}catch{}}}\ntry{window.__agPrismOmni?.sync?.(liveCfg,serverMeta);}catch{}\nif(liveCfg&&liveCfg.omniModule==='off')return{ok:true,status:'disabled'};\nreturn{ok:true,status:reused?'synced':(window.__agPrismOmni?'mounted':'ready')};})()")
+        return sb
     }
 
     static func resolveSafePluginFile(baseDir: String, relPath: String) -> String? {
@@ -1944,133 +2006,22 @@ enum CdpHelper {
         return targetUrl.path
     }
 
-    static func buildThoughtExpression(baseDir: String, manifest: PluginManifest) -> String {
-        let config = readConfig(baseDir: baseDir, manifest: manifest)
-        return buildThoughtExpression(baseDir: baseDir, cfg: config)
-    }
-
     private static let subchannelHostGuardPrefix: String =
-        "(() => {\n" +
-        "  try { if (window.self !== window.top) return { ok: false, status: 'skipped-subframe' }; } catch { return { ok: false, status: 'skipped-subframe' }; }\n" +
-        "  const hasDomMarker = () => {\n" +
-        "    try {\n" +
-        "      if (document.body && document.body.classList && (document.body.classList.contains('theme-standalone') || document.body.classList.contains('monaco-workbench'))) return true;\n" +
-        "      return Boolean(typeof document.querySelector === 'function' && document.querySelector('.agy-shell, .agy-home, [data-testid=\"aux-pane-split\"], [data-testid=\"conversation-view\"], [data-testid=\"agent-input-box\"], [data-testid=\"model-selector-trigger\"], .monaco-workbench'));\n" +
-        "    } catch { return false; }\n" +
-        "  };\n" +
-        "  let needDomMarkerOnReady = false;\n" +
-        "  let isPlainHttpLocalhost = false;\n" +
-        "  try {\n" +
-        "    const loc = typeof window !== 'undefined' && window.location;\n" +
-        "    const href = loc && typeof loc.href === 'string' ? loc.href : '';\n" +
-        "    if (href) {\n" +
-        "      const low = href.toLowerCase();\n" +
-        "      if (low.startsWith('devtools://') || low.startsWith('data:') || low.startsWith('chrome:') || low.startsWith('chrome-extension:') || low.startsWith('edge:') || low.startsWith('blob:') || low.startsWith('plugin:')) return { ok: false, status: 'skipped-non-host' };\n" +
-        "      if (low.startsWith('vscode-file://') || low.startsWith('app://') || low.startsWith('about:')) {\n" +
-        "        const ttl = String(document.title || '').trim();\n" +
-        "        if (/^(?:untitled|launchpad)$/i.test(ttl) || /\\/launchpad(?:\\.html)?(?:[?#]|$)/i.test(low)) return { ok: false, status: 'skipped-non-host' };\n" +
-        "      }\n" +
-        "      if (low.startsWith('http:') || low.startsWith('https:')) {\n" +
-        "        const m = /^(https?):\\/\\/(127\\.0\\.0\\.1|localhost|\\[::1\\])(?::\\d+)?(\\/[^?#]*)?(?:[?#]|$)/i.exec(href);\n" +
-        "        if (!m) return { ok: false, status: 'skipped-non-host' };\n" +
-        "        const pathname = (m[3] || '/').toLowerCase();\n" +
-        "        if (/^\\/(?:viewer(?:\\/|$)|sandbox(?:\\/|$)|stream(?:\\/|$)|api(?:\\/|$))/.test(pathname)) return { ok: false, status: 'skipped-non-host' };\n" +
-        "        if (!hasDomMarker()) {\n" +
-        "          isPlainHttpLocalhost = m[1].toLowerCase() === 'http';\n" +
-        "          const rs = String(document.readyState || '');\n" +
-        "          if (isPlainHttpLocalhost) { if (rs === 'loading') needDomMarkerOnReady = true; else return { ok: false, status: 'skipped-non-host' }; }\n" +
-        "          else if (!/\\bantigravity\\b/i.test(String(document.title || ''))) { if (rs === 'loading') needDomMarkerOnReady = true; else return { ok: false, status: 'skipped-non-host' }; }\n" +
-        "        }\n" +
-        "      }\n" +
-        "    }\n" +
-        "  } catch {}\n"
-
-    static func buildThoughtExpression(baseDir: String, cfg: [String: JsonValue]?) -> String {
-        guard shouldEnableThought(cfg), let rawCfg = cfg else { return "" }
-        guard let clientPath = resolveSafePluginFile(baseDir: baseDir, relPath: "vendor/thought-translator/thought-client.js"),
-              let settingsUiPath = resolveSafePluginFile(baseDir: baseDir, relPath: "vendor/thought-translator/thought-settings-ui.js"),
-              let rawClientSource = try? String(contentsOfFile: clientPath, encoding: .utf8), !rawClientSource.isEmpty,
-              let settingsUiSource = try? String(contentsOfFile: settingsUiPath, encoding: .utf8), !settingsUiSource.isEmpty else {
-            return ""
-        }
-        let verbsSource = resolveSafePluginFile(baseDir: baseDir, relPath: "vendor/thought-translator/tool-step-verbs.js").flatMap { try? String(contentsOfFile: $0, encoding: .utf8) } ?? ""
-        let clientSource = verbsSource.isEmpty ? rawClientSource : (verbsSource + ";\n" + rawClientSource)
-        var bootCfg = reconcileConfigAliases(rawCfg)
-        let rawMode = (bootCfg["thoughtTranslate"]?.stringValue ?? "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        bootCfg["thoughtTranslate"] = .string(rawMode == "machine" ? "machine" : "ai")
-        let bootCfgJson = MiniJson.stringify(.object(bootCfg), pretty: false)
-        let codeHash = computeHash(clientSource + "\n" + settingsUiSource)
-        let hashJson = MiniJson.stringifyString(codeHash)
-
-        var sb = ""
-        sb.reserveCapacity(clientSource.count + settingsUiSource.count + bootCfgJson.count + 3072)
-        sb.append(subchannelHostGuardPrefix)
-        sb.append(
-            "  const getSettingsSec = () => { try { return document.getElementById?.('ag-cs-settings-sec') || document.getElementById?.('ag-prism-settings-sec') || null; } catch { return null; } };\n" +
-            "  const cleanupThought = () => {\n" +
-            "    try { window.__agPrismThought?.destroy?.(); } catch {}\n" +
-            "    try { document.querySelectorAll?.('[data-testid=\"prism-thought-ai-config\"]')?.forEach?.((el) => el.remove()); } catch {}\n" +
-            "    try { delete window.__agPrismThought; delete globalThis.__agPrismThought; delete window.__agPrismThoughtSettingsUi; delete globalThis.__agPrismThoughtSettingsUi; } catch {}\n" +
-            "    try { const sec = getSettingsSec(); if (sec) { sec.__prismThoughtUiHandle = null; sec.__prismMountThoughtUi?.(); } } catch {}\n" +
-            "  };\n" +
-            "  const getLiveCfg = () => { try { const st = window.__agPrism?.getState?.(); return st && st.cfg && typeof st.cfg === 'object' ? st.cfg : null; } catch { return null; } };\n" +
-            "  const bootCfg = "
-        )
-        sb.append(bootCfgJson)
-        sb.append(
-            ";\n  const initialLiveCfg = getLiveCfg();\n" +
-            "  if (initialLiveCfg && initialLiveCfg.thoughtTranslate === 'off') { cleanupThought(); return { ok: true, status: 'off', skippedByLiveCfg: true }; }\n" +
-            "  const targetHash = "
-        )
-        sb.append(hashJson)
-        sb.append(
-            ";\n  const mountOrReuse = () => {\n" +
-            "    if (needDomMarkerOnReady && !hasDomMarker() && (isPlainHttpLocalhost || !/\\bantigravity\\b/i.test(String(document.title || '')))) return { ok: false, status: 'skipped-non-host' };\n" +
-            "    const liveCfg = getLiveCfg();\n" +
-            "    if (liveCfg && liveCfg.thoughtTranslate === 'off') { cleanupThought(); return { ok: true, status: 'off', skippedByLiveCfg: true }; }\n" +
-            "    const effectiveCfg = liveCfg || bootCfg;\n" +
-            "    const existingThought = window.__agPrismThought;\n" +
-            "    const existingUi = window.__agPrismThoughtSettingsUi || globalThis.__agPrismThoughtSettingsUi;\n" +
-            "    if (existingThought && existingThought.__prismCodeHash === targetHash && existingUi && existingUi.__prismCodeHash === targetHash) {\n" +
-            "      try { existingThought.sync?.(effectiveCfg); } catch {}\n" +
-            "      try { window.__agPrism?.syncAbsorbed?.(); } catch {}\n" +
-            "      try { getSettingsSec()?.__prismMountThoughtUi?.(); } catch {}\n" +
-            "      return { ok: true, reused: true, codeHash: targetHash };\n" +
-            "    }\n" +
-            "    cleanupThought();\n    ;"
-        )
-        sb.append(clientSource)
-        sb.append(";\n    ;")
-        sb.append(settingsUiSource)
-        sb.append(
-            ";\n    const mountedThought = window.__agPrismThought || globalThis.__agPrismThought;\n" +
-            "    const mountedUi = window.__agPrismThoughtSettingsUi || globalThis.__agPrismThoughtSettingsUi;\n" +
-            "    if (mountedThought && typeof mountedThought === 'object') { mountedThought.__prismCodeHash = targetHash; try { window.__agPrismThought = mountedThought; } catch {} try { globalThis.__agPrismThought = mountedThought; } catch {} }\n" +
-            "    if (mountedUi && typeof mountedUi === 'object') { mountedUi.__prismCodeHash = targetHash; try { window.__agPrismThoughtSettingsUi = mountedUi; } catch {} try { globalThis.__agPrismThoughtSettingsUi = mountedUi; } catch {} }\n" +
-            "    try { mountedThought?.sync?.(effectiveCfg); } catch {}\n" +
-            "    try { window.__agPrism?.syncAbsorbed?.(); } catch {}\n" +
-            "    try { getSettingsSec()?.__prismMountThoughtUi?.(); } catch {}\n" +
-            "    return { ok: true, status: 'mounted', codeHash: targetHash };\n" +
-            "  };\n" +
-            "  if ((needDomMarkerOnReady || !document.documentElement) && typeof document.addEventListener === 'function') {\n" +
-            "    document.addEventListener('DOMContentLoaded', () => { try { mountOrReuse(); } catch {} }, { once: true });\n" +
-            "    return { ok: true, status: 'deferred', codeHash: targetHash };\n" +
-            "  }\n" +
-            "  return mountOrReuse();\n})()"
-        )
-        return sb
-    }
+        "(() => {\ntry{if(window.self!==window.top)return{ok:false,status:'skipped-subframe'};}catch{return{ok:false,status:'skipped-subframe'};}\n" +
+        "const hasDomMarker=()=>{try{const c=document.body?.classList;if(c&&(c.contains('theme-standalone')||c.contains('monaco-workbench')))return true;return Boolean(typeof document.querySelector==='function'&&document.querySelector('.agy-shell,.agy-home,[data-testid=\"aux-pane-split\"],[data-testid=\"conversation-view\"],[data-testid=\"agent-input-box\"],[data-testid=\"model-selector-trigger\"],.monaco-workbench'));}catch{return false;}};\n" +
+        "let needDomMarkerOnReady=false,isPlainHttpLocalhost=false;\n" +
+        "try{const href=(typeof window!=='undefined'&&window.location&&typeof window.location.href==='string')?window.location.href:'';if(href){const low=href.toLowerCase();\n" +
+        "if(/^(?:devtools:\\/\\/|(?:data|chrome(?:-extension)?|edge|blob|plugin):)/.test(low))return{ok:false,status:'skipped-non-host'};\n" +
+        "if(/^(?:vscode-file|app):\\/\\/|^about:/.test(low)&&(/^(?:untitled|launchpad)$/i.test(String(document.title||'').trim())||/\\/launchpad(?:\\.html)?(?:[?#]|$)/i.test(low)))return{ok:false,status:'skipped-non-host'};\n" +
+        "if(/^https?:/.test(low)){const m=/^(https?):\\/\\/(127\\.0\\.0\\.1|localhost|\\[::1\\])(?::\\d+)?(\\/[^?#]*)?(?:[?#]|$)/i.exec(href);if(!m||/^\\/(?:viewer|sandbox|stream|api)(?:\\/|$)/i.test(m[3]||'/'))return{ok:false,status:'skipped-non-host'};\n" +
+        "if(!hasDomMarker()){isPlainHttpLocalhost=m[1].length<5;const rs=String(document.readyState||'');if(isPlainHttpLocalhost||!/\\bantigravity\\b/i.test(String(document.title||''))){if(rs==='loading')needDomMarkerOnReady=true;else return{ok:false,status:'skipped-non-host'};}}}}}catch{}\n"
 
     static let inlineDiffRemoveExpression: String = """
     (() => {
       try { window.__agPrismInlineDiff?.destroy?.(); } catch {}
       try { document.getElementById?.('ag-prism-inline-diff-css')?.remove?.(); } catch {}
       try { document.querySelectorAll?.('.ag-cs-inline-diff-box, .ag-cs-diff-ctx-menu')?.forEach?.((el) => el.remove()); } catch {}
-      try { delete window.__agPrismInlineDiff; } catch {}
-      try { delete globalThis.__agPrismInlineDiff; } catch {}
-      try { delete window.__agPrismInlineDiffFactory; } catch {}
-      try { delete globalThis.__agPrismInlineDiffFactory; } catch {}
-      try { delete window.__agPrismInlineDiffResolve; } catch {}
+      try { delete window.__agPrismInlineDiff; delete globalThis.__agPrismInlineDiff; delete window.__agPrismInlineDiffFactory; delete globalThis.__agPrismInlineDiffFactory; delete window.__agPrismInlineDiffResolve; delete window.__agPrismResolveInlineDiff; delete globalThis.__agPrismResolveInlineDiff; } catch {}
       return { ok: true, status: 'off' };
     })()
     """
@@ -2081,11 +2032,12 @@ enum CdpHelper {
     }
 
     static func buildInlineDiffExpression(baseDir: String, cfg: [String: JsonValue]?) -> String {
+        let bootCfg = reconcileConfigAliases(cfg ?? [:])
+        if isConfigOffValue(bootCfg, "inlineDiffModule") { return "" }
         guard let clientPath = resolveSafePluginFile(baseDir: baseDir, relPath: "vendor/inline-diff/inline-diff-client.js"),
               let clientSource = try? String(contentsOfFile: clientPath, encoding: .utf8), !clientSource.isEmpty else {
             return ""
         }
-        let bootCfg = reconcileConfigAliases(cfg ?? [:])
         let bootCfgJson = MiniJson.stringify(.object(bootCfg), pretty: false)
         let codeHash = computeHash(clientSource)
         let hashJson = MiniJson.stringifyString(codeHash)
@@ -2094,44 +2046,29 @@ enum CdpHelper {
         sb.reserveCapacity(clientSource.count + bootCfgJson.count + 2560)
         sb.append(subchannelHostGuardPrefix)
         sb.append(
-            "  const cleanupInlineDiff = () => {\n" +
-            "    try { (window.__agPrismInlineDiff || globalThis.__agPrismInlineDiff)?.destroy?.(); } catch {}\n" +
-            "    try { document.getElementById?.('ag-prism-inline-diff-css')?.remove?.(); } catch {}\n" +
-            "    try { document.querySelectorAll?.('.ag-cs-inline-diff-box, .ag-cs-diff-ctx-menu')?.forEach?.((el) => el.remove()); } catch {}\n" +
-            "    try { delete window.__agPrismInlineDiff; delete globalThis.__agPrismInlineDiff; delete window.__agPrismInlineDiffFactory; delete globalThis.__agPrismInlineDiffFactory; delete window.__agPrismInlineDiffResolve; } catch {}\n" +
-            "  };\n" +
-            "  const getLiveCfg = () => { try { const st = window.__agPrism?.getState?.(); return st && st.cfg && typeof st.cfg === 'object' ? st.cfg : null; } catch { return null; } };\n" +
-            "  const bootCfg = "
+            "const cleanupInlineDiff=()=>{try{(window.__agPrismInlineDiff||globalThis.__agPrismInlineDiff)?.destroy?.();}catch{}try{document.getElementById?.('ag-prism-inline-diff-css')?.remove?.();}catch{}try{document.querySelectorAll?.('.ag-cs-inline-diff-box, .ag-cs-diff-ctx-menu')?.forEach?.((el)=>el.remove());}catch{}try{delete window.__agPrismInlineDiff;delete globalThis.__agPrismInlineDiff;delete window.__agPrismInlineDiffFactory;delete globalThis.__agPrismInlineDiffFactory;delete window.__agPrismInlineDiffResolve;delete window.__agPrismResolveInlineDiff;delete globalThis.__agPrismResolveInlineDiff;}catch{}};\n" +
+            "const getLiveCfg=()=>{try{const st=window.__agPrism?.getState?.();return st&&st.cfg&&typeof st.cfg==='object'?st.cfg:null;}catch{return null;}};\n" +
+            "const bootCfg="
         )
         sb.append(bootCfgJson)
-        sb.append(";\n  const targetHash = ")
+        sb.append(";\nconst targetHash = ")
         sb.append(hashJson)
         sb.append(
-            ";\n  const mountOrReuse = () => {\n" +
-            "    if (needDomMarkerOnReady && !hasDomMarker() && (isPlainHttpLocalhost || !/\\bantigravity\\b/i.test(String(document.title || '')))) return { ok: false, status: 'skipped-non-host' };\n" +
-            "    const effectiveCfg = getLiveCfg() || bootCfg;\n" +
-            "    const existing = window.__agPrismInlineDiff || globalThis.__agPrismInlineDiff;\n" +
-            "    if (existing && !existing.getDebugState?.()?.destroyed && existing.__prismCodeHash === targetHash && typeof existing.sync === 'function') {\n" +
-            "      try { existing.sync(effectiveCfg); } catch {}\n" +
-            "      return { ok: true, reused: true, codeHash: targetHash };\n" +
-            "    }\n" +
-            "    cleanupInlineDiff();\n    ;"
+            ";\nconst mountOrReuse=()=>{\n" +
+            "if(needDomMarkerOnReady&&!hasDomMarker()&&(isPlainHttpLocalhost||!/\\bantigravity\\b/i.test(String(document.title||''))))return{ok:false,status:'skipped-non-host'};\n" +
+            "const effectiveCfg=getLiveCfg()||bootCfg,existing=window.__agPrismInlineDiff||globalThis.__agPrismInlineDiff;\n" +
+            "if(existing&&!existing.getDebugState?.()?.destroyed&&existing.__prismCodeHash===targetHash&&typeof existing.sync==='function'){try{existing.sync(effectiveCfg);}catch{}return{ok:true,reused:true,codeHash:targetHash};}\n" +
+            "cleanupInlineDiff();\n;"
         )
         sb.append(clientSource)
         sb.append(
-            ";\n    let mounted = window.__agPrismInlineDiff || globalThis.__agPrismInlineDiff;\n" +
-            "    const factory = window.__agPrismInlineDiffFactory || globalThis.__agPrismInlineDiffFactory;\n" +
-            "    if (!mounted && typeof factory === 'function') { try { mounted = factory({ window, document }); } catch {} }\n" +
-            "    if (mounted && typeof mounted === 'object') { mounted.__prismCodeHash = targetHash; try { window.__agPrismInlineDiff = mounted; } catch {} try { globalThis.__agPrismInlineDiff = mounted; } catch {} }\n" +
-            "    if (typeof factory === 'function') { try { window.__agPrismInlineDiffFactory = factory; } catch {} try { globalThis.__agPrismInlineDiffFactory = factory; } catch {} }\n" +
-            "    try { mounted?.sync?.(effectiveCfg); } catch {}\n" +
-            "    return { ok: true, status: 'mounted', codeHash: targetHash };\n" +
-            "  };\n" +
-            "  if ((needDomMarkerOnReady || !document.documentElement) && typeof document.addEventListener === 'function') {\n" +
-            "    document.addEventListener('DOMContentLoaded', () => { try { mountOrReuse(); } catch {} }, { once: true });\n" +
-            "    return { ok: true, status: 'deferred', codeHash: targetHash };\n" +
-            "  }\n" +
-            "  return mountOrReuse();\n})()"
+            ";\nlet mounted=window.__agPrismInlineDiff||globalThis.__agPrismInlineDiff;const factory=window.__agPrismInlineDiffFactory||globalThis.__agPrismInlineDiffFactory;\n" +
+            "if(!mounted&&typeof factory==='function'){try{mounted=factory({window,document});}catch{}}\n" +
+            "if(mounted&&typeof mounted==='object'){mounted.__prismCodeHash=targetHash;try{window.__agPrismInlineDiff=mounted;globalThis.__agPrismInlineDiff=mounted;}catch{}}\n" +
+            "if(typeof factory==='function'){try{window.__agPrismInlineDiffFactory=factory;globalThis.__agPrismInlineDiffFactory=factory;}catch{}}\n" +
+            "try{mounted?.sync?.(effectiveCfg);}catch{}return{ok:true,status:'mounted',codeHash:targetHash};};\n" +
+            "if((needDomMarkerOnReady||!document.documentElement)&&typeof document.addEventListener==='function'){document.addEventListener('DOMContentLoaded',()=>{try{mountOrReuse();}catch{}},{once:true});return{ok:true,status:'deferred',codeHash:targetHash};}\n" +
+            "return mountOrReuse();})()"
         )
         return sb
     }
@@ -2142,6 +2079,7 @@ enum CdpHelper {
         let css = try String(contentsOfFile: cssPath, encoding: .utf8)
         let bundle = try readRuntimeBundle(baseDir: baseDir, manifest: manifest)
         let codeHash = computeHash(bundle)
+        let cssHash = computeHash(css)
 
         var initCfg = config
         initCfg["binding"] = .string(manifest.settingBinding)
@@ -2149,140 +2087,46 @@ enum CdpHelper {
         initCfg["__fromFile"] = .bool(true)
         let pmAuto = resolvePerfModeAutoTag(baseDir: baseDir)
         if pmAuto > 0 { initCfg["__pmAuto"] = .int(Int64(pmAuto)) }
+        initCfg["__uiSlice"] = buildCh1RuntimeUiSlice(initCfg, pmAuto: pmAuto)
 
         let styleIdJson = MiniJson.stringifyString(manifest.styleId)
         let verJson = MiniJson.stringifyString(manifest.version)
+        let cssHashJson = MiniJson.stringifyString(cssHash)
+        let codeHashJson = MiniJson.stringifyString(codeHash)
         var sb = ""
-        sb.reserveCapacity(css.count + bundle.count + 4608)
-        sb.append("(() => {\n    const css = ")
+        sb.reserveCapacity(css.count + bundle.count + 6144)
+        sb.append("(() => {\nconst W=window,D=document,G=globalThis,css=")
         sb.append(MiniJson.stringifyString(css))
-        sb.append(
-            ";\n    const migrateLegacyStorage = () => {\n      try {\n" +
-            "        if (typeof localStorage === 'undefined' || !localStorage) return;\n" +
-            "        const legacyRaw = localStorage.getItem('ag-claude-style:config');\n" +
-            "        const v3Raw = localStorage.getItem('agClaudeStyle.settings.v3');\n" +
-            "        const prismRaw = localStorage.getItem('ag-prism:config');\n" +
-            "        if (!prismRaw && (legacyRaw || v3Raw)) localStorage.setItem('ag-prism:config', legacyRaw || v3Raw);\n" +
-            "        if (!v3Raw && (prismRaw || legacyRaw)) localStorage.setItem('agClaudeStyle.settings.v3', prismRaw || legacyRaw);\n" +
-            "      } catch {}\n    };\n" +
-            "    const cleanupLegacyResidue = () => {\n" +
-            "      try { const oldStyle = document.getElementById('ag-claude-style-css'); if (oldStyle) oldStyle.remove(); } catch {}\n" +
-            "      try { const oldApi = window.__agClaudeStyle; if (oldApi && (!window.__agPrism || Number(oldApi.version) <= 2)) { if (typeof oldApi.destroy === 'function') oldApi.destroy(); delete window.__agClaudeStyle; } } catch {}\n" +
-            "    };\n    const stripForeignMount = () => {\n" +
-            "      try { window.__agPrismTelemetry?.destroy?.(); } catch {}\n" +
-            "      try { window.__agPrismEffortSlider?.destroy?.(); } catch {}\n" +
-            "      try { window.__agPrismThought?.destroy?.(); } catch {}\n" +
-            "      try { document.querySelectorAll?.('[data-testid=\"prism-thought-ai-config\"]')?.forEach?.((el) => el.remove()); } catch {}\n" +
-            "      try { window.__agPrismInlineDiff?.destroy?.(); } catch {}\n" +
-            "      try { document.querySelectorAll?.('.ag-cs-inline-diff-box, .ag-cs-diff-ctx-menu')?.forEach?.((el) => el.remove()); } catch {}\n" +
-            "      try { window.__agPrismOmni?.destroy?.(); } catch {}\n" +
-            "      try { window.__agPrismContextMenu?.destroy?.(); } catch {}\n" +
-            "      try { document.querySelectorAll?.('.ag-cs-ctx-menu, .ag-cs-ctx-toast')?.forEach?.((el) => el.remove()); } catch {}\n" +
-            "      try { window.__agPrismHostI18n?.destroy?.(); document.documentElement?.removeAttribute?.('data-ag-prism-host-i18n'); } catch {}\n" +
-            "      try { document.documentElement?.removeAttribute?.('data-ag-cs-model-menu'); document.querySelectorAll?.('[data-ag-cs-aux-dual],[data-ag-cs-model-overlay]').forEach((el) => { el.removeAttribute('data-ag-cs-aux-dual'); el.removeAttribute('data-ag-cs-model-overlay'); }); } catch {}\n" +
-            "      try { window.__agPrism?.destroy?.(); } catch {}\n      try { document.getElementById("
-        )
-        sb.append(styleIdJson)
-        sb.append(
-            ")?.remove(); } catch {}\n" +
-            "      try { document.getElementById('ag-claude-style-css')?.remove(); } catch {}\n" +
-            "      try { document.getElementById('ag-prism-settings-v101-css')?.remove(); } catch {}\n" +
-            "      try { document.getElementById('ag-prism-omni-css')?.remove(); } catch {}\n" +
-            "      try { document.getElementById('ag-prism-inline-diff-css')?.remove(); } catch {}\n" +
-            "      try { if (document.documentElement) document.documentElement.removeAttribute('data-ag-prism'); } catch {}\n" +
-            "      try { delete window.__agPrismThought; delete globalThis.__agPrismThought; delete window.__agPrismThoughtSettingsUi; delete globalThis.__agPrismThoughtSettingsUi; delete window.__agPrismInlineDiff; delete globalThis.__agPrismInlineDiff; delete window.__agPrismInlineDiffFactory; delete globalThis.__agPrismInlineDiffFactory; delete window.__agPrismInlineDiffResolve; delete window.__agPrismOmni; delete window.__agPrismContextMenu; delete globalThis.__agPrismContextMenu; delete window.__agPrism; delete window.__agClaudeStyle; } catch {}\n"
-        )
+        sb.append(",I=\(styleIdJson),V=\(verJson),KH=\(cssHashJson),L='ag-claude-style-css',U='Sidecar daemon offline';\n" +
+        "const f=(v)=>typeof v==='function',S=(v)=>typeof v==='string',O=(v)=>!!(v&&typeof v==='object'),T=(x)=>{try{return x();}catch{}};\n" +
+        "const p=(s)=>s.split(','),j=(s,h)=>p(s).map(h),g=(i)=>D.getElementById?.(i),Q=(s)=>D.querySelectorAll?.(s)||[],q=(s)=>T(()=>D.querySelector(s)),M=()=>W.__agPrismCssMgr;\n" +
+        "const mig=()=>T(()=>{if(typeof localStorage==='undefined'||!localStorage)return;const a=localStorage.getItem('ag-claude-style:config'),b=localStorage.getItem('agClaudeStyle.settings.v3'),c=localStorage.getItem('ag-prism:config');if(!c&&(a||b))localStorage.setItem('ag-prism:config',a||b);if(!b&&(c||a))localStorage.setItem('agClaudeStyle.settings.v3',c||a);});\n" +
+        "const clr=()=>{T(()=>g(L)?.remove());T(()=>{const o=W.__agClaudeStyle;if(o&&(!W.__agPrism||Number(o.version)<=2)){f(o.destroy)&&o.destroy();delete W.__agClaudeStyle;}});};\n" +
+        "const stripForeignMount = () => {\n" +
+        "T(()=>W.__agPrismRippleWorker?.disposeAll?.());T(()=>window.__agPrismTelemetry?.destroy?.());T(()=>window.__agPrismEffortSlider?.destroy?.());T(()=>window.__agPrismThought?.destroy?.());T(()=>window.__agPrismOmni?.destroy?.());T(()=>window.__agPrismContextMenu?.destroy?.());j('__agPrismInlineDiff,__agPrismHostI18n,__agPrismSwarmI18n,__agPrismPeriodicStub,__agPrismPeriodicPicker,__agPrismProjectPartitions,__agPrismCssMgr',(k)=>T(()=>W[k]?.destroy?.()));T(()=>window.__agPrism?.destroy?.());T(()=>{const de=D.documentElement;j('data-ag-prism,data-ag-prism-host-i18n,data-ag-prism-swarm-i18n,data-ag-prism-thought-view,data-ag-prism-periodic-picker,data-ag-pp-open,data-ag-cs-model-menu',(a)=>de?.removeAttribute?.(a));j('data-ag-cs-aux-dual,data-ag-cs-model-overlay',(a)=>Q('['+a+']').forEach((n)=>n.removeAttribute(a)));Q('[data-testid=\"prism-thought-ai-config\"],[data-testid=\"prism-thought-general-config\"],.ag-cs-ctx-menu,.ag-cs-ctx-toast,.ag-cs-inline-diff-box,.ag-cs-diff-ctx-menu,.ag-pp-hold-ring,.ag-pp-mini-keycap').forEach((n)=>n.remove());});j('__agPrismRepoBridge,__agPrismUsageBridge,__agPrismOmniBridge',(k)=>T(()=>W[k]?.dispose?.()));[I,L,...p('ag-prism-settings-v101-css,ag-prism-studio-v101-css,ag-prism-omni-css,ag-prism-inline-diff-css,ag-prism-periodic-stub-css,ag-prism-periodic-picker-css')].map((id)=>T(()=>g(id)?.remove()));j('__agPrismCssMgr,__agPrismPeriodicStub,__agPrismPeriodicStubFactory,__agPeriodicPendingOpen,__agPeriodicFullLoaded,__agPeriodicStubHash,__agPrismHostI18n,__agPrismSwarmI18n,__agPrismSwarmI18nFactory,__agPrismThought,__agPrismToolStepVerbs,__agPrismThoughtSettingsUi,__agPrismInlineDiff,__agPrismInlineDiffFactory,__agPrismInlineDiffResolve,__agPrismResolveInlineDiff,__agPrismContextMenu,__agClaudeStyle',(k)=>{T(()=>delete W[k]);T(()=>delete G[k]);});j(',Factory,Ui,Host',(x)=>{const k='__agPrismProjectPartitions'+x;T(()=>delete W[k]);T(()=>delete G[k]);});T(()=>{delete window.__agPrismOmni;delete globalThis.__agPrismOmni;delete window.__agPrism;delete globalThis.__agPrism;});\n")
         sb.append("    };\n")
         sb.append(
-            "    const hasDomWorkbenchMarkers = () => {\n      try {\n" +
-            "        if (!document || !document.documentElement) return false;\n" +
-            "        if (document.querySelector('.agy-shell, .monaco-workbench, .antigravity-agent-side-panel, [data-testid=\"conversation-view\"], [data-testid=\"agent-view\"]')) return true;\n" +
-            "        return Boolean(window.__agPrismSetting || window.__agPrismMetricsCall || window.__agPrismThoughtCall || window.__agPrismUsageCall);\n" +
-            "      } catch { return false; }\n    };\n    const checkHostIdentity = () => {\n      try {\n" +
-            "        const href = String((typeof location !== 'undefined' && location && location.href) || '');\n" +
-            "        const lowUrl = href.toLowerCase();\n        if (!lowUrl) return 'defer';\n" +
-            "        if (/^(devtools:|data:|about:|chrome:|chrome-extension:|edge:|blob:|plugin:)/.test(lowUrl)) return 'reject';\n" +
-            "        const title = String((document && document.title) || '').trim();\n" +
-            "        if (/^(?:untitled|launchpad)$/i.test(title) || /\\/launchpad(?:\\.html)?(?:[?#]|$)/i.test(lowUrl)) return 'reject';\n" +
-            "        if (lowUrl.startsWith('vscode-file://') || lowUrl.startsWith('app://')) return 'allow';\n" +
-            "        if (lowUrl.startsWith('file://')) return (lowUrl.includes('workbench') || lowUrl.includes('antigravity') || title.toLowerCase().includes('antigravity') || hasDomWorkbenchMarkers()) ? 'allow' : 'reject';\n" +
-            "        if (/^https?:\\/\\/(127\\.0\\.0\\.1|localhost|\\[::1\\])(?::\\d+)?\\/(?:viewer|sandbox|stream|api)(?:[/?#]|$)/i.test(lowUrl)) return 'reject';\n" +
-            "        if (!/^https?:\\/\\/(127\\.0\\.0\\.1|localhost|\\[::1\\])(?::\\d+)?(?:[/?#]|$)/i.test(lowUrl)) return 'reject';\n" +
-            "        if (title.toLowerCase().includes('antigravity') || hasDomWorkbenchMarkers()) return 'allow';\n" +
-            "        if (lowUrl.startsWith('https://') && (!title || title.toLowerCase().startsWith('127.0.0.1'))) return 'allow';\n" +
-            "        if (document.readyState !== 'complete') return 'defer';\n        return 'reject';\n" +
-            "      } catch { return 'reject'; }\n    };\n    const applyStyle = () => {\n" +
-            "      const targetParent = document.head || document.documentElement;\n      if (!targetParent) return;\n" +
-            "      cleanupLegacyResidue();\n      let style = document.getElementById("
-        )
-        sb.append(styleIdJson)
-        sb.append(");\n      if (!style) { style = document.createElement('style'); style.id = ")
-        sb.append(styleIdJson)
-        sb.append(
-            "; }\n      if (style.textContent !== css) { style.textContent = css; style.removeAttribute?.('data-ag-cs-flat'); }\n" +
-            "      if (style.parentNode !== targetParent || targetParent.lastElementChild !== style) targetParent.appendChild(style);\n" +
-            "    };\n\n    let status = 'ok';\n    let mounted = false;\n    let hostGateTimer = null;\n    let hostGateAttempts = 0;\n" +
-            "    const mount = () => {\n      if (mounted || !document.documentElement) return;\n" +
-            "      const verdict = checkHostIdentity();\n" +
-            "      if (verdict === 'reject') { status = 'skipped-non-host'; stripForeignMount(); return; }\n" +
-            "      if (verdict === 'defer') {\n        status = 'deferred-host-check';\n" +
-            "        if (!hostGateTimer && hostGateAttempts < 20) { hostGateAttempts += 1; hostGateTimer = setTimeout(() => { hostGateTimer = null; mount(); }, 150); }\n" +
-            "        else if (hostGateAttempts >= 20) { status = 'skipped-non-host'; stripForeignMount(); }\n        return;\n      }\n" +
-            "      mounted = true;\n      status = 'ok';\n      try {\n        cleanupLegacyResidue();\n" +
-            "        if (!window.__agPrismRepoBridge) {\n" +
-            "          const fn = (a) => Promise.resolve({ ok: false, offline: true, action: typeof a === 'string' ? a : (a && a.action) || 'status', noRemote: true, hasRemote: false, branch: 'local', commit: "
-        )
-        sb.append(verJson)
-        sb.append(", shortHash: ")
-        sb.append(verJson)
-        sb.append(
-            " });\n          fn.call = fn; fn.request = fn; fn.status = () => fn('status'); fn.pull = () => fn('pull'); fn.sync = () => fn('pull'); fn.resolve = () => {};\n" +
-            "          window.__agPrismRepoBridge = fn;\n        }\n" +
-            "        if (document.head) applyStyle();\n        else document.addEventListener('DOMContentLoaded', applyStyle, { once: true });\n        const bootCfg = "
-        )
+        "const eCss=()=>{const v=M();if(v&&v.cssHash===KH&&!v._disposed)return v;T(()=>v?.destroy?.());const C=W.CSSStyleSheet||(f(G.CSSStyleSheet)?G.CSSStyleSheet:null),BA='data-ag-cs-adopted',u=()=>f(D.adoptedStyleSheets?.[Symbol.iterator]),canA=()=>!!T(()=>C&&f(C.prototype?.replaceSync)&&u()),ls=()=>Array.from(D.adoptedStyleSheets);let sh=null;const det=()=>{sh&&u()&&T(()=>{D.adoptedStyleSheets=ls().filter((s)=>s!==sh);});},put=(t,ad)=>{const r=D.head||D.documentElement;if(!r)return;let style=g(I);if(!style){style=D.createElement('style');style.id=I;}const sa=(x,y)=>{style.getAttribute?.(x)!==y&&style.setAttribute?.(x,y);};if(ad){style.textContent&&(style.textContent='');sa(BA,'1');}else{style.hasAttribute?.(BA)&&style.removeAttribute?.(BA);if(style.textContent!==t){style.textContent=t;style.removeAttribute?.('data-ag-cs-flat');}}sa('data-ag-cs-css-hash',KH);sa('data-ag-cs-flat',KH+':'+(ad?0:t.length));(style.parentNode!==r||(!ad&&r.lastElementChild!==style))&&r.appendChild(style);},m={cssHash:KH,singlePack:!0,_disposed:!1,sync(){if(m._disposed)return m;const ad=canA();m.mode=ad?'adopted':'style';m.activeKeys=['all'];m.activeBytes=css.length;if(ad){if(!sh){sh=new C();sh.replaceSync(css);}const xs=ls();xs.includes(sh)||(D.adoptedStyleSheets=xs.concat(sh));put('',!0);}else{det();put(css,!1);}return m;},destroy(o){if(m._disposed)return;m._disposed=!0;det();sh=null;m.activeKeys=[];m.activeBytes=0;T(()=>{const s=g(I);s&&(o?.keepStyleNode?(s.textContent=''):s.remove?.());});}};return(W.__agPrismCssMgr=G.__agPrismCssMgr=m);};\n" +
+        "const applyStyle=()=>{(D.head||D.documentElement)&&(clr(),eCss().sync(),T(()=>{M()?.mode!=='adopted'&&W.__agPrism?.flattenCss?.();}));};\n" +
+        "const hCss=(a)=>{if(!a||a.__agCssMgrHooked)return;a.__agCssMgrHooked=!0;const o=M(),d=f(a.destroy)&&a.destroy.bind(a);if(d)a.destroy=(...x)=>{T(()=>{const m=M();m&&!m._hold&&(!o||m===o)&&m.destroy?.();});return d(...x);};};\n" +
+        "const F=(x)=>({ok:!1,...x}),PR=(v)=>Promise.resolve(v),ZD=F({disposed:!0}),YE=(e)=>F({error:e});\n" +
+        "const R=(k,n,t,e=YE,z=ZD)=>{const d=new Map();let i=0;const s=(m,w,x,b)=>new Promise((r)=>{if(!b&&d.size>=n)return r(e('busy',1));const c=++i,v=x?{r,t:null,...x}:{r,t:null};v.a=(u=w)=>{clearTimeout(v.t);v.t=setTimeout(()=>{d.delete(c);r(t());},u);};v.a();d.set(c,v);try{W[k](JSON.stringify(m(c)));}catch(u){clearTimeout(v.t);d.delete(c);r(e(String(u?.message||u),0));}}),resolve=(c,r)=>{const v=d.get(c);if(v){clearTimeout(v.t);d.delete(c);v.r(r);}},dispose=()=>{for(const v of d.values()){clearTimeout(v.t);v.r(z);}d.clear();};return{d,s,resolve,b:{__prismBridgeReady:!0,resolve,dispose}};};\n" +
+        "const eBr=()=>{const wb=(x,b,r)=>{W['__agPrism'+x+'Bridge']=b;W['__agPrism'+x+'Resolve']=r;};" +
+        "T(()=>{if(W.__agPrismRepoBridge?.__prismBridgeReady)return;const k='__agPrismRepoCall',t='status',c=R(k,8,()=>F({timeout:!0,noRemote:!0,hasRemote:!1})),n=(v)=>{const o=S(v)?{action:v}:O(v)?{...v}:{action:t},a=o.action||t;return f(W[k])?c.s((i)=>({id:i,action:a,input:o}),a==='archive-and-restart'||a==='restore-archive'?30000:16000).then((r)=>(r&&!r.action?{...r,action:a}:r)):PR(F({offline:!0,action:a,isGitRepo:!1,noRemote:!0,hasRemote:!1,branch:'local',commit:V,shortHash:V,remoteUrl:'',hasUpdates:!1,upToDate:!0,updated:!1,message:U}));},l=()=>n({action:'pull'});Object.assign(n,c.b,{call:n,request:n,status:()=>n({action:t}),pull:l,sync:l});wb('Repo',n,c.resolve);});" +
+        "T(()=>{const u=W.__agPrismUsageBridge;if(u?.__prismBridgeReady&&f(u.listSummaries))return;T(()=>u?.dispose?.());const k='__agPrismUsageCall',z=(x)=>F({records:[],summaries:[],...x}),c=R(k,12,()=>z({timeout:!0}),(e,b)=>z(b?{busy:!0}:{error:e}),z({disposed:!0})),r=(o,d=18000)=>(f(W[k])?c.s((i)=>({id:i,...o}),d):PR(z({offline:!0}))),y=Array.isArray,b={...c.b,isOnline:()=>f(W[k]),fetchBatch:(o,d=18000)=>{const qo=O(o)&&!y(o),a=qo?o.items:o;return r({action:(qo&&o.action)||'fetch-batch',items:y(a)?a:[],...(qo?{includeSummaries:!!o.includeSummaries}:{})},d);},listSummaries:(d=12000)=>r({action:'list-summaries',items:[],includeSummaries:!0},d)};wb('Usage',b,c.resolve);});};\n" +
+        "const hasDom=()=>Boolean(T(()=>{const c=D.body?.classList;return(c&&(c.contains('theme-standalone')||c.contains('monaco-workbench')))||q('.agy-shell,.agy-home,[data-testid=\"aux-pane-split\"],[data-testid=\"conversation-view\"],[data-testid=\"agent-input-box\"],[data-testid=\"model-selector-trigger\"],.monaco-workbench');}));\n" +
+        "const checkHostIdentity=()=>T(()=>{const a=S(W.location?.href)?W.location.href:'';if(!a)return'ok';const l=a.toLowerCase(),t=String(D.title||''),x='reject',k='ok';if(/^(?:devtools:\\/\\/|(?:data|chrome(?:-extension)?|edge|blob|plugin):)/.test(l))return x;const bare=/^(?:untitled|launchpad)$/i.test(t.trim())||/(?:^|\\/)launchpad(?:\\.html)?(?:[?#]|$)/.test(l);if(/^(?:vscode-file|app):\\/\\/|^about:/.test(l))return bare?x:k;if(bare)return x;const z=/^(https?):\\/\\/(127\\.0\\.0\\.1|localhost|\\[::1\\])(?::\\d+)?(\\/[^?#]*)?(?:[?#]|$)/.exec(l);if(!z)return /^https?:/.test(l)?x:k;if(/^\\/(?:viewer|sandbox|stream|api)(?:\\/|$)/.test(z[3]||'/'))return x;if(hasDom())return k;const y=String(D.readyState||'');return z[1].length<5?(y==='loading'?'defer':x):(/\\bantigravity\\b/i.test(t)||y!=='complete'?k:x);})||'ok';\n" +
+        "let status='ok',mounted=!1;\n" +
+        "const mount=()=>{if(mounted||!D.documentElement)return;const hv=checkHostIdentity();if(hv==='reject'){status='skipped-non-host';stripForeignMount();return;}if(hv==='defer'){status='deferred';D.addEventListener('DOMContentLoaded',mount,{once:!0});return;}mounted=!0;status='ok';String(D.readyState||'')!=='complete'&&W.addEventListener?.('load',()=>{checkHostIdentity()==='reject'&&stripForeignMount();},{once:!0});try{clr();eBr();if(D.head)applyStyle();else D.addEventListener('DOMContentLoaded',applyStyle,{once:!0});\nconst bootCfg=")
         sb.append(MiniJson.stringify(.object(initCfg), pretty: false))
-        sb.append(
-            ";\n        const existingPrism = window.__agPrism || window.__agClaudeStyle;\n" +
-            "        const autoPm = () => { try { (window.__agDomBus || globalThis.__agDomBus)?.resolveAutoBootPerfMode?.(bootCfg, window); } catch {} };\n" +
-            "        const bundleUnchanged = Boolean(\n          existingPrism &&\n          existingPrism.version === "
-        )
-        sb.append(verJson)
-        sb.append(
-            " &&\n          existingPrism.codeHash === bootCfg.codeHash &&\n          typeof existingPrism.refreshConfig === 'function'\n        );\n" +
-            "        if (bundleUnchanged) {\n          autoPm();\n          existingPrism.refreshConfig(bootCfg);\n        } else {\n" +
-            "          try { existingPrism?.destroy?.(); } catch {}\n" +
-            "          try { window.__agPrismTelemetry?.destroy?.(); } catch {}\n" +
-            "          try { window.__agPrismEffortSlider?.destroy?.(); } catch {}\n" +
-            "          try { window.__agPrismThought?.destroy?.(); } catch {}\n" +
-            "          try { window.__agPrismOmni?.destroy?.(); } catch {}\n" +
-            "          try { window.__agPrismContextMenu?.destroy?.(); } catch {}\n" +
-            "          try { document.querySelectorAll('[data-ag-prism-fallback=\"1\"]').forEach((n) => n.remove()); } catch {}\n          "
-        )
+        sb.append(";\nconst existingPrism=W.__agPrism||W.__agClaudeStyle,autoPm=()=>{try{(window.__agDomBus || globalThis.__agDomBus)?.resolveAutoBootPerfMode?.(bootCfg, window);}catch{}};\n" +
+        "const bundleUnchanged = Boolean(existingPrism && existingPrism.version === V && existingPrism.codeHash === bootCfg.codeHash && typeof existingPrism.refreshConfig === 'function');\n" +
+        "if (bundleUnchanged) { autoPm(); existingPrism.refreshConfig(bootCfg); } else {const cm=M();if(cm)cm._hold=1;try{T(()=>W.__agPrismRippleWorker?.disposeAll?.());try{existingPrism?.destroy?.();}catch{}j('__agPrismTelemetry,__agPrismEffortSlider,__agPrismThought,__agPrismHostI18n,__agPrismOmni,__agPrismContextMenu',(k)=>T(()=>W[k]?.destroy?.()));T(()=>Q('[data-ag-prism-fallback=\"1\"]').forEach((n)=>n.remove()));\n")
         sb.append(bundle)
-        sb.append(
-            "\n          autoPm();\n          if (typeof globalThis.__agCsUiMain === 'function') {\n            globalThis.__agCsUiMain(bootCfg);\n          }\n        }\n" +
-            "        migrateLegacyStorage();\n" +
-            "        if (window.__agClaudeStyle && !window.__agPrism) window.__agPrism = window.__agClaudeStyle;\n" +
-            "        else if (window.__agPrism) window.__agClaudeStyle = window.__agPrism;\n" +
-            "        const liveState = window.__agPrism && typeof window.__agPrism.getState === 'function' ? window.__agPrism.getState() : null;\n" +
-            "        const effectiveCfg = (liveState && liveState.cfg) || bootCfg;\n" +
-            "        try { window.__agPrismTelemetry?.sync?.(effectiveCfg); } catch {}\n" +
-            "        try { window.__agPrismEffortSlider?.sync?.(effectiveCfg); } catch {}\n" +
-            "        try { window.__agPrismThought?.sync?.(effectiveCfg); } catch {}\n" +
-            "        try { if (effectiveCfg.omniModule === 'off') window.__agPrismOmni?.destroy?.(); else window.__agPrismOmni?.sync?.(effectiveCfg, window.__agPrismOmniServerMeta || null); } catch {}\n" +
-            "        if (document.documentElement && !document.documentElement.hasAttribute('data-ag-prism')) document.documentElement.setAttribute('data-ag-prism', "
-        )
-        sb.append(verJson)
-        sb.append(
-            ");\n      } catch (e) {\n        status = 'error: ' + (e && e.message ? e.message : String(e));\n" +
-            "        if (typeof console !== 'undefined' && console.error) console.error('[agy-prism-studio] init error:', e);\n" +
-            "      }\n    };\n\n    if (document.documentElement) mount();\n    else {\n      status = 'deferred';\n" +
-            "      const onReady = () => { if (document.documentElement) { document.removeEventListener('readystatechange', onReady); document.removeEventListener('DOMContentLoaded', onReady); mount(); } };\n" +
-            "      document.addEventListener('readystatechange', onReady);\n      document.addEventListener('DOMContentLoaded', onReady);\n    }\n" +
-            "    const api = window.__agPrism || window.__agClaudeStyle;\n    const st = api && typeof api.getState === 'function' ? api.getState() : null;\n    return { version: "
-        )
-        sb.append(verJson)
-        sb.append(", status, state: st };\n  })()")
+        sb.append("\nautoPm();if(typeof globalThis.__agCsUiMain==='function'){globalThis.__agCsUiMain(bootCfg);}}finally{if(cm)cm._hold=0;}const ci=M();(ci?._disposed||(D.head&&!ci))&&applyStyle();}\n" +
+        "mig();let z=W.__agPrism;z?(W.__agClaudeStyle=z):W.__agClaudeStyle&&(z=W.__agPrism=W.__agClaudeStyle);hCss(z);const liveState=z&&f(z.getState)?z.getState():null,effectiveCfg=(liveState&&liveState.cfg)||bootCfg;T(()=>M()?.sync?.());T(()=>W.__agPrismTelemetry?.sync?.(effectiveCfg));T(()=>W.__agPrismEffortSlider?.sync?.(effectiveCfg));T(()=>(effectiveCfg.omniModule==='off'?W.__agPrismOmni?.destroy?.():W.__agPrismOmni?.sync?.(effectiveCfg,W.__agPrismOmniServerMeta||null)));const de=D.documentElement;if(de){de.hasAttribute('data-ag-prism')||de.setAttribute('data-ag-prism',V);de.removeAttribute('data-ag-prism-thought-view');de.removeAttribute('data-ag-prism-host-i18n');}}catch(e){status='error: '+(e&&e.message?e.message:String(e));T(()=>console.error('[agy-prism-studio] init error:',e));}};\n" +
+        "if(D.documentElement)mount();else{status='deferred';const onR=()=>{if(D.documentElement){D.removeEventListener('readystatechange',onR);D.removeEventListener('DOMContentLoaded',onR);mount();}};D.addEventListener('readystatechange',onR);D.addEventListener('DOMContentLoaded',onR);}\n" +
+        "const api=W.__agPrism||W.__agClaudeStyle,st=api&&f(api.getState)?api.getState():null;return{version:V,status,codeHash:api?.codeHash||\(codeHashJson),state:st};})()")
         return sb
     }
 

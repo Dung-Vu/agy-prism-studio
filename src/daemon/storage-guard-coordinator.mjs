@@ -4,15 +4,12 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
-import { isLabEnabled as isAddonsLabEnabled } from '../../sidecars/daemon/addon-registry.mjs';
-import { getGoMemLimitStatus, setGoMemLimit, clearGoMemLimit } from '../../sidecars/daemon/gomemlimit-service.mjs';
-import { buildStorageGuardBannerExpression, buildStorageGuardDismissExpression } from '../../sidecars/daemon/storage-guard-ui.mjs';
-import * as conversationArchive from '../../sidecars/daemon/conversation-archive.mjs';
 import { sanitizeSecretText } from '../../sidecars/daemon/redact.mjs';
 import { resolveUninstallRunnerPath } from './uninstall-runner.mjs';
 import { DEFAULT_ROOT_DIR, discoverActivePort } from './constants.mjs';
 import { resolveUsageScopeKey } from './telemetry-scope.mjs';
 import {
+  ensureConversationArchive,
   getAutoArchiveOnExitSetting,
   readStorageGuardState,
   writeStorageGuardState,
@@ -27,12 +24,13 @@ import storageMessages from '../utils/service-messages-storage.cjs';
 
 const { resolveServiceLocale } = serviceLocale;
 const { getStorageMessage } = storageMessages;
+const isAddonsLabEnabled = (env = process.env) => Boolean(env && env.AGY_PRISM_STUDIO_ADDONS_LAB === '1');
 
 const require = createRequire(import.meta.url);
 
 export async function handleRestoreArchiveAction(upd, rawInput = {}, _testOverrides = null) {
   try {
-    const arch = conversationArchive;
+    const arch = await ensureConversationArchive();
     const reqLang = resolveServiceLocale(
       {
         lang: rawInput && typeof rawInput === 'object' ? (rawInput.lang || rawInput.locale) : '',
@@ -59,6 +57,13 @@ export async function handleRestoreArchiveAction(upd, rawInput = {}, _testOverri
     }
     upd._archiveActionInFlight = true;
     try {
+      const siblingProbe = typeof _testOverrides?.inspectExternalSiblingHosts === 'function'
+        ? _testOverrides.inspectExternalSiblingHosts()
+        : (!_testOverrides && typeof arch.inspectExternalSiblingHosts === 'function' ? arch.inspectExternalSiblingHosts() : null);
+      if (siblingProbe?.blocked) {
+        const blockerList = (Array.isArray(siblingProbe.names) && siblingProbe.names.length > 0 ? siblingProbe.names : ['Antigravity IDE', 'agy.exe']).join(', ');
+        return { ok: false, action: 'restore-archive', code: 'EXTERNAL_HOST_RUNNING', blockers: siblingProbe.names || [], error: getStorageMessage('externalSiblingHostBlocked', reqLang, { blockers: blockerList }), batches };
+      }
       if (_testOverrides?.forceBusy !== true) {
         const idleState = await checkActiveHostIdleState(upd, _testOverrides);
         if (!idleState?.idle) {
@@ -162,6 +167,7 @@ export async function handleStorageSnoozeAction(upd, rawInput = {}) {
   const snoozeUntilMs = Date.now() + hours * 3600000;
   writeStorageGuardState(upd, { snoozeUntilMs });
   upd.invalidateStorageHealthCache();
+  const { buildStorageGuardDismissExpression } = await import('../../sidecars/daemon/storage-guard-ui.mjs');
   const dismissExpr = buildStorageGuardDismissExpression();
   for (const entry of upd.getSessions().values()) {
     if (entry && !entry.session?.closed) {
@@ -172,6 +178,7 @@ export async function handleStorageSnoozeAction(upd, rawInput = {}) {
 }
 
 export async function handleGoMemLimitAction(action, rawInput = {}) {
+  const { getGoMemLimitStatus, setGoMemLimit, clearGoMemLimit } = await import('../../sidecars/daemon/gomemlimit-service.mjs');
   const testOpts = rawInput?._testOverrides && typeof rawInput._testOverrides === 'object' ? rawInput._testOverrides : {};
   if (action === 'gomemlimit-set') {
     const res = await setGoMemLimit(rawInput?.value, testOpts);
@@ -190,7 +197,7 @@ export async function handleAddonsAction(upd, action, rawInput = {}) {
   if (!isAddonsLabEnabled(envOverride)) {
     return { ok: false, action, error: 'addons_lab_disabled' };
   }
-  const registry = rawInput?._testOverrides?.addonRegistry || upd.addonRegistry;
+  const registry = rawInput?._testOverrides?.addonRegistry || (await upd.ensureAddonRegistry?.()) || upd.addonRegistry;
   if (!registry) {
     return { ok: false, action, error: 'addon_registry_unavailable' };
   }
@@ -321,8 +328,9 @@ export async function checkStorageGuardAndNotify(upd, _testOverrides = null) {
   if (!health?.ok || !health.warn) {
     return { shown: false, reason: 'healthy', health };
   }
+  const arch = await ensureConversationArchive();
   const hasArchivableSubagents = Number(health.archivableSubagentCount || 0) > 0;
-  const hasHighLsMemory = Number(health.lsMemoryMb || 0) >= conversationArchive.WARN_LS_MEMORY_MB;
+  const hasHighLsMemory = Number(health.lsMemoryMb || 0) >= arch.WARN_LS_MEMORY_MB;
   if (!hasArchivableSubagents && !hasHighLsMemory) {
     return { shown: false, reason: 'nothing-archivable', health };
   }
@@ -357,8 +365,17 @@ export async function checkStorageGuardAndNotify(upd, _testOverrides = null) {
     en: 'Close',
     vi: 'Đóng',
   };
+  const lastFail = health?.lastArchiveResult && health.lastArchiveResult.ok === false && health.lastArchiveResult.error
+    ? (() => {
+        const recMs = health.lastArchiveResult.recordedAt ? Date.parse(health.lastArchiveResult.recordedAt) : NaN;
+        if (Number.isFinite(recMs) && now - recMs > 7 * 86400000) return '';
+        return getStorageMessage('lastArchiveFailedNote', resolvedLang, { reason: String(health.lastArchiveResult.error) });
+      })()
+    : '';
+  const { buildStorageGuardBannerExpression } = await import('../../sidecars/daemon/storage-guard-ui.mjs');
   const expr = buildStorageGuardBannerExpression({
     autoArchiveOnExit: Boolean(health.autoArchiveOnExit),
+    lastFailure: lastFail,
     copy: {
       title: ui.storageGuardTitle || 'Memory & Conversation DB Guard',
       close: closeLabels[resolvedLang] || 'Close',
@@ -375,6 +392,7 @@ export async function checkStorageGuardAndNotify(upd, _testOverrides = null) {
       runningMsg: ui.storageArchiveRestartRunning || 'Saving token ledger & starting safe archiver...',
       scheduledMsg: ui.storageArchiveRestartScheduled || 'Safe offline archive & restart scheduled.',
       busyBlockedMsg: ui.storageGuardBusyMsg || 'AI or Swarm is running; retry when idle.',
+      timeoutMsg: getStorageMessage('requestTimedOut', resolvedLang),
       failedMsg: getStorageMessage('actionFailed', resolvedLang),
     },
   });
@@ -406,7 +424,7 @@ export async function maybeRunAutoArchiveOnExit(upd, _testOverrides = null) {
 
   upd._autoArchiveInFlight = true;
   try {
-    const arch = conversationArchive;
+    const arch = await ensureConversationArchive();
     const sleepFn =
       typeof _testOverrides?.sleep === 'function' ? _testOverrides.sleep : (ms) => new Promise((r) => setTimeout(r, ms));
     const checkRunning =
@@ -518,7 +536,7 @@ export async function handleUninstallAction(upd, rawInput = {}) {
       }
     }
 
-    const cdpPort = upd.getCdpPort();
+    const cdpPort = upd.getCdpPort() || discoverActivePort(upd._overridePort, upd._portFile) || 0;
     spawnCmd = process.execPath;
     spawnArgs = [resolveUninstallRunnerPath(upd.rootDir, DEFAULT_ROOT_DIR, lstatFn)];
     spawnEnv = {

@@ -172,7 +172,7 @@ function buildAnchorSpecs(parsed) {
     {
       rel: 'scripts/build-macos.mjs',
       label: 'build-macos.mjs CFBundleVersion fallback',
-      pattern: /(const safeBundleVersion = escapeXml\(numericMatch \? numericMatch\[0\] : ')([^']+)('\);)/,
+      pattern: /(const fallbackVer = parseSemver\(cdp\.PLUGIN_VERSION\)\?\.windows4 \|\| ')([^']+)(';)/,
       expected: windows4,
       replace: (_, pre, _cur, post) => `${pre}${windows4}${post}`,
     },
@@ -186,7 +186,7 @@ function buildAnchorSpecs(parsed) {
     {
       rel: 'settings-panel.js',
       label: 'settings-panel.js export default version param',
-      pattern: /(buildSanitizedConfigExport = \(currentSettings = \{\}, rawThoughtCfg = null, version = ')([^']+)('\))/,
+      pattern: /(buildSanitizedConfigExport = \(currentSettings = \{\}, version = ')([^']+)('(?:,\s*[^)]*)?\))/,
       expected: version,
       replace: (_, pre, _cur, post) => `${pre}${version}${post}`,
     },

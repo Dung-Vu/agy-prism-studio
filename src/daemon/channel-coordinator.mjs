@@ -13,13 +13,6 @@ export const CDP_WATCHED_SRC_DIRS = Object.freeze(['utils', 'config', 'platform'
 
 const STATIC_SPEC_BY_ID = new Map(CHANNEL_STATIC_SPECS.map((s) => [s.id, s]));
 
-export function getCanonicalChannelSpecs(cdpMod = null) {
-  if (Array.isArray(cdpMod?.CHANNEL_REGISTRY) && cdpMod.CHANNEL_REGISTRY.length > 0) {
-    return cdpMod.CHANNEL_REGISTRY;
-  }
-  return CHANNEL_STATIC_SPECS;
-}
-
 export function lookupRegistryChannel(cdpMod, id) {
   if (!id) return null;
   if (cdpMod && typeof cdpMod.findChannel === 'function') {
@@ -116,6 +109,10 @@ export function buildSidebarCleanupExpression(force = false) {
     ? ''
     : `const hasResidue = Boolean(
           window.__agPrismSidebar ||
+          window.__agPrismSidebarBridge ||
+          window.__agPrismSidebarResolve ||
+          window.__agPrismSidebarMeta ||
+          window.__agPrismSidebarI18n ||
           document.getElementById('ag-prism-sidebar-studio-css') ||
           document.querySelector('[data-ag-prism-sidebar-owned="1"], .ag-prism-sidebar-studio, .ag-prism-sidebar-rail, .ag-prism-sidebar-popover, .ag-prism-sidebar-modal')
         );
@@ -127,8 +124,9 @@ export function buildSidebarCleanupExpression(force = false) {
           document.documentElement.setAttribute('data-ag-prism-sidebar-studio', 'off');
         }
         try { window.__agPrismSidebar?.destroy?.({ preserveRuntimeState: false }); } catch {}
+        try { window.__agPrismSidebarBridge?.dispose?.(); } catch {}
         try { delete window.__agPrismSidebar; } catch {}
-        for (const k of ['__agPrismSidebarHostOps', '__agPrismSidebarLastSendError', '__agPrismSidebarLastStartStage', '__agPrismSidebarLastStartFallback', '__agPrismSidebarLastSendFallback']) {
+        for (const k of ['__agPrismSidebarBridge', '__agPrismSidebarResolve', '__agPrismSidebarMeta', '__agPrismSidebarI18n', '__agPrismSidebarHostOps', '__agPrismSidebarLastSendError', '__agPrismSidebarLastStartStage', '__agPrismSidebarLastStartFallback', '__agPrismSidebarLastSendFallback']) {
           try { delete window[k]; delete globalThis[k]; } catch {}
         }
         try { delete window.${SIDEBAR_BINDING}; } catch {}
@@ -166,13 +164,6 @@ export function isSpecEnabledForConfig(cdpMod, spec, cfg) {
 export function computeSpecCfgSig(spec, cfg, exprHash = '') {
   try {
     if (!spec) return '';
-    if (spec.id === 'thought') {
-      const base = typeof spec.cfgSig === 'function' ? spec.cfgSig(cfg) : '';
-      return base ? `${base}:${exprHash}` : '';
-    }
-    if (spec.id === 'hostI18n') {
-      return typeof spec.cfgSig === 'function' ? spec.cfgSig(cfg) : `${cfg?.hostLocalization || 'auto'}:${cfg?.language || cfg?.lang || 'auto'}`;
-    }
     if (spec.tracksSkippedNonHost) {
       return exprHash;
     }

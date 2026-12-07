@@ -980,7 +980,7 @@ test('security-sidecar 4: update-service verifies SHA-256 in memory before disk 
   }
 });
 
-test('security-sidecar 5: inject.js isolates injectOnce errors (preserving Channel 5), enforces fail-closed mainFrame context & dynamically adds SIDEBAR_BINDING on hot toggle', async () => {
+test('security-sidecar 5: inject.js isolates injectOnce errors (preserving Channel 8), enforces fail-closed mainFrame context & dynamically adds SIDEBAR_BINDING on hot toggle', async () => {
   const injectSrc = fs.readFileSync(path.join(ROOT, 'inject.js'), 'utf8');
 
   function loadInjectHarness({ initialConfig, pages, connectHandler, watchMode = false }) {
@@ -1036,12 +1036,9 @@ test('security-sidecar 5: inject.js isolates injectOnce errors (preserving Chann
       buildConfigRefreshExpression: () => '/*FAST_REFRESH_EXPR*/',
       buildOmniClientExpression: () => '/*OMNI_EXPR*/',
       buildSidebarStudioExpression: () => '/*SIDEBAR_EXPR*/',
-      shouldEnableHostI18n: () => false,
-      buildHostI18nExpression: () => '',
-      HOST_I18N_REMOVE_EXPRESSION: '/*HOST_I18N_REMOVE*/',
-      shouldEnableThought: (cfg) => Boolean(cfg?.thoughtTranslate && cfg.thoughtTranslate !== 'off'),
-      buildThoughtExpression: () => '/*THOUGHT_EXPR*/',
-      THOUGHT_REMOVE_EXPRESSION: '/*THOUGHT_REMOVE_EXPR*/',
+      shouldEnablePeriodicPicker: (cfg) => Boolean(cfg?.periodicModelPicker && cfg.periodicModelPicker !== 'off'),
+      buildPeriodicPickerExpression: () => '/*PERIODIC_PICKER_EXPR*/',
+      PERIODIC_PICKER_REMOVE_EXPRESSION: '/*PERIODIC_PICKER_REMOVE_EXPR*/',
     };
 
     const mockProcess = new EventEmitter();
@@ -1124,7 +1121,7 @@ test('security-sidecar 5: inject.js isolates injectOnce errors (preserving Chann
         evaluated.push(expression);
         if (expression === '/*MAIN_EXPR*/') return { version: '1.0.7', status: 'ok' };
         if (expression === '/*FAST_REFRESH_EXPR*/') return { refreshed: true, skippedStale: false };
-        if (expression === '/*THOUGHT_EXPR*/') return { ok: true };
+        if (expression === '/*PERIODIC_PICKER_EXPR*/') return { ok: true };
         return { ok: true };
       },
       close() {
@@ -1134,11 +1131,11 @@ test('security-sidecar 5: inject.js isolates injectOnce errors (preserving Chann
     return session;
   }
 
-  // 5A) injectOnce isolates per-window connection error and preserves Channel 5 thoughtExpr / THOUGHT_REMOVE_EXPRESSION
+  // 5A) injectOnce isolates per-window connection error and preserves Channel 8 periodicPickerExpr / PERIODIC_PICKER_REMOVE_EXPRESSION
   {
     const goodSession = createFakeCdpSession();
     const harness = loadInjectHarness({
-      initialConfig: { sidebarStudio: 'off', thoughtTranslate: 'on' },
+      initialConfig: { sidebarStudio: 'off', periodicModelPicker: 'standard' },
       pages: [
         { id: 'bad-win', title: 'Broken Window', webSocketDebuggerUrl: 'ws://bad' },
         { id: 'good-win', title: 'Good Window', webSocketDebuggerUrl: 'ws://good' },
@@ -1151,19 +1148,19 @@ test('security-sidecar 5: inject.js isolates injectOnce errors (preserving Chann
 
     await harness.exports.injectOnce();
     assert.ok(goodSession.evaluated.includes('/*MAIN_EXPR*/'), 'Good window must still receive main expression');
-    assert.ok(goodSession.evaluated.includes('/*THOUGHT_EXPR*/'), 'Channel 5 thoughtExpr must be preserved in injectOnce');
+    assert.ok(goodSession.evaluated.includes('/*PERIODIC_PICKER_EXPR*/'), 'Channel 8 periodicPickerExpr must be preserved in injectOnce');
     assert.equal(goodSession.closed, true, 'Good window session must be closed in finally');
 
     const offSession = createFakeCdpSession();
     const offHarness = loadInjectHarness({
-      initialConfig: { sidebarStudio: 'off', thoughtTranslate: 'off' },
+      initialConfig: { sidebarStudio: 'off', periodicModelPicker: 'off' },
       pages: [{ id: 'w2', title: 'Off Window', webSocketDebuggerUrl: 'ws://off' }],
       connectHandler: async () => offSession,
     });
     await offHarness.exports.injectOnce();
     assert.ok(
-      offSession.evaluated.includes('/*THOUGHT_REMOVE_EXPR*/'),
-      'Channel 5 THOUGHT_REMOVE_EXPRESSION must be preserved when thoughtTranslate is off'
+      offSession.evaluated.includes('/*PERIODIC_PICKER_REMOVE_EXPR*/'),
+      'Channel 8 PERIODIC_PICKER_REMOVE_EXPRESSION must be preserved when periodicModelPicker is off'
     );
   }
 
@@ -1179,7 +1176,7 @@ test('security-sidecar 5: inject.js isolates injectOnce errors (preserving Chann
 
     const activePages = [{ id: 'win-1', title: 'Primary Window', webSocketDebuggerUrl: 'ws://win-1' }];
     const harness = loadInjectHarness({
-      initialConfig: { sidebarStudio: 'off', thoughtTranslate: 'off' },
+      initialConfig: { sidebarStudio: 'off', periodicModelPicker: 'off' },
       pages: activePages,
       watchMode: true,
       connectHandler: async (wsUrl) => sessionsByUrl.get(wsUrl),
@@ -1254,17 +1251,17 @@ test('security-sidecar 5: inject.js isolates injectOnce errors (preserving Chann
       'Toggling sidebarStudio to on must dynamically register SIDEBAR_BINDING via Runtime.addBinding'
     );
 
-    // Subsequent setting update (also verifies Channel 5 hot-toggle preservation) must NOT duplicate Runtime.addBinding
+    // Subsequent setting update (also verifies Channel 8 hot-toggle preservation) must NOT duplicate Runtime.addBinding
     await s1.emitEvent('Runtime.bindingCalled', {
       name: '__agPrismSetSetting',
-      payload: JSON.stringify({ key: 'thoughtTranslate', value: 'on' }),
+      payload: JSON.stringify({ key: 'periodicModelPicker', value: 'standard' }),
       executionContextId: 10,
     });
     const sidebarBindingsAfterSecondToggle = s1.sent.filter(
       (c) => c.method === 'Runtime.addBinding' && c.params?.name === '__agPrismSidebarCall'
     );
     assert.equal(sidebarBindingsAfterSecondToggle.length, 1, 'ensureSidebarBinding must be idempotent once bound');
-    assert.ok(s1.evaluated.includes('/*THOUGHT_EXPR*/'), 'Channel 5 thoughtExpr must be injected on hot toggle');
+    assert.ok(s1.evaluated.includes('/*PERIODIC_PICKER_EXPR*/'), 'Channel 8 periodicPickerExpr must be injected on hot toggle');
 
     // (6) Also verify apply() path via fs.watch hot-reload when a window attached while sidebarStudio was 'off'
     harness.setConfig({ sidebarStudio: 'off' });

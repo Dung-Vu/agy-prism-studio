@@ -24,8 +24,8 @@
     'use strict';
 
     var BAR_SELECTOR = '[data-ag-prism-pulse-bar], #ag-prism-pulse-bar, [data-ag-pulse-bar="true"], #ag-pulse-status-bar';
-    var ORCH_LABEL_RE = /orchestrator|\u7f16\u6392|\u8c03\u5ea6\u5668/i;
-    var ORCH_ONLY_RE = /^(?:orchestrator|\u7f16\u6392|\u8c03\u5ea6\u5668)$/i;
+    var ORCH_LABEL_RE = /orchestrator/i;
+    var ORCH_ONLY_RE = /^orchestrator$/i;
 
     function resolvePulseHostForTelemetry(doc, rt, opts) {
       var anchor = opts && opts.anchorBtn ? opts.anchorBtn : null;

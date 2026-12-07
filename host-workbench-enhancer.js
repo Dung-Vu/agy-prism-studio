@@ -88,253 +88,172 @@
   const isM = (e, s) => Boolean(e && (typeof e.matches === 'function' ? e.matches(s) : cl(e, s) === e));
   const tagU = (e) => String(e?.tagName || '').toUpperCase();
 
-  const A_DLG = 'data-ag-cs-settings-dlg',
-    A_NAV = 'data-ag-cs-settings-nav',
-    A_ACT = 'data-ag-cs-nav-active';
-  const S_NAV_KW =
-    /\b(?:general|appearance|shortcuts?|keybindings?|account|models?|agent|browser|mcp|notifications?|about|theme|editor|privacy|extensions?|plugins?|rules|workflows?|customiz|keyboard|billing|usage|terminal|voice|audio|skills?)\b|chung|giao diện|phím tắt|tài khoản|mô hình|trình duyệt|thông báo|giới thiệu|chủ đề|trình soạn thảo|quyền riêng tư|tiện ích|quy tắc|quy trình|bàn phím|mức dùng|kỹ năng/i;
-  const S_ACT_BG = /^(?:(?:dark|light):)?(?:bg-secondary|bg-sidebar-secondary|bg-sidebar-accent|bg-accent|bg-muted)(?:\/\d+)?$/;
-  const S_ACT_BG2 = /^(?:(?:dark|light):)?(?:bg-secondary|bg-sidebar-secondary|bg-sidebar-accent)(?:\/\d+)?$/;
-  const normLbl = (s) => String(s || '').replace(/\s+/g, ' ').trim().toLowerCase();
-  const hasSCls = (el, re) => String(el.className || '').split(/\s+/).some((t) => re.test(t));
-  const isDescOf = (a, n) => { for (let p = n; p; p = p.parentElement) if (p === a) return true; return false; };
+const A_DLG='data-ag-cs-settings-dlg',A_NAV='data-ag-cs-settings-nav',A_ACT='data-ag-cs-nav-active',A_PNAV='data-ag-cs-prism-nav',A_PHL='data-ag-cs-prism-highlight';
+const S_NAV_KW=/\b(?:general|appearance|shortcuts?|keybindings?|account|models?|agent|browser|mcp|notifications?|about|theme|editor|privacy|extensions?|plugins?|rules|workflows?|customiz|keyboard|billing|usage|terminal|voice|audio|skills?)\b/i;
+const S_ACT_BG=/^(?:(?:dark|light):)?(?:bg-secondary|bg-sidebar-secondary|bg-sidebar-accent|bg-accent|bg-muted)(?:\/\d+)?$/;
+const S_ACT_BG2=/^(?:(?:dark|light):)?(?:bg-secondary|bg-sidebar-secondary|bg-sidebar-accent)(?:\/\d+)?$/;
+const normLbl=(s)=>String(s||'').replace(/\s+/g,' ').trim().toLowerCase();
+const hasSCls=(el,re)=>String(el.className||'').split(/\s+/).some((t)=>re.test(t));
+const isDescOf=(a,n)=>{for(let p=n;p;p=p.parentElement)if(p===a)return true;return false;};
+const boundNavCols=new WeakSet(),SVG_NS='http://www.w3.org/2000/svg';
+function activatePrismSec(dlg,d){
+const sec=qs(dlg,'#ag-cs-settings-sec')||d?.getElementById?.('ag-cs-settings-sec');
+if(!sec)return false;
+if(typeof sec.__openAndFocusPrism==='function'){sec.__openAndFocusPrism();return true;}
+const tog=qs(sec,'[data-ag-cs-fold-toggle]');
+if(ga(sec,'data-open')!=='1')tog?.click?.();
+try{sec.scrollIntoView?.({behavior:'smooth',block:'start'});}catch{try{sec.scrollIntoView?.();}catch{}}
+sa(sec,A_PHL,'1');const ht=setTimeout(()=>{if(sec.isConnected!==false)ra(sec,A_PHL);},1400);ht?.unref?.();
+try{tog?.focus?.({preventScroll:true});}catch{try{tog?.focus?.();}catch{}}
+return true;
+}
+function mkPrismNavBtn(d){
+const b=d.createElement('button');b.type='button';b.className='ag-cs-prism-nav-btn';
+sa(b,A_PNAV,'1');sa(b,'data-ag-owned','1');sa(b,'data-ag-no-i18n','');sa(b,'data-no-press-spring','1');markNoTr(b);
+if(typeof d.createElementNS==='function'){
+const sv=(t,a)=>{const e=d.createElementNS(SVG_NS,t);for(const k in a)e.setAttribute(k,a[k]);return e;};
+const s=sv('svg',{width:'14',height:'14',viewBox:'0 0 16 16',fill:'none','aria-hidden':'true'});
+s.appendChild(sv('path',{d:'M8 1.6L14 13.2H2L8 1.6Z',stroke:'currentColor','stroke-width':'1.45','stroke-linejoin':'round'}));
+s.appendChild(sv('path',{d:'M8 5.2L10.8 11.2H5.2L8 5.2Z',fill:'currentColor',opacity:'0.35'}));
+b.appendChild(s);
+}
+const lb=d.createElement('span');lb.textContent='AGY Prism Studio';b.appendChild(lb);return b;
+}
+function syncSettingsDialogChrome(d,runMut,setA){
+if(!d?.querySelectorAll)return;
+const dlgs=qa(d,'[role="dialog"]');if(!dlgs.length)return;
+const wRef=d.defaultView||(typeof window!=='undefined'?window:G);
+const run=typeof runMut==='function'?runMut:(f)=>f();
+const put=typeof setA==='function'?setA:(e,k,v)=>{if(e&&ga(e,k)!==v)sa(e,k,v);};
+const clr=(r,a,keep)=>qa(r,`[${a}]`).forEach((e)=>{if(e!==keep&&ha(e,a))ra(e,a);});
+const navBtnsOf=(c)=>{
+const out=[];
+for(const b of qa(c,'button, [role="tab"], [role="menuitem"]')){
+if(!b||b.hidden||ha(b,A_PNAV)||ga(b,'aria-hidden')==='true'||ga(b,'role')==='switch'||b.classList?.contains?.('agy-select-trigger')||cl(b,'[data-slot="toggle-group"], .agy-card, #ag-cs-settings-sec'))continue;
+if(/\b(?:close|dismiss)\b/i.test(`${ga(b,'aria-label')||''} ${ga(b,'data-testid')||''}`))continue;
+const t=normLbl(b.textContent);if(t.length>=1&&t.length<=48)out.push(b);
+}
+return out;
+};
+run(()=>{
+const iAt=Number(wRef?.__agPrismOpenSettingsIntent||0),fresh=iAt>0&&Date.now()-iAt<5000;
+for(const dlg of dlgs){
+if(!dlg||tagU(dlg)!=='DIV'||dlg.classList?.contains?.('agy-overlay')||ha(dlg,'data-hover-card-popup'))continue;
+const cards=Array.from(qa(dlg,'.agy-card')).filter((c)=>c.classList?.contains?.('divide-y')),pSec=qs(dlg,'#ag-cs-settings-sec');
+let panel=null;
+for(const p of qa(dlg,'div.p-6')){if(p.hidden)continue;if(qs(p,'#ag-cs-settings-sec')||qs(p,'.agy-card')||qs(p,'h2')||qs(p,'div.space-y-2')){panel=p;if(qs(p,'#ag-cs-settings-sec')||qs(p,'.agy-card'))break;}}
+if(!panel&&cards.length)panel=cl(cards[0],'div.p-6')||cards[0].parentElement;
+if(!panel&&pSec)panel=cl(pSec,'div.p-6')||pSec.parentElement;
+if(!panel){const hs=qa(dlg,'h2');for(let j=hs.length-1;j>=0;j--)if(!hs[j].hidden&&!cl(hs[j],'nav, aside, #ag-cs-settings-sec')){panel=hs[j].parentElement;break;}}
+let navCol=null,navBtns=[],rBranch=panel;
+const tryNav=(c)=>{
+if(!c||c===dlg||c===panel||(panel&&isDescOf(c,panel))||tagU(c)==='BUTTON')return false;
+if(c.classList?.contains?.('p-6')&&qs(c,'div.space-y-2'))return false;
+const bs=navBtnsOf(c);if(bs.length<2)return false;
+if(!/^(?:NAV|ASIDE)$/.test(tagU(c))&&bs.length<3&&!bs.some((b)=>S_NAV_KW.test(b.textContent||'')))return false;
+navCol=c;navBtns=bs;return true;
+};
+for(let cur=panel;cur&&cur!==dlg&&!navCol;cur=cur.parentElement){const ks=cur.parentElement?.children||[];for(let k=0;k<ks.length&&ks[k]!==cur;k++)if(tryNav(ks[k])){rBranch=cur;break;}}
+if(!navCol)for(const c of qa(dlg,'nav, aside'))if(tryNav(c))break;
+const hs=Array.from(qa(rBranch||panel||dlg,'h2')).filter((h)=>!h.hidden&&!cl(h,'#ag-cs-settings-sec')&&(!navCol||!isDescOf(navCol,h)));
+const hTxt=normLbl(hs[0]?.textContent);
+const isSet=Boolean((panel&&navCol)||pSec||cards.length||(panel&&hs.some((h)=>S_NAV_KW.test(h.textContent||''))&&qs(panel,'div.space-y-2')));
+if(!isSet){if(ha(dlg,A_DLG))ra(dlg,A_DLG);clr(dlg,A_NAV,null);clr(dlg,A_ACT,null);continue;}
+put(dlg,A_DLG,'1');if(navCol)put(navCol,A_NAV,'1');clr(dlg,A_NAV,navCol);
+let pBtn=navCol?qs(navCol,`[${A_PNAV}="1"]`):null;
+const findApp=(bs)=>bs.find((b)=>/^(?:appearance|giao diện)$/.test(normLbl(b.textContent)));
+if(navCol&&!pBtn&&navBtns.length&&typeof d.createElement==='function'){
+const hl=navBtns[0]?.parentElement||navCol;
+if(hl?.appendChild){
+pBtn=mkPrismNavBtn(d);
+pBtn.addEventListener('click',(ev)=>{
+ev?.stopPropagation?.();if(wRef)wRef.__agPrismOpenSettingsIntent=Date.now();dlg.__agPrismNavActive=true;
+put(pBtn,A_ACT,'1');clr(dlg,A_ACT,pBtn);
+if(!activatePrismSec(dlg,d)){findApp(navBtnsOf(navCol))?.click?.();let t=0;const r=()=>{if(dlg.isConnected===false||activatePrismSec(dlg,d)||++t>=10)return;setTimeout(r,t<4?70:180);};setTimeout(r,50);}
+});
+hl.appendChild(pBtn);
+}
+}
+if(navCol&&!boundNavCols.has(navCol)&&typeof navCol.addEventListener==='function'){
+boundNavCols.add(navCol);
+navCol.addEventListener('click',(ev)=>{const c=cl(ev?.target,'button, [role="tab"], [role="menuitem"]');if(c&&!ha(c,A_PNAV)){dlg.__agPrismNavActive=false;const pb=qs(navCol,`[${A_PNAV}="1"]`);if(pb&&ha(pb,A_ACT))ra(pb,A_ACT);}});
+}
+if(fresh&&navCol&&dlg.__agPrismIntentAt!==iAt){dlg.__agPrismIntentAt=iAt;dlg.__agPrismNavActive=true;if(!pSec)findApp(navBtns)?.click?.();else activatePrismSec(dlg,d);}
+let act=null;
+if(dlg.__agPrismNavActive&&pBtn&&(pSec||fresh))act=pBtn;
+else if(navBtns.length){
+const ah=navBtns.filter((b)=>{const ac=ga(b,'aria-current'),ds=ga(b,'data-state'),da=ga(b,'data-active');return(ac&&ac!=='false')||ds==='active'||ds==='selected'||(da!=null&&da!=='false'&&da!=='0')||['aria-selected','aria-pressed','data-selected'].some((k)=>ga(b,k)==='true');});
+if(ah.length)act=(ah.length>1&&hTxt&&ah.find((b)=>normLbl(b.textContent)===hTxt))||ah[0];
+if(!act&&hTxt)act=navBtns.find((b)=>normLbl(b.textContent)===hTxt)||null;
+if(!act){const ch=navBtns.filter((b)=>hasSCls(b,S_ACT_BG));if(ch.length)act=ch.length===1?ch[0]:ch.find((b)=>hasSCls(b,S_ACT_BG2))||ch[0];}
+if(!act&&hTxt.length>=2)act=navBtns.find((b)=>{const bt=normLbl(b.textContent);return bt.length>=2&&(hTxt.includes(bt)||bt.includes(hTxt));})||null;
+}
+if(act)put(act,A_ACT,'1');clr(dlg,A_ACT,act);
+}
+});
+}
 
-  function syncSettingsDialogChrome(d, runMut, setA) {
-    if (!d?.querySelectorAll) return;
-    const dlgs = qa(d, '[role="dialog"]');
-    if (!dlgs.length) return;
-    const run = typeof runMut === 'function' ? runMut : (f) => f();
-    const put = typeof setA === 'function' ? setA : (e, k, v) => { if (e && ga(e, k) !== v) sa(e, k, v); };
-    const clr = (r, a, keep) => qa(r, `[${a}]`).forEach((e) => { if (e !== keep && ha(e, a)) ra(e, a); });
-    const navBtnsOf = (c) => {
-      const out = [];
-      for (const b of qa(c, 'button, [role="tab"], [role="menuitem"]')) {
-        if (!b || b.hidden || ga(b, 'aria-hidden') === 'true' || ga(b, 'role') === 'switch' || b.classList?.contains?.('agy-select-trigger') || cl(b, '[data-slot="toggle-group"], .agy-card, #ag-cs-settings-sec')) continue;
-        if (/\b(?:close|dismiss)\b|đóng|bỏ qua/i.test(`${ga(b, 'aria-label') || ''} ${ga(b, 'data-testid') || ''}`)) continue;
-        const t = normLbl(b.textContent);
-        if (t.length >= 1 && t.length <= 48) out.push(b);
+function createHostEnhancerController(options = {}) {
+  const doc = options.doc || (typeof document !== 'undefined' ? document : null);
+  const win = options.win || (typeof window !== 'undefined' ? window : null);
+  const optFn = (k, d) => (typeof options[k] === 'function' ? options[k] : d);
+  const getLang = optFn('getLang', () => { const raw = doc?.documentElement?.getAttribute?.('data-ag-cs-lang'); return normEnhLang((raw && raw !== 'auto' ? raw : '') || win?.navigator?.language || 'en'); });
+  const getConfig = optFn('getConfig', () => ({})), extIsDestroyed = optFn('isDestroyed', () => false), extIsConvRunning = optFn('isConvRunning', null);
+  const mut = optFn('runGuardedMut', (fn) => fn()), setA = optFn('setAttrIfChanged', (el, name, val) => { if (el && ga(el, name) !== val) sa(el, name, val); });
+  const tFn = optFn('t', null), getNow = optFn('now', Date.now);
+  const mk = (t, c, x, ...ks) => { const e = doc.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; for (const k of ks) if (k) e.appendChild(k); return e; };
+  const mkBtn = (c, x, ...ks) => { const b = mk('button', c, x, ...ks); b.type = 'button'; sa(b, 'data-no-press-spring', '1'); return b; };
+  const markOwn = (el, noI18n = true) => { if (noI18n) sa(el, 'data-ag-no-i18n', ''); sa(el, 'data-ag-owned', '1'); return markNoTr(el); };
+  const stopEv = (ev) => { ev?.preventDefault?.(); ev?.stopPropagation?.(); };
+  const cAF = (id) => { if (id && win?.cancelAnimationFrame) try { win.cancelAnimationFrame(id); } catch {} return 0; };
+  const cTO = (id) => { if (id) clearTimeout(id); return 0; };
+  let localDestroyed = false;
+  const isDead = () => localDestroyed || extIsDestroyed();
+  let cachedAttrKey = '', cachedThemeSample = null, lastSyncedLang = '', iframePushedSig = new WeakMap(), iframeSizeCache = new WeakMap(), iframeRo = null;
+  const boundIframes = new WeakSet(), iframeUnsubscribers = [], boundFloorEls = new WeakSet(), floorUnsubs = [];
+  const pruneUnsubs = (list, all, boundSet) => {
+    for (let i = list.length - 1; i >= 0; i--) {
+      const rec = list[i];
+      if (all || (rec && rec.el && rec.el.isConnected === false)) {
+        list.splice(i, 1);
+        if (rec?.el && boundSet) boundSet.delete(rec.el);
+        try { (typeof rec === 'function' ? rec : rec?.unsub)?.(); } catch {}
       }
-      return out;
-    };
-    run(() => {
-      for (const dlg of dlgs) {
-        if (!dlg || tagU(dlg) !== 'DIV' || dlg.classList?.contains?.('agy-overlay') || ha(dlg, 'data-hover-card-popup')) continue;
-        const cards = Array.from(qa(dlg, '.agy-card')).filter((c) => c.classList?.contains?.('divide-y')), pSec = qs(dlg, '#ag-cs-settings-sec');
-        let panel = null;
-        for (const p of qa(dlg, 'div.p-6')) {
-          if (p.hidden) continue;
-          if (qs(p, '#ag-cs-settings-sec') || qs(p, '.agy-card') || qs(p, 'h2') || qs(p, 'div.space-y-2')) { panel = p; if (qs(p, '#ag-cs-settings-sec') || qs(p, '.agy-card')) break; }
-        }
-        if (!panel && cards.length) panel = cl(cards[0], 'div.p-6') || cards[0].parentElement;
-        if (!panel && pSec) panel = cl(pSec, 'div.p-6') || pSec.parentElement;
-        if (!panel) { const hs = qa(dlg, 'h2'); for (let j = hs.length - 1; j >= 0; j--) if (!hs[j].hidden && !cl(hs[j], 'nav, aside, #ag-cs-settings-sec')) { panel = hs[j].parentElement; break; } }
-        let navCol = null, navBtns = [], rBranch = panel;
-        const tryNav = (c) => {
-          if (!c || c === dlg || c === panel || (panel && isDescOf(c, panel)) || tagU(c) === 'BUTTON') return false;
-          if (c.classList?.contains?.('p-6') && qs(c, 'div.space-y-2')) return false;
-          const bs = navBtnsOf(c);
-          if (bs.length < 2) return false;
-          if (!/^(?:NAV|ASIDE)$/.test(tagU(c)) && bs.length < 3 && !bs.some((b) => S_NAV_KW.test(b.textContent || ''))) return false;
-          navCol = c; navBtns = bs; return true;
-        };
-        for (let cur = panel; cur && cur !== dlg && !navCol; cur = cur.parentElement) {
-          const ks = cur.parentElement?.children || [];
-          for (let k = 0; k < ks.length && ks[k] !== cur; k++) if (tryNav(ks[k])) { rBranch = cur; break; }
-        }
-        if (!navCol) for (const c of qa(dlg, 'nav, aside')) if (tryNav(c)) break;
-        const hs = Array.from(qa(rBranch || panel || dlg, 'h2')).filter((h) => !h.hidden && !cl(h, '#ag-cs-settings-sec') && (!navCol || !isDescOf(navCol, h)));
-        const hTxt = normLbl(hs[0]?.textContent);
-        const isSet = Boolean((panel && navCol) || pSec || cards.length || (panel && hs.some((h) => S_NAV_KW.test(h.textContent || '')) && qs(panel, 'div.space-y-2')));
-        if (!isSet) { if (ha(dlg, A_DLG)) ra(dlg, A_DLG); clr(dlg, A_NAV, null); clr(dlg, A_ACT, null); continue; }
-        put(dlg, A_DLG, '1'); if (navCol) put(navCol, A_NAV, '1'); clr(dlg, A_NAV, navCol);
-
-        let act = null;
-        if (navBtns.length) {
-          const ah = navBtns.filter((b) => {
-            const ac = ga(b, 'aria-current'), ds = ga(b, 'data-state'), da = ga(b, 'data-active');
-            return (ac && ac !== 'false') || ds === 'active' || ds === 'selected' || (da != null && da !== 'false' && da !== '0') || ['aria-selected', 'aria-pressed', 'data-selected'].some((k) => ga(b, k) === 'true');
-          });
-          if (ah.length) act = (ah.length > 1 && hTxt && ah.find((b) => normLbl(b.textContent) === hTxt)) || ah[0];
-          if (!act && hTxt) act = navBtns.find((b) => normLbl(b.textContent) === hTxt) || null;
-          if (!act) {
-            const ch = navBtns.filter((b) => hasSCls(b, S_ACT_BG));
-            if (ch.length) act = ch.length === 1 ? ch[0] : ch.find((b) => hasSCls(b, S_ACT_BG2)) || ch[0];
-          }
-          if (!act && hTxt.length >= 2) {
-            act = navBtns.find((b) => { const bt = normLbl(b.textContent); return bt.length >= 2 && (hTxt.includes(bt) || bt.includes(hTxt)); }) || null;
-          }
-        }
-        if (act) put(act, A_ACT, '1');
-        clr(dlg, A_ACT, act);
-      }
-    });
+    }
+  };
+  const codeLineCache = new WeakMap(), preSyncCache = new WeakMap(), boundNavRails = new WeakSet(), navRailUnsubscribers = [], outlineItemBtnByIdx = new Map(), sonarTimers = new Set(), nonDiffAnimTimers = new Set(), ovSecAnimRafs = new Set();
+  let cachedConvView = null, lastOutlineStreamSyncAt = 0, activeNavRail = null, outlinePopover = null, outlineSearchInput = null, outlineListEl = null, outlineTitleEl = null, outlineFoldBtn = null;
+  let outlineFilterText = '', outlineOpen = false, lastOutlineStructSig = '', lastOutlineActiveIdx = -1, activeOutlineBtn = null, lastCascadeId = '', hideOutlineTimer = 0, openOutlineRaf = 0, pendingOpenRail = null, foldFeedbackTimer = 0;
+  let scrollGlideRaf = 0, scrollGlideCleanup = null, lastAmbientSyncAt = 0, ambientThrottleTimer = 0, sidebarMoreExpanded = false, sidebarMoreBtn = null;
+  const clrA = (e, k) => { if (ha(e, k)) ra(e, k); };
+  const togA = (e, k, on) => { if (on) setA(e, k, '1'); else clrA(e, k); };
+  const clrT = (tid) => { if (tid) { clearTimeout(tid); nonDiffAnimTimers.delete(tid); } return 0; };
+  const stats = { postMessageCount: 0, themeSampleCount: 0, foldedCodeBlocks: 0, jumpCount: 0, foldedStepsLastRun: 0, scrollGlideCount: 0, healedScrollFloors: 0 };
+  const getStrings = () => resolveLocalePack(getLang());
+  const SIDEBAR_MORE_FB = { sidebarMoreLabel: { vi: "Thêm", en: 'More' }, sidebarLessLabel: { vi: "Thu gọn", en: 'Less' } };
+  function getUiText(key, fallback) {
+    if (tFn) { const v = tFn(key); if (typeof v === 'string' && v && v !== key) return v; }
+    const nl = normEnhLang(getLang());
+    return SIDEBAR_MORE_FB[key]?.[nl] || SIDEBAR_MORE_FB[key]?.en || fallback || key;
   }
-
-  function createHostEnhancerController(options = {}) {
-    const doc = options.doc || (typeof document !== 'undefined' ? document : null);
-    const win = options.win || (typeof window !== 'undefined' ? window : null);
-    const optFn = (k, d) => (typeof options[k] === 'function' ? options[k] : d);
-    const getLang = optFn('getLang', () => {
-      const raw = doc?.documentElement?.getAttribute?.('data-ag-cs-lang');
-      return normEnhLang((raw && raw !== 'auto' ? raw : '') || win?.navigator?.language || 'en');
-    });
-    const getConfig = optFn('getConfig', () => ({}));
-    const extIsDestroyed = optFn('isDestroyed', () => false);
-    const extIsConvRunning = optFn('isConvRunning', null);
-    const mut = optFn('runGuardedMut', (fn) => fn());
-    const setA = optFn('setAttrIfChanged', (el, name, val) => {
-      if (el && ga(el, name) !== val) sa(el, name, val);
-    });
-    const tFn = optFn('t', null);
-    const getNow = optFn('now', Date.now);
-
-    const mk = (t, c, x, ...ks) => {
-      const e = doc.createElement(t);
-      if (c) e.className = c;
-      if (x != null) e.textContent = x;
-      for (const k of ks) if (k) e.appendChild(k);
-      return e;
-    };
-    const mkBtn = (c, x, ...ks) => { const b = mk('button', c, x, ...ks); b.type = 'button'; sa(b, 'data-no-press-spring', '1'); return b; };
-    const markOwn = (el, noI18n = true) => { if (noI18n) sa(el, 'data-ag-no-i18n', ''); sa(el, 'data-ag-owned', '1'); return markNoTr(el); };
-    const stopEv = (ev) => { ev?.preventDefault?.(); ev?.stopPropagation?.(); };
-    const cAF = (id) => { if (id && win?.cancelAnimationFrame) try { win.cancelAnimationFrame(id); } catch {} return 0; };
-    const cTO = (id) => { if (id) clearTimeout(id); return 0; };
-
-    let localDestroyed = false;
-    const isDead = () => localDestroyed || extIsDestroyed();
-
-    // ── Internal State & Cleanups ──────────────────────────────────────────
-    let cachedAttrKey = '';
-    let cachedThemeSample = null;
-    let lastSyncedLang = '';
-    let iframePushedSig = new WeakMap();
-    let iframeSizeCache = new WeakMap();
-    const boundIframes = new WeakSet();
-    const iframeUnsubscribers = [];
-    const boundFloorEls = new WeakSet();
-    const floorUnsubs = [];
-    let iframeRo = null;
-
-    const pruneUnsubs = (list, all, boundSet) => {
-      for (let i = list.length - 1; i >= 0; i--) {
-        const rec = list[i];
-        if (all || (rec && rec.el && rec.el.isConnected === false)) {
-          list.splice(i, 1);
-          if (rec?.el && boundSet) boundSet.delete(rec.el);
-          try {
-            (typeof rec === 'function' ? rec : rec?.unsub)?.();
-          } catch {}
-        }
-      }
-    };
-
-    const codeLineCache = new WeakMap();
-    const preSyncCache = new WeakMap();
-    let cachedConvView = null;
-    let lastOutlineStreamSyncAt = 0;
-
-    const boundNavRails = new WeakSet();
-    const navRailUnsubscribers = [];
-    let activeNavRail = null;
-    let outlinePopover = null;
-    let outlineSearchInput = null;
-    let outlineListEl = null;
-    let outlineTitleEl = null;
-    let outlineFoldBtn = null;
-    let outlineFilterText = '';
-    let outlineOpen = false;
-    let lastOutlineStructSig = '';
-    let lastOutlineActiveIdx = -1;
-    let activeOutlineBtn = null;
-    const outlineItemBtnByIdx = new Map();
-    let lastCascadeId = '';
-    let hideOutlineTimer = 0;
-    let openOutlineRaf = 0;
-    let pendingOpenRail = null;
-    let foldFeedbackTimer = 0;
-    const sonarTimers = new Set();
-
-    // Dedicated timer/rAF sets for non-Diff animations (strictly decoupled from Channel 6 Inline Diff)
-    const nonDiffAnimTimers = new Set();
-    const ovSecAnimRafs = new Set();
-    let scrollGlideRaf = 0, scrollGlideCleanup = null, lastAmbientSyncAt = 0, ambientThrottleTimer = 0;
-    let sidebarMoreExpanded = false, sidebarMoreBtn = null;
-
-    const clrA = (e, k) => { if (ha(e, k)) ra(e, k); };
-    const togA = (e, k, on) => { if (on) setA(e, k, '1'); else clrA(e, k); };
-    const clrT = (tid) => { if (tid) { clearTimeout(tid); nonDiffAnimTimers.delete(tid); } return 0; };
-
-    const stats = {
-      postMessageCount: 0,
-      themeSampleCount: 0,
-      foldedCodeBlocks: 0,
-      jumpCount: 0,
-      foldedStepsLastRun: 0,
-      scrollGlideCount: 0,
-      healedScrollFloors: 0,
-    };
-
-    function getStrings() {
-      return resolveLocalePack(getLang());
-    }
-
-    const SIDEBAR_MORE_FB = {
-      sidebarMoreLabel: { vi: "Thêm", en: 'More' },
-      sidebarLessLabel: { vi: "Thu gọn", en: 'Less' },
-    };
-    function getUiText(key, fallback) {
-      if (tFn) {
-        const v = tFn(key);
-        if (typeof v === 'string' && v && v !== key) return v;
-      }
-      const nl = normEnhLang(getLang());
-      return SIDEBAR_MORE_FB[key]?.[nl] || SIDEBAR_MORE_FB[key]?.en || fallback || key;
-    }
-
-    function mkSvgIcon(kind, size = 14) {
-      const NS = 'http://www.w3.org/2000/svg';
-      if (!doc?.createElementNS) {
-        const sp = doc.createElement('span');
-        sa(sp, 'aria-hidden', 'true');
-        return sp;
-      }
-      const mkN = (tag, attrs) => {
-        const n = doc.createElementNS(NS, tag);
-        for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, String(v));
-        return n;
-      };
-      const svg = mkN('svg', { width: size, height: size, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': '1.6', 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true' });
-      if (kind === 'chevDown') svg.appendChild(mkN('polyline', { points: '6 9 12 15 18 9' }));
-      else if (kind === 'moreDots') for (const cx of [6, 12, 18]) svg.appendChild(mkN('circle', { cx, cy: 12, r: 1.2, fill: 'currentColor', stroke: 'none' }));
-      return svg;
-    }
-
-    function checkConvRunning(scope = null) {
-      if (scope?.querySelector) {
-        if (scope.querySelector(S_RUN_BTN)) return true;
-        if (findAllConvViews().length > 1) return false;
-      }
-      if (extIsConvRunning) return Boolean(extIsConvRunning());
-      return Boolean(doc?.querySelector?.(S_RUN_BTN));
-    }
-
-    function isFormalConv(cv) {
-      return Boolean(
-        cv &&
-          cv.isConnected !== false &&
-          cv.hidden !== true &&
-          cv.style?.display !== 'none' &&
-          !cv.closest?.('[data-testid="subagent-tab-conversation"]') &&
-          !cv.closest?.('.agy-home') &&
-          !cv.querySelector?.('.agy-home')
-      );
-    }
-
-    function findAllConvViews() {
-      if (!doc || typeof doc.querySelectorAll !== 'function') return [];
-      const views = doc.querySelectorAll(S_CV), out = [];
-      for (let i = 0; i < views.length; i++) {
+  function mkSvgIcon(kind, size = 14) {
+    if (!doc?.createElementNS) { const sp = doc.createElement('span'); sa(sp, 'aria-hidden', 'true'); return sp; }
+    const mkN = (tag, attrs) => { const n = doc.createElementNS(SVG_NS, tag); for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, String(v)); return n; };
+    const svg = mkN('svg', { width: size, height: size, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': '1.6', 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true' });
+    if (kind === 'chevDown') svg.appendChild(mkN('polyline', { points: '6 9 12 15 18 9' }));
+    else if (kind === 'moreDots') for (const cx of [6, 12, 18]) svg.appendChild(mkN('circle', { cx, cy: 12, r: 1.2, fill: 'currentColor', stroke: 'none' }));
+    return svg;
+  }
+  function checkConvRunning(scope = null) {
+    if (scope?.querySelector) { if (scope.querySelector(S_RUN_BTN)) return true; if (findAllConvViews().length > 1) return false; }
+    if (extIsConvRunning) return Boolean(extIsConvRunning());
+    return Boolean(doc?.querySelector?.(S_RUN_BTN));
+  }
+  const isFormalConv = (cv) => Boolean(cv && cv.isConnected !== false && cv.hidden !== true && cv.style?.display !== 'none' && !cv.closest?.('[data-testid="subagent-tab-conversation"]') && !cv.closest?.('.agy-home') && !cv.querySelector?.('.agy-home'));
+  function findAllConvViews() {
+    if (!doc || typeof doc.querySelectorAll !== 'function') return [];
+    const views = doc.querySelectorAll(S_CV), out = [];
+    for (let i = 0; i < views.length; i++) {
         if (isFormalConv(views[i])) out.push(views[i]);
       }
       return out;
@@ -538,7 +457,8 @@
     function refreshOutlineLocaleTexts() {
       const ui = getStrings();
       mut(() => {
-        if (outlineSearchInput) outlineSearchInput.placeholder = ui.searchPlaceholder;
+        if (outlineSearchInput) { outlineSearchInput.placeholder = ui.searchPlaceholder; sa(outlineSearchInput, 'aria-label', ui.searchPlaceholder); }
+        if (outlinePopover) sa(outlinePopover, 'aria-label', ui.outlineBtn || 'Outline');
         if (outlineFoldBtn && !foldFeedbackTimer) outlineFoldBtn.textContent = ui.foldSteps;
         qa(doc, S_TRIG).forEach((b) => setA(b, 'aria-label', ui.outlineBtn || 'Outline'));
       });
@@ -928,16 +848,25 @@ return true;
         foldFeedbackTimer = cTO(foldFeedbackTimer);
         foldFeedbackTimer = setTimeout(() => { foldFeedbackTimer = 0; if (!isDead() && outlineFoldBtn) outlineFoldBtn.textContent = getStrings().foldSteps; }, 1200);
       });
-      const search = mk('input', 'ag-cs-nav-outline-search');
-      search.type = 'search'; search.placeholder = ui.searchPlaceholder;
-      search.addEventListener('input', () => { outlineFilterText = String(search.value || '').trim().toLowerCase(); renderOutlineListOnly(); });
-      search.addEventListener('keydown', (ev) => {
-        if (ev.key === 'Escape') { ev.stopPropagation(); closeNavOutline(); }
-        else if (ev.key === 'Enter') qs(outlineListEl, 'button.ag-cs-nav-outline-item, button.ag-cs-nav-outline-chapter')?.click?.();
-      });
-      const list = mk('div', 'ag-cs-nav-outline-list');
-      const pop = markOwn(mk('div', 'ag-cs-nav-outline-popover', null, mk('div', 'ag-cs-nav-outline-head', null, title, foldBtn), mk('div', 'ag-cs-nav-outline-search-wrap', null, search), list));
-      sa(pop, 'role', 'region'); pop.hidden = true;
+const search=mk('input','ag-cs-nav-outline-search');
+search.type='search';search.placeholder=ui.searchPlaceholder;sa(search,'aria-label',ui.searchPlaceholder);
+search.addEventListener('input',()=>{outlineFilterText=String(search.value||'').trim().toLowerCase();renderOutlineListOnly();});
+const getOBtns=()=>Array.from(qa(outlineListEl,'button.ag-cs-nav-outline-item, button.ag-cs-nav-outline-chapter'));
+search.addEventListener('keydown',(ev)=>{
+if(ev.key==='Escape'){ev.stopPropagation();closeNavOutline();}
+else if(ev.key==='Enter')qs(outlineListEl,'button.ag-cs-nav-outline-item, button.ag-cs-nav-outline-chapter')?.click?.();
+else if(ev.key==='ArrowDown'||ev.key==='ArrowUp'){const bs=getOBtns();if(bs.length){ev.preventDefault();(ev.key==='ArrowDown'?bs[0]:bs[bs.length-1]).focus?.();}}
+});
+const list=mk('div','ag-cs-nav-outline-list');
+list.addEventListener('keydown',(ev)=>{
+const bs=getOBtns(),idx=bs.indexOf(doc.activeElement),k=ev.key;if(!bs.length)return;
+if(k==='Escape'){ev.stopPropagation();closeNavOutline();qs(activeNavRail,S_TRIG)?.focus?.();}
+else if(k==='ArrowDown'){ev.preventDefault();bs[(idx+1)%bs.length]?.focus?.();}
+else if(k==='ArrowUp'){ev.preventDefault();if(idx<=0)search.focus?.();else bs[idx-1]?.focus?.();}
+else if(k==='Home'||k==='End'){ev.preventDefault();bs[k==='Home'?0:bs.length-1]?.focus?.();}
+});
+const pop=markOwn(mk('div','ag-cs-nav-outline-popover',null,mk('div','ag-cs-nav-outline-head',null,title,foldBtn),mk('div','ag-cs-nav-outline-search-wrap',null,search),list));
+sa(pop,'role','region');sa(pop,'aria-label',ui.outlineBtn||'Outline');pop.hidden=true;
       pop.addEventListener('pointerenter', cancelHideOutlineTimer);
       pop.addEventListener('pointerleave', () => { if (doc.activeElement !== search) scheduleHideOutline(); });
       hostParent.appendChild(pop);
@@ -1017,7 +946,8 @@ return true;
         pop = ensureOutlinePopover(hp);
         if (!pop) return;
         const ui = getStrings();
-        if (outlineSearchInput) outlineSearchInput.placeholder = ui.searchPlaceholder;
+        if (outlineSearchInput) { outlineSearchInput.placeholder = ui.searchPlaceholder; sa(outlineSearchInput, 'aria-label', ui.searchPlaceholder); }
+        sa(pop, 'aria-label', ui.outlineBtn || 'Outline');
         if (outlineFoldBtn && !foldFeedbackTimer) outlineFoldBtn.textContent = ui.foldSteps;
       });
       if (!pop) return null;
@@ -1034,13 +964,19 @@ return true;
       const pop = renderOutlinePopover();
       if (!pop) return false;
       outlineOpen = true;
-      mut(() => { pop.hidden = false; sa(pop, 'data-open', '1'); });
+      mut(() => {
+        pop.hidden = false; sa(pop, 'data-open', '1');
+        const tb = qs(navRail, S_TRIG); if (tb) sa(tb, 'aria-expanded', 'true');
+      });
       return true;
     }
     function closeNavOutline() {
       cancelOpenOutlineRaf(); cancelHideOutlineTimer(); outlineOpen = false;
       if (!outlinePopover) return;
-      mut(() => { ra(outlinePopover, 'data-open'); outlinePopover.hidden = true; });
+      mut(() => {
+        ra(outlinePopover, 'data-open'); outlinePopover.hidden = true;
+        const tb = qs(activeNavRail, S_TRIG); if (tb) sa(tb, 'aria-expanded', 'false');
+      });
     }
     const hasBaseAttr = (el) => Boolean(el && (ha(el, 'data-base-ui-tooltip-trigger') || ha(el, 'data-trigger-disabled') || ha(el, 'data-turn-index')));
     function syncNavRails() {
@@ -1055,6 +991,8 @@ return true;
         if (!trigBtn && doc.createElement && rail.appendChild) {
           trigBtn = markOwn(mkBtn('ag-cs-nav-outline-trigger', '☰'), false);
           sa(trigBtn, 'aria-label', getStrings().outlineBtn || 'Outline');
+          sa(trigBtn, 'aria-haspopup', 'true');
+          sa(trigBtn, 'aria-expanded', 'false');
           trigBtn.addEventListener('pointerenter', () => scheduleOpenNavOutline(rail), PO);
           trigBtn.addEventListener('click', (ev) => { ev?.stopPropagation?.(); outlineOpen ? closeNavOutline() : openNavOutline(rail); });
           mut(() => rail.appendChild(trigBtn));
@@ -1261,42 +1199,39 @@ else cancelScrollGlide();
       return true;
     }
     /* @host-compat host-selectors.cjs#autoscrollViewport (heal runaway AutoScroll min-height void) */
-    function healViewportScrollFloor(vp, innerHHint = -1) {
-      if (isDead() || !vp || vp.isConnected === false) return false;
-      const q = vp.firstElementChild?.firstElementChild, inner = q?.firstElementChild;
-      if (!q || !inner || inner.isConnected === false) return false;
-      const raw = q.style?.minHeight;
-      if (!raw || !raw.endsWith('px')) return false;
-      const minH = parseFloat(raw), vpH = vp.clientHeight || 0;
-      if (!Number.isFinite(minH) || minH <= 0 || vpH <= 0) return false;
-      const innerH = innerHHint > 0 ? innerHHint : (inner.offsetHeight || 0);
-      if (innerH <= 0 || minH - innerH < Math.min(120, Math.round(vpH * 0.25))) return false;
-      mut(() => { q.style.minHeight = ''; });
-      stats.healedScrollFloors++;
-      return true;
-    }
-    function syncAutoScrollFloorGuard() {
-      if (isDead() || !doc) return;
-      pruneUnsubs(floorUnsubs, false, boundFloorEls);
-      const vps = qa(doc, S_VP);
-      if (!vps.length) return;
-      const bus = getDomBus();
-      const watch = (el, vp, isInner) => {
-        if (boundFloorEls.has(el)) return;
-        boundFloorEls.add(el);
-        let off = null;
-        if (bus?.observeSize) try { off = bus.observeSize(el, (sz) => healViewportScrollFloor(vp, isInner && sz?.height > 0 ? sz.height : -1)); } catch {}
-        else try { ensureSharedRo()?.observe?.(el); } catch {}
-        floorUnsubs.push({ el, unsub: () => { try { if (off) off(); else iframeRo?.unobserve?.(el); } catch {} } });
-      };
-      for (const vp of vps) {
-        const q = vp.firstElementChild?.firstElementChild, inner = q?.firstElementChild;
-        if (!q || !inner || inner.isConnected === false) continue;
-        healViewportScrollFloor(vp);
-        watch(inner, vp, true);
-        watch(q, vp, false);
-      }
-    }
+function measureScrollFloorHeal(vp,innerHHint=-1){
+if(isDead()||!vp||vp.isConnected===false)return null;
+const q=vp.firstElementChild?.firstElementChild,inner=q?.firstElementChild;
+if(!q||!inner||inner.isConnected===false)return null;
+const raw=q.style?.minHeight;if(!raw||!raw.endsWith('px'))return null;
+const minH=parseFloat(raw),vpH=vp.clientHeight||0;
+if(!Number.isFinite(minH)||minH<=0||vpH<=0)return null;
+const innerH=innerHHint>0?innerHHint:(inner.offsetHeight||0);
+return innerH>0&&minH-innerH>=Math.min(120,Math.round(vpH*0.25))?q:null;
+}
+function healViewportScrollFloor(vp,innerHHint=-1){
+const q=measureScrollFloorHeal(vp,innerHHint);if(!q)return false;
+mut(()=>{q.style.minHeight='';});stats.healedScrollFloors++;return true;
+}
+function syncAutoScrollFloorGuard(){
+if(isDead()||!doc)return;
+pruneUnsubs(floorUnsubs,false,boundFloorEls);
+const vps=qa(doc,S_VP);if(!vps.length)return;
+const bus=getDomBus(),toHeal=[];
+const watch=(el,vp,isIn)=>{
+if(boundFloorEls.has(el))return;boundFloorEls.add(el);let off=null;
+if(bus?.observeSize)try{off=bus.observeSize(el,(sz)=>healViewportScrollFloor(vp,isIn&&sz?.height>0?sz.height:-1));}catch{}
+else try{ensureSharedRo()?.observe?.(el);}catch{}
+floorUnsubs.push({el,unsub:()=>{try{if(off)off();else iframeRo?.unobserve?.(el);}catch{}}});
+};
+for(const vp of vps){
+const q=vp.firstElementChild?.firstElementChild,inner=q?.firstElementChild;
+if(!q||!inner||inner.isConnected===false)continue;
+const h=measureScrollFloorHeal(vp);if(h)toHeal.push(h);
+watch(inner,vp,true);watch(q,vp,false);
+}
+if(toHeal.length){mut(()=>{for(const q of toHeal)q.style.minHeight='';});stats.healedScrollFloors+=toHeal.length;}
+}
     function syncSidebarOverflowTools() {
 if (isDead() || !doc) return;
 const nav = qs(doc, '[data-testid="sidebar-navigation-items"]');
@@ -1570,8 +1505,8 @@ refreshOutlineLocaleTexts();
       outlineItemBtnByIdx.clear(); activeOvRun.clear(); lastOutModRes = lastOutModRail = null;
       if (doc?.querySelectorAll) {
         mut(() => {
-          for (const sel of ['.ag-cs-code-fold-btn', '.ag-cs-nav-outline-popover', '.ag-cs-nav-outline-trigger', '.ag-cs-sb-more-wrap']) qa(doc, sel).forEach((n) => n.remove());
-          for (const k of 'cs-code-folded|cs-code-sticky|perm-selected|perm-sandbox-sep|sub-running|sub-sec-running|overview-running|sp-running|sb-more-hidden|sb-more-item|scrolling|ov-sec-anim|cs-settings-dlg|cs-settings-nav|cs-nav-active'.split('|')) {
+          for (const sel of ['.ag-cs-code-fold-btn', '.ag-cs-nav-outline-popover', '.ag-cs-nav-outline-trigger', '.ag-cs-sb-more-wrap', '.ag-cs-prism-nav-btn']) qa(doc, sel).forEach((n) => n.remove());
+          for (const k of 'cs-code-folded|cs-code-sticky|perm-selected|perm-sandbox-sep|sub-running|sub-sec-running|overview-running|sp-running|sb-more-hidden|sb-more-item|scrolling|ov-sec-anim|cs-settings-dlg|cs-settings-nav|cs-nav-active|cs-prism-highlight'.split('|')) {
             const a = 'data-ag-' + k; qa(doc, `[${a}]`).forEach((el) => ra(el, a));
           }
           qa(doc, '[data-ag-queued-act]').forEach((el) => { ra(el, 'data-ag-queued-act'); delete el._agQueuedActTimer; });

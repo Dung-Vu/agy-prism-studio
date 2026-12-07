@@ -15,7 +15,7 @@
   const SIDE = SA + ',' + SB;
   const SIDE_IN = SA + ' ' + CE + ',' + SB + ' ' + CE;
   const EDIT = BOX + ',' + CE + ',input,textarea,select,[role="textbox"],.monaco-editor,.cm-editor';
-  const EXCL = EDIT + ',a[href],button,[role="button"],aside,[data-testid="conversation-row-sidebar"],[data-testid="diff-line-count"],[data-ag-diff-chip="1"],' + SIDE + ',[role="dialog"],[role="menu"],.ag-cs-ctx-menu,.ag-cs-diff-ctx-menu,.ag-omni-menu,#ag-prism-settings-sec,#ag-cs-settings-sec,.ces-set,.agy-overlay,[data-ag-zh-widget],.ag-zh-widget,#ag-zh-panel,[data-testid="host-i18n-widget"],img,video,audio,canvas,iframe,.agy-selection-pill';
+  const EXCL = EDIT + ',a[href],button,[role="button"],aside,[data-testid="conversation-row-sidebar"],[data-testid="diff-line-count"],[data-ag-diff-chip="1"],' + SIDE + ',[role="dialog"],[role="menu"],.ag-cs-ctx-menu,.ag-cs-diff-ctx-menu,.ag-omni-menu,#ag-cs-settings-sec,.ces-set,.agy-overlay,[data-ag-zh-widget],.ag-zh-widget,#ag-zh-panel,img,video,audio,canvas,iframe,.agy-selection-pill';
   const SLASH = '[id^="typeahead-item-"][role="option"],[role="listbox"] [role="option"],[data-testid="slash-command-menu"] [role="option"]';
   const SEND = '[data-testid="input-send-button"],[data-testid="send-button"],' + BOX + ' button[type="submit"]';
   const PO_ID = 'ag-prism-overlay-portal';
@@ -32,8 +32,8 @@
 
   // vi/en: [copy, copied, btwPlain, btwSel, planSel, compact, learn, grill, draftBusy, noConv, noComposer, hintSuffix]
   const I18N = {
-    vi: "Sao chép|Đã sao chép|Mở chat khung bên|Hỏi /btw vùng chọn|Lập kế hoạch vùng chọn|Nén context|Lưu bài học|Thống nhất Grill-me|Khung nhập có bản nháp; gửi hoặc xóa trước|Mở một cuộc trò chuyện trước|Không tìm thấy khung nhập|Nhấp phải: menu gốc",
-    en: 'Copy|Copied|Open side chat|Ask /btw on selection|Plan selection|Compact context|Capture learnings|Grill-me alignment|Draft in composer; send or clear first|Open a conversation first|Composer not found|Right-click: native',
+    vi: 'Sao chép|Đã sao chép|Mở chat khung bên|Hỏi nhanh vùng chọn|Lập kế hoạch vùng chọn|Nén context|Lưu bài học|Rà soát yêu cầu (Grill-me)|Ô nhập có bản nháp; gửi hoặc xóa trước|Mở một hội thoại trước|Không tìm thấy ô nhập|Nhấp phải: menu gốc',
+    en: 'Copy|Copied|Open side chat|Ask about selection|Plan selection|Compact context|Capture learnings|Grill-me alignment|Draft in composer; send or clear first|Open a conversation first|Composer not found|Right-click: native',
   };
   for (const k in I18N) I18N[k] = I18N[k].split('|');
 
@@ -79,12 +79,12 @@
     let bound = false;
     let openBound = false;
     let slashBusy = false;
-    const autoLang = (fb = 'en') => {
+    const autoLang = (fb = 'vi') => {
       const attr = de?.getAttribute?.('data-ag-cs-lang');
-      return rLang((attr && attr !== 'auto' ? attr : '') || de?.lang || nav?.language || fb);
+      const navL = nav?.languages?.[0] || nav?.language || '';
+      return rLang((attr && attr !== 'auto' ? attr : '') || de?.lang || navL || fb);
     };
-    let lang = env.lang && env.lang !== 'auto' ? rLang(env.lang) : autoLang('en');
-    let motionLevel = String(env.motionLevel || de?.getAttribute?.('data-ag-cs-motion') || 'ultra');
+    let lang = env.lang && env.lang !== 'auto' ? rLang(env.lang) : autoLang('vi');
     let menuEl = null;
     let toastEl = null;
     let toastTid = null;
@@ -93,6 +93,7 @@
     let activeIdx = -1;
     let lastPos = null;
     let rawPos = null;
+    let prevFocusEl = null;
     const clean = new Set();
 
     const P = () => I18N[lang] || I18N.en;
@@ -400,7 +401,7 @@
       win?.[m]?.('ag-prism:ctx-open', onOtherCtxOpen);
     };
 
-    const close = () => {
+    const close = (restoreFocus = false) => {
       toggleOpen(false);
       safe(() => menuEl?.remove());
       menuEl = null;
@@ -409,13 +410,18 @@
       curSel = '';
       lastPos = null;
       rawPos = null;
+      const pf = prevFocusEl;
+      prevFocusEl = null;
+      if (restoreFocus && pf && pf.isConnected !== false) safe(() => pf.focus?.());
     };
 
     const openAt = (x, y, opts = {}) => {
       if (destroyed || !doc?.body) return null;
-      close();
+      const priorActive = doc?.activeElement || null;
+      close(false);
+      prevFocusEl = priorActive && priorActive !== doc.body && priorActive !== de ? priorActive : null;
       emitCtxOpen();
-      if (opts.lang) lang = opts.lang === 'auto' ? autoLang('en') : rLang(opts.lang);
+      if (opts.lang) lang = opts.lang === 'auto' ? autoLang('vi') : rLang(opts.lang);
       const s = getSel();
       const autoSel = !s || s.isCollapsed === true || toEl(s.anchorNode)?.closest?.(EDIT) ? '' : clip(s.toString?.());
       const sel = opts.selectedText !== undefined ? clip(opts.selectedText) : autoSel;
@@ -424,7 +430,14 @@
       curSel = sel;
       rawPos = [x, y];
       const mkS = (t) => (doc.createElementNS ? doc.createElementNS(NS, t) : mk(t));
-      const el = sa(noTr(mk('div')), { class: 'ag-cs-ctx-menu', role: 'menu', tabindex: '-1', 'data-ag-cs-ctx-mode': hasSel ? 'selection' : 'plain', 'data-ag-cs-ctx-lang': lang });
+      const el = sa(noTr(mk('div')), {
+        class: 'ag-cs-ctx-menu',
+        role: 'menu',
+        tabindex: '-1',
+        'aria-label': lang === 'vi' ? 'Menu nhanh hội thoại' : 'Conversation quick menu',
+        'data-ag-cs-ctx-mode': hasSel ? 'selection' : 'plain',
+        'data-ag-cs-ctx-lang': lang,
+      });
       el.addEventListener('mousedown', (e) => e.preventDefault?.());
 
       if (hasSel) {
@@ -470,6 +483,7 @@
       Object.assign(el.style, { left: left + 'px', top: top + 'px', transformOrigin: (flipX ? '100%' : '0%') + ' ' + (flipY ? '100%' : '0%') });
       lastPos = { left, top, width: w, height: h, flipX, flipY };
       toggleOpen(true);
+      safe(() => el.focus?.({ preventScroll: true }));
       return el;
     };
 
@@ -494,7 +508,7 @@
         if (!isOpen() || !ev) return;
         const k = ev.key;
         const navMap = { Home: 0, End: items.length - 1, ArrowDown: activeIdx < 0 ? 0 : activeIdx + 1, ArrowUp: activeIdx < 0 ? items.length - 1 : activeIdx - 1 };
-        if (k === 'Escape') { stop(ev); close(); }
+        if (k === 'Escape') { stop(ev); close(true); }
         else if (k in navMap) { ev.preventDefault?.(); setActive(navMap[k]); }
         else if ((k === 'Enter' || k === ' ') && items[activeIdx]) { stop(ev); runAction(items[activeIdx].id); }
       });
@@ -507,15 +521,14 @@
     };
 
     const isOpen = () => !!(menuEl && menuEl.isConnected !== false);
-    const getState = () => ({ enabled, destroyed, open: isOpen(), lang, motionLevel, selectedText: curSel, position: lastPos ? { ...lastPos } : null, actions: items.map((it) => it.id), activeIndex: activeIdx, listenerBound: bound });
+    const getState = () => ({ enabled, destroyed, open: isOpen(), lang, selectedText: curSel, position: lastPos ? { ...lastPos } : null, actions: items.map((it) => it.id), activeIndex: activeIdx, listenerBound: bound });
 
     const sync = (opts = {}) => {
       if (destroyed) return getState();
       const prev = lang;
       if (opts) {
         if ('enabled' in opts) enabled = opts.enabled !== false && opts.enabled !== 'off';
-        if (opts.lang) lang = opts.lang === 'auto' ? autoLang('en') : rLang(opts.lang);
-        if (opts.motionLevel) motionLevel = String(opts.motionLevel);
+        if (opts.lang) lang = opts.lang === 'auto' ? autoLang('vi') : rLang(opts.lang);
       }
       if (enabled) { toggleCtx(true); if (menuEl && rawPos && lang !== prev) openAt(rawPos[0], rawPos[1], { selectedText: curSel }); }
       else { close(); toggleCtx(false); }

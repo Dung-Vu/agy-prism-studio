@@ -1,13 +1,7 @@
 // AGY Prism Studio page health probe (derived from CHANNEL_REGISTRY) and table-driven secondary channel self-healing engine
 import { createRequire } from 'node:module';
-import {
-  isChannelInCooldown,
-  recordChannelSuccess,
-  recordChannelSkipped,
-  recordChannelOff,
-} from './session-fsm.mjs';
-import { evalChannelExpressionSafe, recordChannelEvalFailure } from './channel-sync-engine.mjs';
-import { CHANNEL_STATIC_SPECS, extractTargetCodeHash } from './channel-coordinator.mjs';
+import { isChannelInCooldown } from './session-fsm.mjs';
+import { CHANNEL_STATIC_SPECS } from './channel-coordinator.mjs';
 
 const require = createRequire(import.meta.url);
 const { buildPageHealthProbeExpression } = require('../channels/registry.cjs');
@@ -41,17 +35,26 @@ function hasProbeChannelResidue(spec, probe) {
 
 export function planChannelsForHeal(orch, entry, cfg, probe, now) {
   const items = [];
-  let hostI18nMeta = null;
 
   for (const spec of CHANNEL_STATIC_SPECS) {
-    if (spec.injectMode === 'oopif-swarm') continue;
     const f = spec.fields;
     const id = spec.id;
 
-    // On-demand RPC channel (Ch9 settings)
+    // On-demand RPC channel (Ch9 settings): reuse cached 8-byte hash after eviction without re-pinning ~141 KB expr on 45s ticks
     if (spec.injectMode === 'on-demand-rpc') {
-      const shouldCheck = Boolean(probe.needsSettingsChannel || probe.hasSettingsPanel || probe.settingsCodeHash);
-      const expectedHash = shouldCheck ? orch.getChannelExprHash(spec, orch.ensureSettingsExpr()) : '';
+      let expectedHash = orch.getChannelHash(id);
+      if (!expectedHash && (probe.needsSettingsChannel || probe.hasSettingsPanel || probe.settingsCodeHash)) {
+        const hadExpr = Boolean(orch.getChannelExpr(id));
+        const expr = hadExpr ? orch.getChannelExpr(id) : orch.ensureSettingsExpr();
+        expectedHash = expr ? orch.getChannelExprHash(spec, expr) : '';
+        if (!hadExpr && expr && !probe.needsSettingsChannel && probe.settingsCodeHash === expectedHash) {
+          const slot = orch._channelStore?.get?.(id);
+          if (slot) {
+            slot.expr = '';
+            slot.hashSrc = '';
+          }
+        }
+      }
       const hashMismatch = Boolean(expectedHash && (probe.hasSettingsPanel || probe.settingsCodeHash) && probe.settingsCodeHash !== expectedHash);
       items.push({
         spec,
@@ -91,43 +94,13 @@ export function planChannelsForHeal(orch, entry, cfg, probe, now) {
       continue;
     }
 
-    // Ch4 Host I18n (with isolated-world external-plugin mute coordination)
-    if (id === 'hostI18n') {
-      const enabled = orch.isChannelEnabled(spec, cfg);
-      const expectedMode = cfg?.hostLocalization === 'on' ? 'on' : cfg?.hostLocalization === 'off' ? 'off' : 'auto';
-      const sig = enabled ? orch.getChannelCfgSig(spec, cfg) : '';
-      const skippedSameSig = Boolean(entry.hostI18nSkippedByLiveCfg && entry.lastHostI18nSig === sig);
-      const uncheckedIsoCtxs =
-        expectedMode === 'off' && !entry.isolatedHostI18nPaused
-          ? orch.swarmManager.getMainFrameIsolatedContextIds(entry).filter((cid) => !entry.isolatedHostI18nNoExtCtxs?.has(cid))
-          : [];
-      const needsIsoSync = uncheckedIsoCtxs.length > 0 || (expectedMode !== 'off' && Boolean(entry.isolatedHostI18nPaused));
-      const curExpr = orch.getChannelExpr('hostI18n');
-      const expectedHash = enabled && curExpr ? extractTargetCodeHash(curExpr) : '';
-      const hashMismatch = Boolean(expectedHash && probe.hostI18nCodeHash && probe.hostI18nCodeHash !== expectedHash);
-      const needsHeal =
-        !isChannelInCooldown(entry, 'hostI18n', now) &&
-        ((enabled &&
-          !skippedSameSig &&
-          (!probe.hasHostI18n || !entry.hostI18nScriptId || hashMismatch || (probe.hostI18nMode && probe.hostI18nMode !== expectedMode))) ||
-          (expectedMode === 'off' && uncheckedIsoCtxs.length > 0));
-      const needsCleanup =
-        (!enabled && Boolean(probe.hasHostI18n || entry.hostI18nScriptId || entry.hostI18nMounted)) ||
-        (expectedMode !== 'off' && Boolean(entry.isolatedHostI18nPaused) && !enabled);
-      hostI18nMeta = { expectedMode, skippedSameSig, hashMismatch, needsIsoSync };
-      items.push({ spec, enabled, hasOnDisk: enabled, needsHeal, needsCleanup, hashMismatch, hostI18nMeta });
-      continue;
-    }
-
-    // Generic table-driven channels: Ch5 thought / Ch6 inlineDiff / Ch7 wallpaper / Ch8 periodicPicker /
+    // Generic table-driven channels: Ch6 inlineDiff / Ch7 wallpaper / Ch8 periodicPicker /
     // Ch10 mascot / Ch11 suggester / Ch12 homeStudio / Ch13~Ch17 runtime & addons
     const cfgEnabled = orch.isChannelEnabled(spec, cfg);
     const hasFile = orch.hasChannelFile(spec);
     const exprNow = orch.getChannelExpr(id);
     const isAlwaysOnTrackable = Boolean(spec.tracksSkippedNonHost && !f.cdpShouldFn);
-    const available = isAlwaysOnTrackable
-      ? Boolean(exprNow || hasFile)
-      : cfgEnabled && (id === 'thought' ? true : hasFile);
+    const available = cfgEnabled && (isAlwaysOnTrackable ? Boolean(exprNow || hasFile) : hasFile);
     const skipped = Boolean(spec.tracksSkippedNonHost && f.skippedField && entry[f.skippedField]);
 
     if (available && !skipped && !exprNow && spec.probeHashKey) {
@@ -147,9 +120,9 @@ export function planChannelsForHeal(orch, entry, cfg, probe, now) {
 
     const scriptStale = Boolean(
       !entry[f.scriptField] ||
-        (expectedSig && !isAlwaysOnTrackable && id !== 'thought' && f.scriptSigField && entry[f.scriptSigField] !== expectedSig)
+        (expectedSig && !isAlwaysOnTrackable && f.scriptSigField && entry[f.scriptSigField] !== expectedSig)
     );
-    const missingMount = !isProbeChannelHealthy(spec, probe) || (spec.tracksSkippedNonHost || id === 'thought' ? !entry[f.mountedField] : false);
+    const missingMount = !isProbeChannelHealthy(spec, probe) || (spec.tracksSkippedNonHost ? !entry[f.mountedField] : false);
     const extraNeed = id === 'homeStudio' && Boolean(probe.needsHomeStudioChannel);
     const needsHeal =
       available &&
@@ -171,7 +144,7 @@ export function planChannelsForHeal(orch, entry, cfg, probe, now) {
     });
   }
 
-  return { items, hostI18nMeta };
+  return { items };
 }
 
 export async function healSecondaryChannels(orch, entry, cfg, probe, plan, { afterCh1Heal, now }) {
@@ -191,68 +164,9 @@ export async function healSecondaryChannels(orch, entry, cfg, probe, plan, { aft
       continue;
     }
 
-    // 2) Ch4 Host I18n (with isolated-world external-plugin coordination hooks)
-    if (id === 'hostI18n') {
-      const hm = item.hostI18nMeta || {};
-      const runHeal = afterCh1Heal ? item.enabled && !hm.skippedSameSig : item.needsHeal || hm.needsIsoSync;
-      if (runHeal) {
-        if (!isChannelInCooldown(entry, 'hostI18n', now)) {
-          healed = true;
-          let isoHealRes = null;
-          if (hm.expectedMode === 'off') {
-            isoHealRes = await orch.swarmManager.syncIsolatedHostI18n(entry, true, { skipNoExt: true });
-          }
-          let evaluatedFresh = false;
-          if (
-            item.enabled &&
-            !hm.skippedSameSig &&
-            (!probe.hasHostI18n || !entry.hostI18nScriptId || hm.hashMismatch || (probe.hostI18nMode && probe.hostI18nMode !== hm.expectedMode))
-          ) {
-            const activeExpr = orch.ensureChannelExpr(spec, cfg);
-            if (activeExpr) {
-              const hiSig = orch.getChannelCfgSig(spec, cfg, activeExpr);
-              if (!entry.hostI18nScriptId || hm.hashMismatch) {
-                const hiId = await orch.replaceEntryNewDocScript(entry, 'hostI18nScriptId', activeExpr);
-                if (hiId) entry.lastHostI18nScriptSig = hiSig;
-              }
-              if (!probe.hasHostI18n || hm.hashMismatch || (probe.hostI18nMode && probe.hostI18nMode !== hm.expectedMode)) {
-                const evalRes = await evalChannelExpressionSafe(entry.session, activeExpr, 4500);
-                if (evalRes?.skippedByLiveCfg) {
-                  entry.hostI18nMounted = false;
-                  entry.hostI18nSkippedByLiveCfg = true;
-                  entry.lastHostI18nSig = hiSig;
-                  recordChannelSkipped(entry, 'hostI18n', { codeHash: hiSig });
-                } else if (evalRes && evalRes.ok) {
-                  entry.hostI18nMounted = true;
-                  entry.hostI18nSkippedByLiveCfg = false;
-                  entry.lastHostI18nSig = hiSig;
-                  evaluatedFresh = !evalRes.reused;
-                  recordChannelSuccess(entry, 'hostI18n', { codeHash: hiSig, scriptId: entry.hostI18nScriptId });
-                } else {
-                  recordChannelEvalFailure(orch, entry, 'hostI18n', evalRes, { now, stage: 'heal' });
-                }
-              }
-            }
-          }
-          if (hm.expectedMode === 'off' && isoHealRes && isoHealRes.newlyPaused && !evaluatedFresh) {
-            await orch.swarmManager.forceMainWorldHostI18nOffRescan(entry);
-          } else if (hm.expectedMode !== 'off' && entry.isolatedHostI18nPaused) {
-            await orch.swarmManager.syncIsolatedHostI18n(entry, false);
-          }
-        }
-      } else if (item.needsCleanup) {
-        healed = true;
-        await orch.cleanupChannelOnEntry(entry, spec, { timeoutMs: 3500 });
-        if (entry.isolatedHostI18nPaused) await orch.swarmManager.syncIsolatedHostI18n(entry, false);
-      } else if (afterCh1Heal && hm.expectedMode !== 'off' && entry.isolatedHostI18nPaused) {
-        await orch.swarmManager.syncIsolatedHostI18n(entry, false);
-      }
-      continue;
-    }
-
-    // 3) All remaining 13 standard persistent channels (Ch2/3/5/6/7/8/10/11/12/13/14/15/16) table-driven heal and teardown
+    // 2) All remaining standard persistent channels (Ch2/3/6/7/8/10/11/12/13/14/15/16/17) table-driven heal and teardown
     const shouldMount = afterCh1Heal
-      ? item.enabled && item.hasOnDisk && (spec.tier === 'runtime' || id === 'omni' || id === 'sidebar' || id === 'thought' || spec.tracksSkippedNonHost || item.needsHeal)
+      ? item.enabled && item.hasOnDisk && (spec.tier === 'runtime' || id === 'omni' || id === 'sidebar' || spec.tracksSkippedNonHost || item.needsHeal)
       : item.enabled && item.needsHeal;
 
     if (shouldMount) {

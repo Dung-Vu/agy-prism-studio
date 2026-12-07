@@ -31,7 +31,6 @@ const OLED_SCREEN_FILE = path.join(PERIODIC_PICKER_DIR, 'oled-cyber-screen.js');
 const KEYBOARD_3D_FILE = path.join(PERIODIC_PICKER_DIR, 'keyboard-3d-gl.js');
 const BENTO_UI_FILE = path.join(PERIODIC_PICKER_DIR, 'bento-ui.js');
 const PERIODIC_PICKER_FILE = path.join(PERIODIC_PICKER_DIR, 'periodic-picker.js');
-const HOST_I18N_FILE = path.join(ROOT_DIR, 'vendor', 'host-i18n', 'host-i18n-runtime.js');
 
 const require = createRequire(import.meta.url);
 const cdp = require(path.join(ROOT_DIR, 'cdp.js'));
@@ -1049,7 +1048,6 @@ function loadKeyboard3DInSandbox(env) {
 }
 
 function loadPeriodicFactoryInSandbox(env) {
-  loadPeriodicModuleInSandbox(env, 'periodic-i18n-9loc.js');
   for (const modName of PERIODIC_MODULE_ORDER) {
     loadPeriodicModuleInSandbox(env, modName);
   }
@@ -7392,19 +7390,14 @@ test('v1.0.8-beta (k) effortMemory shared persistence key "ag.prism.effortMemory
   inst.destroy();
 });
 
-test('v1.0.8-beta (l) host-i18n ag-pp- whitelist + #ag-prism-periodic-picker-root 5+1 anti-translate attrs + 0 hardcoded CJK across 8 modules when zh=false', () => {
-  // 1) host-i18n whitelist skips #ag-prism-periodic-picker-root & .ag-pp-* while translating regular host nodes
+test('v1.0.8-beta (l) #ag-prism-periodic-picker-root 5+1 anti-translate attrs + 0 hardcoded CJK across 8 modules when zh=false', () => {
   const i18nEnv = createPeriodicSandbox({ lang: 'en-US' });
-  const i18nMod = require(HOST_I18N_FILE);
   const factory = loadPeriodicFactoryInSandbox(i18nEnv);
 
-  const hostBtn = i18nEnv.makeElement('button', { text: 'Settings', useChildNodes: true });
-  hostBtn.appendChild(i18nEnv.createTextNode('Settings'));
   const triggerBtn = i18nEnv.makeElement('button', {
     attrs: { 'data-testid': 'model-selector-trigger' },
     text: 'Gemini 4 Carbon (High)',
   });
-  i18nEnv.body.appendChild(hostBtn);
   i18nEnv.body.appendChild(triggerBtn);
   i18nEnv.window.__agPeriodicMockHost = {
     selectedModel: { label: 'Gemini 4 Carbon (High)', modelId: 'gemini-4-c-high' },
@@ -7426,20 +7419,6 @@ test('v1.0.8-beta (l) host-i18n ag-pp- whitelist + #ag-prism-periodic-picker-roo
   assert.equal(rootEl.getAttribute('translate'), 'no');
   assert.equal(rootEl.getAttribute('data-no-translate'), '1');
   assert.equal(rootEl.classList.contains('notranslate'), true);
-  assert.equal(i18nMod.isPrismOwnedElement(rootEl), true);
-  assert.equal(i18nMod.isPrismOwnedElement(triggerBtn.querySelector('.ag-pp-mini-keycap')), true);
-  assert.equal(i18nMod.isPrismOwnedElement(i18nEnv.makeElement('div', { className: 'ag-pp-hold-ring' })), true);
-
-  const i18nInst = i18nMod.mountHostI18n({
-    root: i18nEnv.window,
-    doc: i18nEnv.document,
-    mode: 'on',
-    dict: { exact: { Settings: 'Cài đặt', Carbon: 'Cacbon', 'Telemetry Offline': 'Đo từ xa ngoại tuyến' }, patterns: [] },
-  });
-  i18nInst.scan();
-  assert.equal(hostBtn.textContent, 'Cài đặt', 'Host UI outside ag-pp- must still be translated by host-i18n');
-  assert.equal(rootEl.textContent.includes('Đo từ xa ngoại tuyến'), false, 'host-i18n must never translate #ag-prism-periodic-picker-root');
-  i18nInst.destroy();
 
   // 2) zh=false across 8 modules emits strictly ZERO CJK characters
   const cjkRe = /[\u4e00-\u9fff]/;
@@ -7833,21 +7812,6 @@ test('v1.0.8-beta perf-dom-bg: 3D hit-layer pointer isolation, event bubble fire
   assert.notEqual(rootEl3, rootEl, 'visibilitychange(hidden) + 2000ms must reclaim warm-standby renderer and evict detached shell cache');
 
   // 5) Background modules data-ag-pp-open="1" true 0fps sleep static/behavior verification
-  const hostI18nMod = require(HOST_I18N_FILE);
-  const hoverHostBtn = env.makeElement('button', { text: 'Settings', useChildNodes: true });
-  hoverHostBtn.appendChild(env.createTextNode('Settings'));
-  env.body.appendChild(hoverHostBtn);
-  const i18nInst = hostI18nMod.mountHostI18n({
-    root: env.window,
-    doc: env.document,
-    mode: 'on',
-    dict: { exact: { Settings: 'Cài đặt' }, patterns: [] },
-  });
-  // While open (data-ag-pp-open="1"), pointerenter hoverHandler must sleep-exit immediately
-  env.document.dispatchEvent(env.createEventObj('pointerenter', {}, hoverHostBtn));
-  assert.equal(hoverHostBtn.textContent, 'Settings', 'host-i18n hoverHandler must short-circuit while data-ag-pp-open="1"');
-  i18nInst.destroy();
-
   const checkSleepFiles = [
     ['ui-runtime.js', "ga(de(), 'data-ag-pp-open') === '1'"],
     ['dual-mascot-rig.js', "const PP_OPEN = 'data-ag-pp-open'"],
@@ -8546,7 +8510,7 @@ test('Phase 2 tri-state config compatibility, Ch8 conditional 2D/3D bundling, ho
   };
   await runBroadcastConfigRefresh(fakeOrch);
   assert.equal(entry.periodicPickerFullDelivered, false, 'Mode switch must reset periodicPickerFullDelivered=false for next on-demand full load');
-  assert.equal(entry.lastPeriodicPickerSig, `keyboard3d:vi:${stubHash}`);
+  assert.equal(entry.lastPeriodicPickerSig, `keyboard3d:${stubHash}`);
   assert.ok(
     evalLog.some((e) => e.includes('__agPeriodic2dPicker') && e.includes('__prismPickerMode')),
     'Mode switch must evaluate PERIODIC_PICKER_REMOVE_EXPRESSION before remounting stub'
@@ -8616,4 +8580,56 @@ test('Phase 2 tri-state config compatibility, Ch8 conditional 2D/3D bundling, ho
     if (prevWin === undefined) delete globalThis.window; else globalThis.window = prevWin;
     delete globalThis.__agPrismI18nExtBeta4;
   }
+});
+
+test('Audit #14 & #15 regressions: Vietnamese "tối thiểu" maps to "minimal" in model-catalog & host-bridge, and effort labels lock to English (Off|Minimal|Low|Medium|High|Extra|Max)', () => {
+  const sb = {};
+  sb.window = sb;
+  sb.globalThis = sb;
+  vm.createContext(sb);
+  vm.runInContext(fs.readFileSync(MODEL_CATALOG_FILE, 'utf8'), sb);
+  vm.runInContext(fs.readFileSync(HOST_BRIDGE_FILE, 'utf8'), sb);
+
+  const catalog = sb.__agPeriodicModelCatalog;
+  const bridge = sb.__agPeriodicHostBridge;
+  assert.ok(catalog && bridge, 'Must mount __agPeriodicModelCatalog and __agPeriodicHostBridge');
+
+  // #14: Vietnamese "tối thiểu" normalizes cleanly to "minimal" in both model-catalog.js and host-bridge.js
+  assert.equal(catalog.normalizeZhEffortWord('tối thiểu'), 'minimal');
+  assert.equal(catalog.normalizeZhEffortWord('Tối thiểu'), 'minimal');
+  assert.deepEqual(
+    {
+      baseName: catalog.stripEffortSuffixFromLabel('Gemini 3.8 Flash (Tối thiểu)').baseName,
+      effort: catalog.stripEffortSuffixFromLabel('Gemini 3.8 Flash (Tối thiểu)').effort,
+    },
+    { baseName: 'Gemini 3.8 Flash', effort: 'minimal' }
+  );
+  assert.deepEqual(
+    {
+      baseName: catalog.stripEffortSuffixFromLabel('Gemini 3.8 Flash tối thiểu').baseName,
+      effort: catalog.stripEffortSuffixFromLabel('Gemini 3.8 Flash tối thiểu').effort,
+    },
+    { baseName: 'Gemini 3.8 Flash', effort: 'minimal' }
+  );
+  assert.equal(bridge.normalizeEffortToken('tối thiểu'), 'minimal');
+  assert.equal(bridge.normalizeEffortToken('Tối thiểu'), 'minimal');
+
+  // #15: Effort labels remain locked to canonical English across en & vi (Off|Minimal|Low|Medium|High|Extra|Max)
+  const expectedLabels = {
+    off: 'Off',
+    minimal: 'Minimal',
+    low: 'Low',
+    medium: 'Medium',
+    high: 'High',
+    xhigh: 'Extra',
+    max: 'Max',
+  };
+  for (const [code, expected] of Object.entries(expectedLabels)) {
+    assert.equal(catalog.EFFORT_LABELS[code], expected, `EFFORT_LABELS.${code} mismatch`);
+    assert.equal(catalog.EFFORT_LABELS_VI[code], expected, `EFFORT_LABELS_VI.${code} must stay locked to English "${expected}"`);
+    assert.equal(catalog.getLocalizedEffortLabel(code, 'en'), expected, `getLocalizedEffortLabel(${code}, "en") mismatch`);
+    assert.equal(catalog.getLocalizedEffortLabel(code, 'vi'), expected, `getLocalizedEffortLabel(${code}, "vi") must stay English "${expected}"`);
+  }
+  const view2dSrc = fs.readFileSync(path.join(PERIODIC_PICKER_DIR, 'periodic-2d-view.js'), 'utf8');
+  assert.ok(view2dSrc.includes('mkEff("Off|Min|Low|Medium|High|Extra|Max")'), 'periodic-2d-view.js vi pack must lock English effort badges');
 });

@@ -625,7 +625,6 @@ test('settings-panel.js inline uninstall UI works across 5 languages and purgeDa
       isSettingButtonMatch: (_k, valJson, cur) => JSON.parse(valJson) === cur,
       saveSetting: (k, v) => { state[k] = v; },
       saveSettingsBatch: (p) => Object.assign(state, p),
-      getThoughtTranslateMode: () => state.thoughtTranslate,
       handledGroupClicks: new WeakSet(),
       runSettingsGroupGlide: () => {},
       runGuardedMut: (fn) => fn(),
@@ -788,7 +787,7 @@ test('Windows Program.cs and macOS main.swift source contracts support --purge-d
   assert.ok(swift.includes('restoreUserConfigBackupIfNeeded'));
   assert.ok(swift.includes('purgeUserPluginData'));
   assert.ok(swift.includes('isAllowedTelemetryOverrideDir'));
-  assert.ok(swift.includes('isAllowedAddonsOverrideDir'));
+  assert.ok(swift.includes('resolveAllowedAddonsOverrideDir'));
   assert.ok(swift.includes('AG_PRISM_ADDONS_DIR'));
   assert.ok(swift.includes('sidecar_data/agy-prism-studio/addons'));
   assert.ok(swift.includes('agy-prism-studio-thought.json'));
@@ -1162,7 +1161,7 @@ test('P1 #5: --purge-data in install-plugin.cjs and remove.js cleans compile-cac
   }
 });
 
-test('P1 #6: sensitive-path-rules.json and inline-diff-filter block *-config.backup.json, *-thought.json, and *-storage-guard-state.json', async () => {
+test('P1 #6: sensitive-path-rules.json and inline-diff-filter block *-config.backup.json, *ai-profiles.json, *-thought.json, and *-storage-guard-state.json', async () => {
   const { isSensitiveInlineDiffPath } = await import('../src/daemon/inline-diff-filter.mjs');
   const rules = JSON.parse(fs.readFileSync(path.join(ROOT, 'sidecars', 'daemon', 'sensitive-path-rules.json'), 'utf8'));
   const baseSet = new Set(rules.basenames);
@@ -1170,6 +1169,8 @@ test('P1 #6: sensitive-path-rules.json and inline-diff-filter block *-config.bac
   const requiredFiles = [
     'agy-prism-studio-config.backup.json',
     'obsidian-prism-config.backup.json',
+    'ai-profiles.json',
+    'agy-prism-studio-ai-profiles.json',
     'agy-prism-studio-thought.json',
     'obsidian-prism-thought.json',
     'agy-prism-studio-thought-cache.json',

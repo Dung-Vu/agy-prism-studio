@@ -594,7 +594,7 @@ test('Ch14 (effortSlider) hosts crystal-prism-core.js with late-arrival syncMP, 
     getCrystalPrismCore: () => sb.globalThis.__agCrystalPrismCore || sb.window.__agCrystalPrismCore || null,
     isDestroyed: () => false,
     isComposerRestyleEnabled: () => true,
-    isZh: () => true,
+    getLang: () => 'vi',
     isDarkTheme: () => true,
     motionReduced: () => true,
     getMinFrameGapMs: () => 16,
@@ -640,7 +640,7 @@ test('Ch14 (effortSlider) hosts crystal-prism-core.js with late-arrival syncMP, 
   assert.equal(sb.globalThis.__agPrismEffortSlider, undefined);
 
   // 5) Ch1 bundle size across auto/vi/en stays well below W6 target (389,200 B) and Law 4 hard cap (390,000 B)
-  for (const locale of ['auto', 'zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'es', 'fr', 'de', 'tr']) {
+  for (const locale of ['auto', 'vi', 'en']) {
     const ch1Expr = cdp.buildInjectExpression({ ...cdp.DEFAULT_CONFIG, language: locale }, { noDiskCache: true });
     const bytes = Buffer.byteLength(ch1Expr, 'utf8');
     assert.ok(bytes < 385000, `Ch1[${locale}] (${bytes} B) expected well below 385,000 B after offloading crystal-prism-core.js`);

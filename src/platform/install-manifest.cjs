@@ -27,6 +27,7 @@ const PROTECTED_USER_PATHS = Object.freeze([
 const USER_OWNED_ASSET_PATHS = Object.freeze(['custom.css', 'wallpapers/', 'backups/']);
 const PURGE_DATA_FILES = Object.freeze([
   'agy-prism-studio-config.backup.json',
+  'agy-prism-studio-ai-profiles.json',
   'agy-prism-studio-thought.json',
   'agy-prism-studio-thought-cache.json',
   'agy-prism-studio-usage-rollup-cache.json',
@@ -56,14 +57,30 @@ const DEFAULT_OBSOLETE_PATHS = Object.freeze([
   'README.en.md',
   'THIRD_PARTY_NOTICES.md',
   'workbench/app.js',
-  // Retired tr / zh-CN locale packs and dictionaries (safe cleanup during hot-sync)
+  // Retired tr / zh-CN locale packs, reverse-patterns, periodic-i18n-9loc, and legacy vi split (safe cleanup during hot-sync)
   'src/runtime/i18n-tr-locale.js',
+  'src/runtime/i18n-vi-locale.js',
+  'vendor/host-i18n/reverse-patterns.js',
+  'vendor/periodic-picker/periodic-i18n-9loc.js',
   'vendor/host-i18n/zh-CN.json',
   'vendor/host-i18n/tr.json',
   'vendor/host-i18n/swarm-zh-CN.json',
   'vendor/host-i18n/swarm-tr.json',
   'vendor/sidebar-studio/greetings-tr.mjs',
   'vendor/omni-viewer/workbench-i18n-tr.mjs',
+  // Retired Host Localization (Ch4 / Ch4.5) and Thought Translator (Ch5)
+  'src/channels/builders-i18n.cjs',
+  'src/daemon/swarm-session-manager.mjs',
+  'vendor/host-i18n/host-i18n-runtime.js',
+  'vendor/host-i18n/swarm-i18n-runtime.js',
+  'vendor/host-i18n/vi.json',
+  'vendor/host-i18n/swarm-vi.json',
+  'vendor/thought-translator/machine-translate-client.mjs',
+  'vendor/thought-translator/sse-delta-scanner.mjs',
+  'vendor/thought-translator/thought-client.js',
+  'vendor/thought-translator/thought-settings-ui.js',
+  'vendor/thought-translator/tool-step-verbs.js',
+  'vendor/thought-translator/translator-service.mjs',
 ]);
 const ATOMIC_UPGRADE_RETRY_BACKOFFS_MS = Object.freeze([100, 250, 500]);
 

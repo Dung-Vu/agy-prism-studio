@@ -6,11 +6,9 @@ const path = require('path');
 const {
   PID_FILE,
   REMOVE_EXPRESSION,
-  SWARM_I18N_REMOVE_EXPRESSION,
   redactSensitiveUrl,
   readPort,
   listPages,
-  listSwarmTargets,
   CdpSession,
   readPidFromLockFile,
   isExpectedDaemonProcess,
@@ -31,6 +29,7 @@ try {
 } catch {}
 const PURGE_EXACT_FILES = sharedPurgeDataFiles || [
   'agy-prism-studio-config.backup.json',
+  'agy-prism-studio-ai-profiles.json',
   'agy-prism-studio-thought.json',
   'agy-prism-studio-thought-cache.json',
   USAGE_ROLLUP_CACHE_FILENAME,
@@ -375,8 +374,11 @@ async function stopPidFile(filePath, label, opts = {}) {
 async function stopWatcher(opts = {}) {
   const watchPidFile = opts.watchPidFile || PID_FILE;
   const daemonPidFile = opts.daemonPidFile || path.join(__dirname, '.daemon.pid');
-  const stoppedWatchPid = await stopPidFile(watchPidFile, 'Daemon Watcher', opts);
-  const stoppedDaemonPid = await stopPidFile(daemonPidFile, 'Daemon Sidecar', opts);
+  const sameFile = path.resolve(watchPidFile) === path.resolve(daemonPidFile);
+  const stoppedWatchPid = await stopPidFile(watchPidFile, sameFile ? 'Daemon' : 'Daemon Watcher', opts);
+  const stoppedDaemonPid = sameFile
+    ? stoppedWatchPid
+    : await stopPidFile(daemonPidFile, 'Daemon Sidecar', opts);
   return { stoppedWatchPid, stoppedDaemonPid };
 }
 
@@ -395,31 +397,16 @@ async function main(argv = process.argv.slice(2), opts = {}) {
     }
     if (Array.isArray(pages)) {
       for (const page of pages) {
-        const session = await CdpSession.connect(page.webSocketDebuggerUrl);
-        try {
-          const res = await session.evaluate(REMOVE_EXPRESSION);
-          const safeTitle = redactSensitiveUrl(page.title || page.url || '');
-          console.log(`[✓] Đã khôi phục giao diện gốc: ${safeTitle} (đã dọn ${res?.removed ?? 0} node)`);
-        } finally {
-          session.close();
-        }
-      }
-    }
-    let swarmTargets = [];
-    try {
-      swarmTargets = await listSwarmTargets(port);
-    } catch {}
-    if (Array.isArray(swarmTargets) && swarmTargets.length > 0) {
-      for (const target of swarmTargets) {
+        const safeTitle = redactSensitiveUrl(page.title || page.url || '');
         let session = null;
         try {
-          session = await CdpSession.connect(target.webSocketDebuggerUrl, 2000);
-          await session.evaluate(SWARM_I18N_REMOVE_EXPRESSION);
-          const safeTitle = redactSensitiveUrl(target.title || target.url || 'Swarm');
-          console.log(`[✓] Đã khôi phục bảng Swarm gốc: ${safeTitle}`);
-        } catch {
+          session = await CdpSession.connect(page.webSocketDebuggerUrl);
+          const res = await session.evaluate(REMOVE_EXPRESSION);
+          console.log(`[✓] Đã khôi phục giao diện gốc: ${safeTitle} (đã dọn ${res?.removed ?? 0} node)`);
+        } catch (err) {
+          console.log(`[i] Bỏ qua cửa sổ không phản hồi: ${safeTitle} (${redactSensitiveUrl(err?.message || err)})`);
         } finally {
-          if (session) session.close();
+          try { session?.close?.(); } catch {}
         }
       }
     }

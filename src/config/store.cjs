@@ -4,7 +4,18 @@
 const fs = require('fs');
 const path = require('path');
 const { isSymlinkPathSync, writeFileAtomicNoSymlinkSync } = require('../utils/fs-safe.cjs');
-const { DEFAULT_CONFIG, reconcileConfigAliases } = require('./schema.cjs');
+const { CONFIG_SCHEMA, DEFAULT_CONFIG, reconcileConfigAliases } = require('./schema.cjs');
+
+function pickKnownConfigKeys(raw) {
+  const out = {};
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
+  for (const k of Object.keys(raw)) {
+    if (Object.prototype.hasOwnProperty.call(CONFIG_SCHEMA, k)) {
+      out[k] = raw[k];
+    }
+  }
+  return out;
+}
 
 function createConfigStore({ rootDir = path.resolve(__dirname, '..', '..'), configFile = null } = {}) {
   const CONFIG_FILE = configFile ? path.resolve(configFile) : path.join(rootDir, 'config.json');
@@ -28,7 +39,7 @@ function createConfigStore({ rootDir = path.resolve(__dirname, '..', '..'), conf
         return { ..._configCache.value };
       }
       const diskRaw = JSON.parse(fs.readFileSync(CONFIG_FILE, 'utf8'));
-      const reconciledDisk = reconcileConfigAliases(diskRaw);
+      const reconciledDisk = reconcileConfigAliases(pickKnownConfigKeys(diskRaw));
       if (
         diskRaw &&
         typeof diskRaw === 'object' &&
@@ -51,7 +62,7 @@ function createConfigStore({ rootDir = path.resolve(__dirname, '..', '..'), conf
   function writeConfig(nextConfig) {
     const normalized = reconcileConfigAliases({
       ...DEFAULT_CONFIG,
-      ...(nextConfig && typeof nextConfig === 'object' ? reconcileConfigAliases(nextConfig) : {}),
+      ...(nextConfig && typeof nextConfig === 'object' ? reconcileConfigAliases(pickKnownConfigKeys(nextConfig)) : {}),
     });
     const resolved = path.resolve(CONFIG_FILE);
     const dir = path.dirname(resolved);

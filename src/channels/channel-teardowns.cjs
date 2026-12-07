@@ -1,4 +1,4 @@
-// Per-channel lossless teardown expressions and main-frame Isolated Context co-suppression expression
+// Per-channel lossless teardown expressions
 'use strict';
 
 const OMNI_REMOVE_EXPRESSION = `(() => {
@@ -35,157 +35,6 @@ const SIDEBAR_REMOVE_EXPRESSION = `(() => {
     try { delete window[k]; } catch {}
     try { delete globalThis[k]; } catch {}
   }
-  return { ok: true, status: 'off' };
-})()`;
-
-const HOST_I18N_REMOVE_EXPRESSION = `(() => {
-  try { window.__agPrismHostI18n?.destroy?.(); } catch {}
-  try { document.documentElement?.removeAttribute?.('data-ag-prism-host-i18n'); } catch {}
-  try { document.querySelectorAll?.('[data-prism-anchor="appearance"]')?.forEach?.((n) => n.removeAttribute?.('data-prism-anchor')); } catch {}
-  try { delete window.__agPrismHostI18n; } catch {}
-  try { delete globalThis.__agPrismHostI18n; } catch {}
-  try { delete window.__agPrismHostI18nFactory; } catch {}
-  try { delete globalThis.__agPrismHostI18nFactory; } catch {}
-  try { delete window.__agPrismHostI18nReversePatterns; } catch {}
-  try { delete globalThis.__agPrismHostI18nReversePatterns; } catch {}
-  return { ok: true, status: 'off' };
-})()`;
-
-// Reversible co-suppression expression for external main-frame Isolated Context localizers (e.g. preload yiheng8023/antigravity-chinese, yuexps/Antigravity-Hans)
-// Zero app.asar edits, never mutates Map.prototype or dictionary/cache entries; 100% lossless restore on exit or auto/on
-const ISOLATED_HOST_I18N_PAUSE_EXPRESSION = `(() => {
-  try {
-    const g = globalThis;
-    const prev = g.__agPrismIsoHostI18nState;
-    if (prev && prev.paused) {
-      return { ok: true, detected: true, paused: true, alreadyPaused: true, provider: prev.provider || null };
-    }
-    const st = {
-      paused: false,
-      provider: null,
-      agyCachePaused: false,
-      agyCacheRef: null,
-      agyOrigHasDesc: null,
-      agyOrigGetDesc: null,
-      hansSwitched: false,
-      hansPrevLang: null,
-      patchObserverPaused: false,
-      patchObserverRef: null,
-      patchObserverTarget: null,
-      patchObserverOpts: null,
-    };
-    if (
-      g.__AGY_CACHE__ &&
-      typeof g.__AGY_CACHE__.has === 'function' &&
-      typeof g.__AGY_CACHE__.get === 'function' &&
-      (g.__AGY_I18N_INITIALIZED__ || g.__AGY_I18N_DATA__)
-    ) {
-      const cache = g.__AGY_CACHE__;
-      st.agyCacheRef = cache;
-      st.agyOrigHasDesc = Object.getOwnPropertyDescriptor(cache, 'has') || null;
-      st.agyOrigGetDesc = Object.getOwnPropertyDescriptor(cache, 'get') || null;
-      Object.defineProperty(cache, 'has', { value: () => true, configurable: true, writable: true });
-      Object.defineProperty(cache, 'get', { value: () => null, configurable: true, writable: true });
-      st.agyCachePaused = true;
-      st.paused = true;
-      st.provider = 'yiheng8023';
-    }
-    if (typeof g.__antigravityZhSetLang === 'function') {
-      let stored = null;
-      try { stored = g.localStorage && g.localStorage.getItem('antigravityHansLang'); } catch {}
-      const norm = stored !== null ? String(stored).trim().toLowerCase() : '';
-      if (stored === null || (norm !== 'en' && norm !== 'en-us' && norm !== 'off' && norm !== 'false' && norm !== '0')) {
-        st.hansPrevLang = stored && String(stored).trim() ? String(stored).trim() : 'zh-CN';
-        try {
-          g.__antigravityZhSetLang('en');
-          st.hansSwitched = true;
-          st.paused = true;
-          if (!st.provider) st.provider = 'yuexps/Antigravity-Hans';
-        } catch {}
-      }
-    } else if (
-      g.__antigravityZhPatchObserver &&
-      typeof g.__antigravityZhPatchObserver.disconnect === 'function' &&
-      typeof g.__antigravityZhPatchObserver.observe === 'function'
-    ) {
-      try {
-        const obs = g.__antigravityZhPatchObserver;
-        st.patchObserverRef = obs;
-        st.patchObserverTarget = obs._target || obs.target || (typeof document !== 'undefined' && (document.documentElement || document.body)) || null;
-        st.patchObserverOpts = obs.options || { childList: true, subtree: true, characterData: true };
-        obs.disconnect();
-        st.patchObserverPaused = true;
-        st.paused = true;
-        if (!st.provider) st.provider = 'yuexps/Antigravity-Hans';
-      } catch {}
-    }
-    if (!st.paused) {
-      return { ok: true, detected: false, paused: false, alreadyPaused: false, provider: null };
-    }
-    g.__agPrismIsoHostI18nState = st;
-    return { ok: true, detected: true, paused: true, alreadyPaused: false, provider: st.provider };
-  } catch (e) {
-    return { ok: false, error: String(e && e.message ? e.message : e) };
-  }
-})()`;
-
-const ISOLATED_HOST_I18N_RESUME_EXPRESSION = `(() => {
-  try {
-    const g = globalThis;
-    const st = g.__agPrismIsoHostI18nState;
-    if (!st || !st.paused) {
-      return { ok: true, resumed: false, provider: null };
-    }
-    try { delete g.__agPrismIsoHostI18nState; } catch { g.__agPrismIsoHostI18nState = null; }
-    if (st.agyCachePaused && st.agyCacheRef) {
-      try {
-        if (st.agyOrigHasDesc) Object.defineProperty(st.agyCacheRef, 'has', st.agyOrigHasDesc);
-        else delete st.agyCacheRef.has;
-        if (st.agyOrigGetDesc) Object.defineProperty(st.agyCacheRef, 'get', st.agyOrigGetDesc);
-        else delete st.agyCacheRef.get;
-      } catch {}
-      try {
-        if (typeof g.__AGY_RUN_FULL_SCAN__ === 'function') g.__AGY_RUN_FULL_SCAN__();
-      } catch {}
-    }
-    if (st.patchObserverPaused && st.patchObserverRef && st.patchObserverTarget) {
-      try { st.patchObserverRef.observe(st.patchObserverTarget, st.patchObserverOpts); } catch {}
-    }
-    if (st.hansSwitched && typeof g.__antigravityZhSetLang === 'function') {
-      try { g.__antigravityZhSetLang(st.hansPrevLang || 'zh-CN'); } catch {}
-    }
-    return { ok: true, resumed: true, provider: st.provider || null };
-  } catch (e) {
-    return { ok: false, error: String(e && e.message ? e.message : e) };
-  }
-})()`;
-
-const SWARM_I18N_REMOVE_EXPRESSION = `(() => {
-  try { window.__agPrismSwarmI18n?.destroy?.(); } catch {}
-  try { document.documentElement?.removeAttribute?.('data-ag-prism-swarm-i18n'); } catch {}
-  try { delete window.__agPrismSwarmI18n; } catch {}
-  try { delete globalThis.__agPrismSwarmI18n; } catch {}
-  try { delete window.__agPrismSwarmI18nFactory; } catch {}
-  try { delete globalThis.__agPrismSwarmI18nFactory; } catch {}
-  return { ok: true, status: 'off' };
-})()`;
-
-const THOUGHT_REMOVE_EXPRESSION = `(() => {
-  try { window.__agPrismThought?.destroy?.(); } catch {}
-  try { document.querySelectorAll?.('[data-testid="prism-thought-ai-config"], [data-testid="prism-thought-general-config"]')?.forEach?.((el) => el.remove()); } catch {}
-  try { delete window.__agPrismThought; } catch {}
-  try { delete globalThis.__agPrismThought; } catch {}
-  try { delete window.__agPrismToolStepVerbs; } catch {}
-  try { delete globalThis.__agPrismToolStepVerbs; } catch {}
-  try { delete window.__agPrismThoughtSettingsUi; } catch {}
-  try { delete globalThis.__agPrismThoughtSettingsUi; } catch {}
-  try {
-    const sec = document.getElementById?.('ag-cs-settings-sec') || document.getElementById?.('ag-prism-settings-sec');
-    if (sec) {
-      sec.__prismThoughtUiHandle = null;
-      sec.__prismMountThoughtUi?.();
-    }
-  } catch {}
   return { ok: true, status: 'off' };
 })()`;
 
@@ -261,7 +110,7 @@ const PERIODIC_PICKER_REMOVE_EXPRESSION = `(() => {
       .querySelectorAll?.('#ag-prism-periodic-stub-css, #ag-prism-periodic-picker-css, #ag-prism-periodic-picker-root, .ag-pp-hold-ring, .ag-pp-mini-keycap')
       .forEach((n) => n.remove());
   } catch {}
-  for (const k of ['__agPrismPeriodicStub', '__agPrismPeriodicStubFactory', '__agPeriodicPendingOpen', '__agPeriodicFullLoaded', '__agPeriodicStubHash', '__agPrismPeriodicPicker', '__agPrismPeriodicPickerFactory', '__prismPickerMode', '__agPeriodic2dStyle', '__agPeriodic2dView', '__agPeriodic2dPicker', '__agPeriodicI18n9Loc', '__agPrismKeyboard3D', '__agPrismPeriodicKeyboard3D', '__agPrismOledScreen', '__agPrismGrainAssets', '__agPeriodicAudioFx', '__agPeriodicModelCatalog', '__agPeriodicHostBridge', '__agPeriodicOrchLiveBadge', '__agPeriodicMockHost', '__agPeriodicBentoUi', '__agPeriodicPbrGrainAssets', '__agPeriodicOledScreen', '__agPeriodicKeyboard3D']) {
+  for (const k of ['__agPrismPeriodicStub', '__agPrismPeriodicStubFactory', '__agPeriodicPendingOpen', '__agPeriodicFullLoaded', '__agPeriodicStubHash', '__agPrismPeriodicPicker', '__agPrismPeriodicPickerFactory', '__prismPickerMode', '__agPeriodic2dStyle', '__agPeriodic2dView', '__agPeriodic2dPicker', '__agPrismKeyboard3D', '__agPrismPeriodicKeyboard3D', '__agPrismOledScreen', '__agPrismGrainAssets', '__agPeriodicAudioFx', '__agPeriodicModelCatalog', '__agPeriodicHostBridge', '__agPeriodicOrchLiveBadge', '__agPeriodicMockHost', '__agPeriodicBentoUi', '__agPeriodicPbrGrainAssets', '__agPeriodicOledScreen', '__agPeriodicKeyboard3D']) {
     try { delete window[k]; } catch {}
     try { delete globalThis[k]; } catch {}
   }
@@ -289,6 +138,8 @@ const SETTINGS_REMOVE_EXPRESSION = `(() => {
   try { delete globalThis.__agOctopathStageWebGL; } catch {}
   try { delete window.__agOctopathTavernAtlas; } catch {}
   try { delete globalThis.__agOctopathTavernAtlas; } catch {}
+  try { delete window.__agPrismMascotFallbackArt; delete globalThis.__agPrismMascotFallbackArt; } catch {}
+  try { delete window.__agPrismMascotCastingStage; delete globalThis.__agPrismMascotCastingStage; } catch {}
   return { ok: true, status: 'off' };
 })()`;
 
@@ -360,6 +211,10 @@ const HOME_STUDIO_REMOVE_EXPRESSION = `(() => {
   try { delete globalThis.__agPrismHomeStudioPanel; } catch {}
   try { delete window.__agHomeStudioPanel; } catch {}
   try { delete globalThis.__agHomeStudioPanel; } catch {}
+  try { delete window.__agPrismHomeStorage; } catch {}
+  try { delete globalThis.__agPrismHomeStorage; } catch {}
+  try { delete window.__agCsUsageCore; } catch {}
+  try { delete globalThis.__agCsUsageCore; } catch {}
   return { ok: true, status: 'off' };
 })()`;
 
@@ -447,12 +302,20 @@ const PROJECT_PARTITIONS_REMOVE_EXPRESSION = `(() => {
   return { ok: true, status: 'off' };
 })()`;
 
+const RIPPLE_ENGINE_REMOVE_EXPRESSION = `(() => {
+  try { (window.__agPrism || window.__agClaudeStyle)?.detachRippleEngine?.(); } catch {}
+  try { (window.__agPrismRippleWorker || globalThis.__agPrismRippleWorker)?.disposeAll?.(); } catch {}
+  try { document.querySelectorAll?.('.ag-cs-ripple-host, .ag-cs-ripple-layer')?.forEach?.((n) => n.remove()); } catch {}
+  for (const k of ['__agPrismRippleEngine', '__agPrismRippleWorker', '__agCsRippleCore', '__agPrismHomeRippleHost']) {
+    try { delete window[k]; } catch {}
+    try { delete globalThis[k]; } catch {}
+  }
+  return { ok: true, status: 'off' };
+})()`;
+
 const CHANNEL_TEARDOWN_MAP = Object.freeze({
   omni: OMNI_REMOVE_EXPRESSION,
   sidebar: SIDEBAR_REMOVE_EXPRESSION,
-  hostI18n: HOST_I18N_REMOVE_EXPRESSION,
-  swarmI18n: SWARM_I18N_REMOVE_EXPRESSION,
-  thought: THOUGHT_REMOVE_EXPRESSION,
   inlineDiff: INLINE_DIFF_REMOVE_EXPRESSION,
   wallpaper: WALLPAPER_REMOVE_EXPRESSION,
   periodicPicker: PERIODIC_PICKER_REMOVE_EXPRESSION,
@@ -460,6 +323,7 @@ const CHANNEL_TEARDOWN_MAP = Object.freeze({
   mascot: MASCOT_REMOVE_EXPRESSION,
   suggester: SUGGESTER_REMOVE_EXPRESSION,
   homeStudio: HOME_STUDIO_REMOVE_EXPRESSION,
+  rippleEngine: RIPPLE_ENGINE_REMOVE_EXPRESSION,
   telemetry: TELEMETRY_REMOVE_EXPRESSION,
   effortSlider: EFFORT_SLIDER_REMOVE_EXPRESSION,
   workbenchEnhancer: WORKBENCH_ENHANCER_REMOVE_EXPRESSION,
@@ -470,11 +334,6 @@ const CHANNEL_TEARDOWN_MAP = Object.freeze({
 module.exports = {
   OMNI_REMOVE_EXPRESSION,
   SIDEBAR_REMOVE_EXPRESSION,
-  HOST_I18N_REMOVE_EXPRESSION,
-  ISOLATED_HOST_I18N_PAUSE_EXPRESSION,
-  ISOLATED_HOST_I18N_RESUME_EXPRESSION,
-  SWARM_I18N_REMOVE_EXPRESSION,
-  THOUGHT_REMOVE_EXPRESSION,
   INLINE_DIFF_REMOVE_EXPRESSION,
   WALLPAPER_REMOVE_EXPRESSION,
   PERIODIC_PICKER_REMOVE_EXPRESSION,
@@ -482,6 +341,7 @@ module.exports = {
   MASCOT_REMOVE_EXPRESSION,
   SUGGESTER_REMOVE_EXPRESSION,
   HOME_STUDIO_REMOVE_EXPRESSION,
+  RIPPLE_ENGINE_REMOVE_EXPRESSION,
   TELEMETRY_REMOVE_EXPRESSION,
   EFFORT_SLIDER_REMOVE_EXPRESSION,
   WORKBENCH_ENHANCER_REMOVE_EXPRESSION,

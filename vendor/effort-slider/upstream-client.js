@@ -1202,13 +1202,13 @@ var node = tickNodes[j], nc = tickMode === "dim" ? "ces-tick is-dim" : effective
 if (node.el.className !== nc) node.el.className = nc;
 }
 }
-var cachedTrackRect = null;
-var cachedTrackRectAt = 0;
-var cachedSurfaceDark = true;
-var cachedSurfaceDarkAt = 0;
-var lastClaudePaintAt = 0;
-var cachedClaudeCtx = null;
-function _stopClRaf() { _cAF(claudeRafId); _cT(); claudeRafId = cachedTrackRect = null; cachedTrackRectAt = lastClaudePaintAt = 0; }
+var cachedTrackRect = null, _tW = 0, _tH = 0, cachedSurfaceDark = surfaceIsDark(win, doc), _sdDirty = false;
+var lastClaudePaintAt = 0, cachedClaudeCtx = null, _tRo = null, _thMo = null;
+try { var _RO = win?.ResizeObserver || (typeof ResizeObserver === "function" && ResizeObserver); if (_RO && trackEl) (_tRo = new _RO((es) => { var cr = es?.[es.length - 1]?.contentRect; if (cr?.width > 0) { _tW = cr.width; _tH = cr.height || 28; cachedTrackRect = null; } })).observe(trackEl); } catch {}
+try { var _TM = win?.MutationObserver || (typeof MutationObserver === "function" && MutationObserver); if (_TM && doc?.documentElement) { var _ao = { attributes: true, attributeFilter: ["data-ag-cs-theme", "data-theme", "class", "style"] }; (_thMo = new _TM(() => { _sdDirty = true; })).observe(doc.documentElement, _ao); doc.body && _thMo.observe(doc.body, _ao); } } catch {}
+var _onVis = () => { if (!destroyed && !_clOff() && claudeIntensity > 0) _startClRaf(); };
+doc?.addEventListener?.("visibilitychange", _onVis);
+function _stopClRaf() { _cAF(claudeRafId); _cT(); claudeRafId = cachedTrackRect = null; lastClaudePaintAt = 0; }
 function _clOff() { return destroyed || _isBgWin() || isPrismMotionOff(doc, win); }
 function _schedCl(ms) {
 if (_clTm === null && claudeRafId === null) _clTm = _st(function () { _clTm = null; if (!_clOff() && claudeIntensity > 0) _startClRaf(); }, ms);
@@ -1217,11 +1217,11 @@ function _isBgWin() {
 var r = doc && doc.documentElement, k = "data-ag-cs-win-blur", v = r && r.getAttribute && r.getAttribute(k);
 return !!(doc && (doc.hidden || v === "1" || (r && r.hasAttribute && r.hasAttribute(k) && v !== "0")));
 }
-function _trkRect(now) {
+function _trkRect() {
 var r = dragging && dragTrackRect && dragTrackRect.width > 0 ? dragTrackRect : cachedTrackRect;
-if (!r || (!dragging && now && now - cachedTrackRectAt > 250)) {
+if (!r) {
 r = trackEl.getBoundingClientRect ? trackEl.getBoundingClientRect() : null;
-if (r && r.width > 0) { cachedTrackRect = r; cachedTrackRectAt = now || nowMs(); if (dragging) dragTrackRect = r; }
+if (r && r.width > 0) { cachedTrackRect = r; _tW = r.width; _tH = r.height || 28; if (dragging) dragTrackRect = r; }
 }
 return r;
 }
@@ -1240,8 +1240,9 @@ return;
 lastClaudePaintAt = now;
 claudeFlowTime += (claudeLastTs > 0 ? N(0.05, X(0, (now - claudeLastTs) / 1000)) : 0) * claudeSpeed;
 claudeLastTs = now;
-if (now - cachedSurfaceDarkAt > 300 || !cachedSurfaceDarkAt) { cachedSurfaceDark = surfaceIsDark(win, doc); cachedSurfaceDarkAt = now; }
-var rect = _trkRect(now), tW = trackEl.clientWidth || (rect && rect.width > 0 ? rect.width : 280), th = trackEl.clientHeight || (rect && rect.height > 0 ? R(rect.height) : 28);
+if (_sdDirty) { cachedSurfaceDark = surfaceIsDark(win, doc); _sdDirty = false; }
+var tW = _tW, th = _tH;
+if (!(tW > 0)) { var rect = _trkRect(); tW = rect?.width || trackEl.clientWidth || 280; th = (rect?.height ? R(rect.height) : trackEl.clientHeight) || 28; if (tW > 0) { _tW = tW; _tH = th; } }
 var dpr = X(1, N(3, (win && +win.devicePixelRatio) || 1)), fw = X(1, R(tW)), bw = X(1, R(fw * dpr)), bh = X(1, R(th * dpr)), cv = claudeCanvasEl, cs = cv.style;
 var tw = X(1, N(fw, R(KNOB_RADIUS + (tW - KNOB_RADIUS * 2) * (motionState ? clamp01(motionState.x) : 0))));
 if (cv.width !== bw) cv.width = bw;
@@ -1462,7 +1463,7 @@ _sa(rootEl, "data-ces-dragging", "1");
 dragSnap = snap;
 dragTrackRect = trackEl.getBoundingClientRect ? trackEl.getBoundingClientRect() : null;
 _dLW = trackEl.clientWidth || (dragTrackRect && dragTrackRect.width) || 0;
-if (dragTrackRect && dragTrackRect.width > 0) { cachedTrackRect = dragTrackRect; cachedTrackRectAt = nowMs(); }
+if (dragTrackRect && dragTrackRect.width > 0) { cachedTrackRect = dragTrackRect; _tW = dragTrackRect.width; _tH = dragTrackRect.height || 28; }
 _lastCmtIdx = detentIndex = snap.officialIndex;
 snapIndex = lastPtrPct = null;
 try { if (trackEl.setPointerCapture && ev.pointerId !== undefined) trackEl.setPointerCapture(ev.pointerId); } catch (err) {}
@@ -1505,7 +1506,7 @@ function onBlockMenuClose(ev) { swallowEvent(ev); }
 var _trkEvs = [["pointerdown", onPointerDown], ["pointermove", onPointerMove], ["pointerup", onPointerUp], ["pointercancel", onPointerCancel], ["lostpointercapture", onPointerCancel], ["click", onBlockMenuClose], ["mouseup", onBlockMenuClose]];
 for (var _ei = 0; _ei < _trkEvs.length; _ei += 1) trackEl.addEventListener(_trkEvs[_ei][0], _trkEvs[_ei][1]);
 rootEl.addEventListener("keydown", onKeyDown);
-function onWinResize() { dragTrackRect = cachedTrackRect = null; _dLW = cachedTrackRectAt = 0; }
+function onWinResize() { dragTrackRect = cachedTrackRect = null; _dLW = _tW = _tH = 0; }
 function _wEv(m) { if (win && win[m]) { win[m]("resize", onWinResize); win[m]("blur", onPointerCancel); } }
 _wEv("addEventListener");
 function syncFromExternal() {
@@ -1538,6 +1539,8 @@ rootEl.removeAttribute?.("data-ces-dragging");
 stopFrames();
 _cancelDragRaf();
 _stopClRaf();
+try { _tRo?.disconnect(); _thMo?.disconnect(); } catch {}
+_tRo = _thMo = null; doc?.removeEventListener?.("visibilitychange", _onVis);
 cachedClaudeCtx = null;
 dragTrackRect = dragSnap = lastSnap = null;
 _dLW = 0;

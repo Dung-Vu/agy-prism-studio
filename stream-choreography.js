@@ -70,7 +70,6 @@
     isConvRunning,
     isThoughtIsolatedNode,
     isThoughtMutationRecord,
-    isManagedThoughtPanel,
     setAttrIfChanged,
     runGuardedMut,
     cloneCachedSvgElement,
@@ -215,7 +214,7 @@
         fadeItems[w++] = it;
       }
       fadeItems.length = w;
-      if (w > 0) { nextFadeDueAt = isFin(earliestDue) ? earliestDue : 0; scheduleFadeStep(now, false); }
+      if (w > 0) { nextFadeDueAt = isFin(earliestDue) ? earliestDue : 0; scheduleFadeStep(now, true); }
       else clearHighlightFade();
     }
 
@@ -376,7 +375,6 @@
 
     const STREAM_THOUGHT_RE = /(?:\.\.\.|…)\s*$|đang suy nghĩ/i;
     const isStreamingThoughtTrigger = (trig, isLast) => {
-      if (ga(trig, 'data-op-thought-state') === 'streaming') return true;
       if (!isLast) return false;
       return STREAM_THOUGHT_RE.test(String(trig.textContent || '').trim());
     };
@@ -395,10 +393,10 @@
       for (const scope of scopes) {
         const brand = resolveScopeBrand(scope, primaryModelInfo, paneModelMap), cacheSig = `${brand}:${mv}`, triggers = qsa(scope, S_TKT), len = triggers.length;
         for (let i = 0; i < len; i++) {
-          const trig = triggers[i], isLast = i === len - 1, expSt = ga(trig, 'data-op-thought-state') === 'streaming';
-          if (!expSt && !isLast && doneSparkCache.get(trig) === cacheSig) continue;
+          const trig = triggers[i], isLast = i === len - 1;
+          if (!isLast && doneSparkCache.get(trig) === cacheSig) continue;
           const spark = clHas(fec(trig), 'ag-cs-thinking-spark') ? fec(trig) : qs(trig, '.ag-cs-thinking-spark');
-          const st = expSt || isStreamingThoughtTrigger(trig, isLast) ? 'streaming' : 'done';
+          const st = isStreamingThoughtTrigger(trig, isLast) ? 'streaming' : 'done';
           if (spark && ga(spark, 'data-brand') === brand && ga(spark, 'data-state') === st && ga(spark, 'data-mono') === mv && (st === 'streaming') === ha(trig, 'data-ag-cs-spark-streaming')) {
             if (st === 'done' && !isLast) doneSparkCache.set(trig, cacheSig); else doneSparkCache.delete(trig);
             continue;
@@ -915,7 +913,7 @@ states.push([r, run]);
         bus.mutate('sc:caustics-w', () => { if (!isDestroyed() && mHdrs?.length) guardMut(() => applyCausticHeaders(mHdrs)); });
       } else applyCausticHeaders(measureVisibleChangedHeaders());
 
-      const PRS = '[data-testid="input-cancel-button"],[data-testid="stop-button"],[data-testid="cancel-button"],[data-testid="agent-loading"],[data-testid="thinking-collapsible-trigger"][data-op-thought-state="streaming"]';
+      const PRS = '[data-testid="input-cancel-button"],[data-testid="stop-button"],[data-testid="cancel-button"],[data-testid="agent-loading"]';
       const vs = findFormalConvViews();
       let pCh = false;
       if (vs.length > 1) {
@@ -1102,11 +1100,10 @@ states.push([r, run]);
         if (!baseEl || getBus()?.isSkipped?.(baseEl)) continue;
         if (baseEl !== lEl) {
           lEl = baseEl;
-          bEx = closestOf(baseEl, '.ag-prism-thought-overlay,.ag-cs-smooth-caret,.ag-cs-crab,.ag-cs-conv-aura-host,[data-testid="agent-input-box"],script,style');
+          bEx = closestOf(baseEl, '.ag-cs-smooth-caret,.ag-cs-crab,.ag-cs-conv-aura-host,[data-testid="agent-input-box"],script,style');
           if (!bEx) {
             bTb = findStreamingThoughtBody(baseEl);
             bPr = bTb ? null : closestOf(baseEl, PROSE_SEL);
-            if (bTb && isManagedThoughtPanel(bTb)) bTb = null;
             bIn = (bTb || bPr) && closestOf(baseEl, '.ag-cs-stream-chunk,.ag-cs-thought-chunk');
           }
         }
@@ -1181,15 +1178,16 @@ tA(bodyDiv, A_TS, ga(trig, A_EXP) === 'true' && isStreamingThoughtTrigger(trig, 
 }
 }
 if (!streamObs && typeof MutationObserver === 'function') streamObs = new MutationObserver(onStreamMutations);
-if (streamObs && (streamRoots.size !== views.length || views.some((v) => !streamRoots.has(v)))) {
+const obsTargets = trigByView.map(([conv, triggers]) => [qs(conv, S_VP) || conv, conv, triggers]);
+if (streamObs && (streamRoots.size !== obsTargets.length || obsTargets.some(([t]) => !streamRoots.has(t)))) {
 T(() => {
 streamObs.disconnect(); streamRoots.clear();
-for (const [conv, triggers] of trigByView) {
+for (const [obsTarget, conv, triggers] of obsTargets) {
 const resps = qsa(conv, PROSE_SEL), lb = nes(triggers[triggers.length - 1]);
 if (resps.length) snapTextLens(resps[resps.length - 1], 24);
-if (lb && !isManagedThoughtPanel(lb)) snapTextLens(lb, 16);
-streamObs.observe(conv, { childList: true, characterData: true, subtree: true });
-streamRoots.add(conv);
+if (lb) snapTextLens(lb, 16);
+streamObs.observe(obsTarget, { childList: true, characterData: true, subtree: true });
+streamRoots.add(obsTarget);
 }
 });
 }
@@ -1227,13 +1225,10 @@ setProp(ov, '--ag-origin-x', `${M.round(M.max(-40, M.min(r.width + 40, trig.x - 
 setProp(ov, '--ag-origin-y', `${M.round(M.max(-40, M.min(r.height + 40, trig.y - r.top)))}px`);
 }
 let idx = 0;
-for (const item of qsa(ov, '[role="option"], [role="menuitem"], [data-testid]')) {
-const role = ga(item, 'role'), tid = ga(item, A_TID) || '';
-if (role === 'option' || role === 'menuitem' || tid.startsWith('overview-panel-row-') || tid === 'subagent-node' || tid === 'artifact-row') {
+for (const item of qsa(ov, '[role="option"], [role="menuitem"], [data-testid^="overview-panel-row-"], [data-testid="subagent-node"], [data-testid="artifact-row"]')) {
 setProp(item, '--ag-row-i', String(idx++));
 setAttrIfChanged(item, 'data-ag-row-stagger', '1');
 if (idx >= 12) break;
-}
 }
 }
 };

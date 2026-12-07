@@ -1,9 +1,4 @@
-// AGY Prism Studio — Sidebar Studio v2 persistence & host permission service
-// - State machine: ./state-machine.mjs (SCHEMA_VERSION = 2, Code / Chat workspace)
-// - Storage path: ~/.gemini/config/agy-prism-studio-sidebar.json (atomic 0600 write + v1 backup)
-// - Sandbox mode (sandboxMode: true): isolated temp dir and fake host for preview/tests, never touching real config
-// - Zero global Code permission writes: project-level isolation via projectSettingsProvider's 4 setters only
-// - Zero external deps: all OS commands use execFile arg arrays (static scripts + env vars, CodeQL clean)
+// AGY Prism Studio — Sidebar Studio v2 persistence & host permission service (0 external deps, atomic 0600 writes)
 
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -70,7 +65,8 @@ const MAX_SPARK_IMPORT_BASE64_CHARS = Math.ceil(MAX_SPARK_IMPORT_FILE_BYTES / 3)
 const LOCK_RECOVERY_STALE_MS = 30 * 1000;
 const BLOCKED_SPARK_IMPORT_EXTS = new Set([
   '.exe', '.bat', '.cmd', '.ps1', '.psm1', '.psd1', '.vbs', '.vbe', '.vb',
-  '.msi', '.msp', '.dll', '.scr', '.com', '.pif', '.hta', '.jar', '.sh', '.bash', '.zsh',
+  '.msi', '.msp', '.dll', '.dylib', '.scr', '.com', '.pif', '.hta', '.jar', '.sh', '.bash', '.zsh',
+  '.app', '.command', '.pkg', '.dmg', '.scpt', '.applescript', '.workflow', '.webloc', '.inetloc',
   '.pem', '.key', '.pfx', '.p12',
   '.lnk', '.url', '.reg', '.wsf', '.wsh', '.jse', '.scf', '.cpl', '.msc', '.inf',
   '.svg', '.html', '.htm', '.xhtml',
@@ -83,10 +79,18 @@ const MAX_LIVE_RECEIPTS = LIMITS.MAX_RECEIPTS - 1;
 const MAX_EVICTED_RECEIPT_KEYS = 512;
 const KNOWLEDGE_SCOPE_REF = 'scope-knowledge-default';
 
-// Static macOS folder-picker AppleScript (reads parameters from env via system attribute)
+// Static macOS folder-picker AppleScript (reads title & optional initialDir from env)
 const MAC_PICK_FOLDER_AS = [
   'set pTitle to system attribute "AG_PRISM_PICK_TITLE"',
   'if pTitle is "" then set pTitle to "Select Folder"',
+  'set pInit to system attribute "AG_PRISM_PICK_INIT_DIR"',
+  'if pInit is not "" then',
+  '  try',
+  '    return POSIX path of (choose folder with prompt pTitle default location (POSIX file pInit))',
+  '  on error errMsg number errNum',
+  '    if errNum is -128 then error errMsg number errNum',
+  '  end try',
+  'end if',
   'POSIX path of (choose folder with prompt pTitle)',
 ].join('\n');
 
@@ -4199,14 +4203,17 @@ export class SidebarStudioService {
       if (isBlockedUncPath(realPath) || !fs.statSync(realPath).isDirectory()) return fail('notValidDirectory');
     } catch { return fail('dirNotFoundOrInaccessible'); }
     try {
-      if (process.platform === 'win32') {
+      const platform = this._platform || process.platform;
+      if (platform === 'win32') {
         try {
           await this._execFile('explorer.exe', [realPath], { windowsHide: false, timeout: 15000 });
         } catch (expErr) {
           if (expErr && expErr.code !== 1) throw expErr;
         }
-      } else {
+      } else if (platform === 'darwin') {
         await this._execFile('/usr/bin/open', [realPath], { timeout: 15000 });
+      } else {
+        return fail('openDirFailed', { detail: `Unsupported platform: ${platform}` });
       }
       return { ok: true, path: realPath };
     } catch (err) {

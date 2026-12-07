@@ -24,9 +24,9 @@ export const PKG_VERSION = (() => {
 
 export const METRICS_BINDING = '__agPrismMetricsCall';
 export const REPO_BINDING = '__agPrismRepoCall';
-export const THOUGHT_BINDING = '__agPrismThoughtCall';
 export const USAGE_BINDING = '__agPrismUsageCall';
 export const INLINE_DIFF_BINDING = '__agPrismInlineDiffCall';
+export const OMNI_BINDING = defaultCdp.OMNI_BINDING || '__agPrismOmniCall';
 export const SIDEBAR_BINDING = '__agPrismSidebarCall';
 export const WALLPAPER_BINDING = '__agPrismWallpaperCall';
 export const SUGGESTER_BINDING = '__agPrismSuggestCall';
@@ -62,6 +62,39 @@ export const USAGE_CACHE_MAX_SCOPES = 32;
 export const USAGE_CACHE_MAX_TOTAL_RECORDS = 2400;
 export const LOCAL_COLD_WAKEUP_CAP = 12;
 export const FORBIDDEN_SCOPE_SEGMENTS = new Set(['__proto__', 'constructor', 'prototype']);
+
+// Block remote Windows UNC / SMB paths (allow only local drives or WSL/loopback)
+export function isBlockedUncPath(rawInput) {
+  if (!rawInput || typeof rawInput !== 'string') return false;
+  let s = rawInput.trim();
+  if (!s) return false;
+  if (s.startsWith('@') && s.length > 1 && !s.startsWith('@/')) s = s.slice(1).trim();
+  if ((s.startsWith('"') && s.endsWith('"')) || (s.startsWith("'") && s.endsWith("'"))) s = s.slice(1, -1).trim();
+  if (/^file:\/\//i.test(s)) {
+    const afterScheme = s.slice(7);
+    if (!afterScheme.startsWith('/')) {
+      const host = afterScheme.split(/[/?#\\]/)[0].toLowerCase();
+      if (host && host !== 'localhost' && host !== '127.0.0.1' && host !== '[::1]' && host !== 'wsl.localhost' && host !== 'wsl$' && !/^[a-z]:$/i.test(host)) return true;
+    }
+    try { s = decodeURIComponent(afterScheme); } catch { s = afterScheme; }
+  }
+  if (/^[\\/]{2}/.test(s)) {
+    const rest = s.replace(/^[\\/]+/, '');
+    if (/^[?.][\\/]/.test(rest)) {
+      const inner = rest.slice(2).replace(/^[\\/]+/, '');
+      if (/^[A-Za-z]:(?:[\\/]|$)/.test(inner)) return false;
+      const uncMatch = inner.match(/^(?:global[\\/]+)*unc[\\/]+(.+)$/i);
+      if (uncMatch) {
+        const uncHost = uncMatch[1].split(/[\\/]/)[0].toLowerCase();
+        return uncHost !== 'localhost' && uncHost !== '127.0.0.1' && uncHost !== 'wsl.localhost' && uncHost !== 'wsl$';
+      }
+      return true;
+    }
+    const host = rest.split(/[\\/]/)[0].toLowerCase();
+    return host !== 'localhost' && host !== '127.0.0.1' && host !== 'wsl.localhost' && host !== 'wsl$';
+  }
+  return false;
+}
 
 const LEGACY_MIGRATE_REDLINES = new Set(['conversations_archive', 'prism-knowledge-space', 'antigravity-spark']);
 

@@ -56,7 +56,7 @@
     "self.onmessage=ev=>{var m=ev?.data;if(!m||dd)return;var tp=m.type;",
     "if(tp==='init'){try{mode=m.mode||'glow';cv=m.canvas;iMs=Number(m.idleTimeoutMs)||1200;mF=Number(m.maxFps)||0;cv?.addEventListener?.('webglcontextlost',e=>{e?.preventDefault?.();sR();rd=0;pm({type:'contextlost'})});gl=cv?.getContext?.('webgl2',{alpha:true,premultipliedAlpha:true,antialias:false,depth:false,stencil:false,preserveDrawingBuffer:false})||null;if(!gl||gl.isContextLost?.())throw new Error('webgl2-unavailable');if(mode==='field'){fc=m.cols|0;fr=m.rows|0;fw=m.cellW||7;fh=m.cellH||15;fz=m.fontSize||10;fg=m.glyphs||'';bld(m.vs,m.fs,'cells,atlas,size,grid,cellPixels,atlasCell,glyphCount,ink,wave,aura,optics,auraLift,auraPhase,lightMode,neb0,neb1,neb2,nebOpt,nebulaLift,uSpec0,uSpec1,uSpec2,uSpec3,uIdleParams,uIdleMetrics');aC2();aT=mT(1,gl.LINEAR);gl.uniform1i(u.cells,0);gl.uniform1i(u.atlas,1);u4(u.uIdleMetrics,[fw,fh,1/(m.cloudScale||100),1/(m.breathScale||280)])}else bld(m.vs,m.fs,'uRes,uDpr,uTime,uDark,uReach,uIntensity,uPresence,uPrism,uSurge,uSpeed,uSpectrum,uSemantic,uPre0,uPre1,uSpecModes,uBaseA,uBaseB,uPrismA,uPrismB,uLightA,uLightB,uSurgeLead,uChimeLead,uHotAnchor,uSemA,uSemB');if(m.pw>0&&m.ph>0){cv.width=m.pw;cv.height=m.ph;dpr=m.dpr||1}rd=1;lA=nw();pm({type:'ready'})}catch(er){sR();frG();rd=0;pm({type:'error',reason:String(er?.message||er||'init-err')})}return}",
     "if(tp==='resize'){if(!cv)return;var w=Math.max(0,m.pw|0),h=Math.max(0,m.ph|0);dpr=m.dpr||dpr||1;if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h}if(mode==='field'){var c=Math.max(0,m.cols|0),r=Math.max(0,m.rows|0);if(rd&&(c!==fc||r!==fr)){fc=c;fr=r;aC2()}}else if(rd&&!pa&&w>0&&h>0&&m.syncDraw!==false)pG(12+fS);return}",
-    "if(tp==='draw'){if(mode==='field'){pa=0;if(rd)try{pF(m.params,m.cellsBuf)}catch(e){pm({type:'error',reason:String(e?.message||e||'field-draw')})}return}pa=0;if(m.maxFps!==undefined)mF=Number(m.maxFps)||0;Object.assign(cur,m,{dark:m.dark?1:0,still:m.still?1:0,anim:m.anim?1:0,continuous:m.continuous?1:0,spec:m.spec||0,sem:m.sem||0,hu:m.hu||null});fS=Math.max(0,(m.timeSec||12)-12);lA=lC=lD=nw();if(rd&&cv?.width>0&&cv.height>0)pG(cur.timeSec);if(cur.anim&&!cur.still&&!raf&&typeof requestAnimationFrame==='function')raf=requestAnimationFrame(tk);else if(!cur.anim||cur.still)sR();return}",
+    "if(tp==='draw'){if(mode==='field'){pa=0;var cb=m.cellsBuf;if(rd)try{pF(m.params,cb)}catch(e){pm({type:'error',reason:String(e?.message||e||'field-draw')})}if(cb&&!dd)try{self.postMessage({type:'buf',cellsBuf:cb},[cb])}catch{}return}pa=0;if(m.maxFps!==undefined)mF=Number(m.maxFps)||0;Object.assign(cur,m,{dark:m.dark?1:0,still:m.still?1:0,anim:m.anim?1:0,continuous:m.continuous?1:0,spec:m.spec||0,sem:m.sem||0,hu:m.hu||null});fS=Math.max(0,(m.timeSec||12)-12);lA=lC=lD=nw();if(rd&&cv?.width>0&&cv.height>0)pG(cur.timeSec);if(cur.anim&&!cur.still&&!raf&&typeof requestAnimationFrame==='function')raf=requestAnimationFrame(tk);else if(!cur.anim||cur.still)sR();return}",
     "if(tp==='clear'){sR();pa=1;if(gl&&cv?.width>0&&cv.height>0&&!gl.isContextLost?.()){gl.viewport(0,0,cv.width,cv.height);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT)}return}",
     "if(tp==='sleep'||tp==='release'){pa=1;cur.anim=0;sR();if(tp==='release'&&cv)cv.width=cv.height=0;return}",
     "if(tp==='dispose'){dd=1;pa=1;sR();frG();if(gl)try{gl.getExtension('WEBGL_lose_context')?.loseContext()}catch{}gl=cv=aC=aX=null;try{self.close?.()}catch{}}};",
@@ -82,10 +82,49 @@
       probeWorkerWebGL2({ force: true, timeoutMs: o.timeoutMs }).then((r) => { if (r?.ok) for (const fn of cbs) try { fn(r); } catch {} }).catch(() => {});
     }, o.retryDelayMs !== undefined ? M.max(0, Number(o.retryDelayMs)) : M.max(0, pRetryAt - Date.now()));
   }
+  const PROBE_STORAGE_KEY = 'ag-prism:webgl2-probe.v1';
+  const getProbeUa = () => { try { return String(gApi('navigator')?.userAgent || ''); } catch { return ''; } };
+  const getProbeStore = () => {
+    try { const s = gApi('sessionStorage'); if (s && isF(s.getItem) && isF(s.setItem)) return s; } catch {}
+    try { const s = gApi('localStorage'); if (s && isF(s.getItem) && isF(s.setItem)) return s; } catch {}
+    return null;
+  };
+  function readStoredProbe() {
+    const ua = getProbeUa(), st = ua ? getProbeStore() : null;
+    if (!st) return null;
+    try {
+      const raw = st.getItem(PROBE_STORAGE_KEY);
+      if (!raw) return null;
+      const p = JSON.parse(raw);
+      if (!p || typeof p !== 'object' || p.ua !== ua || typeof p.ok !== 'boolean') return null;
+      return F({ ok: p.ok, reason: String(p.reason || (p.ok ? 'ok' : 'failed')), detail: String(p.detail || p.reason || ''), retryable: false, checkedAt: Number(p.checkedAt) || Date.now(), cached: true });
+    } catch { return null; }
+  }
+  function writeStoredProbe(res) {
+    if (!res || res.retryable) return;
+    const ua = getProbeUa(), st = ua ? getProbeStore() : null;
+    if (!st) return;
+    try { st.setItem(PROBE_STORAGE_KEY, JSON.stringify({ ua, ok: Boolean(res.ok), reason: res.reason, detail: res.detail, checkedAt: res.checkedAt })); } catch {}
+  }
+  function clearStoredProbe() {
+    try { gApi('sessionStorage')?.removeItem?.(PROBE_STORAGE_KEY); } catch {}
+    try { gApi('localStorage')?.removeItem?.(PROBE_STORAGE_KEY); } catch {}
+  }
+  function areRipplesDisabled(o) {
+    if (o?.force) return false;
+    const cfg = o?.cfg || (() => { try { return gApi('__agPrism')?.getState?.()?.cfg || null; } catch { return null; } })();
+    if (!cfg || typeof cfg !== 'object') return false;
+    return cfg.homeRipple === false && (cfg.convRipple === 'off' || cfg.convRipple === false || cfg.convRipple === undefined);
+  }
   function probeWorkerWebGL2(o = {}) {
     const canR = Boolean(pCache && !pCache.ok && pCache.retryable && Date.now() >= pRetryAt);
     if (!o.force && pCache && !canR) return Promise.resolve(pCache);
     if (!o.force && pPend) return pPend;
+    if (areRipplesDisabled(o)) return Promise.resolve(F({ ok: false, reason: 'ripples-disabled', detail: 'ripples-disabled', retryable: false, skipped: true, checkedAt: Date.now() }));
+    if (!o.force) {
+      const stored = readStoredProbe();
+      if (stored) return Promise.resolve((pCache = stored));
+    }
     if (!hasOff()) return Promise.resolve((pCache = F({ ok: false, reason: 'unsupported', retryable: false, checkedAt: Date.now() })));
     const tMs = M.max(10, Number(o.timeoutMs) || PROBE_TIMEOUT_MS), rMs = M.max(0, o.retryDelayMs !== undefined ? Number(o.retryDelayMs) : PROBE_RETRY_DELAY_MS);
     pPend = new Promise((res) => {
@@ -98,7 +137,9 @@
         const r = String(reason || (ok ? 'ok' : 'failed')), retryable = !ok && r === 'timeout' && pRetries < 1;
         const detail = !ok && r === 'timeout' ? (sa ? 'gpu-hang' : sr ? 'no-ack' : 'no-ready') : r;
         if (retryable) { pRetries += 1; pRetryAt = Date.now() + rMs; } else { if (ok) pRetries = 0; else fallbacks += 1; pRetryAt = 0; }
-        pCache = F({ ok: Boolean(ok), reason: r, detail, retryable, checkedAt: Date.now() }); pPend = null; res(pCache);
+        pCache = F({ ok: Boolean(ok), reason: r, detail, retryable, checkedAt: Date.now() });
+        writeStoredProbe(pCache);
+        pPend = null; res(pCache);
       };
       try {
         const Off = gApi('OffscreenCanvas'), cv = new Off(1, 1), cr = mkBlobW(PROBE_WORKER_SRC);
@@ -123,6 +164,7 @@
     if (pW) { try { pW.terminate(); } catch {} pW = null; }
     if (pUrl) { revoke(pUrl); pUrl = ''; }
     pCache = pPend = null; pRetries = pRetryAt = 0;
+    clearStoredProbe();
   }
   function checkProbe(o) {
     const ro = { timeoutMs: o.probeTimeoutMs, retryDelayMs: o.probeRetryDelayMs };
@@ -164,6 +206,7 @@
           const d = e?.data; if (!d || disposed || failed) return;
           if (d.type === 'ready') { if (tm) { clearTimeout(tm); tm = 0; } ready = true; hk.onReady?.(); }
           else if (d.type === 'slept') hk.onSlept?.();
+          else if (d.type === 'buf') hk.onBuf?.(d.cellsBuf);
           else if (d.type === 'contextlost' || d.type === 'error') fail(d.type === 'contextlost' ? 'contextlost' : d.reason || 'worker-error');
         };
         w.onerror = (e) => fail('worker-onerror', e);
@@ -259,28 +302,41 @@
     if (!vs || !fs || !isF(core?.createGlyphField) || !checkProbe(o)) return null;
     const R = core.RIPPLE;
     let cN = cols, rN = rows, dpr = cl(o.dpr || 1, 0.5, 2), pw = M.round(cN * R.cellWidth * dpr), ph = M.round(rN * R.cellHeight * dpr);
-    let data = new Uint8Array(cN * rN * 4), pR = null, pD = null;
+    let data = new Uint8Array(cN * rN * 4), recycleBuf = null, pR = null, pD = null;
     const ext = { mode: 'worker-webgl2', gpuIdleMod: true, data };
-    const ch = mkChan(ext, o, { onReady: () => { if (pR) { ch.post(pR); pR = null; } if (pD) { const b = pD.cellsBuf; ch.post(pD, b ? [b] : undefined); pD = null; } } });
+    const takeBuf = () => {
+      const b = recycleBuf;
+      recycleBuf = null;
+      if (b && b.byteLength === data.byteLength) {
+        try { new Uint8Array(b).set(data); return b; } catch {}
+      }
+      return data.slice().buffer;
+    };
+    const ch = mkChan(ext, o, {
+      onReady: () => { if (pR) { ch.post(pR); pR = null; } if (pD) { const b = pD.cellsBuf; ch.post(pD, b ? [b] : undefined); pD = null; } },
+      onBuf: (b) => { if (b instanceof ArrayBuffer && b.byteLength === data.byteLength && !ch.state().disposed && !ch.state().failed) recycleBuf = b; },
+      onFail: () => { recycleBuf = null; },
+    });
     Object.assign(ext, {
       isContextLost: () => { const s = ch.state(); return s.contextLost || s.failed; },
       getBufferSize: () => ({ width: pw, height: ph, dpr }),
-      releaseBackingStore() { pw = ph = 0; pR = pD = null; if (ch.state().ready) ch.post({ type: 'release' }); },
+      releaseBackingStore() { pw = ph = 0; pR = pD = recycleBuf = null; if (ch.state().ready) ch.post({ type: 'release' }); },
       resize(nc, nr, nd) {
         const s = ch.state(); if (s.disposed || s.failed || nc <= 0 || nr <= 0) return false;
         cN = nc; rN = nr; if (nd > 0) dpr = cl(nd, 0.5, 2);
         pw = M.round(cN * R.cellWidth * dpr); ph = M.round(rN * R.cellHeight * dpr);
-        data = ext.data = new Uint8Array(cN * rN * 4);
+        data = ext.data = new Uint8Array(cN * rN * 4); recycleBuf = null;
         const m = { type: 'resize', cols: cN, rows: rN, pw, ph, dpr };
         if (s.ready) ch.post(m); else pR = m;
         return true;
       },
       draw(pal, d, upload) {
         const s = ch.state(); if (s.disposed || s.failed || pw <= 0 || ph <= 0) return;
-        const buf = upload !== false ? data.slice().buffer : null, m = { type: 'draw', params: core.packFieldDrawParams(pal, d > 0 ? d : dpr), cellsBuf: buf };
-        if (s.ready) ch.post(m, buf ? [buf] : undefined); else pD = m;
+        const buf = upload !== false ? takeBuf() : null, m = { type: 'draw', params: core.packFieldDrawParams(pal, d > 0 ? d : dpr), cellsBuf: buf };
+        if (s.ready) ch.post(m, buf ? [buf] : undefined);
+        else { if (pD?.cellsBuf && pD.cellsBuf.byteLength === data.byteLength && !recycleBuf) recycleBuf = pD.cellsBuf; pD = m; }
       },
-      dispose() { ch.dispose(); },
+      dispose() { recycleBuf = null; ch.dispose(); },
     });
     if (!ch.start(cv, { type: 'init', mode: 'field', vs, fs, cols: cN, rows: rN, pw, ph, dpr, cellW: R.cellWidth, cellH: R.cellHeight, fontSize: R.fontSize, glyphs: core.GLYPHS, cloudScale: R.cloudScale, breathScale: R.breathScale })) return null;
     return core.createGlyphField(cv, cN, rN, waves, { externalRenderer: ext, calmZones: o.calmZones, onContextLost: o.onContextLost });

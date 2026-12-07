@@ -475,22 +475,36 @@ function decodeRegQueryPath(rawStdout, valueName, expandEnv, existsSyncFn = fs.e
     utf8Path = finalizeExpandedRegPath(parseRegQueryValue(utf8Text, valueName), expandEnv);
   } catch {}
 
-  let gbPath = '';
-  try {
-    gbPath = finalizeExpandedRegPath(parseRegQueryValue(new TextDecoder('gb18030').decode(buf), valueName), expandEnv);
-  } catch {}
-
-  if (!utf8Path) return gbPath;
-  if (!gbPath || utf8Path === gbPath) return utf8Path;
+  const decodeAs = (enc) => {
+    try {
+      return finalizeExpandedRegPath(parseRegQueryValue(new TextDecoder(enc).decode(buf), valueName), expandEnv);
+    } catch {
+      return '';
+    }
+  };
+  const w1258Raw = decodeAs('windows-1258');
+  const w1258Nfc = w1258Raw ? w1258Raw.normalize('NFC') : '';
+  const w1252Path = decodeAs('windows-1252');
+  const gbPath = decodeAs('gb18030');
 
   const checkExists = (p) => {
     try { return Boolean(p && typeof existsSyncFn === 'function' && existsSyncFn(p)); } catch { return false; }
   };
-  const utf8Exists = checkExists(utf8Path);
-  const gbExists = checkExists(gbPath);
-  if (gbExists && !utf8Exists) return gbPath;
-  if (utf8Exists && !gbExists) return utf8Path;
-  return utf8Valid && !utf8Path.includes('\uFFFD') ? utf8Path : gbPath;
+  const candidates = [];
+  for (const cand of [utf8Path, w1258Nfc, w1258Raw, w1252Path, gbPath]) {
+    if (cand && !candidates.includes(cand)) candidates.push(cand);
+  }
+  if (!candidates.length) return '';
+  if (candidates.length === 1) return candidates[0];
+  for (const cand of candidates) {
+    if (checkExists(cand)) return cand;
+  }
+  if (utf8Valid && utf8Path && !utf8Path.includes('\uFFFD')) return utf8Path;
+  if (w1258Raw && /[A-Za-z\u00C0-\u024F\u1E00-\u1EFF][\u0300\u0301\u0303\u0309\u0323]/.test(w1258Raw)) {
+    return w1258Nfc || w1258Raw;
+  }
+  if (gbPath && !gbPath.includes('\uFFFD')) return gbPath;
+  return w1258Nfc || w1252Path || gbPath || candidates[0];
 }
 
 function normalizeShortcutDirPath(dirPath) {

@@ -44,25 +44,22 @@ const LEGACY_CDP_EXPORTS = [
   'spawnDetachedHostRelaunchHelper',
   'RUNTIME_PARTS', 'SYNC_ROOT_FILES', 'REMOVE_EXPRESSION',
   'readConfig', 'writeConfig', 'invalidateConfigCache', 'readCss', 'readPort',
-  'listPages', 'listSwarmTargets', 'getBrowserWsUrl', 'CdpSession',
+  'listPages', 'getBrowserWsUrl', 'CdpSession',
   'minifyCss', 'minifyGlsl', 'minifyJs', 'stripJsFunctionsByName', 'prepareRuntimePart',
   'computeHash', 'buildConfigRefreshExpression', 'buildInjectExpression',
   'BUNDLE_CACHE_SCHEMA_VERSION', 'BUNDLE_CACHE_FILENAME', 'BUNDLE_CACHE_MAX_ENTRIES',
   'computeBundleSourceHash', 'computeBundleConfigHash',
   'getBundleCacheStats', 'resetBundleCacheStats', 'flushPendingBundleCache',
   'buildOmniClientExpression', 'buildSidebarStudioExpression',
-  'shouldEnableHostI18n', 'readWindowsPreferredUiLanguage', 'detectSystemUiLocale',
+  'readWindowsPreferredUiLanguage', 'detectSystemUiLocale',
   'resolveSystemLangNode', '_setWindowsUiLocaleReaderForTest',
-  'buildHostI18nExpression', 'buildRelaunchDialogCopy', 'HOST_I18N_REMOVE_EXPRESSION',
-  'shouldEnableSwarmI18n', 'buildSwarmI18nExpression', 'SWARM_I18N_REMOVE_EXPRESSION',
-  'ISOLATED_HOST_I18N_PAUSE_EXPRESSION', 'ISOLATED_HOST_I18N_RESUME_EXPRESSION',
-  'shouldEnableThought', 'buildThoughtExpression', 'THOUGHT_REMOVE_EXPRESSION',
+  'buildRelaunchDialogCopy',
   'buildInlineDiffInjectExpression', 'INLINE_DIFF_REMOVE_EXPRESSION',
   'buildWallpaperExpression', 'WALLPAPER_REMOVE_EXPRESSION',
   'PERIODIC_PICKER_MODULE_FILES', 'shouldEnablePeriodicPicker',
   'buildPeriodicPickerExpression', 'PERIODIC_PICKER_REMOVE_EXPRESSION',
   'DEFERRED_ROOT_MODULES',
-  'buildSettingsChannelExpression', 'SETTINGS_REMOVE_EXPRESSION',
+  'buildSettingsChannelExpression', 'buildMascotStageChannelExpression', 'SETTINGS_REMOVE_EXPRESSION',
   'shouldEnableMascot', 'buildMascotChannelExpression', 'MASCOT_REMOVE_EXPRESSION',
   'buildSuggesterExpression', 'SUGGESTER_REMOVE_EXPRESSION',
   'shouldEnableHomeStudio', 'buildHomeStudioChannelExpression', 'HOME_STUDIO_REMOVE_EXPRESSION',
@@ -168,17 +165,14 @@ test('CONFIG_SCHEMA is the single source of truth for DEFAULT_CONFIG, VALIDATORS
 
   const wbSpec = cdp.CHANNEL_REGISTRY.find((c) => c.id === 'workbenchEnhancer');
   assert.ok(wbSpec);
-  assert.equal(wbSpec.defaultShouldEnable({ sidebarRestyle: false, sidebarNavFold: false, scrollBottomMotion: 'off', motionLevel: 'minimal' }), false);
-  assert.equal(wbSpec.cfgSig({ sidebarRestyle: false, sidebarNavFold: false, scrollBottomMotion: 'off', motionLevel: 'minimal' }), 'off');
+  assert.equal(wbSpec.defaultShouldEnable({ sidebarRestyle: false, sidebarNavFold: false, scrollBottomMotion: 'off', motionLevel: 'off' }), false);
+  assert.equal(wbSpec.cfgSig({ sidebarRestyle: false, sidebarNavFold: false, scrollBottomMotion: 'off', motionLevel: 'off' }), 'off');
 });
 
-test('CHANNEL_REGISTRY contract covers all 16 delayed/on-demand channels with valid metadata and gating', () => {
+test('CHANNEL_REGISTRY contract covers all 15 delayed/on-demand channels with valid metadata and gating', () => {
   const expectedIds = [
     'omni',
     'sidebar',
-    'hostI18n',
-    'swarmI18n',
-    'thought',
     'inlineDiff',
     'wallpaper',
     'periodicPicker',
@@ -186,6 +180,7 @@ test('CHANNEL_REGISTRY contract covers all 16 delayed/on-demand channels with va
     'mascot',
     'suggester',
     'homeStudio',
+    'rippleEngine',
     'telemetry',
     'effortSlider',
     'workbenchEnhancer',
@@ -214,8 +209,8 @@ test('CHANNEL_REGISTRY contract covers all 16 delayed/on-demand channels with va
     assert.ok(Number.isFinite(ch.channelNumber) && ch.channelNumber >= 2);
     assert.ok(Number.isInteger(ch.order) && ch.order > prevOrder, `Channel ${id} order must be strictly ascending`);
     prevOrder = ch.order;
-    assert.ok(['core', 'i18n', 'addon', 'studio', 'runtime'].includes(ch.tier), `Channel ${id} has valid tier`);
-    assert.ok(['main-page-persistent', 'on-demand-rpc', 'oopif-swarm'].includes(ch.injectMode), `Channel ${id} has valid injectMode`);
+    assert.ok(['core', 'addon', 'studio', 'runtime'].includes(ch.tier), `Channel ${id} has valid tier`);
+    assert.ok(['main-page-persistent', 'on-demand-rpc'].includes(ch.injectMode), `Channel ${id} has valid injectMode`);
     assert.ok(typeof ch.mountGlobal === 'string' && ch.mountGlobal.startsWith('__ag'), `Channel ${id} has valid mountGlobal`);
     assert.ok(ch.fields && typeof ch.fields === 'object', `Channel ${id} exposes structured fields metadata`);
     assert.ok(Number.isInteger(ch.budgetBytes) && ch.budgetBytes > 0);
@@ -250,8 +245,6 @@ test('CHANNEL_REGISTRY contract covers all 16 delayed/on-demand channels with va
     ...cdp.DEFAULT_CONFIG,
     omniModule: 'off',
     sidebarStudio: 'off',
-    hostLocalization: 'off',
-    thoughtTranslate: 'off',
     periodicModelPicker: 'off',
     mascot: 'off',
     homeLayout: 'native',
@@ -265,12 +258,8 @@ test('CHANNEL_REGISTRY contract covers all 16 delayed/on-demand channels with va
   };
   assert.equal(cdp.findChannel('omni').shouldEnable(gatedOffCfg), false);
   assert.equal(cdp.findChannel('sidebar').shouldEnable(gatedOffCfg), false);
-  assert.equal(cdp.findChannel('swarmI18n').shouldEnable(gatedOffCfg), false);
-  assert.equal(cdp.findChannel('swarmI18n').build(gatedOffCfg), '');
   assert.equal(cdp.findChannel('projectPartitions').shouldEnable(gatedOffCfg), false);
   assert.equal(cdp.findChannel('projectPartitions').build(gatedOffCfg), '');
-  assert.equal(cdp.findChannel('thought').shouldEnable(gatedOffCfg), false);
-  assert.equal(cdp.findChannel('thought').build(gatedOffCfg), '');
   assert.equal(cdp.findChannel('periodicPicker').shouldEnable(gatedOffCfg), false);
   assert.equal(cdp.findChannel('periodicPicker').build(gatedOffCfg), '');
   assert.equal(cdp.findChannel('mascot').shouldEnable(gatedOffCfg), false);
@@ -288,21 +277,21 @@ test('CHANNEL_REGISTRY contract covers all 16 delayed/on-demand channels with va
 
   const offReport = cdp.getChannelBudgetReport(gatedOffCfg, { noDiskCache: true });
   assert.equal(offReport.ok, true);
-  for (const id of ['omni', 'sidebar', 'swarmI18n', 'thought', 'periodicPicker', 'mascot', 'homeStudio', 'telemetry', 'effortSlider', 'workbenchEnhancer', 'contextMenu', 'projectPartitions']) {
+  for (const id of ['omni', 'sidebar', 'periodicPicker', 'mascot', 'homeStudio', 'telemetry', 'effortSlider', 'workbenchEnhancer', 'contextMenu', 'projectPartitions']) {
     const row = offReport.channels.find((c) => c.id === id);
     assert.equal(row.enabled, false);
     assert.equal(row.bytes, 0);
   }
 });
 
-test('PURGE_DATA_FILES aligns 100% with src/platform/install-manifest.cjs and cdp.js Facade preserves all 133 legacy exports', () => {
+test('PURGE_DATA_FILES aligns 100% with src/platform/install-manifest.cjs and cdp.js Facade preserves all 122 active exports', () => {
   assert.deepEqual([...cdp.PURGE_DATA_FILES], [...MANIFEST_PURGE_DATA_FILES]);
 
   const missing = LEGACY_CDP_EXPORTS.filter((k) => !Object.prototype.hasOwnProperty.call(cdp, k));
   const undefs = LEGACY_CDP_EXPORTS.filter((k) => cdp[k] === undefined);
   assert.deepEqual(missing, [], `Missing legacy cdp.js exports: ${missing.join(', ')}`);
   assert.deepEqual(undefs, [], `Undefined legacy cdp.js exports: ${undefs.join(', ')}`);
-  assert.equal(LEGACY_CDP_EXPORTS.length, 133);
+  assert.equal(LEGACY_CDP_EXPORTS.length, 122);
 
   // Re-requiring cdp.js yields an isolated stateful instance
   const cdpPath = require.resolve(path.join(ROOT, 'cdp.js'));
@@ -514,10 +503,10 @@ test('Phase 4D: settings-panel schema aligns with schema.cjs, cdp.js prunes 8 zo
   assert.equal(rootAttrs.get('data-theme'), 'dark', 'REMOVE_EXPRESSION must NEVER delete host documentElement[data-theme]');
 });
 
-test('Native CdpClient.cs & CdpClient.swift align 100% bidirectionally with all 59 keys in src/config/schema.cjs', () => {
+test('Native CdpClient.cs & CdpClient.swift align 100% bidirectionally with all 55 keys in src/config/schema.cjs', () => {
   const schema = cdp.CONFIG_SCHEMA;
   const allSchemaKeys = Object.keys(schema).sort();
-  assert.equal(allSchemaKeys.length, 59, 'CONFIG_SCHEMA expected 59 keys');
+  assert.equal(allSchemaKeys.length, 55, 'CONFIG_SCHEMA expected 55 keys');
 
   const canonicalLangs = [...schema.language.values];
   const autoOnOff = ['auto', 'on', 'off'];
@@ -540,7 +529,7 @@ test('Native CdpClient.cs & CdpClient.swift align 100% bidirectionally with all 
     const enumBlock = src.match(patterns.enumBlock);
     assert.ok(enumBlock, `${label} missing declarative enum schema table`);
     const enumRows = [...enumBlock[1].matchAll(patterns.enumRow)];
-    assert.ok(enumRows.length >= 40, `${label} expected >= 40 enum schema entries, got ${enumRows.length}`);
+    assert.ok(enumRows.length >= 35, `${label} expected >= 35 enum schema entries, got ${enumRows.length}`);
 
     const defaults = {};
     const validators = {};
@@ -654,7 +643,7 @@ test('Native CdpClient.cs & CdpClient.swift align 100% bidirectionally with all 
   );
 });
 
-test('settings-panel PRISM_SETTINGS_SCHEMA stays 100% in sync with all 47 user-facing keys in CONFIG_SCHEMA', () => {
+test('settings-panel PRISM_SETTINGS_SCHEMA stays 100% in sync with all 43 user-facing keys in CONFIG_SCHEMA', () => {
   const settingsPanel = require(path.join(ROOT, 'settings-panel.js'));
   const cfgSchema = cdp.CONFIG_SCHEMA;
   const panelSchema = settingsPanel.PRISM_SETTINGS_SCHEMA;
@@ -731,5 +720,72 @@ test('settings-panel PRISM_SETTINGS_SCHEMA stays 100% in sync with all 47 user-f
     } else {
       assert.fail(`Unexpected CONFIG_SCHEMA.${key}.type: ${cfgSpec.type}`);
     }
+  }
+});
+
+test('Wave 2 Ch18 rippleEngine gating, zero-eval compactStaticStringArrayMap in Ch9, and lazy mascotStage disk cache', () => {
+  const ch18 = cdp.findChannel('rippleEngine');
+  assert.ok(ch18 && ch18.channelNumber === 18, 'Ch18 rippleEngine must be registered');
+
+  // 1) All ripple/glow/ambient off -> 0 B
+  const allOff = {
+    ...cdp.DEFAULT_CONFIG,
+    homeLayout: 'off',
+    homeRipple: false,
+    homeGlow: false,
+    convRipple: 'off',
+    ambientIntensity: '0',
+  };
+  assert.equal(cdp.shouldEnableRippleEngine(allOff), false);
+  assert.equal(cdp.buildRippleEngineChannelExpression(allOff, { noDiskCache: true }), '');
+
+  // homeLayout='studio' with homeRipple=false, homeGlow=false, convRipple='off', ambientIntensity='0' -> also 0 B
+  assert.equal(
+    cdp.shouldEnableRippleEngine({ ...allOff, homeLayout: 'studio' }),
+    false,
+    'rippleEngine must stay off when homeRipple/homeGlow/convRipple/ambient are all off'
+  );
+
+  // Turning any single consumer back on enables Ch18 and compiles valid JS within budget
+  for (const patch of [
+    { homeLayout: 'studio', homeRipple: true },
+    { homeLayout: 'studio', homeGlow: true },
+    { convRipple: 'subtle' },
+    { ambientIntensity: '0.5' },
+  ]) {
+    const cfgOn = { ...allOff, ...patch };
+    assert.equal(cdp.shouldEnableRippleEngine(cfgOn), true, `rippleEngine must enable for ${JSON.stringify(patch)}`);
+    const expr = cdp.buildRippleEngineChannelExpression(cfgOn, { noDiskCache: true });
+    assert.ok(Buffer.byteLength(expr, 'utf8') > 0 && Buffer.byteLength(expr, 'utf8') <= ch18.budgetBytes);
+    assert.doesNotThrow(() => new vm.Script(expr));
+  }
+
+  // 2) Ch9 uses compactStaticStringArrayMap with 0 eval() and lazy mascotStage caches cleanly on disk
+  const tmpDir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ag-prism-w2-stage-')));
+  const cachePath = path.join(tmpDir, '.bundle-cache.json');
+  try {
+    const ch9Expr = cdp.buildSettingsChannelExpression({ cachePath });
+    assert.doesNotThrow(() => new vm.Script(ch9Expr));
+    assert.equal(/\beval\s*\(/.test(ch9Expr), false, 'Ch9 settings bundle must contain 0 eval() calls');
+
+    const stageCold = cdp.buildMascotStageChannelExpression({ cachePath });
+    assert.doesNotThrow(() => new vm.Script(stageCold));
+    assert.ok(stageCold.includes('__agPrismMascotFallbackArt'));
+    assert.ok(stageCold.includes('__agPrismMascotCastingStage'));
+    assert.ok(stageCold.includes('__agOctopathStageWebGL'));
+    assert.ok(stageCold.includes('__agOctopathTavernAtlas'));
+    const cacheObj = JSON.parse(fs.readFileSync(cachePath, 'utf8'));
+    assert.ok(cacheObj.channels?.mascotStage?.minRuntime, 'mascotStage must persist in .bundle-cache.json');
+
+    // Fresh require hits mascotStage disk cache
+    const cdpPath = require.resolve(path.join(ROOT, 'cdp.js'));
+    delete require.cache[cdpPath];
+    const freshCdp = require(cdpPath);
+    const stageWarm = freshCdp.buildMascotStageChannelExpression({ cachePath });
+    assert.equal(stageWarm, stageCold);
+    const warmStats = freshCdp.getBundleCacheStats();
+    assert.ok(warmStats.channelDiskHits >= 1 && warmStats.channelCompileRuns === 0, 'mascotStage must hit disk cache on warm start without recompiling');
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });

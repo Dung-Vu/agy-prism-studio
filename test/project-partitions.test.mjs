@@ -339,12 +339,13 @@ test('microkernel channel: projectPartitions defaults to off (0 B), builds with 
   assert.ok(PAGE_HEALTH_PROBE_EXPRESSION.includes('projectPartitionsCodeHash:'));
 });
 
-test('hygiene & 2 locales (vi + en): pure ASCII CSS, 0 :has(, 0 backdrop-filter, 0 CJK & 0 standalone yue', () => {
+test('hygiene & 2 locales (vi + en): pure ASCII CSS, 0 :has(, frosted glassmorphism backdrop-filter, 0 CJK & 0 standalone yue', () => {
   const css = partitionsFactory.PARTITIONS_CSS;
   assert.ok(css.length > 500);
   assert.equal(/[^\x00-\x7F]/.test(css), false, 'PARTITIONS_CSS must be pure ASCII');
   assert.equal(/:has\s*\(/.test(css), false, 'PARTITIONS_CSS must not use :has(');
-  assert.equal(/backdrop-filter/i.test(css), false, 'PARTITIONS_CSS must avoid GPU backdrop-filter');
+  assert.match(css, /\.ag-prism-part-popup\{[^}]*backdrop-filter:blur\(16px\)/i, 'PARTITIONS_CSS must style .ag-prism-part-popup with frosted glassmorphism backdrop-filter:blur(16px)');
+  assert.match(css, /\.ag-prism-part-dialog\{[^}]*backdrop-filter:blur\(16px\)/i, 'PARTITIONS_CSS must style .ag-prism-part-dialog with frosted glassmorphism backdrop-filter:blur(16px)');
   assert.equal((css.match(/\{/g) || []).length, (css.match(/\}/g) || []).length, 'PARTITIONS_CSS braces must be balanced');
 
   assert.deepEqual(Object.keys(partitionsFactory.I18N).sort(), [...CANONICAL_2_LOCALES].sort());
@@ -1073,4 +1074,27 @@ test('hardening: Ch17 tracksSkippedNonHost removes PARTITIONS_BINDING on skipped
   } finally {
     await daemon.stop(false, { skipAutoArchive: true });
   }
+});
+
+test('Wave 2+3 macOS parity: partitions-ui I18N.revealInExplorer dynamically switches between Finder on macOS and File Explorer on Windows', () => {
+  const uiSrc = fs.readFileSync(path.join(ROOT, 'vendor', 'project-partitions', 'partitions-ui.js'), 'utf8');
+  const loadForPlatform = (platform) => {
+    const sandbox = {
+      navigator: { platform, userAgent: platform },
+      window: null,
+      globalThis: null,
+    };
+    sandbox.window = sandbox;
+    sandbox.globalThis = sandbox;
+    vm.runInNewContext(uiSrc, sandbox);
+    return sandbox.__agPrismProjectPartitionsUi;
+  };
+
+  const macUi = loadForPlatform('MacIntel');
+  assert.equal(macUi.I18N.en.revealInExplorer, 'Reveal in Finder');
+  assert.equal(macUi.I18N.vi.revealInExplorer, 'Hiện trong Finder');
+
+  const winUi = loadForPlatform('Win32');
+  assert.equal(winUi.I18N.en.revealInExplorer, 'Show in File Explorer');
+  assert.equal(winUi.I18N.vi.revealInExplorer, 'Hiện trong File Explorer');
 });

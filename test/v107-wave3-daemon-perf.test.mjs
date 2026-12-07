@@ -19,13 +19,6 @@ import {
   LATEST_RELEASE_API,
   RELEASES_LIST_API,
 } from '../sidecars/daemon/update-service.mjs';
-import {
-  ThoughtTranslatorService,
-  detectOsSystemProxy,
-  detectOsSystemProxyAsync,
-  hashThoughtKey,
-  SYSTEM_PROXY_CACHE_TTL_MS,
-} from '../vendor/thought-translator/translator-service.mjs';
 import { discoverLocalConversations } from '../vendor/pulse-dashboard/sidecars/panel/local-conversations.mjs';
 import {
   scanConversationStorage,
@@ -268,8 +261,6 @@ test('Wave3 P1-6b & P2-7a: Channel 2~5 share .bundle-cache.json, detect same-len
     const cdpNoCache = loadFreshCdp(snap.cdpPath);
     cdpNoCache.buildOmniClientExpression(null);
     cdpNoCache.buildSidebarStudioExpression(null);
-    cdpNoCache.buildHostI18nExpression({ ...cdpNoCache.DEFAULT_CONFIG, hostLocalization: 'on' });
-    cdpNoCache.buildThoughtExpression({ ...cdpNoCache.DEFAULT_CONFIG, thoughtTranslate: 'ai' });
     cdpNoCache.buildInlineDiffInjectExpression(cdpNoCache.DEFAULT_CONFIG);
     cdpNoCache.buildSettingsChannelExpression(null);
     cdpNoCache.buildMascotChannelExpression({ ...cdpNoCache.DEFAULT_CONFIG, mascot: 'crab' });
@@ -289,15 +280,6 @@ test('Wave3 P1-6b & P2-7a: Channel 2~5 share .bundle-cache.json, detect same-len
       cachePath,
       deferCacheWrite: true,
     });
-    const hostI18nCold = cdpCold.buildHostI18nExpression(
-      { ...cdpCold.DEFAULT_CONFIG, hostLocalization: 'on' },
-      null,
-      { cachePath, deferCacheWrite: true }
-    );
-    const thoughtCold = cdpCold.buildThoughtExpression(
-      { ...cdpCold.DEFAULT_CONFIG, thoughtTranslate: 'ai' },
-      { cachePath, deferCacheWrite: true }
-    );
     const inlineDiffCold = cdpCold.buildInlineDiffInjectExpression(
       cdpCold.DEFAULT_CONFIG,
       { cachePath, deferCacheWrite: true }
@@ -324,17 +306,17 @@ test('Wave3 P1-6b & P2-7a: Channel 2~5 share .bundle-cache.json, detect same-len
     assert.equal(fs.existsSync(cachePath), false, 'deferCacheWrite must hold writes until flushPendingBundleCache');
     assert.equal(cdpCold.getBundleCacheStats().deferredExprHashRuns, 0);
 
-    // Single atomic flush writes Channel 1 + Channel 2~6 + Channel 8~10 + Channel 12 into ONE .bundle-cache.json
+    // Single atomic flush writes Channel 1 + Channels 2-3, 6, 8-10, 12 into ONE .bundle-cache.json
     assert.equal(cdpCold.flushPendingBundleCache(), true);
     assert.deepEqual(fs.readdirSync(cacheDir), ['.bundle-cache.json'], 'Must reuse ONE .bundle-cache.json with zero extra files');
     assert.equal(cdpCold.getBundleCacheStats().diskWrites, 1);
     assert.equal(cdpCold.getBundleCacheStats().deferredExprHashRuns, 1);
-    assert.equal(cdpCold.getBundleCacheStats().channelCompileRuns, 9);
+    assert.equal(cdpCold.getBundleCacheStats().channelCompileRuns, 7);
 
     const parsed = JSON.parse(fs.readFileSync(cachePath, 'utf8'));
     assert.equal(parsed.schemaVersion, cdpCold.BUNDLE_CACHE_SCHEMA_VERSION);
     assert.ok(parsed.channels && typeof parsed.channels === 'object');
-    for (const ch of ['omni', 'sidebar', 'hostI18n', 'thought', 'inlineDiff', 'periodicPicker', 'settings', 'mascot', 'homeStudio']) {
+    for (const ch of ['omni', 'sidebar', 'inlineDiff', 'periodicPicker', 'settings', 'mascot', 'homeStudio']) {
       assert.ok(parsed.channels[ch], `Expected channels.${ch} in .bundle-cache.json`);
       assert.match(parsed.channels[ch].sourceHash, /^[0-9a-f]{64}$/);
       assert.match(parsed.channels[ch].payloadSha256, /^[0-9a-f]{64}$/);
@@ -350,8 +332,6 @@ test('Wave3 P1-6b & P2-7a: Channel 2~5 share .bundle-cache.json, detect same-len
     let ch1Hit;
     let omniHit;
     let sidebarHit;
-    let hostI18nHit;
-    let thoughtHit;
     let inlineDiffHit;
     let periodicPickerHit;
     let settingsHit;
@@ -377,8 +357,6 @@ test('Wave3 P1-6b & P2-7a: Channel 2~5 share .bundle-cache.json, detect same-len
       const tHit0 = performance.now();
       omniHit = cdpHit.buildOmniClientExpression({ baseUrl: 'http://127.0.0.1:43123', token: 't1' }, null, { cachePath });
       sidebarHit = cdpHit.buildSidebarStudioExpression({ binding: '__agPrismSidebarCall' }, null, { cachePath });
-      hostI18nHit = cdpHit.buildHostI18nExpression({ ...cdpHit.DEFAULT_CONFIG, hostLocalization: 'on' }, null, { cachePath });
-      thoughtHit = cdpHit.buildThoughtExpression({ ...cdpHit.DEFAULT_CONFIG, thoughtTranslate: 'ai' }, { cachePath });
       inlineDiffHit = cdpHit.buildInlineDiffInjectExpression(cdpHit.DEFAULT_CONFIG, { cachePath });
       periodicPickerHit = cdpHit.buildPeriodicPickerExpression({ ...cdpHit.DEFAULT_CONFIG, periodicModelPicker: 'keyboard3d' }, { cachePath });
       settingsHit = cdpHit.buildSettingsChannelExpression(null, { cachePath });
@@ -394,8 +372,6 @@ test('Wave3 P1-6b & P2-7a: Channel 2~5 share .bundle-cache.json, detect same-len
     assert.equal(cacheJsonParses, 1, 'Multi-channel cold reload must execute JSON.parse on .bundle-cache.json exactly once');
     assert.equal(omniHit, omniCold);
     assert.equal(sidebarHit, sidebarCold);
-    assert.equal(hostI18nHit, hostI18nCold);
-    assert.equal(thoughtHit, thoughtCold);
     assert.equal(inlineDiffHit, inlineDiffCold);
     assert.equal(periodicPickerHit, periodicPickerCold);
     assert.equal(settingsHit, settingsCold);
@@ -405,10 +381,10 @@ test('Wave3 P1-6b & P2-7a: Channel 2~5 share .bundle-cache.json, detect same-len
     const hitStats = cdpHit.getBundleCacheStats();
     assert.equal(hitStats.diskHits, 1);
     assert.equal(hitStats.compileUnifiedRuns, 0);
-    assert.equal(hitStats.channelDiskHits, 9);
+    assert.equal(hitStats.channelDiskHits, 7);
     assert.equal(hitStats.channelCompileRuns, 0);
-    assert.deepEqual(hitStats.channelHitsByName, { omni: 1, sidebar: 1, hostI18n: 1, swarmI18n: 0, thought: 1, inlineDiff: 1, wallpaper: 0, periodicPicker: 1, settings: 1, mascot: 1, suggester: 0, homeStudio: 1, telemetry: 0, effortSlider: 0, workbenchEnhancer: 0, contextMenu: 0, projectPartitions: 0 });
-    assert.ok(hitMs < coldMs, `Expected Channel 2~6 + 8~10 + 12 cache hit (${hitMs.toFixed(1)}ms) faster than cold compile (${coldMs.toFixed(1)}ms)`);
+    assert.deepEqual(hitStats.channelHitsByName, { omni: 1, sidebar: 1, inlineDiff: 1, wallpaper: 0, periodicPicker: 1, settings: 1, mascot: 1, suggester: 0, homeStudio: 1, rippleEngine: 0, telemetry: 0, effortSlider: 0, workbenchEnhancer: 0, contextMenu: 0, projectPartitions: 0 });
+    assert.ok(hitMs < coldMs, `Expected deferred channel cache hit (${hitMs.toFixed(1)}ms) faster than cold compile (${coldMs.toFixed(1)}ms)`);
 
     // 3) P2-7a: Repeated warm-base-hit config updates defer 676KB exprSha256 until actual flush
     cdpHit.resetBundleCacheStats();
@@ -442,8 +418,6 @@ test('Wave3 P1-6b & P2-7a: Channel 2~5 share .bundle-cache.json, detect same-len
     // 4) Same-length, same-mtime 1-byte source edits invalidate each channel cleanly via SHA-256
     const omniPath = path.join(snap.pluginDir, 'vendor', 'omni-viewer', 'omni-client.js');
     const sidebarPath = path.join(snap.pluginDir, 'vendor', 'sidebar-studio', 'sidebar-client.js');
-    const hostDictPath = path.join(snap.pluginDir, 'vendor', 'host-i18n', 'vi.json');
-    const thoughtClientPath = path.join(snap.pluginDir, 'vendor', 'thought-translator', 'thought-client.js');
 
     const flipFirstAsciiInLiteral = (src) => {
       const idx = src.indexOf('window');
@@ -458,26 +432,16 @@ test('Wave3 P1-6b & P2-7a: Channel 2~5 share .bundle-cache.json, detect same-len
 
     mutateSameLengthSameMtime(omniPath, flipFirstAsciiInLiteral);
     mutateSameLengthSameMtime(sidebarPath, flipFirstAsciiInLiteral);
-    mutateSameLengthSameMtime(hostDictPath, (raw) => {
-      const idx = raw.indexOf('Settings');
-      assert.ok(idx >= 0, 'Expected Settings key in vi.json');
-      return raw.slice(0, idx) + 'Settin9s' + raw.slice(idx + 8);
-    });
-    mutateSameLengthSameMtime(thoughtClientPath, flipFirstAsciiInLiteral);
 
     // Same process (cdpHit) MUST invalidate via SHA-256 even though mtime & byte length are identical!
     cdpHit.resetBundleCacheStats();
     const omniAfter = cdpHit.buildOmniClientExpression({ baseUrl: 'http://127.0.0.1:43123', token: 't1' }, null, { cachePath });
     const sidebarAfter = cdpHit.buildSidebarStudioExpression({ binding: '__agPrismSidebarCall' }, null, { cachePath });
-    const hostI18nAfter = cdpHit.buildHostI18nExpression({ ...cdpHit.DEFAULT_CONFIG, hostLocalization: 'on' }, null, { cachePath });
-    const thoughtAfter = cdpHit.buildThoughtExpression({ ...cdpHit.DEFAULT_CONFIG, thoughtTranslate: 'ai' }, { cachePath });
 
     assert.notEqual(omniAfter, omniCold, 'Channel 2 must invalidate on same-length/same-mtime 1-byte change');
     assert.notEqual(sidebarAfter, sidebarCold, 'Channel 3 must invalidate on same-length/same-mtime 1-byte change');
-    assert.notEqual(hostI18nAfter, hostI18nCold, 'Channel 4 must invalidate on same-length/same-mtime 1-byte change');
-    assert.notEqual(thoughtAfter, thoughtCold, 'Channel 5 must invalidate on same-length/same-mtime 1-byte change');
     assert.equal(cdpHit.getBundleCacheStats().channelDiskHits, 0);
-    assert.equal(cdpHit.getBundleCacheStats().channelCompileRuns, 4);
+    assert.equal(cdpHit.getBundleCacheStats().channelCompileRuns, 2);
 
     // 5) Tampering channels.omni in .bundle-cache.json gracefully Fail-Opens and self-heals
     const objForTamper = JSON.parse(fs.readFileSync(cachePath, 'utf8'));
@@ -772,146 +736,6 @@ test('Wave3 P1-5, P1-6c & P2-5: file caches, logBytes counter, tick() /json/list
   }
 });
 
-test('Wave3 P1-6a & P2-7b: async OS proxy probe deduplicates concurrent calls without blocking event loop, and async first cache load avoids sync readFileSync', async () => {
-  const tmpDir = mkTempDir('prism-w3-translator-');
-  const origReadFileSync = fs.readFileSync;
-  const origPromiseReadFile = fs.promises.readFile;
-  try {
-    // 1) Sync detectOsSystemProxy export remains intact
-    const syncParsed = detectOsSystemProxy({
-      platform: 'win32',
-      execFileSyncFn: () =>
-        '    ProxyEnable    REG_DWORD    0x1\r\n    ProxyServer    REG_SZ    127.0.0.1:7890\r\n',
-    });
-    assert.equal(syncParsed.enabled, true);
-    assert.equal(syncParsed.https?.port, 7890);
-
-    // 2) detectOsSystemProxyAsync + _getCachedOsProxyConfigAsync: in-flight dedup + non-blocking event loop + 30s TTL
-    let asyncExecCalls = 0;
-    const delayedWinReg = (_file, _args, _opts, cb) => {
-      asyncExecCalls += 1;
-      setTimeout(() => {
-        cb(
-          null,
-          '    ProxyEnable    REG_DWORD    0x1\r\n    ProxyServer    REG_SZ    http=127.0.0.1:7890;https=127.0.0.1:7891\r\n'
-        );
-      }, 150);
-    };
-
-    const directAsync = await detectOsSystemProxyAsync({ platform: 'win32', execFileFn: delayedWinReg });
-    assert.equal(directAsync.enabled, true);
-    assert.equal(directAsync.https?.port, 7891);
-    assert.equal(asyncExecCalls, 1);
-
-    asyncExecCalls = 0;
-    const svc = new ThoughtTranslatorService({
-      configDir: tmpDir,
-      proxyEnv: {},
-      proxyPlatform: 'win32',
-      proxyExecFile: delayedWinReg,
-    });
-
-    let eventLoopTicks = 0;
-    const ticker = setInterval(() => {
-      eventLoopTicks += 1;
-    }, 10);
-
-    const results = await Promise.all([
-      svc._getCachedOsProxyConfigAsync(),
-      svc._getCachedOsProxyConfigAsync(),
-      svc._getCachedOsProxyConfigAsync(),
-      svc._getCachedOsProxyConfigAsync(),
-      svc._getCachedOsProxyConfigAsync(),
-      svc._getCachedOsProxyConfigAsync(),
-    ]);
-    clearInterval(ticker);
-
-    assert.equal(asyncExecCalls, 1, '6 concurrent _getCachedOsProxyConfigAsync calls must coalesce into 1 execFile');
-    assert.ok(eventLoopTicks >= 3, `Event loop must stay unblocked during async proxy probe (ticks=${eventLoopTicks})`);
-    for (const r of results) {
-      assert.equal(r.enabled, true);
-      assert.equal(r.https?.port, 7891);
-    }
-
-    // Subsequent call within 30s TTL hits cache (still 1 execFile call)
-    const cachedAgain = await svc._getCachedOsProxyConfigAsync();
-    assert.equal(cachedAgain.https?.port, 7891);
-    assert.equal(asyncExecCalls, 1);
-
-    // Expired TTL triggers fresh async probe
-    svc._proxyCache.ts = Date.now() - SYSTEM_PROXY_CACHE_TTL_MS - 1000;
-    const refreshed = await svc._getCachedOsProxyConfigAsync();
-    assert.equal(refreshed.https?.port, 7891);
-    assert.equal(asyncExecCalls, 2);
-
-    // 3) P2-7b: _ensureCacheLoadedAsync avoids fs.readFileSync on first translateThought and deduplicates concurrent loads
-    const thoughtSample = 'Inspecting asynchronous cache hydration behavior without blocking the Node sidecar event loop.';
-    const cacheKey = hashThoughtKey(thoughtSample, 'mt_vi');
-    const cacheFile = path.join(tmpDir, 'async-thought-cache.json');
-    fs.writeFileSync(
-      cacheFile,
-      JSON.stringify({ version: 1, entries: { [cacheKey]: 'Đang kiểm tra bộ nhớ đệm bất đồng bộ mà không chặn vòng lặp sự kiện chính.' } }),
-      'utf8'
-    );
-
-    const svcCache = new ThoughtTranslatorService({
-      configDir: tmpDir,
-      cacheFile,
-      fetchImpl: async () => {
-        throw new Error('Should hit disk cache without network');
-      },
-    });
-
-    let syncCacheReads = 0;
-    let asyncCacheReads = 0;
-    const resolvedCacheFile = path.resolve(cacheFile);
-    fs.readFileSync = function spySyncCache(p, ...rest) {
-      if (typeof p === 'string' && path.resolve(p) === resolvedCacheFile) syncCacheReads += 1;
-      return origReadFileSync.call(this, p, ...rest);
-    };
-    fs.promises.readFile = async function spyAsyncCache(p, ...rest) {
-      if (typeof p === 'string' && path.resolve(p) === resolvedCacheFile) {
-        asyncCacheReads += 1;
-        await new Promise((r) => setTimeout(r, 25));
-      }
-      return origPromiseReadFile.call(this, p, ...rest);
-    };
-
-    try {
-      const [r1, r2, r3] = await Promise.all([
-        svcCache.translateThought({ text: thoughtSample, mode: 'machine' }),
-        svcCache.translateThought({ text: thoughtSample, mode: 'machine' }),
-        svcCache.translateThought({ text: thoughtSample, mode: 'machine' }),
-      ]);
-      assert.equal(syncCacheReads, 0, 'Async translateThought must NEVER call sync fs.readFileSync on cacheFile');
-      assert.equal(asyncCacheReads, 1, 'Concurrent _ensureCacheLoadedAsync calls must share one in-flight readFile');
-      for (const r of [r1, r2, r3]) {
-        assert.equal(r.ok, true);
-        assert.equal(r.cached, true);
-        assert.equal(r.text, 'Đang kiểm tra bộ nhớ đệm bất đồng bộ mà không chặn vòng lặp sự kiện chính.');
-      }
-
-      // Race check: clearCache() during in-flight async load must prevent stale disk entries from resurrecting
-      const svcRace = new ThoughtTranslatorService({ configDir: tmpDir, cacheFile });
-      const loadProm = svcRace._ensureCacheLoadedAsync();
-      svcRace.clearCache();
-      await loadProm;
-      assert.equal(svcRace.memCache.size, 0, 'clearCache() during in-flight async load must discard stale disk read');
-      svcRace.dispose();
-    } finally {
-      fs.readFileSync = origReadFileSync;
-      fs.promises.readFile = origPromiseReadFile;
-    }
-
-    svc.dispose();
-    svcCache.dispose();
-  } finally {
-    fs.readFileSync = origReadFileSync;
-    fs.promises.readFile = origPromiseReadFile;
-    fs.rmSync(tmpDir, { recursive: true, force: true });
-  }
-});
-
 test('Wave3 P2-6a & P2-6b: discoverLocalConversations bounded concurrency + mtimeMs, and scanConversationStorageAsync parity with sync version', async () => {
   const tmpHome = mkTempDir('prism-w3-convs-');
   try {
@@ -1159,78 +983,7 @@ test('SetFix #5/#6/#7b/#7d: legacy alias normalization, thoughtView off removal,
     assert.equal(diskJson.palette, 'warm');
     assert.equal(diskJson.mascot, 'crab');
 
-    // 2) #7b: buildConfigRefreshExpression & buildInjectExpression remove data-ag-prism-thought-view when thoughtTranslate === 'off'
-    const makeThoughtAttrHarness = (initialAttrs = {}) => {
-      const attrs = new Map(Object.entries(initialAttrs));
-      const setCalls = [];
-      const removeCalls = [];
-      const htmlEl = {
-        getAttribute(k) { return attrs.has(k) ? attrs.get(k) : null; },
-        hasAttribute(k) { return attrs.has(k); },
-        setAttribute(k, v) {
-          setCalls.push([k, String(v)]);
-          attrs.set(k, String(v));
-        },
-        removeAttribute(k) {
-          removeCalls.push(k);
-          attrs.delete(k);
-        },
-      };
-      return { attrs, setCalls, removeCalls, htmlEl };
-    };
-
-    const refreshHarness = makeThoughtAttrHarness({ 'data-ag-prism-thought-view': 'bilingual' });
-    let activeCfgState = { ...cdp.DEFAULT_CONFIG, thoughtTranslate: 'off', thoughtView: 'bilingual' };
-    const offRefreshExpr = cdp.buildConfigRefreshExpression(activeCfgState);
-    const codeHash = offRefreshExpr.match(/"codeHash":"([^"]+)"/)[1];
-    const refreshCtx = {
-      document: { documentElement: refreshHarness.htmlEl },
-      window: {
-        __agPrism: {
-          version: cdp.PLUGIN_VERSION,
-          codeHash,
-          refreshConfig(next) {
-            activeCfgState = next;
-            return true;
-          },
-          getState() {
-            return { cfg: activeCfgState };
-          },
-        },
-      },
-      navigator: { language: 'vi-VN' },
-    };
-    const offRes = vm.runInNewContext(offRefreshExpr, refreshCtx);
-    assert.equal(offRes.refreshed, true);
-    assert.equal(
-      refreshHarness.htmlEl.hasAttribute('data-ag-prism-thought-view'),
-      false,
-      'buildConfigRefreshExpression must remove data-ag-prism-thought-view when thoughtTranslate=off'
-    );
-    assert.equal(
-      refreshHarness.setCalls.some(([k]) => k === 'data-ag-prism-thought-view'),
-      false,
-      'buildConfigRefreshExpression must NOT write data-ag-prism-thought-view when thoughtTranslate=off'
-    );
-
-    const onRefreshExpr = cdp.buildConfigRefreshExpression({
-      ...cdp.DEFAULT_CONFIG,
-      thoughtTranslate: 'ai',
-      thoughtView: 'bilingual',
-    });
-    const onRes = vm.runInNewContext(onRefreshExpr, refreshCtx);
-    assert.equal(onRes.refreshed, true);
-    assert.equal(refreshHarness.htmlEl.getAttribute('data-ag-prism-thought-view'), 'bilingual');
-
-    const backOffExpr = cdp.buildConfigRefreshExpression({
-      ...cdp.DEFAULT_CONFIG,
-      thoughtTranslate: 'off',
-      thoughtView: 'bilingual',
-    });
-    vm.runInNewContext(backOffExpr, refreshCtx);
-    assert.equal(refreshHarness.htmlEl.hasAttribute('data-ag-prism-thought-view'), false);
-
-    // 3) #6: update-status { version, channel } eliminates 40ms config-write race, supports legacy string version, timeout fallback & concurrent channel isolation
+    // 2) #6: update-status { version, channel } eliminates 40ms config-write race, supports legacy string version, timeout fallback & concurrent channel isolation
     cdp.writeConfig({ ...cdp.DEFAULT_CONFIG, updateChannel: 'stable', autoUpdate: 'off' });
     let fetchDelayByChannel = { stable: 5, beta: 5 };
     const fetchLog = [];
@@ -1425,9 +1178,6 @@ test('SetFix #5/#6/#7b/#7d: legacy alias normalization, thoughtView off removal,
       scriptId: 'old-main',
       omniScriptId: 'old-omni',
       sidebarScriptId: 'old-sidebar',
-      hostI18nScriptId: null,
-      thoughtScriptId: null,
-      thoughtMounted: false,
       pendingAckEpoch: 0,
     };
     const attached = new Map([['p1', mockEntry]]);
@@ -1444,14 +1194,6 @@ test('SetFix #5/#6/#7b/#7d: legacy alias normalization, thoughtView off removal,
         sidebarBuildCount += 1;
         return '__SIDEBAR__';
       },
-      shouldEnableHostI18n: () => false,
-      buildHostI18nExpression: () => '__HOST_I18N__',
-      hostI18nRemoveExpression: '',
-      getThoughtHooks: () => ({
-        shouldEnable: () => false,
-        buildExpression: () => '__THOUGHT__',
-        removeExpression: '',
-      }),
       getInlineDiffHooks: () => ({
         buildExpression: () => '',
         removeExpression: '',

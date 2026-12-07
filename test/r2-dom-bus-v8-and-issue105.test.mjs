@@ -1,4 +1,4 @@
-// R2 DOM dispatch bus, repo-wide MO/RO consolidation, V8 hot-path micro-optimizations & Issue #105 regression tests
+// R2 DOM dispatch bus, repo-wide MO/RO consolidation & V8 hot-path micro-optimizations regression tests
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -9,7 +9,6 @@ import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const ROOT = path.resolve(import.meta.dirname, '..');
 const domBusMod = require(path.join(ROOT, 'src', 'runtime', 'dom-bus.js'));
-const hostI18nMod = require(path.join(ROOT, 'vendor', 'host-i18n', 'host-i18n-runtime.js'));
 const enhancerMod = require(path.join(ROOT, 'host-workbench-enhancer.js'));
 
 function createMockElement(tag = 'div', attrs = {}) {
@@ -213,112 +212,6 @@ function createRichMockDom() {
   return { html, head, body, doc, win, docListeners, winListeners, mos, ros, ios };
 }
 
-test('Issue #105: clicking thought stylePreset immediately persists via api.saveConfig({ stylePreset }), guards re-entrancy & swallows errors', async () => {
-  const { doc, win, body } = createRichMockDom();
-  const savedPayloads = [];
-  let pendingResolve = null;
-  let mode = 'pending';
-
-  const mockThoughtApi = {
-    getConfig: async () => ({
-      ok: true,
-      stylePreset: savedPayloads.length ? savedPayloads[savedPayloads.length - 1].stylePreset : 'technical',
-      customPrompt: '',
-      viewMode: 'immersive',
-      translateToolSummaries: true,
-      translateTitles: false,
-      activeProfileId: 'p1',
-      profiles: [{ id: 'p1', name: 'Default', baseUrl: 'https://api.example/v1', model: 'gpt-4o-mini', hasApiKey: true, maskedKey: 'sk-***' }],
-    }),
-    saveConfig(payload) {
-      savedPayloads.push(payload);
-      if (mode === 'pending') {
-        return new Promise((res) => { pendingResolve = res; });
-      }
-      if (mode === 'reject') {
-        return Promise.reject(new Error('network boom'));
-      }
-      if (mode === 'throw') {
-        throw new Error('sync boom');
-      }
-      return Promise.resolve({ ok: true, ...payload });
-    },
-    getCacheStats: async () => ({ ok: true, localOnly: true, totalEntries: 0, diskBytes: 0 }),
-  };
-
-  const sandbox = {
-    window: win,
-    document: doc,
-    globalThis: win,
-    console,
-    setTimeout,
-    clearTimeout,
-    Promise,
-    Map,
-    Set,
-    WeakMap,
-    WeakSet,
-    URL,
-  };
-  win.window = win;
-  win.globalThis = win;
-  win.__agPrismThought = mockThoughtApi;
-
-  const settingsUiSrc = fs.readFileSync(path.join(ROOT, 'vendor', 'thought-translator', 'thought-settings-ui.js'), 'utf8');
-  vm.runInNewContext(settingsUiSrc, sandbox);
-
-  const mkEl = (tag, cls) => { const e = doc.createElement(tag); if (cls) e.className = cls; return e; };
-  const ctrl = win.__agPrismThoughtSettingsUi.createThoughtAiConfigBox({
-    mkEl, btnClass: 'btn', ui: {}, lang: 'zh-CN', getLang: () => 'zh-CN', getMode: () => 'ai', runGuardedMut: (fn) => fn(),
-  });
-  body.appendChild(ctrl.box);
-  await new Promise((r) => setTimeout(r, 15));
-
-  const conciseBtn = ctrl.box.querySelector('button[data-thought-style="concise"]');
-  const customBtn = ctrl.box.querySelector('button[data-thought-style="custom"]');
-  const techBtn = ctrl.box.querySelector('button[data-thought-style="technical"]');
-  assert.ok(conciseBtn && customBtn && techBtn, 'All three stylePreset buttons must mount');
-
-  // 1) First click immediately calls api.saveConfig({ stylePreset: 'concise' })
-  conciseBtn.click();
-  assert.equal(conciseBtn.getAttribute('aria-pressed'), 'true');
-  assert.deepEqual(JSON.parse(JSON.stringify(savedPayloads)), [{ stylePreset: 'concise' }]);
-
-  // 2) Re-entrancy guard: clicking while previous save is still in-flight must not fire overlapping saveConfig
-  customBtn.click();
-  assert.equal(customBtn.getAttribute('aria-pressed'), 'true');
-  assert.equal(savedPayloads.length, 1, 'Re-entrant click while styleSaving=true must not invoke overlapping saveConfig');
-
-  // 3) Resolve in-flight promise -> coalescing queue drains queued 'custom' preset automatically & releases lock
-  mode = 'ok';
-  pendingResolve({ ok: true, stylePreset: 'concise' });
-  await new Promise((r) => setTimeout(r, 15));
-  assert.deepEqual(JSON.parse(JSON.stringify(savedPayloads)), [{ stylePreset: 'concise' }, { stylePreset: 'custom' }]);
-
-  // 4) Error resilience (async reject & sync throw never crash or leave lock stuck)
-  mode = 'reject';
-  techBtn.click();
-  assert.equal(savedPayloads.length, 3);
-  await new Promise((r) => setTimeout(r, 15));
-
-  mode = 'throw';
-  conciseBtn.click();
-  assert.equal(savedPayloads.length, 4);
-
-  mode = 'ok';
-  customBtn.click();
-  assert.equal(savedPayloads.length, 5);
-  assert.deepEqual(JSON.parse(JSON.stringify(savedPayloads[4])), { stylePreset: 'custom' });
-
-  // 5) Re-mounting settings UI reads persisted 'custom' preset rather than reverting to default 'technical'
-  const ctrl2 = win.__agPrismThoughtSettingsUi.createThoughtAiConfigBox({
-    mkEl, btnClass: 'btn', ui: {}, lang: 'zh-CN', getLang: () => 'zh-CN', getMode: () => 'ai', runGuardedMut: (fn) => fn(),
-  });
-  body.appendChild(ctrl2.box);
-  await new Promise((r) => setTimeout(r, 25));
-  assert.equal(ctrl2.box.querySelector('button[data-thought-style="custom"]')?.getAttribute('aria-pressed'), 'true');
-});
-
 test('dom-bus.js: window.__agDomBus alias, Chrome 152 scheduler.postTask + TaskController (priority/abort/setPriority) & graceful fallback', async () => {
   // Verify global alias & destroy alias
   assert.equal(globalThis.__agDomBus, globalThis.__agPrismDomBus);
@@ -482,40 +375,8 @@ test('dom-bus.js: observeSize prefers borderBoxSize[0] (fallback contentBoxSize/
   assert.equal(dbg.observing, false);
 });
 
-test('MO convergence into dom-bus & offscreen skipping across host-i18n, omni-client, inline-fallback, suggester-client, workbench-enhancer & ui-runtime', () => {
-  // 1) host-i18n-runtime routes MO through dom-bus (only 1 shared root MO) + skips isSkipped elements + charCodeAt getClassTokens
-  const env = createRichMockDom();
-  const bus = domBusMod.createInstance(env.doc, env.win);
-  env.win.__agDomBus = bus;
-  env.win.__agPrismDomBus = bus;
-
-  const skippedBox = env.doc.createElement('div');
-  const skippedBtn = env.doc.createElement('button');
-  const skippedTxt = env.doc.createTextNode('Settings');
-  skippedBtn.appendChild(skippedTxt);
-  skippedBox.appendChild(skippedBtn);
-  env.body.appendChild(skippedBox);
-  bus.observeVisibility(skippedBox, () => {});
-  skippedBox.dispatchEvent({ type: 'contentvisibilityautostatechange', skipped: true, target: skippedBox });
-  assert.equal(bus.isSkipped(skippedBtn), true);
-
-  const inst = hostI18nMod.mountHostI18n({ root: env.win, doc: env.doc, mode: 'on', rafFn: (fn) => { fn(); return 1; } });
-  // Separate isolated MOs in dom-bus: 1 subtree rootMo (0 root-attr pollution) + 1 subtree:false rootAttrMo
-  const activeMos = env.mos.filter((m) => m.connected);
-  assert.equal(activeMos.length, 2, 'host-i18n dom (subtree) & winBlur (root-attr subtree:false) must isolate into rootMo + rootAttrMo');
-  const subtreeMo = activeMos.find((m) => m.opts?.subtree === true);
-  const rootAttrMo = activeMos.find((m) => m.opts?.subtree === false && m.opts?.attributes === true);
-  assert.ok(subtreeMo && !subtreeMo.opts?.attributes, 'Global subtree rootMo must have zero root-attribute pollution');
-  assert.ok(rootAttrMo && rootAttrMo.opts?.childList === false, 'Root-attribute MO must observe with subtree:false and childList:false');
-  assert.equal(skippedTxt.nodeValue, 'Settings', 'Skipped offscreen content-visibility subtree must not be scanned/mutated');
-  const clsProbe = env.doc.createElement('div', { class: '  foo\t ag-cs-panel \n bar  ' });
-  assert.equal(hostI18nMod.isPrismOwnedElement(clsProbe), true);
-  clsProbe.className = 'plain-host-class';
-  assert.equal(hostI18nMod.isPrismOwnedElement(clsProbe), false, 'WeakMap classTokenCache must invalidate on className mutation');
-  inst.destroy();
-  bus.destroy(env.doc, env.win);
-
-  // 2) host-workbench-enhancer: iframeRo reads borderBoxSize via dom-bus observeSize with 0 getBoundingClientRect calls
+test('MO convergence into dom-bus & offscreen skipping across omni-client, inline-fallback, suggester-client, workbench-enhancer & ui-runtime', () => {
+  // 1) host-workbench-enhancer: iframeRo reads borderBoxSize via dom-bus observeSize with 0 getBoundingClientRect calls
   const wbEnv = createRichMockDom();
   const wbBus = domBusMod.createInstance(wbEnv.doc, wbEnv.win);
   wbEnv.win.__agDomBus = wbBus;
@@ -535,7 +396,7 @@ test('MO convergence into dom-bus & offscreen skipping across host-i18n, omni-cl
   wbCtl.destroy();
   wbBus.destroy(wbEnv.doc, wbEnv.win);
 
-  // 3) Static architectural verification across all R2 targets
+  // 2) Static architectural verification across all R2 targets
   const uiSrc = fs.readFileSync(path.join(ROOT, 'ui-runtime.js'), 'utf8');
   assert.equal(/\bnew\s+Proxy\b/.test(uiSrc), false, 'ui-runtime.js must contain 0 new Proxy allocations');
   assert.equal(/(?:Array\.from|AF)\s*\([^)]*\.children\b/.test(uiSrc), false, 'ui-runtime.js must contain 0 Array.from/AF(*.children) allocations');
@@ -553,108 +414,11 @@ test('MO convergence into dom-bus & offscreen skipping across host-i18n, omni-cl
   const sugSrc = fs.readFileSync(path.join(ROOT, 'vendor', 'prompt-suggester', 'suggester-client.js'), 'utf8');
   assert.ok(sugSrc.includes("domBus.subscribe('suggester-dom'"), 'suggester-client MO must converge into dom-bus');
 
-  const thSrc = fs.readFileSync(path.join(ROOT, 'vendor', 'thought-translator', 'thought-client.js'), 'utf8');
-  assert.ok(thSrc.includes('getDomBus()?.isSkipped?.(el)') && thSrc.includes("bus.scheduleTask('conv:thought-scan'"), 'thought-client must integrate domBus.isSkipped and background scheduleTask');
-
   const scSrc = fs.readFileSync(path.join(ROOT, 'stream-choreography.js'), 'utf8');
   assert.ok(scSrc.includes('bus?.isSkipped?.(hdr)') && scSrc.includes('getBus()?.isSkipped?.(baseEl)') && scSrc.includes("bus.measure('sc:caustics-r'"), 'stream-choreography must integrate domBus.isSkipped and measure/mutate');
 
   const rimSrc = fs.readFileSync(path.join(ROOT, 'prism-rim-canvas.js'), 'utf8');
   assert.ok(rimSrc.includes('bus.observeVisibility(p') && rimSrc.includes('bus.observeSize(box') && rimSrc.includes("bus.measure('rim:rects'"), 'prism-rim-canvas must integrate observeVisibility, observeSize and measure');
-
-  const hiSrc = fs.readFileSync(path.join(ROOT, 'vendor', 'host-i18n', 'host-i18n-runtime.js'), 'utf8');
-  assert.ok(hiSrc.includes('classTokenCache') && hiSrc.includes('raw.charCodeAt(i)') && hiSrc.includes("domBusInst.subscribe('host-i18n-dom'"), 'host-i18n must use WeakMap+charCodeAt getClassTokens and dom-bus subscribe');
-});
-
-test('V8 hot-path equivalence: thought-client single-pass TOOL_PROTECT_RE matches all 17 legacy rules & countScripts matches 5-regex baseline', () => {
-  const thSrc = fs.readFileSync(path.join(ROOT, 'vendor', 'thought-translator', 'thought-client.js'), 'utf8');
-  assert.equal(thSrc.includes('TOOL_PROTECT_RES'), false, 'Legacy 17-pass TOOL_PROTECT_RES array must be replaced by single-pass TOOL_PROTECT_RE');
-
-  // Extract ciPat, TOOL_PROTECT_RE, protectToolSummaryTokens & countScripts directly from thought-client.js source
-  const csMatch = /function countScripts\(str\)\s*\{[\s\S]*?\n  \}/.exec(thSrc);
-  const reMatch = /const ciPat =[\s\S]*?\.join\('\|'\), 'g'\);/.exec(thSrc);
-  const fnMatch = /function protectToolSummaryTokens\(text\)\s*\{[\s\S]*?\n  \}/.exec(thSrc);
-  assert.ok(csMatch && reMatch && fnMatch, 'Must locate upgraded countScripts, TOOL_PROTECT_RE and protectToolSummaryTokens');
-
-  const box = {};
-  vm.runInNewContext(`${csMatch[0]}\n${reMatch[0]}\n${fnMatch[0]}\nthis.countScripts = countScripts; this.protectToolSummaryTokens = protectToolSummaryTokens;`, box);
-
-  // Reference 17-pass implementation
-  const LEGACY_17_RES = [
-    /\x60[^\x60\n]+\x60/g,
-    /\bExited\s+with\s+(?:exit\s+)?code\s+-?\d+\b/gi,
-    /\bexit\s+code\s+-?\d+\b/gi,
-    /\bHTTP\s+\d{3}\b/g,
-    /(?:https?|file|socks5h?):\/\/[^\s\x22\x27<>()]+/gi,
-    /[A-Za-z]:[\\/][^\s\x22\x27<>|]+/g,
-    /(?<![A-Za-z0-9_])(?:\.{1,2}\/|\/)(?:[A-Za-z0-9_.@-]+\/)*[A-Za-z0-9_.@-]+(?:#L\d+(?:-L?\d+)?|:\d+(?:-\d+)?(?::\d+)?)?/g,
-    /(?<![A-Za-z0-9_./\\-])(?:[A-Za-z0-9_.@-]+\/)+[A-Za-z0-9_.@-]+(?:#L\d+(?:-L?\d+)?|:\d+(?:-\d+)?(?::\d+)?)?/g,
-    /#L\d+(?:-L?\d+)?\b/gi,
-    /\bL\d+-L?\d+\b/g,
-    /(?<!\w):\d+(?:-\d+)(?::\d+)?\b/g,
-    /(?<![A-Za-z0-9_./\\-])[A-Za-z0-9_][A-Za-z0-9_.-]*\.[A-Za-z][A-Za-z0-9]{0,7}(?:#L\d+(?:-L?\d+)?|:\d+(?:-\d+)?)?(?![A-Za-z0-9_])/g,
-    /(?<=^|[\s([{\x22\x27])--?[A-Za-z][A-Za-z0-9_-]*(?:=[^\s)\]}\x22\x27]+)?/g,
-    /\b[A-Za-z0-9]+(?:_[A-Za-z0-9]+)+\b/g,
-    /\b(?:[a-z]+[A-Z][A-Za-z0-9]*|[A-Z][a-z0-9]+[A-Z][A-Za-z0-9]*)\b/g,
-    /\b[A-Za-z_][A-Za-z0-9_]*\(\)/g,
-    /\b(?:xlsx|xls|docx|pptx|csv|tsv|json|jsonl|yaml|yml|toml|xml|html|htm|css|scss|less|mjs|cjs|jsx|tsx|pyc|cpp|hpp|ps1|bat|cmd|sql|mdx|txt|pdf|png|jpg|jpeg|webp|svg|gif|ico|zip|tar|tgz|rar|env|ini|cfg|conf|diff|patch|exe|dll|dylib|wasm|ipynb|parquet|sqlite)\b/gi,
-  ];
-  const legacyProtect = (text) => {
-    const tokens = [];
-    let masked = String(text || '');
-    for (const re of LEGACY_17_RES) {
-      re.lastIndex = 0;
-      masked = masked.replace(re, (m) => (!m || m.includes('__OPID_') ? m : `__OPID_${tokens.push(m) - 1}__`));
-    }
-    return { masked, tokens };
-  };
-
-  // Verify every single one of the 17 rules + case-sensitivity boundaries
-  const cases = [
-    'Run `npm run test:gates` now',
-    'Process exited with exit code -1 after build',
-    'Process Exited with code 127',
-    'Returned EXIT CODE 0 cleanly',
-    'Server responded HTTP 502 while http 502 is prose',
-    'Fetching HTTPS://Example.com/api/v1?x=1 and socks5h://127.0.0.1:7890',
-    'Read C:\\Users\\dev\\project\\index.mjs successfully',
-    'Inspect ./src/runtime/dom-bus.js#L10-L45 and /etc/hosts',
-    'Check vendor/thought-translator/thought-client.js:725-789',
-    'Jump to #l12-l30 and #L99',
-    'Compare L10-L25 with l10-l25',
-    'Error at :12-34:5 in block',
-    'Edit package.json and style.css:10-20',
-    'Pass --dry-run and -v to CLI',
-    'Update active_chunk_epoch and max_retry_count',
-    'Call scheduleTask and TaskController but keep reading lowercase words',
-    'Invoke render() cleanly',
-    'Export JSON, SQLite, WebP and XLSX reports',
-  ];
-  const restore = ({ masked, tokens }) => masked.replace(/__OPID_(\d+)__/g, (_, i) => tokens[Number(i)]);
-  for (const sample of cases) {
-    const cur = JSON.parse(JSON.stringify(box.protectToolSummaryTokens(sample)));
-    const leg = legacyProtect(sample);
-    assert.equal(restore(cur), sample, `Roundtrip restore failed on: ${sample}`);
-    assert.equal(cur.masked.replace(/__OPID_\d+__/g, '__T__'), leg.masked.replace(/__OPID_\d+__/g, '__T__'), `Masked template mismatch on: ${sample}`);
-    assert.deepEqual([...cur.tokens].sort(), [...leg.tokens].sort(), `Protected token set mismatch on: ${sample}`);
-  }
-
-  // Verify countScripts charCodeAt equivalence against 5-regex baseline
-  const legacyCountScripts = (str) => ({
-    lw: (str.match(/[A-Za-z]{3,}/g) || []).length,
-    lc: (str.match(/[A-Za-z]/g) || []).length,
-    cjk: (str.match(/[\u4e00-\u9fa5]/g) || []).length,
-    kana: (str.match(/[\u3040-\u30ff]/g) || []).length,
-    han: (str.match(/[\uac00-\ud7af]/g) || []).length,
-  });
-  for (const s of [
-    '',
-    'a ab abc abcd XYz',
-    '\u4e2d\u6587\u6d4b\u8bd5 Hello world \u65e5\u672c\u8a9e\u30ab\u30bf\u30ab\u30ca \ud55c\uad6d\uc5b4\u30c6\u30b9\u30c8',
-    '123!@# foo_bar-baz a1b2c3',
-  ]) {
-    assert.deepEqual(JSON.parse(JSON.stringify(box.countScripts(s))), legacyCountScripts(s), `countScripts mismatch on "${s}"`);
-  }
 });
 
 test('V8 hot-path: omni-client BARE_TOKEN_RE O(n) pre-check prunes pure prose & slash-heavy non-extension lines without regression', () => {

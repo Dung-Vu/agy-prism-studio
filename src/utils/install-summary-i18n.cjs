@@ -12,7 +12,7 @@ const INSTALL_SUMMARY_I18N = Object.freeze({
     header: '================ AGY Prism Studio Self-Check Summary ================',
     prefix: '[EN] ',
     pluginDir: 'Plugin Dir: {dir}',
-    statusLine: 'Daemon: {daemon} | Attached Windows: {attached} | ThoughtTranslator: {thought} | Wallpaper(Ch7): {wallpaper} | Watcher: {watcher}',
+    statusLine: 'Daemon: {daemon} | Attached Windows: {attached} | Wallpaper(Ch7): {wallpaper} | Watcher: {watcher}',
     daemonRunning: 'alive (PID {pid})',
     daemonStopped: 'stopped',
     ready: 'ready',
@@ -25,8 +25,6 @@ const INSTALL_SUMMARY_I18N = Object.freeze({
     shortcutsErr: 'Shortcut maintenance note (non-fatal): {error}',
     launcherMac: 'macOS lossless launcher ready: {path} (pin to Dock for 1-click launch without modifying Antigravity.app).',
     launcherErr: '{os} launcher note (non-fatal): {error}',
-    thoughtOff: 'Note: Thought Translator is OFF by default (0 B injected). Enable Machine or AI streaming mode in Settings -> Appearance -> AGY Prism Studio.',
-    thoughtOn: 'Thought Translator mode: {mode} (use the 1-click Diagnose bar in Settings if translation fails).',
     bareWarn: 'Action Required: Antigravity is currently running bare without --remote-debugging-port=0 (common after an in-app update). Close and relaunch Antigravity once via a patched shortcut or launcher to activate.',
     healthy: 'Status healthy. Run `node tools/install-plugin.cjs --status` anytime to verify.',
   },
@@ -34,7 +32,7 @@ const INSTALL_SUMMARY_I18N = Object.freeze({
     header: "================ Tóm tắt tự kiểm tra AGY Prism Studio ================",
     prefix: "[VI] ",
     pluginDir: "Thư mục plugin: {dir}",
-    statusLine: "Daemon: {daemon} | Cửa sổ đã kết nối: {attached} | Dịch suy nghĩ: {thought} | Hình nền (Ch7): {wallpaper} | Watcher: {watcher}",
+    statusLine: "Daemon: {daemon} | Cửa sổ đã kết nối: {attached} | Hình nền (Ch7): {wallpaper} | Watcher: {watcher}",
     daemonRunning: "đang chạy (PID {pid})",
     daemonStopped: "đã dừng",
     ready: "sẵn sàng",
@@ -47,8 +45,6 @@ const INSTALL_SUMMARY_I18N = Object.freeze({
     shortcutsErr: "Lưu ý bảo trì lối tắt (không nghiêm trọng): {error}",
     launcherMac: "Trình khởi chạy bảo toàn gốc macOS đã sẵn sàng: {path} (ghim vào Dock để mở bằng 1 nhấp mà không chỉnh sửa Antigravity.app).",
     launcherErr: "Lưu ý trình khởi chạy {os} (không nghiêm trọng): {error}",
-    thoughtOff: "Lưu ý: Dịch suy nghĩ mặc định đang TẮT (nạp 0 B). Bật chế độ Dịch máy hoặc AI theo luồng tại Cài đặt -> Giao diện -> AGY Prism Studio.",
-    thoughtOn: "Chế độ Dịch suy nghĩ: {mode} (dùng thanh Chẩn đoán 1 nhấp trong Cài đặt nếu dịch lỗi).",
     bareWarn: "Cần thao tác: Antigravity hiện đang chạy không kèm --remote-debugging-port=0 (thường gặp sau khi cập nhật trong ứng dụng). Hãy đóng và mở lại Antigravity một lần qua lối tắt đã vá hoặc trình khởi chạy để kích hoạt.",
     healthy: "Trạng thái ổn định. Có thể chạy `node tools/install-plugin.cjs --status` bất cứ lúc nào để kiểm tra.",
   },
@@ -64,7 +60,6 @@ function buildLocaleSummaryLines(lang, ctx, includePrefix) {
     p + formatTemplate(d.statusLine, {
       daemon: daemonText,
       attached: ctx.attachedCount,
-      thought: ctx.hasThoughtTranslator ? d.ready : d.missing,
       wallpaper: ctx.hasWallpaperChannel ? d.ready : d.missing,
       watcher: ctx.watcherInstalled ? d.watcherInstalled : d.watcherNotInstalled,
     }),
@@ -86,9 +81,6 @@ function buildLocaleSummaryLines(lang, ctx, includePrefix) {
   if (ctx.launcherError) {
     lines.push(p + formatTemplate(d.launcherErr, { os: 'macOS', error: ctx.launcherError }));
   }
-  lines.push(
-    p + (ctx.thoughtMode === 'off' ? d.thoughtOff : formatTemplate(d.thoughtOn, { mode: ctx.thoughtMode }))
-  );
   lines.push(p + (ctx.needsRelaunch ? d.bareWarn : d.healthy));
   return lines;
 }
@@ -103,10 +95,8 @@ function formatInstallSelfCheckSummaryLocalized(res, opts = {}) {
     alreadySetCount: Array.isArray(res?.shortcuts?.alreadySet) ? res.shortcuts.alreadySet.length : 0,
     skippedCount: Array.isArray(res?.shortcuts?.skipped) ? res.shortcuts.skipped.length : 0,
     attachedCount: Array.isArray(res?.live?.attachedPages) ? res.live.attachedPages.length : 0,
-    hasThoughtTranslator: Boolean(sc.hasThoughtTranslator),
     hasWallpaperChannel: Boolean(sc.hasWallpaperChannel),
     watcherInstalled: Boolean(sc.watcherInstalled),
-    thoughtMode: sc.thoughtTranslateMode || 'off',
     launcherCreated: Boolean(res?.launcher?.created),
     launcherPath: res?.launcher?.appPath || null,
     launcherError: res?.launcher?.error || '',

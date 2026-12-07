@@ -34,6 +34,9 @@ const BANNER_CSS = [
   `#${STORAGE_GUARD_ROOT_ID} .ag-sg-status{font-size:11px;color:var(--muted-foreground,#94a3b8);min-height:0}`,
   `#${STORAGE_GUARD_ROOT_ID} .ag-sg-status[data-tone="ok"]{color:#34d399}`,
   `#${STORAGE_GUARD_ROOT_ID} .ag-sg-status[data-tone="err"]{color:#f87171}`,
+  `#${STORAGE_GUARD_ROOT_ID} .ag-sg-fallback{padding:8px 9px;border-radius:8px;background:rgba(148,163,184,.08);border:1px solid rgba(148,163,184,.24);display:flex;flex-direction:column;gap:6px}`,
+  `#${STORAGE_GUARD_ROOT_ID} .ag-sg-fallback[hidden]{display:none!important}`,
+  `#${STORAGE_GUARD_ROOT_ID} .ag-sg-path{margin:0;padding:5px 7px;border-radius:6px;background:rgba(0,0,0,.22);font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:10.5px;word-break:break-all;user-select:all}`,
 ].join('');
 
 export function buildStorageGuardDismissExpression() {
@@ -55,6 +58,7 @@ export function buildStorageGuardBannerExpression(payload = {}) {
     styleId: STORAGE_GUARD_STYLE_ID,
     css: BANNER_CSS,
     autoArchiveOnExit: Boolean(payload.autoArchiveOnExit),
+    lastFailure: typeof payload.lastFailure === 'string' ? payload.lastFailure : '',
     copy: payload.copy || {},
   });
 
@@ -71,7 +75,7 @@ export function buildStorageGuardBannerExpression(payload = {}) {
         '[data-testid="input-cancel-button"]',
         '[data-testid="stop-button"]',
         '[data-testid="agent-loading"]',
-        '[data-testid="thinking-collapsible-trigger"][data-op-thought-state="streaming"]',
+        '[data-ag-cs-thought-streaming="1"]',
         '[data-testid="agent-input-box"] [data-testid="cancel-button"]',
         '[data-testid="stop-generation-button"]',
       ].join(',');
@@ -148,6 +152,7 @@ export function buildStorageGuardBannerExpression(payload = {}) {
         if (tone) status.setAttribute('data-tone', tone);
         else status.removeAttribute('data-tone');
       };
+      if (cfg.lastFailure) setStatus(cfg.lastFailure, 'err');
 
       const callRepo = (payloadObj) => {
         try {
@@ -239,11 +244,51 @@ export function buildStorageGuardBannerExpression(payload = {}) {
       btnCancel.addEventListener('click', () => {
         confirmBox.hidden = true;
       });
+      const fallbackBox = document.createElement('div');
+      fallbackBox.className = 'ag-sg-fallback';
+      fallbackBox.hidden = true;
+      fallbackBox.setAttribute('data-ag-sg-fallback-box', '1');
+
+      const clearFallback = () => {
+        fallbackBox.hidden = true;
+        while (fallbackBox.firstChild) fallbackBox.removeChild(fallbackBox.firstChild);
+      };
+
+      const renderFallback = (clipPath) => {
+        clearFallback();
+        const pathEl = document.createElement('code');
+        pathEl.className = 'ag-sg-path';
+        pathEl.setAttribute('data-ag-sg-fallback-path', '1');
+        pathEl.textContent = clipPath;
+        const copyBtn = document.createElement('button');
+        copyBtn.type = 'button';
+        copyBtn.className = 'ag-sg-btn';
+        copyBtn.setAttribute('data-ag-sg-action', 'copy-fallback-path');
+        copyBtn.textContent = c.copyPathBtn || 'Copy Script Path';
+        copyBtn.addEventListener('click', () => {
+          const clip = typeof navigator !== 'undefined' && navigator.clipboard && typeof navigator.clipboard.writeText === 'function'
+            ? navigator.clipboard.writeText(clipPath)
+            : null;
+          if (clip) {
+            void clip.then(
+              () => setStatus(c.copiedPathMsg || 'Copied script path to clipboard.', 'ok'),
+              () => setStatus(c.copyFailedMsg || clipPath, '')
+            );
+          } else {
+            setStatus(c.copyFailedMsg || clipPath, '');
+          }
+        });
+        fallbackBox.appendChild(pathEl);
+        fallbackBox.appendChild(copyBtn);
+        fallbackBox.hidden = false;
+      };
+
       btnConfirm.addEventListener('click', () => {
         if (hasVisibleBusy()) {
           setStatus(c.busyBlockedMsg || 'AI or Swarm is currently running; please retry when idle.', 'err');
           return;
         }
+        clearFallback();
         btnConfirm.disabled = true;
         btnArchiveRestart.disabled = true;
         setStatus(c.runningMsg || 'Saving token ledger & launching safe offline archiver...', '');
@@ -257,8 +302,13 @@ export function buildStorageGuardBannerExpression(payload = {}) {
             btnArchiveRestart.disabled = false;
             const msg = r && r.code === 'HOST_BUSY'
               ? (c.busyBlockedMsg || r.error)
-              : (r && r.error) || c.failedMsg || 'Failed';
+              : r && r.timeout
+                ? (c.timeoutMsg || c.failedMsg || 'Request timed out')
+                : (r && r.error) || c.failedMsg || 'Failed';
             setStatus(msg, 'err');
+            if (r && r.fallbackPrepared && typeof r.clipPath === 'string' && r.clipPath.trim()) {
+              renderFallback(r.clipPath.trim());
+            }
           }
         });
       });
@@ -272,6 +322,7 @@ export function buildStorageGuardBannerExpression(payload = {}) {
       root.appendChild(desc);
       root.appendChild(actions);
       root.appendChild(confirmBox);
+      root.appendChild(fallbackBox);
       root.appendChild(status);
       document.body.appendChild(root);
       return { mounted: true };

@@ -31,7 +31,6 @@ const {
 } = require('./src/compiler/bundle-cache.cjs');
 const teardown = require('./src/channels/teardown.cjs');
 const { createCoreChannelBuilders } = require('./src/channels/builders-core.cjs');
-const { createI18nChannelBuilders } = require('./src/channels/builders-i18n.cjs');
 const { createStudioChannelBuilders } = require('./src/channels/builders-studio.cjs');
 const { createAddonChannelBuilders } = require('./src/channels/builders-addons.cjs');
 const { createRuntimeChannelBuilders } = require('./src/channels/builders-runtime.cjs');
@@ -82,12 +81,6 @@ const coreBuilders = createCoreChannelBuilders({
   detectSystemUiLocale: localeDialog.detectSystemUiLocale,
   bundleCache,
 });
-const i18nBuilders = createI18nChannelBuilders({
-  rootDir: ROOT_DIR,
-  readConfig: configStore.readConfig,
-  detectSystemUiLocale: localeDialog.detectSystemUiLocale,
-  bundleCache,
-});
 const studioBuilders = createStudioChannelBuilders({
   rootDir: ROOT_DIR,
   readConfig: configStore.readConfig,
@@ -102,11 +95,16 @@ const addonBuilders = createAddonChannelBuilders({
 });
 const runtimeBuilders = createRuntimeChannelBuilders({ rootDir: ROOT_DIR, readConfig: configStore.readConfig, bundleCache });
 const channelRegistry = createChannelRegistry({
-  builders: { ...coreBuilders, ...i18nBuilders, ...studioBuilders, ...addonBuilders, ...runtimeBuilders },
+  builders: { ...coreBuilders, ...studioBuilders, ...addonBuilders, ...runtimeBuilders },
   readConfig: configStore.readConfig,
 });
 
-const { setChannelMemCache: _dropSetChannelMemCache, ...publicBundleCache } = bundleCache;
+const {
+  setChannelMemCache: _dropSetChannelMemCache,
+  getChannelMemCache: _dropGetChannelMemCache,
+  resolveChannelAssetsWithDiskCache: _dropResolveChannelAssets,
+  ...publicBundleCache
+} = bundleCache;
 const {
   TELEMETRY_REMOVE_EXPRESSION: _dropTelemetryRemove,
   EFFORT_SLIDER_REMOVE_EXPRESSION: _dropEffortRemove,
@@ -137,7 +135,6 @@ module.exports = {
   PID_FILE,
   CONFIG_FILE: configStore.CONFIG_FILE,
   CONFIG_PATH: configStore.CONFIG_PATH,
-  PARTITIONS_FILE: configStore.PARTITIONS_FILE,
   CONFIG_SCHEMA: schema.CONFIG_SCHEMA,
   DEFAULT_CONFIG: schema.DEFAULT_CONFIG,
   VALIDATORS: schema.VALIDATORS,
@@ -210,7 +207,6 @@ module.exports = {
   readCss: ch1Compiler.readCss,
   readPort: processProbe.readPort,
   listPages: transport.listPages,
-  listSwarmTargets: transport.listSwarmTargets,
   getBrowserWsUrl: transport.getBrowserWsUrl,
   CdpSession: transport.CdpSession,
   minifyCss,
@@ -223,7 +219,6 @@ module.exports = {
   buildInjectExpression: bundleCache.buildInjectExpression,
   ...publicBundleCache,
   ...coreBuilders,
-  ...i18nBuilders,
   ...studioBuilders,
   ...addonBuilders,
   readWindowsPreferredUiLanguage: localeDialog.readWindowsPreferredUiLanguage,

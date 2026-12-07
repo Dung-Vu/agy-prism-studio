@@ -21,7 +21,6 @@ namespace AgyClaudeStyle.Watcher
         public CdpSession Session;
         public string ScriptId;
         public string OmniScriptId;
-        public string ThoughtScriptId;
         public string InlineDiffScriptId;
         public readonly Dictionary<string, string> RuntimeChannelScriptIds = new Dictionary<string, string>(StringComparer.Ordinal);
         public string Title;
@@ -309,10 +308,7 @@ namespace AgyClaudeStyle.Watcher
 
             Dictionary<string, object> onceCfg = CdpHelper.ReadConfig(_baseDir, manifest);
             string expr = CdpHelper.BuildInjectExpression(_baseDir, manifest);
-            string omniExpr = CdpHelper.BuildOmniClientExpression(_baseDir, manifest);
-            string thoughtExpr = CdpHelper.ShouldEnableThought(onceCfg)
-                ? CdpHelper.BuildThoughtExpression(_baseDir, onceCfg)
-                : "";
+            string omniExpr = CdpHelper.BuildOmniClientExpression(_baseDir, onceCfg);
             string inlineDiffExpr = CdpHelper.BuildInlineDiffExpression(_baseDir, onceCfg);
             Dictionary<string, string> runtimeChannelExprs = RuntimeChannelFallback.LoadEnabledExpressions(_baseDir, onceCfg);
             List<string> injectedTitles = new List<string>();
@@ -325,10 +321,6 @@ namespace AgyClaudeStyle.Watcher
                     if (!string.IsNullOrEmpty(omniExpr))
                     {
                         try { await session.EvaluateAsync(omniExpr, false).ConfigureAwait(false); } catch { }
-                    }
-                    if (!string.IsNullOrEmpty(thoughtExpr))
-                    {
-                        try { await session.EvaluateAsync(thoughtExpr, false).ConfigureAwait(false); } catch { }
                     }
                     if (!string.IsNullOrEmpty(inlineDiffExpr))
                     {
@@ -424,11 +416,6 @@ namespace AgyClaudeStyle.Watcher
             {
                 return false;
             }
-            if (norm.StartsWith("vendor/thought-translator/", StringComparison.OrdinalIgnoreCase) &&
-                norm.EndsWith(".js", StringComparison.OrdinalIgnoreCase))
-            {
-                return true;
-            }
             if (norm.StartsWith("vendor/inline-diff/", StringComparison.OrdinalIgnoreCase) &&
                 norm.EndsWith(".js", StringComparison.OrdinalIgnoreCase))
             {
@@ -472,6 +459,7 @@ namespace AgyClaudeStyle.Watcher
                         if (pidTry < 3) Thread.Sleep(80 * (pidTry + 1));
                     }
                 }
+                CdpHelper.WriteWatcherStateFile(_pluginDir, _pidFile, _baseDir);
                 try
                 {
                     if (!CdpHelper.IsUnsafeReparsePoint(_logFile))
@@ -492,7 +480,6 @@ namespace AgyClaudeStyle.Watcher
                 // Lazy-load fallback scripts only when native daemon is offline and watcher takes over.
                 string currentExpr = "";
                 string currentOmniExpr = "";
-                string currentThoughtExpr = "";
                 string currentInlineDiffExpr = "";
                 Dictionary<string, string> currentRuntimeChannels = new Dictionary<string, string>(StringComparer.Ordinal);
                 bool fallbackScriptsLoaded = false;
@@ -505,10 +492,7 @@ namespace AgyClaudeStyle.Watcher
                         manifest = PluginManifest.Load(_baseDir);
                         Dictionary<string, object> cfg = CdpHelper.ReadConfig(_baseDir, manifest);
                         currentExpr = CdpHelper.BuildInjectExpression(_baseDir, manifest);
-                        currentOmniExpr = CdpHelper.BuildOmniClientExpression(_baseDir, manifest);
-                        currentThoughtExpr = CdpHelper.ShouldEnableThought(cfg)
-                            ? CdpHelper.BuildThoughtExpression(_baseDir, cfg)
-                            : "";
+                        currentOmniExpr = CdpHelper.BuildOmniClientExpression(_baseDir, cfg);
                         currentInlineDiffExpr = CdpHelper.BuildInlineDiffExpression(_baseDir, cfg);
                         currentRuntimeChannels = RuntimeChannelFallback.LoadEnabledExpressions(_baseDir, cfg);
                         fallbackScriptsLoaded = true;
@@ -529,7 +513,7 @@ namespace AgyClaudeStyle.Watcher
                     ReleasePidFile(selfPid);
                 };
 
-                Func<AttachedEntry, string, string, string, string, Dictionary<string, string>, Task<Dictionary<string, object>>> applyAsync = async (entry, exprToUse, omniExprToUse, thoughtExprToUse, inlineDiffExprToUse, runtimeChannelsToUse) =>
+                Func<AttachedEntry, string, string, string, Dictionary<string, string>, Task<Dictionary<string, object>>> applyAsync = async (entry, exprToUse, omniExprToUse, inlineDiffExprToUse, runtimeChannelsToUse) =>
                 {
                     await RuntimeChannelFallback.RemoveNewDocScriptAsync(entry.Session, entry.ScriptId).ConfigureAwait(false);
                     entry.ScriptId = await RuntimeChannelFallback.AddNewDocScriptAsync(entry.Session, exprToUse).ConfigureAwait(false);
@@ -543,14 +527,13 @@ namespace AgyClaudeStyle.Watcher
                         entry.ScriptId = null;
                         await RuntimeChannelFallback.RemoveNewDocScriptAsync(entry.Session, entry.OmniScriptId).ConfigureAwait(false);
                         entry.OmniScriptId = null;
-                        await RuntimeChannelFallback.RemoveNewDocScriptAsync(entry.Session, entry.ThoughtScriptId).ConfigureAwait(false);
-                        entry.ThoughtScriptId = null;
                         await RuntimeChannelFallback.RemoveNewDocScriptAsync(entry.Session, entry.InlineDiffScriptId).ConfigureAwait(false);
                         entry.InlineDiffScriptId = null;
                         await RuntimeChannelFallback.RemoveAllScriptsAsync(entry.Session, entry.RuntimeChannelScriptIds).ConfigureAwait(false);
                         return evalDict;
                     }
 
+                    bool hadOmni = !string.IsNullOrEmpty(entry.OmniScriptId);
                     await RuntimeChannelFallback.RemoveNewDocScriptAsync(entry.Session, entry.OmniScriptId).ConfigureAwait(false);
                     entry.OmniScriptId = null;
                     if (!string.IsNullOrEmpty(omniExprToUse))
@@ -562,22 +545,9 @@ namespace AgyClaudeStyle.Watcher
                         }
                         catch { }
                     }
-
-                    bool hadThought = !string.IsNullOrEmpty(entry.ThoughtScriptId);
-                    await RuntimeChannelFallback.RemoveNewDocScriptAsync(entry.Session, entry.ThoughtScriptId).ConfigureAwait(false);
-                    entry.ThoughtScriptId = null;
-                    if (!string.IsNullOrEmpty(thoughtExprToUse))
+                    else if (hadOmni)
                     {
-                        try
-                        {
-                            entry.ThoughtScriptId = await RuntimeChannelFallback.AddNewDocScriptAsync(entry.Session, thoughtExprToUse).ConfigureAwait(false);
-                            await entry.Session.EvaluateAsync(thoughtExprToUse, false).ConfigureAwait(false);
-                        }
-                        catch { }
-                    }
-                    else if (hadThought)
-                    {
-                        try { await entry.Session.EvaluateAsync(CdpHelper.ThoughtRemoveExpression, false).ConfigureAwait(false); } catch { }
+                        try { await entry.Session.EvaluateAsync(CdpHelper.OmniRemoveExpression, false).ConfigureAwait(false); } catch { }
                     }
 
                     bool hadInlineDiff = !string.IsNullOrEmpty(entry.InlineDiffScriptId);
@@ -787,18 +757,16 @@ namespace AgyClaudeStyle.Watcher
                         ensureFallbackScriptsLoaded();
                         string exprSnapshot;
                         string omniSnapshot;
-                        string thoughtSnapshot;
                         string inlineDiffSnapshot;
                         Dictionary<string, string> runtimeChannelsSnapshot;
                         lock (exprLock)
                         {
                             exprSnapshot = currentExpr;
                             omniSnapshot = currentOmniExpr;
-                            thoughtSnapshot = currentThoughtExpr;
                             inlineDiffSnapshot = currentInlineDiffExpr;
                             runtimeChannelsSnapshot = currentRuntimeChannels;
                         }
-                        Dictionary<string, object> res = await applyAsync(entry, exprSnapshot, omniSnapshot, thoughtSnapshot, inlineDiffSnapshot, runtimeChannelsSnapshot).ConfigureAwait(false);
+                        Dictionary<string, object> res = await applyAsync(entry, exprSnapshot, omniSnapshot, inlineDiffSnapshot, runtimeChannelsSnapshot).ConfigureAwait(false);
                         string status = (res != null && res.ContainsKey("status")) ? Convert.ToString(res["status"]) : "ok";
                         Log(InstallerI18n.TrFormat(
                             "[✓] Đã nạp agy-prism-studio: {0} ({1})",
@@ -861,26 +829,22 @@ namespace AgyClaudeStyle.Watcher
                                         manifest = PluginManifest.Load(_baseDir);
                                         Dictionary<string, object> nextCfg = CdpHelper.ReadConfig(_baseDir, manifest);
                                         string nextExpr = CdpHelper.BuildInjectExpression(_baseDir, manifest);
-                                        string nextOmniExpr = CdpHelper.BuildOmniClientExpression(_baseDir, manifest);
-                                        string nextThoughtExpr = CdpHelper.ShouldEnableThought(nextCfg)
-                                            ? CdpHelper.BuildThoughtExpression(_baseDir, nextCfg)
-                                            : "";
+                                        string nextOmniExpr = CdpHelper.BuildOmniClientExpression(_baseDir, nextCfg);
                                         string nextInlineDiffExpr = CdpHelper.BuildInlineDiffExpression(_baseDir, nextCfg);
                                         Dictionary<string, string> nextRuntimeChannels = RuntimeChannelFallback.LoadEnabledExpressions(_baseDir, nextCfg);
                                         string fastCfgExpr = string.Equals(Path.GetFileName(changedName ?? ""), "config.json", StringComparison.OrdinalIgnoreCase)
                                             ? CdpHelper.BuildConfigRefreshExpression(_baseDir, manifest)
                                             : null;
-                                        string prevThoughtExpr;
+                                        string prevOmniExpr;
                                         string prevInlineDiffExpr;
                                         Dictionary<string, string> prevRuntimeChannels;
                                         lock (exprLock)
                                         {
-                                            prevThoughtExpr = currentThoughtExpr;
+                                            prevOmniExpr = currentOmniExpr;
                                             prevInlineDiffExpr = currentInlineDiffExpr;
                                             prevRuntimeChannels = currentRuntimeChannels;
                                             currentExpr = nextExpr;
                                             currentOmniExpr = nextOmniExpr;
-                                            currentThoughtExpr = nextThoughtExpr;
                                             currentInlineDiffExpr = nextInlineDiffExpr;
                                             currentRuntimeChannels = nextRuntimeChannels;
                                             fallbackScriptsLoaded = true;
@@ -898,19 +862,12 @@ namespace AgyClaudeStyle.Watcher
                                                     await RuntimeChannelFallback.RemoveNewDocScriptAsync(entry.Session, entry.ScriptId).ConfigureAwait(false);
                                                     entry.ScriptId = await RuntimeChannelFallback.AddNewDocScriptAsync(entry.Session, nextExpr).ConfigureAwait(false);
 
+                                                    bool hadOmni = !string.IsNullOrEmpty(entry.OmniScriptId) || !string.IsNullOrEmpty(prevOmniExpr);
                                                     await RuntimeChannelFallback.RemoveNewDocScriptAsync(entry.Session, entry.OmniScriptId).ConfigureAwait(false);
                                                     entry.OmniScriptId = null;
                                                     if (!string.IsNullOrEmpty(nextOmniExpr))
                                                     {
                                                         try { entry.OmniScriptId = await RuntimeChannelFallback.AddNewDocScriptAsync(entry.Session, nextOmniExpr).ConfigureAwait(false); } catch { }
-                                                    }
-
-                                                    bool hadThought = !string.IsNullOrEmpty(entry.ThoughtScriptId) || !string.IsNullOrEmpty(prevThoughtExpr);
-                                                    await RuntimeChannelFallback.RemoveNewDocScriptAsync(entry.Session, entry.ThoughtScriptId).ConfigureAwait(false);
-                                                    entry.ThoughtScriptId = null;
-                                                    if (!string.IsNullOrEmpty(nextThoughtExpr))
-                                                    {
-                                                        try { entry.ThoughtScriptId = await RuntimeChannelFallback.AddNewDocScriptAsync(entry.Session, nextThoughtExpr).ConfigureAwait(false); } catch { }
                                                     }
 
                                                     bool hadInlineDiff = !string.IsNullOrEmpty(entry.InlineDiffScriptId) || !string.IsNullOrEmpty(prevInlineDiffExpr);
@@ -939,13 +896,9 @@ namespace AgyClaudeStyle.Watcher
                                                     {
                                                         try { await entry.Session.EvaluateAsync(nextOmniExpr, false).ConfigureAwait(false); } catch { }
                                                     }
-                                                    if (!string.IsNullOrEmpty(nextThoughtExpr))
+                                                    else if (hadOmni)
                                                     {
-                                                        try { await entry.Session.EvaluateAsync(nextThoughtExpr, false).ConfigureAwait(false); } catch { }
-                                                    }
-                                                    else if (hadThought)
-                                                    {
-                                                        try { await entry.Session.EvaluateAsync(CdpHelper.ThoughtRemoveExpression, false).ConfigureAwait(false); } catch { }
+                                                        try { await entry.Session.EvaluateAsync(CdpHelper.OmniRemoveExpression, false).ConfigureAwait(false); } catch { }
                                                     }
                                                     if (!string.IsNullOrEmpty(nextInlineDiffExpr))
                                                     {
@@ -960,7 +913,7 @@ namespace AgyClaudeStyle.Watcher
                                                 }
                                                 else
                                                 {
-                                                    await applyAsync(entry, nextExpr, nextOmniExpr, nextThoughtExpr, nextInlineDiffExpr, nextRuntimeChannels).ConfigureAwait(false);
+                                                    await applyAsync(entry, nextExpr, nextOmniExpr, nextInlineDiffExpr, nextRuntimeChannels).ConfigureAwait(false);
                                                     n++;
                                                 }
                                             }

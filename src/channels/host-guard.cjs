@@ -1,112 +1,14 @@
 // Browser main-window and top-frame safety guard snippets shared across channel injection expressions
+// Delegates to Ch1's shared window.__agPrismGuard(mode) when present; falls back to compact inline guard for standalone evals.
 'use strict';
 
 // Non-host window skip guard shared by Ch2/Ch3 (Omni / Sidebar)
-const CHANNEL_OMNI_SIDEBAR_HOST_GUARD = `    try {
-      const loc = typeof window !== 'undefined' && window.location;
-      const href = loc && typeof loc.href === 'string' ? loc.href : '';
-      if (href) {
-        const low = href.toLowerCase();
-        if (low.startsWith('devtools://') || low.startsWith('data:') || low.startsWith('chrome:') || low.startsWith('chrome-extension:') || low.startsWith('edge:') || low.startsWith('blob:') || low.startsWith('plugin:')) {
-          return { ok: false, status: 'skipped-non-host' };
-        }
-        if (low.startsWith('vscode-file://') || low.startsWith('app://') || low.startsWith('about:')) {
-          const ttl = String(document.title || '').trim();
-          if (/^(?:untitled|launchpad)$/i.test(ttl) || /\\/launchpad(?:\\.html)?(?:[?#]|$)/i.test(low)) {
-            return { ok: false, status: 'skipped-non-host' };
-          }
-        }
-        if (low.startsWith('http:') || low.startsWith('https:')) {
-          const m = /^(https?):\\/\\/(127\\.0\\.0\\.1|localhost|\\[::1\\])(?::\\d+)?(\\/[^?#]*)?(?:[?#]|$)/i.exec(href);
-          if (!m) return { ok: false, status: 'skipped-non-host' };
-          const pathname = (m[3] || '/').toLowerCase();
-          if (/^\\/(?:viewer(?:\\/|$)|sandbox(?:\\/|$)|stream(?:\\/|$)|api(?:\\/|$))/.test(pathname)) {
-            return { ok: false, status: 'skipped-non-host' };
-          }
-          const hasDomMarker =
-            Boolean(window.__agPrism || window.__agClaudeStyle) ||
-            Boolean(
-              document.body &&
-                document.body.classList &&
-                (document.body.classList.contains('theme-standalone') || document.body.classList.contains('monaco-workbench'))
-            ) ||
-            Boolean(
-              document.querySelector &&
-                document.querySelector(
-                  '.agy-shell, .agy-home, [data-testid="aux-pane-split"], [data-testid="conversation-view"], [data-testid="agent-input-box"], [data-testid="model-selector-trigger"], .monaco-workbench'
-                )
-            );
-          const isPlainHttp = m[1].toLowerCase() === 'http';
-          const hasTitleMarker = !isPlainHttp && /\\bantigravity\\b/i.test(String(document.title || ''));
-          if (!hasDomMarker && !hasTitleMarker && (isPlainHttp || String(document.readyState || '') === 'complete')) {
-            return { ok: false, status: 'skipped-non-host' };
-          }
-        }
-      }
-    } catch {}`;
+const CHANNEL_OMNI_SIDEBAR_HOST_GUARD =
+  `const _g=typeof window!=='undefined'&&window.__agPrismGuard;if(_g){const _r=_g('omni');if(_r&&_r.s)return{ok:!1,status:_r.s}}else{try{const W=window,D=document,X={ok:!1,status:'skipped-non-host'},u=String(W?.location?.href||'');if(u){const l=u.toLowerCase(),t=String(D.title||'');if(/^(?:devtools:\\/\\/|(?:data|chrome(?:-extension)?|edge|blob|plugin):)/.test(l)||(/^(?:vscode-file|app):\\/\\/|^about:/.test(l)&&(/^(?:untitled|launchpad)$/i.test(t.trim())||/\\/launchpad(?:\\.html)?(?:[?#]|$)/.test(l))))return X;if(/^https?:/.test(l)){const m=/^(https?):\\/\\/(127\\.0\\.0\\.1|localhost|\\[::1\\])(?::\\d+)?(\\/[^?#]*)?(?:[?#]|$)/i.exec(u);if(!m||/^\\/(?:viewer|sandbox|stream|api)(?:\\/|$)/i.test(m[3]||'/'))return X;const b=D.body?.classList,hm=!!(W.__agPrism||W.__agClaudeStyle||b?.contains('theme-standalone')||b?.contains('monaco-workbench')||D.querySelector?.('.agy-shell,.agy-home,[data-testid="aux-pane-split"],[data-testid="conversation-view"],[data-testid="agent-input-box"],[data-testid="model-selector-trigger"],.monaco-workbench')),ih=m[1].length<5;if(!hm&&!(!ih&&/\\bantigravity\\b/i.test(t))&&(ih||String(D.readyState||'')==='complete'))return X}}}catch{}}`;
 
-// Top-frame + host DOM marker guard shared by Ch4/5/6/7/8/11
-const CHANNEL_MAIN_FRAME_HOST_GUARD = `    try {
-      if (window.self !== window.top) return { ok: false, status: 'skipped-subframe' };
-    } catch {
-      return { ok: false, status: 'skipped-subframe' };
-    }
-    const hasDomMarker = () => {
-      try {
-        if (
-          document.body &&
-          document.body.classList &&
-          (document.body.classList.contains('theme-standalone') || document.body.classList.contains('monaco-workbench'))
-        ) {
-          return true;
-        }
-        return Boolean(
-          typeof document.querySelector === 'function' &&
-            document.querySelector(
-              '.agy-shell, .agy-home, [data-testid="aux-pane-split"], [data-testid="conversation-view"], [data-testid="agent-input-box"], [data-testid="model-selector-trigger"], .monaco-workbench'
-            )
-        );
-      } catch {
-        return false;
-      }
-    };
-    let needDomMarkerOnReady = false;
-    let isPlainHttpLocalhost = false;
-    try {
-      const loc = typeof window !== 'undefined' && window.location;
-      const href = loc && typeof loc.href === 'string' ? loc.href : '';
-      if (href) {
-        const low = href.toLowerCase();
-        if (low.startsWith('devtools://') || low.startsWith('data:') || low.startsWith('chrome:') || low.startsWith('chrome-extension:') || low.startsWith('edge:') || low.startsWith('blob:') || low.startsWith('plugin:')) {
-          return { ok: false, status: 'skipped-non-host' };
-        }
-        if (low.startsWith('vscode-file://') || low.startsWith('app://') || low.startsWith('about:')) {
-          const ttl = String(document.title || '').trim();
-          if (/^(?:untitled|launchpad)$/i.test(ttl) || /\\/launchpad(?:\\.html)?(?:[?#]|$)/i.test(low)) {
-            return { ok: false, status: 'skipped-non-host' };
-          }
-        }
-        if (low.startsWith('http:') || low.startsWith('https:')) {
-          const m = /^(https?):\\/\\/(127\\.0\\.0\\.1|localhost|\\[::1\\])(?::\\d+)?(\\/[^?#]*)?(?:[?#]|$)/i.exec(href);
-          if (!m) return { ok: false, status: 'skipped-non-host' };
-          const pathname = (m[3] || '/').toLowerCase();
-          if (/^\\/(?:viewer(?:\\/|$)|sandbox(?:\\/|$)|stream(?:\\/|$)|api(?:\\/|$))/.test(pathname)) {
-            return { ok: false, status: 'skipped-non-host' };
-          }
-          if (!hasDomMarker()) {
-            isPlainHttpLocalhost = m[1].toLowerCase() === 'http';
-            const rs = String(document.readyState || '');
-            if (isPlainHttpLocalhost) {
-              if (rs === 'loading') needDomMarkerOnReady = true;
-              else return { ok: false, status: 'skipped-non-host' };
-            } else if (!/\\bantigravity\\b/i.test(String(document.title || ''))) {
-              if (rs === 'loading') needDomMarkerOnReady = true;
-              else return { ok: false, status: 'skipped-non-host' };
-            }
-          }
-        }
-      }
-    } catch {}`;
+// Top-frame + host DOM marker guard shared by Ch6/Ch7/Ch8/Ch11/Ch13/Ch14/Ch15/Ch16/Ch17/Ch18
+const CHANNEL_MAIN_FRAME_HOST_GUARD =
+  `let hasDomMarker,needDomMarkerOnReady=!1,isPlainHttpLocalhost=!1;const _g=typeof window!=='undefined'&&window.__agPrismGuard;if(_g){const _r=_g('main');if(_r&&_r.s)return{ok:!1,status:_r.s};hasDomMarker=_r.h;needDomMarkerOnReady=!!_r.d;isPlainHttpLocalhost=!!_r.p}else{const W=window,D=document,S=s=>({ok:!1,status:'skipped-'+s});try{if(W.self!==W.top)return S('subframe')}catch{return S('subframe')}hasDomMarker=()=>{try{const b=D.body?.classList;return!!(b?.contains('theme-standalone')||b?.contains('monaco-workbench')||D.querySelector?.('.agy-shell,.agy-home,[data-testid="aux-pane-split"],[data-testid="conversation-view"],[data-testid="agent-input-box"],[data-testid="model-selector-trigger"],.monaco-workbench'))}catch{return!1}};try{const u=String(W?.location?.href||'');if(u){const l=u.toLowerCase(),t=String(D.title||'');if(/^(?:devtools:\\/\\/|(?:data|chrome(?:-extension)?|edge|blob|plugin):)/.test(l)||(/^(?:vscode-file|app):\\/\\/|^about:/.test(l)&&(/^(?:untitled|launchpad)$/i.test(t.trim())||/\\/launchpad(?:\\.html)?(?:[?#]|$)/.test(l))))return S('non-host');if(/^https?:/.test(l)){const m=/^(https?):\\/\\/(127\\.0\\.0\\.1|localhost|\\[::1\\])(?::\\d+)?(\\/[^?#]*)?(?:[?#]|$)/i.exec(u);if(!m||/^\\/(?:viewer|sandbox|stream|api)(?:\\/|$)/i.test(m[3]||'/'))return S('non-host');if(!hasDomMarker()){isPlainHttpLocalhost=m[1].length<5;if(isPlainHttpLocalhost||!/\\bantigravity\\b/i.test(t)){if(String(D.readyState||'')==='loading')needDomMarkerOnReady=!0;else return S('non-host')}}}}}catch{}}`;
 
 module.exports = {
   CHANNEL_OMNI_SIDEBAR_HOST_GUARD,

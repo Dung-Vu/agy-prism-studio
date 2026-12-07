@@ -78,7 +78,7 @@
   };
 
   const createModelGlyphCrystalController = ({
-    animatedIcons, crystalPrismCore, getCrystalPrismCore, isDestroyed, isComposerRestyleEnabled, isZh, getLang, isDarkTheme,
+    animatedIcons, crystalPrismCore, getCrystalPrismCore, isDestroyed, isComposerRestyleEnabled, getLang, isDarkTheme,
     motionReduced, getMinFrameGapMs, canMountRealCanvas, getLastPointerPos, setAttrIfChanged, getCfg,
   }) => {
     // Prefer dynamic getter for Ch14 (effortSlider) lazy-loaded __agCrystalPrismCore; keep crystalPrismCore param compat for tests
@@ -123,6 +123,8 @@
     };
 
     const getRootHtml = () => docOf()?.documentElement || null;
+    const isWinBlurred = () => ga(getRootHtml(), 'data-ag-cs-win-blur') === '1';
+    const isLoopPaused = () => Boolean(isHid() || isWinBlurred());
 
     const syncModelMenuAttrs = (panel) => {
       const h = getRootHtml(), ov = cl(panel, '.agy-overlay');
@@ -341,14 +343,14 @@
     };
     const cSt = { prismStrength: 1 };
     const stepCrystalLoop = (now) => {
-      mRaf = 0; if (isDestroyed() || !mInst || !mPanel?.[K_IC] || !mWasOrch) return;
+      mRaf = 0; if (isDestroyed() || !mInst || !mPanel?.[K_IC] || !mWasOrch || isLoopPaused()) return;
       const mg = Math.max(getMinFrameGapMs(), mInst.isMotionHot?.() === false ? 32 : 0);
-      if (mg > 0 && mLastMs > 0 && now - mLastMs < mg) { if (!motionReduced() && !isHid()) mRaf = rAF(stepCrystalLoop); return; }
+      if (mg > 0 && mLastMs > 0 && now - mLastMs < mg) { if (!motionReduced() && !isLoopPaused()) mRaf = rAF(stepCrystalLoop); return; }
       const dt = mLastMs > 0 ? Math.min(0.05, Math.max(0.002, (now - mLastMs) / 1000)) : 0.016; mLastMs = now;
       mStepFillRatio = mHideLock ? readTrackFillRatio(mTrk) : -1;
       const ptr = getLastPointerPos?.(); if (ptr) syncKnobPrismPointer(ptr.x, ptr.y);
       try { mInst.step(dt); } catch {} finally { mStepFillRatio = null; }
-      if (!mInst.isIdle?.() && !isHid()) mRaf = rAF(stepCrystalLoop);
+      if (!mInst.isIdle?.() && !isLoopPaused()) mRaf = rAF(stepCrystalLoop);
     };
     const syncModelSelectorPanel = (prim) => {
       const p = qs(docOf(), '[data-testid="model-selector-panel"]'); syncModelMenuAttrs(p);
@@ -379,7 +381,7 @@
         tT = sT; tC = c;
         if (mWakeTrk !== sT) {
           detachSliderWake();
-          const onW = (ev) => { mKnobRect = null; if (ev && typeof ev.clientX === 'number') syncKnobPrismPointer(ev.clientX, ev.clientY); if (!mRaf && mInst && !isHid()) { mLastMs = nowMs(); mRaf = rAF(stepCrystalLoop); } };
+          const onW = (ev) => { mKnobRect = null; if (ev && typeof ev.clientX === 'number') syncKnobPrismPointer(ev.clientX, ev.clientY); if (!mRaf && mInst && !isLoopPaused()) { mLastMs = nowMs(); mRaf = rAF(stepCrystalLoop); } };
           try { sT.addEventListener('pointerdown', onW, { passive: true }); } catch {}
           mWakeTrk = sT; mWakeFn = onW;
         }
@@ -403,7 +405,7 @@
           ptr && ptr.x > -1000 ? (mInst.setPointerClient(ptr.x, ptr.y), syncKnobPrismPointer(ptr.x, ptr.y)) : syncKnobPrismPointer(-9999, -9999);
           if (sw || !mMountedAt) { mMountedAt = nowMs(); if (!red && amb > 0.001) mInst.wake?.(); }
           try { mInst.step(0.016); } catch {} finally { mStepFillRatio = null; }
-          if (mInst.isIdle?.() || isHid()) cancelStepRaf(); else if (!mRaf) { mLastMs = nowMs(); mRaf = rAF(stepCrystalLoop); }
+          if (mInst.isIdle?.() || isLoopPaused()) cancelStepRaf(); else if (!mRaf) { mLastMs = nowMs(); mRaf = rAF(stepCrystalLoop); }
         };
         if (mInst) kick(); else if (!mMountRaf) { mMountRaf = rAF(() => { mMountRaf = 0; kick(); }); if (!mMountRaf) kick(); }
       } else { cancelMountRaf(); cancelStepRaf(); }

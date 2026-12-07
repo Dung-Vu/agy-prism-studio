@@ -1789,7 +1789,7 @@ test('PR #17 Home Studio Quotas: fallback resilience, telemetry-off veto, no dou
     storageUsageCacheKey: 'test:quotas:v234',
     isDestroyed: () => false,
     getHomeLayout: () => 'studio',
-    getLang: () => 'zh-CN',
+    getLang: () => 'vi',
     uiText: () => ({ quotaEmptyHint: 'Chưa có dữ liệu hạn mức theo thời gian thực', tabQuotas: 'Hạn mức mô hình', tabOverview: 'Tổng quan' }),
     getDisplayName: () => 'Dev',
     ensureHooks: () => ({ store: { getState: () => ({ trajectorySummaries: { summaries: {} } }) }, svc: {} }),

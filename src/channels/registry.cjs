@@ -1,4 +1,4 @@
-// Declarative multi-channel microkernel registry (SSOT for all 17 channels: CHANNEL_REGISTRY, cache formats, probes, manifests, budgets)
+// Declarative multi-channel microkernel registry (SSOT for all deferred channels Ch2-Ch3, Ch6-Ch17: CHANNEL_REGISTRY, cache formats, probes, manifests, budgets)
 'use strict';
 
 const { reconcileConfigAliases } = require('../config/schema.cjs');
@@ -122,7 +122,7 @@ function defineSpec(cfg) {
   });
 }
 
-// Static metadata manifest (SSOT for all 16 deferred on-demand channels Ch2-Ch17)
+// Static metadata manifest (SSOT for all deferred on-demand channels Ch2-Ch3, Ch6-Ch18)
 const CHANNEL_STATIC_SPECS = Object.freeze([
   defineSpec({
     id: 'omni', cacheFormat: 'minCode', channelNumber: 2, order: 20, tier: 'core', topLevelPack: true,
@@ -144,7 +144,7 @@ const CHANNEL_STATIC_SPECS = Object.freeze([
     cfgSig: (cfg) => (cfg?.omniModule === 'off' || cfg?.omniModule === false ? 'off' : String(cfg?.omniModule || 'on')),
   }),
   defineSpec({
-    id: 'sidebar', cacheFormat: 'minCode', channelNumber: 3, order: 30, tier: 'core', topLevelPack: true,
+    id: 'sidebar', cacheFormat: 'minCode', channelNumber: 3, order: 30, tier: 'core',
     label: 'Sidebar Studio', configKeys: ['sidebarStudio', 'language'],
     files: ['vendor/sidebar-studio/sidebar-client.js', 'vendor/sidebar-studio/sidebar-i18n.json'], mountGlobal: '__agPrismSidebar', bindingConst: 'SIDEBAR_BINDING',
     probeHashKey: '', probeExtraKeys: ['hasSidebarBridge'], hashMode: 'none', budgetBytes: 144 * 1024,
@@ -166,65 +166,6 @@ const CHANNEL_STATIC_SPECS = Object.freeze([
     },
   }),
   defineSpec({
-    id: 'hostI18n', cacheFormat: 'runtimeAndDict', channelNumber: 4, order: 40, tier: 'i18n',
-    label: 'Host UI Localization', configKeys: ['hostLocalization', 'language'],
-    files: ['vendor/host-i18n/reverse-patterns.js', 'vendor/host-i18n/host-i18n-runtime.js', 'vendor/host-i18n/vi.json'],
-    mountGlobal: '__agPrismHostI18n', respectSkippedByLiveCfg: true, budgetBytes: 560 * 1024,
-    probeLines: [
-      'hasHostI18n: Boolean(window.__agPrismHostI18n)',
-      "hostI18nMode: String(window.__agPrismHostI18n?.getStatus?.()?.mode || '')",
-      "hostI18nCodeHash: String(window.__agPrismHostI18n?.__prismCodeHash || '')",
-    ],
-    fieldOverrides: {
-      hashField: '', hashSrcField: '', cdpShouldFn: 'shouldEnableHostI18n',
-      cdpBuildFn: 'buildHostI18nExpression', cdpRemoveConst: 'HOST_I18N_REMOVE_EXPRESSION',
-    },
-    defaultShouldEnable: () => false,
-    cfgSig: (cfg) => `${cfg?.hostLocalization || 'auto'}:${cfg?.language || cfg?.lang || 'auto'}`,
-  }),
-  defineSpec({
-    id: 'swarmI18n', cacheFormat: 'runtimeAndDict', channelNumber: 4.5, order: 45, tier: 'i18n',
-    injectMode: 'oopif-swarm', precompileOnBoot: false,
-    label: 'Swarm Board Localization', configKeys: ['hostLocalization', 'language'],
-    files: ['vendor/host-i18n/swarm-i18n-runtime.js', 'vendor/host-i18n/swarm-vi.json'],
-    mountGlobal: '__agPrismSwarmI18n', probeKey: '', probeHashKey: '', probeExpr: '', budgetBytes: 48 * 1024,
-    fieldOverrides: {
-      hashSrcField: '', scriptField: '', mountedField: '', sigField: '', scriptSigField: '',
-      probeHasField: '', probeHashField: '', cdpShouldFn: 'shouldEnableSwarmI18n',
-      cdpBuildFn: 'buildSwarmI18nExpression', cdpRemoveConst: 'SWARM_I18N_REMOVE_EXPRESSION',
-    },
-    defaultShouldEnable: () => false,
-    cfgSig: (cfg) => `${cfg?.hostLocalization || 'auto'}:${cfg?.language || cfg?.lang || 'auto'}`,
-  }),
-  defineSpec({
-    id: 'thought', cacheFormat: 'clientAndUi', channelNumber: 5, order: 50, tier: 'addon', topLevelPack: true,
-    label: 'Thought Stream Translator', configKeys: ['thoughtTranslate', 'thoughtTrigger', 'thoughtView'],
-    files: [
-      'vendor/thought-translator/tool-step-verbs.js',
-      'vendor/thought-translator/thought-client.js',
-      'vendor/thought-translator/thought-settings-ui.js',
-    ],
-    mountGlobal: '__agPrismThought', bindingConst: 'THOUGHT_BINDING',
-    probeHashKey: '', probeExtraKeys: ['hasThoughtSettingsUi'], hashMode: 'sha256', budgetBytes: 160 * 1024,
-    probeLines: [
-      'hasThought: Boolean(window.__agPrismThought)',
-      'hasThoughtSettingsUi: Boolean(window.__agPrismThoughtSettingsUi)',
-    ],
-    fieldOverrides: {
-      bindingAddedField: 'thoughtBindingAdded',
-      probeHashField: '', cdpShouldFn: 'shouldEnableThought',
-      cdpBuildFn: 'buildThoughtExpression', cdpRemoveConst: 'THOUGHT_REMOVE_EXPRESSION',
-    },
-    defaultShouldEnable: (cfg) => {
-      const m = typeof cfg?.thoughtTranslate === 'string' ? cfg.thoughtTranslate.trim().toLowerCase() : 'off';
-      return Boolean(m && m !== 'off');
-    },
-    cfgSig: (cfg) => {
-      const m = typeof cfg?.thoughtTranslate === 'string' ? cfg.thoughtTranslate.trim().toLowerCase() : 'off';
-      return m && m !== 'off' ? `1:${m}` : '';
-    },
-  }),
-  defineSpec({
     id: 'inlineDiff', cacheFormat: 'minCode', channelNumber: 6, order: 60, tier: 'core', topLevelPack: true,
     label: 'Inline Diff Preview', configKeys: ['inlineDiffModule'], files: ['vendor/inline-diff/inline-diff-client.js'],
     mountGlobal: '__agPrismInlineDiff', bindingConst: 'INLINE_DIFF_BINDING',
@@ -239,7 +180,7 @@ const CHANNEL_STATIC_SPECS = Object.freeze([
     cfgSig: (cfg) => (cfg?.inlineDiffModule === 'off' || cfg?.inlineDiffModule === false ? 'off' : 'on'),
   }),
   defineSpec({
-    id: 'wallpaper', cacheFormat: 'clientAndUi', channelNumber: 7, order: 70, tier: 'studio', topLevelPack: true,
+    id: 'wallpaper', cacheFormat: 'clientAndUi', channelNumber: 7, order: 70, tier: 'studio',
     label: 'Background Wallpaper Studio', configKeys: ['wallpaperModule'],
     files: ['vendor/wallpaper/wallpaper-client.js', 'vendor/wallpaper/wallpaper-settings-ui.js'],
     mountGlobal: '__agPrismWallpaper', bindingConst: 'WALLPAPER_BINDING',
@@ -254,15 +195,14 @@ const CHANNEL_STATIC_SPECS = Object.freeze([
       skippedField: 'wallpaperSkipped', bindingAddedField: 'wallpaperBindingAdded',
       cdpBuildFn: 'buildWallpaperExpression', cdpRemoveConst: 'WALLPAPER_REMOVE_EXPRESSION',
     },
-    defaultShouldEnable: (cfg) => cfg?.wallpaperModule !== 'off' && cfg?.wallpaperModule !== false,
-    cfgSig: (cfg) => (cfg?.wallpaperModule === 'off' || cfg?.wallpaperModule === false ? 'off' : 'on'),
+    defaultShouldEnable: (cfg) => cfg?.wallpaperModule === 'on' || cfg?.wallpaperModule === true,
+    cfgSig: (cfg) => (cfg?.wallpaperModule === 'on' || cfg?.wallpaperModule === true ? 'on' : 'off'),
   }),
   defineSpec({
     id: 'periodicPicker', channelNumber: 8, order: 80, tier: 'studio',
-    label: 'Periodic Model Picker', configKeys: ['periodicModelPicker', 'language'],
+    label: 'Periodic Model Picker', configKeys: ['periodicModelPicker'],
     files: [
       'vendor/periodic-picker/periodic-picker-stub.js',
-      'vendor/periodic-picker/periodic-i18n-9loc.js',
       ...PERIODIC_PICKER_ALL_MODULE_FILES.map((name) => `vendor/periodic-picker/${name}`),
     ],
     mountGlobal: '__agPrismPeriodicPicker', budgetBytes: 820 * 1024,
@@ -277,24 +217,18 @@ const CHANNEL_STATIC_SPECS = Object.freeze([
       cdpRemoveConst: 'PERIODIC_PICKER_REMOVE_EXPRESSION',
     },
     defaultShouldEnable: (cfg) => resolvePeriodicPickerMode(cfg) !== 'off',
-    cfgSig: (cfg) => {
-      const mode = resolvePeriodicPickerMode(cfg);
-      if (mode !== 'keyboard3d') return mode;
-      const lang = resolveChannelLocaleSig(cfg);
-      return lang ? `${mode}:${lang}` : mode;
-    },
+    cfgSig: (cfg) => resolvePeriodicPickerMode(cfg),
   }),
   defineSpec({
     id: 'settings', channelNumber: 9, order: 90, tier: 'addon', injectMode: 'on-demand-rpc', precompileOnBoot: false,
     label: 'Settings Panel & Full Locales',
     configKeys: ['language', 'performanceMode', 'ignoreReducedMotion', 'chatFont', 'chatFontCustom', 'codeFont', 'codeFontCustom', 'telemetryQuotaMode', 'homeGlow', 'projectPartitions'],
     files: [
-      'src/runtime/i18n-vi-locale.js', 'i18n-locales.js', 'assets/brand-mark-svg.js', 'vendor/clawd-mascot/tavern-atlas-data.js',
-      'vendor/clawd-mascot/octopath-stage-webgl.js', 'src/runtime/i18n-ext-beta4.js',
+      'i18n-locales.js', 'assets/brand-mark-svg.js', 'src/runtime/i18n-ext-beta4.js',
       'settings-panel.js', 'src/runtime/settings-ext-beta4.js',
     ],
     mountGlobal: '__agPrismSettingsPanel', probeKey: 'hasSettingsPanel',
-    probeExtraKeys: ['needsSettingsChannel'], budgetBytes: 500 * 1024,
+    probeExtraKeys: ['needsSettingsChannel'], budgetBytes: 200 * 1024,
     probeLines: [
       'hasSettingsPanel: Boolean((window.__agPrismSettingsPanel || globalThis.__agPrismSettingsPanel) && window.__agCsLocales && window.__agCsLocales.__isFullLocales)',
       "hasSettingsDialog: Boolean(document.querySelector('[role=\"dialog\"]') || document.getElementById('ag-cs-settings-sec'))",
@@ -325,7 +259,7 @@ const CHANNEL_STATIC_SPECS = Object.freeze([
     cfgSig: (cfg) => (cfg?.mascot === 'off' || cfg?.mascot === false ? 'off' : String(cfg?.mascot || 'crab')),
   }),
   defineSpec({
-    id: 'suggester', cacheFormat: 'clientAndUi', channelNumber: 11, order: 110, tier: 'addon', topLevelPack: true,
+    id: 'suggester', cacheFormat: 'clientAndUi', channelNumber: 11, order: 110, tier: 'addon',
     label: 'Prompt Suggester', configKeys: ['suggesterModule'],
     files: ['vendor/prompt-suggester/suggester-client.js', 'vendor/prompt-suggester/suggester-settings-ui.js'],
     mountGlobal: '__agPrismSuggester', bindingConst: 'SUGGESTER_BINDING',
@@ -339,12 +273,12 @@ const CHANNEL_STATIC_SPECS = Object.freeze([
       skippedField: 'suggesterSkipped', bindingAddedField: 'suggesterBindingAdded',
       probeHashField: '', cdpBuildFn: 'buildSuggesterExpression', cdpRemoveConst: 'SUGGESTER_REMOVE_EXPRESSION',
     },
-    defaultShouldEnable: (cfg) => cfg?.suggesterModule !== 'off' && cfg?.suggesterModule !== false,
-    cfgSig: (cfg) => (cfg?.suggesterModule === 'off' || cfg?.suggesterModule === false ? 'off' : 'on'),
+    defaultShouldEnable: (cfg) => cfg?.suggesterModule === 'on' || cfg?.suggesterModule === true,
+    cfgSig: (cfg) => (cfg?.suggesterModule === 'on' || cfg?.suggesterModule === true ? 'on' : 'off'),
   }),
   defineSpec({
     id: 'homeStudio', channelNumber: 12, order: 120, tier: 'studio',
-    label: 'Home Studio Dashboard', configKeys: ['homeLayout'], files: ['usage-core.js', 'src/runtime/home-studio-storage.js', 'home-studio-panel.js'],
+    label: 'Home Studio Dashboard', configKeys: ['homeLayout', 'language'], files: ['usage-core.js', 'src/runtime/home-studio-storage.js', 'home-studio-panel.js'],
     mountGlobal: '__agPrismHomeStudioPanel', probeExtraKeys: ['needsHomeStudioChannel'],
     respectSkippedByLiveCfg: true, budgetBytes: 56 * 1024,
     probeLines: [
@@ -357,10 +291,39 @@ const CHANNEL_STATIC_SPECS = Object.freeze([
       cdpRemoveConst: 'HOME_STUDIO_REMOVE_EXPRESSION',
     },
     defaultShouldEnable: (cfg) => (cfg?.homeLayout || cfg?.homeMode || 'studio') === 'studio',
-    cfgSig: (cfg) => ((cfg?.homeLayout || cfg?.homeMode || 'studio') === 'studio' ? 'studio' : 'off'),
+    cfgSig: (cfg) => {
+      if ((cfg?.homeLayout || cfg?.homeMode || 'studio') !== 'studio') return 'off';
+      const lang = resolveChannelLocaleSig(cfg);
+      return lang ? `studio:${lang}` : 'studio';
+    },
   }),
   defineSpec({
-    id: 'telemetry', channelNumber: 13, order: 130, tier: 'runtime', topLevelPack: true, staticRuntimePack: true,
+    id: 'rippleEngine', channelNumber: 18, order: 125, tier: 'runtime', topLevelPack: false, staticRuntimePack: true,
+    label: 'Matrix Ripple & Horizon Glow Engine',
+    configKeys: ['homeLayout', 'homeRipple', 'homeGlow', 'convRipple', 'ambientIntensity'],
+    files: ['src/runtime/ripple-worker.js', 'ripple-core.js', 'home-ripple-host.js'],
+    mountGlobal: '__agPrismRippleEngine', respectSkippedByLiveCfg: true, budgetBytes: 96 * 1024,
+    probeLines: [
+      'hasRippleEngine: Boolean((window.__agPrismRippleEngine || globalThis.__agPrismRippleEngine) && (window.__agCsRippleCore || globalThis.__agCsRippleCore))',
+      "rippleEngineCodeHash: String((window.__agPrismRippleEngine || globalThis.__agPrismRippleEngine)?.__prismCodeHash || '')",
+    ],
+    defaultShouldEnable: (cfg) => {
+      const homeOn = cfg?.homeLayout !== 'off' && (cfg?.homeRipple !== false || cfg?.homeGlow !== false);
+      const convOn =
+        (cfg?.convRipple && cfg?.convRipple !== 'off') ||
+        (cfg?.ambientIntensity !== 'off' && cfg?.ambientIntensity !== false && cfg?.ambientIntensity !== '0' && cfg?.ambientIntensity !== 0);
+      return Boolean(homeOn || convOn);
+    },
+    cfgSig: (cfg) => {
+      const homeOn = cfg?.homeLayout !== 'off' && (cfg?.homeRipple !== false || cfg?.homeGlow !== false);
+      const convOn =
+        (cfg?.convRipple && cfg?.convRipple !== 'off') ||
+        (cfg?.ambientIntensity !== 'off' && cfg?.ambientIntensity !== false && cfg?.ambientIntensity !== '0' && cfg?.ambientIntensity !== 0);
+      return homeOn || convOn ? 'on' : 'off';
+    },
+  }),
+  defineSpec({
+    id: 'telemetry', channelNumber: 13, order: 130, tier: 'runtime', staticRuntimePack: true,
     label: 'Telemetry Bar & Physical Vial', configKeys: ['telemetryModule', 'telemetryQuotaMode', 'language'],
     files: ['vial-core.js', 'vendor/pulse-dashboard/capsule-skin.js', 'pulse-vial-bridge.js', 'vendor/pulse-dashboard/inline-fallback.js'],
     mountGlobal: '__agPrismTelemetry', respectSkippedByLiveCfg: true, budgetBytes: 128 * 1024,
@@ -369,11 +332,16 @@ const CHANNEL_STATIC_SPECS = Object.freeze([
       "telemetryCodeHash: String((window.__agPrismTelemetry || globalThis.__agPrismTelemetry)?.__prismCodeHash || '')",
     ],
     defaultShouldEnable: (cfg) => cfg?.telemetryModule !== 'off' && cfg?.telemetryModule !== false,
-    cfgSig: (cfg) => (cfg?.telemetryModule === 'off' || cfg?.telemetryModule === false ? 'off' : String(cfg?.telemetryModule || 'auto')),
+    cfgSig: (cfg) => {
+      if (cfg?.telemetryModule === 'off' || cfg?.telemetryModule === false) return 'off';
+      const mode = String(cfg?.telemetryModule || 'auto');
+      const lang = resolveChannelLocaleSig(cfg);
+      return lang ? `${mode}:${lang}` : mode;
+    },
   }),
   defineSpec({
-    id: 'effortSlider', channelNumber: 14, order: 140, tier: 'runtime', topLevelPack: true, staticRuntimePack: true,
-    label: 'Reasoning Effort Slider', configKeys: ['effortSliderModule', 'effortMemory'],
+    id: 'effortSlider', channelNumber: 14, order: 140, tier: 'runtime', staticRuntimePack: true,
+    label: 'Reasoning Effort Slider', configKeys: ['effortSliderModule', 'effortMemory', 'language'],
     files: ['crystal-prism-core.js', 'vendor/effort-slider/effort-i18n.js', 'vendor/effort-slider/upstream-client.js', 'vendor/effort-slider/slider-coexist.js'],
     mountGlobal: '__agPrismEffortSlider', respectSkippedByLiveCfg: true, budgetBytes: 128 * 1024,
     probeLines: [
@@ -388,13 +356,14 @@ const CHANNEL_STATIC_SPECS = Object.freeze([
       const raw = cfg?.effortSliderModule !== undefined ? cfg.effortSliderModule : cfg?.effortSlider;
       if (raw === 'off' || raw === false) return 'off';
       const mem = cfg?.effortMemory === 'off' || cfg?.effortMemory === false ? 'off' : 'on';
-      return `${String(raw || 'auto')}:${mem}`;
+      const lang = resolveChannelLocaleSig(cfg);
+      return lang ? `${String(raw || 'auto')}:${mem}:${lang}` : `${String(raw || 'auto')}:${mem}`;
     },
   }),
   defineSpec({
-    id: 'workbenchEnhancer', channelNumber: 15, order: 150, tier: 'runtime', topLevelPack: true, staticRuntimePack: true,
+    id: 'workbenchEnhancer', channelNumber: 15, order: 150, tier: 'runtime', staticRuntimePack: true,
     label: 'Workbench Deep-Surface Enhancer',
-    configKeys: ['sidebarNavFold', 'scrollBottomMotion', 'sidebarRestyle', 'motionLevel'],
+    configKeys: ['sidebarNavFold', 'scrollBottomMotion', 'sidebarRestyle', 'motionLevel', 'language'],
     files: ['host-workbench-enhancer.js'], mountGlobal: '__agPrismHostEnhancer',
     respectSkippedByLiveCfg: true, budgetBytes: 56 * 1024,
     probeLines: [
@@ -407,21 +376,23 @@ const CHANNEL_STATIC_SPECS = Object.freeze([
         cfg?.sidebarRestyle === false &&
         (cfg?.sidebarNavFold === 'off' || cfg?.sidebarNavFold === false) &&
         (cfg?.scrollBottomMotion === 'instant' || cfg?.scrollBottomMotion === 'off') &&
-        (cfg?.motionLevel === 'off' || cfg?.motionLevel === 'minimal')
+        cfg?.motionLevel === 'off'
       );
     },
     cfgSig: (cfg) => {
       if (cfg?.workbenchEnhancer === 'off' || cfg?.workbenchEnhancer === false) return 'off';
-      return (
+      const disabled =
         cfg?.sidebarRestyle === false &&
         (cfg?.sidebarNavFold === 'off' || cfg?.sidebarNavFold === false) &&
         (cfg?.scrollBottomMotion === 'instant' || cfg?.scrollBottomMotion === 'off') &&
-        (cfg?.motionLevel === 'off' || cfg?.motionLevel === 'minimal')
-      ) ? 'off' : 'on';
+        cfg?.motionLevel === 'off';
+      if (disabled) return 'off';
+      const lang = resolveChannelLocaleSig(cfg);
+      return lang ? `on:${lang}` : 'on';
     },
   }),
   defineSpec({
-    id: 'contextMenu', channelNumber: 16, order: 160, tier: 'runtime', topLevelPack: true, staticRuntimePack: true,
+    id: 'contextMenu', channelNumber: 16, order: 160, tier: 'runtime', staticRuntimePack: true,
     label: 'Context Menu & /btw Side Chat', configKeys: ['contextMenu', 'language', 'motionLevel'],
     files: ['context-menu-btw.js'], mountGlobal: '__agPrismContextMenu',
     respectSkippedByLiveCfg: true, budgetBytes: 28 * 1024,
@@ -433,7 +404,7 @@ const CHANNEL_STATIC_SPECS = Object.freeze([
     cfgSig: (cfg) => (cfg?.contextMenu === false || cfg?.contextMenu === 'off' ? 'off' : 'on'),
   }),
   defineSpec({
-    id: 'projectPartitions', channelNumber: 17, order: 170, tier: 'addon', topLevelPack: true,
+    id: 'projectPartitions', channelNumber: 17, order: 170, tier: 'addon',
     label: 'Project Partitions 3-Level Hierarchy', configKeys: ['projectPartitions', 'language'],
     files: ['vendor/project-partitions/partitions-ui.js', 'vendor/project-partitions/partitions-host.js', 'vendor/project-partitions/partitions-client.js'],
     mountGlobal: '__agPrismProjectPartitions', respectSkippedByLiveCfg: true, tracksSkippedNonHost: true, budgetBytes: 64 * 1024,
@@ -502,7 +473,6 @@ function buildPageHealthProbeExpression(specs = CHANNEL_STATIC_SPECS) {
     prismAttr: root.getAttribute('data-ag-prism') || '',
     hasPrism: Boolean(api),
     hasRepoBridge: Boolean(window.__agPrismRepoBridge),
-    hasThoughtBridge: Boolean(window.__agPrismThoughtBridge && typeof window.__agPrismThoughtBridge.cacheStats === 'function'),
     hasUsageBridge: Boolean(window.__agPrismUsageBridge && typeof window.__agPrismUsageBridge.listSummaries === 'function'),
     ${channelProbeSnippets},
     codeHash: (api && api.codeHash) || '',
@@ -544,9 +514,6 @@ function createChannelRegistry({ builders, readConfig }) {
       builders.buildSidebarStudioExpression,
       (cfg, opts) => builders.buildSidebarStudioExpression(null, null, { ...(opts || {}), config: cfg })
     ),
-    bindEntry('hostI18n', builders.shouldEnableHostI18n, builders.buildHostI18nExpression, (cfg, opts) => builders.buildHostI18nExpression(cfg, null, opts)),
-    bindEntry('swarmI18n', builders.shouldEnableSwarmI18n, builders.buildSwarmI18nExpression, (cfg, opts) => builders.buildSwarmI18nExpression(cfg, null, opts)),
-    bindEntry('thought', builders.shouldEnableThought, builders.buildThoughtExpression),
     bindEntry('inlineDiff', null, builders.buildInlineDiffInjectExpression),
     bindEntry('wallpaper', null, builders.buildWallpaperExpression),
     bindEntry('periodicPicker', builders.shouldEnablePeriodicPicker, builders.buildPeriodicPickerExpression),
@@ -554,6 +521,7 @@ function createChannelRegistry({ builders, readConfig }) {
     bindEntry('mascot', builders.shouldEnableMascot, builders.buildMascotChannelExpression),
     bindEntry('suggester', null, builders.buildSuggesterExpression),
     bindEntry('homeStudio', builders.shouldEnableHomeStudio, builders.buildHomeStudioChannelExpression),
+    bindEntry('rippleEngine', builders.shouldEnableRippleEngine, builders.buildRippleEngineChannelExpression),
     bindEntry('telemetry', builders.shouldEnableTelemetry, builders.buildTelemetryChannelExpression),
     bindEntry('effortSlider', builders.shouldEnableEffortSlider, builders.buildEffortSliderChannelExpression),
     bindEntry('workbenchEnhancer', builders.shouldEnableWorkbenchEnhancer, builders.buildWorkbenchEnhancerChannelExpression),

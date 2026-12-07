@@ -9,6 +9,7 @@ final class InstallerOptions {
     var silent = false
     var popup = false
     var statusOnly = false
+    var showHelp = false
     var noAutostart = false
     var noKillLegacy = false
     var noNativeDaemon = false
@@ -1350,8 +1351,19 @@ enum InstallerCore {
             if !pluginDir.isEmpty {
                 currentTargetPath = pluginDir
                 let nativeSrc = resolveNativePluginSourceDir(payloadDir: payloadDir) ?? payloadDir
-                let pluginM = InstallManifestHelper.loadFromDir(nativeSrc)
+                let nativeMfSrc = (nativeSrc as NSString).appendingPathComponent("install-manifest.json")
+                let hasNativeManifestInPayload = fm.fileExists(atPath: nativeMfSrc) && !isSymbolicLink(nativeMfSrc)
+                let pluginM = hasNativeManifestInPayload
+                    ? InstallManifestHelper.loadFromDir(nativeSrc, isSymbolicLink: isSymbolicLink)
+                    : installM
                 try copyNativePluginAssets(from: nativeSrc, to: pluginDir, preserveConfig: true, protectedPaths: pluginM.protectedUserPaths)
+                if !hasNativeManifestInPayload {
+                    let rootManifestSrc = (installDir as NSString).appendingPathComponent("install-manifest.json")
+                    let pluginManifestDest = (pluginDir as NSString).appendingPathComponent("install-manifest.json")
+                    if fm.fileExists(atPath: rootManifestSrc) && !isSymbolicLink(rootManifestSrc) && !isSymbolicLink(pluginManifestDest) {
+                        try copyItemSafelyWithRetry(from: rootManifestSrc, to: pluginManifestDest)
+                    }
+                }
                 InstallManifestHelper.cleanupObsoletePaths(in: pluginDir, manifest: pluginM, isSymbolicLink: isSymbolicLink, hasSymbolicLinkInChain: hasSymbolicLinkInChain)
                 if fm.fileExists(atPath: installCfgPath) && !pluginCfgPath.isEmpty && (hadInstallCfg || !fm.fileExists(atPath: pluginCfgPath)) {
                     try? copyItemSafelyWithRetry(from: installCfgPath, to: pluginCfgPath)
@@ -1399,13 +1411,13 @@ enum InstallerCore {
             currentTargetPath = (installDir as NSString).appendingPathComponent("manifest.json")
             let manifest = try PluginManifest.load(baseDir: installDir)
             let activeCfg = CdpHelper.readConfig(baseDir: installDir, manifest: manifest)
-            let lang = activeCfg["language"]?.stringValue ?? "auto"
+            let lang = activeCfg["language"]?.stringValue ?? "vi"
             let palette = activeCfg["palette"]?.stringValue ?? "obsidian"
-            let motion = activeCfg["motionLevel"]?.stringValue ?? "standard"
+            let motion = activeCfg["motionLevel"]?.stringValue ?? "ultra"
             let omni = activeCfg["omniModule"]?.stringValue ?? "on"
             result.configSummary = InstallerI18n.tr(
                 "Ngôn ngữ=\(lang) | Bảng màu=\(palette) | Chuyển động=\(motion) | Omni=\(omni)",
-                "Lang=\(lang) | Theme=\(palette) | Motion=\(motion) | Omni=\(omni)")
+                "Lang=\(lang) | Palette=\(palette) | Motion=\(motion) | Omni=\(omni)")
 
             currentStep = "create-launcher"
             if opts.createLauncher && shouldManageHostLauncher(opts: opts, installDir: installDir) {
@@ -1437,7 +1449,7 @@ enum InstallerCore {
                     "Starting local background daemon via bundled runtime..."))
                 result.nativeDaemonStarted = CdpHelper.ensureNativeDaemonRunning(
                     pluginDir: pluginDir,
-                    cdpPort: opts.cdpPort,
+                    explicitOverridePort: opts.cdpPort,
                     preferredApp: ag.appPath,
                     log: { msg in report(70, msg) }
                 )
@@ -1756,10 +1768,6 @@ enum InstallerCore {
         return nil
     }
 
-    private static func isAllowedAddonsOverrideDir(_ candidate: String, geminiRoot: String) -> Bool {
-        return resolveAllowedAddonsOverrideDir(candidate, geminiRoot: geminiRoot) != nil
-    }
-
     private static func resolveAllowedUsageCacheOverrideFile(_ candidate: String, hostCfgDir: String?, geminiRoot: String?) -> (path: String, stopRoot: String)? {
         let trimmed = candidate.trimmingCharacters(in: .whitespacesAndNewlines)
         if trimmed.isEmpty { return nil }
@@ -1897,7 +1905,21 @@ enum InstallerCore {
         }
     }
 
-    private static func purgeUserPluginData(pluginDir: String) {
+    private static func loadInstallManifestForUninstall(pluginDir: String, installDir: String) -> InstallManifestInfo? {
+        let fm = FileManager.default
+        var candidates: [String] = [pluginDir, installDir]
+        if let payloadDir = resolvePayloadDir() { candidates.append(payloadDir) }
+        for dir in candidates {
+            guard !dir.isEmpty, fm.fileExists(atPath: dir), !isSymbolicLink(dir) else { continue }
+            let mfPath = (dir as NSString).appendingPathComponent("install-manifest.json")
+            if fm.fileExists(atPath: mfPath) && !isSymbolicLink(mfPath) {
+                return InstallManifestHelper.loadFromDir(dir, isSymbolicLink: isSymbolicLink)
+            }
+        }
+        return nil
+    }
+
+    private static func purgeUserPluginData(pluginDir: String, manifest: InstallManifestInfo? = nil) {
         // Hard redline: never touch conversations_archive, Antigravity-Spark, or prism-knowledge-space.
         let fm = FileManager.default
         let hostCfgDir: String? = CdpHelper.resolveHostGeminiConfigDir(pluginDir: pluginDir)
@@ -1909,8 +1931,9 @@ enum InstallerCore {
         }()
 
         if let cfgDir = hostCfgDir, !cfgDir.isEmpty, fm.fileExists(atPath: cfgDir), !isSymbolicLink(cfgDir) {
-            let exactFiles = [
+            let fallbackFiles = [
                 "agy-prism-studio-config.backup.json",
+                "agy-prism-studio-ai-profiles.json",
                 "agy-prism-studio-thought.json",
                 "agy-prism-studio-thought-cache.json",
                 "agy-prism-studio-usage-rollup-cache.json",
@@ -1920,6 +1943,7 @@ enum InstallerCore {
                 "agy-prism-studio-wallpaper.json",
                 "agy-prism-studio-suggester.json",
             ]
+            let exactFiles = InstallManifestHelper.resolvePurgeDataFiles(manifest: manifest, fallback: fallbackFiles)
             for name in exactFiles {
                 let fp = (cfgDir as NSString).appendingPathComponent(name)
                 if fm.fileExists(atPath: fp) && !isSymbolicLink(fp) { try? fm.removeItem(atPath: fp) }
@@ -1991,9 +2015,6 @@ enum InstallerCore {
         }
     }
 
-    private static let fallbackSwarmI18nRemoveExpression: String =
-        "(() => { try { window.__agPrismSwarmI18n?.destroy?.(); } catch {} try { document.documentElement?.removeAttribute?.('data-ag-prism-swarm-i18n'); } catch {} try { delete window.__agPrismSwarmI18n; } catch {} try { delete globalThis.__agPrismSwarmI18n; } catch {} try { delete window.__agPrismSwarmI18nFactory; } catch {} try { delete globalThis.__agPrismSwarmI18nFactory; } catch {} return { ok: true, status: 'off' }; })()"
-
     private static func redactSensitiveUrl(_ raw: String) -> String {
         guard !raw.isEmpty else { return "" }
         guard let re = try? NSRegularExpression(pattern: "([?&](?:token|auth|signature|key|secret)=)[^&\\s#\"']+", options: [.caseInsensitive]) else {
@@ -2003,74 +2024,34 @@ enum InstallerCore {
         return re.stringByReplacingMatches(in: raw, options: [], range: range, withTemplate: "$1<REDACTED>")
     }
 
-    private static func isSwarmSidecarUrl(_ rawUrl: String) -> Bool {
-        let trimmed = rawUrl.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty, let comps = URLComponents(string: trimmed) else { return false }
-        guard (comps.scheme ?? "").lowercased() == "plugin" else { return false }
-        guard comps.port == nil, comps.user == nil, comps.password == nil else { return false }
-        guard comps.path == "/" else { return false }
-        let host = comps.host ?? ""
-        return host.range(of: "^swarm--swarm_board-\\d+$", options: .regularExpression) != nil
-    }
-
-    private static func readSwarmI18nRemoveExpression(installDir: String, payloadDir: String?) -> String {
-        let dirs = [installDir, payloadDir].compactMap { $0 }.filter { !$0.isEmpty }
-        for dir in dirs {
-            let manifestPath = (dir as NSString).appendingPathComponent("manifest.json")
-            if let text = try? String(contentsOfFile: manifestPath, encoding: .utf8),
-               let raw = try? MiniJson.parseObject(text),
-               let expr = raw["swarmI18nRemoveExpression"]?.stringValue,
-               !expr.isEmpty {
-                return expr
+    static func readInstalledVersion(pluginDir: String, installDir: String) -> String? {
+        let fm = FileManager.default
+        let candidates = [
+            pluginDir.isEmpty ? "" : (pluginDir as NSString).appendingPathComponent("install-manifest.json"),
+            installDir.isEmpty ? "" : (installDir as NSString).appendingPathComponent("install-manifest.json"),
+            installDir.isEmpty ? "" : (installDir as NSString).appendingPathComponent("manifest.json"),
+            pluginDir.isEmpty ? "" : (pluginDir as NSString).appendingPathComponent("plugin.json"),
+        ]
+        for fp in candidates where !fp.isEmpty && fm.fileExists(atPath: fp) && !isSymbolicLink(fp) {
+            if let text = try? String(contentsOfFile: fp, encoding: .utf8),
+               let obj = try? MiniJson.parseObject(text),
+               let ver = obj["version"]?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines),
+               !ver.isEmpty {
+                return ver
             }
         }
-        return fallbackSwarmI18nRemoveExpression
+        return nil
     }
 
-    private static func listSwarmTargets(port: Int) throws -> [CdpPageInfo] {
-        guard let url = URL(string: "http://127.0.0.1:\(port)/json/list") else {
-            return []
+    static func isWatcherAliveInDir(_ installDir: String) -> Bool {
+        guard !installDir.isEmpty else { return false }
+        let pidPath = (installDir as NSString).appendingPathComponent(".watch.pid")
+        guard FileManager.default.fileExists(atPath: pidPath), !isSymbolicLink(pidPath),
+              let raw = try? String(contentsOfFile: pidPath, encoding: .utf8),
+              let pid = Int32(raw.trimmingCharacters(in: .whitespacesAndNewlines)), pid > 0 else {
+            return false
         }
-        let cfg = URLSessionConfiguration.ephemeral
-        cfg.connectionProxyDictionary = [:]
-        cfg.timeoutIntervalForRequest = 2.0
-        cfg.timeoutIntervalForResource = 2.0
-        let session = URLSession(configuration: cfg)
-        defer { session.finishTasksAndInvalidate() }
-
-        let sem = DispatchSemaphore(value: 0)
-        var fetchedData: Data?
-        var fetchedError: Error?
-        let task = session.dataTask(with: url) { data, _, err in
-            fetchedData = data
-            fetchedError = err
-            sem.signal()
-        }
-        task.resume()
-        if sem.wait(timeout: .now() + .milliseconds(2500)) == .timedOut {
-            task.cancel()
-            return []
-        }
-        if let err = fetchedError { throw err }
-        guard let data = fetchedData, let jsonText = String(data: data, encoding: .utf8) else {
-            return []
-        }
-        let targets = try MiniJson.parseArray(jsonText)
-        var out: [CdpPageInfo] = []
-        for targetVal in targets {
-            guard let t = targetVal.objectValue else { continue }
-            let type = (t["type"]?.stringValue ?? "").lowercased()
-            let wsUrl = t["webSocketDebuggerUrl"]?.stringValue ?? ""
-            let pageUrl = t["url"]?.stringValue ?? ""
-            let title = t["title"]?.stringValue ?? ""
-            if (type == "iframe" || type == "page") && !wsUrl.isEmpty && isSwarmSidecarUrl(pageUrl) {
-                let id = t["id"]?.stringValue ?? wsUrl
-                let safeUrl = redactSensitiveUrl(pageUrl)
-                let safeTitle = redactSensitiveUrl(title.isEmpty ? pageUrl : title)
-                out.append(CdpPageInfo(id: id, title: safeTitle, url: safeUrl, webSocketDebuggerUrl: wsUrl))
-            }
-        }
-        return out
+        return kill(pid, 0) == 0 && CdpHelper.isExpectedDaemonProcess(pid: pid)
     }
 
     static func runUninstall(opts: InstallerOptions, progress: ((Int, String) -> Void)?) -> OperationResult {
@@ -2121,7 +2102,6 @@ enum InstallerCore {
                   !m.removeExpression.isEmpty {
             removeExpr = m.removeExpression
         }
-        let swarmRemoveExpr = readSwarmI18nRemoveExpression(installDir: installDir, payloadDir: resolvePayloadDir())
 
         if let port = port, let expr = removeExpr, !expr.isEmpty,
            let pages = try? CdpHelper.listPages(port: port) {
@@ -2134,20 +2114,6 @@ enum InstallerCore {
                         report(55, InstallerI18n.tr(
                             "Đã khôi phục giao diện gốc: \(title)",
                             "Restored native UI: \(title)"))
-                    }
-                }
-            }
-        }
-        if let port = port, !swarmRemoveExpr.isEmpty,
-           let swarmTargets = try? listSwarmTargets(port: port) {
-            for target in swarmTargets {
-                if let session = try? CdpSession.connect(wsUrl: target.webSocketDebuggerUrl, timeoutMs: 2000) {
-                    defer { session.close() }
-                    if (try? session.evaluate(swarmRemoveExpr, awaitPromise: false)) != nil {
-                        let title = redactSensitiveUrl(CdpHelper.shortTitle(target))
-                        report(62, InstallerI18n.tr(
-                            "Đã khôi phục khung Swarm gốc: \(title)",
-                            "Restored native Swarm pane: \(title)"))
                     }
                 }
             }
@@ -2169,6 +2135,8 @@ enum InstallerCore {
         if !opts.purgeData {
             backupUserConfigBeforeUninstall(installDir: installDir, pluginDir: pluginDir)
         }
+
+        let purgeManifest = opts.purgeData ? loadInstallManifestForUninstall(pluginDir: pluginDir, installDir: installDir) : nil
 
         if !pluginDir.isEmpty {
             _ = CdpHelper.syncHostPluginRegistry(pluginDir: pluginDir, enable: false)
@@ -2197,7 +2165,7 @@ enum InstallerCore {
             report(92, InstallerI18n.tr(
                 "Đang xóa sạch cấu hình plugin và cache telemetry...",
                 "Purging plugin configuration and telemetry caches..."))
-            purgeUserPluginData(pluginDir: pluginDir)
+            purgeUserPluginData(pluginDir: pluginDir, manifest: purgeManifest)
         }
 
         result.ok = true
@@ -2296,7 +2264,7 @@ final class InstallerAppDelegate: NSObject, NSApplicationDelegate, NSWindowDeleg
             "Trình cài đặt AGY Prism Studio",
             "AGY Prism Studio Installer")
         win.appearance = NSAppearance(named: .aqua)
-        win.backgroundColor = Self.srgb(248, 246, 243)
+        win.backgroundColor = Self.srgb(244, 247, 251)
         win.isReleasedWhenClosed = false
         win.delegate = self
 
@@ -2306,7 +2274,7 @@ final class InstallerAppDelegate: NSObject, NSApplicationDelegate, NSWindowDeleg
         // Header
         let header = FlippedView(frame: NSRect(x: 0, y: 0, width: 588, height: 80))
         header.wantsLayer = true
-        header.layer?.backgroundColor = Self.srgb(26, 25, 24).cgColor
+        header.layer?.backgroundColor = Self.srgb(14, 17, 25).cgColor
         root.addSubview(header)
 
         let iconView = NSImageView(frame: NSRect(x: 20, y: 18, width: 44, height: 44))
@@ -2318,7 +2286,7 @@ final class InstallerAppDelegate: NSObject, NSApplicationDelegate, NSWindowDeleg
             "Trình cài đặt AGY Prism Studio",
             "AGY Prism Studio Installer"))
         titleLabel.frame = NSRect(x: 76, y: 15, width: 492, height: 24)
-        titleLabel.textColor = Self.srgb(250, 248, 245)
+        titleLabel.textColor = Self.srgb(248, 250, 252)
         titleLabel.font = NSFont.systemFont(ofSize: 17, weight: .bold)
         header.addSubview(titleLabel)
 
@@ -2326,198 +2294,103 @@ final class InstallerAppDelegate: NSObject, NSApplicationDelegate, NSWindowDeleg
             "Nâng cấp UI tức thì bảo toàn gốc, thanh trượt Effort & Token HUD cho Antigravity Desktop",
             "Lossless real-time UI enhancements, effort slider & Token HUD for Antigravity Desktop"))
         subtitleLabel.frame = NSRect(x: 76, y: 45, width: 492, height: 18)
-        subtitleLabel.textColor = Self.srgb(217, 119, 87)
+        subtitleLabel.textColor = Self.srgb(96, 165, 250)
         subtitleLabel.font = NSFont.systemFont(ofSize: 12, weight: .regular)
         header.addSubview(subtitleLabel)
 
         // Status card
         let card = FlippedView(frame: NSRect(x: 20, y: 96, width: 548, height: 118))
-        card.wantsLayer = true
-        card.layer?.backgroundColor = NSColor.white.cgColor
-        card.layer?.borderColor = Self.srgb(222, 217, 209).cgColor
-        card.layer?.borderWidth = 1.0
-        card.layer?.cornerRadius = 6.0
+        card.wantsLayer = true; card.layer?.backgroundColor = NSColor.white.cgColor
+        card.layer?.borderColor = Self.srgb(203, 213, 225).cgColor; card.layer?.borderWidth = 1.0; card.layer?.cornerRadius = 6.0
         root.addSubview(card)
 
         statusHeadline = NSTextField(labelWithString: opts.uninstall
             ? InstallerI18n.tr("Đang chuẩn bị gỡ cài đặt và khôi phục giao diện gốc...", "Preparing to uninstall and restore native UI...")
             : InstallerI18n.tr("Đang kiểm tra môi trường Antigravity cục bộ...", "Detecting local Antigravity environment..."))
-        statusHeadline.frame = NSRect(x: 14, y: 12, width: 520, height: 24)
-        statusHeadline.textColor = Self.srgb(28, 25, 23)
-        statusHeadline.font = NSFont.systemFont(ofSize: 14, weight: .bold)
-        statusHeadline.lineBreakMode = .byTruncatingTail
+        statusHeadline.frame = NSRect(x: 14, y: 12, width: 520, height: 24); statusHeadline.textColor = Self.srgb(28, 25, 23)
+        statusHeadline.font = NSFont.systemFont(ofSize: 14, weight: .bold); statusHeadline.lineBreakMode = .byTruncatingTail
         card.addSubview(statusHeadline)
 
         statusDetail = NSTextField(wrappingLabelWithString: opts.uninstall
-            ? InstallerI18n.tr(
-                "Xác nhận gỡ cài đặt AGY Prism Studio, dừng các tiến trình nền và khôi phục giao diện gốc.",
-                "Please confirm uninstalling AGY Prism Studio, stopping background processes, and restoring the native UI.")
-            : InstallerI18n.tr(
-                "Đang kiểm tra sơ bộ chỉ đọc trên Antigravity Desktop; chờ xác nhận...",
-                "Running read-only preflight checks on Antigravity Desktop; waiting for your confirmation..."))
-        statusDetail.frame = NSRect(x: 14, y: 40, width: 520, height: 40)
-        statusDetail.textColor = Self.srgb(87, 83, 78)
-        statusDetail.font = NSFont.systemFont(ofSize: 12, weight: .regular)
-        statusDetail.maximumNumberOfLines = 2
+            ? InstallerI18n.tr("Xác nhận gỡ cài đặt AGY Prism Studio, dừng các tiến trình nền và khôi phục giao diện gốc.", "Please confirm uninstalling AGY Prism Studio, stopping background processes, and restoring the native UI.")
+            : InstallerI18n.tr("Đang kiểm tra sơ bộ chỉ đọc trên Antigravity Desktop; chờ xác nhận...", "Running read-only preflight checks on Antigravity Desktop; waiting for your confirmation..."))
+        statusDetail.frame = NSRect(x: 14, y: 40, width: 520, height: 40); statusDetail.textColor = Self.srgb(87, 83, 78)
+        statusDetail.font = NSFont.systemFont(ofSize: 12, weight: .regular); statusDetail.maximumNumberOfLines = 2
         card.addSubview(statusDetail)
 
-        metaLabel = NSTextField(labelWithString: InstallerI18n.tr(
-            "Thư mục plugin: \(activePluginDir)",
-            "Plugin Dir: \(activePluginDir)"))
-        metaLabel.frame = NSRect(x: 14, y: 88, width: 520, height: 18)
-        metaLabel.textColor = Self.srgb(120, 113, 108)
-        metaLabel.font = NSFont.systemFont(ofSize: 11, weight: .regular)
-        metaLabel.lineBreakMode = .byTruncatingMiddle
+        metaLabel = NSTextField(labelWithString: InstallerI18n.tr("Thư mục plugin: \(activePluginDir)", "Plugin Dir: \(activePluginDir)"))
+        metaLabel.frame = NSRect(x: 14, y: 88, width: 520, height: 18); metaLabel.textColor = Self.srgb(120, 113, 108)
+        metaLabel.font = NSFont.systemFont(ofSize: 11, weight: .regular); metaLabel.lineBreakMode = .byTruncatingMiddle
         card.addSubview(metaLabel)
 
-        // Progress bar
         progressBar = NSProgressIndicator(frame: NSRect(x: 20, y: 224, width: 548, height: 14))
-        progressBar.isIndeterminate = false
-        progressBar.minValue = 0
-        progressBar.maxValue = 100
-        progressBar.doubleValue = 0
+        progressBar.isIndeterminate = false; progressBar.minValue = 0; progressBar.maxValue = 100; progressBar.doubleValue = 0
         root.addSubview(progressBar)
 
-        // Log area
         let scroll = NSScrollView(frame: NSRect(x: 20, y: 248, width: 548, height: 144))
-        scroll.hasVerticalScroller = true
-        scroll.borderType = .bezelBorder
+        scroll.hasVerticalScroller = true; scroll.borderType = .bezelBorder
         let tv = NSTextView(frame: NSRect(x: 0, y: 0, width: 530, height: 140))
-        tv.isEditable = false
-        tv.isSelectable = true
-        tv.backgroundColor = Self.srgb(252, 251, 249)
-        tv.textColor = Self.srgb(41, 37, 36)
-        tv.font = NSFont.monospacedSystemFont(ofSize: 11.5, weight: .regular)
-        tv.isVerticallyResizable = true
-        tv.isHorizontallyResizable = false
-        tv.autoresizingMask = [.width]
-        tv.textContainer?.widthTracksTextView = true
-        scroll.documentView = tv
-        root.addSubview(scroll)
-        self.logView = tv
+        tv.isEditable = false; tv.isSelectable = true; tv.backgroundColor = Self.srgb(252, 251, 249); tv.textColor = Self.srgb(41, 37, 36)
+        tv.font = NSFont.monospacedSystemFont(ofSize: 11.5, weight: .regular); tv.isVerticallyResizable = true; tv.isHorizontallyResizable = false
+        tv.autoresizingMask = [.width]; tv.textContainer?.widthTracksTextView = true
+        scroll.documentView = tv; root.addSubview(scroll); self.logView = tv
 
-        // Optional lossless wrapper launcher checkbox (checked by default)
         launcherCheckbox = NSButton(
             checkboxWithTitle: InstallerI18n.tr(
                 "Tạo trình khởi chạy bảo toàn gốc (~/Applications/Antigravity Prism.app, ghim Dock)",
                 "Create lossless launcher (~/Applications/Antigravity Prism.app, pin to Dock)"),
-            target: self,
-            action: #selector(handleLauncherToggle)
-        )
-        launcherCheckbox.frame = NSRect(x: 20, y: 402, width: 548, height: 22)
-        launcherCheckbox.state = opts.createLauncher ? .on : .off
-        launcherCheckbox.font = NSFont.systemFont(ofSize: 12, weight: .regular)
-        launcherCheckbox.isHidden = opts.uninstall
+            target: self, action: #selector(handleLauncherToggle))
+        launcherCheckbox.frame = NSRect(x: 20, y: 402, width: 548, height: 22); launcherCheckbox.state = opts.createLauncher ? .on : .off
+        launcherCheckbox.font = NSFont.systemFont(ofSize: 12, weight: .regular); launcherCheckbox.isHidden = opts.uninstall
         root.addSubview(launcherCheckbox)
 
-        // Buttons
-        uninstallBtn = NSButton(
-            title: InstallerI18n.tr("Gỡ & khôi phục", "Uninstall & Restore"),
-            target: self,
-            action: #selector(handleUninstallClick)
-        )
-        uninstallBtn.frame = NSRect(x: 20, y: 440, width: 144, height: 32)
-        uninstallBtn.bezelStyle = .rounded
-        uninstallBtn.isEnabled = false
+        uninstallBtn = NSButton(title: InstallerI18n.tr("Gỡ & Đặt lại", "Uninstall & Reset"), target: self, action: #selector(handleUninstallClick))
+        uninstallBtn.frame = NSRect(x: 20, y: 440, width: 132, height: 32); uninstallBtn.bezelStyle = .rounded; uninstallBtn.isEnabled = false
         root.addSubview(uninstallBtn)
 
-        openDirBtn = NSButton(
-            title: InstallerI18n.tr("Mở cấu hình", "Open Config Dir"),
-            target: self,
-            action: #selector(handleOpenDirClick)
-        )
-        openDirBtn.frame = NSRect(x: 172, y: 440, width: 118, height: 32)
-        openDirBtn.bezelStyle = .rounded
-        openDirBtn.isEnabled = false
+        openDirBtn = NSButton(title: InstallerI18n.tr("Mở thư mục config", "Open Config Dir"), target: self, action: #selector(handleOpenDirClick))
+        openDirBtn.frame = NSRect(x: 158, y: 440, width: 140, height: 32); openDirBtn.bezelStyle = .rounded; openDirBtn.isEnabled = false
         root.addSubview(openDirBtn)
 
-        installBtn = NSButton(
-            title: InstallerI18n.tr("Cài đặt ngay", "Install Now"),
-            target: self,
-            action: #selector(handleInstallClick)
-        )
-        installBtn.frame = NSRect(x: 304, y: 440, width: 148, height: 32)
-        installBtn.bezelStyle = .rounded
-        installBtn.keyEquivalent = "\r"
-        installBtn.isHidden = opts.uninstall
-        installBtn.isEnabled = false
+        installBtn = NSButton(title: InstallerI18n.tr("Cài đặt ngay", "Install Now"), target: self, action: #selector(handleInstallClick))
+        installBtn.frame = NSRect(x: 304, y: 440, width: 148, height: 32); installBtn.bezelStyle = .rounded; installBtn.bezelColor = Self.srgb(37, 99, 235)
+        installBtn.keyEquivalent = "\r"; installBtn.isHidden = opts.uninstall; installBtn.isEnabled = false
         root.addSubview(installBtn)
 
-        launchAgBtn = NSButton(
-            title: InstallerI18n.tr("Mở Antigravity", "Launch Antigravity"),
-            target: self,
-            action: #selector(handleLaunchAgClick)
-        )
-        launchAgBtn.frame = NSRect(x: 304, y: 440, width: 148, height: 32)
-        launchAgBtn.bezelStyle = .rounded
-        launchAgBtn.isHidden = true
-        launchAgBtn.isEnabled = false
+        launchAgBtn = NSButton(title: InstallerI18n.tr("Mở Antigravity", "Launch Antigravity"), target: self, action: #selector(handleLaunchAgClick))
+        launchAgBtn.frame = NSRect(x: 304, y: 440, width: 148, height: 32); launchAgBtn.bezelStyle = .rounded; launchAgBtn.isHidden = true; launchAgBtn.isEnabled = false
         root.addSubview(launchAgBtn)
 
-        closeBtn = NSButton(
-            title: InstallerI18n.tr("Hủy", "Cancel"),
-            target: self,
-            action: #selector(handleCloseClick)
-        )
-        closeBtn.frame = NSRect(x: 460, y: 440, width: 108, height: 32)
-        closeBtn.bezelStyle = .rounded
-        closeBtn.keyEquivalent = "\u{1b}"
-        closeBtn.isEnabled = true
+        closeBtn = NSButton(title: InstallerI18n.tr("Hủy", "Cancel"), target: self, action: #selector(handleCloseClick))
+        closeBtn.frame = NSRect(x: 460, y: 440, width: 108, height: 32); closeBtn.bezelStyle = .rounded; closeBtn.keyEquivalent = "\u{1b}"; closeBtn.isEnabled = true
         root.addSubview(closeBtn)
 
-        win.center()
-        win.makeKeyAndOrderFront(nil)
-        NSApp.activate(ignoringOtherApps: true)
-        self.window = win
-
+        win.center(); win.makeKeyAndOrderFront(nil); NSApp.activate(ignoringOtherApps: true); self.window = win
         startInitialAction()
     }
 
-    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
-        return true
-    }
-
-    func windowShouldClose(_ sender: NSWindow) -> Bool {
-        return !busy
-    }
-
-    @objc private func handleLauncherToggle() {
-        opts.createLauncher = (launcherCheckbox.state == .on)
-        opts.explicitLauncherFlag = true
-    }
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { return true }
+    func windowShouldClose(_ sender: NSWindow) -> Bool { return !busy }
+    @objc private func handleLauncherToggle() { opts.createLauncher = (launcherCheckbox.state == .on); opts.explicitLauncherFlag = true }
 
     private func appendLog(_ msg: String) {
-        let df = DateFormatter()
-        df.dateFormat = "HH:mm:ss"
+        let df = DateFormatter(); df.dateFormat = "HH:mm:ss"
         let line = "[\(df.string(from: Date()))] \(msg)\n"
         DispatchQueue.main.async {
-            let attr = NSAttributedString(
-                string: line,
-                attributes: [
-                    .font: NSFont.monospacedSystemFont(ofSize: 11.5, weight: .regular),
-                    .foregroundColor: Self.srgb(41, 37, 36),
-                ]
-            )
-            self.logView.textStorage?.append(attr)
-            self.logView.scrollToEndOfDocument(nil)
+            let attr = NSAttributedString(string: line, attributes: [.font: NSFont.monospacedSystemFont(ofSize: 11.5, weight: .regular), .foregroundColor: Self.srgb(41, 37, 36)])
+            self.logView.textStorage?.append(attr); self.logView.scrollToEndOfDocument(nil)
         }
     }
 
     private func updateProgress(_ pct: Int, _ msg: String) {
         let clamped = Double(max(0, min(100, pct)))
-        DispatchQueue.main.async {
-            self.progressBar.doubleValue = clamped
-        }
+        DispatchQueue.main.async { self.progressBar.doubleValue = clamped }
         appendLog(msg)
     }
 
     private func setButtonsEnabled(_ enabled: Bool) {
-        uninstallBtn.isEnabled = enabled
-        openDirBtn.isEnabled = enabled
-        installBtn.isEnabled = enabled
-        launchAgBtn.isEnabled = enabled
-        closeBtn.isEnabled = enabled
-        launcherCheckbox.isEnabled = enabled
+        uninstallBtn.isEnabled = enabled; openDirBtn.isEnabled = enabled; installBtn.isEnabled = enabled
+        launchAgBtn.isEnabled = enabled; closeBtn.isEnabled = enabled; launcherCheckbox.isEnabled = enabled
     }
 
     private func startInitialAction() {
@@ -2562,8 +2435,8 @@ final class InstallerAppDelegate: NSObject, NSApplicationDelegate, NSWindowDeleg
                         "Existing AGY Prism Studio Installation Found")
                     self.statusHeadline.textColor = Self.srgb(28, 25, 23)
                     self.statusDetail.stringValue = InstallerI18n.tr(
-                        "Nhấp \"Cài lại / Nâng cấp\" để cập nhật giữ nguyên cấu hình, hoặc \"Gỡ & khôi phục\" để gỡ bỏ và khôi phục giao diện gốc.",
-                        "Click \"Reinstall / Upgrade\" to update while keeping your settings, or \"Uninstall & Restore\" to remove and restore the native UI.")
+                        "Nhấp \"Cài lại / Nâng cấp\" để cập nhật giữ nguyên cấu hình, hoặc \"Gỡ & Đặt lại\" để gỡ bỏ và khôi phục giao diện gốc.",
+                        "Click \"Reinstall / Upgrade\" to update while keeping your settings, or \"Uninstall & Reset\" to remove and restore the native UI.")
                     self.installBtn.title = InstallerI18n.tr("Cài lại / Nâng cấp", "Reinstall / Upgrade")
                 } else {
                     self.statusHeadline.stringValue = InstallerI18n.tr(
@@ -2608,111 +2481,57 @@ final class InstallerAppDelegate: NSObject, NSApplicationDelegate, NSWindowDeleg
                         "Detected Antigravity Desktop: \(appPath)"))
                 }
 
-                self.progressBar.doubleValue = 0
-                self.launchAgBtn.isHidden = true
-                self.installBtn.isHidden = false
-                self.installBtn.isEnabled = true
-                self.installBtn.keyEquivalent = "\r"
-                self.launcherCheckbox.isHidden = false
-                self.launcherCheckbox.isEnabled = true
-                self.uninstallBtn.isEnabled = alreadyInstalled
-                self.openDirBtn.isEnabled = hasDir
-                self.closeBtn.title = InstallerI18n.tr("Hủy", "Cancel")
-                self.closeBtn.keyEquivalent = "\u{1b}"
-                self.closeBtn.isEnabled = true
+                self.progressBar.doubleValue = 0; self.launchAgBtn.isHidden = true; self.installBtn.isHidden = false
+                self.installBtn.isEnabled = true; self.installBtn.keyEquivalent = "\r"; self.launcherCheckbox.isHidden = false
+                self.launcherCheckbox.isEnabled = true; self.uninstallBtn.isEnabled = alreadyInstalled; self.openDirBtn.isEnabled = hasDir
+                self.closeBtn.title = InstallerI18n.tr("Hủy", "Cancel"); self.closeBtn.keyEquivalent = "\u{1b}"; self.closeBtn.isEnabled = true
             }
         }
     }
 
-    @objc private func handleInstallClick() {
-        executeInstall()
-    }
+    @objc private func handleInstallClick() { executeInstall() }
 
     private func executeInstall() {
         if busy { return }
-        busy = true
-        opts.createLauncher = (launcherCheckbox.state == .on)
-        statusHeadline.stringValue = InstallerI18n.tr(
-            "Đang cài đặt và cấu hình Antigravity Desktop...",
-            "Installing and configuring Antigravity Desktop...")
+        busy = true; opts.createLauncher = (launcherCheckbox.state == .on)
+        statusHeadline.stringValue = InstallerI18n.tr("Đang cài đặt và cấu hình Antigravity Desktop...", "Installing and configuring Antigravity Desktop...")
         statusHeadline.textColor = Self.srgb(28, 25, 23)
-        statusDetail.stringValue = InstallerI18n.tr(
-            "Đang triển khai plugin cục bộ và Watcher nền, vui lòng chờ...",
-            "Deploying local plugin and background watcher, please wait...")
-        progressBar.doubleValue = 5
-        setButtonsEnabled(false)
+        statusDetail.stringValue = InstallerI18n.tr("Đang triển khai plugin cục bộ và Watcher nền, vui lòng chờ...", "Deploying local plugin and background watcher, please wait...")
+        progressBar.doubleValue = 5; setButtonsEnabled(false)
         DispatchQueue.global(qos: .userInitiated).async {
             do {
-                let res = try InstallerCore.runInstall(opts: self.opts) { pct, msg in
-                    self.updateProgress(pct, msg)
-                }
+                let res = try InstallerCore.runInstall(opts: self.opts) { pct, msg in self.updateProgress(pct, msg) }
                 DispatchQueue.main.async {
-                    self.activeInstallDir = res.installDir
-                    if !res.pluginDir.isEmpty { self.activePluginDir = res.pluginDir }
-                    self.antigravityApp = res.antigravityApp
-                    self.statusHeadline.stringValue = res.headline
-                    self.statusHeadline.textColor = Self.srgb(21, 128, 61)
-                    self.statusDetail.stringValue = res.detail
-                    self.metaLabel.stringValue = InstallerI18n.tr(
-                        "Cấu hình: \(res.configSummary)",
-                        "Config: \(res.configSummary)")
+                    self.activeInstallDir = res.installDir; if !res.pluginDir.isEmpty { self.activePluginDir = res.pluginDir }
+                    self.antigravityApp = res.antigravityApp; self.statusHeadline.stringValue = res.headline
+                    self.statusHeadline.textColor = Self.srgb(21, 128, 61); self.statusDetail.stringValue = res.detail
+                    self.metaLabel.stringValue = InstallerI18n.tr("Cấu hình: \(res.configSummary)", "Config: \(res.configSummary)")
                     self.openDirBtn.isEnabled = FileManager.default.fileExists(atPath: self.activePluginDir) || FileManager.default.fileExists(atPath: self.activeInstallDir)
-                    self.uninstallBtn.isEnabled = true
-                    self.launcherCheckbox.isEnabled = true
+                    self.uninstallBtn.isEnabled = true; self.launcherCheckbox.isEnabled = true
                     let showLaunch = (self.antigravityApp != nil && res.injectedPages.isEmpty && !res.bareHostDetected)
-                    self.launchAgBtn.isHidden = !showLaunch
-                    self.launchAgBtn.isEnabled = showLaunch
-                    self.installBtn.isHidden = showLaunch
-                    if !showLaunch {
-                        self.installBtn.title = InstallerI18n.tr("Cài đặt lại", "Reinstall")
-                        self.installBtn.isEnabled = true
-                        self.installBtn.keyEquivalent = ""
-                    }
-                    self.busy = false
-                    self.closeBtn.title = InstallerI18n.tr("Xong & Đóng", "Done & Close")
-                    self.closeBtn.keyEquivalent = "\r"
-                    self.closeBtn.isEnabled = true
+                    self.launchAgBtn.isHidden = !showLaunch; self.launchAgBtn.isEnabled = showLaunch; self.installBtn.isHidden = showLaunch
+                    if !showLaunch { self.installBtn.title = InstallerI18n.tr("Cài đặt lại", "Reinstall"); self.installBtn.isEnabled = true; self.installBtn.keyEquivalent = "" }
+                    self.busy = false; self.closeBtn.title = InstallerI18n.tr("Xong & Đóng", "Done & Close"); self.closeBtn.keyEquivalent = "\r"; self.closeBtn.isEnabled = true
 
                     let env = ProcessInfo.processInfo.environment
-                    if res.bareHostDetected &&
-                       !self.opts.silent &&
-                       !self.opts.noRelaunchPrompt &&
-                       env["PRISM_NO_RELAUNCH_PROMPT"] != "1" &&
-                       env["AG_PRISM_NO_RELAUNCH_PROMPT"] != "1",
+                    if res.bareHostDetected && !self.opts.silent && !self.opts.noRelaunchPrompt && env["PRISM_NO_RELAUNCH_PROMPT"] != "1" && env["AG_PRISM_NO_RELAUNCH_PROMPT"] != "1",
                        let bare = CdpHelper.findBareAntigravityMainProcess() {
                         let alert = NSAlert()
-                        alert.messageText = InstallerStrings.bareRelaunchPromptTitle()
-                        alert.informativeText = InstallerStrings.bareRelaunchPromptMessage()
-                        alert.alertStyle = .informational
-                        alert.addButton(withTitle: InstallerI18n.tr("Mở lại ngay", "Relaunch Now"))
-                        alert.addButton(withTitle: InstallerI18n.tr("Để sau", "Later"))
+                        alert.messageText = InstallerStrings.bareRelaunchPromptTitle(); alert.informativeText = InstallerStrings.bareRelaunchPromptMessage()
+                        alert.alertStyle = .informational; alert.addButton(withTitle: InstallerI18n.tr("Mở lại ngay", "Relaunch Now")); alert.addButton(withTitle: InstallerI18n.tr("Để sau", "Later"))
                         let confirmed = (alert.runModal() == .alertFirstButtonReturn)
-                        CdpHelper.recordPromptedForHost(
-                            pid: bare.pid,
-                            startTimeMs: bare.startTimeMs,
-                            decision: confirmed ? "yes" : "no",
-                            installDir: res.installDir,
-                            pluginDir: res.pluginDir
-                        )
+                        CdpHelper.recordPromptedForHost(pid: bare.pid, startTimeMs: bare.startTimeMs, decision: confirmed ? "yes" : "no", installDir: res.installDir, pluginDir: res.pluginDir)
                         if confirmed {
-                            self.busy = true
-                            self.closeBtn.isEnabled = false
-                            self.statusHeadline.stringValue = InstallerI18n.tr(
-                                "Đang mở lại Antigravity kèm cờ cổng cầu nối CDP...",
-                                "Relaunching Antigravity with optical bridge flag...")
+                            self.busy = true; self.closeBtn.isEnabled = false
+                            self.statusHeadline.stringValue = InstallerI18n.tr("Đang mở lại Antigravity kèm cờ cổng cầu nối CDP...", "Relaunching Antigravity with optical bridge flag...")
                             DispatchQueue.global(qos: .userInitiated).async {
-                                let ok = CdpHelper.relaunchAntigravityWithCdp(host: bare, waitExitMs: 15000) { m in
-                                    self.appendLog(m)
-                                }
+                                let ok = CdpHelper.relaunchAntigravityWithCdp(host: bare, waitExitMs: 15000) { m in self.appendLog(m) }
                                 if ok {
                                     for _ in 0..<24 {
-                                        if let newPort = CdpHelper.readPort(overridePort: nil) {
+                                        if CdpHelper.readPort(overridePort: self.opts.cdpPort) != nil {
                                             if !self.opts.noNativeDaemon && res.nativePluginDeployed {
-                                                _ = CdpHelper.ensureNativeDaemonRunning(
-                                                    pluginDir: res.pluginDir,
-                                                    cdpPort: newPort,
-                                                    preferredApp: res.antigravityApp
-                                                ) { m in self.appendLog(m) }
+                                                // Pass only explicit CLI override port (nil normally), never ephemeral port.
+                                                _ = CdpHelper.ensureNativeDaemonRunning(pluginDir: res.pluginDir, explicitOverridePort: self.opts.cdpPort, preferredApp: res.antigravityApp) { m in self.appendLog(m) }
                                             }
                                             break
                                         }
@@ -2721,38 +2540,22 @@ final class InstallerAppDelegate: NSObject, NSApplicationDelegate, NSWindowDeleg
                                 }
                                 DispatchQueue.main.async {
                                     if ok {
-                                        self.statusHeadline.stringValue = InstallerI18n.tr(
-                                            "Đã cài đặt! Đã mở lại và kích hoạt Antigravity",
-                                            "Installed! Antigravity relaunched and activated")
-                                        self.statusDetail.stringValue = InstallerI18n.tr(
-                                            "Đã mở lại Antigravity với --remote-debugging-port=0 và kích hoạt plugin cục bộ cùng daemon nền.",
-                                            "Relaunched Antigravity with --remote-debugging-port=0 and activated the local plugin and background daemon.")
+                                        self.statusHeadline.stringValue = InstallerI18n.tr("Đã cài đặt! Đã mở lại và kích hoạt Antigravity", "Installed! Antigravity relaunched and activated")
+                                        self.statusDetail.stringValue = InstallerI18n.tr("Đã mở lại Antigravity với --remote-debugging-port=0 và kích hoạt plugin cục bộ cùng daemon nền.", "Relaunched Antigravity with --remote-debugging-port=0 and activated the local plugin and background daemon.")
                                     }
-                                    self.busy = false
-                                    self.closeBtn.isEnabled = true
+                                    self.busy = false; self.closeBtn.isEnabled = true
                                 }
                             }
                         }
                     }
                 }
             } catch {
-                self.appendLog(InstallerI18n.tr(
-                    "[✗] Lỗi: \(error.localizedDescription)",
-                    "[✗] Error: \(error.localizedDescription)"))
+                self.appendLog(InstallerI18n.tr("[✗] Lỗi: \(error.localizedDescription)", "[✗] Error: \(error.localizedDescription)"))
                 DispatchQueue.main.async {
-                    self.statusHeadline.stringValue = InstallerI18n.tr("Cài đặt thất bại", "Installation Failed")
-                    self.statusHeadline.textColor = Self.srgb(185, 28, 28)
-                    self.statusDetail.stringValue = error.localizedDescription
-                    self.launchAgBtn.isHidden = true
-                    self.installBtn.isHidden = false
-                    self.installBtn.title = InstallerI18n.tr("Thử cài lại", "Retry Install")
-                    self.installBtn.isEnabled = true
-                    self.installBtn.keyEquivalent = "\r"
-                    self.launcherCheckbox.isEnabled = true
-                    self.busy = false
-                    self.closeBtn.title = InstallerI18n.tr("Đóng", "Close")
-                    self.closeBtn.keyEquivalent = "\u{1b}"
-                    self.closeBtn.isEnabled = true
+                    self.statusHeadline.stringValue = InstallerI18n.tr("Cài đặt thất bại", "Installation Failed"); self.statusHeadline.textColor = Self.srgb(185, 28, 28)
+                    self.statusDetail.stringValue = error.localizedDescription; self.launchAgBtn.isHidden = true; self.installBtn.isHidden = false
+                    self.installBtn.title = InstallerI18n.tr("Thử cài lại", "Retry Install"); self.installBtn.isEnabled = true; self.installBtn.keyEquivalent = "\r"
+                    self.launcherCheckbox.isEnabled = true; self.busy = false; self.closeBtn.title = InstallerI18n.tr("Đóng", "Close"); self.closeBtn.keyEquivalent = "\u{1b}"; self.closeBtn.isEnabled = true
                 }
             }
         }
@@ -2761,52 +2564,26 @@ final class InstallerAppDelegate: NSObject, NSApplicationDelegate, NSWindowDeleg
     @objc private func handleUninstallClick() {
         let alert = NSAlert()
         alert.messageText = InstallerI18n.tr("Gỡ cài đặt & khôi phục giao diện gốc", "Uninstall & Restore Native UI")
-        alert.informativeText = InstallerI18n.tr(
-            "Xác nhận gỡ cài đặt AGY Prism Studio, dừng các tiến trình nền và khôi phục ngay giao diện gốc Antigravity?",
-            "Confirm uninstalling AGY Prism Studio, stopping background processes, and immediately restoring the native Antigravity UI?")
-        alert.alertStyle = .warning
-        alert.addButton(withTitle: InstallerI18n.tr("Gỡ cài đặt", "Uninstall"))
-        alert.addButton(withTitle: InstallerI18n.tr("Hủy", "Cancel"))
-        if alert.runModal() == .alertFirstButtonReturn {
-            executeUninstall()
-        }
+        alert.informativeText = InstallerI18n.tr("Xác nhận gỡ cài đặt AGY Prism Studio, dừng các tiến trình nền và khôi phục ngay giao diện gốc Antigravity?", "Confirm uninstalling AGY Prism Studio, stopping background processes, and immediately restoring the native Antigravity UI?")
+        alert.alertStyle = .warning; alert.addButton(withTitle: InstallerI18n.tr("Gỡ cài đặt", "Uninstall")); alert.addButton(withTitle: InstallerI18n.tr("Hủy", "Cancel"))
+        if alert.runModal() == .alertFirstButtonReturn { executeUninstall() }
     }
 
     private func executeUninstall() {
         if busy { return }
         busy = true
-        statusHeadline.stringValue = InstallerI18n.tr(
-            "Đang gỡ AGY Prism Studio và khôi phục giao diện gốc...",
-            "Uninstalling AGY Prism Studio and restoring native UI...")
+        statusHeadline.stringValue = InstallerI18n.tr("Đang gỡ AGY Prism Studio và khôi phục giao diện gốc...", "Uninstalling AGY Prism Studio and restoring native UI...")
         statusHeadline.textColor = Self.srgb(28, 25, 23)
-        statusDetail.stringValue = InstallerI18n.tr(
-            "Đang dừng tiến trình nền và dọn tệp plugin, vui lòng chờ...",
-            "Stopping background processes and cleaning up plugin files, please wait...")
-        progressBar.doubleValue = 5
-        setButtonsEnabled(false)
+        statusDetail.stringValue = InstallerI18n.tr("Đang dừng tiến trình nền và dọn tệp plugin, vui lòng chờ...", "Stopping background processes and cleaning up plugin files, please wait...")
+        progressBar.doubleValue = 5; setButtonsEnabled(false)
         DispatchQueue.global(qos: .userInitiated).async {
-            let res = InstallerCore.runUninstall(opts: self.opts) { pct, msg in
-                self.updateProgress(pct, msg)
-            }
+            let res = InstallerCore.runUninstall(opts: self.opts) { pct, msg in self.updateProgress(pct, msg) }
             DispatchQueue.main.async {
-                self.statusHeadline.stringValue = res.headline
-                self.statusHeadline.textColor = Self.srgb(3, 105, 161)
-                self.statusDetail.stringValue = res.detail
-                self.metaLabel.stringValue = InstallerI18n.tr(
-                    "Đã dọn thư mục: \(res.installDir)",
-                    "Cleaned directory: \(res.installDir)")
-                self.openDirBtn.isEnabled = false
-                self.uninstallBtn.isEnabled = false
-                self.launchAgBtn.isHidden = true
-                self.installBtn.isHidden = false
-                self.installBtn.title = InstallerI18n.tr("Cài đặt lại", "Reinstall")
-                self.installBtn.isEnabled = true
-                self.installBtn.keyEquivalent = ""
-                self.launcherCheckbox.isEnabled = true
-                self.busy = false
-                self.closeBtn.title = InstallerI18n.tr("Xong & Đóng", "Done & Close")
-                self.closeBtn.keyEquivalent = "\r"
-                self.closeBtn.isEnabled = true
+                self.statusHeadline.stringValue = res.headline; self.statusHeadline.textColor = Self.srgb(3, 105, 161); self.statusDetail.stringValue = res.detail
+                self.metaLabel.stringValue = InstallerI18n.tr("Đã dọn thư mục: \(res.installDir)", "Cleaned directory: \(res.installDir)")
+                self.openDirBtn.isEnabled = false; self.uninstallBtn.isEnabled = false; self.launchAgBtn.isHidden = true; self.installBtn.isHidden = false
+                self.installBtn.title = InstallerI18n.tr("Cài đặt lại", "Reinstall"); self.installBtn.isEnabled = true; self.installBtn.keyEquivalent = ""
+                self.launcherCheckbox.isEnabled = true; self.busy = false; self.closeBtn.title = InstallerI18n.tr("Xong & Đóng", "Done & Close"); self.closeBtn.keyEquivalent = "\r"; self.closeBtn.isEnabled = true
             }
         }
     }
@@ -2839,19 +2616,55 @@ final class InstallerAppDelegate: NSObject, NSApplicationDelegate, NSWindowDeleg
     }
 }
 
+func buildInstallerHelpText() -> String {
+    let rows: [(String, String, String)] = [
+        ("--silent, -s, /S", "Chạy ẩn không mở giao diện", "Run silently without GUI"),
+        ("--uninstall", "Gỡ cài đặt & khôi phục gốc", "Uninstall and restore native UI"),
+        ("--purge-data", "Xóa cấu hình, dữ liệu phụ trợ & cache telemetry khi gỡ", "Purge saved configs, sidecar data & telemetry cache on uninstall"),
+        ("--status", "In trạng thái hiện tại dạng JSON", "Print current status as JSON"),
+        ("--popup", "Hiện hộp thoại kết quả sau khi chạy ẩn", "Show result dialog after silent run"),
+        ("--no-autostart", "Bỏ qua LaunchAgent tự khởi động", "Skip LaunchAgent auto-start"),
+        ("--no-kill-legacy", "Không dừng Watcher Node cũ", "Do not stop legacy Node watchers"),
+        ("--no-native-daemon", "Không tự khởi chạy daemon cục bộ", "Do not auto-start local daemon"),
+        ("--no-relaunch-prompt", "Tắt nhắc mở lại Antigravity kèm CDP", "Disable Antigravity CDP relaunch prompt"),
+        ("--auto-relaunch / --no-auto-relaunch", "Bật/tắt tự mở lại khi khởi chạy trần", "Toggle cold-start bare-launch relaunch"),
+        ("--create-launcher / --no-launcher", "Tạo/bỏ qua Antigravity Prism.app", "Create/skip Antigravity Prism.app"),
+        ("--launcher-dir <dir>", "Thư mục lưu Antigravity Prism.app", "Custom dir for Antigravity Prism.app"),
+        ("--install-dir <dir>", "Thư mục cho tệp Watcher nền", "Custom dir for background watcher"),
+        ("--plugin-dir <dir>", "Thư mục cho plugin cục bộ", "Custom dir for local plugin"),
+        ("--cdp-port <port>", "Ghi đè cổng gỡ lỗi CDP", "Override CDP debug port"),
+        ("--lang <vi|en>", "Đặt ngôn ngữ UI/log", "Set UI/log language"),
+        ("--out <file>", "Ghi đầu ra vào tệp", "Write output to file"),
+        ("--help, -h", "Hiển thị trợ giúp này", "Show this help message"),
+    ]
+    var out = InstallerI18n.tr(
+        "Trình cài đặt AGY Prism Studio cho macOS\nCách dùng: agy-prism-studio-installer [tùy chọn]\n\nTùy chọn:\n",
+        "AGY Prism Studio Installer for macOS\nUsage: agy-prism-studio-installer [options]\n\nOptions:\n")
+    for (f, vi, en) in rows { out += "  \(f)  \(InstallerI18n.tr(vi, en))\n" }
+    return out
+}
+
+func showInstallerAlertPopup(_ title: String, _ detail: String, critical: Bool = false) {
+    let app = NSApplication.shared
+    app.setActivationPolicy(.accessory)
+    let alert = NSAlert()
+    if critical { alert.alertStyle = .critical }
+    alert.messageText = title
+    alert.informativeText = detail
+    alert.runModal()
+}
+
 func parseInstallerArgs(_ args: [String]) -> InstallerOptions {
     let opts = InstallerOptions()
     var i = 1
     while i < args.count {
         let a = args[i]
-        if a.hasPrefix("-psn_") {
-            i += 1
-            continue
-        }
+        if a.hasPrefix("-psn_") { i += 1; continue }
         if a == "--uninstall" { opts.uninstall = true }
         else if a == "--silent" || a == "/S" || a == "-s" { opts.silent = true }
         else if a == "--popup" { opts.popup = true }
         else if a == "--status" { opts.statusOnly = true }
+        else if a == "--help" || a == "-h" { opts.showHelp = true }
         else if a == "--no-autostart" { opts.noAutostart = true }
         else if a == "--no-kill-legacy" { opts.noKillLegacy = true }
         else if a == "--no-native-daemon" { opts.noNativeDaemon = true }
@@ -2859,35 +2672,14 @@ func parseInstallerArgs(_ args: [String]) -> InstallerOptions {
         else if a == "--auto-relaunch" { opts.noAutoRelaunch = false }
         else if a == "--no-auto-relaunch" { opts.noAutoRelaunch = true }
         else if a == "--purge-data" { opts.purgeData = true }
-        else if a == "--create-launcher" {
-            opts.createLauncher = true
-            opts.explicitLauncherFlag = true
-        }
-        else if a == "--no-launcher" {
-            opts.createLauncher = false
-            opts.explicitLauncherFlag = true
-        }
-        else if a == "--launcher-dir" && i + 1 < args.count {
-            i += 1
-            opts.launcherDir = args[i]
-            opts.explicitLauncherFlag = true
-        }
-        else if a == "--lang" && i + 1 < args.count {
-            i += 1
-            opts.lang = args[i]
-            InstallerI18n.setExplicitLanguage(args[i])
-        }
-        else if a.hasPrefix("--lang=") {
-            let val = String(a.dropFirst("--lang=".count))
-            opts.lang = val
-            InstallerI18n.setExplicitLanguage(val)
-        }
+        else if a == "--create-launcher" { opts.createLauncher = true; opts.explicitLauncherFlag = true }
+        else if a == "--no-launcher" { opts.createLauncher = false; opts.explicitLauncherFlag = true }
+        else if a == "--launcher-dir" && i + 1 < args.count { i += 1; opts.launcherDir = args[i]; opts.explicitLauncherFlag = true }
+        else if a == "--lang" && i + 1 < args.count { i += 1; opts.lang = args[i]; InstallerI18n.setExplicitLanguage(args[i]) }
+        else if a.hasPrefix("--lang=") { let v = String(a.dropFirst(7)); opts.lang = v; InstallerI18n.setExplicitLanguage(v) }
         else if a == "--install-dir" && i + 1 < args.count { i += 1; opts.installDir = args[i] }
         else if a == "--plugin-dir" && i + 1 < args.count { i += 1; opts.pluginDir = args[i] }
-        else if a == "--cdp-port" && i + 1 < args.count {
-            i += 1
-            if let p = Int(args[i]), p > 0 { opts.cdpPort = p }
-        }
+        else if a == "--cdp-port" && i + 1 < args.count { i += 1; if let p = Int(args[i]), p > 0 { opts.cdpPort = p } }
         else if a == "--out" && i + 1 < args.count { i += 1; opts.outFile = args[i] }
         i += 1
     }
@@ -2897,18 +2689,11 @@ func parseInstallerArgs(_ args: [String]) -> InstallerOptions {
 func writeOperationOutFile(_ outFile: String?, res: OperationResult) {
     guard let outFile = outFile, !outFile.isEmpty else { return }
     let d: [String: JsonValue] = [
-        "ok": .bool(res.ok),
-        "mode": .string(res.mode),
-        "headline": .string(res.headline),
-        "detail": .string(res.detail),
-        "installDir": .string(res.installDir),
-        "pluginDir": .string(res.pluginDir),
-        "nativePluginDeployed": .bool(res.nativePluginDeployed),
-        "nativeDaemonStarted": .bool(res.nativeDaemonStarted),
-        "bareHostDetected": .bool(res.bareHostDetected),
-        "launcherCreated": .bool(res.launcherCreated),
-        "launcherRemoved": .bool(res.launcherRemoved),
-        "launcherPath": res.launcherPath.map { .string($0) } ?? .null,
+        "ok": .bool(res.ok), "mode": .string(res.mode), "headline": .string(res.headline), "detail": .string(res.detail),
+        "installDir": .string(res.installDir), "pluginDir": .string(res.pluginDir),
+        "nativePluginDeployed": .bool(res.nativePluginDeployed), "nativeDaemonStarted": .bool(res.nativeDaemonStarted),
+        "bareHostDetected": .bool(res.bareHostDetected), "launcherCreated": .bool(res.launcherCreated),
+        "launcherRemoved": .bool(res.launcherRemoved), "launcherPath": res.launcherPath.map { .string($0) } ?? .null,
         "antigravityApp": res.antigravityApp.map { .string($0) } ?? .null,
         "antigravityVersion": res.antigravityVersion.map { .string($0) } ?? .null,
         "cdpPort": res.cdpPort.map { .int(Int64($0)) } ?? .null,
@@ -2923,6 +2708,18 @@ func writeOperationOutFile(_ outFile: String?, res: OperationResult) {
 func runInstallerMain() -> Int32 {
     let opts = parseInstallerArgs(CommandLine.arguments)
 
+    if opts.showHelp {
+        let helpText = buildInstallerHelpText()
+        if let outFile = opts.outFile, !outFile.isEmpty { try? helpText.write(toFile: outFile, atomically: true, encoding: .utf8) }
+        else { print(helpText, terminator: "") }
+        if opts.popup {
+            showInstallerAlertPopup(
+                InstallerI18n.tr("Trợ giúp Trình cài đặt AGY Prism Studio", "AGY Prism Studio Installer Help"),
+                helpText)
+        }
+        return 0
+    }
+
     if opts.statusOnly {
         let rawDir = (opts.installDir?.isEmpty == false) ? opts.installDir! : InstallerCore.getDefaultInstallDir()
         let dir = URL(fileURLWithPath: rawDir).standardizedFileURL.path
@@ -2932,12 +2729,14 @@ func runInstallerMain() -> Int32 {
         let watcherPath = (dir as NSString).appendingPathComponent(InstallerCore.watcherExeName)
         let launcherPath = InstallerCore.resolveLauncherAppPath(opts: opts)
         let fm = FileManager.default
+        let installedVer = InstallerCore.readInstalledVersion(pluginDir: pluginDir, installDir: dir)
         let st: [String: JsonValue] = [
             "installed": .bool(fm.fileExists(atPath: dir) && fm.fileExists(atPath: watcherPath)),
-            "installDir": .string(dir),
-            "pluginDir": .string(pluginDir),
+            "version": installedVer.map { .string($0) } ?? .null,
+            "installDir": .string(dir), "pluginDir": .string(pluginDir),
             "nativePluginInstalled": .bool(!pluginDir.isEmpty && fm.fileExists(atPath: (pluginDir as NSString).appendingPathComponent("plugin.json"))),
             "nativeDaemonAlive": .bool(!pluginDir.isEmpty && CdpHelper.isNativeDaemonAlive(pluginDir: pluginDir)),
+            "watcherAlive": .bool(InstallerCore.isWatcherAliveInDir(dir)),
             "launchAgent": .bool(fm.fileExists(atPath: InstallerCore.getLaunchAgentPlistPath())),
             "launcherInstalled": .bool(InstallerCore.isManagedLauncherBundle(at: launcherPath)),
             "launcherPath": .string(launcherPath),
@@ -2945,53 +2744,29 @@ func runInstallerMain() -> Int32 {
             "antigravityVersion": ag.version.map { .string($0) } ?? .null,
             "antigravityRunning": .bool(ag.isRunning),
             "cdpPort": port.map { .int(Int64($0)) } ?? .null,
+            "uiLang": .string(InstallerI18n.currentLanguage),
         ]
         let json = MiniJson.stringify(.object(st), pretty: true) + "\n"
-        if let outFile = opts.outFile, !outFile.isEmpty {
-            try? json.write(toFile: outFile, atomically: true, encoding: .utf8)
-        } else {
-            print(json, terminator: "")
-        }
+        if let outFile = opts.outFile, !outFile.isEmpty { try? json.write(toFile: outFile, atomically: true, encoding: .utf8) }
+        else { print(json, terminator: "") }
         return 0
     }
 
     if opts.silent {
         do {
-            let res = opts.uninstall
-                ? InstallerCore.runUninstall(opts: opts, progress: nil)
-                : try InstallerCore.runInstall(opts: opts, progress: nil)
+            let res = opts.uninstall ? InstallerCore.runUninstall(opts: opts, progress: nil) : try InstallerCore.runInstall(opts: opts, progress: nil)
             writeOperationOutFile(opts.outFile, res: res)
-            if opts.popup {
-                let app = NSApplication.shared
-                app.setActivationPolicy(.accessory)
-                let alert = NSAlert()
-                alert.messageText = res.headline
-                alert.informativeText = res.detail
-                alert.runModal()
-            }
+            if opts.popup { showInstallerAlertPopup(res.headline, res.detail) }
             return res.ok ? 0 : 1
         } catch {
             if let outFile = opts.outFile, !outFile.isEmpty {
-                let errObj: [String: JsonValue] = [
-                    "ok": .bool(false),
-                    "error": .string(error.localizedDescription),
-                    "errorType": .string(String(describing: type(of: error))),
-                ]
-                let text = MiniJson.stringify(.object(errObj), pretty: true) + "\n"
-                try? text.write(toFile: outFile, atomically: true, encoding: .utf8)
-            } else {
-                _ = fputs("[AGY Prism Studio Installer] Error: \(error.localizedDescription)\n", stderr)
-            }
+                let errObj: [String: JsonValue] = ["ok": .bool(false), "error": .string(error.localizedDescription), "errorType": .string(String(describing: type(of: error)))]
+                try? (MiniJson.stringify(.object(errObj), pretty: true) + "\n").write(toFile: outFile, atomically: true, encoding: .utf8)
+            } else { _ = fputs("[AGY Prism Studio Installer] Error: \(error.localizedDescription)\n", stderr) }
             if opts.popup {
-                let app = NSApplication.shared
-                app.setActivationPolicy(.accessory)
-                let alert = NSAlert()
-                alert.alertStyle = .critical
-                alert.messageText = InstallerI18n.tr(
-                    "Thao tác AGY Prism Studio thất bại",
-                    "AGY Prism Studio Operation Failed")
-                alert.informativeText = error.localizedDescription
-                alert.runModal()
+                showInstallerAlertPopup(
+                    InstallerI18n.tr("Thao tác AGY Prism Studio thất bại", "AGY Prism Studio Operation Failed"),
+                    error.localizedDescription, critical: true)
             }
             return 1
         }

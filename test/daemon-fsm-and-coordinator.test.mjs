@@ -122,22 +122,19 @@ function makeMinimalDaemon({
   daemon.injectExpr = injectExpr;
   daemon.omniExpr = '';
   daemon.sidebarExpr = '';
-  daemon.hostI18nExpr = '';
-  daemon.thoughtExpr = '';
   daemon.inlineDiffExpr = '';
   daemon.wallpaperExpr = '';
   daemon.suggesterExpr = '';
   daemon.periodicPickerExpr = '';
   daemon.mascotExpr = '';
   daemon.homeStudioExpr = '';
+  daemon.rippleEngineExpr = '';
   daemon.settingsExpr = '';
   daemon.telemetryExpr = '';
   daemon.effortSliderExpr = '';
   daemon.workbenchEnhancerExpr = '';
   daemon.contextMenuExpr = '';
   daemon.sessions = new Map();
-  daemon.swarmSessions = new Map();
-  daemon._swarmAttaching = new Set();
   daemon.ignoredTargets = new Map();
   daemon._configSeq = 0;
   daemon._broadcastRunning = false;
@@ -155,8 +152,6 @@ function makeMinimalDaemon({
     ...cdp.DEFAULT_CONFIG,
     omniModule: 'off',
     sidebarStudio: 'off',
-    hostLocalization: 'off',
-    thoughtTranslate: 'off',
     inlineDiff: 'off',
     wallpaper: 'off',
     promptSuggester: 'off',
@@ -178,14 +173,13 @@ function makeMinimalDaemon({
     reconcileConfigAliases: cdp.reconcileConfigAliases,
     shouldEnableOmni: () => false,
     shouldEnableSidebarStudio: () => false,
-    shouldEnableHostI18n: () => false,
-    shouldEnableThought: () => false,
     shouldEnableInlineDiff: () => false,
     shouldEnableWallpaper: () => false,
     shouldEnableSuggester: () => false,
     shouldEnablePeriodicPicker: () => false,
     shouldEnableMascot: () => false,
     shouldEnableHomeStudio: () => false,
+    shouldEnableRippleEngine: () => false,
     shouldEnableTelemetry: () => false,
     shouldEnableEffortSlider: () => false,
     shouldEnableWorkbenchEnhancer: () => false,
@@ -225,7 +219,6 @@ test('FSM 1: Per-Window Entry FSM caps deferred AWAITING_DOM retries <= 3, halts
         prismAttr: '',
         hasPrism: false,
         hasRepoBridge: false,
-        hasThoughtBridge: false,
         hasUsageBridge: false,
       };
     },
@@ -280,24 +273,23 @@ test('FSM 2: Per-Channel circuit breaker trips to cooldown after 3 consecutive f
       ...cdp.DEFAULT_CONFIG,
       omniModule: 'off',
       sidebarStudio: 'off',
-      hostLocalization: 'off',
-      thoughtTranslate: 'on',
       inlineDiff: 'off',
       wallpaper: 'off',
       promptSuggester: 'off',
       periodicModelPicker: 'off',
-      mascot: 'off',
+      mascot: 'crab',
       homeLayout: 'default',
     },
   });
-  daemon.cdp.shouldEnableThought = () => true;
-  daemon.thoughtExpr = '/* THOUGHT_FAIL_EXPR */';
+  daemon.cdp.shouldEnableMascot = () => true;
+  daemon._hasMascotFile = () => true;
+  daemon.mascotExpr = '/* MASCOT_FAIL_EXPR */';
 
-  let thoughtEvalCount = 0;
+  let mascotEvalCount = 0;
   const { entry } = makeMockEntry({
     evalHandler: async (expr) => {
-      if (expr === daemon.thoughtExpr) {
-        thoughtEvalCount += 1;
+      if (expr === daemon.mascotExpr) {
+        mascotEvalCount += 1;
         return { ok: false };
       }
       return {
@@ -308,50 +300,48 @@ test('FSM 2: Per-Channel circuit breaker trips to cooldown after 3 consecutive f
         prismAttr: cdp.PLUGIN_VERSION,
         hasPrism: true,
         hasRepoBridge: true,
-        hasThoughtBridge: true,
         hasUsageBridge: true,
-        hasThought: false,
-        hasThoughtSettingsUi: false,
+        hasMascot: false,
         codeHash: daemon.codeHash,
       };
     },
   });
   entry.sidebarHostVerified = true;
   entry.fsmState = ENTRY_FSM_STATES.HEALTHY_BACKOFF;
-  entry.thoughtScriptId = 'th-script-1';
+  entry.mascotScriptId = 'ms-script-1';
 
   // 3 consecutive failures automatically trip circuit-breaker cooldown
   for (let i = 1; i <= CHANNEL_CIRCUIT_FAIL_THRESHOLD; i += 1) {
     await daemon.verifyAndHealEntry(entry, true);
-    const st = getChannelState(entry, 'thought');
+    const st = getChannelState(entry, 'mascot');
     assert.equal(st.failCount, i);
   }
-  const trippedState = getChannelState(entry, 'thought');
-  assert.equal(thoughtEvalCount, 3);
+  const trippedState = getChannelState(entry, 'mascot');
+  assert.equal(mascotEvalCount, 3);
   assert.equal(trippedState.status, CHANNEL_FSM_STATES.COOLDOWN);
   assert.ok(trippedState.cooldownUntil > Date.now());
-  assert.equal(isChannelInCooldown(entry, 'thought'), true);
+  assert.equal(isChannelInCooldown(entry, 'mascot'), true);
 
   // Repeated verifyAndHealEntry during cooldown: skips tripped channel (0 new evaluates) while healthyStreak advances normally
   await daemon.verifyAndHealEntry(entry, true);
   await daemon.verifyAndHealEntry(entry, true);
-  assert.equal(thoughtEvalCount, 3, 'Circuit-broken channel must be skipped during cooldown');
+  assert.equal(mascotEvalCount, 3, 'Circuit-broken channel must be skipped during cooldown');
   assert.ok(entry.healthyStreak >= 2, 'Single tripped channel must NOT stall whole-window healthyStreak backoff');
 
   // Verify config change or document navigation resets the circuit breaker immediately
   resetAllChannelCircuits(entry);
-  assert.equal(isChannelInCooldown(entry, 'thought'), false);
-  assert.equal(getChannelState(entry, 'thought').failCount, 0);
-  assert.equal(getChannelState(entry, 'thought').status, CHANNEL_FSM_STATES.OFF);
+  assert.equal(isChannelInCooldown(entry, 'mascot'), false);
+  assert.equal(getChannelState(entry, 'mascot').failCount, 0);
+  assert.equal(getChannelState(entry, 'mascot').status, CHANNEL_FSM_STATES.OFF);
 
   // Trip circuit breaker again and verify document navigation also resets it
-  recordChannelFailure(entry, 'thought');
-  recordChannelFailure(entry, 'thought');
-  recordChannelFailure(entry, 'thought');
-  assert.equal(isChannelInCooldown(entry, 'thought'), true);
+  recordChannelFailure(entry, 'mascot');
+  recordChannelFailure(entry, 'mascot');
+  recordChannelFailure(entry, 'mascot');
+  assert.equal(isChannelInCooldown(entry, 'mascot'), true);
   entry.sidebarDocument += 1;
   resetEntryForNewDocument(entry);
-  assert.equal(isChannelInCooldown(entry, 'thought'), false);
+  assert.equal(isChannelInCooldown(entry, 'mascot'), false);
 });
 
 test('FSM 3: SHA-256 config fingerprint suppresses delayed self-write echoes (100ms & 3000ms) while catching fast external edits (<50ms)', async () => {
@@ -520,8 +510,6 @@ test('FSM 5: broadcastConfigRefresh converges all windows cleanly without half-t
     language: 'zh-CN',
     omniModule: 'off',
     sidebarStudio: 'off',
-    hostLocalization: 'off',
-    thoughtTranslate: 'off',
     inlineDiff: 'off',
     wallpaper: 'off',
     promptSuggester: 'off',
@@ -591,7 +579,7 @@ test('FSM 5: broadcastConfigRefresh converges all windows cleanly without half-t
   assert.equal(entryB._configConvergenceDirty, false);
 });
 
-test('Security & Facade: isTrustedHostContext enforces fail-closed host boundaries & main.mjs facade preserves all 36 legacy exports + CHANNEL_REGISTRY', () => {
+test('Security & Facade: isTrustedHostContext enforces fail-closed host boundaries & main.mjs facade preserves all 34 active exports + CHANNEL_REGISTRY', () => {
   const ctxMeta = { frameId: 'MAIN_F', isDefault: true, type: 'default' };
   const isoMeta = { frameId: 'MAIN_F', isDefault: false, type: 'isolated' };
   const subMeta = { frameId: 'SUB_F', isDefault: true, type: 'default' };
@@ -616,18 +604,16 @@ test('Security & Facade: isTrustedHostContext enforces fail-closed host boundari
   entry.sidebarHostVerified = false;
   assert.equal(isTrustedHostContext(entry, 10, 3), false, 'unverified host must fail-closed');
 
-  // Verify thin sidecars/daemon/main.mjs facade re-exports all 36 named exports 100%
+  // Verify thin sidecars/daemon/main.mjs facade re-exports all 34 active named exports (OmniServer is lazily imported on demand)
   const expectedLegacyExports = [
     'DAEMON_SHUTDOWN_SIGNALS',
     'INLINE_DIFF_BINDING',
     'METRICS_BINDING',
     'OMNI_BINDING',
-    'OmniServer',
     'PrismDaemon',
     'REPO_BINDING',
     'SIDEBAR_BINDING',
     'SUGGESTER_BINDING',
-    'THOUGHT_BINDING',
     'USAGE_BINDING',
     'WALLPAPER_BINDING',
     'copyUpdatedRuntimeFromRepo',
@@ -792,14 +778,14 @@ test('Phase 4B True Microkernel: PrismDaemon composes 4 isolated subsystems (0 p
   assert.equal(daemon2.periodicPickerExpr, '');
 });
 
-test('Phase 4D: all 16 channel builders wrap execution in structured try/catch error boundaries without throwing into host', () => {
+test('Phase 4D: all 15 channel builders wrap execution in structured try/catch error boundaries without throwing into host', () => {
   const allEnabledCfg = {
     ...cdp.DEFAULT_CONFIG,
     omniModule: 'on',
     sidebarStudio: 'on',
-    hostLocalization: 'on',
-    language: 'zh-CN',
-    thoughtTranslate: 'ai',
+    wallpaperModule: 'on',
+    suggesterModule: 'on',
+    language: 'vi',
     periodicModelPicker: 'on',
     mascot: 'crab',
     homeLayout: 'studio',
@@ -814,8 +800,9 @@ test('Phase 4D: all 16 channel builders wrap execution in structured try/catch e
     const expr = ch._buildForReport(allEnabledCfg, { noDiskCache: true });
     assert.ok(typeof expr === 'string' && expr.length > 0, `Channel ${ch.id} must build non-empty expression`);
     assert.doesNotThrow(() => new vm.Script(expr), `Channel ${ch.id} expression with error boundary must parse cleanly`);
-    assert.ok(
-      expr.includes(`status: 'error', channel: '${ch.id}'`),
+    assert.match(
+      expr,
+      new RegExp(`status:\\s*'error',\\s*channel:\\s*'${ch.id}'`),
       `Channel ${ch.id} expression must declare structured error boundary with channel: '${ch.id}'`
     );
 
@@ -846,20 +833,16 @@ test('Phase 4D: all 16 channel builders wrap execution in structured try/catch e
       get getState() { throw bomb; },
     };
     const hostileWin = {
-      location: ch.id === 'swarmI18n'
-        ? { protocol: 'plugin:', hostname: 'swarm--swarm_board-1', pathname: '/', port: '', username: '', password: '' }
-        : { href: 'vscode-file://vscode-app/workbench.html' },
+      location: { href: 'vscode-file://vscode-app/workbench.html' },
       document: hostileDoc,
-      __agPrism: { getState: () => ({ cfg: { sidebarStudio: 'on', omniModule: 'on', thoughtTranslate: 'ai', homeLayout: 'studio', mascot: 'crab', telemetryModule: 'on', effortSliderModule: 'on', workbenchEnhancer: 'on', contextMenu: true, periodicModelPicker: 'on', hostLocalization: 'on', projectPartitions: 'on', language: 'zh-CN' } }) },
+      __agPrism: { getState: () => ({ cfg: { sidebarStudio: 'on', omniModule: 'on', wallpaperModule: 'on', suggesterModule: 'on', homeLayout: 'studio', mascot: 'crab', telemetryModule: 'on', effortSliderModule: 'on', workbenchEnhancer: 'on', contextMenu: true, periodicModelPicker: 'on', projectPartitions: 'on', language: 'vi' } }) },
       __agPrismOmni: trapExisting,
       __agPrismSidebar: trapExisting,
       __agPrismInlineDiff: trapExisting,
-      __agPrismHostI18n: trapExisting,
-      __agPrismSwarmI18n: trapExisting,
       __agPrismWallpaper: trapExisting,
       __agPrismPeriodicPicker: trapExisting,
       __agPrismHomeStudioPanel: trapExisting,
-      __agPrismThought: trapExisting,
+      __agPrismRippleEngine: trapExisting,
       __agPrismSettingsPanel: trapExisting,
       __agDualMascotRig: trapExisting,
       __agPrismSuggester: trapExisting,
@@ -913,7 +896,7 @@ test('Phase 4D: session-fsm records sanitized lastError/lastFailAt/lastStage and
     evalHandler: async () => ({
       ok: false,
       status: 'error',
-      channel: 'thought',
+      channel: 'mascot',
       error: `Boom with ${fakeSecret} in ${os.homedir()}/foo`,
       stack: `Error: Boom\n  at mount (${os.homedir()}/foo:1:1)`,
     }),
@@ -926,19 +909,19 @@ test('Phase 4D: session-fsm records sanitized lastError/lastFailAt/lastStage and
     redact: (s) => String(s || '').replace(fakeSecret, '***REDACTED***'),
     log: (m) => logs.push(m),
   };
-  const thoughtSpec = cdp.findChannel('thought');
-  await healSingleChannelOnEntry(fakeOrch, healEntry, thoughtSpec, { ...cdp.DEFAULT_CONFIG, thoughtTranslate: 'ai' }, null, {
+  const mascotSpec = cdp.findChannel('mascot');
+  await healSingleChannelOnEntry(fakeOrch, healEntry, mascotSpec, { ...cdp.DEFAULT_CONFIG, mascot: 'crab' }, null, {
     forceEval: true,
     now: t0 + 1000,
   });
-  const thState = getChannelState(healEntry, 'thought');
-  assert.equal(thState.failCount, 1);
-  assert.equal(thState.lastStage, 'heal');
-  assert.equal(thState.lastFailAt, t0 + 1000);
-  assert.equal(thState.lastError.includes(fakeSecret), false);
-  assert.ok(thState.lastError.includes('Boom'));
+  const msState = getChannelState(healEntry, 'mascot');
+  assert.equal(msState.failCount, 1);
+  assert.equal(msState.lastStage, 'heal');
+  assert.equal(msState.lastFailAt, t0 + 1000);
+  assert.equal(msState.lastError.includes(fakeSecret), false);
+  assert.ok(msState.lastError.includes('Boom'));
   assert.equal(logs.length, 1, 'Structured channel crash must emit diagnostic log line');
-  assert.ok(logs[0].includes('thought') && logs[0].includes('[heal]'));
+  assert.ok(logs[0].includes('mascot') && logs[0].includes('[heal]'));
   assert.equal(logs[0].includes(fakeSecret), false);
 });
 
@@ -1070,7 +1053,6 @@ test('Session heal: probe timeout backs off without closing live session until 3
         prismAttr: cdp.PLUGIN_VERSION,
         hasPrism: true,
         hasRepoBridge: true,
-        hasThoughtBridge: true,
         hasUsageBridge: true,
         codeHash: daemon.codeHash,
       };
@@ -1162,4 +1144,52 @@ test('readCliPollIntervalMs parses valid integer pollIntervalMs within [500, 600
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }
+});
+
+test('Phase 4 Waves 1.3 & 1.4: request-mascot-stage RPC delivers WebGL2 mascot stage on demand and Ch1 eliminates runtime :is() expander', async () => {
+  const daemon = new PrismDaemon({
+    rootDir: ROOT_DIR,
+    bundleCachePath: false,
+    silent: true,
+    enableAutoUpdateTimer: false,
+    enableStorageGuardTimer: false,
+  });
+  const evalCalls = [];
+  const fakeEntry = {
+    pageId: 'P-MASCOT-STAGE',
+    sidebarHostVerified: true,
+    sidebarDocument: 1,
+    sidebarVerifiedDocument: 1,
+    sidebarHostContextId: 7,
+    mainFrameId: 'F-MAIN',
+    hasFrameTree: true,
+    contextFrames: new Map([[7, { isDefault: true, type: 'default', frameId: 'F-MAIN', docGen: 1 }]]),
+    session: {
+      closed: false,
+      send: async (method, params) => {
+        evalCalls.push({ method, params });
+        if (params.expression.includes('__agOctopathStageWebGL')) {
+          return { result: { value: { ok: true, codeHash: 'stageHash42' } } };
+        }
+        return { result: { value: undefined } };
+      },
+    },
+  };
+
+  await daemon.handleBindingCall(fakeEntry, {
+    name: '__agPrismRepoCall',
+    payload: JSON.stringify({ id: 91, action: 'request-mascot-stage' }),
+    executionContextId: 7,
+  });
+
+  const stageEval = evalCalls.find((c) => c.method === 'Runtime.evaluate' && c.params.expression.includes('__agOctopathStageWebGL'));
+  assert.ok(stageEval, 'request-mascot-stage must evaluate mascot stage bundle into page');
+  assert.equal(stageEval.params.contextId, 7);
+  const resolveEval = evalCalls.find((c) => c.method === 'Runtime.evaluate' && c.params.expression.includes('__agPrismRepoBridge.resolve(91'));
+  assert.ok(resolveEval, 'request-mascot-stage must resolve __agPrismRepoBridge Promise');
+  assert.ok(resolveEval.params.expression.includes('"stageHash42"'));
+
+  // Compile-time :is() expansion: Ch1 wrapper has zero runtime :is() expansion loop
+  const ch1Tpl = fs.readFileSync(path.join(ROOT_DIR, 'src', 'compiler', 'ch1-templates.cjs'), 'utf8');
+  assert.equal(ch1Tpl.includes("includes(':is(')"), false, 'ch1-templates.cjs must not ship runtime :is() parser');
 });

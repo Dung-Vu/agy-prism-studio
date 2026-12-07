@@ -7,7 +7,7 @@ using System.Threading.Tasks;
 namespace AgyClaudeStyle
 {
     /// <summary>
-    /// Precompiled static Ch13-Ch16 runtime channel fallback loader for native Windows Watcher.
+    /// Precompiled static runtime channel fallback loader (Ch13-Ch16, Ch18) for native Windows Watcher.
     /// Reads precompiled expressions from runtime-channels/&lt;id&gt;.js gated by config.json without concatenating JS.
     /// </summary>
     public static class RuntimeChannelFallback
@@ -17,7 +17,8 @@ namespace AgyClaudeStyle
             "telemetry",
             "effortSlider",
             "workbenchEnhancer",
-            "contextMenu"
+            "contextMenu",
+            "rippleEngine"
         };
 
         private static bool IsOffValue(object val)
@@ -75,6 +76,24 @@ namespace AgyClaudeStyle
             {
                 if (reconciled.TryGetValue("contextMenu", out val)) return !IsOffValue(val);
                 return true;
+            }
+            if (string.Equals(channelId, "rippleEngine", StringComparison.Ordinal))
+            {
+                string homeLayout = GetLowerString(reconciled, "homeLayout");
+                bool homeRippleOff = reconciled.TryGetValue("homeRipple", out val) && IsOffValue(val);
+                bool homeGlowOff = reconciled.TryGetValue("homeGlow", out val) && IsOffValue(val);
+                bool homeOn = homeLayout != "off" && (!homeRippleOff || !homeGlowOff);
+                string convRipple = GetLowerString(reconciled, "convRipple");
+                bool convRippleOn = !string.IsNullOrEmpty(convRipple) && convRipple != "off" && convRipple != "false";
+                object ambientVal;
+                bool hasAmbient = reconciled.TryGetValue("ambientIntensity", out ambientVal);
+                string ambientStr = GetLowerString(reconciled, "ambientIntensity");
+                bool ambientZero = ambientStr == "0" ||
+                    (hasAmbient && ((ambientVal is int && (int)ambientVal == 0) ||
+                                    (ambientVal is long && (long)ambientVal == 0L) ||
+                                    (ambientVal is double && (double)ambientVal == 0.0)));
+                bool ambientOn = !(hasAmbient && IsOffValue(ambientVal)) && !ambientZero;
+                return homeOn || convRippleOn || ambientOn;
             }
             return false;
         }

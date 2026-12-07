@@ -1,11 +1,10 @@
 // AGY Prism Studio update check, Git hot-sync & repo action coordinator (Tier 1)
 import fs from 'node:fs';
 import path from 'node:path';
-import { isBlockedUncPath } from '../../vendor/omni-viewer/omni-server.mjs';
 import { RELEASES_PAGE_URL } from '../../sidecars/daemon/update-service.mjs';
 import { sanitizeSecretText } from '../../sidecars/daemon/redact.mjs';
 import { copyUpdatedRuntimeFromRepo } from '../platform/repo-sync.cjs';
-import { PKG_VERSION } from './constants.mjs';
+import { PKG_VERSION, isBlockedUncPath } from './constants.mjs';
 import { execGit, sanitizeGitRemoteUrl } from './fs-atomic.mjs';
 
 export function resolveGitRepoDir(upd) {

@@ -160,15 +160,19 @@ test('Issue #98 + #101 Schema contract: defaults, validators, maxLength=160, and
   assert.equal(cdp.DEFAULT_CONFIG.codeFontCustom, '');
 
   assert.equal(cdp.VALIDATORS.ignoreReducedMotion, 'boolean');
-  assert.deepEqual(cdp.VALIDATORS.chatFont, ['default', 'system-sans', 'noto-sans', 'inter', 'harmony', 'custom']);
+  assert.deepEqual(cdp.VALIDATORS.chatFont, ['default', 'system-sans', 'noto-sans', 'inter', 'custom']);
   assert.equal(cdp.VALIDATORS.chatFontCustom, 'string');
   assert.deepEqual(cdp.VALIDATORS.codeFont, ['default', 'jetbrains', 'cascadia', 'sfmono', 'custom']);
   assert.equal(cdp.VALIDATORS.codeFontCustom, 'string');
 
   assert.equal(cdp.validateConfigEntry('ignoreReducedMotion', true), true);
   assert.equal(cdp.validateConfigEntry('ignoreReducedMotion', false), true);
-  assert.equal(cdp.validateConfigEntry('chatFont', 'harmony'), true);
+  assert.equal(cdp.validateConfigEntry('chatFont', 'noto-sans'), true);
+  assert.equal(cdp.validateConfigEntry('chatFont', 'harmony'), false);
   assert.equal(cdp.validateConfigEntry('chatFont', 'custom'), true);
+  assert.equal(fontCustomizer.CHAT_FONT_PRESETS.harmony, undefined);
+  assert.ok(fontCustomizer.CHAT_FONT_PRESETS['noto-sans'].startsWith("'Noto Sans'"));
+  assert.equal(/PingFang SC|Hiragino Sans GB|Microsoft YaHei UI|HarmonyOS|MiSans/.test(fontCustomizer.DEFAULT_CHAT_FALLBACK + fontCustomizer.CHAT_FONT_PRESETS['system-sans'] + fontCustomizer.CHAT_FONT_PRESETS['noto-sans'] + fontCustomizer.CHAT_FONT_PRESETS.inter), false);
   assert.equal(cdp.validateConfigEntry('chatFont', 'comic-invalid'), false);
   assert.equal(cdp.validateConfigEntry('codeFont', 'custom'), true);
   assert.equal(cdp.validateConfigEntry('chatFontCustom', 'LXGW WenKai, Inter'), true);

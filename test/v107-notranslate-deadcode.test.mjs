@@ -340,12 +340,10 @@ function createDomEnv() {
   return { doc, docEl, head, body, win, createElement };
 }
 
-test('1) Source audit: all 5 target modules contain the 5 anti-translation exemption attributes and preserve data-ag-no-i18n', () => {
+test('1) Source audit: all 3 target modules contain the 5 anti-translation exemption attributes and preserve data-ag-no-i18n', () => {
   const files = [
     'home-studio-panel.js',
     'host-workbench-enhancer.js',
-    'vendor/thought-translator/thought-client.js',
-    'vendor/thought-translator/thought-settings-ui.js',
     'vendor/sidebar-studio/sidebar-client.js',
   ];
   for (const rel of files) {
@@ -355,7 +353,7 @@ test('1) Source audit: all 5 target modules contain the 5 anti-translation exemp
     }
   }
   // Ensure pre-existing data-ag-no-i18n was preserved
-  for (const rel of ['home-studio-panel.js', 'host-workbench-enhancer.js', 'vendor/thought-translator/thought-client.js']) {
+  for (const rel of ['home-studio-panel.js', 'host-workbench-enhancer.js']) {
     const src = fs.readFileSync(path.join(ROOT, rel), 'utf8');
     assert.ok(src.includes('data-ag-no-i18n'), `${rel} must preserve data-ag-no-i18n`);
   }
@@ -470,108 +468,6 @@ test('3) host-workbench-enhancer.js marks fold button and nav outline popover on
     assertHostUntaggedNoTranslate(navRail, 'host conversation-navigator');
   } finally {
     ctl.destroy();
-  }
-});
-
-test('4) thought-client.js & thought-settings-ui.js mark owned UI roots/badges/buttons/errors only and leave host thought panel untouched', async () => {
-  const clientSrc = fs.readFileSync(path.join(ROOT, 'vendor', 'thought-translator', 'thought-client.js'), 'utf8');
-  const settingsUiSrc = fs.readFileSync(path.join(ROOT, 'vendor', 'thought-translator', 'thought-settings-ui.js'), 'utf8');
-
-  const env = createDomEnv();
-  const uiSandbox = {
-    window: env.win,
-    document: env.doc,
-    globalThis: null,
-    console,
-    URL,
-    setTimeout,
-    clearTimeout,
-  };
-  uiSandbox.globalThis = uiSandbox;
-  vm.runInNewContext(settingsUiSrc, uiSandbox);
-  const { box } = uiSandbox.__agPrismThoughtSettingsUi.createThoughtAiConfigBox({
-    mkEl: (tag, cls) => {
-      const e = env.createElement(tag);
-      if (cls) e.className = cls;
-      return e;
-    },
-    btnClass: 'btn',
-    getMode: () => 'ai',
-  });
-  assertHasAllNoTranslateAttrs(box, 'thought-settings-ui prism-thought-ai-config');
-
-  let failMode = true;
-  const triggerBtn = env.createElement('button', { 'data-testid': 'thinking-collapsible-trigger', 'aria-expanded': 'true' });
-  triggerBtn.textContent = 'Thought for 3s';
-  const panelDiv = env.createElement('div');
-  const rawPara = env.createElement('p');
-  rawPara.textContent = 'Analyzing architecture trade-offs and checking translation boundaries carefully.';
-  panelDiv.appendChild(rawPara);
-  env.body.appendChild(triggerBtn);
-  env.body.appendChild(panelDiv);
-
-  const sandbox = {
-    window: env.win,
-    document: env.doc,
-    globalThis: null,
-    console,
-    setTimeout,
-    clearTimeout,
-    requestAnimationFrame: env.win.requestAnimationFrame,
-    cancelAnimationFrame: env.win.cancelAnimationFrame,
-    MutationObserver: class { observe() {} disconnect() {} },
-    IntersectionObserver: class { observe() {} disconnect() {} },
-    __agPrismThoughtBridge: {
-      call: async ({ action }) => (action === 'get-cache' ? { ok: true, stylePreset: 'technical', entries: {} } : { ok: true }),
-      translateStream: async (_opts, onPartial) => {
-        if (failMode) return { ok: false, error: 'network_error' };
-        const txt = 'Đã hoàn tất đánh giá kiến trúc và kiểm tra ranh giới dịch thuật.';
-        if (onPartial) onPartial(txt);
-        return { ok: true, text: txt, engine: 'machine', fallback: true };
-      },
-    },
-  };
-  sandbox.globalThis = sandbox;
-  sandbox.window.__agPrismThoughtBridge = sandbox.__agPrismThoughtBridge;
-
-  vm.runInNewContext(clientSrc, sandbox);
-  const api = sandbox.__agPrismThought;
-  assert.ok(api);
-
-  try {
-    api.sync({ thoughtTranslate: 'ai', thoughtTrigger: 'expand' });
-    await new Promise((r) => setTimeout(r, 150));
-
-    const errBar = panelDiv.querySelector('.ag-prism-thought-error-bar');
-    const retryBtn = panelDiv.querySelector('.ag-prism-thought-retry-btn');
-    assertHasAllNoTranslateAttrs(errBar, 'thought-client .ag-prism-thought-error-bar');
-    assertHasAllNoTranslateAttrs(retryBtn, 'thought-client .ag-prism-thought-retry-btn');
-    assertHostUntaggedNoTranslate(panelDiv, 'host failed thought panel');
-
-    failMode = false;
-    retryBtn.click();
-    await new Promise((r) => setTimeout(r, 150));
-
-    const ov = panelDiv.querySelector('.ag-prism-thought-overlay');
-    const bodyEl = ov?.querySelector('.ag-prism-thought-body');
-    const fb = ov?.querySelector('.ag-prism-thought-fallback-badge');
-    const rb = ov?.querySelector('.ag-prism-thought-retranslate-btn');
-    const tb = ov?.querySelector('.ag-prism-thought-raw-toggle');
-
-    assertHasAllNoTranslateAttrs(ov, 'thought-client .ag-prism-thought-overlay');
-    assert.equal(ov.getAttribute('data-ag-no-i18n'), '');
-    assertHasAllNoTranslateAttrs(bodyEl, 'thought-client .ag-prism-thought-body');
-    assert.equal(bodyEl.getAttribute('data-ag-no-i18n'), '');
-    assertHasAllNoTranslateAttrs(fb, 'thought-client .ag-prism-thought-fallback-badge');
-    assertHasAllNoTranslateAttrs(rb, 'thought-client .ag-prism-thought-retranslate-btn');
-    assertHasAllNoTranslateAttrs(tb, 'thought-client .ag-prism-thought-raw-toggle');
-
-    // Host panel and host trigger button must NOT be tagged
-    assertHostUntaggedNoTranslate(panelDiv, 'host thought panel');
-    assertHostUntaggedNoTranslate(triggerBtn, 'host thinking-collapsible-trigger');
-    assertHostUntaggedNoTranslate(env.docEl, 'documentElement');
-  } finally {
-    api.destroy();
   }
 });
 

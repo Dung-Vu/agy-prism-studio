@@ -276,8 +276,9 @@ function createSettingsStageHarness() {
   win.globalThis = win;
   doc.defaultView = win;
 
-  const src = fs.readFileSync(path.join(ROOT, 'settings-panel.js'), 'utf8');
-  vm.runInNewContext(src, win);
+  for (const rel of ['vendor/clawd-mascot/mascot-fallback-art.js', 'vendor/clawd-mascot/mascot-casting-stage.js', 'settings-panel.js']) {
+    vm.runInNewContext(fs.readFileSync(path.join(ROOT, rel), 'utf8'), win);
+  }
 
   return {
     api: win.__agPrismSettingsPanel,

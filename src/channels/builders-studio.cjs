@@ -12,7 +12,9 @@ const {
 const { reconcileConfigAliases } = require('../config/schema.cjs');
 const { resolveBundleCachePathOption } = require('../compiler/cache-validate.cjs');
 const { minifyEmbeddedCssTemplate } = require('../compiler/js-serializer.cjs');
+const { minifyEmbeddedGlslTemplates } = require('../compiler/part-preprocess.cjs');
 const { minifySingleSource } = require('../compiler/js-string-pool.cjs');
+const { HOME_STUDIO_UI_KEYS, buildDeferredChannelUiSliceExpr } = require('../compiler/ch1-templates.cjs');
 const { CHANNEL_MAIN_FRAME_HOST_GUARD } = require('./host-guard.cjs');
 const {
   PERIODIC_PICKER_MODULE_FILES,
@@ -22,36 +24,111 @@ const {
 
 const PERIODIC_PICKER_ALL_GLOBALS_STR =
   '__agPrismPeriodicPicker,__agPrismPeriodicPickerFactory,__prismPickerMode,' +
-  '__agPeriodic2dStyle,__agPeriodic2dView,__agPeriodic2dPicker,__agPeriodicI18n9Loc,' +
+  '__agPeriodic2dStyle,__agPeriodic2dView,__agPeriodic2dPicker,' +
   '__agPrismKeyboard3D,__agPrismPeriodicKeyboard3D,__agPrismOledScreen,__agPrismGrainAssets,' +
   '__agPeriodicAudioFx,__agPeriodicModelCatalog,__agPeriodicHostBridge,__agPeriodicOrchLiveBadge,__agPeriodicBentoUi,' +
   '__agPeriodicPbrGrainAssets,__agPeriodicOledScreen,__agPeriodicKeyboard3D';
 
-function normalizeChannelLocale(raw, detectSystemUiLocale) {
-  const s0 = String(raw || 'auto').trim().toLowerCase().replace(/_/g, '-');
-  const eff =
-    !s0 || s0 === 'auto'
-      ? String((typeof detectSystemUiLocale === 'function' ? detectSystemUiLocale() : '') || '')
-          .trim()
-          .split(/[.@]/)[0]
-          .toLowerCase()
-          .replace(/_/g, '-')
-      : s0;
-  if (
-    eff === 'vi' ||
-    eff.startsWith('vi-') ||
-    eff === 'vietnamese' ||
-    eff === 'tieng viet' ||
-    eff === 'tieng-viet' ||
-    eff === 'tiếng việt' ||
-    eff === 'tiếng-việt'
-  ) {
-    return 'vi';
-  }
-  return 'en';
-}
-
 function createStudioChannelBuilders({ rootDir, readConfig, detectSystemUiLocale, bundleCache }) {
+  function readCompiledMascotStageAssets(opts = null) {
+    const baseDir = path.join(rootDir, 'vendor', 'clawd-mascot');
+    const fallbackArtPath = path.join(baseDir, 'mascot-fallback-art.js');
+    const castingStagePath = path.join(baseDir, 'mascot-casting-stage.js');
+    const atlasPath = path.join(baseDir, 'tavern-atlas-data.js');
+    const stageGlPath = path.join(baseDir, 'octopath-stage-webgl.js');
+    if (!fs.existsSync(atlasPath) || !fs.existsSync(stageGlPath)) {
+      return { sig: '', minRuntime: '', codeHash: '', hasCastingStage: false };
+    }
+    const hasFallbackArt = fs.existsSync(fallbackArtPath);
+    const hasCastingStage = fs.existsSync(castingStagePath);
+    const sigParts = [
+      hasFallbackArt ? getFileSig(fallbackArtPath) : '0',
+      hasCastingStage ? getFileSig(castingStagePath) : '0',
+      getFileSig(atlasPath),
+      getFileSig(stageGlPath),
+    ];
+    const sig = sigParts.join('|');
+    const cachePath = resolveBundleCachePathOption(opts);
+    const curMem = bundleCache.getChannelMemCache('mascotStage');
+    if (!cachePath && curMem && curMem.sig === sig && curMem.codeHash) {
+      return { ...curMem, hasCastingStage };
+    }
+    const fileEntries = [];
+    if (hasFallbackArt) fileEntries.push({ rel: 'vendor/clawd-mascot/mascot-fallback-art.js', fullPath: fallbackArtPath });
+    if (hasCastingStage) fileEntries.push({ rel: 'vendor/clawd-mascot/mascot-casting-stage.js', fullPath: castingStagePath });
+    fileEntries.push(
+      { rel: 'vendor/clawd-mascot/tavern-atlas-data.js', fullPath: atlasPath },
+      { rel: 'vendor/clawd-mascot/octopath-stage-webgl.js', fullPath: stageGlPath }
+    );
+    const extraTag = `stage:${hasFallbackArt ? 1 : 0}:${hasCastingStage ? 1 : 0}`;
+    const res = bundleCache.resolveChannelAssetsWithDiskCache({
+      channelName: 'mascotStage',
+      sig,
+      fileEntries,
+      extraTag,
+      opts,
+      compileFn: () => {
+        const parts = [];
+        if (hasFallbackArt) parts.push(minifySingleSource(fs.readFileSync(fallbackArtPath, 'utf8'), { allowMemberProps: false }));
+        if (hasCastingStage) parts.push(minifySingleSource(fs.readFileSync(castingStagePath, 'utf8'), { allowMemberProps: false }));
+        parts.push(
+          fs.readFileSync(atlasPath, 'utf8').trim(),
+          minifySingleSource(minifyEmbeddedGlslTemplates(fs.readFileSync(stageGlPath, 'utf8')), { allowMemberProps: false })
+        );
+        const minRuntime = parts.join(';\n');
+        const codeHash = computeHash(minRuntime);
+        return { minRuntime, codeHash };
+      },
+      toCacheEntry: (assets, sourceHash) => ({
+        sourceHash,
+        codeHash: assets.codeHash,
+        minRuntime: assets.minRuntime,
+        payloadSha256: sha256Text(`${assets.codeHash}\0${assets.minRuntime}`),
+        updatedAt: Date.now(),
+      }),
+      fromCacheEntry: (entry) => ({
+        minRuntime: entry.minRuntime,
+        codeHash: entry.codeHash,
+      }),
+    });
+    return { ...res, hasCastingStage };
+  }
+
+  // On-demand 3D WebGL2 obsidian tavern + casting stage loader (decoupled from Ch9 settings panel; disk-cached; loaded only on Mascot Showcase open)
+  function buildMascotStageChannelExpression(config = null, opts = null) {
+    const resolvedOpts = opts || (config && typeof config === 'object' ? config : null);
+    const { minRuntime, codeHash, hasCastingStage } = readCompiledMascotStageAssets(resolvedOpts);
+    if (!minRuntime || !codeHash) return '';
+    const hashJson = serializeJsonForEval(codeHash);
+    const requireStageUi = hasCastingStage ? 'true' : 'false';
+    return `(() => {
+  try {
+    try { if (window.self !== window.top) return { ok: false, status: 'skipped-subframe' }; } catch { return { ok: false, status: 'skipped-subframe' }; }
+    const targetHash = ${hashJson};
+    const existing = globalThis.__agOctopathStageWebGL || window.__agOctopathStageWebGL;
+    const existingAtlas = globalThis.__agOctopathTavernAtlas || window.__agOctopathTavernAtlas;
+    const existingStageUi = !${requireStageUi} || Boolean(globalThis.__agPrismMascotCastingStage || window.__agPrismMascotCastingStage);
+    if (existing && existingAtlas && existingStageUi && existing.__prismCodeHash === targetHash) {
+      return { ok: true, reused: true, codeHash: targetHash };
+    }
+    ${minRuntime};
+    try {
+      const stage = globalThis.__agOctopathStageWebGL || window.__agOctopathStageWebGL;
+      if (stage && typeof stage === 'object') { stage.__prismCodeHash = targetHash; window.__agOctopathStageWebGL = stage; }
+      const atlas = globalThis.__agOctopathTavernAtlas || window.__agOctopathTavernAtlas;
+      if (atlas && typeof atlas === 'object') window.__agOctopathTavernAtlas = atlas;
+      const fbArt = globalThis.__agPrismMascotFallbackArt || window.__agPrismMascotFallbackArt;
+      if (fbArt && typeof fbArt === 'object') window.__agPrismMascotFallbackArt = fbArt;
+      const castUi = globalThis.__agPrismMascotCastingStage || window.__agPrismMascotCastingStage;
+      if (castUi && typeof castUi === 'object') window.__agPrismMascotCastingStage = castUi;
+    } catch {}
+    return { ok: true, codeHash: targetHash };
+  } catch (err) {
+    return { ok: false, status: 'error', channel: 'mascotStage', error: String(err && err.message || err).slice(0, 300) };
+  }
+  })()`;
+  }
+
   function readCompiledWallpaperAssets(opts = null) {
     const clientPath = path.join(rootDir, 'vendor', 'wallpaper', 'wallpaper-client.js');
     const settingsUiPath = path.join(rootDir, 'vendor', 'wallpaper', 'wallpaper-settings-ui.js');
@@ -315,10 +392,9 @@ ${CHANNEL_MAIN_FRAME_HOST_GUARD}
   })()`;
   }
 
-  function readCompiledPeriodicPickerAssets(opts = null, mode = 'standard', targetLang = 'en') {
+  function readCompiledPeriodicPickerAssets(opts = null, mode = 'standard') {
     const resolvedMode = mode === 'keyboard3d' || mode === '3d' ? 'keyboard3d' : 'standard';
     const is3d = resolvedMode === 'keyboard3d';
-    const resolvedLang = is3d ? normalizeChannelLocale(targetLang, detectSystemUiLocale) : '';
     const moduleList = is3d ? PERIODIC_PICKER_MODULE_FILES : PERIODIC_PICKER_2D_MODULE_FILES;
     const entryFile = is3d ? 'periodic-picker.js' : 'periodic-2d-picker.js';
     const cacheChannelName = is3d ? 'periodicPicker' : 'periodicPicker2d';
@@ -328,14 +404,8 @@ ${CHANNEL_MAIN_FRAME_HOST_GUARD}
     if (!fs.existsSync(rtPath)) {
       return { sig: '', minRuntime: '', codeHash: '', mode: resolvedMode };
     }
-    const i18n9LocPath = is3d ? path.join(baseDir, 'periodic-i18n-9loc.js') : '';
-    const hasI18n9Loc = Boolean(i18n9LocPath && fs.existsSync(i18n9LocPath));
     const presentModules = [];
     const sigParts = [`mode:${resolvedMode}`];
-    if (is3d) {
-      sigParts.push(`lang:${resolvedLang}`);
-      sigParts.push(`i18n9:${hasI18n9Loc ? getFileSig(i18n9LocPath) : 'none'}`);
-    }
     for (const name of moduleList) {
       const filePath = path.join(baseDir, name);
       if (fs.existsSync(filePath)) {
@@ -356,14 +426,7 @@ ${CHANNEL_MAIN_FRAME_HOST_GUARD}
       fullPath: mod.filePath,
       name: mod.name,
     }));
-    if (hasI18n9Loc) {
-      fileEntries.push({
-        rel: 'vendor/periodic-picker/periodic-i18n-9loc.js',
-        fullPath: i18n9LocPath,
-        name: 'periodic-i18n-9loc.js',
-      });
-    }
-    const extraTag = `${resolvedMode}:${resolvedLang}:${presentModules.map((mod) => mod.name).join(',')}`;
+    const extraTag = `${resolvedMode}:${presentModules.map((mod) => mod.name).join(',')}`;
     return bundleCache.resolveChannelAssetsWithDiskCache({
       channelName: cacheChannelName,
       sig,
@@ -372,17 +435,7 @@ ${CHANNEL_MAIN_FRAME_HOST_GUARD}
       opts,
       compileFn: () => {
         const parts = [];
-        if (hasI18n9Loc) {
-          try {
-            delete require.cache[require.resolve(i18n9LocPath)];
-            const i18nMod = require(i18n9LocPath);
-            if (i18nMod && typeof i18nMod.sliceRuntimeScript === 'function') {
-              parts.push(i18nMod.sliceRuntimeScript(resolvedLang));
-            }
-          } catch {}
-        }
         for (const item of fileEntries) {
-          if (item.name === 'periodic-i18n-9loc.js') continue;
           const buf = Buffer.isBuffer(item.content) ? item.content : fs.readFileSync(item.fullPath);
           const allowMemberProps = PERIODIC_PICKER_DATA_ONLY_MODULES.has(item.name);
           const minPart = minifySingleSource(buf.toString('utf8'), { allowMemberProps });
@@ -407,14 +460,14 @@ ${CHANNEL_MAIN_FRAME_HOST_GUARD}
     });
   }
 
-  // Ch8 mode-conditioned on-demand bundle: standard packs 5 light 2D modules, keyboard3d packs 9 3D modules, off=''; supports seamless hot-swap
+  // Ch8 mode-conditioned on-demand bundle: standard packs 7 light 2D modules, keyboard3d packs 9 3D modules, off=''; supports seamless hot-swap
   function buildPeriodicPickerExpression(config = null, opts = null) {
     const cfg = config && typeof config === 'object' ? reconcileConfigAliases(config) : readConfig();
     const targetMode = resolvePeriodicPickerMode(cfg);
     if (targetMode === 'off') {
       return '';
     }
-    const { minRuntime, codeHash } = readCompiledPeriodicPickerAssets(opts, targetMode, cfg.language || cfg.lang || 'auto');
+    const { minRuntime, codeHash } = readCompiledPeriodicPickerAssets(opts, targetMode);
     if (!minRuntime || !codeHash) {
       return '';
     }
@@ -661,7 +714,9 @@ ${CHANNEL_MAIN_FRAME_HOST_GUARD}
       typeof config === 'object' &&
       ('cachePath' in config || 'noDiskCache' in config || 'deferCacheWrite' in config) &&
       !('homeLayout' in config) &&
-      !('homeMode' in config)
+      !('homeMode' in config) &&
+      !('language' in config) &&
+      !('lang' in config)
     ) {
       resolvedOpts = config;
       resolvedCfg = null;
@@ -675,12 +730,14 @@ ${CHANNEL_MAIN_FRAME_HOST_GUARD}
       return '';
     }
     const hashJson = serializeJsonForEval(codeHash);
-    return `(()=>{try{const targetHash = ${hashJson};${minRuntime}}catch(e){return { ok: false, status: 'error', channel: 'homeStudio', error: String(e&&e.message||e).slice(0,300), stack: String(e&&e.stack||'').slice(0,600) };}})()`;
+    const uiSliceExpr = buildDeferredChannelUiSliceExpr(rootDir, cfg, HOME_STUDIO_UI_KEYS, detectSystemUiLocale);
+    return `(()=>{try{const targetHash = ${hashJson};${uiSliceExpr}${minRuntime}}catch(e){return { ok: false, status: 'error', channel: 'homeStudio', error: String(e&&e.message||e).slice(0,300), stack: String(e&&e.stack||'').slice(0,600) };}})()`;
   }
 
   return {
     PERIODIC_PICKER_MODULE_FILES,
     PERIODIC_PICKER_2D_MODULE_FILES,
+    buildMascotStageChannelExpression,
     buildWallpaperExpression,
     shouldEnablePeriodicPicker,
     buildPeriodicPickerStubExpression,

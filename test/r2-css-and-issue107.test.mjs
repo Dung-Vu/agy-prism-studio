@@ -511,12 +511,9 @@ test('5. Chrome 152 native CSS Anchor Positioning (0 Forced Reflow), scroll-driv
   assert.equal(sbSliderLine.includes('will-change'), false, '.ag-prism-sb-slider must not set static will-change');
   assert.equal(subSliderLine.includes('will-change'), false, '.ag-prism-subslider must not set static will-change');
 
-  // 5c) style.css: scroll-driven top fade, expanded thought contain:layout style (no paint), static will-change & drop-shadow purge
+  // 5c) style.css: broken ag-cs-top-fade removed, expanded thought contain:layout style (no paint), static will-change & drop-shadow purge
   const styleCss = fs.readFileSync(path.join(ROOT, 'style.css'), 'utf8');
-  assert.ok(
-    styleCss.includes('@supports (animation-timeline:scroll()){html[data-ag-cs-style] [data-testid="conversation-view"]::before{opacity:0;animation:ag-cs-top-fade linear both;animation-timeline:scroll(nearest block);animation-range:0px 28px}}'),
-    'conversation-view top fade must upgrade to scroll-driven opacity animation'
-  );
+  assert.equal(styleCss.includes('ag-cs-top-fade'), false, 'Broken scroll-driven ag-cs-top-fade rule must stay removed');
   const thoughtExpLine = styleCss.split('\n').find((l) => l.includes('border-left:1px solid var(--ag-cs-thought-rule)')) || '';
   assert.ok(thoughtExpLine.includes('contain:layout style;') && !thoughtExpLine.includes('contain:layout style paint'), 'Expanded thinking block must use contain:layout style without paint');
   const lines = styleCss.split('\n');

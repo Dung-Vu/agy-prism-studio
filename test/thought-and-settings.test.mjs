@@ -282,60 +282,13 @@ test('mountOrSyncSettingsSection mounts all 27 settings (including omniModule, l
   delete globalThis.Blob;
 
   const state = settingsPanel.getDefaultSettingsPatch();
-  let viewSwitchedCalls = [];
-  let modeSwitchedCalls = [];
-  let reloadConfigCalls = 0;
-  let savedThoughtPayloads = [];
-  const mockSkPrefix = 'sk' + '-';
 
-  globalThis.__agPrismThoughtSettingsUi = {
-    createThoughtAiConfigBox({ mkEl, getMode }) {
-      const box = mkEl('div', 'mock-thought-ai-box');
-      box.setAttribute('data-testid', 'prism-thought-ai-config');
-      box.hidden = getMode() !== 'ai';
-      return {
-        box,
-        onViewSwitched: (v) => viewSwitchedCalls.push(v),
-        onModeSwitched: (m) => {
-          modeSwitchedCalls.push(m);
-          box.hidden = m !== 'ai';
-        },
-        reloadConfig: () => {
-          reloadConfigCalls++;
-        },
-        ensureLoaded: () => {},
-      };
-    },
-  };
-
-  win.__agPrismThought = {
-    getConfig: () =>
-      new Promise((resolve) =>
-        setTimeout(
-          () =>
-            resolve({
-              ok: true,
-              stylePreset: 'tech',
-              customPrompt: 'Preserve file links without ' + mockSkPrefix + 'SECRETKEY1234567890',
-              activeProfileId: 'p-local',
-              profiles: [{ id: 'p-local', name: 'Ollama', baseUrl: 'http://127.0.0.1:11434/v1', model: 'qwen2.5', apiKey: mockSkPrefix + 'PRIVATE999888777666' }],
-            }),
-          5
-        )
-      ),
-    saveConfig: (payload) => {
-      savedThoughtPayloads.push(payload);
-      return Promise.resolve({ ok: true });
-    },
-  };
-
-  const resolveTestLang = () => (state.language === 'auto' ? 'zh-CN' : state.language);
+  const resolveTestLang = () => (state.language === 'auto' ? 'vi' : state.language);
   const remountOrSync = () => {
     settingsPanel.mountOrSyncSettingsSection({
       version: '1.0.1',
       getLang: resolveTestLang,
       uiText: (l) => i18nLocales.getUiStrings(l),
-      isZh: () => { const l = resolveTestLang(); return l !== 'en' && l !== 'ja'; },
       i18nCore,
       formatSettingsSummary: (l, u) => `${l}:${state.palette}:${u.optLinkBuiltin}`,
       resolveSettingRowActiveValue: (k) => (k === 'language' ? resolveTestLang() : state[k]),
@@ -350,7 +303,6 @@ test('mountOrSyncSettingsSection mounts all 27 settings (including omniModule, l
         Object.assign(state, patch);
         if (patch.language && resolveTestLang() !== prevLang) remountOrSync();
       },
-      getThoughtTranslateMode: () => state.thoughtTranslate,
       handledGroupClicks: new WeakSet(),
       runSettingsGroupGlide: () => {},
       runGuardedMut: (fn) => fn(),
@@ -369,7 +321,7 @@ test('mountOrSyncSettingsSection mounts all 27 settings (including omniModule, l
     assert.equal(sec.getAttribute('data-agy-no-translate'), 'true');
     assert.equal(sec.getAttribute('data-antigravity-zh-skip'), '1');
     const allRows = sec.querySelectorAll('[data-ag-cs-row]');
-    assert.equal(allRows.length, 38, 'Must render all 38 setting rows');
+    assert.equal(allRows.length, 34, 'Must render all 34 setting rows');
     const interactionGrp = sec.querySelector('[data-ag-cs-group="interaction"]');
     const interactionRowKeys = interactionGrp.querySelectorAll('[data-ag-cs-row]').map((r) => r.getAttribute('data-ag-cs-row'));
     assert.ok(interactionRowKeys.includes('sidebarNavFold'), 'interaction group must include sidebarNavFold');
@@ -434,13 +386,13 @@ test('mountOrSyncSettingsSection mounts all 27 settings (including omniModule, l
     assert.equal(sec.querySelector('button[data-ag-cs-preset="ultra"]').getAttribute('data-active'), '1');
     assert.equal(sec.querySelector('button[data-ag-cs-preset="focus"]').getAttribute('data-active'), '0');
 
-    // 4. Async Export JSON awaits __agPrismThought.getConfig() Promise, normalizes 'tech' -> 'technical', strips secrets, and includes 34 keys
+    // 4. Export JSON serializes all 43 allowlisted settings keys and omits retired thought block
     const exportBtn = sec.querySelector('button[data-ag-cs-cfg-action="export"]');
     exportBtn.click();
     await new Promise((r) => setTimeout(r, 25));
     assert.equal(clipboardWrites.length, 1);
     const exportedObj = JSON.parse(clipboardWrites[0]);
-    assert.equal(Object.keys(exportedObj.settings).length, 47);
+    assert.equal(Object.keys(exportedObj.settings).length, 43);
     assert.equal(exportedObj.settings.homeGlow, true);
     assert.equal(exportedObj.settings.darkAura, 'balanced');
     assert.equal(exportedObj.settings.darkAuraStyle, 'prism');
@@ -451,19 +403,16 @@ test('mountOrSyncSettingsSection mounts all 27 settings (including omniModule, l
     assert.equal(exportedObj.settings.sidebarNavFold, 'off');
     assert.equal(exportedObj.settings.scrollBottomMotion, 'smooth');
     assert.equal(exportedObj.settings.updateChannel, 'stable');
-    assert.equal(exportedObj.settings.hostLocalization, 'auto');
+    assert.equal(exportedObj.settings.hostLocalization, undefined);
     assert.equal(exportedObj.settings.omniModule, 'on');
     assert.equal(exportedObj.settings.linkTarget, 'external');
     assert.equal(exportedObj.settings.sidebarStudio, 'on');
-    assert.equal(exportedObj.thought.stylePreset, 'technical');
-    assert.equal(clipboardWrites[0].includes('SECRETKEY123'), false);
-    assert.equal(clipboardWrites[0].includes('PRIVATE999'), false);
+    assert.equal(exportedObj.thought, undefined);
 
-    // 5. Cross-language Import JSON (zh-CN -> en) rebuilds panel, preserves green 'ok' status toast, and calls reloadConfig()
+    // 5. Cross-language Import JSON (vi -> en) rebuilds panel and preserves green 'ok' status toast
     const fileInput = sec.querySelector('input');
     const importPayload = JSON.stringify({
-      settings: { language: 'en', omniModule: 'off', linkTarget: 'builtin', thoughtTranslate: 'ai', thoughtView: 'bilingual' },
-      thought: { stylePreset: 'concise', customPrompt: 'Be concise' },
+      settings: { language: 'en', omniModule: 'off', linkTarget: 'builtin' },
     });
     fileInput.files = [{ text: () => Promise.resolve(importPayload) }];
     fileInput.dispatchEvent({ type: 'change' });
@@ -473,14 +422,16 @@ test('mountOrSyncSettingsSection mounts all 27 settings (including omniModule, l
     assert.equal(sec.getAttribute('data-ag-cs-lang'), 'en', 'Panel must rebuild in English');
     assert.equal(state.omniModule, 'off');
     assert.equal(state.linkTarget, 'builtin');
-    assert.ok(reloadConfigCalls >= 1, 'Import must trigger thoughtUiHandle.reloadConfig()');
-    assert.equal(savedThoughtPayloads.length, 1);
     const statusAfterImport = sec.querySelector('[data-ag-cs-cfg-status]');
     assert.equal(statusAfterImport.getAttribute('data-tone'), 'ok', 'Green toast must survive cross-language panel rebuild');
     assert.equal(statusAfterImport.textContent, i18nLocales.getUiStrings('en').cfgImportOk);
 
-    // 6. Cross-language Reset Defaults (en -> auto -> vi) restores defaults & preserves green 'ok' toast
-    sec.querySelector('button[data-ag-cs-cfg-action="reset"]').click();
+    // 6. Cross-language Reset Defaults (en -> auto -> vi) requires 2-step confirm, then restores defaults & preserves green 'ok' toast
+    const resetBtn = sec.querySelector('button[data-ag-cs-cfg-action="reset"]');
+    resetBtn.click();
+    assert.equal(resetBtn.getAttribute('data-confirm-armed'), '1', '1st click on Reset Defaults must arm 2-step confirmation');
+    assert.equal(state.language, 'en', '1st click on Reset Defaults must NOT reset settings yet');
+    resetBtn.click();
     sec = doc.getElementById(settingsPanel.SETTINGS_SEC_ID);
     assert.equal(state.language, 'vi');
     assert.equal(sec.getAttribute('data-ag-cs-lang'), 'vi');
@@ -521,7 +472,6 @@ test('mountOrSyncSettingsSection mounts all 27 settings (including omniModule, l
       assert.equal(linkTitle, i18nLocales.getUiStrings(lang).setLinkTargetTitle);
     }
   } finally {
-    delete globalThis.__agPrismThoughtSettingsUi;
     if (prevDoc === undefined) delete globalThis.document;
     else globalThis.document = prevDoc;
     if (prevWin === undefined) delete globalThis.window;
@@ -646,7 +596,7 @@ test('settings-panel lazy foldBody deferral on collapsed mount, memoized syncRoo
   const prevStorage = globalThis.localStorage;
 
   const { doc, win, storage } = createMockDomEnv('dark');
-  storage.removeItem('ag-prism:settings-open'); // initOpen === false (default collapsed)
+  storage.setItem('ag-prism:settings-open', '0'); // explicit collapsed preference -> initOpen === false
   const mainCss = doc.createElement('style');
   mainCss.id = 'ag-prism-css';
   doc.head.appendChild(mainCss);
@@ -680,7 +630,7 @@ test('settings-panel lazy foldBody deferral on collapsed mount, memoized syncRoo
 
   try {
     mountOrSync();
-    assert.equal(doc.getElementById('ag-prism-settings-v101-css'), null, 'Must skip extra <style> injection when #ag-prism-css is present');
+    assert.equal(Boolean(doc.getElementById('ag-prism-settings-v101-css')), false, 'Must skip extra <style> injection when #ag-prism-css is present');
 
     const sec = doc.getElementById(settingsPanel.SETTINGS_SEC_ID);
     const foldHead = sec.querySelector('[data-ag-cs-fold-toggle="1"]');
@@ -698,21 +648,20 @@ test('settings-panel lazy foldBody deferral on collapsed mount, memoized syncRoo
     assert.equal(foldBody.children.length, 0);
     assert.equal(matchCalls, 0);
 
-    // First click on foldHead lazily constructs all 38 rows and 6 groups
+    // First click on foldHead lazily constructs all 34 rows and 5 groups
     foldHead.click();
     assert.equal(sec.getAttribute('data-open'), '1');
     assert.equal(sec.getAttribute('data-body-built'), '1');
-    assert.equal(sec.querySelectorAll('[data-ag-cs-row]').length, 38);
-    assert.equal(sec.querySelectorAll('.ag-cs-settings-group').length, 6);
+    assert.equal(sec.querySelectorAll('[data-ag-cs-row]').length, 34);
+    assert.equal(sec.querySelectorAll('.ag-cs-settings-group').length, 5);
     assert.equal(sec.querySelector('button[data-ag-cs-repo-sync]')?.getAttribute('data-tone'), 'secondary');
     assert.equal(sec.querySelector('button[data-ag-cs-update-check]')?.getAttribute('data-tone'), null);
     assert.equal(sec.querySelector('button[data-ag-cs-archive-restart]')?.getAttribute('data-tone'), 'amber');
     assert.equal(sec.querySelector('button[data-ag-cs-storage-restore]')?.getAttribute('data-tone'), 'secondary');
     assert.equal(sec.querySelector('button[data-ag-cs-storage-archive]')?.getAttribute('data-tone'), 'secondary');
     assert.equal(sec.querySelector('button[data-ag-cs-gomemlimit-clear]')?.getAttribute('data-tone'), 'secondary');
-    assert.ok(sec.querySelector('.ag-cs-credit-top .ag-cs-credit-repo'), 'Credits cards must use 2-row top/meta structure');
-    assert.ok(sec.querySelector('.ag-cs-credit-meta'), 'Credits cards must include .ag-cs-credit-meta line');
-    assert.equal(sec.querySelector('.ag-cs-about-credits .shrink-0'), null, 'Credits cards must not use single-row shrink-0 layout');
+    assert.equal(sec.querySelector('.ag-cs-about-credits'), null, 'Static credits block must stay removed');
+    assert.equal(sec.querySelector('details.ag-cs-about-license'), null, 'Static GPL accordion must stay removed');
     const archRestartBtn = sec.querySelector('button[data-ag-cs-archive-restart]');
     const restoreBtn = sec.querySelector('button[data-ag-cs-storage-restore]');
     const archiveBtn = sec.querySelector('button[data-ag-cs-storage-archive]');
@@ -726,10 +675,9 @@ test('settings-panel lazy foldBody deferral on collapsed mount, memoized syncRoo
     assert.ok(ch9Style, 'Expanding settings body must inject Channel 9 settings CSS even when #ag-prism-css is present');
     assert.ok(ch9Style.textContent.includes('.ag-cs-settings-topdeck') && ch9Style.textContent.includes('.ag-cs-subtabs') && ch9Style.textContent.includes('.ag-cs-tone-dot'));
     assert.ok(ch9Style.textContent.includes('[data-tone="amber"]') && ch9Style.textContent.includes('#92400E'));
-    assert.ok(ch9Style.textContent.includes('.ag-cs-credit-top') && ch9Style.textContent.includes('max-height:280px'));
+    assert.ok(ch9Style.textContent.includes('max-height:280px'));
     assert.ok(ch9Style.textContent.includes('.ag-cs-thought-cfg-box') && ch9Style.textContent.includes('@media (max-width:640px){html[data-ag-cs-style] #ag-cs-settings-sec .ag-cs-thought-grid'));
-    assert.ok(ch9Style.textContent.indexOf('.ag-cs-about-box a[href]{') > -1 && ch9Style.textContent.indexOf('.ag-cs-about-box a[href]{') < ch9Style.textContent.indexOf('.ag-cs-about-credits a[href]{'));
-    assert.ok(ch9Style.textContent.indexOf(':is(.ag-cs-license-pre,.ag-cs-about-box pre){') > -1 && ch9Style.textContent.indexOf(':is(.ag-cs-license-pre,.ag-cs-about-box pre){') < ch9Style.textContent.indexOf('.ag-cs-about-box pre[data-ag-cs-storage-detail="1"]{'));
+    assert.ok(ch9Style.textContent.indexOf(':is(.ag-cs-log-pre,.ag-cs-about-box pre){') > -1 && ch9Style.textContent.indexOf(':is(.ag-cs-log-pre,.ag-cs-about-box pre){') < ch9Style.textContent.indexOf('.ag-cs-about-box pre[data-ag-cs-storage-detail="1"]{'));
     assert.ok(ch9Style.textContent.includes('.ag-prism-wp-sliders') && ch9Style.textContent.includes('gap:12px 18px') && ch9Style.textContent.includes('.ag-prism-wp-slider-val'));
     assert.equal(ch9Style.textContent.includes(':has('), false, 'Channel 9 settings CSS must contain 0 :has() selectors');
     assert.equal(/[^\x09\x0a\x0d\x20-\x7e]/.test(ch9Style.textContent), false, 'Channel 9 settings CSS must be pure ASCII');
@@ -773,7 +721,6 @@ test('Channel 9 hot-reload destroys stale settings node (clearing thought handle
   let wpDestroyed = false;
   let sgDestroyed = false;
   staleSec.__agMascotStageApi = { dispose() { mascotDisposed = true; } };
-  staleSec.__prismThoughtUiHandle = { box: {} };
   const wpSlot = doc.createElement('div');
   wpSlot.setAttribute('data-testid', 'prism-wallpaper-slot');
   wpSlot.__agPrismWpUiHandle = { destroy() { wpDestroyed = true; } };
@@ -785,7 +732,6 @@ test('Channel 9 hot-reload destroys stale settings node (clearing thought handle
   panel.appendChild(staleSec);
 
   let syncCalled = false;
-  let remountedThought = false;
   let remountedWp = false;
   let remountedSg = false;
 
@@ -824,7 +770,6 @@ test('Channel 9 hot-reload destroys stale settings node (clearing thought handle
       assert.equal(doc.getElementById('ag-cs-settings-sec'), null, 'stale #ag-cs-settings-sec must be removed before sync() rebuilds it');
       const freshSec = doc.createElement('div');
       freshSec.id = 'ag-cs-settings-sec';
-      freshSec.__prismMountThoughtUi = () => { remountedThought = true; };
       freshSec.__prismMountWp = () => { remountedWp = true; };
       freshSec.__prismMountSg = () => { remountedSg = true; };
       panel.appendChild(freshSec);
@@ -838,9 +783,7 @@ test('Channel 9 hot-reload destroys stale settings node (clearing thought handle
   assert.equal(mascotDisposed, true);
   assert.equal(wpDestroyed, true);
   assert.equal(sgDestroyed, true);
-  assert.equal(staleSec.__prismThoughtUiHandle, null, 'stale #ag-cs-settings-sec.__prismThoughtUiHandle must be cleared');
   assert.equal(syncCalled, true);
-  assert.equal(remountedThought, true);
   assert.equal(remountedWp, true, 'Channel 9 hot-reload must call #ag-cs-settings-sec.__prismMountWp()');
   assert.equal(remountedSg, true);
 
@@ -863,6 +806,7 @@ test('Channel 9 hot-reload destroys stale settings node (clearing thought handle
       sidebarStudio: 'off',
       hostLocalization: 'off',
       thoughtTranslate: 'off',
+      wallpaperModule: 'on',
     }),
   };
   daemon.codeHash = 'ch1-same-hash';
@@ -995,9 +939,9 @@ test('Channel 9 hot-reload destroys stale settings node (clearing thought handle
 test('settings-panel export/import/reset regression for ext-beta4 settings and periodicModelPicker 3-state roundtrip', () => {
   const { buildSanitizedConfigExport, validateImportedConfigJson, getDefaultSettingsPatch } = settingsPanel;
 
-  // 1. getDefaultSettingsPatch includes all 47 keys (ext-beta4 + periodicModelPicker 3-state) with exact defaults
+  // 1. getDefaultSettingsPatch includes all 43 keys (ext-beta4 + periodicModelPicker 3-state) with exact defaults
   const defaults = getDefaultSettingsPatch();
-  assert.equal(Object.keys(defaults).length, 47);
+  assert.equal(Object.keys(defaults).length, 43);
   assert.equal(defaults.telemetryQuotaMode, 'compact');
   assert.equal(defaults.projectPartitions, 'off');
   assert.equal(defaults.performanceMode, 'balanced');
@@ -1015,8 +959,8 @@ test('settings-panel export/import/reset regression for ext-beta4 settings and p
       projectPartitions: 'on',
       performanceMode: 'quality',
       ignoreReducedMotion: true,
-      chatFont: 'harmony',
-      chatFontCustom: 'Inter, Noto Sans SC',
+      chatFont: 'noto-sans',
+      chatFontCustom: 'Inter, Noto Sans',
       codeFont: 'custom',
       codeFontCustom: 'JetBrains Mono, Fira Code',
       periodicModelPicker: 'keyboard3d',
@@ -1028,8 +972,8 @@ test('settings-panel export/import/reset regression for ext-beta4 settings and p
   assert.equal(exportedValid.settings.projectPartitions, 'on');
   assert.equal(exportedValid.settings.performanceMode, 'quality');
   assert.equal(exportedValid.settings.ignoreReducedMotion, true);
-  assert.equal(exportedValid.settings.chatFont, 'harmony');
-  assert.equal(exportedValid.settings.chatFontCustom, 'Inter, Noto Sans SC');
+  assert.equal(exportedValid.settings.chatFont, 'noto-sans');
+  assert.equal(exportedValid.settings.chatFontCustom, 'Inter, Noto Sans');
   assert.equal(exportedValid.settings.codeFont, 'custom');
   assert.equal(exportedValid.settings.codeFontCustom, 'JetBrains Mono, Fira Code');
   assert.equal(exportedValid.settings.periodicModelPicker, 'keyboard3d');
@@ -1273,6 +1217,163 @@ test('mountOrSyncSettingsSection mounts via Vietnamese Giao diện fallback and 
     const mounted = docAnchored.getElementById(settingsPanel.SETTINGS_SEC_ID);
     assert.ok(mounted, 'Settings panel must mount via data-prism-anchor="appearance"');
     assert.equal(mounted.closest('div.p-6')?.id, 'anchored-target-panel', 'Anchored heading must take priority over targetTitles fallback');
+  } finally {
+    globalThis.document = prevDoc;
+    globalThis.window = prevWin;
+    globalThis.localStorage = prevStorage;
+  }
+});
+
+test('Wave 1 P0.5 & P1 UX: first-visit default open settings, Home Studio [data-ag-cs-open-settings="1"] shortcut, 2-step Reset Defaults confirm, and subtab-scoped cfgFooter', () => {
+  const prevDoc = globalThis.document;
+  const prevWin = globalThis.window;
+  const prevStorage = globalThis.localStorage;
+
+  const { doc, win, storage } = createMockDomEnv('dark');
+  storage.removeItem('ag-prism:settings-open'); // First-visit unset -> must default open ('1')
+  storage.removeItem('ag-prism:settings-subtab');
+  globalThis.document = doc;
+  globalThis.window = win;
+  globalThis.localStorage = storage;
+
+  const state = { ...settingsPanel.getDefaultSettingsPatch(), language: 'en', palette: 'warm' };
+  const mountOrSync = () =>
+    settingsPanel.mountOrSyncSettingsSection({
+      version: '1.0.10',
+      getLang: () => state.language,
+      uiText: (l) => i18nLocales.getUiStrings(l),
+      isZh: () => false,
+      i18nCore,
+      formatSettingsSummary: () => 'summary',
+      resolveSettingRowActiveValue: (k) => state[k],
+      isSettingButtonMatch: (_k, valJson, cur) => JSON.parse(valJson) === cur,
+      saveSetting: (k, v) => { state[k] = v; },
+      saveSettingsBatch: (p) => Object.assign(state, p),
+      handledGroupClicks: new WeakSet(),
+      runSettingsGroupGlide: () => {},
+      runGuardedMut: (fn) => fn(),
+    });
+
+  try {
+    // 1. First-visit unset STORAGE_SETTINGS_OPEN_KEY defaults initOpen=true
+    mountOrSync();
+    const sec = doc.getElementById(settingsPanel.SETTINGS_SEC_ID);
+    assert.ok(sec);
+    assert.equal(sec.getAttribute('data-open'), '1', 'First-visit unset ag-prism:settings-open must default open (initOpen=true)');
+    assert.equal(typeof sec.__openAndFocusPrism, 'function', 'Section must expose __openAndFocusPrism() for left-nav integration');
+
+    // 2. cfgFooter is hidden on 'appearance' subtab and visible on 'about' and 'all'
+    const cfgFooter = sec.querySelector('.ag-cs-cfg-footer');
+    assert.ok(cfgFooter, 'Expected .ag-cs-cfg-footer');
+    const subtabBtns = sec.querySelectorAll('.ag-cs-subtab-btn');
+    const clickTab = (tabId) => {
+      const btn = subtabBtns.find((b) => b.getAttribute('data-ag-cs-subtab') === tabId);
+      assert.ok(btn, `Expected subtab ${tabId}`);
+      btn.click();
+    };
+    clickTab('appearance');
+    assert.equal(cfgFooter.hidden, true, 'cfgFooter must stay hidden on appearance subtab');
+    clickTab('about');
+    assert.equal(cfgFooter.hidden, false, 'cfgFooter must show on about subtab');
+    clickTab('all');
+    assert.equal(cfgFooter.hidden, false, 'cfgFooter must show on all subtab');
+
+    // 3. Reset Defaults requires 2-step confirmation
+    const resetBtn = sec.querySelector('button[data-ag-cs-cfg-action="reset"]');
+    assert.ok(resetBtn);
+    resetBtn.click();
+    assert.equal(resetBtn.getAttribute('data-confirm-armed'), '1', '1st click must arm Reset Defaults');
+    assert.equal(state.palette, 'warm', '1st click must NOT reset settings');
+    resetBtn.click();
+    assert.equal(state.palette, 'obsidian', '2nd click must execute Reset Defaults');
+
+    // 4. Home Studio renders [data-ag-cs-open-settings="1"] and stamps window.__agPrismOpenSettingsIntent on click
+    const homeStudio = require('../home-studio-panel.js');
+    const usageCore = require('../usage-core.js');
+    const home = doc.createElement('div');
+    home.className = 'agy-home';
+    home.insertBefore = (node) => home.appendChild(node);
+    const greeting = doc.createElement('div');
+    greeting.setAttribute('data-testid', 'home-greeting');
+    home.appendChild(greeting);
+    doc.body.appendChild(home);
+    const homeCtl = homeStudio.createHomeStudioPanelController({
+      usageCore,
+      getHomeLayout: () => 'studio',
+      getLang: () => 'en',
+      uiText: (l) => i18nLocales.getUiStrings(l),
+      getDisplayName: () => '',
+      ensureHooks: () => {},
+      canMountRealCanvas: () => false,
+      runGuardedMut: (fn) => fn(),
+      setAttrIfChanged: (el, k, v) => el.setAttribute(k, v),
+    });
+    homeCtl.renderHomePanel(home);
+    const openBtn = home.querySelector('[data-ag-cs-open-settings="1"]');
+    assert.ok(openBtn, 'Home Studio must render compact [data-ag-cs-open-settings="1"] shortcut button');
+    delete win.__agPrismOpenSettingsIntent;
+    openBtn.click();
+    assert.ok(typeof win.__agPrismOpenSettingsIntent === 'number' && win.__agPrismOpenSettingsIntent > 0, 'Clicking Home Studio Settings button must set __agPrismOpenSettingsIntent');
+    homeCtl.dispose();
+  } finally {
+    globalThis.document = prevDoc;
+    globalThis.window = prevWin;
+    globalThis.localStorage = prevStorage;
+  }
+});
+
+test('Wave 3 Streamlined About tab DOM: updated title in vi & en, 0 external credit/license links, core About sections intact', () => {
+  const prevDoc = globalThis.document;
+  const prevWin = globalThis.window;
+  const prevStorage = globalThis.localStorage;
+
+  try {
+    for (const lang of ['vi', 'en']) {
+      const { doc, win, storage } = createMockDomEnv('dark');
+      globalThis.document = doc;
+      globalThis.window = win;
+      globalThis.localStorage = storage;
+
+      const state = { ...settingsPanel.getDefaultSettingsPatch(), language: lang };
+      settingsPanel.mountOrSyncSettingsSection({
+        version: cdp.PLUGIN_VERSION,
+        getLang: () => state.language,
+        uiText: (l) => i18nLocales.getUiStrings(l),
+        isZh: () => false,
+        i18nCore,
+        formatSettingsSummary: () => 'summary',
+        resolveSettingRowActiveValue: (k) => state[k],
+        isSettingButtonMatch: (_k, valJson, cur) => JSON.parse(valJson) === cur,
+        saveSetting: (k, v) => { state[k] = v; },
+        saveSettingsBatch: (p) => Object.assign(state, p),
+        handledGroupClicks: new WeakSet(),
+        runSettingsGroupGlide: () => {},
+        runGuardedMut: (fn) => fn(),
+      });
+
+      const sec = doc.getElementById(settingsPanel.SETTINGS_SEC_ID);
+      assert.ok(sec, `[${lang}] Settings section must mount`);
+      const aboutBtn = sec.querySelectorAll('.ag-cs-subtab-btn').find((b) => b.getAttribute('data-ag-cs-subtab') === 'about');
+      assert.ok(aboutBtn, `[${lang}] About subtab button must exist`);
+      aboutBtn.click();
+
+      const aboutGroup = sec.querySelector('[data-ag-cs-group="about"]');
+      assert.ok(aboutGroup, `[${lang}] About group must exist`);
+      const subhead = aboutGroup.querySelector('.ag-cs-settings-subhead');
+      assert.equal(subhead?.textContent, i18nLocales.getUiStrings(lang).aboutGroupTitle, `[${lang}] About group heading must match updated aboutGroupTitle`);
+
+      const aboutBox = aboutGroup.querySelector('.ag-cs-about-box');
+      assert.ok(aboutBox, `[${lang}] .ag-cs-about-box must render`);
+      assert.equal(aboutBox.querySelectorAll('a').length, 0, `[${lang}] Streamlined About tab must contain 0 external credit/repo <a> links`);
+      assert.equal(aboutBox.querySelector('.ag-cs-about-credits'), null, `[${lang}] Legacy .ag-cs-about-credits must stay removed`);
+      assert.equal(aboutBox.querySelector('details.ag-cs-about-license'), null, `[${lang}] Legacy license accordion must stay removed`);
+
+      // Core About operational controls remain intact
+      assert.ok(aboutBox.querySelector('button[data-ag-cs-repo-sync]'), `[${lang}] Repo Sync button must remain present`);
+      assert.ok(aboutBox.querySelector('details[data-ag-cs-storage-wb="1"]'), `[${lang}] Storage workbench drawer must remain present`);
+      const disclaimer = aboutBox.querySelector('.ag-cs-about-disclaimer');
+      assert.ok(disclaimer && disclaimer.textContent.includes('AGY Prism Studio'), `[${lang}] Independent project disclaimer must render`);
+    }
   } finally {
     globalThis.document = prevDoc;
     globalThis.window = prevWin;

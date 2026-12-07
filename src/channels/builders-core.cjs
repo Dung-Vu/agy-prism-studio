@@ -102,9 +102,9 @@ function createCoreChannelBuilders({ rootDir, pluginVersion, readConfig, bundleC
       codeHash = compiled.codeHash;
     }
 
-    const metaJson = JSON.stringify(serverMeta && typeof serverMeta === 'object' ? serverMeta : null);
-    const hashJson = JSON.stringify(codeHash);
-    const verJson = JSON.stringify(pluginVersion);
+    const metaJson = serializeJsonForEval(serverMeta && typeof serverMeta === 'object' ? serverMeta : null);
+    const hashJson = serializeJsonForEval(codeHash);
+    const verJson = serializeJsonForEval(pluginVersion);
 
     return `(() => {
   try {

@@ -1098,14 +1098,6 @@ test('8. P2-1/P1-3/P1-5 regressions: drag translate3d uses trackEl.clientWidth u
   mo.trigger([{ type: 'childList', target: cEnv.body, addedNodes: [subPopup], removedNodes: [] }]);
   assert.equal(ctl.getState().perfStats.executedScans, scansAfterPanel + 1, 'context-menu-submenu-popup without role="menu" must trigger immediate scan');
   ctl.destroy();
-
-  // (c) P1-5: ui-runtime.js triggers W.__agPrismThought?.scan?.() on sidebar/history/overlay flags (flags.s || flags.g || flags.o) when getTranslateTitles() is active
-  const uiSrc = fs.readFileSync(path.join(ROOT, 'ui-runtime.js'), 'utf8');
-  assert.match(
-    uiSrc,
-    /\(\(flags\.s\s*\|\|\s*flags\.g\s*\|\|\s*flags\.o\)\s*&&\s*W\.__agPrismThought\?\.getTranslateTitles\?\.\(\)\)/,
-    'ui-runtime.js must trigger thought title scan incrementally on flags.s || flags.g || flags.o when getTranslateTitles() is enabled'
-  );
 });
 
 // ── Test 9: Antigravity v2.34 Lexical typeahead-item-* slash menu (no listbox, bare label, inner onClickCapture target) ──

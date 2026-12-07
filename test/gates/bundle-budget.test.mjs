@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import vm from 'node:vm';
 import { execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 
@@ -9,7 +10,9 @@ const require = createRequire(import.meta.url);
 const ROOT = path.resolve(import.meta.dirname, '..', '..');
 const cdp = require(path.join(ROOT, 'cdp.js'));
 
-const CH1_HARD_LIMIT = 390000;
+const CH1_HARD_LIMIT = 310000;
+const CH9_HARD_LIMIT = 125000;
+const CH10_MASCOT_HARD_LIMIT = 129500;
 const BRIDGE_HARD_LIMIT = 31000;
 const CONFIG_REFRESH_HARD_LIMIT = 4096;
 const TARGET_LOCALES = ['auto', 'vi', 'en'];
@@ -64,7 +67,17 @@ test('Law 4: Channel 1 (auto + vi + en) < 390,000 B, pulse-vial-bridge.js < 31,0
     `pulse-vial-bridge.js ${bridgeBytes} B exceeds hard limit ${BRIDGE_HARD_LIMIT} B`
   );
 
-  // Incremental configRefresh without language-slice rebuild must stay lightweight (< 4 KiB)
+  // Full DEFAULT_CONFIG configRefresh across all target locales must stay strictly < 4,096 B (prevents P0.4 regression)
+  const refreshSummary = [];
+  for (const locale of TARGET_LOCALES) {
+    const fullRefreshExpr = cdp.buildConfigRefreshExpression({ ...cdp.DEFAULT_CONFIG, language: locale });
+    const fullRefreshBytes = Buffer.byteLength(fullRefreshExpr, 'utf8');
+    refreshSummary.push(`${locale}=${fullRefreshBytes}B`);
+    assert.ok(
+      fullRefreshBytes < CONFIG_REFRESH_HARD_LIMIT,
+      `Full DEFAULT_CONFIG configRefresh [${locale}] payload ${fullRefreshBytes} B exceeds hard limit ${CONFIG_REFRESH_HARD_LIMIT} B`
+    );
+  }
   const refreshExpr = cdp.buildConfigRefreshExpression({ palette: 'warm' });
   const refreshBytes = Buffer.byteLength(refreshExpr, 'utf8');
   assert.ok(
@@ -72,13 +85,31 @@ test('Law 4: Channel 1 (auto + vi + en) < 390,000 B, pulse-vial-bridge.js < 31,0
     `Incremental configRefresh payload ${refreshBytes} B exceeds hard limit ${CONFIG_REFRESH_HARD_LIMIT} B`
   );
 
+  // Verify Ch12 (homeStudio) & Ch15 (workbenchEnhancer) ship deferred Vietnamese UI slices cleanly before Ch9 loads
+  const viCfg = { ...cdp.DEFAULT_CONFIG, language: 'vi', homeLayout: 'studio', sidebarNavFold: 'on' };
+  const ch12Expr = cdp.buildHomeStudioChannelExpression(viCfg, { noDiskCache: true });
+  const ch15Expr = cdp.buildWorkbenchEnhancerChannelExpression(viCfg, { noDiskCache: true });
+  assert.ok(ch12Expr.includes('__agCsChanUi') && ch12Expr.includes('homeScopeAll'), 'Ch12 must carry deferred homeStudio UI slice');
+  assert.ok(ch15Expr.includes('__agCsChanUi') && ch15Expr.includes('sidebarMoreLabel'), 'Ch15 must carry deferred workbenchEnhancer UI slice');
+  const { HOME_STUDIO_UI_KEYS, WORKBENCH_ENHANCER_UI_KEYS, buildDeferredChannelUiSliceExpr } = require(
+    path.join(ROOT, 'src', 'compiler', 'ch1-templates.cjs')
+  );
+  const sliceSb = { globalThis: null, __agCsLocales: { getUiStrings: () => ({ studioPlaceholder: 'base' }) } };
+  sliceSb.globalThis = sliceSb;
+  vm.runInNewContext(buildDeferredChannelUiSliceExpr(ROOT, viCfg, HOME_STUDIO_UI_KEYS), sliceSb);
+  vm.runInNewContext(buildDeferredChannelUiSliceExpr(ROOT, viCfg, WORKBENCH_ENHANCER_UI_KEYS), sliceSb);
+  const resolvedVi = sliceSb.__agCsLocales.getUiStrings('vi');
+  assert.equal(resolvedVi.studioPlaceholder, 'base', 'Deferred UI slice wrapper must preserve Ch1 lite keys');
+  assert.ok(typeof resolvedVi.homeScopeAll === 'string' && resolvedVi.homeScopeAll.length > 0, 'Ch12 deferred vi slice must resolve homeScopeAll before Ch9 loads');
+  assert.ok(typeof resolvedVi.sidebarMoreLabel === 'string' && resolvedVi.sidebarMoreLabel.length > 0, 'Ch15 deferred vi slice must resolve sidebarMoreLabel before Ch9 loads');
+
   console.log(
-    `[bundle-budget] Ch1: ${summary.join(', ')} | pulse-vial-bridge.js=${bridgeBytes}B | configRefresh=${refreshBytes}B`
+    `[bundle-budget] Ch1: ${summary.join(', ')} | pulse-vial-bridge.js=${bridgeBytes}B | configRefresh(${refreshSummary.join(', ')}, delta=${refreshBytes}B)`
   );
 });
 
 test('Law 4+: Declarative CHANNEL_REGISTRY multi-channel payloads stay within per-channel budgets', () => {
-  assert.ok(Array.isArray(cdp.CHANNEL_REGISTRY) && cdp.CHANNEL_REGISTRY.length >= 17, 'CHANNEL_REGISTRY must cover all 17 delayed/on-demand channels');
+  assert.ok(Array.isArray(cdp.CHANNEL_REGISTRY) && cdp.CHANNEL_REGISTRY.length === 15, 'CHANNEL_REGISTRY must cover all 15 delayed/on-demand channels');
   const seenIds = new Set();
   for (const ch of cdp.CHANNEL_REGISTRY) {
     assert.equal(typeof ch.id, 'string');
@@ -97,17 +128,21 @@ test('Law 4+: Declarative CHANNEL_REGISTRY multi-channel payloads stay within pe
     ...cdp.DEFAULT_CONFIG,
     omniModule: 'on',
     sidebarStudio: 'on',
-    hostLocalization: 'on',
-    thoughtTranslate: 'ai',
+    wallpaperModule: 'on',
+    suggesterModule: 'on',
     periodicModelPicker: 'on',
     mascot: 'crab',
     homeLayout: 'studio',
+    homeRipple: true,
+    homeGlow: true,
+    convRipple: 'medium',
+    ambientIntensity: '1',
     telemetryModule: 'auto',
     effortSliderModule: 'on',
     contextMenu: true,
     sidebarNavFold: true,
     projectPartitions: 'on',
-    scrollBottomMotion: 'on',
+    scrollBottomMotion: 'smooth',
     sidebarRestyle: true,
   };
   const report = cdp.getChannelBudgetReport(allEnabledCfg, { noDiskCache: true });
@@ -123,9 +158,14 @@ test('Law 4+: Declarative CHANNEL_REGISTRY multi-channel payloads stay within pe
     lines.push(`${ch.id}=${ch.bytes}B/${ch.budgetBytes}B`);
   }
 
-  // All 4 Phase 3B deferred runtime channels must compile/inject 0 B when off
+  // All deferred runtime channels (incl. Ch18 rippleEngine) must compile/inject 0 B when off
   const offloadedDisabledCfg = {
     ...cdp.DEFAULT_CONFIG,
+    homeLayout: 'off',
+    homeRipple: false,
+    homeGlow: false,
+    convRipple: 'off',
+    ambientIntensity: '0',
     telemetryModule: 'off',
     effortSliderModule: 'off',
     sidebarNavFold: 'off',
@@ -136,7 +176,7 @@ test('Law 4+: Declarative CHANNEL_REGISTRY multi-channel payloads stay within pe
     projectPartitions: 'off',
   };
   const offReport = cdp.getChannelBudgetReport(offloadedDisabledCfg, { noDiskCache: true });
-  for (const id of ['telemetry', 'effortSlider', 'workbenchEnhancer', 'contextMenu', 'projectPartitions']) {
+  for (const id of ['rippleEngine', 'telemetry', 'effortSlider', 'workbenchEnhancer', 'contextMenu', 'projectPartitions']) {
     const ch = cdp.findChannel(id);
     assert.ok(ch, `Offloaded channel ${id} must be registered`);
     assert.equal(ch.shouldEnable(offloadedDisabledCfg), false, `${id} shouldEnable must be false when gated off`);
@@ -145,16 +185,20 @@ test('Law 4+: Declarative CHANNEL_REGISTRY multi-channel payloads stay within pe
     assert.equal(row.enabled, false);
     assert.equal(row.bytes, 0);
   }
-  const viI18nCfg = { ...allEnabledCfg, language: 'vi', hostLocalization: 'on' };
-  for (const id of ['hostI18n', 'swarmI18n']) {
-    const ch = cdp.findChannel(id);
-    assert.ok(ch, `Channel ${id} must be registered`);
-    assert.equal(ch.shouldEnable(viI18nCfg), true, `${id} shouldEnable must be true for vi`);
-    const expr = ch.build(viI18nCfg, { noDiskCache: true });
-    const bytes = Buffer.byteLength(expr, 'utf8');
-    assert.ok(bytes > 0 && bytes <= ch.budgetBytes, `Channel ${id}[vi] payload ${bytes} B exceeds budgetBytes ${ch.budgetBytes} B`);
-    lines.push(`${id}[vi]=${bytes}B/${ch.budgetBytes}B`);
-  }
+  // Wave 2 tight budgets: Ch9 < 125 KB (0 eval via compactStaticStringArrayMap), Ch10 mascot <= 129,500 B, Ch18 rippleEngine <= 98,304 B
+  const ch9Row = report.channels.find((c) => c.id === 'settings');
+  assert.ok(ch9Row && ch9Row.bytes < CH9_HARD_LIMIT, `Ch9 settings payload (${ch9Row?.bytes} B) must stay < ${CH9_HARD_LIMIT} B after Mascot Casting Stage extraction`);
+  const ch9Expr = cdp.buildSettingsChannelExpression({ noDiskCache: true });
+  assert.equal(/\beval\s*\(/.test(ch9Expr), false, 'Ch9 settings bundle must use zero-eval compactStaticStringArrayMap');
+  const stageExpr = cdp.buildMascotStageChannelExpression({ noDiskCache: true });
+  assert.ok(stageExpr.includes('__agPrismMascotFallbackArt'), 'Lazy mascotStage bundle must include mascot-fallback-art.js');
+  assert.ok(stageExpr.includes('__agPrismMascotCastingStage'), 'Lazy mascotStage bundle must include mascot-casting-stage.js');
+  assert.ok(stageExpr.includes('__agOctopathStageWebGL'), 'Lazy mascotStage bundle must include octopath-stage-webgl.js');
+  assert.ok(stageExpr.includes('__agOctopathTavernAtlas'), 'Lazy mascotStage bundle must include tavern-atlas-data.js');
+  const ch10Row = report.channels.find((c) => c.id === 'mascot');
+  assert.ok(ch10Row && ch10Row.bytes <= CH10_MASCOT_HARD_LIMIT, `Ch10 mascot payload (${ch10Row?.bytes} B) must stay <= ${CH10_MASCOT_HARD_LIMIT} B after shared __agPrismGuard`);
+  assert.equal(cdp.findChannel('wallpaper').shouldEnable(cdp.DEFAULT_CONFIG), false, 'wallpaper must default to off');
+  assert.equal(cdp.findChannel('suggester').shouldEnable(cdp.DEFAULT_CONFIG), false, 'suggester must default to off');
 
   console.log(`[bundle-budget] Channels (${report.channels.length}): ${lines.join(', ')}`);
 });
@@ -166,7 +210,7 @@ test('Law 10: Tracked core text files enforce strict 0 UTF-8 BOM and 0 CRLF line
   const crlfViolations = [];
 
   for (const rel of tracked) {
-    if (!coreTextRe.test(rel)) continue;
+    if (!coreTextRe.test(rel) && rel !== 'LICENSE') continue;
     const buf = fs.readFileSync(path.join(ROOT, rel));
     if (buf.length >= 3 && buf[0] === 0xef && buf[1] === 0xbb && buf[2] === 0xbf) {
       bomViolations.push(rel);

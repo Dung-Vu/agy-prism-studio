@@ -2343,20 +2343,20 @@ test('Periodic picker PP_OPEN keeps 100ms breathing in balanced/quality and enfo
   }
 });
 
-test('Octopath HD-2D 16:9 Mascot Casting Stage sub-panel: Ch9 fallback when mascot=off, 5-slot pure toggles, 4 presets, 0x0 VRAM reclaim, 36 schema keys, 8-lang zero-CJK & MIT credits', () => {
+test('Octopath HD-2D 16:9 Mascot Casting Stage sub-panel: Ch9 fallback when mascot=off, 5-slot pure toggles, 4 presets, 0x0 VRAM reclaim, 43 schema keys, bilingual vi/en zero-CJK & MIT credits', () => {
   const fs = require('node:fs');
   const path = require('node:path');
   const sp = require('../settings-panel.js');
   const i18nLocales = require('../i18n-locales.js');
 
-  // 1. Strict 47 schema keys (aligned with user-facing CONFIG_SCHEMA) & 5 mascot presets aligned with src/config/schema.cjs
-  assert.equal(Object.keys(sp.PRISM_SETTINGS_SCHEMA).length, 47, 'PRISM_SETTINGS_SCHEMA must remain strictly 47 keys');
+  // 1. Strict 43 schema keys (aligned with user-facing CONFIG_SCHEMA) & 5 mascot presets aligned with src/config/schema.cjs
+  assert.equal(Object.keys(sp.PRISM_SETTINGS_SCHEMA).length, 43, 'PRISM_SETTINGS_SCHEMA must remain strictly 43 keys');
   assert.deepEqual([...sp.PRISM_SETTINGS_SCHEMA.mascot.allowed], ['crab', 'minis', 'quad', 'quad-minis', 'off']);
 
-  // 2. 8-language coverage (including all stage keys), /4 cap copy, zero CJK in en/es/fr/de, and 0 new keys leaked into RUNTIME_UI_KEYS
+  // 2. Bilingual (vi + en) coverage (including all stage keys), /4 cap copy, zero CJK, and 0 new keys leaked into RUNTIME_UI_KEYS
   const newKeys = [
-    'optMascotCrab', 'optMascotMinis', 'optMascotQuad', 'optMascotQuadMinis', 'optMascotOff',
-    'mascotRosterTitle', 'mascotRosterCount', 'mascotRosterMinis',
+    'optMascotCrab', 'optMascotQuad', 'optMascotQuadMinis', 'optMascotOff',
+    'mascotRosterCount', 'mascotRosterMinis',
     'mascotSpeciesCrab', 'mascotSpeciesCat', 'mascotSpeciesDragon', 'mascotSpeciesWhale',
     'mascotStageOpenBtn', 'mascotStageTitle', 'mascotStageBackBtn', 'mascotStageHint',
     'mascotStagePresetDual', 'mascotStagePresetQuad', 'mascotStagePresetOff',
@@ -2367,19 +2367,22 @@ test('Octopath HD-2D 16:9 Mascot Casting Stage sub-panel: Ch9 fallback when masc
     assert.equal(runtimeKeySet.has(k), false, `New mascot settings key '${k}' must NOT be in RUNTIME_UI_KEYS`);
   }
   const CJK_RE = /[\u3000-\u30ff\u3400-\u9fff\uac00-\ud7af\uff00-\uffef]/;
-  for (const lang of ['zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'es', 'fr', 'de']) {
+  for (const lang of ['vi', 'en']) {
     const ui = i18nLocales.getUiStrings(lang);
     assert.ok(ui.mascotRosterCount.includes('/4'), `mascotRosterCount for ${lang} must reflect /4 cap`);
     for (const k of newKeys) {
       assert.ok(typeof ui[k] === 'string' && ui[k].trim().length > 0, `Missing i18n key ${k} for ${lang}`);
-      if (['en', 'es', 'fr', 'de'].includes(lang)) {
-        assert.equal(CJK_RE.test(ui[k]), false, `CJK leak in ${lang}.${k}: ${ui[k]}`);
-      }
+      assert.equal(CJK_RE.test(ui[k]), false, `CJK leak in ${lang}.${k}: ${ui[k]}`);
     }
   }
+  assert.notEqual(
+    i18nLocales.getUiStrings('vi').mascotStageTitle,
+    i18nLocales.getUiStrings('en').mascotStageTitle,
+    'vi and en mascotStageTitle must be distinct'
+  );
 
-  // 3. Credits in settings-panel UPSTREAM_CREDITS
-  assert.ok(sp.UPSTREAM_CREDITS.some((c) => c.repo === 'wp3171216237/dsh-TUI'), 'settings-panel UPSTREAM_CREDITS must include wp3171216237/dsh-TUI');
+  // 3. Streamlined About panel omits static UPSTREAM_CREDITS clutter
+  assert.equal(sp.UPSTREAM_CREDITS, undefined, 'UPSTREAM_CREDITS should remain removed from settings-panel.js');
 
   // 4. Interactive HD-2D Stage Sub-panel E2E test starting from mascot='off' (without Ch10 loaded, and with Mock 2D Canvas falling back safely)
   const { doc, metrics } = createRigMockDom(760);
@@ -2397,14 +2400,18 @@ test('Octopath HD-2D 16:9 Mascot Casting Stage sub-panel: Ch9 fallback when masc
   doc.body.appendChild(dlg);
 
   const state = { ...sp.getDefaultSettingsPatch(), mascot: 'off' };
-  const langNow = 'zh-CN';
+  const langNow = 'vi';
   const prevDoc = globalThis.document;
   const prevArt = globalThis.__agPrismMascotArt;
   const prevRig = globalThis.__agDualMascotRig;
   const prevGl = globalThis.__agOctopathStageWebGL;
+  const prevFbArt = globalThis.__agPrismMascotFallbackArt;
+  const prevStageMod = globalThis.__agPrismMascotCastingStage;
   delete globalThis.__agPrismMascotArt;
   delete globalThis.__agDualMascotRig;
-  // Mount WebGL2 engine module into globalThis to verify strict Mock 2D Canvas rejection -> graceful 2.5D fallback
+  // Preload extracted Ch9 mascot casting stage & fallback art + WebGL2 engine to verify strict Mock 2D Canvas rejection -> graceful 2.5D fallback
+  globalThis.__agPrismMascotFallbackArt = require('../vendor/clawd-mascot/mascot-fallback-art.js');
+  globalThis.__agPrismMascotCastingStage = require('../vendor/clawd-mascot/mascot-casting-stage.js');
   globalThis.__agOctopathStageWebGL = require('../vendor/clawd-mascot/octopath-stage-webgl.js');
   globalThis.document = doc;
   try {
@@ -2562,6 +2569,10 @@ test('Octopath HD-2D 16:9 Mascot Casting Stage sub-panel: Ch9 fallback when masc
     else globalThis.__agDualMascotRig = prevRig;
     if (prevGl === undefined) delete globalThis.__agOctopathStageWebGL;
     else globalThis.__agOctopathStageWebGL = prevGl;
+    if (prevFbArt === undefined) delete globalThis.__agPrismMascotFallbackArt;
+    else globalThis.__agPrismMascotFallbackArt = prevFbArt;
+    if (prevStageMod === undefined) delete globalThis.__agPrismMascotCastingStage;
+    else globalThis.__agPrismMascotCastingStage = prevStageMod;
     if (prevDoc === undefined) delete globalThis.document;
     else globalThis.document = prevDoc;
   }
@@ -2758,9 +2769,12 @@ test('Octopath WebGL2 HD-2D engine: 4-FBO MRT pipeline, GL_NEAREST pixel filteri
   assert.equal(counts.delFbos, counts.fbos, 'All FBOs must be deleted on dispose');
   assert.equal(counts.delTextures, counts.textures, 'All textures must be deleted on dispose');
 
-  // Channel 9 expression embeds WebGL2 stage module and SETTINGS_REMOVE_EXPRESSION cleans globals
+  // Channel 9 decouples WebGL2 stage to on-demand buildMascotStageChannelExpression, and SETTINGS_REMOVE_EXPRESSION cleans globals
   const ch9Expr = cdp.buildSettingsChannelExpression();
-  assert.ok(ch9Expr.includes('__agOctopathStageWebGL'), 'Channel 9 must bundle octopath-stage-webgl.js');
+  assert.equal(ch9Expr.includes('__agOctopathTavernAtlas'), false, 'Channel 9 must NOT bundle 236 KB tavern atlas inline');
+  const stageExpr = cdp.buildMascotStageChannelExpression();
+  assert.ok(stageExpr.includes('__agOctopathStageWebGL'), 'buildMascotStageChannelExpression must bundle octopath-stage-webgl.js');
+  assert.ok(stageExpr.includes('__agOctopathTavernAtlas'), 'buildMascotStageChannelExpression must bundle tavern-atlas-data.js');
   assert.ok(cdp.SETTINGS_REMOVE_EXPRESSION.includes('__agOctopathStageWebGL'), 'SETTINGS_REMOVE_EXPRESSION must clean WebGL global');
 });
 
@@ -2785,6 +2799,10 @@ test('Mascot Casting Stage under prefers-reduced-motion: detaching dialog immedi
 
   const state = { ...sp.getDefaultSettingsPatch(), mascot: 'quad' };
   const prevDoc = globalThis.document;
+  const prevFbArt = globalThis.__agPrismMascotFallbackArt;
+  const prevStageMod = globalThis.__agPrismMascotCastingStage;
+  globalThis.__agPrismMascotFallbackArt = require('../vendor/clawd-mascot/mascot-fallback-art.js');
+  globalThis.__agPrismMascotCastingStage = require('../vendor/clawd-mascot/mascot-casting-stage.js');
   globalThis.document = doc;
   try {
     sp.mountOrSyncSettingsSection({
@@ -2822,6 +2840,10 @@ test('Mascot Casting Stage under prefers-reduced-motion: detaching dialog immedi
     assert.equal(docListeners.get('visibilitychange')?.size || 0, 0, 'visibilitychange listener must be unbound immediately on detach');
     assert.equal(moInstances.some((m) => m.active && m.opts?.childList), false, 'Detach MutationObserver must self-disconnect after cleanup');
   } finally {
+    if (prevFbArt === undefined) delete globalThis.__agPrismMascotFallbackArt;
+    else globalThis.__agPrismMascotFallbackArt = prevFbArt;
+    if (prevStageMod === undefined) delete globalThis.__agPrismMascotCastingStage;
+    else globalThis.__agPrismMascotCastingStage = prevStageMod;
     if (prevDoc === undefined) delete globalThis.document;
     else globalThis.document = prevDoc;
   }

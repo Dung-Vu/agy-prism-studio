@@ -531,16 +531,16 @@ test('Issue #63 CSS, hygiene & Channel 1 budget gate (< 549,500 B, ~2 KB delta, 
     assert.ok(css.includes(tok), `style.css conv transparency chain must cover live Antigravity container ${tok}`);
   }
 
-  for (const lang of ['auto', 'zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'es', 'fr', 'de']) {
+  for (const lang of ['auto', 'vi', 'en']) {
     const expr = cdp.buildInjectExpression({ ...cdp.DEFAULT_CONFIG, language: lang }, { bundleCachePath: '' });
     const bytes = Buffer.byteLength(expr, 'utf8');
-    assert.ok(bytes < 549500, `Channel 1 (${lang}) must stay < 549,500 B, got ${bytes}`);
+    assert.ok(bytes < 390000, `Channel 1 (${lang}) must stay < 390,000 B, got ${bytes}`);
   }
   const autoBytes = Buffer.byteLength(
     cdp.buildInjectExpression({ ...cdp.DEFAULT_CONFIG, language: 'auto' }, { bundleCachePath: '' }),
     'utf8'
   );
-  assert.ok(autoBytes < 547500, `Channel 1 auto must keep >= 2 KB headroom under 549,500 B, got ${autoBytes} B`);
+  assert.ok(autoBytes <= 389200, `Channel 1 auto must keep safe headroom (<= 389,200 B), got ${autoBytes} B`);
 });
 
 test('Issue #63 ripple-core 4-tier conv optics: subtle(0.60) < medium(0.85) < full(1.00) in dark & light + WebGL2 uniforms', () => {

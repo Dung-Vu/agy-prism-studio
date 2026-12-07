@@ -11,7 +11,7 @@ import {discoverLocalConversations,conversationId} from './local-conversations.m
 import {setImmediate as yieldToLiveRequests} from 'node:timers/promises';
 import {delegatedIds} from './delegation.mjs';
 import {collectionFailure} from './collection-state.mjs';
-import {quotaModelFamily,classifyQuotaGroupId,dateKey,weekStart} from './usage-keys.mjs';
+import {quotaModelFamily,classifyQuotaGroupId,dateKey,weekStart,defaultTimeZone} from './usage-keys.mjs';
 export {quotaModelFamily,classifyQuotaGroupId,dateKey,weekStart};
 const HASH=/^[a-f0-9]{64}$/,GUID=/^[a-f0-9-]{36}$/i;
 const hash=value=>createHash('sha256').update(value).digest('hex');
@@ -118,7 +118,7 @@ export function usageRecords(raw,conversationId,{maxRows=Infinity,maxBytes=Infin
 const validRow=r=>r&&HASH.test(r.id)&&typeof r.model==='string'&&r.model.length<=120&&
   (r.at===null||Number.isSafeInteger(r.at)&&r.at>=0)&&keys.every(k=>r[k]===null||Number.isSafeInteger(r[k])&&r[k]>=0);
 export class UsageLedger{
-  constructor(directory=join(platformPaths().data,'usage-v1'),{timeZone='Asia/Shanghai',source='desktop-local',maxFiles=256}={}){this.directory=directory;this.timeZone=timeZone;this.source=source;this.maxFiles=Number.isInteger(maxFiles)&&maxFiles>0?maxFiles:256;}
+  constructor(directory=join(platformPaths().data,'usage-v1'),{timeZone=defaultTimeZone(),source='desktop-local',maxFiles=256}={}){this.directory=directory;this.timeZone=timeZone;this.source=source;this.maxFiles=Number.isInteger(maxFiles)&&maxFiles>0?maxFiles:256;}
   _gate=Promise.resolve();_barrier=Promise.resolve();_writes=new Set();_files=new Map();usageWrites=new Map();revision=0;_cache=null;caches=new Map();diskSummaryPending=null;_diskSummaryRetry=null;diskSummaryRetries=new Map();lastDiskWorkerDiagnostic=null;diskSummaryLastError=null;_knownFileCount=null;_pruneWrites=0;_prunePromise=null;
   async pruneOldFiles(maxFiles=this.maxFiles){
     if(!Number.isInteger(maxFiles)||maxFiles<=0)return 0;

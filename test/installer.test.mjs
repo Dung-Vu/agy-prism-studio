@@ -63,8 +63,6 @@ function createMockCdpServer(options = {}) {
   let prismMounted = false;
   let lastInjectedExpr = null;
   let lastRemovedExpr = null;
-  const thoughtInjectExprs = [];
-  const thoughtRemoveExprs = [];
   const addedScriptsById = new Map();
 
   function encodeWsTextFrame(str) {
@@ -132,7 +130,6 @@ function createMockCdpServer(options = {}) {
               prismAttr: cdp.PLUGIN_VERSION,
               hasPrism: prismMounted,
               hasRepoBridge: prismMounted,
-              hasThoughtBridge: prismMounted,
               hasUsageBridge: prismMounted,
               hasOmniBridge: prismMounted,
               hasOmniServerMeta: prismMounted,
@@ -161,7 +158,8 @@ function createMockCdpServer(options = {}) {
         };
       } else if (
         expr.includes('const targetHash =') &&
-        (expr.includes('__agPrismTelemetry') ||
+        (expr.includes('__agPrismRippleEngine') ||
+          expr.includes('__agPrismTelemetry') ||
           expr.includes('__agPrismEffortSlider') ||
           expr.includes('__agPrismHostEnhancer') ||
           expr.includes('__agPrismContextMenu'))
@@ -183,29 +181,9 @@ function createMockCdpServer(options = {}) {
             value: { ok: true, status: 'off' },
           },
         };
-      } else if (expr.includes('const targetHash =') && expr.includes('__agPrismThoughtSettingsUi')) {
-        thoughtInjectExprs.push(expr);
-        result = {
-          result: {
-            type: 'object',
-            value: { ok: true, status: 'mounted' },
-          },
-        };
-      } else if (
-        expr.includes('delete window.__agPrismThoughtSettingsUi') &&
-        expr.includes("status: 'off'") &&
-        !expr.includes('const targetHash =')
-      ) {
-        thoughtRemoveExprs.push(expr);
-        result = {
-          result: {
-            type: 'object',
-            value: { ok: true, status: 'off' },
-          },
-        };
       } else if (
         expr.includes('window.__agPrismRepoBridge') &&
-        expr.includes('window.__agPrismThoughtBridge') &&
+        expr.includes('window.__agPrismUsageBridge') &&
         !expr.includes('globalThis.__agCsUiMain')
       ) {
         result = {
@@ -388,12 +366,6 @@ function createMockCdpServer(options = {}) {
     getLastRemovedExpr() {
       return lastRemovedExpr;
     },
-    getThoughtInjectExprs() {
-      return thoughtInjectExprs;
-    },
-    getThoughtRemoveExprs() {
-      return thoughtRemoveExprs;
-    },
     getAddedScriptsById() {
       return addedScriptsById;
     },
@@ -455,18 +427,16 @@ test('installer manifest validators match inject.js, cdp.js, and config.example.
   assert.deepEqual(VALIDATORS.cornerStyle, ['sharp', 'balanced', 'soft']);
   assert.deepEqual(VALIDATORS.codeFont, ['default', 'jetbrains', 'cascadia', 'sfmono', 'custom']);
   assert.equal(VALIDATORS.codeFontCustom, 'string');
-  assert.deepEqual(VALIDATORS.chatFont, ['default', 'system-sans', 'noto-sans', 'inter', 'harmony', 'custom']);
+  assert.deepEqual(VALIDATORS.chatFont, ['default', 'system-sans', 'noto-sans', 'inter', 'custom']);
   assert.equal(VALIDATORS.chatFontCustom, 'string');
   assert.equal(VALIDATORS.ignoreReducedMotion, 'boolean');
   assert.equal(VALIDATORS.codeLigatures, 'boolean');
   assert.deepEqual(VALIDATORS.ambientIntensity, ['0', '35', '70', '100']);
-  assert.deepEqual(VALIDATORS.thoughtView, ['immersive', 'bilingual']);
   assert.equal(exampleCfg.accentTone, 'follow');
   assert.equal(exampleCfg.cornerStyle, 'balanced');
   assert.equal(exampleCfg.codeFont, 'default');
   assert.equal(exampleCfg.codeLigatures, false);
   assert.equal(exampleCfg.ambientIntensity, '100');
-  assert.equal(exampleCfg.thoughtView, 'immersive');
   assert.ok(cdp.DEFERRED_ROOT_MODULES.includes('host-workbench-enhancer.js'));
   assert.ok(cdp.SYNC_ROOT_FILES.includes('host-workbench-enhancer.js'));
 });
@@ -543,21 +513,23 @@ test(
       assert.ok(fs.existsSync(path.join(installDir, 'agy-prism-studio-watcher.exe')));
       assert.ok(fs.existsSync(path.join(installDir, 'agy-prism-studio-installer.exe')));
       assert.ok(fs.existsSync(path.join(installDir, 'manifest.json')));
-      assert.ok(fs.existsSync(path.join(installDir, 'host-workbench-enhancer.js')));
-      assert.ok(fs.existsSync(path.join(installDir, 'vendor', 'pulse-dashboard', 'inline-fallback.js')));
-      assert.ok(fs.existsSync(path.join(installDir, 'vendor', 'effort-slider', 'slider-coexist.js')));
-      assert.ok(fs.existsSync(path.join(installDir, 'vendor', 'thought-translator', 'thought-client.js')));
-      assert.ok(fs.existsSync(path.join(installDir, 'vendor', 'thought-translator', 'thought-settings-ui.js')));
-      for (const chId of ['telemetry', 'effortSlider', 'workbenchEnhancer', 'contextMenu']) {
+      for (const chId of ['rippleEngine', 'telemetry', 'effortSlider', 'workbenchEnhancer', 'contextMenu']) {
         assert.ok(fs.existsSync(path.join(installDir, 'runtime-channels', `${chId}.js`)), `installer.exe must deploy runtime-channels/${chId}.js`);
       }
       assert.ok(fs.existsSync(path.join(installDir, '.watch.pid')));
+      const watcherStatePath = path.join(nativePluginDir, '.watcher-state.json');
+      assert.ok(fs.existsSync(watcherStatePath), 'RunInstall must write <pluginDir>/.watcher-state.json');
+      const watcherState = JSON.parse(fs.readFileSync(watcherStatePath, 'utf8'));
+      assert.equal(path.resolve(watcherState.pidFile).toLowerCase(), path.resolve(path.join(installDir, '.watch.pid')).toLowerCase());
+      assert.equal(path.resolve(watcherState.installDir).toLowerCase(), path.resolve(installDir).toLowerCase());
+      assert.ok(fs.existsSync(path.join(nativePluginDir, 'vendor', 'clawd-mascot', 'tavern-atlas-data.js')));
+      assert.ok(fs.existsSync(path.join(nativePluginDir, 'vendor', 'clawd-mascot', 'octopath-stage-webgl.js')));
 
       // Verify full 5-channel native Sidecar plugin directory deployed cleanly
       assert.ok(fs.existsSync(path.join(nativePluginDir, 'plugin.json')));
       assert.ok(fs.existsSync(path.join(nativePluginDir, 'sidecars', 'daemon', 'sidecar.json')));
       assert.ok(fs.existsSync(path.join(nativePluginDir, 'sidecars', 'daemon', 'main.mjs')));
-      assert.ok(fs.existsSync(path.join(nativePluginDir, 'vendor', 'thought-translator', 'translator-service.mjs')));
+      assert.ok(fs.existsSync(path.join(nativePluginDir, 'vendor', 'prompt-suggester', 'ai-profile-store.mjs')));
       assert.ok(fs.existsSync(path.join(nativePluginDir, 'vendor', 'pulse-dashboard', 'sidecars', 'panel', 'store.mjs')));
       assert.ok(fs.existsSync(path.join(nativePluginDir, 'host-workbench-enhancer.js')));
       assert.ok(fs.existsSync(path.join(nativePluginDir, 'config.json')));
@@ -616,7 +588,6 @@ test(
           accentTone: 'iris',
           cornerStyle: 'soft',
           ambientIntensity: '70',
-          thoughtView: 'bilingual',
           codeLigatures: true,
         },
       });
@@ -628,7 +599,6 @@ test(
           parsed.accentTone === 'iris' &&
           parsed.cornerStyle === 'soft' &&
           parsed.ambientIntensity === '70' &&
-          parsed.thoughtView === 'bilingual' &&
           parsed.codeLigatures === true
           ? parsed
           : null;
@@ -640,49 +610,16 @@ test(
 
       const syncedPluginCfg = await waitFor(() => {
         const parsed = JSON.parse(fs.readFileSync(path.join(nativePluginDir, 'config.json'), 'utf8'));
-        return parsed.accentTone === 'iris' && parsed.thoughtView === 'bilingual' ? parsed : null;
+        return parsed.accentTone === 'iris' && parsed.codeLigatures === true ? parsed : null;
       });
       assert.equal(syncedPluginCfg.accentTone, 'iris');
-      assert.equal(syncedPluginCfg.thoughtView, 'bilingual');
+      assert.equal(syncedPluginCfg.codeLigatures, true);
 
       // Confirm hot-reload fired on watcher
       await waitFor(() => {
         const newer = mockCdp.getCalls().slice(beforeCallCount);
         return newer.some((c) => c.method === 'Page.removeScriptToEvaluateOnNewDocument') ? true : null;
       });
-
-      // 3a. Channel 5 (thought-translator): default off must not inject; hot-toggle ai -> off injects then removes cleanly
-      assert.equal(
-        mockCdp.getThoughtInjectExprs().length,
-        0,
-        'Channel 5 thought expression must NOT be injected when thoughtTranslate defaults to off'
-      );
-      mockCdp.emitBindingCalled(cdp.SETTING_BINDING, { key: 'thoughtTranslate', value: 'ai' });
-      const thoughtInjected = await waitFor(() => {
-        const arr = mockCdp.getThoughtInjectExprs();
-        return arr.length > 0 ? arr[arr.length - 1] : null;
-      }, 6000, 100);
-      assert.doesNotThrow(() => new vm.Script(thoughtInjected), 'C# Channel 5 thought JS must compile cleanly');
-      assert.ok(thoughtInjected.includes('"thoughtTranslate":"ai"'), 'C# Channel 5 bootCfg reflects ai mode');
-      const registeredThoughtScriptId = Array.from(mockCdp.getAddedScriptsById().entries())
-        .reverse()
-        .find(([, src]) => src.includes('const targetHash =') && src.includes('__agPrismThoughtSettingsUi'))?.[0];
-      assert.ok(registeredThoughtScriptId, 'C# Watcher must register Channel 5 via Page.addScriptToEvaluateOnNewDocument');
-
-      const beforeDisableCallIdx = mockCdp.getCalls().length;
-      mockCdp.emitBindingCalled(cdp.SETTING_BINDING, { key: 'thoughtTranslate', value: 'off' });
-      await waitFor(() => {
-        const removedExprs = mockCdp.getThoughtRemoveExprs();
-        const removedScript = mockCdp
-          .getCalls()
-          .slice(beforeDisableCallIdx)
-          .some(
-            (c) =>
-              c.method === 'Page.removeScriptToEvaluateOnNewDocument' &&
-              c.params?.identifier === registeredThoughtScriptId
-          );
-        return removedExprs.length > 0 && removedScript ? true : null;
-      }, 6000, 100);
 
       // 3b. Test Watcher polite yield when native Sidecar daemon (.daemon.pid) is alive & auto-resume on exit
       const daemonPidPath = path.join(nativePluginDir, '.daemon.pid');
@@ -908,11 +845,10 @@ test(
       const statusObj = JSON.parse(fs.readFileSync(outStatus, 'utf8'));
       assert.equal(statusObj.nativeDaemonAlive, true);
 
-      // Wait for all 6 privileged 5-channel bindings to be registered by sidecars/daemon/main.mjs
+      // Wait for all 5 core privileged bindings to be registered by sidecars/daemon/main.mjs
       const requiredBindings = [
         '__agPrismSetting',
         '__agPrismMetricsCall',
-        '__agPrismThoughtCall',
         '__agPrismUsageCall',
         '__agPrismRepoCall',
         '__agPrismOmniCall',
@@ -1356,24 +1292,11 @@ test('Windows InstallerForm configures 96-DPI AutoScaleDimensions with AutoScale
   assert.ok(closeR.x + closeR.w <= 568, `Rightmost button must stay within 20px right margin of 588px ClientSize, got ${closeR.x + closeR.w}`);
 });
 
-test('Windows C# installer & Watcher Channel 5 contracts and cdp.js REMOVE_EXPRESSION data-ces-model-selected cleanup', () => {
+test('Windows C# CdpClient safe-file & string-validator contracts and cdp.js REMOVE_EXPRESSION data-ces-model-selected cleanup', () => {
   const cdpCs = fs.readFileSync(path.join(ROOT_DIR, 'installer', 'common', 'CdpClient.cs'), 'utf8');
-  const watcherCs = fs.readFileSync(path.join(ROOT_DIR, 'installer', 'watcher', 'Program.cs'), 'utf8');
 
-  assert.ok(cdpCs.includes('public static bool ShouldEnableThought(Dictionary<string, object> cfg)'));
-  assert.ok(cdpCs.includes('public static string BuildThoughtExpression(string pluginDir, Dictionary<string, object> cfg)'));
-  assert.ok(cdpCs.includes('public const string ThoughtRemoveExpression'));
   assert.ok(cdpCs.includes('ResolveSafePluginFile'));
-  assert.ok(cdpCs.includes('vendor/thought-translator/thought-client.js'));
-  assert.ok(cdpCs.includes('vendor/thought-translator/thought-settings-ui.js'));
-  assert.ok(cdpCs.includes('vendor/thought-translator/tool-step-verbs.js'), 'C# BuildThoughtExpression must prepend optional tool-step-verbs.js');
   assert.ok(cdpCs.includes('ruleStr == "string"') && cdpCs.includes('sv.Length <= 160'), 'C# ValidateConfigEntry must support string rule with <=160 char and control-char check');
-
-  assert.ok(watcherCs.includes('public string ThoughtScriptId;'));
-  assert.ok(watcherCs.includes('CdpHelper.ShouldEnableThought('));
-  assert.ok(watcherCs.includes('CdpHelper.BuildThoughtExpression('));
-  assert.ok(watcherCs.includes('CdpHelper.ThoughtRemoveExpression'));
-  assert.ok(watcherCs.includes('vendor/thought-translator/'));
 
   // Verify cdp.js REMOVE_EXPRESSION statically includes & strips data-ces-model-selected
   assert.ok(
@@ -1409,7 +1332,7 @@ test('Windows C# installer & Watcher Channel 5 contracts and cdp.js REMOVE_EXPRE
   );
 });
 
-test('Windows C# CdpClient ReconcileConfigAliases (#5) & BuildConfigRefreshExpression thoughtView off removal (#7b)', () => {
+test('Windows C# CdpClient ReconcileConfigAliases (#5) & BuildConfigRefreshExpression refresh parity (#7b)', () => {
   const cdpCs = fs.readFileSync(path.join(ROOT_DIR, 'installer', 'common', 'CdpClient.cs'), 'utf8');
 
   // Static contract parity
@@ -1419,8 +1342,13 @@ test('Windows C# CdpClient ReconcileConfigAliases (#5) & BuildConfigRefreshExpre
   assert.ok(cdpCs.includes('"claude"') && cdpCs.includes('"warm"'), 'C# ReconcileConfigAliases maps palette claude->warm');
   assert.ok(cdpCs.includes('"dual"') && cdpCs.includes('"crab"'), 'C# ReconcileConfigAliases maps mascot dual->crab');
   assert.ok(
-    cdpCs.includes("removeAttribute('data-ag-prism-thought-view')"),
-    'C# BuildConfigRefreshExpression removes data-ag-prism-thought-view when thoughtTranslate is off'
+    cdpCs.includes("de.setAttribute('data-ag-prism-sidebar-studio'"),
+    'C# BuildConfigRefreshExpression syncs data-ag-prism-sidebar-studio attribute'
+  );
+  assert.equal(
+    cdpCs.includes("setAttribute('data-ag-prism-thought-view'"),
+    false,
+    'C# BuildConfigRefreshExpression must not set retired data-ag-prism-thought-view'
   );
 
   // Live C# execution verification on Windows via csc.exe
@@ -1450,8 +1378,6 @@ test('Windows C# CdpClient ReconcileConfigAliases (#5) & BuildConfigRefreshExpre
           omniModule: false,
           sidebarStudio: true,
           autoUpdate: true,
-          thoughtTranslate: 'off',
-          thoughtView: 'bilingual',
         }),
         'utf8'
       );
@@ -1469,7 +1395,7 @@ test('Windows C# CdpClient ReconcileConfigAliases (#5) & BuildConfigRefreshExpre
           '    m.SettingBinding = "__agPrismSetting";',
           '    m.Parts = new List<string> { "ui-runtime.js" };',
           '    m.DefaultConfig = new Dictionary<string, object>(StringComparer.Ordinal) {',
-          '      { "palette", "obsidian" }, { "mascot", "crab" }, { "thoughtTranslate", "off" }, { "thoughtView", "immersive" }',
+          '      { "palette", "obsidian" }, { "mascot", "crab" }, { "sidebarStudio", "off" }',
           '    };',
           '    var cfg = CdpHelper.ReadConfig(args[0], m);',
           '    var exprOff = CdpHelper.BuildConfigRefreshExpression(args[0], m);',
@@ -1512,9 +1438,9 @@ test('Windows C# CdpClient ReconcileConfigAliases (#5) & BuildConfigRefreshExpre
       assert.equal(parsed.cfg.sidebarStudio, 'on');
       assert.equal(parsed.cfg.autoUpdate, 'on');
 
-      // Execute C#-generated BuildConfigRefreshExpression in VM for off vs ai
+      // Execute C#-generated BuildConfigRefreshExpression in VM for sidebarStudio on vs off
       assert.doesNotThrow(() => new vm.Script(parsed.exprOff), 'C# BuildConfigRefreshExpression must be valid JS');
-      const attrs = new Map([['data-ag-prism-thought-view', 'bilingual']]);
+      const attrs = new Map();
       let liveCfg = null;
       const htmlEl = {
         hasAttribute: (k) => attrs.has(k),
@@ -1536,20 +1462,20 @@ test('Windows C# CdpClient ReconcileConfigAliases (#5) & BuildConfigRefreshExpre
           },
         },
       };
-      const resOff = vm.runInNewContext(parsed.exprOff, vmCtx);
-      assert.equal(resOff.refreshed, true);
-      assert.equal(htmlEl.hasAttribute('data-ag-prism-thought-view'), false, 'C# refresh expr must strip thought-view when off');
+      const resOn = vm.runInNewContext(parsed.exprOff, vmCtx);
+      assert.equal(resOn.refreshed, true);
+      assert.equal(htmlEl.getAttribute('data-ag-prism-sidebar-studio'), 'on');
 
-      // Re-run with thoughtTranslate='ai' -> sets data-ag-prism-thought-view='bilingual'
+      // Re-run with sidebarStudio='off' -> sets data-ag-prism-sidebar-studio='off'
       fs.writeFileSync(
         path.join(cfgDir, 'config.json'),
-        JSON.stringify({ thoughtTranslate: 'ai', thoughtView: 'bilingual' }),
+        JSON.stringify({ sidebarStudio: 'off' }),
         'utf8'
       );
-      const parsedOn = JSON.parse(execFileSync(probeExe, [cfgDir], { encoding: 'utf8' }));
-      const resOn = vm.runInNewContext(parsedOn.exprOff, vmCtx);
-      assert.equal(resOn.refreshed, true);
-      assert.equal(htmlEl.getAttribute('data-ag-prism-thought-view'), 'bilingual');
+      const parsedOff = JSON.parse(execFileSync(probeExe, [cfgDir], { encoding: 'utf8' }));
+      const resOff = vm.runInNewContext(parsedOff.exprOff, vmCtx);
+      assert.equal(resOff.refreshed, true);
+      assert.equal(htmlEl.getAttribute('data-ag-prism-sidebar-studio'), 'off');
     } finally {
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }
@@ -2415,10 +2341,11 @@ test('Phase 4A P0: C# CdpClient fixes bundleUnchanged/destroy() and static runti
   assert.equal(runtimeChannelsCs.includes('document.createElement'), false, 'RuntimeChannels.cs must not hand-assemble DOM JS');
   assert.ok(watcherCs.includes('RuntimeChannelFallback.LoadEnabledExpressions'), 'Windows Watcher Program.cs must load precompiled runtime channels');
 
-  // 3) build-common static precompiled Ch13-Ch16 entries compile to valid JS and are tracked in install-manifest.json
+  // 3) build-common static precompiled Ch13-Ch16 & Ch18 entries compile to valid JS and are tracked in install-manifest.json
   const buildCommon = await import('../scripts/build-common.mjs');
   const staticEntries = buildCommon.collectStaticRuntimeChannelEntries();
   const expectedNames = [
+    'runtime-channels/rippleEngine.js',
     'runtime-channels/telemetry.js',
     'runtime-channels/effortSlider.js',
     'runtime-channels/workbenchEnhancer.js',
@@ -2475,6 +2402,11 @@ test('Phase 4A P0: C# CdpClient fixes bundleUnchanged/destroy() and static runti
           '    var allOn = new Dictionary<string, object>(StringComparer.Ordinal);',
           '    var loadedOn = RuntimeChannelFallback.LoadEnabledExpressions(dir, allOn);',
           '    var allOff = new Dictionary<string, object>(StringComparer.Ordinal);',
+          '    allOff["homeLayout"] = "off";',
+          '    allOff["homeRipple"] = false;',
+          '    allOff["homeGlow"] = false;',
+          '    allOff["convRipple"] = "off";',
+          '    allOff["ambientIntensity"] = "0";',
           '    allOff["telemetryModule"] = "off";',
           '    allOff["effortSliderModule"] = "off";',
           '    allOff["workbenchEnhancer"] = "off";',
@@ -2483,6 +2415,7 @@ test('Phase 4A P0: C# CdpClient fixes bundleUnchanged/destroy() and static runti
           '    var outObj = new Dictionary<string, object>(StringComparer.Ordinal);',
           '    outObj["onCount"] = loadedOn.Count;',
           '    outObj["offCount"] = loadedOff.Count;',
+          '    outObj["hasRip"] = loadedOn.ContainsKey("rippleEngine");',
           '    outObj["hasTel"] = loadedOn.ContainsKey("telemetry");',
           '    outObj["hasEff"] = loadedOn.ContainsKey("effortSlider");',
           '    outObj["hasWb"] = loadedOn.ContainsKey("workbenchEnhancer");',
@@ -2498,18 +2431,6 @@ test('Phase 4A P0: C# CdpClient fixes bundleUnchanged/destroy() and static runti
           '    outObj["strCr"] = CdpHelper.ValidateConfigEntry(man, "chatFontCustom", "Bad\\rFont");',
           '    outObj["strNul"] = CdpHelper.ValidateConfigEntry(man, "chatFontCustom", "Bad\\0Font");',
           '    outObj["strNonStr"] = CdpHelper.ValidateConfigEntry(man, "chatFontCustom", 123);',
-          '    string thDir = System.IO.Path.Combine(dir, "vendor", "thought-translator");',
-          '    System.IO.Directory.CreateDirectory(thDir);',
-          '    System.IO.File.WriteAllText(System.IO.Path.Combine(thDir, "thought-client.js"), "window.__tClient=1;");',
-          '    System.IO.File.WriteAllText(System.IO.Path.Combine(thDir, "thought-settings-ui.js"), "window.__tUi=1;");',
-          '    var thCfg = new Dictionary<string, object>(StringComparer.Ordinal);',
-          '    thCfg["thoughtTranslate"] = "ai";',
-          '    string exprNoVerbs = CdpHelper.BuildThoughtExpression(dir, thCfg);',
-          '    System.IO.File.WriteAllText(System.IO.Path.Combine(thDir, "tool-step-verbs.js"), "window.__agPrismToolStepVerbs=1;");',
-          '    string exprWithVerbs = CdpHelper.BuildThoughtExpression(dir, thCfg);',
-          '    outObj["thNoVerbsOk"] = exprNoVerbs.Contains("window.__tClient=1;") && !exprNoVerbs.Contains("__agPrismToolStepVerbs");',
-          '    outObj["thWithVerbsOrder"] = exprWithVerbs.IndexOf("__agPrismToolStepVerbs") >= 0 && exprWithVerbs.IndexOf("__agPrismToolStepVerbs") < exprWithVerbs.IndexOf("window.__tClient=1;");',
-          '    outObj["thHashChanged"] = exprNoVerbs != exprWithVerbs;',
           '    Console.Write(MiniJson.Stringify(outObj, false));',
           '  }',
           '}',
@@ -2538,8 +2459,9 @@ test('Phase 4A P0: C# CdpClient fixes bundleUnchanged/destroy() and static runti
         { stdio: 'pipe' }
       );
       const parsed = JSON.parse(execFileSync(probeExe, [baseDir], { encoding: 'utf8' }));
-      assert.equal(parsed.onCount, 4);
+      assert.equal(parsed.onCount, 5);
       assert.equal(parsed.offCount, 0);
+      assert.equal(parsed.hasRip, true);
       assert.equal(parsed.hasTel, true);
       assert.equal(parsed.hasEff, true);
       assert.equal(parsed.hasWb, true);
@@ -2551,9 +2473,6 @@ test('Phase 4A P0: C# CdpClient fixes bundleUnchanged/destroy() and static runti
       assert.equal(parsed.strCr, false);
       assert.equal(parsed.strNul, false);
       assert.equal(parsed.strNonStr, false);
-      assert.equal(parsed.thNoVerbsOk, true);
-      assert.equal(parsed.thWithVerbsOrder, true);
-      assert.equal(parsed.thHashChanged, true);
     } finally {
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }
@@ -2926,3 +2845,206 @@ test(
     }
   }
 );
+
+test(
+  'Phase 4 Windows native hardening: StartDetachedProcessNoInherit breaks stdio handle inheritance without hanging piped callers, passes AG_PRISM_STANDALONE_DAEMON, WriteWatcherStateFile guards symlinks, and C#/CI contracts stay synced',
+  { skip: process.platform !== 'win32' ? 'Windows-only C# CreateProcessW probe' : false },
+  () => {
+    const cdpCs = fs.readFileSync(path.join(ROOT_DIR, 'installer', 'common', 'CdpClient.cs'), 'utf8');
+    const miniJsonCs = fs.readFileSync(path.join(ROOT_DIR, 'installer', 'common', 'MiniJson.cs'), 'utf8');
+    const setupCs = fs.readFileSync(path.join(ROOT_DIR, 'installer', 'setup', 'Program.cs'), 'utf8');
+    const watcherCs = fs.readFileSync(path.join(ROOT_DIR, 'installer', 'watcher', 'Program.cs'), 'utf8');
+    const releaseYml = fs.readFileSync(path.join(ROOT_DIR, '.github', 'workflows', 'release.yml'), 'utf8');
+
+    // Static contracts
+    assert.ok(miniJsonCs.includes('CreateProcessW'), 'MiniJson.cs DetachedProcessLauncher must P/Invoke CreateProcessW');
+    assert.ok(miniJsonCs.includes('CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP | DETACHED_PROCESS'), 'CreateProcessW must set detached non-window creation flags');
+    assert.ok(miniJsonCs.includes('CREATE_UNICODE_ENVIRONMENT'), 'CreateProcessW must use CREATE_UNICODE_ENVIRONMENT when passing extraEnv');
+    assert.ok(cdpCs.includes('StartDetachedProcessNoInherit('), 'CdpClient.cs must expose StartDetachedProcessNoInherit');
+    assert.ok(cdpCs.includes('extraEnv["AG_PRISM_STANDALONE_DAEMON"] = "1"'), 'EnsureNativeDaemonRunning must pass AG_PRISM_STANDALONE_DAEMON=1');
+    assert.ok(cdpCs.includes('Started AGY Prism Studio Sidecar Daemon'), 'CdpClient.cs must use AGY Prism Studio Sidecar Daemon copy');
+    assert.equal(cdpCs.includes('5-channel Sidecar Daemon'), false, 'CdpClient.cs must remove stale 5-channel Sidecar Daemon text');
+    assert.ok(
+      cdpCs.includes("de.removeAttribute('data-ag-prism-host-i18n')"),
+      'CdpClient.cs mount must defensively clear stale data-ag-prism-host-i18n'
+    );
+    assert.equal(cdpCs.includes("window.__agPrismHostI18n?.setMode?.('off')"), false, 'CdpClient.cs must not keep legacy setMode(off) call');
+    assert.equal(cdpCs.includes(',harmony,'), false, 'CdpClient.cs chatFont schema must not include harmony');
+    assert.ok(setupCs.includes('Process.Start("explorer.exe", "\\"" + targetDir.Replace("\\"", "") + "\\"")'), 'setup Program.cs must quote targetDir for explorer.exe');
+    assert.ok(setupCs.includes('activeCfg.ContainsKey("motionLevel") ? activeCfg["motionLevel"] : "ultra"'), 'setup Program.cs motionLevel fallback must be ultra');
+    assert.ok(setupCs.includes('CdpHelper.WriteWatcherStateFile(pluginDir, watcherPidFile, installDir)'), 'setup Program.cs must write .watcher-state.json');
+    assert.ok(watcherCs.includes('CdpHelper.WriteWatcherStateFile(_pluginDir, _pidFile, _baseDir)'), 'watcher Program.cs must refresh .watcher-state.json');
+
+    // Wave 2 release.yml AGY Dock removal
+    assert.equal(releaseYml.includes('build-agy-dock-zip'), false, 'release.yml must not reference deleted build-agy-dock-zip.mjs');
+    assert.equal(releaseYml.includes('plugin-zip'), false, 'release.yml must not reference plugin-zip');
+    assert.ok(releaseYml.includes('agy-prism-studio-installer.exe'), 'release.yml must retain Windows installer asset');
+    assert.ok(releaseYml.includes('AGY-Prism-Studio-macOS-universal.dmg'), 'release.yml must retain macOS DMG asset');
+    assert.ok(releaseYml.includes('SHA256SUMS.txt'), 'release.yml must retain SHA256SUMS.txt');
+
+    // Wave 2 build-common.mjs packs on-demand mascot stage files
+    const nativeEntries = collectNativePluginEntries(path.join(ROOT_DIR, 'config.example.json'));
+    const entryNames = new Set(nativeEntries.map((e) => e.name));
+    assert.ok(entryNames.has('native-plugin/vendor/clawd-mascot/tavern-atlas-data.js'));
+    assert.ok(entryNames.has('native-plugin/vendor/clawd-mascot/octopath-stage-webgl.js'));
+
+    // Live Windows probe: StartDetachedProcessNoInherit returns immediately over piped stdio while child stays alive with extraEnv
+    const winDir = process.env.WINDIR || 'C:\\Windows';
+    const csc = [
+      path.join(winDir, 'Microsoft.NET', 'Framework64', 'v4.0.30319', 'csc.exe'),
+      path.join(winDir, 'Microsoft.NET', 'Framework', 'v4.0.30319', 'csc.exe'),
+    ].find((p) => fs.existsSync(p));
+    assert.ok(csc, 'Expected .NET Framework csc.exe');
+
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-prism-p4-detach-'));
+    let childPid = 0;
+    try {
+      const childScript = path.join(tmpDir, 'sleep-child.js');
+      const envOut = path.join(tmpDir, 'child-env.json');
+      const pluginDir = path.join(tmpDir, 'plugin');
+      const customInstallDir = path.join(tmpDir, 'custom-install');
+      const pidFile = path.join(customInstallDir, '.watch.pid');
+      fs.mkdirSync(pluginDir, { recursive: true });
+      fs.mkdirSync(customInstallDir, { recursive: true });
+
+      fs.writeFileSync(
+        childScript,
+        [
+          'const fs = require("fs");',
+          'fs.writeFileSync(process.argv[2], JSON.stringify({',
+          '  pid: process.pid,',
+          '  standalone: process.env.AG_PRISM_STANDALONE_DAEMON || "",',
+          '  custom: process.env.AG_PRISM_P4_TEST || "",',
+          '  removedPresent: Object.prototype.hasOwnProperty.call(process.env, "AG_PRISM_REMOVE_ME"),',
+          '}), "utf8");',
+          'setTimeout(() => {}, 25000);',
+        ].join('\n'),
+        'utf8'
+      );
+
+      const probeCs = path.join(tmpDir, 'DetachProbe.cs');
+      const probeExe = path.join(tmpDir, 'detach-probe.exe');
+      fs.writeFileSync(
+        probeCs,
+        [
+          'using System;',
+          'using System.Collections.Generic;',
+          'using AgyClaudeStyle;',
+          'class DetachProbe {',
+          '  static void Main(string[] args) {',
+          '    var extra = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);',
+          '    extra["AG_PRISM_STANDALONE_DAEMON"] = "1";',
+          '    extra["AG_PRISM_P4_TEST"] = "no-inherit-ok";',
+          '    extra["AG_PRISM_REMOVE_ME"] = null;',
+          '    int pid;',
+          '    bool ok = CdpHelper.StartDetachedProcessNoInherit(args[0], "\\"" + args[1] + "\\" \\"" + args[2] + "\\"", args[3], extra, out pid);',
+          '    CdpHelper.WriteWatcherStateFile(args[4], args[5], args[6]);',
+          '    Console.Write(MiniJson.Stringify(new Dictionary<string, object> { { "ok", ok }, { "pid", pid } }, false));',
+          '  }',
+          '}',
+        ].join('\n'),
+        'utf8'
+      );
+
+      execFileSync(
+        csc,
+        [
+          '/nologo',
+          '/utf8output',
+          '/codepage:65001',
+          '/warnaserror',
+          '/target:exe',
+          `/out:${probeExe}`,
+          '/r:System.dll',
+          '/r:System.Core.dll',
+          '/r:System.Net.Http.dll',
+          path.join(ROOT_DIR, 'installer', 'common', 'MiniJson.cs'),
+          path.join(ROOT_DIR, 'installer', 'common', 'CdpClient.cs'),
+          probeCs,
+        ],
+        { stdio: 'pipe' }
+      );
+
+      const t0 = Date.now();
+      const rawOut = execFileSync(
+        probeExe,
+        [process.execPath, childScript, envOut, os.tmpdir(), pluginDir, pidFile, customInstallDir],
+        {
+          encoding: 'utf8',
+          stdio: 'pipe',
+          timeout: 6000,
+          env: { ...process.env, AG_PRISM_REMOVE_ME: 'should-be-cleared' },
+        }
+      );
+      const elapsedMs = Date.now() - t0;
+      const res = JSON.parse(rawOut);
+      childPid = Number(res.pid) || 0;
+      assert.equal(res.ok, true, 'StartDetachedProcessNoInherit must succeed');
+      assert.ok(childPid > 0, 'StartDetachedProcessNoInherit must return child PID');
+      assert.ok(elapsedMs < 5000, `Piped parent must exit immediately without waiting for 25s child (took ${elapsedMs}ms)`);
+
+      // Wait briefly for child to write its env snapshot
+      const deadline = Date.now() + 3000;
+      while (!fs.existsSync(envOut) && Date.now() < deadline) {
+        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50);
+      }
+      assert.ok(fs.existsSync(envOut), 'Detached child must run and write env snapshot');
+      const childEnv = JSON.parse(fs.readFileSync(envOut, 'utf8'));
+      assert.equal(childEnv.pid, childPid);
+      assert.equal(childEnv.standalone, '1');
+      assert.equal(childEnv.custom, 'no-inherit-ok');
+      assert.equal(childEnv.removedPresent, false, 'null extraEnv entry must remove inherited var');
+
+      const stateJson = JSON.parse(fs.readFileSync(path.join(pluginDir, '.watcher-state.json'), 'utf8'));
+      assert.equal(path.resolve(stateJson.pidFile).toLowerCase(), path.resolve(pidFile).toLowerCase());
+      assert.equal(path.resolve(stateJson.installDir).toLowerCase(), path.resolve(customInstallDir).toLowerCase());
+    } finally {
+      if (childPid > 0) {
+        try { process.kill(childPid); } catch {}
+        const killDeadline = Date.now() + 2000;
+        while (Date.now() < killDeadline) {
+          try {
+            process.kill(childPid, 0);
+            Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 40);
+          } catch {
+            break;
+          }
+        }
+      }
+      fs.rmSync(tmpDir, { recursive: true, force: true, maxRetries: 15, retryDelay: 80 });
+    }
+  }
+);
+
+test('Wave 1 P0.2 & P0.3 Windows contracts: explicitOverridePort never pins ephemeral ports & InstallManifest.cs reads purgeDataFiles and purges ai-profiles.json + thought-translator', () => {
+  const cdpCs = fs.readFileSync(path.join(ROOT_DIR, 'installer', 'common', 'CdpClient.cs'), 'utf8');
+  const setupCs = fs.readFileSync(path.join(ROOT_DIR, 'installer', 'setup', 'Program.cs'), 'utf8');
+  const watcherCs = fs.readFileSync(path.join(ROOT_DIR, 'installer', 'watcher', 'Program.cs'), 'utf8');
+  const manifestCs = fs.readFileSync(path.join(ROOT_DIR, 'installer', 'common', 'InstallManifest.cs'), 'utf8');
+
+  // P0.2: EnsureNativeDaemonRunning accepts explicitOverridePort and no caller passes ephemeral newPort/activeLivePort/livePort
+  assert.match(cdpCs, /EnsureNativeDaemonRunning\(string pluginDir,\s*int\?\s*explicitOverridePort\s*=\s*null/);
+  for (const [label, src] of [
+    ['installer/setup/Program.cs', setupCs],
+    ['installer/watcher/Program.cs', watcherCs],
+  ]) {
+    const calls = [...src.matchAll(/EnsureNativeDaemonRunning\(([^;]+)\)/g)].map((m) => m[1]);
+    assert.ok(calls.length >= 1, `${label} must call EnsureNativeDaemonRunning`);
+    for (const args of calls) {
+      assert.equal(
+        /\b(?:newPort|activeLivePort|livePort|rawPort)\b/.test(args),
+        false,
+        `${label} must NEVER pass ephemeral port to EnsureNativeDaemonRunning: ${args}`
+      );
+    }
+  }
+
+  // P0.3: InstallManifest.cs reads purgeDataFiles from install-manifest.json, defaults include ai-profiles.json, and purges sidecar_data/agy-prism-studio/{ai-profiles.json,thought-translator}
+  assert.ok(manifestCs.includes('DefaultPurgeDataFiles'), 'InstallManifest.cs must define DefaultPurgeDataFiles');
+  assert.ok(manifestCs.includes('"agy-prism-studio-ai-profiles.json"'), 'DefaultPurgeDataFiles must include agy-prism-studio-ai-profiles.json');
+  assert.ok(manifestCs.includes('LoadFromDir('), 'InstallManifest.cs must define LoadFromDir');
+  assert.ok(manifestCs.includes('ResolvePurgeDataFiles('), 'InstallManifest.cs must define ResolvePurgeDataFiles');
+  assert.ok(manifestCs.includes('"ai-profiles.json"'), 'PurgeLegacyAndCompileCache must purge sidecar_data/agy-prism-studio/ai-profiles.json');
+  assert.ok(manifestCs.includes('"thought-translator"'), 'PurgeLegacyAndCompileCache must purge legacy thought-translator/');
+  assert.ok(setupCs.includes('ResolvePurgeDataFiles('), 'Windows Setup uninstall must resolve purgeDataFiles via InstallManifestHelper');
+});

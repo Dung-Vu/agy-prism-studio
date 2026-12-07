@@ -6,7 +6,6 @@ import { spawn } from 'node:child_process';
 import { isAutomatedTestRuntime } from './pid-lock.mjs';
 import { CHANNEL_STATIC_SPECS } from './channel-coordinator.mjs';
 import { UpdateService } from '../../sidecars/daemon/update-service.mjs';
-import { AddonRegistry } from '../../sidecars/daemon/addon-registry.mjs';
 import { PKG_VERSION, resolveStorageGuardStatePath } from './constants.mjs';
 import {
   resolveGitRepoDir,
@@ -50,7 +49,6 @@ const CORE_ESM_SCAN_SUBDIRS = Object.freeze([
   ['vendor', 'pulse-dashboard', 'sidecars'],
   ['vendor', 'omni-viewer'],
   ['vendor', 'sidebar-studio'],
-  ['vendor', 'thought-translator'],
   ['vendor', 'wallpaper'],
   ['vendor', 'prompt-suggester'],
 ]);
@@ -111,6 +109,36 @@ export function computeCoreEsmSignature(rootDir) {
   };
   for (const segs of CORE_ESM_SCAN_SUBDIRS) {
     walkMjs(path.join(rootDir, ...segs), segs.join('/'));
+  }
+  if (parts.length === 0) return '';
+  return crypto.createHash('sha256').update(parts.join('\n')).digest('hex').slice(0, 24);
+}
+
+export async function computeCoreEsmSignatureAsync(rootDir) {
+  if (!rootDir || typeof rootDir !== 'string') return '';
+  const parts = [];
+  const record = async (rel, abs) => {
+    try {
+      const st = await fs.promises.lstat(abs);
+      if (!st.isSymbolicLink() && st.isFile()) parts.push(`${rel}:${st.mtimeMs}:${st.size}`);
+    } catch {}
+  };
+  await record('package.json', path.join(rootDir, 'package.json'));
+  const walkMjs = async (dirAbs, relPrefix, depth = 0) => {
+    if (depth > 4) return;
+    let ents = [];
+    try { ents = await fs.promises.readdir(dirAbs, { withFileTypes: true }); } catch { return; }
+    ents.sort((a, b) => a.name.localeCompare(b.name));
+    for (const ent of ents) {
+      if (ent.isSymbolicLink()) continue;
+      const childAbs = path.join(dirAbs, ent.name);
+      const childRel = `${relPrefix}/${ent.name}`;
+      if (ent.isDirectory()) await walkMjs(childAbs, childRel, depth + 1);
+      else if (ent.isFile() && ent.name.endsWith('.mjs')) await record(childRel, childAbs);
+    }
+  };
+  for (const segs of CORE_ESM_SCAN_SUBDIRS) {
+    await walkMjs(path.join(rootDir, ...segs), segs.join('/'));
   }
   if (parts.length === 0) return '';
   return crypto.createHash('sha256').update(parts.join('\n')).digest('hex').slice(0, 24);
@@ -233,12 +261,22 @@ export class UpdateStorageSubsystem {
         _testUpdateService.setChannel(initialUpdateChannel);
       } catch {}
     }
-    this.addonRegistry =
-      _testAddonRegistry ||
-      new AddonRegistry({
-        rootDir: this.rootDir,
-        ...(addonsDir ? { addonsDir } : {}),
-      });
+    this._addonsDir = addonsDir || null;
+    this._addonRegistry = _testAddonRegistry || null;
+    this._driftAsyncInFlight = false;
+  }
+
+  get addonRegistry() { return this._addonRegistry; }
+  set addonRegistry(v) { this._addonRegistry = v; }
+
+  async ensureAddonRegistry() {
+    if (this._addonRegistry) return this._addonRegistry;
+    const { AddonRegistry } = await import('../../sidecars/daemon/addon-registry.mjs');
+    this._addonRegistry = new AddonRegistry({
+      rootDir: this.rootDir,
+      ...(this._addonsDir ? { addonsDir: this._addonsDir } : {}),
+    });
+    return this._addonRegistry;
   }
 
   getCdp() { return this._getCdp(); }
@@ -391,6 +429,35 @@ export class UpdateStorageSubsystem {
     return { ...drift, confirming: true };
   }
 
+  async checkDiskCoreDriftAndRestartAsync({ force = false, reason = 'core-runtime-upgrade', confirmMs = null } = {}) {
+    if (this._suppressAutoDriftRestart || this._restartScheduled || this._driftAsyncInFlight) {
+      return { drifted: false, skipped: 'busy_or_scheduled' };
+    }
+    const hooks = this._testRestartHooks;
+    const hasHooks = Boolean(hooks && (hooks.allowInTest || typeof hooks.spawn === 'function'));
+    if (isAutomatedTestRuntime() && !hasHooks) return { drifted: false, skipped: 'test_runtime' };
+    if (!hasHooks && this.channelOrchestrator?.isGitSourceDir?.(this.rootDir)) return { drifted: false, skipped: 'git_source_dir' };
+    const now = Date.now();
+    if (!force && this._lastDriftCheckAt > 0 && now - this._lastDriftCheckAt < CORE_DRIFT_CHECK_INTERVAL_MS) {
+      return { drifted: false, skipped: 'throttled' };
+    }
+    this._lastDriftCheckAt = now;
+    this._driftAsyncInFlight = true;
+    try {
+      let drift = this.detectCoreRuntimeDrift({ checkDiskEsm: false });
+      if (!drift.drifted && this._bootCoreEsmSig) {
+        const curCoreSig = await computeCoreEsmSignatureAsync(this.rootDir);
+        if (curCoreSig && curCoreSig !== this._bootCoreEsmSig) {
+          drift = { drifted: true, reason: 'core-esm-drift', sig: curCoreSig };
+        }
+      }
+      if (!drift.drifted) return drift;
+      return this.checkDiskCoreDriftAndRestart({ force: true, reason: drift.reason || reason, confirmMs });
+    } finally {
+      this._driftAsyncInFlight = false;
+    }
+  }
+
   /**
    * After source or core-channel hot-update, wait for RPC response delivery before gracefully stopping and spawning the new ESM daemon.
    * Never touches host Antigravity.exe or language_server; only gracefully restarts this plugin's own ESM process.
@@ -536,13 +603,13 @@ export class UpdateStorageSubsystem {
   maybeRunAutoArchiveOnExit(_testOverrides = null) { return maybeRunAutoArchiveOnExit(this, _testOverrides); }
   handleUninstallAction(rawInput = {}) { return handleUninstallAction(this, rawInput); }
 
-  triggerDetachedExitArchiveSync(arch, cleanPageDom = false, _testOverrides = null) {
+  shouldTriggerExitArchive(cleanPageDom = false, _testOverrides = null) {
     const autoArchiveEnabled =
       _testOverrides?.autoArchiveOnExit !== undefined
         ? Boolean(_testOverrides.autoArchiveOnExit)
         : this.getAutoArchiveOnExitSetting();
     const hasRecentManualArchive = this._archiveScheduledAt > 0 && Date.now() - this._archiveScheduledAt < 60000;
-    if (
+    return !(
       cleanPageDom ||
       _testOverrides?.skipAutoArchive ||
       this._isUninstalling ||
@@ -551,9 +618,11 @@ export class UpdateStorageSubsystem {
       this._autoArchiveInFlight ||
       hasRecentManualArchive ||
       !autoArchiveEnabled
-    ) {
-      return false;
-    }
+    );
+  }
+
+  triggerDetachedExitArchiveSync(arch, cleanPageDom = false, _testOverrides = null) {
+    if (!this.shouldTriggerExitArchive(cleanPageDom, _testOverrides)) return false;
     this._autoArchiveExitRan = true;
     try {
       const mod = _testOverrides?.arch || arch;

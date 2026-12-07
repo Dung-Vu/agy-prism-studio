@@ -21,7 +21,7 @@
       "Performance Mode",
     ],
     setPerformanceModeDesc: [
-      "Điều chỉnh không tổn hao giới hạn FPS khi chạy, DPR kết xuất và hiệu ứng mờ nặng mà không sửa cài đặt chuyển động, gợn sóng hay linh vật; chuyển lại bất kỳ lúc nào để khôi phục.",
+      "Tự động giới hạn FPS, tỷ lệ kết xuất DPR và hiệu ứng làm mờ nặng mà không làm thay đổi cài đặt chuyển động, gợn sóng hay linh vật; có thể đổi lại bất cứ lúc nào.",
       "Losslessly caps runtime FPS, render DPR, and heavy blur without altering your motion, ripple, or mascot settings; switch back anytime to restore.",
     ],
     optPerfPerformance: [
@@ -67,10 +67,6 @@
     optChatFontInter: [
       "Inter",
       "Inter",
-    ],
-    optChatFontHarmony: [
-      "HarmonyOS Sans",
-      "HarmonyOS Sans",
     ],
     optFontCustom: [
       "Tùy chỉnh",
@@ -163,8 +159,17 @@
   });
 
   function normalizeLocale(lang) {
-    const raw = typeof lang === 'string' ? lang.trim().toLowerCase().replace(/_/g, '-') : '';
-    if (!raw || raw === 'auto') return 'en';
+    let raw = typeof lang === 'string' ? lang.trim().toLowerCase().replace(/_/g, '-') : '';
+    if (raw === 'auto') {
+      raw =
+        typeof navigator !== 'undefined'
+          ? String(navigator?.languages?.[0] || navigator?.language || '')
+              .trim()
+              .toLowerCase()
+              .replace(/_/g, '-')
+          : '';
+    }
+    if (!raw) return 'vi';
     if (
       raw === 'vi' ||
       raw.startsWith('vi-') ||

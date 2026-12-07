@@ -482,7 +482,38 @@ export class UpdateService {
           },
           timeoutMs: 15_000,
         });
+        const commitEmptyRes = (checkedAt, extra = null) => {
+          const emptyRes = {
+            ok: true,
+            channel: targetChannel,
+            isPrerelease: false,
+            currentVersion: this.currentVersion,
+            latestVersion: this.currentVersion,
+            latestTag: null,
+            hasUpdate: false,
+            ...(extra || {}),
+            mode: this.platform === 'win32' ? 'installer' : 'manual',
+            hotReloadCapable: this.platform === 'win32',
+            manualRequired: this.platform !== 'win32',
+            releaseUrl: RELEASES_PAGE_URL,
+            downloadUrl: null,
+            checkedAt,
+            applying: this.applying,
+            lastError: null,
+          };
+          if (this.channel === targetChannel) {
+            this._lastError = null;
+            this._lastRelease = null;
+            this._lastCheckAt = checkedAt;
+            if (manual) this._lastManualCheckAt = checkedAt;
+            this._lastCheckResult = emptyRes;
+          }
+          return emptyRes;
+        };
         if (!res.ok) {
+          if (res.status === 404 && targetChannel === 'stable') {
+            return commitEmptyRes(this.nowFn(), { noPublishedRelease: true });
+          }
           const errCode = `http_${res.status}`;
           if (this.channel === targetChannel) this._lastError = errCode;
           return {
@@ -500,62 +531,11 @@ export class UpdateService {
         let rel = null;
         if (targetChannel === 'beta') {
           rel = this._pickBestBetaOrStableRelease(payload);
-          if (!rel) {
-            const emptyBetaRes = {
-              ok: true,
-              channel: targetChannel,
-              isPrerelease: false,
-              currentVersion: this.currentVersion,
-              latestVersion: this.currentVersion,
-              latestTag: null,
-              hasUpdate: false,
-              mode: this.platform === 'win32' ? 'installer' : 'manual',
-              hotReloadCapable: this.platform === 'win32',
-              manualRequired: this.platform !== 'win32',
-              releaseUrl: RELEASES_PAGE_URL,
-              downloadUrl: null,
-              checkedAt,
-              applying: this.applying,
-              lastError: null,
-            };
-            if (this.channel === targetChannel) {
-              this._lastError = null;
-              this._lastRelease = null;
-              this._lastCheckAt = checkedAt;
-              if (manual) this._lastManualCheckAt = checkedAt;
-              this._lastCheckResult = emptyBetaRes;
-            }
-            return emptyBetaRes;
-          }
+          if (!rel) return commitEmptyRes(checkedAt);
         } else {
           rel = payload;
           if (rel?.draft === true || rel?.prerelease === true) {
-            const skippedRes = {
-              ok: true,
-              channel: targetChannel,
-              isPrerelease: false,
-              currentVersion: this.currentVersion,
-              latestVersion: this.currentVersion,
-              latestTag: null,
-              hasUpdate: false,
-              skippedPrerelease: true,
-              mode: this.platform === 'win32' ? 'installer' : 'manual',
-              hotReloadCapable: this.platform === 'win32',
-              manualRequired: this.platform !== 'win32',
-              releaseUrl: RELEASES_PAGE_URL,
-              downloadUrl: null,
-              checkedAt,
-              applying: this.applying,
-              lastError: null,
-            };
-            if (this.channel === targetChannel) {
-              this._lastError = null;
-              this._lastRelease = null;
-              this._lastCheckAt = checkedAt;
-              if (manual) this._lastManualCheckAt = checkedAt;
-              this._lastCheckResult = skippedRes;
-            }
-            return skippedRes;
+            return commitEmptyRes(checkedAt, { skippedPrerelease: true });
           }
         }
 
@@ -705,7 +685,11 @@ export class UpdateService {
           };
         }
 
-        const sel = this._selectReleaseAssets(this._lastRelease);
+        const rel = this._lastRelease;
+        if (!rel || (latestTag && String(rel.tag_name || '').trim() !== latestTag)) {
+          throw new Error('release_metadata_mismatch');
+        }
+        const sel = this._selectReleaseAssets(rel);
         if (!sel.targetAsset || !sel.downloadUrl) {
           throw new Error('installer_asset_not_found');
         }

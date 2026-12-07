@@ -53,8 +53,6 @@ const PROTECTED_BUNDLE_LITERALS = [
   'ag-prism-css',
   'ag-claude-style-css',
   'ag-cs-home-panel',
-  'ag-prism-thought-raw-toggle',
-  'ag-prism-thought-overlay',
 ];
 
 function isIdChar(ch) {

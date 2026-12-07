@@ -572,16 +572,25 @@ test('U9 Frontend: /compact Enter, send click, slash option & Stop-button remova
     queueMicrotask(() => env.window.__agPrismMetricsResolve(id, currentSnap));
   };
 
+  const waitFor = async (pred, timeoutMs = 2500) => {
+    const deadline = Date.now() + timeoutMs;
+    while (Date.now() < deadline) {
+      if (pred()) return true;
+      await sleep(15);
+    }
+    return pred();
+  };
+
   const ctl = inlineMod.createTelemetryController({ window: env.window, document: env.document });
   ctl.sync({ telemetryModule: 'on', language: 'zh-CN' });
-  await sleep(30);
+  await waitFor(() => ctl.getPrimaryBar()?.shadowRoot?.getElementById('context-percent')?.textContent === '90%', 1500);
   const bar = ctl.getPrimaryBar();
   assert.equal(bar.shadowRoot.getElementById('context-percent').textContent, '90%');
 
   // 1) Enter submits /compact: drops to 5% within ~1.2s and auto-stops early
   env.editor.textContent = '/compact';
   env.emitDoc('keydown', { key: 'Enter', target: env.editor });
-  await sleep(1300);
+  await waitFor(() => freshCount >= 2 && bar.shadowRoot.getElementById('context-percent').textContent === '5%', 3000);
   assert.equal(bar.shadowRoot.getElementById('context-percent').textContent, '5%');
   assert.equal(freshCount, 2, 'burst must auto-stop immediately after compacted drop');
   await sleep(1050);
@@ -592,7 +601,7 @@ test('U9 Frontend: /compact Enter, send click, slash option & Stop-button remova
   await ctl.refresh({ immediate: true });
   assert.equal(bar.shadowRoot.getElementById('context-percent').textContent, '30%');
   ctl.notifyCompact(CID_1, [40, 50, 80, 100]);
-  await sleep(160);
+  await waitFor(() => freshCount >= 4 && bar.shadowRoot.getElementById('context-percent').textContent === '6%', 1500);
   assert.equal(freshCount, 4, 'second /compact must NOT prematurely stop before tokens drop');
   assert.equal(bar.shadowRoot.getElementById('context-percent').textContent, '6%');
 
@@ -600,12 +609,12 @@ test('U9 Frontend: /compact Enter, send click, slash option & Stop-button remova
   const beforeSend = freshCount;
   env.editor.textContent = '/compact';
   env.emitDoc('click', { target: env.sendBtn });
-  await sleep(520);
+  await waitFor(() => freshCount > beforeSend, 2000);
   assert.ok(freshCount > beforeSend, 'clicking send button with /compact must trigger burst');
 
   const beforeSlash = freshCount;
   env.emitDoc('click', { target: env.slashCompactOpt });
-  await sleep(780);
+  await waitFor(() => freshCount > beforeSlash, 2000);
   assert.ok(freshCount > beforeSlash, 'clicking slash /compact option must trigger burst');
 
   // 4) Stop/Cancel button removal (wasBusy -> !nowBusy) triggers 180ms fast recheck automatically
@@ -623,7 +632,7 @@ test('U9 Frontend: /compact Enter, send click, slash option & Stop-button remova
   stopBtn.remove();
   const beforeBusyDone = freshCount;
   seatMo.trigger([{ type: 'childList', target: env.footer, addedNodes: [], removedNodes: [stopBtn] }]);
-  await sleep(260);
+  await waitFor(() => freshCount > beforeBusyDone && bar.shadowRoot.getElementById('context-percent').textContent === '7%', 1500);
   assert.ok(freshCount > beforeBusyDone, 'busy->idle transition must trigger fast freshContext recheck');
   assert.equal(bar.shadowRoot.getElementById('context-percent').textContent, '7%');
   assert.ok(calls.filter((c) => c.freshContext).every((c) => c.force === false), 'freshContext bursts must never set force=true');

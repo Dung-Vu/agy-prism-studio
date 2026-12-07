@@ -36,13 +36,16 @@ const DEFAULT_SUBAGENT_MAX_AGE_HOURS = 6;
 const DEFAULT_MAIN_MAX_AGE_DAYS = 14;
 const DEFAULT_KEEP_RECENT_MAIN = 20;
 const MAX_CATALOG_ENTRIES = 8000;
-const WIN_HOST_PROCESS_RE = /^(?:language_server[^"]*|antigravity|agy)\.exe$/i;
+const WIN_HOST_PROCESS_RE = /^(?:language_server[^"]*|antigravity(?:\s+ide)?|agy)\.exe$/i;
+const WIN_SIBLING_HOST_PROCESS_RE = /^(?:antigravity\s+ide|agy)\.exe$/i;
 const WIN_LS_ONLY_PROCESS_RE = /^language_server[^"]*\.exe$/i;
 const POSIX_LS_RE = /(?:^|\/)language_server(?:[^\s/]*)?(?:\s|$)/i;
+const POSIX_SIBLING_IDE_APP_RE = /(?:^|\/)Antigravity\s+IDE(?:\s+Helper(?:\s+\([^)]+\))?)?\.app\/Contents\/MacOS\//i;
 const POSIX_ANTIGRAVITY_APP_RE = /(?:^|\/)Antigravity(?:\s+Helper(?:\s+\([^)]+\))?)?\.app\/Contents\/MacOS\//i;
 const POSIX_HOST_ARGV0_RE = /^(?:["']?)(?:\S*\/)?(?:antigravity|agy)(?:["']?)(?:\s|$)/i;
+const POSIX_AGY_ARGV0_RE = /^(?:["']?)(?:\S*\/)?agy(?:["']?)(?:\s|$)/i;
 const POSIX_ELECTRON_APP_RE = /(?:^|\/)antigravity\/resources\/app/i;
-const POSIX_SELF_SCRIPT_RE = /(?:^|[\/\s"'])(?:conversation-archive\.mjs|archive-(?:subagents|old-main)\.(?:sh|command)|restore-(?:latest-archive|batch-[0-9T-]+(?:-[a-f0-9]{8})?)\.(?:sh|command))(?:["'\s]|$)/i;
+const POSIX_SELF_SCRIPT_RE = /(?:^|[\/\s"'])(?:conversation-archive\.mjs|archive-(?:subagents|old-main)\.command|restore-(?:latest-archive|batch-[0-9T-]+(?:-[a-f0-9]{8})?)\.command)(?:["'\s]|$)/i;
 
 function isRunningTrajectoryStatus(status) {
   if (status === 2 || status === '2' || status === 'CASCADE_RUN_STATUS_2') return true;
@@ -531,6 +534,10 @@ function parsePosixProcessListDetailed(
       blockers.push({ imageName: 'language_server', pid });
       continue;
     }
+    if (POSIX_SIBLING_IDE_APP_RE.test(cmd)) {
+      blockers.push({ imageName: 'Antigravity IDE', pid });
+      continue;
+    }
     if (POSIX_ANTIGRAVITY_APP_RE.test(cmd) || POSIX_ELECTRON_APP_RE.test(cmd)) {
       blockers.push({ imageName: 'Antigravity', pid });
       continue;
@@ -607,6 +614,74 @@ export function inspectLanguageServerProcesses({
       blockers: [{ imageName: `<probe-error:${String(err?.code || 'ERR')}>`, pid: 0 }],
       ignoredAcp: [],
     };
+  }
+}
+
+export function inspectExternalSiblingHosts({
+  platform = process.platform,
+  execFileSyncFn = execFileSync,
+  queryCommandLines = undefined,
+  resolveAgyCommandLines = undefined,
+  defaultGeminiDir = path.join(os.homedir(), '.gemini'),
+  defaultAppDataDir = '',
+} = {}) {
+  try {
+    if (platform === 'win32') {
+      const out = execFileSyncFn(
+        'tasklist.exe',
+        ['/NH', '/FO', 'CSV'],
+        { encoding: 'utf8', windowsHide: true, timeout: 5000, maxBuffer: 8 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] }
+      );
+      const siblingIde = [];
+      const agyCandidates = [];
+      for (const rawLine of String(out || '').split(/\r?\n/)) {
+        const m = /^\s*"([^"]+)"\s*,\s*"(\d+)",/.exec(rawLine.trim());
+        if (!m) continue;
+        const imageName = m[1];
+        const pid = Number(m[2]);
+        if (!WIN_SIBLING_HOST_PROCESS_RE.test(imageName)) continue;
+        if (WIN_AGY_ONLY_PROCESS_RE.test(imageName)) agyCandidates.push({ imageName, pid });
+        else siblingIde.push({ imageName, pid });
+      }
+      const cmdResolver = typeof queryCommandLines === 'function' ? queryCommandLines : typeof resolveAgyCommandLines === 'function' ? resolveAgyCommandLines : null;
+      const agyBlockers = [];
+      if (agyCandidates.length > 0) {
+        if (!cmdResolver) {
+          agyBlockers.push(...agyCandidates);
+        } else {
+          const cmdMap = resolveWindowsAgyCommandLinesCached(agyCandidates.map((c) => c.pid), cmdResolver);
+          for (const cand of agyCandidates) {
+            const cmd = cmdMap instanceof Map ? cmdMap.get(cand.pid) : cmdMap?.[cand.pid];
+            if (!cmd || !isIsolatedExternalAgyCommandLine(cmd, { platform: 'win32', defaultGeminiDir, defaultAppDataDir })) {
+              agyBlockers.push(cand);
+            }
+          }
+        }
+      }
+      const blockers = [...siblingIde, ...agyBlockers];
+      const names = [...new Set(blockers.map((b) => b.imageName))];
+      return { blocked: blockers.length > 0, blockers, names };
+    }
+    if (platform === 'darwin') {
+      const out = execFileSyncFn('ps', ['-ww', '-eo', 'pid=,args='], { encoding: 'utf8', timeout: 5000, maxBuffer: 8 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] });
+      const blockers = [];
+      for (const rawLine of String(out || '').split(/\r?\n/)) {
+        const m = /^\s*(\d+)\s+(.+)$/.exec(rawLine);
+        if (!m) continue;
+        const pid = Number(m[1]);
+        const args = m[2].trim();
+        if (POSIX_SIBLING_IDE_APP_RE.test(args)) {
+          blockers.push({ imageName: 'Antigravity IDE', pid });
+        } else if (POSIX_AGY_ARGV0_RE.test(args) && !POSIX_SELF_SCRIPT_RE.test(args) && !isIsolatedExternalAgyCommandLine(args, { platform: 'darwin', defaultGeminiDir, defaultAppDataDir })) {
+          blockers.push({ imageName: 'agy', pid });
+        }
+      }
+      const names = [...new Set(blockers.map((b) => b.imageName))];
+      return { blocked: blockers.length > 0, blockers, names };
+    }
+    return { blocked: false, blockers: [], names: [] };
+  } catch {
+    return { blocked: false, blockers: [], names: [] };
   }
 }
 
@@ -1889,7 +1964,7 @@ export function writeHelperScripts({
     };
   }
 
-  const ext = process.platform === 'darwin' ? '.command' : '.sh';
+  const ext = '.command';
   const nodeCmd = safeNodeExec === 'node' ? 'node' : escapePosixSingleQuoted(safeNodeExec);
   const scriptArg = escapePosixSingleQuoted(absScript);
   const archiveFilename = safeMode === 'subagents+old-main' ? `archive-old-main${ext}` : `archive-subagents${ext}`;
@@ -1897,11 +1972,11 @@ export function writeHelperScripts({
   const archiveShPath = path.join(safeArchive, archiveFilename);
   const restoreShPath = path.join(safeArchive, restoreFilename);
   if (writeArchiveScript) {
-    const archiveSh = `#!/usr/bin/env bash\nset -euo pipefail\n${nodeCmd} ${scriptArg} ${archiveFlags}\n`;
+    const archiveSh = `#!/bin/sh\nset -eu\n${nodeCmd} ${scriptArg} ${archiveFlags}\n`;
     atomicWriteTextExclusiveSync(archiveShPath, archiveSh, 0o700);
   }
   if (writeRestoreScript) {
-    const restoreSh = `#!/usr/bin/env bash\nset -euo pipefail\n${nodeCmd} ${scriptArg} ${restoreFlags}\n`;
+    const restoreSh = `#!/bin/sh\nset -eu\n${nodeCmd} ${scriptArg} ${restoreFlags}\n`;
     atomicWriteTextExclusiveSync(restoreShPath, restoreSh, 0o700);
   }
   return {
@@ -2009,6 +2084,7 @@ export function writeLastArchiveResult(archiveDir = getDefaultArchiveDir(), resu
       restoredCount: Number(result.restoredCount || 0) || 0,
       batchName: result.batchName ? String(result.batchName) : '',
       relaunched: Boolean(result.relaunched),
+      ...(Array.isArray(result.blockers) && result.blockers.length > 0 ? { blockers: result.blockers.map((b) => String(b || '').slice(0, 80)).filter(Boolean).slice(0, 8) } : {}),
       ...(result.manualQuitRequired ? { manualQuitRequired: true } : {}),
     };
     atomicWriteJsonSync(filePath, payload);
@@ -2060,6 +2136,13 @@ export function clearActiveArchiveTask(archiveDir = getDefaultArchiveDir(), expe
 
 function buildSafeArchiveTaskPayload(task = {}, safeArchiveDir = getDefaultArchiveDir()) {
   const ownDaemonPid = Number(task.ownDaemonPid);
+  const rawLang =
+    typeof task.lang === 'string' && task.lang.trim()
+      ? task.lang.trim()
+      : typeof task.locale === 'string' && task.locale.trim()
+        ? task.locale.trim()
+        : '';
+  const safeLang = rawLang ? resolveServiceLocale(rawLang, 'en') : '';
   return {
     schema: 1,
     id: String(task.id || `${Date.now()}-${crypto.randomBytes(4).toString('hex')}`),
@@ -2080,6 +2163,7 @@ function buildSafeArchiveTaskPayload(task = {}, safeArchiveDir = getDefaultArchi
     batchName: String(task.batchName || 'latest'),
     settleMs: Number.isFinite(Number(task.settleMs)) ? Number(task.settleMs) : 4000,
     waitExitTimeoutMs: Number.isFinite(Number(task.waitExitTimeoutMs)) ? Number(task.waitExitTimeoutMs) : 45000,
+    ...(safeLang ? { lang: safeLang } : {}),
     ...(typeof task.pluginDir === 'string' && task.pluginDir.trim()
       ? { pluginDir: path.resolve(task.pluginDir.trim()) }
       : {}),
@@ -2729,6 +2813,16 @@ export async function executeArchiveTaskSequence(task = {}, hooks = {}) {
     }
     if (!exited) {
       const manualQuitRequired = Boolean(gracefulQuit && !quitRequested);
+      const rawBlockers = Array.isArray(lastInspect.blockers) ? lastInspect.blockers : [];
+      const blockerNames = [...new Set(rawBlockers.map((b) => String(b?.imageName || '').trim()).filter((n) => n && !n.startsWith('<') && n !== 'custom-hook' && n !== 'exception'))];
+      const onlyExternalSiblings =
+        rawBlockers.length > 0 &&
+        rawBlockers.every((b) => /^(?:antigravity\s+ide|agy)(?:\.exe)?$/i.test(String(b?.imageName || '').trim()));
+      let relaunchedOnTimeout = false;
+      if (!manualQuitRequired && gracefulQuit && quitRequested && relaunch && onlyExternalSiblings) {
+        relaunchedOnTimeout = Boolean(await launchHost(exePath, ['--remote-debugging-port=0']));
+        trace('TIMEOUT_SAFE_RELAUNCH', { relaunched: relaunchedOnTimeout, blockers: blockerNames });
+      }
       const out = manualQuitRequired
         ? {
             ok: false,
@@ -2736,19 +2830,24 @@ export async function executeArchiveTaskSequence(task = {}, hooks = {}) {
             code: 'MANUAL_QUIT_REQUIRED',
             manualQuitRequired: true,
             error: sMsg('manualQuitNoMove', msgLang),
+            blockers: blockerNames,
             relaunched: false,
           }
         : {
             ok: false,
             action,
             code: 'HOST_EXIT_TIMEOUT',
-            error: sMsg('hostExitTimeout', msgLang),
-            relaunched: false,
+            error: blockerNames.length > 0
+              ? sMsg('hostExitTimeoutBlockers', msgLang, { blockers: blockerNames.join(', ') })
+              : sMsg('hostExitTimeout', msgLang),
+            blockers: blockerNames,
+            relaunched: relaunchedOnTimeout,
           };
       trace(out.code, {
         elapsedMs: Date.now() - seqStartedAt,
         blockers: lastInspect.blockers,
         ignoredAcp: lastInspect.ignoredAcp,
+        relaunched: relaunchedOnTimeout,
       });
       writeLastArchiveResult(archiveDir, out);
       return out;

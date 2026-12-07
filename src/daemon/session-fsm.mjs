@@ -86,7 +86,7 @@ export function transitionEntryState(entry, nextState, reason = '') {
 /**
  * Handle Ch1 main-bundle injection results and drive explicit Per-Window Entry FSM transitions.
  * On `{ status: 'deferred' }`, enters `AWAITING_DOM` (capped at <= 3 retries per document lifecycle)
- * without resetting `healthyStreak`, preventing high-frequency 546 KB re-injection loops when `sidebarHostVerified=false`.
+ * without resetting `healthyStreak`, preventing high-frequency ~300 KB Ch1 re-injection loops when `sidebarHostVerified=false`.
  */
 export function recordEntryCh1Outcome(entry, res, docGen = null) {
   if (!entry || typeof entry !== 'object') return { state: ENTRY_FSM_STATES.DETACHED, deferred: false, exhausted: false };
@@ -154,7 +154,7 @@ export function onEntryDomReadySignal(entry) {
 }
 
 /**
- * Check whether currently in `AWAITING_DOM` quiet wait to suppress full 546 KB Ch1 re-injection while preserving `healthyStreak` backoff.
+ * Check whether currently in `AWAITING_DOM` quiet wait to suppress full ~300 KB Ch1 re-injection while preserving `healthyStreak` backoff.
  */
 export function shouldHoldAwaitingDomReinject(entry) {
   if (!entry || typeof entry !== 'object') return false;

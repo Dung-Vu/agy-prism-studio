@@ -31,12 +31,11 @@
   }
   const UI_TABLE = {
     sectionTitle: ["AGY Prism Studio", "AGY Prism Studio"],
-    sectionSubtitle: ["Giao diện tinh gọn & bộ công cụ năng suất cho Antigravity", "Clean UI & Productivity Suite for Antigravity"],
     foldExpandHint: ["Nhấp để mở rộng cài đặt giao diện & tính năng", "Click to expand appearance & feature settings"],
     foldCollapseHint: ["Nhấp để thu gọn bảng cài đặt", "Click to collapse settings panel"],
 
-    // ── About, Repo Sync & Open-Source Credits ───────────────────────────────
-    aboutGroupTitle: ["Giới thiệu, cập nhật & ghi nhận nguồn mở", "About, Updates & Open-Source Credits"],
+    // ── About, Updates & Maintenance ─────────────────────────────────────────
+    aboutGroupTitle: ["Giới thiệu, cập nhật & bảo trì", "About, Updates & Maintenance"],
     aboutRepoSyncTitle: ["Trạng thái & đồng bộ kho Git", "Git Repository Status & Sync"],
     aboutRepoSyncBtn: ["Kiểm tra / đồng bộ cập nhật Git", "Check / Sync Git Updates"],
     aboutRepoChecking: ["Đang kiểm tra trạng thái kho Git…", "Checking Git repository status…"],
@@ -44,7 +43,7 @@
     aboutRepoUpdated: ["Đã kéo commit mới nhất & nạp nóng giao diện", "Pulled latest commits & hot-reloaded UI"],
     aboutRepoNoRemote: ["Kho Git cục bộ (chưa cấu hình remote)", "Local Git repository (no remote configured)"],
     setAutoUpdateTitle: ["Tự động cập nhật", "Auto Update"],
-    setAutoUpdateDesc: ["Mặc định tắt (chỉ kiểm tra khi bấm thủ công); khi bật, kiểm tra định kỳ và tự nạp nóng.", "Off by default (checks only when triggered manually); when On, checks periodically and hot-reloads."],
+    setAutoUpdateDesc: ["Mặc định tắt (chỉ kiểm tra khi nhấp thủ công); khi bật, kiểm tra định kỳ và tự nạp nóng.", "Off by default (checks only when triggered manually); when On, checks periodically and hot-reloads."],
     setUpdateChannelTitle: ["Kênh cập nhật", "Update Channel"],
     setUpdateChannelDesc: ["Chỉ nhận bản phát hành ổn định, hoặc tham gia bản thử nghiệm -beta / -rc.", "Receive stable releases only, or opt into -beta / -rc pre-releases."],
     optChannelStable: ["Ổn định", "Stable"],
@@ -80,10 +79,10 @@
     storageArchiveRestartRunning: ["Đang lưu sổ thống kê & khởi chạy trình lưu trữ an toàn…", "Saving usage ledger & starting safe archiver…"],
     storageArchiveRestartScheduled: ["Đã bắt đầu lưu trữ ngoại tuyến an toàn; Antigravity sẽ tự đóng và mở lại", "Safe offline archive started; Antigravity will close and relaunch automatically"],
     storageRestoreBtn: ["Khôi phục lưu trữ", "Restore Archive"],
-    storageRestoreConfirmDesc: ["Sẽ đóng Antigravity an toàn, khôi phục nguyên vẹn lô mới nhất ({0}) và tự mở lại.", "Will close Antigravity gracefully, restore latest batch ({0}) losslessly, and relaunch."],
+    storageRestoreConfirmDesc: ["Sẽ đóng Antigravity an toàn, khôi phục nguyên vẹn đợt lưu trữ mới nhất ({0}) và tự mở lại.", "Will close Antigravity gracefully, restore latest batch ({0}) losslessly, and relaunch."],
     storageRestoreConfirmBtn: ["Xác nhận khôi phục", "Confirm Restore"],
     storageRestoreScheduled: ["Đã lên lịch khôi phục nguyên vẹn; Antigravity sẽ tự mở lại", "Lossless restore scheduled; Antigravity will relaunch automatically"],
-    storageRestoreEmpty: ["Chưa có lô lưu trữ nào", "No archive batches yet"],
+    storageRestoreEmpty: ["Chưa có đợt lưu trữ nào", "No archive batches yet"],
     storageLsMemTpl: ["RAM nền {0}", "Background RAM {0}"],
     goMemLimitTitle: ["Giới hạn bộ nhớ tiến trình nền (Go GOMEMLIMIT · Tùy chọn)", "Background Process Memory Limit (Go GOMEMLIMIT · Optional)"],
     goMemLimitDesc: ["Dùng biến môi trường GOMEMLIMIT cấp người dùng gốc của Go 1.19+ để giới hạn mềm vùng heap của dịch vụ nền Host mà không sửa tệp thực thi chính thức. Có hiệu lực sau khi khởi động lại Antigravity.", "Uses Go 1.19+ native user-level GOMEMLIMIT env var to softly cap the host background service heap without modifying official binaries. Takes effect after restarting Antigravity."],
@@ -94,8 +93,6 @@
     goMemLimitClearBtn: ["Xóa", "Clear"],
     goMemLimitAppliedTpl: ["Đã đặt GOMEMLIMIT={0}; khởi động lại Antigravity để có hiệu lực", "Set GOMEMLIMIT={0}; restart Antigravity to take effect"],
     goMemLimitCleared: ["Đã xóa GOMEMLIMIT; khởi động lại Antigravity để khôi phục mặc định", "Cleared GOMEMLIMIT; restart Antigravity to restore default"],
-    aboutCreditsTitle: ["Ghi nhận nguồn mở & cảm hứng", "Upstream Open-Source & Inspiration Credits"],
-    aboutLicenseTitle: ["Giấy phép GPL-3.0 & thông báo ghi nhận", "GPL-3.0 License & Attribution Notice"],
     aboutDisclaimer: ["AGY Prism Studio là dự án độc lập, không trực thuộc và không được Google LLC bảo trợ.", "AGY Prism Studio is an independent project and is not affiliated with or endorsed by Google LLC."],
     uninstallBtn: ["Gỡ cài đặt Prism", "Uninstall Prism"],
     uninstallPurge: ["Xóa cấu hình, API key & cache", "Purge config, key & cache"],
@@ -119,7 +116,6 @@
     swarmBadge: ["Swarm", "Swarm"],
     tokensInShort: ["vào", "in"],
     tokensOutShort: ["ra", "out"],
-    quotaJustNow: ["Vừa xong", "Just now"],
     tokenUnit: ["token", "tokens"],
     showLess: ["Thu gọn", "Show less"],
 
@@ -146,15 +142,6 @@
     optAutoCoexist: ["Tự động", "Auto"],
     setLanguageTitle: ["Ngôn ngữ giao diện", "UI Language"],
     setLanguageDesc: ["Chuyển ngôn ngữ cho bảng điều khiển và giao diện cài đặt AGY Prism Studio.", "Switch language for AGY Prism Studio dashboard and settings UI."],
-    setHostI18nTitle: ["Việt hóa giao diện Host", "Host UI Localization (vi)"],
-    setHostI18nDesc: ["Tự động: chỉ bật khi dùng tiếng Việt & tự nhường plugin ngoài; Bật: ép dùng bản tiếng Việt tích hợp; Tắt: khôi phục giao diện tiếng Anh gốc & tạm ẩn nhẹ lớp phủ bản địa hóa ngoài mà không sửa gói cài đặt Host.", "Auto: Vietnamese (vi) only & yields to external plugins; On: force built-in Vietnamese (vi); Off: restore native English UI & gently suppress external UI localization overlays without modifying the host package."],
-    optHostI18nAuto: ["Tự động", "Auto"],
-    optHostI18nOn: ["Bật (Tiếng Việt)", "On (Vietnamese)"],
-    optHostI18nOff: ["Tiếng Anh gốc", "Native EN"],
-    hostLocStatusEnforced: ["Đang áp dụng giao diện tiếng Anh gốc", "Enforcing native English UI"],
-    hostLocStatusBlocked: ["Script bản địa hóa ngoài liên tục ghi đè giao diện; cơ chế chống lặp đang bật. Nên tắt tiện ích bản địa hóa ngoài trong mục Extensions.", "External localization script keeps overriding the UI; loop-guard protection is active. Consider disabling the external localization extension in Extensions."],
-    hostI18nYieldHint: ["Đã phát hiện bản dịch ngoài — tự động nhường", "Detected external localization — auto-yielded"],
-    hostI18nOffExtHint: ["Đã tắt bản địa hóa Host của Prism; plugin bản địa hóa ngoài hoặc bản vá client vẫn đang hoạt động.", "Prism host localization is off; an external localization plugin or client patch is still active."],
     setHomeLayoutTitle: ["Bố cục trang chủ", "Home Layout"],
     setHomeLayoutDesc: ["Chuyển bố cục trang chủ cho hội thoại mới.", "Switch new-conversation home layout."],
     optStudio: ["Studio", "Studio"],
@@ -164,7 +151,6 @@
     setPaletteDesc: ["Theo giao diện Host, hoặc chuyển sang bảng màu Obsidian / Alabaster Warm tinh chỉnh.", "Follow host theme, or switch to refined Obsidian / Alabaster Warm palettes."],
     optObsidian: ["Obsidian", "Obsidian"],
     optWarm: ["Alabaster Warm", "Alabaster Warm"],
-    optClaude: ["Alabaster Warm", "Alabaster Warm"],
     optHost: ["Theo Host", "Follow Host"],
     setLightPresetTitle: ["Preset bề mặt sáng", "Daylight Surface Preset"],
     setLightPresetDesc: ["Tinh chỉnh độ nổi bề mặt, độ tương phản kính và sắc độ ở chế độ sáng.", "Tune surface elevation, glass contrast, and tint in light mode."],
@@ -180,7 +166,6 @@
     setEffortMemoryTitle: ["Nhớ mức Effort theo từng Model", "Remember Effort Per Model"],
     setEffortMemoryDesc: ["Ghi nhớ mức độ suy luận gần nhất cho từng model và bộ lập kế hoạch Orchestrator, ngay cả khi tắt thanh trượt.", "Remember your last reasoning effort per model and Orchestrator planner, even with the slider turned off."],
     setPeriodicPickerTitle: ["Trình chọn Bảng tuần hoàn", "Periodic Table Picker"],
-    setPeriodicPickerDesc: ["Nhấn giữ bộ chọn model ở đáy để mở bảng tuần hoàn 3D; nhấn nhanh để mở danh sách gốc.", "Long-press the bottom model selector for the 3D periodic table; short-click opens the native list."],
     setOmniTitle: ["Xem tệp & Trình đơn ngữ cảnh", "File Viewer & Context Menu"],
     setOmniDesc: ["Bật xử lý liên kết, thao tác menu ngữ cảnh tệp và xem trước đa phương tiện/dữ liệu ở khung bên.", "Enable link handling, file context menu actions, and side-pane media/data preview."],
     setLinkTargetTitle: ["Đích mở liên kết web", "Web Link Target"],
@@ -221,11 +206,9 @@
     setMascotTitle: ["Sân khấu Linh vật Pixel", "Pixel Mascot Stage"],
     setMascotDesc: ["Hiện linh vật pixel tương tác trên ô nhập.", "Show interactive pixel mascots on composer."],
     optMascotCrab: ["Bộ đôi", "Dual"],
-    optMascotMinis: ["Bộ đôi + Cua", "Dual + Crabs"],
     optMascotQuad: ["Bộ bốn", "Quad"],
     optMascotQuadMinis: ["Bộ bốn + Cua", "Quad + Crabs"],
     optMascotOff: ["Tắt", "Off"],
-    mascotRosterTitle: ["Đội hình tùy chỉnh", "Custom Roster"],
     mascotRosterCount: ["Chính {n}/4", "Main {n}/4"],
     mascotRosterMinis: ["+3 Cua Mini", "+3 Mini Crabs"],
     mascotSpeciesCrab: ["Claude Crab", "Claude Crab"],
@@ -235,7 +218,7 @@
     mascotStageOpenBtn: ["Mở Sân khấu đội hình", "Open Casting Stage"],
     mascotStageTitle: ["Sân khấu chọn đội hình Linh vật", "Mascot Casting Stage"],
     mascotStageBackBtn: ["Quay lại Cài đặt", "Back to Settings"],
-    mascotStageHint: ["Nhấp vào linh vật trong quán hoặc thẻ bên dưới để bật/tắt đèn rọi; di chuyển con trỏ để xem thị sai 3D", "Click mascots in the tavern or badges below to toggle spotlights; move pointer for 3D parallax"],
+    mascotStageHint: ["Nhấp vào linh vật trên sân khấu hoặc thẻ bên dưới để bật/tắt đèn rọi; di chuyển con trỏ để xem thị sai 3D", "Click mascots on stage or badges below to toggle spotlights; move pointer for 3D parallax"],
     mascotStagePresetDual: ["Bộ đôi chuẩn", "Classic Dual"],
     mascotStagePresetQuad: ["Cả bốn", "All Four"],
     mascotStagePresetOff: ["Tất cả nghỉ", "All Resting"],
@@ -250,34 +233,6 @@
     optConvRippleSubtle: ["Dịu nhẹ", "Subtle"],
     optConvRippleMedium: ["Vừa", "Medium"],
     optConvRippleFull: ["Rõ nét", "Full"],
-
-    // ── Thought Translator & OpenAI Polisher ─────────────────────────────────
-    grpThought: ["Dịch & trau chuốt luồng suy nghĩ", "Thought Translation & Polishing"],
-    setThoughtModeTitle: ["Chế độ dịch suy nghĩ", "Thought Translation Mode"],
-    setThoughtModeDesc: ["Dịch chuỗi suy luận tiếng Anh qua Dịch máy không cần cấu hình hoặc trau chuốt bằng AI tương thích OpenAI theo luồng.", "Translate English reasoning chains via zero-config Machine Translate or streaming OpenAI-compatible AI polish."],
-    optThoughtOff: ["Tắt", "Off"],
-    optThoughtMachine: ["Dịch máy", "Machine"],
-    optThoughtAi: ["AI trau chuốt", "AI Polish"],
-    setThoughtTriggerTitle: ["Thời điểm kích hoạt dịch", "Translation Trigger Timing"],
-    setThoughtTriggerDesc: ["Tải trước suy nghĩ vừa hoàn tất ở nền, hoặc chỉ dịch khi mở rộng để tiết kiệm token.", "Preload latest finished thought in background, or translate strictly on expand to save tokens."],
-    optTriggerPreload: ["Tải trước", "Preload"],
-    optTriggerExpand: ["Khi mở rộng", "On Expand"],
-    thoughtStyleLabel: ["Phong cách trau chuốt", "Polishing Style"],
-    optStyleTech: ["Bản thảo kỹ thuật", "Technical Manuscript"],
-    optStyleConcise: ["Ý chính súc tích", "Concise Key Points"],
-    optStyleCustom: ["Prompt tùy chỉnh", "Custom Prompt"],
-    thoughtCustomPromptPh: ["Nhập prompt trau chuốt tùy chỉnh (chỉ lưu cục bộ)…", "Enter custom polishing prompt (saved locally only)…"],
-    thoughtProfilesLabel: ["Hồ sơ Endpoint OpenAI", "OpenAI Endpoint Profiles"],
-    thoughtAddProfileBtn: ["+ Thêm hồ sơ", "+ New Profile"],
-    thoughtDelProfileBtn: ["Xóa", "Delete"],
-    thoughtFieldName: ["Tên hồ sơ", "Profile Name"],
-    thoughtFieldBaseUrl: ["Base URL", "Base URL"],
-    thoughtFieldApiKey: ["API Key", "API Key"],
-    thoughtFieldModel: ["Model ID", "Model ID"],
-    thoughtFetchModelsBtn: ["Tải model", "Fetch Models"],
-    thoughtSaveBtn: ["Lưu cấu hình", "Save Config"],
-    thoughtTestBtn: ["Gửi tin nhắn thử", "Send Test Message"],
-    thoughtPrivacyHint: ["API key và prompt tùy chỉnh chỉ được lưu cục bộ trên máy, không bao giờ tải lên ngoài.", "API keys and custom prompts are stored locally only and never uploaded."],
 
     // ── Studio Quotas, Scene Presets, Config Keys & Backup ───────────────────
     workspaceAll: ["Tất cả dự án", "All Projects"],
@@ -296,16 +251,15 @@
     presetEco: ["Tiết kiệm êm", "Silent Eco"],
     subTabAll: ["Tất cả", "All"],
     subTabAppearance: ["Giao diện", "Appearance"],
-    subTabInteraction: ["Tương tác", "Workspace"],
-    subTabThought: ["Suy nghĩ", "Thought"],
+    subTabInteraction: ["Không gian làm việc", "Workspace"],
     subTabModules: ["Mô-đun", "Modules"],
     subTabBeta: ["Beta", "Beta"],
     subTabAbout: ["Cấu hình & Thông tin", "Config & About"],
     setAccentToneTitle: ["Tông màu nhấn", "Accent Tone"],
     setAccentToneDesc: ["Điều chỉnh sắc độ nhấn cho nút đang chọn, viền lấy nét và biểu đồ.", "Adjust accent hue for active controls, focus rings, and charts."],
     optToneFollow: ["Theo Model", "Follow Model"],
-    optToneCobalt: ["Cobalt", "Cobalt"],
-    optToneIris: ["Iris", "Iris"],
+    optToneCobalt: ["Xanh Cobalt", "Cobalt"],
+    optToneIris: ["Tím Iris", "Iris"],
     optToneAmber: ["Hổ phách", "Amber"],
     optToneMono: ["Đơn sắc", "Monochrome"],
     setCornerStyleTitle: ["Kiểu bo góc giao diện", "Corner Radius Style"],
@@ -356,21 +310,16 @@
     optDarkAuraSubtle: ["Dịu nhẹ", "Subtle"],
     optDarkAuraBalanced: ["Cân bằng", "Balanced"],
     optDarkAuraVivid: ["Rực rỡ", "Vivid"],
-    setThoughtViewTitle: ["Kiểu xem suy nghĩ đã dịch", "Translated Thought View"],
-    setThoughtViewDesc: ["Chuyển đổi giữa chế độ chỉ xem bản dịch gọn và hiển thị song ngữ xếp chồng.", "Switch between clean immersive translation and stacked bilingual view."],
-    optThoughtImmersive: ["Chỉ bản dịch", "Immersive"],
-    optThoughtBilingual: ["Song ngữ", "Bilingual"],
     cfgToolbarTitle: ["Sao lưu & đặt lại cấu hình", "Configuration Backup & Reset"],
-    cfgToolbarHint: ["File JSON xuất ra tự động lược bỏ mọi API key để sao lưu và chia sẻ an toàn.", "Exported JSON strips all API keys automatically for safe backup and sharing."],
+    cfgToolbarHint: ["Tệp JSON xuất ra tự động lược bỏ mọi API key để sao lưu và chia sẻ an toàn.", "Exported JSON strips all API keys automatically for safe backup and sharing."],
     cfgExportBtn: ["Xuất JSON", "Export JSON"],
     cfgImportBtn: ["Nhập JSON", "Import JSON"],
     cfgResetBtn: ["Đặt lại mặc định", "Reset Defaults"],
+    cfgResetConfirmBtn: ["Xác nhận đặt lại?", "Confirm Reset?"],
     cfgExportOk: ["Đã xuất cấu hình đã làm sạch (đã bỏ API key)", "Exported sanitized config (API keys stripped)"],
     cfgImportOk: ["Đã kiểm tra hợp lệ và khôi phục cài đặt", "Validated and restored settings"],
     cfgImportErr: ["JSON không hợp lệ hoặc không có khóa cài đặt nhận dạng được", "Invalid JSON or no recognized setting keys"],
     cfgResetOk: ["Đã khôi phục toàn bộ cài đặt mặc định", "Restored all default settings"],
-    thoughtClearCacheBtn: ["Xóa cache", "Clear Cache"],
-    thoughtViewLabel: ["Chế độ đọc", "Reading View"],
 
     // ── Omni Context Menu & Built-in Side-Pane Browser / Viewer ──────────────
     omniOpenBuiltin: ["Mở ở Khung bên", "Open in Side Pane"],
@@ -386,9 +335,6 @@
     omniZoomDiagram: ["Phóng to sơ đồ", "Zoom Diagram"],
     omniViewWorkbench: ["Xem Workbench", "Workbench View"],
     omniViewRaw: ["Dạng thô", "Raw View"],
-    omniReload: ["Tải lại", "Reload"],
-    omniBack: ["Quay lại", "Back"],
-    omniForward: ["Tiến tới", "Forward"],
   };
 
   // Static UI keys required by non-settings runtime modules (Channel 1 slim slice)
@@ -420,7 +366,6 @@
     'swarmBadge',
     'tokensInShort',
     'tokensOutShort',
-    'quotaJustNow',
     'tokenUnit',
     'showLess',
     'thinkingEllipsis',
@@ -454,9 +399,6 @@
     'omniZoomDiagram',
     'omniViewWorkbench',
     'omniViewRaw',
-    'omniReload',
-    'omniBack',
-    'omniForward',
     'inlineDiffOpenSidebar',
     'inlineDiffCollapse',
     'inlineDiffLoading',
@@ -468,26 +410,12 @@
     'inlineDiffMenuCollapse',
     'inlineDiffMenuCopyPath',
     'inlineDiffLargeExpandBtn',
-    'optThoughtImmersive',
-    'optThoughtBilingual',
   ]);
-
-  // Optional runtime sync from modular Vietnamese pack when injected separately
-  const _viPack =
-    (typeof globalThis !== 'undefined' && globalThis.__agPrismI18nVi) ||
-    (typeof window !== 'undefined' && window.__agPrismI18nVi) ||
-    (typeof require === 'function' ? (() => { try { return require('./src/runtime/i18n-vi-locale.js'); } catch { return null; } })() : null);
-  for (const _k in UI_TABLE) {
-    if (UI_TABLE[_k].length === 1) UI_TABLE[_k] = [(_viPack && _viPack[_k]) || UI_TABLE[_k][0], UI_TABLE[_k][0]];
-    else if (_viPack && _viPack[_k]) UI_TABLE[_k][0] = _viPack[_k];
-  }
 
   function getUiStrings(lang) {
     const id = resolveLangId(lang);
     const out = {};
     for (const key in UI_TABLE) out[key] = pick(id, UI_TABLE[key]);
-    out.optViewImmersive = out.optThoughtImmersive;
-    out.optViewBilingual = out.optThoughtBilingual;
     out.swarmSplitSub = (m, s) => (id === 'vi' ? `Chính ${m}% · Swarm ${s}%` : `Main ${m}% · Swarm ${s}%`);
     out.showMoreN = (n) => (id === 'vi' ? `Hiện thêm ${n}` : `Show ${n} more`);
     return out;
@@ -505,12 +433,6 @@
     return { lang: norm, strings };
   }
 
-  const DICT_ROWS = [];
-
-  function resolveLocaleBundle() {
-    return null;
-  }
-
   return {
     LANG_IDS,
     LANG_INDEX,
@@ -518,8 +440,6 @@
     RUNTIME_UI_KEYS,
     getUiStrings,
     getRuntimeUiSlice,
-    DICT_ROWS,
-    resolveLocaleBundle,
     __isFullLocales: true,
   };
 });

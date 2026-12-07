@@ -634,8 +634,9 @@ test('Native C# / Swift injectors align N8 __pmAuto & resolveAutoBootPerfMode an
   const ch1TplSrc = fs.readFileSync(path.join(ROOT, 'src', 'compiler', 'ch1-templates.cjs'), 'utf8');
 
   // 1) ch1-templates.cjs configRefresh supports (W.__agDomBus || G.__agDomBus) and works when only globalThis.__agDomBus exists
-  assert.ok(
-    ch1TplSrc.includes('(W.__agDomBus || G.__agDomBus)?.resolveAutoBootPerfMode?.(cfg, W)'),
+  assert.match(
+    ch1TplSrc,
+    /\(W\.__agDomBus\s*\|\|\s*G\.__agDomBus\)\?\.resolveAutoBootPerfMode\?\.\(\w+,\s*W\)/,
     'ch1-templates.cjs configRefresh must use (W.__agDomBus || G.__agDomBus) consistently with mount wrapper'
   );
   {

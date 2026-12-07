@@ -10,8 +10,6 @@ const { mangleSafeLocals } = require('./js-mangler.cjs');
 const {
   serializeTokens,
   packTextJsExpr,
-  compactStaticStringArrayMap,
-  minifyEmbeddedCssTemplate,
 } = require('./js-serializer.cjs');
 const {
   scanModulePoolCandidates,
@@ -20,7 +18,6 @@ const {
 } = require('./js-string-pool.cjs');
 const {
   RUNTIME_PARTS,
-  stripUnusedUpstreamMenuObserver,
   preprocessPartToUnits,
   desugarInterpolatedTemplateTokens,
   foldStaticCssConstTokens,
@@ -66,7 +63,7 @@ function createCh1Compiler({
   function readPackedCssExpr() {
     readCss();
     if (!_cssCache.packedExpr) {
-      _cssCache.packedExpr = packCssJsExpr(_cssCache.minCss);
+      _cssCache.packedExpr = packCssJsExpr(_cssCache.minCss, { expandTopLevelIs: true });
     }
     return _cssCache.packedExpr;
   }
@@ -94,11 +91,7 @@ function createCh1Compiler({
 
     for (const partName of partNames) {
       const fullPath = path.join(rootDir, partName);
-      let sig = getFileSig(fullPath);
-      if (partName === 'vendor/effort-slider/slider-coexist.js') {
-        const upPath = path.join(rootDir, 'vendor', 'effort-slider', 'upstream-client.js');
-        if (fs.existsSync(upPath)) sig += '|' + getFileSig(upPath);
-      }
+      const sig = getFileSig(fullPath);
       sigParts.push(`${partName}:${sig}`);
       partMeta.push({ partName, fullPath, sig });
     }
@@ -257,22 +250,8 @@ function createCh1Compiler({
       } catch {}
     }
 
-    let prepped = rawSource;
-    if (normName === 'pulse-vial-bridge.js' || normName === 'vendor/pulse-dashboard/inline-fallback.js') {
-      prepped = minifyEmbeddedCssTemplate(prepped);
-    } else if (normName === 'i18n-locales.js') {
-      prepped = compactStaticStringArrayMap(prepped, 'UI_TABLE');
-    } else if (normName === 'vendor/effort-slider/slider-coexist.js') {
-      const upstreamPath = path.join(rootDir, 'vendor', 'effort-slider', 'upstream-client.js');
-      if (fs.existsSync(upstreamPath) && !rawSource.includes('AntigravityCodexEffortSlider = exportsObj')) {
-        const upstreamRaw = stripUnusedUpstreamMenuObserver(fs.readFileSync(upstreamPath, 'utf8'));
-        const upstreamMin = minifySingleSource(upstreamRaw);
-        const wrapperMin = minifySingleSource(rawSource);
-        return `globalThis.__agCodexEffortSliderDisableAutoBoot=!0;if(typeof window!=="undefined")window.__agCodexEffortSliderDisableAutoBoot=!0;\n${upstreamMin}\n${wrapperMin}`;
-      }
-    }
     const singleOpts = CH1_NO_MEMBER_PROP_POOL_PARTS.has(normName) ? { allowMemberProps: false } : null;
-    return minifySingleSource(prepped, singleOpts);
+    return minifySingleSource(rawSource, singleOpts);
   }
 
   function readRuntimeBundle() {

@@ -1,30 +1,7 @@
-// Thought Translator & Sidebar Studio user-facing message catalog (L0 pure CJS, 0 CJK)
+// Sidebar Studio user-facing message catalog (L0 pure CJS, 0 CJK)
 'use strict';
 
 const { createMessageResolver } = require('./service-locale.cjs');
-
-const TRANSLATOR_MESSAGES = Object.freeze({
-  en: {
-    defaultProfileName: 'OpenAI-Compatible Primary',
-    profileFallbackName: 'Profile {n}',
-    missingModel: 'Please select or enter a Model ID first',
-    missingApiKey: 'Please enter an API Key first (optional for local Ollama / LM Studio / vLLM)',
-    testPrompt: 'Reply with only "OK".',
-    invalidJson: 'Response is not valid JSON',
-    emptyReplyLength: 'Model reached the output token limit without returning reply text',
-    emptyReply: 'Model returned no reply content',
-  },
-  vi: {
-    defaultProfileName: "Hồ sơ chính tương thích OpenAI",
-    profileFallbackName: "Hồ sơ {n}",
-    missingModel: "Hãy chọn hoặc nhập Model ID trước",
-    missingApiKey: "Hãy nhập API Key trước (tùy chọn với Ollama / LM Studio / vLLM cục bộ)",
-    testPrompt: "Chỉ trả lời \"OK\".",
-    invalidJson: "Phản hồi không phải JSON hợp lệ",
-    emptyReplyLength: "Model đã đạt giới hạn token đầu ra mà không trả về nội dung phản hồi",
-    emptyReply: "Model không trả về nội dung phản hồi",
-  },
-});
 
 const SIDEBAR_MESSAGES = Object.freeze({
   en: {
@@ -43,7 +20,7 @@ const SIDEBAR_MESSAGES = Object.freeze({
     sameNameFileExists: 'A file with the same name already exists and is not a directory',
     createdDirOutOfBounds: 'Created directory escaped the sandbox root and was rolled back',
     createSandboxDirFailed: 'Failed to create sandbox directory',
-    serviceDisposed: 'SidebarStudioService has been disposed',
+    serviceDisposed: 'Sidebar Studio service has stopped',
     unknownAction: 'Unknown sidebar-studio action: {action}',
     pickWorkspaceTitle: 'Select Workspace Folder',
     pickFolderFailed: 'Failed to open folder picker: {detail}',
@@ -68,7 +45,7 @@ const SIDEBAR_MESSAGES = Object.freeze({
     sameNameFileExists: "Đã tồn tại tệp cùng tên và không phải là thư mục",
     createdDirOutOfBounds: "Thư mục vừa tạo vượt ra ngoài thư mục gốc sandbox và đã được hoàn tác",
     createSandboxDirFailed: "Không thể tạo thư mục sandbox",
-    serviceDisposed: "SidebarStudioService đã được giải phóng",
+    serviceDisposed: "Dịch vụ Sidebar Studio đã dừng",
     unknownAction: "Thao tác sidebar-studio không xác định: {action}",
     pickWorkspaceTitle: "Chọn thư mục Workspace",
     pickFolderFailed: "Không thể mở trình chọn thư mục: {detail}",
@@ -79,12 +56,9 @@ const SIDEBAR_MESSAGES = Object.freeze({
   },
 });
 
-const getTranslatorMessage = createMessageResolver(TRANSLATOR_MESSAGES);
 const getSidebarMessage = createMessageResolver(SIDEBAR_MESSAGES);
 
 module.exports = {
-  TRANSLATOR_MESSAGES,
   SIDEBAR_MESSAGES,
-  getTranslatorMessage,
   getSidebarMessage,
 };

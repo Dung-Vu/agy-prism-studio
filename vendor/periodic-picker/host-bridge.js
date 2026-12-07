@@ -50,7 +50,7 @@
     var EXCLUDED_FAMILY_RE =
       /\b(?:orchestrator|claude|anthropic|sonnet|opus|haiku|gpt|openai|codex|deepseek|llama|mistral|qwen)\b|\bo[134](?:-[a-z0-9]+)?\b/i;
 
-    var ZH_EFFORT_PAREN_RE =
+    var EFFORT_PAREN_RE =
       /\s*\(\s*(rất cao|tối đa|cao|trung bình|thấp|tối thiểu|tự động|tắt)\s*\)\s*$/i;
 
     var EN_EFFORT_PAREN_RE =
@@ -80,7 +80,8 @@
       var w = String(raw || '').trim().toLowerCase();
       if (w === 'extra' || w === 'extrahigh' || w === 'extra high' || w === 'rất cao') return 'xhigh';
       if (w === 'med' || w === 'trung bình') return 'medium';
-      if (w === 'thấp' || w === 'tối thiểu') return 'low';
+      if (w === 'tối thiểu') return 'minimal';
+      if (w === 'thấp') return 'low';
       if (w === 'tắt') return 'off';
       if (w === 'tối đa') return 'max';
       if (w === 'cao') return 'high';
@@ -97,7 +98,7 @@
           clean = res.baseName.trim();
         }
       }
-      var zm = ZH_EFFORT_PAREN_RE.exec(clean);
+      var zm = EFFORT_PAREN_RE.exec(clean);
       if (zm) {
         clean = clean.slice(0, zm.index).trim();
       } else {

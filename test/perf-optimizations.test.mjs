@@ -225,79 +225,6 @@ test('perf guard 4: host-workbench-enhancer pruneUnsubs clears WeakSet so detach
   ctl.destroy();
 });
 
-test('perf guard 5: thought-client CRLF + inner ```foo code lines keep O(1) incremental checkpoint identical to full parse', () => {
-  const clientSrc = fs.readFileSync(path.join(ROOT, 'vendor', 'thought-translator', 'thought-client.js'), 'utf8');
-  const patchedSrc = clientSrc.replace(
-    '__memCache: memCache,',
-    '__benchRender: renderIncrementalStreamDom, __benchSplit: splitMarkdownBlocks, __memCache: memCache,'
-  );
-  function makeNode(nodeType, tagOrText) {
-    return {
-      nodeType, tagName: nodeType === 1 ? String(tagOrText).toUpperCase() : undefined, className: '',
-      data: nodeType === 3 ? String(tagOrText) : undefined, nodeValue: nodeType === 3 ? String(tagOrText) : undefined,
-      parentNode: null, parentElement: null, childNodes: [], attrs: new Map(), style: {}, isConnected: true,
-      appendChild(c) { c.parentNode = this; c.parentElement = this; this.childNodes.push(c); return c; },
-      removeChild(c) { const idx = this.childNodes.indexOf(c); if (idx >= 0) this.childNodes.splice(idx, 1); c.parentNode = null; c.parentElement = null; },
-      remove() { if (this.parentNode) this.parentNode.removeChild(this); },
-      setAttribute(k, v) { this.attrs.set(k, String(v)); },
-      getAttribute(k) { return this.attrs.has(k) ? this.attrs.get(k) : null; },
-      hasAttribute(k) { return this.attrs.has(k); },
-      removeAttribute(k) { this.attrs.delete(k); },
-      appendData(s) { this.data += s; this.nodeValue = this.data; },
-      get firstChild() { return this.childNodes[0] || null; },
-      get lastChild() { return this.childNodes[this.childNodes.length - 1] || null; },
-      get textContent() { return this.nodeType === 3 ? this.data : this.childNodes.map((c) => c.textContent).join(''); },
-      set textContent(v) { if (this.nodeType === 3) { this.data = String(v); this.nodeValue = this.data; return; } this.childNodes = []; if (v !== '' && v != null) this.appendChild(makeNode(3, String(v))); },
-      querySelectorAll: () => [], querySelector: () => null, closest: () => null, addEventListener() {}, removeEventListener() {},
-    };
-  }
-  const fakeDoc = {
-    hidden: false, documentElement: makeNode(1, 'html'), head: makeNode(1, 'head'), body: makeNode(1, 'body'),
-    createElement: (tag) => { const el = makeNode(1, tag); el.ownerDocument = fakeDoc; return el; },
-    createTextNode: (t) => { const tn = makeNode(3, t); tn.ownerDocument = fakeDoc; return tn; },
-    createDocumentFragment: () => makeNode(11, ''), createRange: () => ({ setStart() {}, setEnd() {} }),
-    getElementById: () => null, querySelector: () => null, querySelectorAll: () => [], addEventListener() {}, removeEventListener() {},
-  };
-  const sb = {
-    window: null, document: fakeDoc, CSS: { highlights: new Map() }, Highlight: class extends Set {},
-    localStorage: { getItem: () => null, setItem() {}, removeItem() {} },
-    performance: { now: () => 1000 }, requestAnimationFrame: () => 0, cancelAnimationFrame() {},
-    MutationObserver: class { observe() {} disconnect() {} }, setTimeout, clearTimeout,
-    Map, Set, WeakMap, WeakSet, Array, Object, Math, Number, String, Boolean, Date, RegExp, JSON,
-  };
-  sb.window = sb; sb.globalThis = sb;
-  vm.runInNewContext(patchedSrc, sb);
-
-  const crlfMd = [
-    'Đoạn phân tích ngữ cảnh đầu tiên.',
-    '',
-    '```js',
-    'const sample = "```foo should NOT close fence";',
-    'console.log(sample);',
-    '```',
-    '',
-    '- Mục danh sách một',
-    '- Mục danh sách hai',
-    '',
-    'Đoạn kết luận cuối cùng.',
-  ].join('\r\n');
-
-  const blocks = sb.__agPrismThought.__benchSplit(crlfMd, false);
-  assert.equal(blocks.filter((b) => b.k === 'pre').length, 1, 'Inner ```foo line must not prematurely close code fence');
-  assert.ok(blocks.find((b) => b.k === 'pre').x.includes('console.log(sample);'));
-
-  const panel = fakeDoc.createElement('div');
-  const body = fakeDoc.createElement('div');
-  panel.appendChild(body);
-  for (let n = 8; n <= crlfMd.length; n += 13) {
-    sb.__agPrismThought.__benchRender(panel, body, crlfMd.slice(0, n), 1000 + n, false);
-  }
-  sb.__agPrismThought.__benchRender(panel, body, crlfMd, 2000, false);
-  assert.ok(body.textContent.includes('Đoạn phân tích ngữ cảnh đầu tiên.'));
-  assert.ok(body.textContent.includes('console.log(sample);'));
-  assert.ok(body.textContent.includes('Đoạn kết luận cuối cùng.'));
-});
-
 test('perf guard 6: upstream-client unbind clears __cesAgBound so reused panel rebinds cleanly', () => {
   const up = fs.readFileSync(path.join(ROOT, 'vendor', 'effort-slider', 'upstream-client.js'), 'utf8');
   assert.ok(up.includes('panel.__cesAgBound = true;'));
@@ -400,53 +327,6 @@ test('perf guard 8: stream-choreography slices bulk syncWorkedForAutoUnfold clic
   assert.equal(clicks.length, 4, 'cancelDeferredHydration must cancel remaining historical clicks');
 });
 
-test('perf guard 9: thought-client api.sync(cfg) is idempotent on repeated identical config calls', () => {
-  const src = fs.readFileSync(path.join(ROOT, 'vendor', 'thought-translator', 'thought-client.js'), 'utf8');
-  let qsaCount = 0;
-  let timerCount = 0;
-  const fakeDoc = {
-    hidden: false,
-    documentElement: { getAttribute: () => null, setAttribute() {}, removeAttribute() {}, hasAttribute: () => false },
-    body: { addEventListener() {}, removeEventListener() {} },
-    querySelectorAll: () => {
-      qsaCount += 1;
-      return [];
-    },
-    querySelector: () => null,
-    getElementById: () => null,
-    addEventListener() {},
-    removeEventListener() {},
-  };
-  const sb = {
-    document: fakeDoc,
-    localStorage: { getItem: () => null, setItem() {}, removeItem() {} },
-    performance: { now: () => 1000 },
-    requestAnimationFrame: () => 0,
-    cancelAnimationFrame() {},
-    MutationObserver: class { observe() {} disconnect() {} },
-    setTimeout: (fn, ms) => {
-      timerCount += 1;
-      return setTimeout(fn, ms);
-    },
-    clearTimeout,
-    Map, Set, WeakMap, WeakSet, Array, Object, Math, Number, String, Boolean, Date, RegExp, JSON,
-  };
-  sb.window = sb;
-  sb.globalThis = sb;
-  vm.runInNewContext(src, sb);
-
-  const cfg = { thoughtTranslate: 'ai', thoughtTrigger: 'expand', thoughtView: 'immersive', language: 'zh-CN' };
-  sb.__agPrismThought.sync(cfg);
-  const qsaAfterFirst = qsaCount;
-  const timersAfterFirst = timerCount;
-
-  // Repeated identical sync calls (e.g. during streaming/tool-chain updates) must do 0 DOM scans and 0 reschedules
-  for (let i = 0; i < 10; i++) sb.__agPrismThought.sync(cfg);
-  assert.equal(qsaCount, qsaAfterFirst, 'Repeated identical sync() must perform 0 extra querySelectorAll scans');
-  assert.equal(timerCount, timersAfterFirst, 'Repeated identical sync() must not schedule extra scan timers');
-  sb.__agPrismThought.destroy();
-});
-
 test('perf guard 10: ui-runtime runGuardedMut drains MO records & default bundle stays under 690 KiB', () => {
   const cdp = require(path.join(ROOT, 'cdp.js'));
   const uiSrc = fs.readFileSync(path.join(ROOT, 'ui-runtime.js'), 'utf8');
@@ -468,56 +348,14 @@ test('perf guard 11: style.css enables offscreen content-visibility, sidebar con
   assert.equal(css.includes('.ag-cs-crab{opacity:0 !important;pointer-events:none !important;& *{'), false, 'must not use universal * inside .ag-cs-crab');
   assert.equal(css.includes('&>*{display:none !important;}'), false, 'must not use universal >* inside new-conversation svg');
 
-  // Verify flattenMainStyleSheet logic in ui-runtime.js expands nested & and :is(...) idempotently
+  // Verify dead runtime flattenMainStyleSheet is removed from ui-runtime.js and compile-time css-pack.cjs handles & and :is(...) flattening
   const uiSrc = fs.readFileSync(path.join(ROOT, 'ui-runtime.js'), 'utf8');
-  const fnStart = uiSrc.indexOf('function flattenMainStyleSheet()');
-  assert.ok(fnStart >= 0, 'flattenMainStyleSheet must exist in ui-runtime.js');
-  let fnDepth = 0, fnEnd = -1;
-  for (let i = uiSrc.indexOf('{', fnStart); i < uiSrc.length; i++) {
-    if (uiSrc[i] === '{') fnDepth++;
-    else if (uiSrc[i] === '}' && --fnDepth === 0) { fnEnd = i + 1; break; }
-  }
-  const fnMatch = fnEnd > fnStart ? [uiSrc.slice(fnStart, fnEnd)] : null;
-  assert.ok(fnMatch, 'flattenMainStyleSheet must have balanced braces in ui-runtime.js');
-  const attrs = new Map([['data-ag-cs-css-hash', 'h1']]);
-  const fakeStyle = {
-    textContent: 'orig',
-    getAttribute: (k) => attrs.get(k) || null,
-    setAttribute: (k, v) => attrs.set(k, String(v)),
-    sheet: {
-      cssRules: [
-        {
-          type: 1,
-          selectorText: 'html[data-ag-cs-style]',
-          style: { cssText: '--x: 1;' },
-          cssRules: [
-            {
-              type: 1,
-              selectorText: '& :is(.a, [data-b="1"])',
-              style: { cssText: 'color: red;' },
-              cssRules: [],
-            },
-          ],
-        },
-        { type: 7, cssText: '@keyframes k{to{opacity:1}}' },
-      ],
-    },
-  };
-  const sb = {
-    CODE_HASH: 'c1',
-    runGuardedMut: (fn) => fn(),
-    document: { getElementById: (id) => (id === 'ag-prism-css' ? fakeStyle : null) },
-  };
-  vm.runInNewContext(`${fnMatch[0]}; flattenMainStyleSheet();`, sb);
-  assert.equal(attrs.get('data-ag-cs-flat'), `h1:${fakeStyle.textContent.length}`);
-  assert.ok(fakeStyle.textContent.includes('html[data-ag-cs-style] .a,html[data-ag-cs-style] [data-b="1"]{color: red;}'));
-  assert.ok(fakeStyle.textContent.includes('@keyframes k{to{opacity:1}}'));
-  assert.equal(fakeStyle.textContent.includes(':is('), false);
-  // If an older watcher overwrites textContent without clearing data-ag-cs-flat, length mismatch forces immediate re-flatten
-  fakeStyle.textContent = '/* stale unflattened css */';
-  vm.runInNewContext(`${fnMatch[0]}; flattenMainStyleSheet();`, sb);
-  assert.equal(attrs.get('data-ag-cs-flat'), `h1:${fakeStyle.textContent.length}`);
-  assert.ok(fakeStyle.textContent.includes('html[data-ag-cs-style] .a,html[data-ag-cs-style] [data-b="1"]{color: red;}'));
+  assert.equal(uiSrc.includes('function flattenMainStyleSheet'), false, 'Dead runtime flattenMainStyleSheet must be removed from ui-runtime.js');
+  const { flattenNestedCss } = require(path.join(ROOT, 'src', 'compiler', 'css-pack.cjs'));
+  const flatOut = flattenNestedCss('html[data-ag-cs-style]{--x:1;& :is(.a,[data-b="1"]){color:red}}@keyframes k{to{opacity:1}}', { expandTopLevelIs: true });
+  assert.ok(flatOut.includes('html[data-ag-cs-style] .a,html[data-ag-cs-style] [data-b="1"]{color:red;}'));
+  assert.ok(flatOut.includes('@keyframes k{to{opacity:1}}'));
+  assert.equal(flatOut.includes(':is('), false);
 });
 
 test('perf guard 12: prism-rim-canvas skips canvas resize when inactive and stream-choreography avoids hover getBoundingClientRect reflows', () => {
@@ -618,17 +456,7 @@ test('perf guard 12: prism-rim-canvas skips canvas resize when inactive and stre
   assert.ok(resFresh[0].rect);
 });
 
-test('perf guard 13: thought-client skips checkVisibility on unchanged translated/streaming panels & upstream-client filters streaming/sidebar mutations', () => {
-  const thSrc = fs.readFileSync(path.join(ROOT, 'vendor/thought-translator/thought-client.js'), 'utf8');
-  // Verify scanNow / runScanSlice checks cache hit & streaming pending BEFORE calling isHiddenByAncestor
-  const scanNowIdx = thSrc.indexOf('function scanNow()');
-  assert.ok(scanNowIdx > 0 && thSrc.slice(scanNowIdx, scanNowIdx + 1200).includes('runScanSlice('), 'scanNow must delegate collect/process to runScanSlice');
-  const scanIdx = thSrc.indexOf('function runScanSlice(');
-  const scanSlice = thSrc.slice(scanIdx, scanIdx + 2000);
-  const idxReady = scanSlice.indexOf("ga(panel, A_RDY) === '1'");
-  const idxHidden = scanSlice.indexOf('isHiddenByAncestor(btn, panel)');
-  assert.ok(idxReady > 0 && idxHidden > 0 && idxReady < idxHidden, 'runScanSlice must short-circuit translated unchanged panels BEFORE isHiddenByAncestor (checkVisibility)');
-
+test('perf guard 13: upstream-client filters streaming/sidebar mutations', () => {
   // Verify upstream-client Antigravity MutationObserver ignores autoscroll-viewport & non-selector characterData
   const upSrc = fs.readFileSync(path.join(ROOT, 'vendor/effort-slider/upstream-client.js'), 'utf8');
   let moCb = null;
@@ -674,46 +502,17 @@ test('perf guard 13: thought-client skips checkVisibility on unchanged translate
   obs.stop();
 });
 
-test('perf guard 14: flattenMainStyleSheet preserves :not(:is(...)), prefix &, and minifyCss keeps quoted strings/URLs/IDs intact', () => {
+test('perf guard 14: compile-time flattenNestedCss preserves :not(:is(...)), prefix &, and minifyCss keeps quoted strings/URLs/IDs intact', () => {
   const uiSrc = fs.readFileSync(path.join(ROOT, 'ui-runtime.js'), 'utf8');
-  const fnStart = uiSrc.indexOf('function flattenMainStyleSheet()');
-  assert.ok(fnStart >= 0, 'flattenMainStyleSheet must exist in ui-runtime.js');
-  let fnDepth = 0, fnEnd = -1;
-  for (let i = uiSrc.indexOf('{', fnStart); i < uiSrc.length; i++) {
-    if (uiSrc[i] === '{') fnDepth++;
-    else if (uiSrc[i] === '}' && --fnDepth === 0) { fnEnd = i + 1; break; }
-  }
-  const fnMatch = fnEnd > fnStart ? [uiSrc.slice(fnStart, fnEnd)] : null;
-  assert.ok(fnMatch, 'flattenMainStyleSheet must have balanced braces in ui-runtime.js');
-  const attrs = new Map([['data-ag-cs-css-hash', 'h2']]);
-  const fakeStyle = {
-    textContent: 'orig',
-    getAttribute: (k) => attrs.get(k) || null,
-    setAttribute: (k, v) => attrs.set(k, String(v)),
-    sheet: {
-      cssRules: [
-        {
-          type: 1,
-          selectorText: 'html[x] .card',
-          style: { cssText: '' },
-          cssRules: [
-            { type: 1, selectorText: '.dark &', style: { cssText: 'opacity: 1;' }, cssRules: [] },
-            { type: 1, selectorText: '&:not(:is(.a,.b))', style: { cssText: 'display: block;' }, cssRules: [] },
-            { type: 1, selectorText: '& [data-x=":is(p,q)"]', style: { cssText: 'color: blue;' }, cssRules: [] },
-          ],
-        },
-      ],
-    },
-  };
-  const sb = {
-    CODE_HASH: 'c2',
-    runGuardedMut: (fn) => fn(),
-    document: { getElementById: (id) => (id === 'ag-prism-css' ? fakeStyle : null) },
-  };
-  vm.runInNewContext(`${fnMatch[0]}; flattenMainStyleSheet();`, sb);
-  assert.ok(fakeStyle.textContent.includes('.dark :is(html[x] .card){opacity: 1;}'), 'prefix & with ancestor combinator must preserve :is(...)');
-  assert.ok(fakeStyle.textContent.includes('html[x] .card:not(:is(.a,.b)){display: block;}'), 'must never expand :is() inside :not()');
-  assert.ok(fakeStyle.textContent.includes('html[x] .card [data-x=":is(p,q)"]{color: blue;}'), 'must never expand :is() inside quoted attribute values');
+  assert.equal(uiSrc.includes('function flattenMainStyleSheet'), false, 'Dead runtime flattenMainStyleSheet must stay removed from ui-runtime.js');
+  const { flattenNestedCss } = require(path.join(ROOT, 'src', 'compiler', 'css-pack.cjs'));
+  const flat = flattenNestedCss(
+    'html[x] .card{.dark &{opacity:1}&:not(:is(.a,.b)){display:block}& [data-x=":is(p,q)"]{color:blue}}',
+    { expandTopLevelIs: true }
+  );
+  assert.ok(flat.includes('.dark :is(html[x] .card){opacity:1;}'), 'prefix & with ancestor combinator must preserve :is(...)');
+  assert.ok(flat.includes('html[x] .card:not(:is(.a,.b)){display:block;}'), 'must never expand :is() inside :not()');
+  assert.ok(flat.includes('html[x] .card [data-x=":is(p,q)"]{color:blue;}'), 'must never expand :is() inside quoted attribute values');
 
   const cssPackSrc = fs.readFileSync(path.join(ROOT, 'src', 'compiler', 'css-pack.cjs'), 'utf8');
   const minMatch = cssPackSrc.match(/function minifyCss\(css\)[\s\S]*?\n\}/);
@@ -1004,14 +803,13 @@ test('perf guard 17: pulse-dashboard keep-alive agent & includeMessages:false, b
     await new Promise((r) => srv.close(r));
   }
 
-  // 2) Verify tightened RAM / polling budgets across pulse-dashboard & thought-translator
+  // 2) Verify tightened RAM / polling budgets across pulse-dashboard & telemetry-service
   const readerSrc = fs.readFileSync(path.join(ROOT, 'vendor/pulse-dashboard/sidecars/panel/trajectory-reader.mjs'), 'utf8');
   const storeSrc = fs.readFileSync(path.join(ROOT, 'vendor/pulse-dashboard/sidecars/panel/store.mjs'), 'utf8');
   const delSrc = fs.readFileSync(path.join(ROOT, 'vendor/pulse-dashboard/sidecars/panel/delegated-usage.mjs'), 'utf8');
   const bgStatSrc = fs.readFileSync(path.join(ROOT, 'vendor/pulse-dashboard/sidecars/panel/background-statistics.mjs'), 'utf8');
   const bgWorkSrc = fs.readFileSync(path.join(ROOT, 'vendor/pulse-dashboard/sidecars/panel/background-worker.mjs'), 'utf8');
   const usageSrc = fs.readFileSync(path.join(ROOT, 'vendor/pulse-dashboard/sidecars/panel/usage.mjs'), 'utf8');
-  const thoughtSrc = fs.readFileSync(path.join(ROOT, 'vendor/thought-translator/translator-service.mjs'), 'utf8');
   const telemetrySrc = fs.readFileSync(path.join(ROOT, 'src/daemon/telemetry-service.mjs'), 'utf8');
 
   assert.ok(readerSrc.includes('budgetBytes=4*1024*1024') && readerSrc.includes('summaryAt>=6000') && readerSrc.includes('trajectoryVerbosity:2'), 'trajectory-reader must use 4 MiB budget, 6s summary TTL, and compact trajectoryVerbosity:2');
@@ -1020,7 +818,6 @@ test('perf guard 17: pulse-dashboard keep-alive agent & includeMessages:false, b
   assert.ok(bgStatSrc.includes('maxOldGenerationSizeMb:48'), 'background-statistics worker V8 cap must be 48 MB');
   assert.ok(bgWorkSrc.includes('++revisions>1') && bgWorkSrc.includes('sleep(8000)') && bgWorkSrc.includes('trajectoryVerbosity:2'), 'background-worker must cap active-session restarts to 1 with 8s backoff and verbosity 2');
   assert.ok(usageSrc.includes('maxOldGenerationSizeMb:32') && usageSrc.includes('livePollMs=3000') && usageSrc.includes('maxCandidates=10'), 'usage worker V8 cap must be 32 MB, live poll 3s, and maxCandidates 10');
-  assert.ok(thoughtSrc.includes('opts.maxCacheEntries || 400'), 'thought-translator in-memory cache default must be capped at 400');
   assert.equal((telemetrySrc.match(/includeMessages:\s*false/g) || []).length >= 2, true, 'telemetry-service.mjs generator metadata calls must pass includeMessages:false');
 
   // 2b) TrajectoryJson zero-allocation discard fast-path preserves strict JSON validation

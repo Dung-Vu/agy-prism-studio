@@ -30,14 +30,6 @@ const {
   buildConfigRefreshExpression,
   buildOmniClientExpression,
   buildSidebarStudioExpression,
-  shouldEnableHostI18n,
-  buildHostI18nExpression,
-  HOST_I18N_REMOVE_EXPRESSION,
-  ISOLATED_HOST_I18N_PAUSE_EXPRESSION,
-  ISOLATED_HOST_I18N_RESUME_EXPRESSION,
-  shouldEnableThought,
-  buildThoughtExpression,
-  THOUGHT_REMOVE_EXPRESSION,
   buildInlineDiffInjectExpression,
   INLINE_DIFF_REMOVE_EXPRESSION,
   shouldEnablePeriodicPicker,
@@ -49,17 +41,23 @@ const {
   MASCOT_REMOVE_EXPRESSION,
 } = cdpMod;
 
-const FALLBACK_THOUGHT_REMOVE_EXPRESSION =
-  "(() => { try { window.__agPrismThought?.destroy?.(); } catch {} try { document.querySelectorAll('[data-testid=\"prism-thought-ai-config\"],[data-testid=\"prism-thought-general-config\"]').forEach((n) => n.remove()); } catch {} try { delete window.__agPrismThought; } catch {} try { delete globalThis.__agPrismThought; } catch {} try { delete window.__agPrismThoughtSettingsUi; } catch {} try { delete globalThis.__agPrismThoughtSettingsUi; } catch {} return { ok: true, status: 'off' }; })()";
 const FALLBACK_INLINE_DIFF_REMOVE_EXPRESSION =
-  "(() => { try { window.__agPrismInlineDiff?.destroy?.(); } catch {} try { document.getElementById('ag-prism-inline-diff-css')?.remove(); } catch {} try { document.querySelectorAll('.ag-cs-inline-diff-box, .ag-cs-diff-ctx-menu').forEach((n) => n.remove()); } catch {} try { delete window.__agPrismInlineDiff; } catch {} try { delete globalThis.__agPrismInlineDiff; } catch {} try { delete window.__agPrismInlineDiffFactory; } catch {} try { delete globalThis.__agPrismInlineDiffFactory; } catch {} try { delete window.__agPrismInlineDiffResolve; } catch {} return { ok: true, status: 'off' }; })()";
+  "(() => { try { window.__agPrismInlineDiff?.destroy?.(); } catch {} try { document.getElementById('ag-prism-inline-diff-css')?.remove(); } catch {} try { document.querySelectorAll('.ag-cs-inline-diff-box, .ag-cs-diff-ctx-menu').forEach((n) => n.remove()); } catch {} for (const k of ['__agPrismInlineDiff','__agPrismInlineDiffFactory','__agPrismInlineDiffResolve','__agPrismResolveInlineDiff']) { try { delete window[k]; } catch {} try { delete globalThis[k]; } catch {} } return { ok: true, status: 'off' }; })()";
 const INLINE_DIFF_MAX_PAYLOAD_BYTES = 16384;
 const INLINE_DIFF_MAX_URI_LENGTH = 2048;
 
-// All runtime deferred channels (Ch13-Ch16) and teardowns are derived from cdp.CHANNEL_REGISTRY SSOT
+// All deferred registry channels not handled explicitly above (Ch7, Ch11-Ch17) derive from cdp.CHANNEL_REGISTRY SSOT
 function getRuntimeRegistryChannels(mod) {
   return Array.isArray(mod?.CHANNEL_REGISTRY)
-    ? mod.CHANNEL_REGISTRY.filter((ch) => ch && (ch.tier === 'runtime' || ch.id === 'projectPartitions'))
+    ? mod.CHANNEL_REGISTRY.filter(
+        (ch) =>
+          ch &&
+          (ch.tier === 'runtime' ||
+            ch.id === 'wallpaper' ||
+            ch.id === 'suggester' ||
+            ch.id === 'homeStudio' ||
+            ch.id === 'projectPartitions')
+      )
     : [];
 }
 function buildRuntimeChannelBundleMap(mod, cfg, cacheOpts = null) {
@@ -105,7 +103,7 @@ async function syncRuntimeChannelScriptsOnEntry(entry, items) {
 async function clearAllEntryScripts(entry, mod = cdpMod) {
   const regKeys = Array.isArray(mod?.CHANNEL_REGISTRY)
     ? mod.CHANNEL_REGISTRY.map((c) => c?.fields?.scriptField).filter(Boolean)
-    : ['omniScriptId', 'sidebarScriptId', 'hostI18nScriptId', 'thoughtScriptId', 'inlineDiffScriptId', 'periodicPickerScriptId', 'mascotScriptId'];
+    : ['omniScriptId', 'sidebarScriptId', 'inlineDiffScriptId', 'periodicPickerScriptId', 'mascotScriptId'];
   for (const key of ['scriptId', ...regKeys]) {
     if (entry[key]) {
       await entry.session.send('Page.removeScriptToEvaluateOnNewDocument', { identifier: entry[key] }).catch(() => {});
@@ -117,13 +115,61 @@ async function clearAllEntryScripts(entry, mod = cdpMod) {
   }
 }
 
-function isThoughtEnabledForConfig(cfg, checker = shouldEnableThought) {
-  try {
-    if (typeof checker === 'function') return Boolean(checker(cfg));
-    const m = typeof cfg?.thoughtTranslate === 'string' ? cfg.thoughtTranslate.trim().toLowerCase() : 'off';
-    return Boolean(m && m !== 'off');
-  } catch { return false; }
+async function removePrivilegedBindings(entry, sidebarBinding = SIDEBAR_BINDING, partitionsBinding = PARTITIONS_BINDING, forceInlineDiff = false) {
+  for (const [flag, bName] of [
+    ['settingBindingAdded', SETTING_BINDING],
+    ['legacySettingBindingAdded', LEGACY_SETTING_BINDING],
+    ['omniBindingAdded', OMNI_BINDING],
+    ['sidebarBindingAdded', sidebarBinding],
+    ['inlineDiffBindingAdded', INLINE_DIFF_BINDING],
+  ]) {
+    if (bName && (entry[flag] || (forceInlineDiff && bName === INLINE_DIFF_BINDING))) {
+      await entry.session.send('Runtime.removeBinding', { name: bName }).catch(() => {});
+      entry[flag] = false;
+    }
+  }
+  await rmPartBind(entry.session, entry, partitionsBinding);
 }
+async function syncInlineDiffOnEntry(entry, expr, hash, removeExpr, { skipIfFresh = false, hadPrev = false, resetOnFail = false } = {}) {
+  if (expr) {
+    if (INLINE_DIFF_BINDING && !entry.inlineDiffBindingAdded) {
+      await entry.session.send('Runtime.addBinding', { name: INLINE_DIFF_BINDING }).catch(() => {});
+      entry.inlineDiffBindingAdded = true;
+    }
+    if (skipIfFresh && (entry.inlineDiffSkipped || (entry.inlineDiffMounted && entry.inlineDiffScriptId && entry.lastInlineDiffHash === hash))) return;
+    const idRes = await entry.session.evaluate(expr).catch(() => null);
+    const idSkipped = Boolean(idRes && typeof idRes.status === 'string' && idRes.status.startsWith('skipped-'));
+    if (idRes && idRes.ok) {
+      entry.inlineDiffMounted = true;
+      entry.inlineDiffSkipped = false;
+      entry.lastInlineDiffHash = hash;
+    } else if (idSkipped) {
+      entry.inlineDiffMounted = false;
+      entry.inlineDiffSkipped = true;
+      entry.lastInlineDiffHash = hash;
+      if (idRes.status === 'skipped-non-host' && INLINE_DIFF_BINDING) {
+        await entry.session.send('Runtime.removeBinding', { name: INLINE_DIFF_BINDING }).catch(() => {});
+        entry.inlineDiffBindingAdded = false;
+      }
+    } else if (resetOnFail) {
+      entry.inlineDiffMounted = false;
+      entry.inlineDiffSkipped = false;
+      entry.lastInlineDiffHash = '';
+    }
+    return;
+  }
+  if (entry.inlineDiffBindingAdded && INLINE_DIFF_BINDING) {
+    await entry.session.send('Runtime.removeBinding', { name: INLINE_DIFF_BINDING }).catch(() => {});
+    entry.inlineDiffBindingAdded = false;
+  }
+  if (hadPrev || entry.inlineDiffScriptId || entry.inlineDiffMounted) {
+    if (removeExpr) await entry.session.evaluate(removeExpr).catch(() => {});
+    entry.inlineDiffMounted = false;
+    entry.inlineDiffSkipped = false;
+    entry.lastInlineDiffHash = '';
+  }
+}
+const isInlineDiffEnabledForConfig = (cfg) => cfg?.inlineDiffModule !== 'off' && cfg?.inlineDiffModule !== false;
 const WATCH = process.argv.includes('--watch'), LOG_FILE = path.join(__dirname, 'watch.log'), BUNDLE_CACHE_PATH = path.join(__dirname, '.bundle-cache.json'), PERIODIC_PICKER_CACHE_OPTS = Object.freeze({ cachePath: BUNDLE_CACHE_PATH });
 
 const SECRET_TOKEN_RE =
@@ -171,33 +217,6 @@ function updateConfigSetting(key, value) {
   return updateConfigBatch({ [key]: value });
 }
 
-async function syncIsolatedHostI18nOnEntry(entry, shouldPause) {
-  if (!entry || !entry.session || entry.session.closed) return { pausedAny: false, newlyPaused: false };
-  if (!(entry.contextFrames instanceof Map) || !entry.mainFrameId) return { pausedAny: false, newlyPaused: false };
-  const expr = shouldPause ? ISOLATED_HOST_I18N_PAUSE_EXPRESSION : ISOLATED_HOST_I18N_RESUME_EXPRESSION;
-  if (!expr) return { pausedAny: false, newlyPaused: false };
-  if (!shouldPause && !entry.isolatedHostI18nPaused) return { pausedAny: false, newlyPaused: false };
-  let pausedAny = false;
-  let newlyPaused = false;
-  for (const [ctxId, meta] of entry.contextFrames.entries()) {
-    if (!meta || meta.frameId !== entry.mainFrameId || meta.isDefault === true || meta.type !== 'isolated') continue;
-    const res = await entry.session
-      .send('Runtime.evaluate', { contextId: ctxId, expression: expr, returnByValue: true })
-      .catch(() => null);
-    const val = res && res.result ? res.result.value : null;
-    if (shouldPause && val && val.ok && val.paused) {
-      pausedAny = true;
-      if (!val.alreadyPaused) newlyPaused = true;
-    }
-  }
-  if (shouldPause) {
-    if (pausedAny) entry.isolatedHostI18nPaused = true;
-  } else {
-    entry.isolatedHostI18nPaused = false;
-  }
-  return { pausedAny, newlyPaused };
-}
-
 function createFastConfigRefreshBroadcaster({
   attached,
   readConfig: readCfg = readConfig,
@@ -205,14 +224,6 @@ function createFastConfigRefreshBroadcaster({
   buildConfigRefreshExpression: buildRefresh = buildConfigRefreshExpression,
   buildOmniClientExpression: buildOmni = buildOmniClientExpression,
   buildSidebarStudioExpression: buildSidebar = buildSidebarStudioExpression,
-  shouldEnableHostI18n: shouldHostI18n = shouldEnableHostI18n,
-  buildHostI18nExpression: buildHostI18n = buildHostI18nExpression,
-  hostI18nRemoveExpression = HOST_I18N_REMOVE_EXPRESSION,
-  getThoughtHooks = () => ({
-    shouldEnable: shouldEnableThought,
-    buildExpression: buildThoughtExpression,
-    removeExpression: THOUGHT_REMOVE_EXPRESSION || FALLBACK_THOUGHT_REMOVE_EXPRESSION,
-  }),
   getInlineDiffHooks = () => ({
     buildExpression: buildInlineDiffInjectExpression,
     removeExpression: INLINE_DIFF_REMOVE_EXPRESSION || FALLBACK_INLINE_DIFF_REMOVE_EXPRESSION,
@@ -267,21 +278,10 @@ function createFastConfigRefreshBroadcaster({
       sidebarEnabled && typeof buildSidebar === 'function'
         ? buildSidebar({ binding: sidebarBinding, serviceReady: Boolean(getSidebarServiceReady()) })
         : '';
-    const hostI18nEnabled = typeof shouldHostI18n === 'function' ? shouldHostI18n(cfgNow) : false;
-    const hostI18nExpr =
-      hostI18nEnabled && typeof buildHostI18n === 'function'
-        ? buildHostI18n(cfgNow)
-        : '';
-    const thoughtHooks = getThoughtHooks() || {};
-    const thoughtEnabled = isThoughtEnabledForConfig(cfgNow, thoughtHooks.shouldEnable);
-    const thoughtExpr =
-      thoughtEnabled && typeof thoughtHooks.buildExpression === 'function'
-        ? thoughtHooks.buildExpression(cfgNow)
-        : '';
-    const thoughtRemoveExpr = thoughtHooks.removeExpression || FALLBACK_THOUGHT_REMOVE_EXPRESSION;
     const inlineDiffHooks = getInlineDiffHooks() || {};
+    const inlineDiffEnabled = isInlineDiffEnabledForConfig(cfgNow);
     const inlineDiffExpr =
-      typeof inlineDiffHooks.buildExpression === 'function'
+      inlineDiffEnabled && typeof inlineDiffHooks.buildExpression === 'function'
         ? inlineDiffHooks.buildExpression(cfgNow)
         : '';
     const inlineDiffHashMatch = inlineDiffExpr ? /const targetHash = "([^"]+)"/.exec(inlineDiffExpr) : null;
@@ -300,7 +300,7 @@ function createFastConfigRefreshBroadcaster({
     const rtCdp = typeof resolveRuntimeCdp === 'function' ? resolveRuntimeCdp() : null;
     const runtimeChannelItems = rtCdp ? buildRuntimeChannelBundleMap(rtCdp, cfgNow, PERIODIC_PICKER_CACHE_OPTS) : [];
     if (typeof onExpressionsUpdated === 'function') {
-      onExpressionsUpdated({ expr, omniExpr, sidebarExpr, hostI18nExpr, thoughtExpr, inlineDiffExpr, periodicPickerExpr, mascotExpr });
+      onExpressionsUpdated({ expr, omniExpr, sidebarExpr, inlineDiffExpr, periodicPickerExpr, mascotExpr });
     }
     const canFastRefresh = typeof buildRefresh === 'function';
     const baseRefreshExpr = canFastRefresh ? buildRefresh() : null;
@@ -309,8 +309,6 @@ function createFastConfigRefreshBroadcaster({
       try {
         await ensureSidebarBinding(entry.session, entry, cfgNow);
         await ensurePartitionsBinding(entry.session, entry, cfgNow);
-        const hostI18nOffNow = cfgNow?.hostLocalization === 'off';
-        const isoPauseRes = hostI18nOffNow ? await syncIsolatedHostI18nOnEntry(entry, true) : null;
         const entryAck = perEntryAck.get(entry) || 0;
         const refreshExpr =
           canFastRefresh && entryAck > 0
@@ -322,45 +320,7 @@ function createFastConfigRefreshBroadcaster({
             if (omniEnabled && omniExpr && !fast.skippedStale) await entry.session.evaluate(omniExpr).catch(() => {});
             if (sidebarEnabled && sidebarExpr && !fast.skippedStale) await entry.session.evaluate(sidebarExpr).catch(() => {});
             if (!fast.skippedStale) {
-              let hiRes = null;
-              if (hostI18nExpr && hostI18nEnabled) hiRes = await entry.session.evaluate(hostI18nExpr).catch(() => null);
-              else if (hostI18nRemoveExpression) await entry.session.evaluate(hostI18nRemoveExpression).catch(() => {});
-              if (hostI18nOffNow && isoPauseRes && isoPauseRes.newlyPaused && (!hiRes || hiRes.reused)) {
-                await entry.session.evaluate("(() => { try { window.__agPrismHostI18n?.setMode?.('off', true); (window.__agPrism || window.__agClaudeStyle)?.sync?.(); } catch {} return true; })()").catch(() => {});
-              } else if (!hostI18nOffNow && entry.isolatedHostI18nPaused) {
-                await syncIsolatedHostI18nOnEntry(entry, false);
-              }
-              if (thoughtExpr && thoughtEnabled) {
-                const thRes = await entry.session.evaluate(thoughtExpr).catch(() => null);
-                if (thRes && thRes.ok) entry.thoughtMounted = true;
-              } else if (entry.thoughtScriptId || entry.thoughtMounted) {
-                if (thoughtRemoveExpr) await entry.session.evaluate(thoughtRemoveExpr).catch(() => {});
-                entry.thoughtMounted = false;
-              }
-              if (inlineDiffExpr) {
-                if (!entry.inlineDiffSkipped && (!entry.inlineDiffMounted || !entry.inlineDiffScriptId || entry.lastInlineDiffHash !== inlineDiffHash)) {
-                  const idRes = await entry.session.evaluate(inlineDiffExpr).catch(() => null);
-                  const idSkipped = Boolean(idRes && typeof idRes.status === 'string' && idRes.status.startsWith('skipped-'));
-                  if (idRes && idRes.ok) {
-                    entry.inlineDiffMounted = true;
-                    entry.inlineDiffSkipped = false;
-                    entry.lastInlineDiffHash = inlineDiffHash;
-                  } else if (idSkipped) {
-                    entry.inlineDiffMounted = false;
-                    entry.inlineDiffSkipped = true;
-                    entry.lastInlineDiffHash = inlineDiffHash;
-                    if (idRes.status === 'skipped-non-host' && INLINE_DIFF_BINDING) {
-                      await entry.session.send('Runtime.removeBinding', { name: INLINE_DIFF_BINDING }).catch(() => {});
-                      entry.inlineDiffBindingAdded = false;
-                    }
-                  }
-                }
-              } else if (entry.inlineDiffScriptId || entry.inlineDiffMounted) {
-                if (inlineDiffRemoveExpr) await entry.session.evaluate(inlineDiffRemoveExpr).catch(() => {});
-                entry.inlineDiffMounted = false;
-                entry.inlineDiffSkipped = false;
-                entry.lastInlineDiffHash = '';
-              }
+              await syncInlineDiffOnEntry(entry, inlineDiffExpr, inlineDiffHash, inlineDiffRemoveExpr, { skipIfFresh: true });
               if (periodicPickerExpr && periodicPickerEnabled) {
                 const ppRes = await entry.session.evaluate(periodicPickerExpr).catch(() => null);
                 if (ppRes && ppRes.ok) entry.periodicPickerMounted = true;
@@ -381,15 +341,7 @@ function createFastConfigRefreshBroadcaster({
             const reRes = await entry.session.evaluate(expr).catch(() => null);
             entry.sidebarHostVerified = Boolean(reRes && reRes.status === 'ok');
             if (reRes && reRes.status === 'skipped-non-host') {
-              if (entry.sidebarBindingAdded && sidebarBinding) {
-                await entry.session.send('Runtime.removeBinding', { name: sidebarBinding }).catch(() => {});
-                entry.sidebarBindingAdded = false;
-              }
-              if (INLINE_DIFF_BINDING) {
-                await entry.session.send('Runtime.removeBinding', { name: INLINE_DIFF_BINDING }).catch(() => {});
-                entry.inlineDiffBindingAdded = false;
-              }
-              await rmPartBind(entry.session, entry, partitionsBinding);
+              await removePrivilegedBindings(entry, sidebarBinding, partitionsBinding, true);
               entry.inlineDiffMounted = false;
               entry.inlineDiffSkipped = true;
               continue;
@@ -397,37 +349,7 @@ function createFastConfigRefreshBroadcaster({
             await ensurePartitionsBinding(entry.session, entry, cfgNow);
             if (omniEnabled && omniExpr) await entry.session.evaluate(omniExpr).catch(() => {});
             if (sidebarEnabled && sidebarExpr) await entry.session.evaluate(sidebarExpr).catch(() => {});
-            if (hostI18nExpr && hostI18nEnabled) await entry.session.evaluate(hostI18nExpr).catch(() => {});
-            else if (hostI18nRemoveExpression) await entry.session.evaluate(hostI18nRemoveExpression).catch(() => {});
-            if (thoughtExpr && thoughtEnabled) {
-              const thRes = await entry.session.evaluate(thoughtExpr).catch(() => null);
-              if (thRes && thRes.ok) entry.thoughtMounted = true;
-            } else if (entry.thoughtScriptId || entry.thoughtMounted) {
-              if (thoughtRemoveExpr) await entry.session.evaluate(thoughtRemoveExpr).catch(() => {});
-              entry.thoughtMounted = false;
-            }
-            if (inlineDiffExpr) {
-              const idRes = await entry.session.evaluate(inlineDiffExpr).catch(() => null);
-              const idSkipped = Boolean(idRes && typeof idRes.status === 'string' && idRes.status.startsWith('skipped-'));
-              if (idRes && idRes.ok) {
-                entry.inlineDiffMounted = true;
-                entry.inlineDiffSkipped = false;
-                entry.lastInlineDiffHash = inlineDiffHash;
-              } else if (idSkipped) {
-                entry.inlineDiffMounted = false;
-                entry.inlineDiffSkipped = true;
-                entry.lastInlineDiffHash = inlineDiffHash;
-                if (idRes.status === 'skipped-non-host' && INLINE_DIFF_BINDING) {
-                  await entry.session.send('Runtime.removeBinding', { name: INLINE_DIFF_BINDING }).catch(() => {});
-                  entry.inlineDiffBindingAdded = false;
-                }
-              }
-            } else if (entry.inlineDiffScriptId || entry.inlineDiffMounted) {
-              if (inlineDiffRemoveExpr) await entry.session.evaluate(inlineDiffRemoveExpr).catch(() => {});
-              entry.inlineDiffMounted = false;
-              entry.inlineDiffSkipped = false;
-              entry.lastInlineDiffHash = '';
-            }
+            await syncInlineDiffOnEntry(entry, inlineDiffExpr, inlineDiffHash, inlineDiffRemoveExpr);
             if (periodicPickerExpr && periodicPickerEnabled) {
               const ppRes = await entry.session.evaluate(periodicPickerExpr).catch(() => null);
               if (ppRes && ppRes.ok) entry.periodicPickerMounted = true;
@@ -448,8 +370,6 @@ function createFastConfigRefreshBroadcaster({
         await syncEntryNewDocScript(entry, 'scriptId', expr);
         await syncEntryNewDocScript(entry, 'omniScriptId', omniEnabled && omniExpr ? omniExpr : '');
         await syncEntryNewDocScript(entry, 'sidebarScriptId', sidebarEnabled && sidebarExpr ? sidebarExpr : '');
-        await syncEntryNewDocScript(entry, 'hostI18nScriptId', hostI18nExpr && hostI18nEnabled ? hostI18nExpr : '');
-        await syncEntryNewDocScript(entry, 'thoughtScriptId', thoughtExpr && thoughtEnabled ? thoughtExpr : '');
         if (await syncEntryNewDocScript(entry, 'inlineDiffScriptId', inlineDiffExpr || '')) {
           entry.lastInlineDiffHash = inlineDiffHash;
         }
@@ -485,16 +405,9 @@ async function injectOnce() {
     sidebarEnabled && typeof buildSidebarStudioExpression === 'function'
       ? buildSidebarStudioExpression({ binding: SIDEBAR_BINDING })
       : '';
-  const hostI18nExpr =
-    typeof buildHostI18nExpression === 'function'
-      ? buildHostI18nExpression()
-      : '';
-  const thoughtExpr =
-    isThoughtEnabledForConfig(cfgNow) && typeof buildThoughtExpression === 'function'
-      ? buildThoughtExpression(cfgNow)
-      : '';
+  const inlineDiffEnabled = isInlineDiffEnabledForConfig(cfgNow);
   const inlineDiffExpr =
-    typeof buildInlineDiffInjectExpression === 'function'
+    inlineDiffEnabled && typeof buildInlineDiffInjectExpression === 'function'
       ? buildInlineDiffInjectExpression(cfgNow)
       : '';
   const periodicPickerEnabled =
@@ -533,18 +446,10 @@ async function injectOnce() {
       if (sidebarExpr) {
         await session.evaluate(sidebarExpr).catch(() => {});
       }
-      if (hostI18nExpr) {
-        await session.evaluate(hostI18nExpr).catch(() => {});
-      } else if (HOST_I18N_REMOVE_EXPRESSION) {
-        await session.evaluate(HOST_I18N_REMOVE_EXPRESSION).catch(() => {});
-      }
-      if (thoughtExpr) {
-        await session.evaluate(thoughtExpr).catch(() => {});
-      } else if (THOUGHT_REMOVE_EXPRESSION) {
-        await session.evaluate(THOUGHT_REMOVE_EXPRESSION).catch(() => {});
-      }
       if (inlineDiffExpr) {
         await session.evaluate(inlineDiffExpr).catch(() => {});
+      } else if (!inlineDiffEnabled && INLINE_DIFF_REMOVE_EXPRESSION) {
+        await session.evaluate(INLINE_DIFF_REMOVE_EXPRESSION).catch(() => {});
       }
       if (periodicPickerExpr) {
         await session.evaluate(periodicPickerExpr).catch(() => {});
@@ -569,7 +474,7 @@ function isAlive(pid) {
   }
 }
 
-function acquireLock() {
+function acquireLock(onSignal) {
   try {
     const pid =
       typeof readPidFromLockFile === 'function'
@@ -592,36 +497,47 @@ function acquireLock() {
     } catch {}
   };
   process.on('exit', release);
+  const sigHandler = typeof onSignal === 'function' ? onSignal : () => process.exit(0);
   for (const sig of ['SIGINT', 'SIGTERM', 'SIGBREAK']) {
-    process.on(sig, () => process.exit(0));
+    process.on(sig, sigHandler);
   }
 }
 
 async function watch() {
-  acquireLock();
+  let omniServer = null;
+  let sidebarService = null;
+  let shuttingDown = false;
+  const shutdownWatch = () => {
+    if (shuttingDown) return;
+    shuttingDown = true;
+    try { sidebarService?.dispose?.(); } catch {}
+    const timer = setTimeout(() => process.exit(0), 1500);
+    timer.unref?.();
+    Promise.resolve()
+      .then(() => (omniServer ? omniServer.stop() : null))
+      .catch(() => {})
+      .finally(() => {
+        clearTimeout(timer);
+        process.exit(0);
+      });
+  };
+  acquireLock(shutdownWatch);
   try {
     fs.writeFileSync(LOG_FILE, '');
   } catch {}
   log(`[*] Đã khởi động chế độ daemon AGY Prism Studio (PID ${process.pid}), kiểm tra cửa sổ mỗi 2 giây`);
 
   const attached = new Map();
-  let omniServer = null;
   try {
     const omniMod = await import('./vendor/omni-viewer/omni-server.mjs');
     if (omniMod && typeof omniMod.OmniServer === 'function') {
       omniServer = new omniMod.OmniServer({ rootDir: __dirname });
       await omniServer.start();
-      process.on('exit', () => {
-        try {
-          void omniServer.stop();
-        } catch {}
-      });
     }
   } catch (err) {
     log(`[!] Đã bỏ qua khởi động cổng streaming Omni: ${err.message}`);
   }
 
-  let sidebarService = null;
   try {
     const sidebarMod = await import('./vendor/sidebar-studio/sidebar-service.mjs');
     const Ctor = sidebarMod && (sidebarMod.SidebarStudioService || sidebarMod.default);
@@ -645,8 +561,9 @@ async function watch() {
       } catch {}
       sidebarService = new Ctor({ logger: (m) => log(m), hostAdapter });
       process.on('exit', () => {
+        if (shuttingDown) return;
         try {
-          if (typeof sidebarService.dispose === 'function') sidebarService.dispose();
+          if (typeof sidebarService?.dispose === 'function') sidebarService.dispose();
         } catch {}
       });
     }
@@ -665,23 +582,10 @@ async function watch() {
     initCfg?.sidebarStudio === 'on' && typeof buildSidebarStudioExpression === 'function'
       ? buildSidebarStudioExpression({ binding: SIDEBAR_BINDING, serviceReady: Boolean(sidebarService) })
       : '';
-  let hostI18nExpr =
-    typeof buildHostI18nExpression === 'function'
-      ? buildHostI18nExpression()
-      : '';
-  let activeShouldEnableThought = shouldEnableThought;
-  let activeBuildThoughtExpression = buildThoughtExpression;
-  let activeThoughtRemoveExpression = THOUGHT_REMOVE_EXPRESSION || FALLBACK_THOUGHT_REMOVE_EXPRESSION;
-  let thoughtExpr = (() => {
-    const cfg = readConfig();
-    return isThoughtEnabledForConfig(cfg, activeShouldEnableThought) && typeof activeBuildThoughtExpression === 'function'
-      ? activeBuildThoughtExpression(cfg)
-      : '';
-  })();
   let activeBuildInlineDiffExpression = buildInlineDiffInjectExpression;
   let activeInlineDiffRemoveExpression = INLINE_DIFF_REMOVE_EXPRESSION || FALLBACK_INLINE_DIFF_REMOVE_EXPRESSION;
   let inlineDiffExpr =
-    typeof activeBuildInlineDiffExpression === 'function'
+    isInlineDiffEnabledForConfig(initCfg) && typeof activeBuildInlineDiffExpression === 'function'
       ? activeBuildInlineDiffExpression(initCfg)
       : '';
   let periodicPickerExpr =
@@ -742,14 +646,6 @@ async function watch() {
     buildConfigRefreshExpression,
     buildOmniClientExpression,
     buildSidebarStudioExpression,
-    shouldEnableHostI18n,
-    buildHostI18nExpression,
-    hostI18nRemoveExpression: HOST_I18N_REMOVE_EXPRESSION,
-    getThoughtHooks: () => ({
-      shouldEnable: activeShouldEnableThought,
-      buildExpression: activeBuildThoughtExpression,
-      removeExpression: activeThoughtRemoveExpression,
-    }),
     getInlineDiffHooks: () => ({
       buildExpression: activeBuildInlineDiffExpression,
       removeExpression: activeInlineDiffRemoveExpression,
@@ -771,12 +667,34 @@ async function watch() {
       expr = next.expr;
       omniExpr = next.omniExpr;
       sidebarExpr = next.sidebarExpr;
-      hostI18nExpr = next.hostI18nExpr;
-      thoughtExpr = next.thoughtExpr;
       inlineDiffExpr = next.inlineDiffExpr;
       periodicPickerExpr = next.periodicPickerExpr;
     },
   });
+
+  async function ensureCoreHostBindings(session, entry, cfg = readConfig()) {
+    if (!session || session.closed || !entry || entry.sidebarHostVerified !== true) return false;
+    if (SETTING_BINDING && !entry.settingBindingAdded) {
+      await session.send('Runtime.addBinding', { name: SETTING_BINDING }).catch(() => {});
+      entry.settingBindingAdded = true;
+    }
+    if (LEGACY_SETTING_BINDING && !entry.legacySettingBindingAdded) {
+      await session.send('Runtime.addBinding', { name: LEGACY_SETTING_BINDING }).catch(() => {});
+      entry.legacySettingBindingAdded = true;
+    }
+    if (OMNI_BINDING) {
+      if (cfg?.omniModule !== 'off') {
+        if (!entry.omniBindingAdded) {
+          await session.send('Runtime.addBinding', { name: OMNI_BINDING }).catch(() => {});
+          entry.omniBindingAdded = true;
+        }
+      } else if (entry.omniBindingAdded) {
+        await session.send('Runtime.removeBinding', { name: OMNI_BINDING }).catch(() => {});
+        entry.omniBindingAdded = false;
+      }
+    }
+    return true;
+  }
 
   async function apply(entry) {
     if (entry.scriptId) {
@@ -793,16 +711,7 @@ async function watch() {
     entry.sidebarHostVerified = Boolean(res && res.status === 'ok');
     if (res && res.status === 'skipped-non-host') {
       await clearAllEntryScripts(entry);
-      if (entry.sidebarBindingAdded && SIDEBAR_BINDING) {
-        await entry.session.send('Runtime.removeBinding', { name: SIDEBAR_BINDING }).catch(() => {});
-        entry.sidebarBindingAdded = false;
-      }
-      if (INLINE_DIFF_BINDING) {
-        await entry.session.send('Runtime.removeBinding', { name: INLINE_DIFF_BINDING }).catch(() => {});
-        entry.inlineDiffBindingAdded = false;
-      }
-      await rmPartBind(entry.session, entry, PARTITIONS_BINDING);
-      entry.thoughtMounted = false;
+      await removePrivilegedBindings(entry, SIDEBAR_BINDING, PARTITIONS_BINDING, false);
       entry.inlineDiffMounted = false;
       entry.inlineDiffSkipped = true;
       entry.lastInlineDiffHash = '';
@@ -810,6 +719,7 @@ async function watch() {
     }
 
     const cfgNow = readConfig();
+    await ensureCoreHostBindings(entry.session, entry, cfgNow);
     const omniEnabled = cfgNow?.omniModule !== 'off';
     const sidebarEnabled = cfgNow?.sidebarStudio === 'on';
     await syncEntryNewDocScript(entry, 'omniScriptId', omniEnabled && omniExpr ? omniExpr : '');
@@ -819,56 +729,10 @@ async function watch() {
     await syncEntryNewDocScript(entry, 'sidebarScriptId', sidebarEnabled && sidebarExpr ? sidebarExpr : '');
     if (sidebarEnabled && sidebarExpr) await entry.session.evaluate(sidebarExpr).catch(() => {});
 
-    if (cfgNow?.hostLocalization === 'off') await syncIsolatedHostI18nOnEntry(entry, true);
-    await syncEntryNewDocScript(entry, 'hostI18nScriptId', hostI18nExpr || '');
-    if (hostI18nExpr) await entry.session.evaluate(hostI18nExpr).catch(() => {});
-    else if (HOST_I18N_REMOVE_EXPRESSION) await entry.session.evaluate(HOST_I18N_REMOVE_EXPRESSION).catch(() => {});
-    if (cfgNow?.hostLocalization !== 'off' && entry.isolatedHostI18nPaused) await syncIsolatedHostI18nOnEntry(entry, false);
-
-    const hadThought = Boolean(entry.thoughtScriptId || entry.thoughtMounted);
-    const thoughtEnabledNow = isThoughtEnabledForConfig(readConfig(), activeShouldEnableThought);
-    await syncEntryNewDocScript(entry, 'thoughtScriptId', thoughtExpr && thoughtEnabledNow ? thoughtExpr : '');
-    if (thoughtExpr && thoughtEnabledNow) {
-      const thRes = await entry.session.evaluate(thoughtExpr).catch(() => null);
-      entry.thoughtMounted = Boolean(thRes && thRes.ok);
-    } else {
-      if (hadThought && activeThoughtRemoveExpression) await entry.session.evaluate(activeThoughtRemoveExpression).catch(() => {});
-      entry.thoughtMounted = false;
-    }
-
     const hadInlineDiff = Boolean(entry.inlineDiffScriptId || entry.inlineDiffMounted);
     await syncEntryNewDocScript(entry, 'inlineDiffScriptId', inlineDiffExpr || '');
-    if (inlineDiffExpr) {
-      if (INLINE_DIFF_BINDING) {
-        await entry.session.send('Runtime.addBinding', { name: INLINE_DIFF_BINDING }).catch(() => {});
-        entry.inlineDiffBindingAdded = true;
-      }
-      const idRes = await entry.session.evaluate(inlineDiffExpr).catch(() => null);
-      const idHashMatch = /const targetHash = "([^"]+)"/.exec(inlineDiffExpr);
-      const idSkipped = Boolean(idRes && typeof idRes.status === 'string' && idRes.status.startsWith('skipped-'));
-      if (idRes && idRes.ok) {
-        entry.inlineDiffMounted = true;
-        entry.inlineDiffSkipped = false;
-        entry.lastInlineDiffHash = idHashMatch ? idHashMatch[1] : inlineDiffExpr;
-      } else if (idSkipped) {
-        entry.inlineDiffMounted = false;
-        entry.inlineDiffSkipped = true;
-        entry.lastInlineDiffHash = idHashMatch ? idHashMatch[1] : inlineDiffExpr;
-        if (idRes.status === 'skipped-non-host' && INLINE_DIFF_BINDING) {
-          await entry.session.send('Runtime.removeBinding', { name: INLINE_DIFF_BINDING }).catch(() => {});
-          entry.inlineDiffBindingAdded = false;
-        }
-      } else {
-        entry.inlineDiffMounted = false;
-        entry.inlineDiffSkipped = false;
-        entry.lastInlineDiffHash = '';
-      }
-    } else {
-      if (hadInlineDiff && activeInlineDiffRemoveExpression) await entry.session.evaluate(activeInlineDiffRemoveExpression).catch(() => {});
-      entry.inlineDiffMounted = false;
-      entry.inlineDiffSkipped = false;
-      entry.lastInlineDiffHash = '';
-    }
+    const idHashMatch = inlineDiffExpr ? /const targetHash = "([^"]+)"/.exec(inlineDiffExpr) : null;
+    await syncInlineDiffOnEntry(entry, inlineDiffExpr, idHashMatch ? idHashMatch[1] : inlineDiffExpr, activeInlineDiffRemoveExpression, { hadPrev: hadInlineDiff, resetOnFail: true });
 
     const hadPeriodicPicker = Boolean(entry.periodicPickerScriptId || entry.periodicPickerMounted);
     await syncEntryNewDocScript(entry, 'periodicPickerScriptId', periodicPickerExpr || '');
@@ -915,13 +779,13 @@ async function watch() {
       const entry = {
         session,
         scriptId: null,
+        settingBindingAdded: false,
+        legacySettingBindingAdded: false,
+        omniBindingAdded: false,
         omniScriptId: null,
         sidebarScriptId: null,
         sidebarBindingAdded: false,
         sidebarBindingPending: null,
-        hostI18nScriptId: null,
-        thoughtScriptId: null,
-        thoughtMounted: false,
         inlineDiffScriptId: null,
         inlineDiffBindingAdded: false,
         inlineDiffMounted: false,
@@ -987,9 +851,9 @@ async function watch() {
         entry.hasFrameTree = true;
       }
       session.on('Runtime.bindingCalled', async ({ name, payload, executionContextId }) => {
-        if (!isTrustedMainFrameContext(entry, executionContextId)) return;
+        if (!isTrustedMainFrameContext(entry, executionContextId) || entry.sidebarHostVerified !== true) return;
         if (name === OMNI_BINDING && omniServer) {
-          if (typeof payload !== 'string' || payload.length > 65536) return;
+          if (typeof payload !== 'string' || Buffer.byteLength(payload, 'utf8') > 65536) return;
           let parsed;
           try {
             parsed = JSON.parse(payload);
@@ -998,6 +862,8 @@ async function watch() {
           }
           const reqId = parsed && Number.isSafeInteger(parsed.id) ? parsed.id : null;
           if (reqId === null) return;
+          const reqDocGen = entry.docGen;
+          const reqContext = entry.contextFrames?.get(executionContextId);
           const action = typeof parsed.action === 'string' ? parsed.action : '';
           const mergedParams = {
             ...parsed,
@@ -1011,7 +877,13 @@ async function watch() {
           } catch (err) {
             result = { ok: false, error: sanitizeSecretText(err && err.message ? err.message : err) };
           }
-          if (!session.closed) {
+          if (
+            !session.closed &&
+            entry.docGen === reqDocGen &&
+            entry.sidebarHostVerified === true &&
+            isTrustedMainFrameContext(entry, executionContextId) &&
+            (!reqContext || entry.contextFrames?.get(executionContextId) === reqContext)
+          ) {
             const safeId = Number(reqId) | 0;
             const jsonRes = formatJsonArgForEval(result);
             const resolveExpr = `(() => { const r = ${jsonRes}; const b = window.__agPrismOmniBridge; if (b && typeof b.resolve === 'function') b.resolve(${safeId}, r); if (typeof window.__agPrismOmniResolve === 'function' && (!b || window.__agPrismOmniResolve !== b.resolve)) window.__agPrismOmniResolve(${safeId}, r); })()`;
@@ -1140,6 +1012,18 @@ async function watch() {
             }
             return;
           }
+          if (parsed && parsed.action === 'request-mascot-stage') {
+            const buildStage = activeRuntimeCdp?.buildMascotStageChannelExpression || cdpMod.buildMascotStageChannelExpression;
+            if (typeof buildStage === 'function') {
+              const msExpr = buildStage();
+              if (msExpr) {
+                const evalParams = { expression: msExpr, returnByValue: true };
+                if (typeof executionContextId === 'number' && executionContextId > 0) evalParams.contextId = executionContextId;
+                await entry.session.send('Runtime.evaluate', evalParams).catch(() => {});
+              }
+            }
+            return;
+          }
           let changed = false;
           if (parsed && parsed.action === 'patch-batch' && parsed.entries && typeof parsed.entries === 'object') {
             selfConfigWriteUntil = Date.now() + 650;
@@ -1163,16 +1047,6 @@ async function watch() {
         } catch {}
       });
       await session.send('Runtime.enable');
-      await session.send('Runtime.addBinding', { name: SETTING_BINDING });
-      await session.send('Runtime.addBinding', { name: LEGACY_SETTING_BINDING }).catch(() => {});
-      if (OMNI_BINDING) {
-        await session.send('Runtime.addBinding', { name: OMNI_BINDING }).catch(() => {});
-      }
-      if (INLINE_DIFF_BINDING) {
-        await session.send('Runtime.addBinding', { name: INLINE_DIFF_BINDING }).catch(() => {});
-        entry.inlineDiffBindingAdded = true;
-      }
-      await ensureSidebarBinding(session, entry, readConfig());
       const res = await apply(entry);
       log(`[✓] Đã nạp agy-prism-studio: ${shortTitle(page)} (${res.status})`);
     } catch (err) {
@@ -1213,13 +1087,18 @@ async function watch() {
   let reloadTimer = null;
   fs.watch(__dirname, { recursive: true }, (_, filename) => {
     const base = filename ? path.basename(filename) : '';
-    if (!base || !/\.(css|c?js|mjs|json)$/i.test(base) || base.startsWith('.')) return;
-    if (base === 'watch.log' || base === 'daemon.log') return;
+    if (!base || base.startsWith('.') || base === 'watch.log' || base === 'daemon.log' || !/\.(css|c?js|mjs|json)$/i.test(base)) return;
     if (base === 'config.json' && Date.now() < selfConfigWriteUntil) return;
     clearTimeout(reloadTimer);
     reloadTimer = setTimeout(async () => {
       try {
-        delete require.cache[require.resolve('./cdp')];
+        const cdpEntryPath = require.resolve('./cdp');
+        const srcDirPrefix = path.join(__dirname, 'src') + path.sep;
+        for (const cacheKey of Object.keys(require.cache)) {
+          if (cacheKey === cdpEntryPath || (cacheKey.startsWith(srcDirPrefix) && cacheKey.endsWith('.cjs'))) {
+            delete require.cache[cacheKey];
+          }
+        }
         const freshCdp = require('./cdp');
         activeRuntimeCdp = freshCdp;
         const freshCfg = typeof freshCdp.readConfig === 'function' ? freshCdp.readConfig() : readConfig();
@@ -1232,21 +1111,10 @@ async function watch() {
           freshCfg?.sidebarStudio === 'on' && typeof freshCdp.buildSidebarStudioExpression === 'function'
             ? freshCdp.buildSidebarStudioExpression({ binding: SIDEBAR_BINDING, serviceReady: Boolean(sidebarService) })
             : '';
-        hostI18nExpr =
-          typeof freshCdp.buildHostI18nExpression === 'function'
-            ? freshCdp.buildHostI18nExpression()
-            : '';
-        activeShouldEnableThought = freshCdp.shouldEnableThought;
-        activeBuildThoughtExpression = freshCdp.buildThoughtExpression;
-        activeThoughtRemoveExpression = freshCdp.THOUGHT_REMOVE_EXPRESSION || FALLBACK_THOUGHT_REMOVE_EXPRESSION;
-        thoughtExpr =
-          isThoughtEnabledForConfig(freshCfg, activeShouldEnableThought) && typeof activeBuildThoughtExpression === 'function'
-            ? activeBuildThoughtExpression(freshCfg)
-            : '';
         activeBuildInlineDiffExpression = freshCdp.buildInlineDiffInjectExpression;
         activeInlineDiffRemoveExpression = freshCdp.INLINE_DIFF_REMOVE_EXPRESSION || FALLBACK_INLINE_DIFF_REMOVE_EXPRESSION;
         inlineDiffExpr =
-          typeof activeBuildInlineDiffExpression === 'function'
+          isInlineDiffEnabledForConfig(freshCfg) && typeof activeBuildInlineDiffExpression === 'function'
             ? activeBuildInlineDiffExpression(freshCfg)
             : '';
         periodicPickerExpr =

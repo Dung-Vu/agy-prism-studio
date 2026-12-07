@@ -1,6 +1,7 @@
 // Archive lock (.archive-task-active.json / .archive.lock) TTL expiration and Windows PID-reuse deadlock guard
 import fs from 'node:fs';
 import path from 'node:path';
+import crypto from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { isPidAlive, queryWindowsProcessImageNameSync } from '../../src/daemon/pid-lock.mjs';
 
@@ -28,6 +29,19 @@ export function isArchiveOwnerProcessAlive(pid, opts = {}) {
   if (typeof opts.queryPosixCommandFn === 'function') {
     const cmd = String(opts.queryPosixCommandFn(n) || '').trim();
     return Boolean(cmd && POSIX_ARCHIVE_OWNER_PROCESS_RE.test(cmd));
+  }
+  if (process.platform !== 'win32' || typeof opts.execFn === 'function') {
+    try {
+      const out = (opts.execFn || execFileSync)('ps', ['-p', String(n), '-o', 'command='], {
+        encoding: 'utf8',
+        timeout: 5000,
+        stdio: ['ignore', 'pipe', 'ignore'],
+      });
+      const cmd = String(out || '').trim();
+      return Boolean(cmd && POSIX_ARCHIVE_OWNER_PROCESS_RE.test(cmd));
+    } catch {
+      return false;
+    }
   }
   return true;
 }
@@ -112,11 +126,16 @@ export function withArchiveLockGuard(archiveDir, fn, opts = {}, deps = {}) {
   const safeRoot = ensureSafeDirFn(archiveDir);
   const lockPath = path.join(safeRoot, '.archive.lock');
   assertSafeChainFn(lockPath, 'archive lock');
+  const ownerToken = crypto.randomBytes(12).toString('hex');
   const tryAcquire = () => {
     let fd = null;
     try {
       fd = fs.openSync(lockPath, 'wx', 0o600);
-      fs.writeFileSync(fd, JSON.stringify({ pid: process.pid, startedAt: new Date().toISOString() }) + '\n', 'utf8');
+      fs.writeFileSync(
+        fd,
+        JSON.stringify({ pid: process.pid, token: ownerToken, startedAt: new Date().toISOString() }) + '\n',
+        'utf8'
+      );
       try { fs.fsyncSync(fd); } catch {}
       fs.closeSync(fd);
       fd = null;
@@ -140,6 +159,14 @@ export function withArchiveLockGuard(archiveDir, fn, opts = {}, deps = {}) {
   try {
     return fn();
   } finally {
-    try { fs.unlinkSync(lockPath); } catch {}
+    try {
+      const st = fs.lstatSync(lockPath);
+      if (!st.isSymbolicLink() && st.isFile()) {
+        const cur = JSON.parse(fs.readFileSync(lockPath, 'utf8'));
+        if (cur && Number(cur.pid) === process.pid && cur.token === ownerToken) {
+          fs.unlinkSync(lockPath);
+        }
+      }
+    } catch {}
   }
 }

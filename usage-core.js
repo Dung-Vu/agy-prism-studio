@@ -9,7 +9,8 @@
   const L8 = ['vi', 'en'];
   const resolveLang = (l) => {
     if (l === true) return 'vi';
-    const lo = S(l || '').trim().toLowerCase().replace(/_/g, '-');
+    let lo = S(l || '').trim().toLowerCase().replace(/_/g, '-');
+    if (lo === 'auto') lo = (typeof navigator < 'u' && S(navigator?.languages?.[0] || navigator?.language || '').trim().toLowerCase().replace(/_/g, '-')) || 'vi';
     return !lo ? 'en' : /^(?:vi(?:$|[-_])|vietnamese$|tieng[- ]viet$|tiếng[- ]việt$)/.test(lo) ? 'vi' : 'en';
   };
   const pick8 = (arr, l) => { const i = L8.indexOf(resolveLang(l)); return arr[i >= 0 ? i : 1] ?? arr[1]; };
@@ -18,76 +19,82 @@
     return { id, days: +d, labelEn: a[1], labels: Object.fromEntries(L8.map((k, i) => [k, a[i]])) };
   });
 
-  const HOME_BOOKS = `tao|7607|Đạo Đức Kinh|Tao Te Ching
-yellow|7778|Giấy dán tường màu vàng|The Yellow Wallpaper
-meta|27557|Hóa thân|Metamorphosis
-jekyll|34713|Bác sĩ Jekyll và ông Hyde|The Strange Case of Dr Jekyll and Mr Hyde
-alice|37248|Alice ở xứ sở thần tiên|Alice's Adventures in Wonderland
-animal|39000|Trại súc vật|Animal Farm
-carol|40306|Bài ca Giáng sinh|A Christmas Carol
-wild|42383|Tiếng gọi nơi hoang dã|The Call of the Wild
-time|42817|Cỗ máy thời gian|The Time Machine
-oz|51004|Phù thủy xứ Oz|The Wonderful Wizard of Oz
-darkness|52163|Giữa lòng tăm tối|Heart of Darkness
-faust|53930|Faust|Faust
-screw|57484|Vòng xoáy ốc|The Turn of the Screw
-aesop|60707|Truyện ngụ ngôn Aesop|Aesop's Fables
-peter|63821|Peter Pan|Peter Pan
-gatsby|65763|Gatsby vĩ đại|The Great Gatsby
-prince|66670|Quân Vương|The Prince
-invisible|68163|Người vô hình|The Invisible Man
-andersen|73931|Truyện cổ Andersen|Andersen's Fairy Tales
-worlds|80168|Chiến tranh giữa các thế giới|The War of the Worlds
-beyond|89836|Bên kia thiện và ác|Beyond Good and Evil
-whitefang|96418|Nanh trắng|White Fang
-meditations|96973|Suy tưởng|Meditations
-frankenstein|97886|Frankenstein|Frankenstein
-stone|100000|Harry Potter và Hòn đá Phù thủy|Harry Potter and the Philosopher's Stone
-dorian|106339|Bức họa Dorian Gray|The Picture of Dorian Gray
-tolive|115000|Phải sống|To Live
-hobbit|123000|Người Hobbit|The Hobbit
-grimm|132467|Truyện cổ Grimm|Grimms' Fairy Tales
-1984|136278|1984|Nineteen Eighty-Four
-sherlock|138725|Những cuộc phiêu lưu của Sherlock Holmes|The Adventures of Sherlock Holmes
-gulliver|138958|Gulliver du ký|Gulliver's Travels
-walden|152659|Walden|Walden
-crusoe|153596|Robinson Crusoe|Robinson Crusoe
-huck|154263|Những cuộc phiêu lưu của Huckleberry Finn|Adventures of Huckleberry Finn
-divine|157765|Thần khúc|The Divine Comedy
-bovary|159575|Bà Bovary|Madame Bovary
-zarathustra|161488|Zarathustra đã nói như thế|Thus Spoke Zarathustra
-pride|171701|Kiêu hãnh và Định kiến|Pride and Prejudice
-odyssey|173150|Odyssey|The Odyssey
-twocities|187333|Chuyện hai thành phố|A Tale of Two Cities
-threebody|202000|Tam Thể|The Three-Body Problem
-dracula|213648|Dracula|Dracula
-expectations|252176|Những kỳ vọng lớn lao|Great Expectations
-janeeyre|256179|Jane Eyre|Jane Eyre
-republic|279539|Cộng hòa|The Republic
-crime|285009|Tội ác và Hình phạt|Crime and Punishment
-leviathan|304696|Leviathan|Leviathan
-moby|306522|Moby-Dick|Moby-Dick
-darkforest|307000|Khu rừng tối|The Dark Forest
-deathsend|336000|Tử thần bất tử|Death's End
-anna|481659|Anna Karenina|Anna Karenina
-karamazov|487590|Anh em nhà Karamazov|The Brothers Karamazov
-quixote|574243|Don Quixote|Don Quixote
-lotr|625000|Chúa tể những chiếc nhẫn|The Lord of the Rings
-kingdoms|638009|Tam Quốc Diễn Nghĩa|Romance of the Three Kingdoms
-montecristo|651128|Bá tước Monte Cristo|The Count of Monte Cristo
-warpeace|769001|Chiến tranh và Hòa bình|War and Peace
-journeywest|783200|Tây Du Ký|Journey to the West
-miserables|801791|Những người khốn khổ|Les Misérables
-redchamber|903956|Hồng Lâu Mộng|Dream of the Red Chamber
-watermargin|958242|Thủy Hử|Water Margin
-ordinary|998000|Thế giới bình phàm|Ordinary World
-harrypotter|1409000|trọn bộ Harry Potter|the entire Harry Potter series
-losttime|1647000|Đi tìm thời gian đã mất|In Search of Lost Time`.split('\n').map((row) => {
-    const [key, tk, vi0, en] = row.split('|');
-    return { key, tokens: +tk, vi: vi0 || en, en };
+  const HOME_BOOKS = `elements|7600|The Elements of Style
+yellow|7778|The Yellow Wallpaper
+meta|27557|Metamorphosis
+jekyll|34713|The Strange Case of Dr Jekyll and Mr Hyde
+alice|37248|Alice's Adventures in Wonderland
+animal|39000|Animal Farm
+carol|40306|A Christmas Carol
+wild|42383|The Call of the Wild
+time|42817|The Time Machine
+oz|51004|The Wonderful Wizard of Oz
+darkness|52163|Heart of Darkness
+faust|53930|Faust
+screw|57484|The Turn of the Screw
+aesop|60707|Aesop's Fables
+peter|63821|Peter Pan
+gatsby|65763|The Great Gatsby
+prince|66670|The Prince
+invisible|68163|The Invisible Man
+andersen|73931|Andersen's Fairy Tales
+worlds|80168|The War of the Worlds
+beyond|89836|Beyond Good and Evil
+whitefang|96418|White Fang
+meditations|96973|Meditations
+frankenstein|97886|Frankenstein
+stone|100000|Harry Potter and the Philosopher's Stone
+dorian|106339|The Picture of Dorian Gray
+pragmatic|115000|The Pragmatic Programmer
+hobbit|123000|The Hobbit
+grimm|132467|Grimms' Fairy Tales
+1984|136278|Nineteen Eighty-Four
+sherlock|138725|The Adventures of Sherlock Holmes
+gulliver|138958|Gulliver's Travels
+walden|152659|Walden
+crusoe|153596|Robinson Crusoe
+huck|154263|Adventures of Huckleberry Finn
+divine|157765|The Divine Comedy
+bovary|159575|Madame Bovary
+zarathustra|161488|Thus Spoke Zarathustra
+pride|171701|Pride and Prejudice
+odyssey|173150|The Odyssey
+twocities|187333|A Tale of Two Cities
+dune|202000|Dune
+dracula|213648|Dracula
+expectations|252176|Great Expectations
+janeeyre|256179|Jane Eyre
+republic|279539|The Republic
+crime|285009|Crime and Punishment
+leviathan|304696|Leviathan
+moby|306522|Moby-Dick
+foundation|307000|The Foundation Trilogy
+sicp|336000|Structure and Interpretation of Computer Programs
+anna|481659|Anna Karenina
+karamazov|487590|The Brothers Karamazov
+quixote|574243|Don Quixote
+lotr|625000|The Lord of the Rings
+ddia|638000|Designing Data-Intensive Applications
+montecristo|651128|The Count of Monte Cristo
+warpeace|769001|War and Peace
+clrs|783200|Introduction to Algorithms
+miserables|801791|Les Misérables
+taocp|903956|The Art of Computer Programming
+shakespeare|958242|Complete Works of Shakespeare
+asimov|998000|The Complete Robot & Foundation Series
+harrypotter|1409000|the entire Harry Potter series
+losttime|1647000|In Search of Lost Time`.split('\n').map((row) => {
+    const [key, tk, en] = row.split('|');
+    return { key, tokens: +tk, en };
   });
 
-  const hBkT = (b, l) => (!b ? '' : (resolveLang(l) === 'vi' ? b.vi || b.en : b.en));
+  const VI_BOOK_PHRASE = { harrypotter: 'trọn bộ truyện Harry Potter' };
+  const hBkT = (b, l) => (!b ? '' : (l && resolveLang(l) === 'vi' && VI_BOOK_PHRASE[b.key]) || b.en || '');
+  const SHORT_DATE_FMTS = {};
+  const getShortDateFmt = (l) => {
+    const loc = pick8(['vi-VN', 'en-US'], l);
+    return (SHORT_DATE_FMTS[loc] ||= new Intl.DateTimeFormat(loc, { month: 'short', day: 'numeric' }));
+  };
   const pad2 = (v) => (v < 10 ? '0' + v : S(v));
   const hDayK = (date) => { const d = date instanceof Date ? date : new Date(numOr(date)); return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`; };
   const hRngS = (days, now) => { if (!days) return null; const s = now ? new Date(now.getTime()) : new Date(); s.setHours(0, 0, 0, 0); s.setDate(s.getDate() - days + 1); return hDayK(s); };
@@ -345,7 +352,7 @@ Tiêu hao nhanh|Burning fast
     },
     homeRangeLabel: (r, l) => ((r = isS(r) ? HOME_RANGES.find((x) => x.id === r) || HOME_RANGES[0] : r) ? (r.labels && (r.labels[resolveLang(l)] ?? r.labels.en)) || r.labelEn || '' : ''),
     formatCompactTokens: (c) => { const v = toNum(c); for (const [b, u] of [[1e9, 'B'], [1e6, 'M'], [1e3, 'k']]) { const s = rd((v / b) * 10) / 10; if (s >= 1) return s + u; } return S(rd(v)); },
-    homeShortDateFormat: (l) => new Intl.DateTimeFormat(pick8(['vi-VN', 'en-US'], l), { month: 'short', day: 'numeric' }),
+    homeShortDateFormat: getShortDateFmt,
     homeShortDate: (f, d) => { const p = S(d || '').split('-'); return p.length === 3 ? f.format(new Date(+p[0], +p[1] - 1, +p[2])) : S(d || ''); },
     quotaGroupLabel: (g, l) => Q_KIND_LBL[quotaGroupKind(g)] || S(g?.name || g?.id || '').trim() || t8(3, l),
     chooseQuotaGroup: (groups, models, sid) => {

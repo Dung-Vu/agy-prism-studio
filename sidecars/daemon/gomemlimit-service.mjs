@@ -252,16 +252,12 @@ export async function setGoMemLimit(rawValue, opts = {}) {
 
   try {
     if (platform === 'win32') {
-      await execAsync(
-        'reg.exe',
-        ['add', WIN_ENV_REG_KEY, '/v', 'GOMEMLIMIT', '/t', 'REG_SZ', '/d', value, '/f'],
-        {
-          encoding: 'utf8',
-          windowsHide: true,
-          timeout: 12000,
-          env,
-        }
-      );
+      await execAsync('setx.exe', ['GOMEMLIMIT', value], {
+        encoding: 'utf8',
+        windowsHide: true,
+        timeout: 12000,
+        env,
+      });
     } else if (platform === 'darwin') {
       await execAsync('/bin/launchctl', ['setenv', 'GOMEMLIMIT', value], { encoding: 'utf8', timeout: 5000 });
       const plistPath = opts.macPlistPath || getMacLaunchAgentPlistPath(homeDir);

@@ -172,6 +172,8 @@
       }
     }
 
+    let lastProbeAt = 0;
+    let lastWalkedStart = null;
     function probe() {
       if (store && services && router) {
         bindSubscriptions();
@@ -184,6 +186,13 @@
         bindSubscriptions();
         return Boolean(store && services);
       }
+      const now = Date.now();
+      if (start === lastWalkedStart && lastProbeAt && now - lastProbeAt < (store && services ? 5000 : 1000)) {
+        bindSubscriptions();
+        return Boolean(store && services);
+      }
+      lastWalkedStart = start;
+      lastProbeAt = now;
       const seen = new Set();
       const q = [start];
       for (let i = 0; i < q.length && i < 9000; i++) {

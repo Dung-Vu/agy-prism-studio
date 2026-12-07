@@ -10,7 +10,6 @@
 
   var EFF_K = ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'];
   function mkEff(s) { return mkObj(EFF_K, s.split('|')); }
-  function toZhTwElement(zhName) { return zhName; }
 
   var GRP_K = ['nonmetal', 'noble', 'alkali', 'alkaline', 'metalloid', 'halogen', 'post-transition', 'transition', 'lanthanoid', 'actinoid'];
   var AUX_K = ['claude-opus', 'claude-sonnet', 'claude-haiku', 'flash', 'gpt-oss', 'codex'];
@@ -34,7 +33,7 @@
     ),
     vi: mkPack(
       ["Trình chọn Model Bảng tuần hoàn","Bảng tuần hoàn","Đóng trình chọn model (Esc)","Context 512K","Mức độ suy nghĩ","#0 ORCH · BẬT","Lập kế hoạch lõi kép & chạy nền 1H","#0 Orchestrator đang bật · Chỉ dùng Planner (nhấp #0 để tắt)","#0 Orchestrator đang bật · 1H chạy tác vụ nền (nhấp #0 để tắt)","Suy luận thích ứng · Không chia mức suy nghĩ","Nhóm ","","Không phát hiện model nào"],
-      mkEff("Tắt|T.thiểu|Thấp|T.bình|Cao|Rất cao|Tối đa"),
+      mkEff("Off|Min|Low|Medium|High|Extra|Max"),
       ["Phi kim hoạt động","Khí hiếm","Kim loại kiềm","Kim loại kiềm thổ","Á kim","Halogen","Hậu chuyển tiếp","Kim loại chuyển tiếp","Lanthanoid","Actinoid"],
       ["Suy luận nhẹ, nhanh & thông lượng cao","Suy luận sâu & kỹ thuật phức tạp","Đa phương thức độ trễ thấp & dựng UI","Suy luận cân bằng & kiểm tra thị giác"],
       ["Rà soát code sâu, kiến trúc & soạn thảo","Lập trình hằng ngày & lặp nhanh","Trợ lý nhẹ, độ trễ thấp","Phản hồi nhẹ, cực nhanh","Suy luận tổng quát & tác vụ mở","Chuyên sinh code & tái cấu trúc"]

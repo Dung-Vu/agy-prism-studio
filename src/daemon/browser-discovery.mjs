@@ -24,13 +24,6 @@ function normalizeDocUrlWithoutHashOrTab(rawUrl) {
 
 const SPA_CONV_PATH_RE = /^\/(?:c\/[0-9a-f-]{8,}\/?)?$/i;
 
-function normalizeSwarmUrlKey(rawUrl) {
-  const s = String(rawUrl || '').trim();
-  if (!s) return '';
-  const hashIdx = s.indexOf('#');
-  return hashIdx >= 0 ? s.slice(0, hashIdx) : s;
-}
-
 /**
  * Check whether two URLs represent a normal conversation switch within the same HTTP(S) SPA (e.g. /c/<id1> -> /c/<id2> or / <-> /c/<id>).
  * Returns true only when protocol, host, remoteAuthority, and scopeKey all match; never matches cross-document (e.g. vscode-file://) or cross-origin changes.
@@ -62,6 +55,9 @@ export function isSameDocumentIgnoringHashAndTab(prevUrl, nextUrl) {
 }
 
 export function closeBrowserDiscovery(reg) {
+  reg._browserDiscoverySeq = (reg._browserDiscoverySeq || 0) + 1;
+  reg._browserDiscoveryPromise = null;
+  reg._browserDiscoveryPort = null;
   reg._browserDiscoverySubscribed = false;
   reg._lastListPagesAt = 0;
   if (reg._discoverTimer) {
@@ -69,8 +65,6 @@ export function closeBrowserDiscovery(reg) {
     reg._discoverTimer = null;
   }
   reg._discoverTimerTargetAt = 0;
-  reg._swarmTargetUrls?.clear?.();
-  reg._deps.onSwarmCloseAllLocal?.();
   if (reg.browserSession) {
     const bs = reg.browserSession;
     reg.browserSession = null;
@@ -121,21 +115,6 @@ export function handleBrowserTargetEvent(reg, params) {
   const info = params?.targetInfo;
   if (!info) return { handled: false, dirty: false };
   const tid = info.targetId || info.id || '';
-  const isSwarmInfo = Boolean(reg._deps.isSwarmTargetInfo?.(info));
-  const hasSwarm = Boolean(tid && reg._deps.hasSwarmSession?.(tid));
-  if (isSwarmInfo || hasSwarm) {
-    if (!(reg._swarmTargetUrls instanceof Map)) reg._swarmTargetUrls = new Map();
-    const normSwarmUrl = normalizeSwarmUrlKey(info.url);
-    if (hasSwarm && isSwarmInfo && normSwarmUrl && reg._swarmTargetUrls.get(tid) === normSwarmUrl) {
-      return { handled: true, dirty: false, swarm: true, skipped: true };
-    }
-    if (tid) {
-      if (isSwarmInfo && normSwarmUrl) reg._swarmTargetUrls.set(tid, normSwarmUrl);
-      else reg._swarmTargetUrls.delete(tid);
-    }
-    void reg._deps.onSwarmTargetEvent?.(info)?.catch?.(() => {});
-    return { handled: true, dirty: false, swarm: true };
-  }
   if (info.type !== 'page') return { handled: false, dirty: false };
 
   for (const existing of reg.sessions.values()) {
@@ -193,56 +172,55 @@ export async function ensureBrowserDiscovery(reg, port) {
   const cdp = reg._deps.getCdp();
   if (!reg._deps.isRunning() || !port || typeof cdp?.getBrowserWsUrl !== 'function') return;
   if (reg.browserSession && !reg.browserSession.closed && reg.browserPort === port) return;
+  if (reg._browserDiscoveryPromise && reg._browserDiscoveryPort === port) {
+    return reg._browserDiscoveryPromise;
+  }
   closeBrowserDiscovery(reg);
-  try {
-    const browserWs = await cdp.getBrowserWsUrl(port);
-    if (!browserWs || !reg._deps.isRunning()) return;
-    const bSession = await cdp.CdpSession.connect(browserWs, 1800);
-    if (!reg._deps.isRunning()) {
-      bSession.close();
-      return;
-    }
-    reg.browserSession = bSession;
-    reg.browserPort = port;
-    reg._browserDiscoverySubscribed = false;
-    bSession.onClose = () => {
-      if (reg.browserSession === bSession) {
-        reg.browserSession = null;
-        reg.browserPort = null;
-        reg._browserDiscoverySubscribed = false;
-        reg._lastListPagesAt = 0;
-        reg._deps.onSwarmCloseAllLocal?.();
-      }
-    };
-    const onTargetEvent = (params) => {
-      reg.handleBrowserTargetEvent(params);
-    };
-    bSession.on('Target.targetCreated', onTargetEvent);
-    bSession.on('Target.targetInfoChanged', onTargetEvent);
-    bSession.on('Target.targetDestroyed', (params) => {
-      const tid = String(params?.targetId || '').trim();
-      if (tid) {
-        reg._swarmTargetUrls?.delete?.(tid);
-        reg._deps.onSwarmCleanupLocal?.(tid);
-      }
-    });
-    bSession.on('Target.detachedFromTarget', (params) => {
-      const tid = String(params?.targetId || '').trim();
-      if (tid && reg._deps.hasSwarmSession?.(tid)) {
-        reg._swarmTargetUrls?.delete?.(tid);
-        reg._deps.onSwarmCleanupLocal?.(tid);
+  const token = (reg._browserDiscoverySeq = (reg._browserDiscoverySeq || 0) + 1);
+  const run = (async () => {
+    try {
+      const browserWs = await cdp.getBrowserWsUrl(port);
+      if (!browserWs || !reg._deps.isRunning() || reg._browserDiscoverySeq !== token) return;
+      const bSession = await cdp.CdpSession.connect(browserWs, 1800);
+      if (!reg._deps.isRunning() || reg._browserDiscoverySeq !== token) {
+        try {
+          bSession.close();
+        } catch {}
         return;
       }
-      const sid = String(params?.sessionId || '').trim();
-      if (sid) reg._deps.onSwarmCleanupBySessionId?.(sid);
-    });
-    const subOk = await bSession
-      .send('Target.setDiscoverTargets', { discover: true }, 1500)
-      .then(() => true)
-      .catch(() => false);
-    if (reg.browserSession === bSession && !bSession.closed && subOk) {
-      reg._browserDiscoverySubscribed = true;
-      void reg._deps.onScanExistingSwarmTargets?.(bSession)?.catch?.(() => {});
+      reg.browserSession = bSession;
+      reg.browserPort = port;
+      reg._browserDiscoverySubscribed = false;
+      bSession.onClose = () => {
+        if (reg.browserSession === bSession) {
+          reg.browserSession = null;
+          reg.browserPort = null;
+          reg._browserDiscoverySubscribed = false;
+          reg._lastListPagesAt = 0;
+        }
+      };
+      const onTargetEvent = (params) => {
+        reg.handleBrowserTargetEvent(params);
+      };
+      bSession.on('Target.targetCreated', onTargetEvent);
+      bSession.on('Target.targetInfoChanged', onTargetEvent);
+      const subOk = await bSession
+        .send('Target.setDiscoverTargets', { discover: true }, 1500)
+        .then(() => true)
+        .catch(() => false);
+      if (reg.browserSession === bSession && !bSession.closed && subOk) {
+        reg._browserDiscoverySubscribed = true;
+      }
+    } catch {}
+  })();
+  reg._browserDiscoveryPromise = run;
+  reg._browserDiscoveryPort = port;
+  try {
+    await run;
+  } finally {
+    if (reg._browserDiscoveryPromise === run) {
+      reg._browserDiscoveryPromise = null;
+      reg._browserDiscoveryPort = null;
     }
-  } catch {}
+  }
 }

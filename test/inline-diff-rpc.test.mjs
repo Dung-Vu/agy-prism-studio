@@ -303,6 +303,8 @@ test('inline-diff-rpc 3: blocks UNC/SMB paths, traversal, null bytes, invalid sc
       'private.pem',
       'cert.p12',
       'cert.pfx',
+      'ai-profiles.json',
+      'agy-prism-studio-ai-profiles.json',
       'agy-prism-studio-thought.json',
       'agy-prism-studio-thought-cache.json',
       'model-hub.config.json',
@@ -371,7 +373,7 @@ test('inline-diff-rpc 4: PrismDaemon registers INLINE_DIFF_BINDING regardless of
     });
     fs.writeFileSync(
       path.join(targetPluginDir, 'config.json'),
-      JSON.stringify({ omniModule: 'off', sidebarStudio: 'off', hostLocalization: 'off' }, null, 2),
+      JSON.stringify({ omniModule: 'off', sidebarStudio: 'off' }, null, 2),
       'utf8'
     );
 

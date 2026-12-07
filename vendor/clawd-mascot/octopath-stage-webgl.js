@@ -1379,6 +1379,7 @@ void main() {
     const onCtxRestored = () => {
       if (disposed) return;
       clearPendingImages();
+      sizeDirty = true;
       if (initGlResources()) {
         contextLost = false;
         tryBindExternalAtlas();
@@ -1389,17 +1390,31 @@ void main() {
     canvas.addEventListener?.('webglcontextlost', onCtxLost, false);
     canvas.addEventListener?.('webglcontextrestored', onCtxRestored, false);
 
-    const resize = () => {
-      if (disposed || contextLost || (gl.isContextLost && gl.isContextLost())) return false;
+    const slotPosArr = new Float32Array(20), slotColArr = new Float32Array(20);
+    let cachedCssW = 0, cachedDpr = 0, sizeDirty = true, resizeObs = null;
+    try {
+      const RO = (win && win.ResizeObserver) || (typeof ResizeObserver === 'function' ? ResizeObserver : null);
+      if (RO && canvas) {
+        resizeObs = new RO((es) => { const w = es?.[es.length - 1]?.contentRect?.width; if (w > 0) cachedCssW = w; sizeDirty = true; });
+        resizeObs.observe(canvas);
+      }
+    } catch {}
+
+    const resize = (force = true) => {
+      if (disposed || contextLost || gl.isContextLost?.()) return false;
       const dpr = Math.min((win && win.devicePixelRatio) || 1, MAX_DPR);
-      const rect = typeof canvas.getBoundingClientRect === 'function' ? canvas.getBoundingClientRect() : null;
-      const cssW = rect && rect.width > 120 ? Math.min(rect.width, 760) : STAGE_W;
+      if (!force && !sizeDirty && dpr === cachedDpr && fbW > 0 && fbH > 0) return true;
+      let rawW = cachedCssW;
+      if (force || !resizeObs || rawW <= 0) {
+        const w = canvas.getBoundingClientRect?.()?.width;
+        if (w > 0) rawW = cachedCssW = w;
+      }
+      const cssW = rawW > 120 ? Math.min(rawW, 760) : STAGE_W;
       const tw = Math.min(960, Math.max(320, Math.round(cssW * dpr)));
       const th = Math.round((tw * STAGE_H) / STAGE_W);
-      if (canvas.width !== tw || canvas.height !== th) {
-        canvas.width = tw;
-        canvas.height = th;
-      }
+      if (canvas.width !== tw || canvas.height !== th) { canvas.width = tw; canvas.height = th; }
+      cachedDpr = dpr;
+      sizeDirty = false;
       return ensureFbos(tw, th);
     };
 
@@ -1454,7 +1469,7 @@ void main() {
     const render = (now, state) => {
       if (disposed || contextLost || (gl.isContextLost && gl.isContextLost())) return false;
       tryBindExternalAtlas();
-      if (!resize()) return false;
+      if (!resize(false)) return false;
 
       const dtSec = Math.min(0.08, Math.max(0.008, (state.dt || 45) / 1000));
       const timeSec = (now || 0) * 0.001;
@@ -1503,8 +1518,6 @@ void main() {
       const hearthFlicker = 2.40 + 0.34 * Math.sin(timeSec * 7.3) + 0.18 * Math.sin(timeSec * 13.1);
       gl.uniform4f(uScene.uHearth, -0.02, 0.76, -3.12, hearthFlicker * (lightMode > 0.5 ? 0.55 : 1.0));
 
-      const slotPosArr = new Float32Array(20);
-      const slotColArr = new Float32Array(20);
       for (let i = 0; i < 5; i++) {
         const sp = SLOT_WORLD_POS[i];
         const li = slotInfos[i] ? slotInfos[i].light : 0;
@@ -1840,6 +1853,7 @@ void main() {
     const dispose = () => {
       if (disposed) return;
       disposed = true;
+      try { resizeObs?.disconnect?.(); resizeObs = null; } catch {}
       canvas.removeEventListener?.('webglcontextlost', onCtxLost, false);
       canvas.removeEventListener?.('webglcontextrestored', onCtxRestored, false);
       clearPendingImages();

@@ -13,7 +13,6 @@ import {
   PrismDaemon,
   REPO_BINDING,
   METRICS_BINDING,
-  THOUGHT_BINDING,
   OMNI_BINDING,
   SIDEBAR_BINDING,
   copyUpdatedRuntimeFromRepo,
@@ -281,21 +280,7 @@ test('AGY Prism Studio brand compliance, GPL-3.0 LICENSE, plugin.json, and sidec
   assert.ok(readmeTxt.includes('Google LLC'));
 
   const settingsPanelMod = require(path.join(ROOT_DIR, 'settings-panel.js'));
-  const settingsSlugs = new Set((settingsPanelMod.UPSTREAM_CREDITS || []).map((c) => c.repo));
-  const nineUpstreamSlugs = [
-    '0DNANCY/agy-claude-style',
-    'ATtacK030130/antigrative-dashboard',
-    'LLYSH-HANNARI/antigravity-Codex-Claude-effort-slider',
-    'yiheng8023/antigravity-chinese',
-    'Nwflower/dsh-claude-style',
-    'Microqian2th/dsh-codex-effort-slider',
-    'mobius/dsh-performance-slider',
-    'claudenoshujin/claude-web',
-    'wp3171216237/dsh-TUI',
-  ];
-  for (const slug of nineUpstreamSlugs) {
-    assert.ok(settingsSlugs.has(slug), `settings-panel.js must credit ${slug}`);
-  }
+  assert.equal(settingsPanelMod.UPSTREAM_CREDITS, undefined, 'Streamlined settings-panel.js omits static UPSTREAM_CREDITS');
 
   // Verify active absorbed upstream sources exist in vendor/, and pruned orphan dead files stay absent
   const requiredVendorFiles = [
@@ -329,10 +314,8 @@ test('i18n-locales.js covers vi + en cleanly with AGY Prism Studio brand, fold h
   const CJK_RE = /[\u3400-\u9FFF\uF900-\uFAFF]/;
   const requiredKeys = [
     'sectionTitle',
-    'sectionSubtitle',
     'foldExpandHint',
     'foldCollapseHint',
-    'optClaude',
     'optWarm',
     'setLightPresetTitle',
     'setLightPresetDesc',
@@ -355,8 +338,6 @@ test('i18n-locales.js covers vi + en cleanly with AGY Prism Studio brand, fold h
     'aboutRepoUpToDate',
     'aboutRepoUpdated',
     'aboutRepoNoRemote',
-    'aboutCreditsTitle',
-    'aboutLicenseTitle',
     'aboutDisclaimer',
   ];
 
@@ -371,7 +352,6 @@ test('i18n-locales.js covers vi + en cleanly with AGY Prism Studio brand, fold h
   const vi = locales.getUiStrings('vi');
   assert.equal(vi.sectionTitle, 'AGY Prism Studio');
   assert.equal(vi.optWarm, 'Alabaster Warm');
-  assert.equal(vi.optClaude, 'Alabaster Warm');
   assert.equal(vi.setLightPresetTitle, 'Preset bề mặt sáng');
   assert.equal(vi.optLightCrystal, 'Daylight Crystal');
   assert.equal(vi.optLightAlabaster, 'Warm Alabaster');
@@ -1389,8 +1369,8 @@ test('PrismDaemon HS-1 & SEC-2: 68 rapid-fire setting updates, multi-window cros
     await new Promise((r) => setTimeout(r, 40));
   };
 
-  let thoughtDisposed = 0;
-  let thoughtGetConfigCalls = 0;
+  let wallpaperDisposed = 0;
+  let metricsCalls = 0;
   let daemon = null;
   try {
     daemon = new PrismDaemon({
@@ -1398,13 +1378,13 @@ test('PrismDaemon HS-1 & SEC-2: 68 rapid-fire setting updates, multi-window cros
       overridePort: port,
       pollIntervalMs: 1000,
       silent: true,
-      thoughtService: {
-        getSanitizedConfig: () => {
-          thoughtGetConfigCalls += 1;
-          return { ok: true };
-        },
+      metricsProvider: async () => {
+        metricsCalls += 1;
+        return { connection: 'ok', groups: [] };
+      },
+      wallpaperService: {
         dispose: () => {
-          thoughtDisposed += 1;
+          wallpaperDisposed += 1;
         },
       },
     });
@@ -1429,35 +1409,35 @@ test('PrismDaemon HS-1 & SEC-2: 68 rapid-fire setting updates, multi-window cros
     sendWs(sockA, {
       method: 'Runtime.bindingCalled',
       params: {
-        name: THOUGHT_BINDING,
-        payload: JSON.stringify({ id: 1, action: 'get-config' }),
+        name: METRICS_BINDING,
+        payload: JSON.stringify({ id: 1, input: {} }),
         executionContextId: 2,
       },
     });
     sendWs(sockA, {
       method: 'Runtime.bindingCalled',
       params: {
-        name: THOUGHT_BINDING,
-        payload: JSON.stringify({ id: 2, action: 'get-config' }),
+        name: METRICS_BINDING,
+        payload: JSON.stringify({ id: 2, input: {} }),
         executionContextId: 3,
       },
     });
     await new Promise((r) => setTimeout(r, 60));
     const cfgAfterUntrusted = JSON.parse(fs.readFileSync(path.join(targetPluginDir, 'config.json'), 'utf8'));
     assert.equal(cfgAfterUntrusted.palette, 'obsidian', 'SEC-2: Child iframe binding must never mutate config.json');
-    assert.equal(thoughtGetConfigCalls, 0, 'SEC-2: Child iframe & isolated world must never invoke THOUGHT_BINDING');
+    assert.equal(metricsCalls, 0, 'SEC-2: Child iframe & isolated world must never invoke METRICS_BINDING');
 
     // Main frame (ctx 1) binding call succeeds
     sendWs(sockA, {
       method: 'Runtime.bindingCalled',
       params: {
-        name: THOUGHT_BINDING,
-        payload: JSON.stringify({ id: 3, action: 'get-config' }),
+        name: METRICS_BINDING,
+        payload: JSON.stringify({ id: 3, input: {} }),
         executionContextId: 1,
       },
     });
     await new Promise((r) => setTimeout(r, 40));
-    assert.equal(thoughtGetConfigCalls, 1, 'Top-level main frame context must be permitted');
+    assert.equal(metricsCalls, 1, 'Top-level main frame context must be permitted');
 
     // Phase A (HS-1): Fire 68 rapid-fire setting updates from Window A (localWriteEpoch reaches 68)
     const palettes = ['obsidian', 'claude', 'warm'];
@@ -1568,7 +1548,7 @@ test('PrismDaemon HS-1 & SEC-2: 68 rapid-fire setting updates, multi-window cros
     );
 
     await daemon.stop(false);
-    assert.equal(thoughtDisposed, 1, 'CP-C: PrismDaemon.stop() must dispose lazy services');
+    assert.equal(wallpaperDisposed, 1, 'CP-C: PrismDaemon.stop() must dispose lazy services');
     daemon = null;
   } finally {
     if (daemon) await daemon.stop(false).catch(() => {});
@@ -2004,7 +1984,7 @@ test('PrismDaemon security hardening: fail-closed iframe/context revocation, dis
     const evalsDuringRefresh = [];
     fakeSession.evaluate = async (expr) => {
       evalsDuringRefresh.push(String(expr || ''));
-      return { refreshed: true };
+      return { ok: true, status: 'mounted', refreshed: true };
     };
     await daemon.broadcastConfigRefresh();
     assert.equal(sidebarEnsureCalls, 0, 'Disabled broadcastConfigRefresh must NOT start ensureSidebarService');
@@ -2033,7 +2013,7 @@ test('PrismDaemon security hardening: fail-closed iframe/context revocation, dis
     fakeSession.evaluate = async (expr) => {
       const m = String(expr || '').match(/"palette":"([^"]+)"/);
       if (m) evaluatedPalettes.push(m[1]);
-      return { refreshed: true };
+      return { ok: true, status: 'mounted', refreshed: true };
     };
     daemon.updateConfigSetting('palette', 'claude');
     await daemon.broadcastConfigRefresh();
@@ -2430,123 +2410,6 @@ test('13-provider localization coexistence: slider bilingual effort/model parsin
   }
   for (const extWidget of ['data-agy-hans-ui', 'agy-theme-switcher', 'agy-theme-menu', 'antigravity-quota-widget', 'antigravity-translation-audit']) {
     assert.ok(omniSrc.includes(extWidget), `omni-client must ignore external localization widget ${extWidget}`);
-  }
-});
-
-test('host-i18n runtime skips ag-pp- class prefix and #ag-prism-periodic-picker-root without mutating periodic picker DOM', () => {
-  const hostI18nMod = require(path.join(ROOT_DIR, 'vendor', 'host-i18n', 'host-i18n-runtime.js'));
-  const hostI18nSrc = fs.readFileSync(path.join(ROOT_DIR, 'vendor', 'host-i18n', 'host-i18n-runtime.js'), 'utf8');
-  assert.ok(hostI18nSrc.includes("'ag-pp-'"), "host-i18n-runtime.js must whitelist 'ag-pp-' class prefix");
-  assert.ok(hostI18nSrc.includes("'ag-prism-periodic-picker-root'"), "host-i18n-runtime.js must whitelist 'ag-prism-periodic-picker-root' ID");
-
-  const mkNode = (tag, text) => {
-    const attrs = new Map();
-    const el = {
-      nodeType: 1,
-      tagName: String(tag).toUpperCase(),
-      childNodes: [],
-      children: [],
-      parentNode: null,
-      parentElement: null,
-      isConnected: true,
-      className: '',
-      get id() { return attrs.get('id') || ''; },
-      set id(v) { attrs.set('id', String(v)); },
-      get firstChild() { return el.childNodes[0] || null; },
-      get nextSibling() {
-        if (!el.parentNode) return null;
-        const idx = el.parentNode.childNodes.indexOf(el);
-        return idx >= 0 ? el.parentNode.childNodes[idx + 1] || null : null;
-      },
-      getAttribute(k) { return attrs.has(k) ? attrs.get(k) : null; },
-      setAttribute(k, v) { attrs.set(k, String(v)); },
-      hasAttribute(k) { return attrs.has(k); },
-      removeAttribute(k) { attrs.delete(k); },
-      appendChild(child) {
-        child.parentNode = el;
-        child.parentElement = el;
-        child.isConnected = true;
-        el.childNodes.push(child);
-        if (child.nodeType === 1) el.children.push(child);
-        return child;
-      },
-    };
-    if (typeof text === 'string') {
-      const txt = {
-        nodeType: 3,
-        nodeValue: text,
-        parentNode: null,
-        parentElement: null,
-        isConnected: true,
-        get nextSibling() {
-          if (!this.parentNode) return null;
-          const idx = this.parentNode.childNodes.indexOf(this);
-          return idx >= 0 ? this.parentNode.childNodes[idx + 1] || null : null;
-        },
-      };
-      el.appendChild(txt);
-    }
-    return el;
-  };
-  const rootEl = mkNode('html');
-  const bodyEl = mkNode('body');
-  rootEl.appendChild(bodyEl);
-  const fakeDoc = {
-    documentElement: rootEl,
-    body: bodyEl,
-    readyState: 'complete',
-    hidden: false,
-    addEventListener() {},
-    removeEventListener() {},
-    querySelectorAll() { return []; },
-    querySelector() { return null; },
-    getElementById() { return null; },
-  };
-  const fakeWin = {
-    document: fakeDoc,
-    navigator: { language: 'zh-CN' },
-    addEventListener() {},
-    removeEventListener() {},
-    MutationObserver: class { observe() {} disconnect() {} },
-    setTimeout,
-    clearTimeout,
-  };
-
-  const ppWrap = mkNode('div');
-  ppWrap.className = 'ag-pp-stage';
-  const ppBtn = mkNode('button', 'Settings');
-  ppBtn.className = 'ag-pp-keycap';
-  ppBtn.setAttribute('aria-label', 'Settings');
-  ppWrap.appendChild(ppBtn);
-
-  const ppById = mkNode('div');
-  ppById.id = 'ag-prism-periodic-picker-root';
-  const ppInner = mkNode('span', 'Settings');
-  ppInner.setAttribute('aria-label', 'Settings');
-  ppById.appendChild(ppInner);
-
-  const hostBtn = mkNode('button', 'Settings');
-  hostBtn.setAttribute('aria-label', 'Settings');
-
-  bodyEl.appendChild(ppWrap);
-  bodyEl.appendChild(ppById);
-  bodyEl.appendChild(hostBtn);
-
-  const inst = hostI18nMod.mountHostI18n({
-    root: fakeWin,
-    doc: fakeDoc,
-    mode: 'on',
-    dict: { exact: { Settings: 'Cài đặt' } },
-  });
-  try {
-    assert.equal(hostBtn.getAttribute('aria-label'), 'Cài đặt', 'Normal host chrome button aria-label must be translated');
-    assert.equal(hostBtn.childNodes[0].nodeValue, 'Cài đặt', 'Normal host chrome button text must be translated');
-    assert.equal(ppBtn.getAttribute('aria-label'), 'Settings', 'Elements under ag-pp-* class prefix must NEVER have attrs translated');
-    assert.equal(ppBtn.childNodes[0].nodeValue, 'Settings', 'Elements under ag-pp-* class prefix must NEVER have text translated');
-    assert.equal(ppInner.getAttribute('aria-label'), 'Settings', 'Elements inside #ag-prism-periodic-picker-root must NEVER have attrs translated');
-    assert.equal(ppInner.childNodes[0].nodeValue, 'Settings', 'Elements inside #ag-prism-periodic-picker-root must NEVER have text translated');
-  } finally {
-    inst.destroy();
   }
 });
 

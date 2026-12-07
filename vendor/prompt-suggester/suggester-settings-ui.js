@@ -5,14 +5,14 @@
   if (!G) return;
 
   const NO_TR_ATTRS = [['translate', 'no'], ['data-no-translate', 'true'], ['data-ag-localization-skip', 'true'], ['data-agy-no-translate', 'true'], ['data-antigravity-zh-skip', '1'], ['data-ag-no-i18n', '']];
-  const I18N_KEYS = 'title|desc|on|off|profilesLabel|defaultProfName|customProfPrefix|addProfile|delProfile|fieldName|fieldNamePh|fieldBaseUrl|fieldApiKey|fieldModel|fetchModels|saveBtn|testBtn|clearCacheBtn|clearKeyBtn|keyClearedBadge|keylessPh|keylessBadge|savedKeyPh|quickSelect|cacheBadge|fetchingModels|fetchOk|fetchErr|savingCfg|saveOk|saveErr|testingConn|testOk|testErr|clearOk|shareHint|ttlLabel|ttlFmt'.split('|');
+  const I18N_KEYS = 'title|desc|on|off|profilesLabel|defaultProfName|customProfPrefix|addProfile|delProfile|fieldName|fieldNamePh|fieldBaseUrl|fieldApiKey|fieldModel|fetchModels|saveBtn|testBtn|clearCacheBtn|clearKeyBtn|keyClearedBadge|keylessPh|keylessBadge|savedKeyPh|quickSelect|cacheBadge|fetchingModels|fetchOk|fetchErr|savingCfg|saveOk|saveErr|testingConn|testOk|testErr|clearOk|shareHint|ttlLabel|ttlFmt|presetOllamaTip|presetLmStudioTip'.split('|');
 
   // 2-locale dictionary (vi + en)
   const I18N_ROWS = {
     en:
-      'Suggest next prompt (Beta)|Experimental, off by default. Predicts your next message in an empty composer after each completed reply (including background tasks). Press Tab to use it.|On|Off|OpenAI Endpoint Profiles|Primary OpenAI Profile|Profile|+ New|Delete|Profile Name|e.g. Gemini AI Studio / Primary Gateway|Base URL|API Key|Model ID|Fetch Models|Save Config|Send Test Message|Clear Cache|Clear|Pending clear|Optional for local endpoint|Keyless OK|Saved {0} (leave blank to keep)|▾ Quick-select from {0} models…|Cache: {0}|Fetching upstream /models…|✓ Loaded {0} models · {1}ms|Failed to fetch models|Saving configuration…|✓ Saved ({0} · {1})|Save failed|Testing endpoint latency…|✓ Connected · {0}ms · {1} Reply: "{2}"|Connection test failed|✓ Cleared prompt suggestion cache|Syncs provider credentials (Name, Base URL, API Key) only; the selected Model ID per profile is saved independently from Thought Translator.|Suggestion Expiry|{0} min',
+      'Suggest next prompt (Beta)|Experimental, off by default. Predicts your next message in an empty composer after each completed reply (including background tasks). Press Tab to use it.|On|Off|OpenAI Endpoint Profiles|Primary OpenAI Profile|Profile|+ New|Delete|Profile Name|e.g. Gemini AI Studio / Primary Gateway|Base URL|API Key|Model ID|Fetch Models|Save Config|Send Test Message|Clear Cache|Clear|Pending clear|Optional for local endpoint|Keyless OK|Saved {0} (leave blank to keep)|▾ Quick-select from {0} models…|Cache: {0}|Fetching upstream /models…|✓ Loaded {0} models · {1}ms|Failed to fetch models|Saving configuration…|✓ Saved ({0} · {1})|Save failed|Testing endpoint latency…|✓ Connected · {0}ms · {1} Reply: "{2}"|Connection test failed|✓ Cleared prompt suggestion cache|Stores provider credentials (Name, Base URL, API Key) and Model ID in shared AI profiles for Prompt Suggester.|Suggestion Expiry|{0} min|Fill local Ollama endpoint (http://127.0.0.1:11434/v1, keyless)|Fill local LM Studio endpoint (http://127.0.0.1:1234/v1, keyless)',
     vi:
-      "Gợi ý prompt tiếp theo (Beta)|Thử nghiệm, tắt mặc định. Dự đoán tin nhắn tiếp theo trong khung nhập trống sau mỗi phản hồi hoàn tất (gồm tác vụ nền). Nhấn Tab để dùng.|Bật|Tắt|Hồ sơ Endpoint OpenAI|Hồ sơ OpenAI chính|Hồ sơ|+ Mới|Xóa|Tên hồ sơ|VD: Gemini AI Studio / Gateway chính|Base URL|API Key|Model ID|Tải model|Lưu cấu hình|Gửi tin nhắn thử|Xóa cache|Xóa|Chờ xóa|Tùy chọn cho endpoint cục bộ|Không cần key|Đã lưu {0} (để trống để giữ nguyên)|▾ Chọn nhanh từ {0} model…|Cache: {0}|Đang tải /models từ nguồn…|✓ Đã tải {0} model · {1}ms|Tải danh sách model thất bại|Đang lưu cấu hình…|✓ Đã lưu ({0} · {1})|Lưu thất bại|Đang kiểm tra độ trễ endpoint…|✓ Đã kết nối · {0}ms · {1} phản hồi: \"{2}\"|Kiểm tra kết nối thất bại|✓ Đã xóa cache gợi ý prompt|Chỉ đồng bộ thông tin nhà cung cấp (Tên, Base URL, API Key); Model ID chọn cho mỗi hồ sơ được lưu độc lập với Trình dịch suy nghĩ.|Thời hạn gợi ý|{0} phút",
+      "Gợi ý prompt tiếp theo (Beta)|Thử nghiệm, tắt mặc định. Dự đoán tin nhắn tiếp theo trong khung nhập trống sau mỗi phản hồi hoàn tất (gồm tác vụ nền). Nhấn Tab để dùng.|Bật|Tắt|Hồ sơ Endpoint OpenAI|Hồ sơ OpenAI chính|Hồ sơ|+ Thêm hồ sơ|Xóa|Tên hồ sơ|VD: Gemini AI Studio / Gateway chính|Base URL|API Key|Model ID|Tải model|Lưu cấu hình|Gửi tin nhắn thử|Xóa cache|Xóa|Chờ xóa|Tùy chọn cho endpoint cục bộ|Không cần key|Đã lưu {0} (để trống để giữ nguyên)|▾ Chọn nhanh từ {0} model…|Cache: {0}|Đang tải /models từ nguồn…|✓ Đã tải {0} model · {1}ms|Tải danh sách model thất bại|Đang lưu cấu hình…|✓ Đã lưu ({0} · {1})|Lưu thất bại|Đang kiểm tra độ trễ endpoint…|✓ Đã kết nối · {0}ms · {1} phản hồi: \"{2}\"|Kiểm tra kết nối thất bại|✓ Đã xóa cache gợi ý prompt|Lưu thông tin nhà cung cấp (Tên, Base URL, API Key) và Model ID vào hồ sơ AI dùng chung cho Gợi ý prompt.|Thời hạn gợi ý|{0} phút|Điền nhanh Ollama cục bộ (http://127.0.0.1:11434/v1, không cần key)|Điền nhanh LM Studio cục bộ (http://127.0.0.1:1234/v1, không cần key)",
   };
 
   const fmt = (tpl, args) => String(tpl || '').replace(/\{(\d)\}/g, (_, i) => String(args[i] ?? ''));
@@ -59,10 +59,15 @@
   }
 
   function isLocalKeylessUrl(rawUrl) {
+    const raw = String(rawUrl || '').trim();
+    if (!raw) return false;
     try {
-      const u = new URL(String(rawUrl || '').trim());
+      const u = new URL(/^[a-zA-Z][a-zA-Z0-9+.-]*:\/\//.test(raw) ? raw : `http://${raw}`);
+      if (u.protocol !== 'http:' && u.protocol !== 'https:') return false;
       const h = u.hostname.toLowerCase().replace(/^\[|\]$/g, '');
-      return h === '127.0.0.1' || h === 'localhost' || h === '::1';
+      if (h === '127.0.0.1' || h === 'localhost' || h.endsWith('.localhost') || h === '::1' || h === 'host.docker.internal' || h === 'gateway.docker.internal') return true;
+      if (/^(?:127|10)(?:\.\d{1,3}){3}$|^192\.168(?:\.\d{1,3}){2}$|^172\.(?:1[6-9]|2\d|3[0-1])(?:\.\d{1,3}){2}$/.test(h)) return true;
+      return /\.(?:local|lan|internal|home)$/i.test(h);
     } catch {
       return false;
     }
@@ -114,6 +119,9 @@
     '.ag-prism-model-dd-opt{appearance:none;width:100%;box-sizing:border-box;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:5px 8px;border:0;border-radius:5px;background:transparent;color:var(--foreground);font-family:var(--ag-cs-mono-stack,monospace);font-size:12px;line-height:1.4;text-align:left;cursor:pointer;}',
     '.ag-prism-model-dd-opt:hover{background:var(--ag-cs-hover-wash,rgba(128,128,128,0.12));}',
     '.ag-prism-model-dd-opt[data-selected="1"]{background:color-mix(in srgb,var(--primary,#d97757) 16%,transparent);font-weight:600;}',
+    '.ag-prism-sg-presets{display:inline-flex;align-items:center;gap:4px;margin-left:auto;}',
+    '.ag-prism-sg-preset-chip{appearance:none;border:1px solid var(--ag-cs-border-1,rgba(128,128,128,0.28));background:var(--ag-cs-pill-bg,rgba(128,128,128,0.10));color:var(--muted-foreground);font-size:10.5px;line-height:16px;padding:0 6px;border-radius:999px;cursor:pointer;transition:background-color 120ms ease,color 120ms ease,border-color 120ms ease;}',
+    '.ag-prism-sg-preset-chip:hover{background:color-mix(in srgb,var(--primary,#669DF6) 15%,transparent);border-color:color-mix(in srgb,var(--primary,#669DF6) 45%,transparent);color:var(--foreground);}',
   ].join('\n');
 
   function ensureModelDropdownStyle(doc) {
@@ -157,12 +165,6 @@
       (typeof window !== 'undefined' && window.__agPrismSuggesterBridge) || G.__agPrismSuggesterBridge || null;
     const resolveClient = () =>
       (typeof window !== 'undefined' && window.__agPrismSuggester) || G.__agPrismSuggester || null;
-    const notifyPeerThoughtUi = () => {
-      try {
-        const sec = doc.getElementById?.('ag-cs-settings-sec') || doc.getElementById?.('ag-prism-settings-sec');
-        sec?.__prismThoughtUiHandle?.reloadConfig?.();
-      } catch {}
-    };
 
     const mk = (tag, cls, txt) => {
       const el = doc.createElement(tag);
@@ -198,6 +200,9 @@
           baseUrl: 'https://api.openai.com/v1',
           model: 'gpt-4o-mini',
           hasApiKey: false,
+          keylessAllowed: false,
+          savedBaseUrl: 'https://api.openai.com/v1',
+          isDraft: false,
           maskedKey: '',
           draftKey: '',
           clearSavedKey: false,
@@ -420,8 +425,18 @@
       else closeModelMenu();
     });
 
+    const urlPresetWrap = mk('span', 'ag-prism-sg-presets');
+    const ollamaPresetBtn = mkBtn('ag-prism-sg-preset-chip', 'Ollama', 'prism-sg-preset-ollama');
+    const lmStudioPresetBtn = mkBtn('ag-prism-sg-preset-chip', 'LM Studio', 'prism-sg-preset-lmstudio');
+    ollamaPresetBtn.setAttribute('title', pack.presetOllamaTip);
+    ollamaPresetBtn.setAttribute('aria-label', pack.presetOllamaTip);
+    lmStudioPresetBtn.setAttribute('title', pack.presetLmStudioTip);
+    lmStudioPresetBtn.setAttribute('aria-label', pack.presetLmStudioTip);
+    urlPresetWrap.appendChild(ollamaPresetBtn);
+    urlPresetWrap.appendChild(lmStudioPresetBtn);
+
     const nameField = mkField(pack.fieldName, nameInput);
-    const urlField = mkField(pack.fieldBaseUrl, urlInput);
+    const urlField = mkField(pack.fieldBaseUrl, urlInput, urlPresetWrap);
     const keyField = mkField(pack.fieldApiKey, keyInput, keyRightWrap);
     const modelField = mkField(pack.fieldModel, modelRow);
 
@@ -497,6 +512,42 @@
       }
     };
 
+    const isProfileKeyless = (cur) => {
+      if (!cur) return false;
+      const curUrl = String(cur.baseUrl || '').trim();
+      if (typeof cur.keylessAllowed === 'boolean' && curUrl && curUrl === String(cur.savedBaseUrl || '').trim()) {
+        return cur.keylessAllowed;
+      }
+      return isLocalKeylessUrl(curUrl);
+    };
+
+    const applyLocalPreset = (presetUrl, defaultModel) => {
+      const cur = getActiveProfile();
+      if (!cur) return;
+      cur.baseUrl = presetUrl;
+      cur.savedBaseUrl = presetUrl;
+      cur.keylessAllowed = true;
+      cur.draftKey = '';
+      cur.copyKeyFromId = '';
+      cur.clearSavedKey = Boolean(cur.hasApiKey);
+      const curModel = String(modelInput.value || cur.model || '').trim();
+      if (defaultModel && (!curModel || /^(?:gpt-4o-mini|gemini-)/i.test(curModel))) {
+        cur.model = defaultModel;
+        modelInput.value = defaultModel;
+      }
+      urlInput.value = presetUrl;
+      keyInput.value = '';
+      syncKeyHintForUrl(cur);
+    };
+    ollamaPresetBtn.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      applyLocalPreset('http://127.0.0.1:11434/v1', 'qwen2.5-coder:7b');
+    });
+    lmStudioPresetBtn.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      applyLocalPreset('http://127.0.0.1:1234/v1', '');
+    });
+
     const syncKeyHintForUrl = (cur) => {
       if (!cur) return;
       guard(() => {
@@ -510,17 +561,18 @@
         const effHasKey = Boolean(cur.hasApiKey || canInheritKey);
         const effMask = cur.maskedKey || (canInheritKey ? inheritedProf.maskedKey : '');
         const showClearBtn = Boolean(cur.hasApiKey && !cur.draftKey && !cur.clearSavedKey);
+        const keyless = isProfileKeyless(cur);
         clearKeyBtn.hidden = !showClearBtn;
         if (clearKeyBtn.style) clearKeyBtn.style.display = showClearBtn ? '' : 'none';
         clearKeyBtn.textContent = pack.clearKeyBtn;
 
         if (cur.clearSavedKey && !cur.draftKey) {
-          keyInput.placeholder = isLocalKeylessUrl(cur.baseUrl) ? pack.keylessPh : 'sk-...';
+          keyInput.placeholder = keyless ? pack.keylessPh : 'sk-...';
           keyMetaBadge.textContent = pack.keyClearedBadge;
         } else if (effHasKey && effMask && !cur.draftKey) {
           keyInput.placeholder = fmt(pack.savedKeyPh, [effMask]);
           keyMetaBadge.textContent = `✓ ${effMask}`;
-        } else if (!cur.draftKey && isLocalKeylessUrl(cur.baseUrl)) {
+        } else if (!cur.draftKey && keyless) {
           keyInput.placeholder = pack.keylessPh;
           keyMetaBadge.textContent = pack.keylessBadge;
         } else {
@@ -556,12 +608,14 @@
             closeModelMenu();
             modelSelectWrap.hidden = true;
             renderProfilePillsAndForm();
-            // Immediately persist independent suggester profile tab selection
-            const bridge = resolveBridge();
-            if (bridge && !bridge.isDisposed?.()) {
-              void bridge.call('save-config', { activeProfileId: p.id }, 6000).then((res) => {
-                if (res && res.ok) resolveClient()?.applyConfig?.(res.config, res.backend);
-              });
+            // Immediately persist persisted profile tab selection (skip unsaved + New drafts until Save)
+            if (!p.isDraft) {
+              const bridge = resolveBridge();
+              if (bridge && !bridge.isDisposed?.()) {
+                void bridge.call('save-config', { activeProfileId: p.id }, 6000).then((res) => {
+                  if (res && res.ok) resolveClient()?.applyConfig?.(res.config, res.backend);
+                });
+              }
             }
           });
           profPills.appendChild(chip);
@@ -581,6 +635,9 @@
               ? 'gemini-3-flash-preview'
               : prevCur?.model || 'gpt-4o-mini',
             hasApiKey: false,
+            keylessAllowed: Boolean(prevCur ? isProfileKeyless(prevCur) : false),
+            savedBaseUrl: prevCur?.baseUrl || 'https://api.openai.com/v1',
+            isDraft: true,
             maskedKey: '',
             draftKey: '',
             clearSavedKey: false,
@@ -650,6 +707,9 @@
           baseUrl: p.baseUrl,
           model: p.model,
           hasApiKey: Boolean(p.hasApiKey),
+          keylessAllowed: typeof p.keylessAllowed === 'boolean' ? p.keylessAllowed : isLocalKeylessUrl(p.baseUrl),
+          savedBaseUrl: p.baseUrl || '',
+          isDraft: false,
           maskedKey: p.maskedKey || '',
           draftKey: '',
           clearSavedKey: false,
@@ -796,7 +856,6 @@
         if (res && res.ok) {
           syncFromPayload(res);
           resolveClient()?.applyConfig?.(res.config, res.backend);
-          notifyPeerThoughtUi();
           const cur = getActiveProfile();
           setStatus('ok', fmt(pack.saveOk, [cur?.name || '', cur?.model || '']));
         } else {
@@ -833,7 +892,6 @@
           },
           18000
         );
-        notifyPeerThoughtUi();
         await refreshState();
         if (res && res.ok) {
           setStatus('ok', fmt(pack.testOk, [res.latencyMs || 0, res.model || '', res.reply || 'OK']));
@@ -904,6 +962,10 @@
         nameField.lblSpan.textContent = pack.fieldName;
         nameInput.placeholder = pack.fieldNamePh;
         urlField.lblSpan.textContent = pack.fieldBaseUrl;
+        ollamaPresetBtn.setAttribute('title', pack.presetOllamaTip);
+        ollamaPresetBtn.setAttribute('aria-label', pack.presetOllamaTip);
+        lmStudioPresetBtn.setAttribute('title', pack.presetLmStudioTip);
+        lmStudioPresetBtn.setAttribute('aria-label', pack.presetLmStudioTip);
         keyField.lblSpan.textContent = pack.fieldApiKey;
         modelField.lblSpan.textContent = pack.fieldModel;
         fetchModelsBtn.textContent = pack.fetchModels;

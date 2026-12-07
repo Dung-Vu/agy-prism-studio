@@ -1252,7 +1252,6 @@ test('wallpaper-settings-ui.js: 0 innerHTML, 8 locales + yue migration, 5+1 anti
           betaPlaceholderNotice: 'Note: This section contains experimental features that are off by default and may evolve across versions.',
           sectionTitle: 'AGY Prism Studio',
         }),
-        isZh: () => activeLang.startsWith('zh'),
         resolveSettingRowActiveValue: (k) => cdp.DEFAULT_CONFIG[k],
         isSettingButtonMatch: (_k, vj, cur) => vj === JSON.stringify(cur),
         saveSetting: () => {},
@@ -1917,7 +1916,6 @@ test('red-team #229 [P1-2] & #230 [P0-1, P1-7, P2-3, P2-4]: no bootWpCfg token i
         lazyFold: false,
         getLang: () => activeLang,
         uiText: () => ({ grpAppearance: 'Appearance', sectionTitle: 'AGY Prism Studio' }),
-        isZh: () => activeLang.startsWith('zh'),
         resolveSettingRowActiveValue: (k) => cdp.DEFAULT_CONFIG[k],
         isSettingButtonMatch: (_k, vj, cur) => vj === JSON.stringify(cur),
         saveSetting: () => {},
@@ -2017,4 +2015,37 @@ test('PR #128 regression: wallpaper settings slider grid spacing, min-width:0 & 
     css.includes('.ag-prism-wp-range{width:100%;margin:0;accent-color:var(--primary,#669DF6);cursor:pointer;height:18px;}'),
     'Slider range input must reset margin:0'
   );
+});
+
+test('Wave 2+3 macOS wallpaper parity: unfiltered choose file permits .webm & root-owned /var /tmp /etc ancestor symlinks exempted without weakening leaf symlink block', () => {
+  const svcSrc = fs.readFileSync(path.join(ROOT, 'vendor', 'wallpaper', 'wallpaper-service.mjs'), 'utf8');
+
+  // 1) MAC_PICK_MEDIA_SCRIPT omits org.webmproject.webm UTI filter so .webm remains selectable on macOS
+  const scriptMatch = svcSrc.match(/const MAC_PICK_MEDIA_SCRIPT\s*=\s*([\s\S]*?);/);
+  assert.ok(scriptMatch, 'MAC_PICK_MEDIA_SCRIPT must exist in wallpaper-service.mjs');
+  assert.equal(scriptMatch[1].includes('org.webmproject.webm'), false, 'MAC_PICK_MEDIA_SCRIPT must not filter by non-native org.webmproject.webm UTI');
+  assert.equal(scriptMatch[1].includes('of type {'), false, 'MAC_PICK_MEDIA_SCRIPT must use unfiltered choose file so .webm is selectable');
+  assert.ok(scriptMatch[1].includes('WebM'), 'MAC_PICK_MEDIA_SCRIPT prompt should still mention WebM');
+
+  // 2) isAllowedDarwinSystemSymlink exempts non-leaf root-owned /var, /tmp, /etc only on non-win32
+  const fnMatch = svcSrc.match(/function isAllowedDarwinSystemSymlink\([\s\S]*?\n\}/);
+  assert.ok(fnMatch, 'isAllowedDarwinSystemSymlink helper must exist in wallpaper-service.mjs');
+  const darwinSandbox = {
+    process: { platform: 'darwin' },
+    stripTrailingSlashes: (p) => String(p || '').replace(/\/+$/, ''),
+  };
+  const fnDarwin = vm.runInNewContext(`(${fnMatch[0]})`, darwinSandbox);
+  assert.equal(fnDarwin('/var', '/var/folders/xx/wall.png', { uid: 0 }), true, 'macOS root-owned /var ancestor symlink must be allowed');
+  assert.equal(fnDarwin('/tmp', '/tmp/wall.png', { uid: 0 }), true, 'macOS root-owned /tmp ancestor symlink must be allowed');
+  assert.equal(fnDarwin('/etc', '/etc/sub/file', { uid: 0 }), true, 'macOS root-owned /etc ancestor symlink must be allowed');
+  assert.equal(fnDarwin('/tmp', '/tmp', { uid: 0 }), false, 'Leaf symlink matching resolved path itself must NEVER be exempted');
+  assert.equal(fnDarwin('/tmp', '/tmp/wall.png', { uid: 501 }), false, 'Non-root user symlink must NEVER be exempted');
+  assert.equal(fnDarwin('/Users/demo/link', '/Users/demo/link/wall.png', { uid: 0 }), false, 'Arbitrary directory symlink must NEVER be exempted');
+
+  const winSandbox = {
+    process: { platform: 'win32' },
+    stripTrailingSlashes: (p) => String(p || '').replace(/\/+$/, ''),
+  };
+  const fnWin = vm.runInNewContext(`(${fnMatch[0]})`, winSandbox);
+  assert.equal(fnWin('/tmp', '/tmp/wall.png', { uid: 0 }), false, 'Windows must never exempt POSIX system symlinks');
 });

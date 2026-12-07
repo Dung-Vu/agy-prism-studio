@@ -21,8 +21,7 @@ const settingsPanel = require(path.join(ROOT, 'settings-panel.js'));
 const i18nLocales = require(path.join(ROOT, 'i18n-locales.js'));
 const i18nCore = require(path.join(ROOT, 'i18n-core.js'));
 
-const CANONICAL_8_LOCALES = ['zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'es', 'fr', 'de'];
-const NON_CJK_LOCALES = ['en', 'ko', 'es', 'fr', 'de'];
+const BILINGUAL_LOCALES = ['vi', 'en'];
 const CJK_RE = /[\u3400-\u9FFF\uF900-\uFAFF]/;
 const FORBIDDEN_TERM_RE = /\u516b\u65b9\u65c5\u4eba|octopath/i;
 
@@ -407,7 +406,7 @@ test('Lossless performanceMode: schema aliases, __agPrismPerfCaps() caps, zero m
     'Switching performanceMode must never mutate user visual preferences'
   );
 
-  // 3) 8-locale i18n-ext-beta4 completeness & 0 CJK leak in non-CJK locales
+  // 3) Bilingual (vi + en) i18n-ext-beta4 completeness & 0 CJK leak
   const perfI18nKeys = [
     'setPerformanceModeTitle',
     'setPerformanceModeDesc',
@@ -415,22 +414,25 @@ test('Lossless performanceMode: schema aliases, __agPrismPerfCaps() caps, zero m
     'optPerfBalanced',
     'optPerfQuality',
   ];
-  for (const loc of CANONICAL_8_LOCALES) {
+  for (const loc of BILINGUAL_LOCALES) {
     const dict = i18nExt.getStrings(loc);
     for (const k of perfI18nKeys) {
       assert.ok(typeof dict[k] === 'string' && dict[k].trim().length > 0, `${loc}.${k} missing`);
       assert.equal(FORBIDDEN_TERM_RE.test(dict[k]), false, `Forbidden term in ${loc}.${k}`);
-      if (NON_CJK_LOCALES.includes(loc)) {
-        assert.equal(CJK_RE.test(dict[k]), false, `CJK leak in ${loc}.${k}: "${dict[k]}"`);
-      }
+      assert.equal(CJK_RE.test(dict[k]), false, `CJK leak in ${loc}.${k}: "${dict[k]}"`);
     }
   }
+  assert.notEqual(
+    i18nExt.getStrings('vi').setPerformanceModeTitle,
+    i18nExt.getStrings('en').setPerformanceModeTitle,
+    'vi and en setPerformanceModeTitle must be distinct'
+  );
 
   // 4) Settings panel segmented selector updates ONLY performanceMode (never touches motion/fps/ripple/mascot)
   const { doc: sDoc } = createSettingsMiniDom();
   const sState = {
     ...settingsPanel.getDefaultSettingsPatch(),
-    language: 'zh-CN',
+    language: 'vi',
     performanceMode: 'balanced',
     motionLevel: 'ultra',
     targetFps: '180',
@@ -457,7 +459,6 @@ test('Lossless performanceMode: schema aliases, __agPrismPerfCaps() caps, zero m
       lazyFold: false,
       getLang: () => sState.language,
       uiText: (l) => i18nLocales.getUiStrings(l),
-      isZh: () => true,
       i18nCore,
       formatSettingsSummary: () => 'summary',
       resolveSettingRowActiveValue: (k) => sState[k],
@@ -582,9 +583,6 @@ test('Issue #97 flexible model selector width, Blink CSS pruning, scoped motion=
   assert.ok(
     fs.statSync(path.join(ROOT, 'motion-engine.js')).size + fs.statSync(path.join(ROOT, 'animated-icons.js')).size < 35840
   );
-  const hiSrc = fs.readFileSync(path.join(ROOT, 'vendor', 'host-i18n', 'host-i18n-runtime.js'), 'utf8');
-  assert.ok(hiSrc.includes('hoverBoundaryCache') && hiSrc.includes('getHoverBoundary(') && hiSrc.includes('hasHoverCandidateWork('));
-  assert.ok(hiSrc.includes('domBus.runChunked'));
   const omniSrc = fs.readFileSync(path.join(ROOT, 'vendor', 'omni-viewer', 'omni-client.js'), 'utf8');
   assert.ok(omniSrc.includes('batchCache') && omniSrc.includes("addEventListener('scroll', onWindowBlurOrScroll, { capture: true, passive: true })"));
   assert.ok(uiSrc.includes('const isOwnPluginNode = (t, selfOnly) =>') && uiSrc.includes("D.getElementsByClassName('md-table-host')"));

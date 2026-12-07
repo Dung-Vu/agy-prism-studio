@@ -900,9 +900,11 @@ test('Performance Fitness 6: profile-live-perf CLI --help smoke, expression safe
   assert.equal(sample.memory.usedJSHeapMB, 100);
   assert.ok(profMod.formatPerfReport({ ...sample, port: 9222, status: 'HEALTHY', warnings: [] }).includes('Live Performance Profile'));
 
-  // 6c) End-to-end coverage across Ch1 RUNTIME_PARTS, teardown.cjs, Windows/macOS build scripts & repo-sync.cjs
+  // 6c) End-to-end coverage across Ch18 rippleEngine channel files, teardown.cjs, Windows/macOS build scripts & repo-sync.cjs
   const cdp = require(path.join(ROOT, 'cdp.js'));
-  assert.ok(cdp.RUNTIME_PARTS.includes('src/runtime/ripple-worker.js'), 'RUNTIME_PARTS must include src/runtime/ripple-worker.js');
+  const rippleCh = cdp.findChannel('rippleEngine');
+  assert.ok(rippleCh && rippleCh.files.includes('src/runtime/ripple-worker.js'), 'Ch18 rippleEngine must include src/runtime/ripple-worker.js');
+  assert.equal(cdp.RUNTIME_PARTS.includes('src/runtime/ripple-worker.js'), false, 'src/runtime/ripple-worker.js must stay deferred out of Ch1 RUNTIME_PARTS');
   assert.ok(cdp.REMOVE_EXPRESSION.includes('__agPrismRippleWorker') && cdp.REMOVE_EXPRESSION.includes('disposeAll'), 'REMOVE_EXPRESSION must dispose and delete __agPrismRippleWorker');
 
   const { collectNativePluginEntries } = await import('../../scripts/build-common.mjs');

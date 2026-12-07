@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(Darwin)
+import Darwin
+#endif
 
 struct InstallManifestInfo {
     var protectedUserPaths: [String]
@@ -26,6 +29,20 @@ enum InstallManifestHelper {
         "custom.css",
         "wallpapers/",
         "backups/",
+    ]
+
+    // Mirrors SSOT PURGE_DATA_FILES in src/platform/install-manifest.cjs as fallback when manifest is absent.
+    static let defaultPurgeDataFiles: [String] = [
+        "agy-prism-studio-config.backup.json",
+        "agy-prism-studio-ai-profiles.json",
+        "agy-prism-studio-thought.json",
+        "agy-prism-studio-thought-cache.json",
+        "agy-prism-studio-usage-rollup-cache.json",
+        "agy-prism-studio-storage-guard-state.json",
+        "agy-prism-studio-sidebar.json",
+        "agy-prism-studio-sidebar.json.lock",
+        "agy-prism-studio-wallpaper.json",
+        "agy-prism-studio-suggester.json",
     ]
 
     private static let skippedNativeNames: Set<String> = [
@@ -102,14 +119,16 @@ enum InstallManifestHelper {
         return false
     }
 
-    static func loadFromDir(_ dirPath: String) -> InstallManifestInfo {
+    static func loadFromDir(_ dirPath: String, isSymbolicLink: ((String) -> Bool)? = nil) -> InstallManifestInfo {
         var info = InstallManifestInfo(
             protectedUserPaths: defaultProtectedUserPaths,
             obsoletePaths: [],
             purgeDataFiles: []
         )
         guard !dirPath.isEmpty else { return info }
+        if let sym = isSymbolicLink, sym(dirPath) { return info }
         let manifestPath = (dirPath as NSString).appendingPathComponent("install-manifest.json")
+        if let sym = isSymbolicLink, sym(manifestPath) { return info }
         guard let raw = try? String(contentsOfFile: manifestPath, encoding: .utf8) else {
             return info
         }
@@ -145,6 +164,28 @@ enum InstallManifestHelper {
             }
         }
         return info
+    }
+
+    static func resolvePurgeDataFiles(manifest: InstallManifestInfo?, fallback: [String] = defaultPurgeDataFiles) -> [String] {
+        var merged: [String] = []
+        var seen = Set<String>()
+        func addSafe(_ items: [String]) {
+            for raw in items {
+                let name = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !name.isEmpty,
+                      isSafeManagedRelPath(name, allowTrailingSlash: false),
+                      !name.contains("/"),
+                      !name.contains("\\") else { continue }
+                let key = name.lowercased()
+                if seen.insert(key).inserted {
+                    merged.append(name)
+                }
+            }
+        }
+        if let mf = manifest { addSafe(mf.purgeDataFiles) }
+        addSafe(fallback)
+        if merged.isEmpty { addSafe(defaultPurgeDataFiles) }
+        return merged
     }
 
     @discardableResult
@@ -398,11 +439,31 @@ enum InstallManifestHelper {
         if !geminiRoot.isEmpty {
             let normGRoot = normalizePrefix(geminiRoot)
             let agDir = (geminiRoot as NSString).appendingPathComponent("antigravity")
-            for rel in ["sidecar_data/agy-prism-studio/compile-cache", "sidecar_data/obsidian-prism"] {
+            let pluginSidecarDir = normalizePrefix((agDir as NSString).appendingPathComponent("sidecar_data/agy-prism-studio"))
+            let aiProfilesPath = (pluginSidecarDir as NSString).appendingPathComponent("ai-profiles.json")
+            var aiIsDir: ObjCBool = false
+            if fm.fileExists(atPath: aiProfilesPath, isDirectory: &aiIsDir),
+               !aiIsDir.boolValue,
+               !isDangerousRoot(aiProfilesPath),
+               !hasSymlinkInChain(aiProfilesPath, normGRoot),
+               !isSymbolicLink(aiProfilesPath) {
+                try? fm.removeItem(atPath: aiProfilesPath)
+            }
+            for rel in [
+                "sidecar_data/agy-prism-studio/thought-translator",
+                "sidecar_data/agy-prism-studio/compile-cache",
+                "sidecar_data/obsidian-prism",
+            ] {
                 let d = normalizePrefix((agDir as NSString).appendingPathComponent(rel))
                 if fm.fileExists(atPath: d) && !isDangerousRoot(d) && !hasSymlinkInChain(d, normGRoot) && !isSymbolicLink(d) {
                     try? fm.removeItem(atPath: d)
                 }
+            }
+            if fm.fileExists(atPath: pluginSidecarDir) &&
+               !isDangerousRoot(pluginSidecarDir) &&
+               !hasSymlinkInChain(pluginSidecarDir, normGRoot) &&
+               !isSymbolicLink(pluginSidecarDir) {
+                _ = rmdir(pluginSidecarDir)
             }
         }
     }

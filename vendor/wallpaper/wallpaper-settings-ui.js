@@ -251,7 +251,7 @@
       if (!bridge || !bridge.isOnline()) { customStatus = { tone: 'warn', text: pack.stOffline }; renderUiFromState(); return; }
       busy = true; customStatus = { tone: 'idle', text: pack.stPicking }; renderUiFromState();
       try {
-        const res = await bridge.pickMedia({ autoEnable: true, lang: typeof getLang === 'function' ? getLang() : 'en' });
+        const res = await bridge.pickMedia({ autoEnable: true, lang: curLang });
         if (res && res.canceled) customStatus = { tone: 'idle', text: pack.stCanceled };
         else if (res && res.manualRequired) { customStatus = { tone: 'warn', text: pack.stManualPath }; try { pathInput.focus?.(); } catch {} }
         else if (res && res.ok && res.config) {
@@ -279,16 +279,41 @@
       } finally { busy = false; renderUiFromState(); }
     });
 
+    let pendingPreviewPatch = null;
+    let previewRafId = 0;
+    const cancelPreviewRaf = () => {
+      if (previewRafId) {
+        try { (win?.cancelAnimationFrame || (typeof cancelAnimationFrame === 'function' ? cancelAnimationFrame : null))?.(previewRafId); } catch {}
+        previewRafId = 0;
+      }
+      pendingPreviewPatch = null;
+    };
+    const flushPreviewPatch = () => {
+      previewRafId = 0;
+      const patch = pendingPreviewPatch;
+      pendingPreviewPatch = null;
+      if (patch) resolveClient()?.previewVisualVars?.(patch);
+    };
+    const schedulePreviewPatch = (patch) => {
+      pendingPreviewPatch = pendingPreviewPatch ? { ...pendingPreviewPatch, ...patch } : { ...patch };
+      const rAF = win?.requestAnimationFrame || (typeof requestAnimationFrame === 'function' ? requestAnimationFrame : null);
+      if (!rAF) { flushPreviewPatch(); return; }
+      if (!previewRafId) previewRafId = rAF(flushPreviewPatch);
+    };
+
     const bindSlider = (ctrl, key, fmt) => {
       ctrl.inp.addEventListener('input', () => {
         const v = Number(ctrl.inp.value);
         if (!Number.isFinite(v)) return;
         lastState[key] = v; ctrl.val.textContent = fmt(v);
-        resolveClient()?.previewVisualVars?.({ [key]: v });
+        schedulePreviewPatch({ [key]: v });
       });
       ctrl.inp.addEventListener('change', () => {
         const v = Number(ctrl.inp.value);
-        if (Number.isFinite(v)) void saveConfigPatch({ [key]: v }, { silentBusy: true });
+        if (!Number.isFinite(v)) return;
+        cancelPreviewRaf();
+        resolveClient()?.previewVisualVars?.({ [key]: v });
+        void saveConfigPatch({ [key]: v }, { silentBusy: true });
       });
     };
 
@@ -329,7 +354,7 @@
 
     const handle = {
       root: card, updateLang, syncState,
-      destroy() { try { unsub?.(); } catch {} unsub = null; try { card.remove?.(); } catch {} if (slotEl.__agPrismWpUiHandle === handle) slotEl.__agPrismWpUiHandle = null; },
+      destroy() { cancelPreviewRaf(); try { unsub?.(); } catch {} unsub = null; try { card.remove?.(); } catch {} if (slotEl.__agPrismWpUiHandle === handle) slotEl.__agPrismWpUiHandle = null; },
     };
     slotEl.__agPrismWpUiHandle = handle;
     return handle;

@@ -93,9 +93,9 @@ test('step-plan checklist card and home-panel align with AGY Prism Studio floati
   const minified = cdp.minifyCss(css);
   assert.ok(minified.includes('[data-testid="step-plan"]'), 'minified CSS must retain step-plan rules');
   assert.ok(minified.includes('[data-testid="step-plan-item"]'), 'minified CSS must retain step-plan-item rules');
-  for (const lang of ['auto', 'zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'es', 'fr', 'de']) {
+  for (const lang of ['auto', 'vi', 'en']) {
     const ch1Bytes = Buffer.byteLength(cdp.buildInjectExpression({ ...cdp.DEFAULT_CONFIG, language: lang }, { bundleCachePath: '' }), 'utf8');
-    assert.ok(ch1Bytes < 549500, `Channel 1 (${lang}) bundle (${ch1Bytes} B) must stay < 549,500 B`);
+    assert.ok(ch1Bytes < 390000, `Channel 1 (${lang}) bundle (${ch1Bytes} B) must stay < 390,000 B`);
   }
 });
 
@@ -938,20 +938,21 @@ test('composer horizontal inset and narrow footer 28px rail alignment contracts'
   assert.equal(spBase.includes('0 16px 38px'), false, 'inline step-plan card must not cast oversized 38px dark drop shadow across neighboring rows');
   const spLight = css.split('\n').find((l) => l.includes('& [data-testid="step-plan"]{background-color:var(--ag-cs-menu-bg-l,')) || '';
   assert.ok(spLight.includes('--ag-prism-sps:') && spLight.includes('var(--ag-prism-sps)!important'), 'light-mode step-plan must use tight grounded shadow (--ag-prism-sps) instead of bare --_fs2');
-  assert.ok(
-    css.includes('&[data-t~="2"] [data-testid="model-selector-trigger"]{gap:3px!important;padding:0 6px!important;&>svg:last-of-type{display:none!important}}') &&
-      css.includes('&>svg{flex-shrink:0!important}'),
-    'narrow data-t~="2" model trigger must keep SVG icons unshrunk and hide trailing chevron so quota gauge does not clip during running tasks'
-  );
   const modelTrigBase = css.split('\n').find((l) => l.startsWith('& [data-testid="model-selector-trigger"]{')) || '';
   assert.ok(
     modelTrigBase.includes('display:flex!important;') && modelTrigBase.includes('min-width:28px!important;'),
     'model-selector-trigger must use display:flex (avoid block wrapper baseline offset) and min-width:28px'
   );
+  const modelTrigNarrow = css.split('\n').find((l) => l.startsWith('&[data-t~="2"] [data-testid="model-selector-trigger"]{')) || '';
   assert.ok(
-    css.includes(
-      '&[data-t~="2"] [data-testid="model-selector-trigger"]{min-width:28px!important;padding:0 4px!important;justify-content:center!important;&>span:not(.ag-cs-model-glyph):not(.ag-pp-mini-keycap){display:none!important;margin:0!important}&>.ag-pp-mini-keycap{margin-right:0!important}}'
-    ),
-    'narrow data-t~="2" model trigger must remove zero-width text span & keycap right margin and center icon symmetrically'
+    modelTrigNarrow.includes('gap:3px!important;') &&
+      modelTrigNarrow.includes('min-width:28px!important;') &&
+      modelTrigNarrow.includes('padding:0 4px!important;') &&
+      modelTrigNarrow.includes('justify-content:center!important;') &&
+      modelTrigNarrow.includes('&>svg:last-of-type{display:none!important}') &&
+      modelTrigNarrow.includes('&>span:not(.ag-cs-model-glyph):not(.ag-pp-mini-keycap){display:none!important;margin:0!important}') &&
+      modelTrigNarrow.includes('&>.ag-pp-mini-keycap{margin-right:0!important}') &&
+      css.includes('&>svg{flex-shrink:0!important}'),
+    'narrow data-t~="2" model trigger must keep SVG icons unshrunk, hide trailing chevron/text span, clear keycap right margin, and center icon symmetrically'
   );
 });

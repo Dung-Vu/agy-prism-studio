@@ -6,9 +6,10 @@ import { spawnSync } from 'node:child_process';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const args = new Set(process.argv.slice(2));
-const fastMode = args.has('--fast');
-const gatesOnly = args.has('--gates');
-const skipGates = args.has('--no-gates');
+const allMode = args.has('--all');
+const fastMode = !allMode && args.has('--fast');
+const gatesOnly = !allMode && args.has('--gates');
+const skipGates = !allMode && args.has('--no-gates');
 
 // Heavy integration / installer-build / long-timer suites skipped in --fast local dev loop
 // (always included in full `npm test` and CI).
@@ -22,7 +23,6 @@ const SLOW_INTEGRATION_TESTS = new Set([
   'prompt-suggester.test.mjs',
   'security-daemon.test.mjs',
   'uninstall-and-storage.test.mjs',
-  'v107-beta2-thought-proxy.test.mjs',
   'v107-beta3-installer-hardening.test.mjs',
   'v107-beta3-update-resilience.test.mjs',
   'v107-wave3-daemon-perf.test.mjs',

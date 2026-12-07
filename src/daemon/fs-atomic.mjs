@@ -73,6 +73,20 @@ export function assertNotSymlinkSync(targetPath, label = 'path') {
   }
 }
 
+const WIN_RETRYABLE_RENAME_CODES = new Set(['EBUSY', 'EPERM', 'EACCES', 'EEXIST']);
+const SYNC_SLEEP_BUF = typeof SharedArrayBuffer === 'function' ? new Int32Array(new SharedArrayBuffer(4)) : null;
+
+function sleepSyncBrief(ms) {
+  if (SYNC_SLEEP_BUF && typeof Atomics?.wait === 'function') {
+    try {
+      Atomics.wait(SYNC_SLEEP_BUF, 0, 0, ms);
+      return;
+    } catch {}
+  }
+  const until = Date.now() + ms;
+  while (Date.now() < until) { /* bounded fallback */ }
+}
+
 export function writeFileAtomicSync(targetPath, content, { mode = 0o600 } = {}) {
   const resolvedTarget = path.resolve(targetPath);
   const dir = path.dirname(resolvedTarget);
@@ -113,9 +127,10 @@ export function writeFileAtomicSync(targetPath, content, { mode = 0o600 } = {}) 
         break;
       } catch (err) {
         lastErr = err;
-        if (process.platform !== 'win32' || !['EBUSY', 'EPERM', 'EACCES', 'EEXIST'].includes(err?.code)) {
+        if (process.platform !== 'win32' || !WIN_RETRYABLE_RENAME_CODES.has(err?.code)) {
           throw err;
         }
+        if (attempt < 2) sleepSyncBrief(15 * (attempt + 1));
       }
     }
     if (!renamed) {
@@ -213,9 +228,10 @@ export async function writeFileAtomicAsync(targetPath, content, { mode = 0o600, 
         break;
       } catch (err) {
         lastErr = err;
-        if (process.platform !== 'win32' || !['EBUSY', 'EPERM', 'EACCES', 'EEXIST'].includes(err?.code)) {
+        if (process.platform !== 'win32' || !WIN_RETRYABLE_RENAME_CODES.has(err?.code)) {
           throw err;
         }
+        if (attempt < 2) await new Promise((r) => setTimeout(r, 15 * (attempt + 1)));
       }
     }
     if (!renamed) {

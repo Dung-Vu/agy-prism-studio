@@ -837,7 +837,6 @@ test('settings-panel & 5-language i18n render autoUpdate(off default), update co
       isSettingButtonMatch: (_k, valJson, cur) => JSON.parse(valJson) === cur,
       saveSetting: (k, v) => { state[k] = v; },
       saveSettingsBatch: (p) => Object.assign(state, p),
-      getThoughtTranslateMode: () => state.thoughtTranslate,
       handledGroupClicks: new WeakSet(),
       runSettingsGroupGlide: () => {},
       runGuardedMut: (fn) => fn(),
@@ -1081,7 +1080,7 @@ test('isCoreDaemonReloadPath matches daemon/src/vendor sidecar ESM paths and ski
     'sidecars/daemon/main.mjs',
     'vendor/pulse-dashboard/sidecars/telemetry-server.mjs',
     'vendor/omni-viewer/omni-server.mjs',
-    'vendor/thought-translator/proxy.mjs',
+    'vendor/prompt-suggester/ai-profile-store.mjs',
     'cdp.js',
     'package.json',
     'installer/win-installer.cjs',
@@ -1388,4 +1387,19 @@ test('Hot-upgrade daemon auto-restart: frontend-only pull skips restart; core/si
   } finally {
     fs.rmSync(workDir, { recursive: true, force: true });
   }
+});
+
+test('Phase 4 Wave 1.4: UpdateService handles stable channel HTTP 404 (prerelease-only repo) gracefully without raw http_404 error', async () => {
+  const svc = new UpdateService({
+    platform: 'win32',
+    currentVersion: '1.0.9-beta.2',
+    channel: 'stable',
+    fetchFn: async () => ({ ok: false, status: 404, json: async () => ({ message: 'Not Found' }) }),
+  });
+  const res = await svc.checkForUpdates({ force: true, manual: true });
+  assert.equal(res.ok, true);
+  assert.equal(res.hasUpdate, false);
+  assert.equal(res.noPublishedRelease, true);
+  assert.equal(res.lastError, null);
+  assert.equal(res.currentVersion, '1.0.9-beta.2');
 });

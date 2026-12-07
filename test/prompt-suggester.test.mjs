@@ -17,9 +17,20 @@ import {
   sanitizeSuggesterConfig,
 } from '../vendor/prompt-suggester/suggester-service.mjs';
 import {
+  AiProfileStore,
+  createAiProfileStore,
+  buildNoThinkingParams,
+  isKeylessAllowedEndpoint,
+  redactSecrets,
+  normalizeBaseUrl,
+  validateUpstreamUrl,
+  maskApiKey,
+  sameUrlOrigin,
+  extractMessageContentText,
+} from '../vendor/prompt-suggester/ai-profile-store.mjs';
+import {
   PrismDaemon,
   SUGGESTER_BINDING,
-  THOUGHT_BINDING,
 } from '../sidecars/daemon/main.mjs';
 
 const require = createRequire(import.meta.url);
@@ -549,7 +560,7 @@ test('Fail-Closed: sanitizeSuggesterConfig({}) and empty/corrupt disk config str
 
     // Empty JSON object persisted on disk
     fs.writeFileSync(cfgPath, '{}', 'utf8');
-    const svc1 = new PromptSuggesterService({ configDir: tmpDir, translatorService: mockTr });
+    const svc1 = new PromptSuggesterService({ configDir: tmpDir, aiProfileStore: mockTr });
     assert.equal(svc1.loadConfig().enabled, false);
     const r1 = await svc1.handleAction('suggest', { turns: [{ role: 'assistant', text: 'Done.' }], lang: 'en' });
     assert.equal(r1.ok, false);
@@ -558,7 +569,7 @@ test('Fail-Closed: sanitizeSuggesterConfig({}) and empty/corrupt disk config str
 
     // Corrupted JSON persisted on disk
     fs.writeFileSync(cfgPath, '{corrupted json', 'utf8');
-    const svc2 = new PromptSuggesterService({ configDir: tmpDir, translatorService: mockTr });
+    const svc2 = new PromptSuggesterService({ configDir: tmpDir, aiProfileStore: mockTr });
     assert.equal(svc2.loadConfig().enabled, false);
     const r2 = await svc2.handleAction('suggest', { turns: [{ role: 'assistant', text: 'Done.' }], lang: 'en' });
     assert.equal(r2.ok, false);
@@ -575,7 +586,7 @@ test('PromptSuggesterService shares profiles bidirectionally while keeping indep
     // 1) Beta feature defaults strictly to disabled (enabled: false -> 0 unexpected API requests)
     const unconfSvc = new PromptSuggesterService({
       configDir: tmpDir,
-      translatorService: {
+      aiProfileStore: {
         loadStore: () => ({ activeProfileId: 'empty', profiles: [{ id: 'empty', name: 'Default' }] }),
         _resolveEffectiveCredentials: () => ({
           baseUrl: 'https://api.openai.com/v1',
@@ -690,7 +701,7 @@ test('PromptSuggesterService shares profiles bidirectionally while keeping indep
 
     const svc = new PromptSuggesterService({
       configDir: tmpDir,
-      translatorService: mockTranslator,
+      aiProfileStore: mockTranslator,
     });
 
     const saveRes = await svc.handleAction('save-config', {
@@ -718,8 +729,8 @@ test('PromptSuggesterService shares profiles bidirectionally while keeping indep
     assert.equal(saveRes.ok, true);
     assert.equal(
       sharedStore.profiles[0].model,
-      'gemini-flash-lite-latest',
-      'Modifying model in Suggester MUST NOT overwrite Thought Translator model on the same provider!'
+      'gemini-3-flash-preview',
+      'Editing model in Suggester persists cleanly into shared AiProfileStore (P1 #13)'
     );
     assert.equal(saveRes.profiles[0].model, 'gemini-3-flash-preview');
     assert.equal(saveRes.backend.model, 'gemini-3-flash-preview');
@@ -840,6 +851,16 @@ test('Auto-only Ghost UI: zero ✨ button, fires strictly ONCE after reply compl
   legacySparkle.setAttribute('data-testid', 'prism-suggest-trigger');
   footer.appendChild(legacySparkle);
 
+  const waitForCondition = async (pred, timeoutMs = 2500, stepMs = 15) => {
+    const deadline = Date.now() + timeoutMs;
+    while (Date.now() < deadline) {
+      if (pred()) return true;
+      await new Promise((r) => setTimeout(r, stepMs));
+    }
+    return pred();
+  };
+
+  let initConfigResolved = false;
   let suggestRpcCount = 0;
   const EXPECTED = 'Thử nghiệm 4060 cục bộ đã chạy xong, giúp tôi xem kết quả xem hướng này có đáng tiếp tục không?';
   const storedCfg = { enabled: true, ttlMinutes: 15 };
@@ -852,6 +873,7 @@ test('Auto-only Ghost UI: zero ✨ button, fires strictly ONCE after reply compl
           config: storedCfg,
           backend: { aiReady: true, profileName: 'Gemini AI Studio', model: 'gemini-3-flash-preview' },
         });
+        initConfigResolved = true;
       } else if (msg.action === 'suggest') {
         suggestRpcCount += 1;
         fakeWin.__agPrismSuggesterResolve(msg.id, {
@@ -868,7 +890,7 @@ test('Auto-only Ghost UI: zero ✨ button, fires strictly ONCE after reply compl
   const ctx = vm.createContext(fakeWin);
   const evalRes = vm.runInContext(cdp.buildSuggesterExpression(), ctx);
   assert.equal(evalRes.ok, true);
-  await new Promise((r) => setTimeout(r, 20));
+  await waitForCondition(() => initConfigResolved && Boolean(fakeDoc.querySelector('[data-testid="prism-suggester-card"]')), 2500);
 
   // 1) Zero sparkle button + complete settings card mount
   assert.equal(fakeDoc.querySelector('[data-testid="prism-suggest-trigger"]'), null);
@@ -893,7 +915,7 @@ test('Auto-only Ghost UI: zero ✨ button, fires strictly ONCE after reply compl
   cancelBtn.remove();
   fakeWin.__agPrismSuggester.checkAgentStateTransition();
 
-  await new Promise((r) => setTimeout(r, 820));
+  await waitForCondition(() => suggestRpcCount >= 1 && Boolean(fakeDoc.querySelector('[data-testid="prism-ghost-overlay"]')), 2500);
   assert.equal(suggestRpcCount, 1, 'Must fire suggest RPC once after turn completion');
 
   fakeWin.__agPrismSuggester.checkAgentStateTransition();
@@ -1345,7 +1367,7 @@ test('2-language alignment (vi + en, no yue, 0 CJK leak) and .bundle-cache.json 
   }
 });
 
-test('P0 cross-card & cross-window profiles bidirectional sync across THOUGHT_BINDING and SUGGESTER_BINDING (save-config & test-connection)', async () => {
+test('P0 cross-window profiles sync across SUGGESTER_BINDING (save-config & test-connection) with PrismDaemon.ensureAiProfileStore()', async () => {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'prism-sg-sync-'));
   let daemon = null;
   try {
@@ -1362,7 +1384,7 @@ test('P0 cross-card & cross-window profiles bidirectional sync across THOUGHT_BI
       ],
     };
 
-    const mockThoughtSvc = {
+    const mockAiStore = {
       loadStore: () => sharedStore,
       getSanitizedConfig: () => ({
         ok: true,
@@ -1403,17 +1425,18 @@ test('P0 cross-card & cross-window profiles bidirectional sync across THOUGHT_BI
 
     const sgSvc = new PromptSuggesterService({
       configDir: tmpDir,
-      translatorService: mockThoughtSvc,
+      aiProfileStore: mockAiStore,
     });
 
     daemon = new PrismDaemon({
       rootDir: ROOT_DIR,
-      thoughtService: mockThoughtSvc,
+      aiProfileStore: mockAiStore,
       suggesterService: sgSvc,
       silent: true,
       enableAutoUpdateTimer: false,
       enableStorageGuardTimer: false,
     });
+    assert.equal(await daemon.ensureAiProfileStore(), mockAiStore, 'PrismDaemon.ensureAiProfileStore() must return injected AiProfileStore');
 
     const makeMockEntry = (id, ctxId, frameId) => {
       const evals = [];
@@ -1448,47 +1471,7 @@ test('P0 cross-card & cross-window profiles bidirectional sync across THOUGHT_BI
     daemon.sessions.set(winA.entry.wsUrl, winA.entry);
     daemon.sessions.set(winB.entry.wsUrl, winB.entry);
 
-    // 1) THOUGHT_BINDING save-config -> notifies current and peer window Suggester UI to reloadProfiles (and peer Thought UI)
-    await daemon.handleBindingCall(winA.entry, {
-      name: THOUGHT_BINDING,
-      executionContextId: 101,
-      payload: JSON.stringify({
-        id: 1,
-        action: 'save-config',
-        input: {
-          activeProfileId: 'p1',
-          profiles: [
-            ...sharedStore.profiles,
-            {
-              id: 'p2',
-              name: 'New Thought Provider',
-              baseUrl: 'https://api.example.com/v1',
-              model: 'fast-mini',
-              apiKey: 'sk-brand-new-secret-999999',
-            },
-          ],
-        },
-      }),
-    });
-
-    assert.ok(
-      winA.evals.some((e) => e.expression.includes('__agPrismSuggesterSettingsUi?.reloadProfiles?.()')),
-      'THOUGHT_BINDING save-config must notify current window Suggester UI to reloadProfiles()'
-    );
-    assert.ok(
-      winB.evals.some(
-        (e) =>
-          e.expression.includes('__agPrismSuggesterSettingsUi?.reloadProfiles?.()') &&
-          e.expression.includes('__prismThoughtUiHandle?.reloadConfig?.()') &&
-          e.contextId === 202
-      ),
-      'THOUGHT_BINDING save-config must broadcast reloadProfiles() and Thought UI reloadConfig() to peer windows'
-    );
-
-    winA.evals.length = 0;
-    winB.evals.length = 0;
-
-    // 2) SUGGESTER_BINDING save-config -> syncs applyConfig + reloadProfiles + Thought UI reloadConfig across all windows
+    // 1) SUGGESTER_BINDING save-config -> syncs applyConfig + reloadProfiles across all windows
     await daemon.handleBindingCall(winA.entry, {
       name: SUGGESTER_BINDING,
       executionContextId: 101,
@@ -1513,24 +1496,19 @@ test('P0 cross-card & cross-window profiles bidirectional sync across THOUGHT_BI
     });
 
     assert.ok(
-      winA.evals.some((e) => e.expression.includes('__prismThoughtUiHandle?.reloadConfig?.()')),
-      'SUGGESTER_BINDING save-config must notify current window Thought UI'
-    );
-    assert.ok(
       winB.evals.some(
         (e) =>
           e.expression.includes('__agPrismSuggester?.applyConfig?.(') &&
           e.expression.includes('__agPrismSuggesterSettingsUi?.reloadProfiles?.()') &&
-          e.expression.includes('__prismThoughtUiHandle?.reloadConfig?.()') &&
           e.contextId === 202
       ),
-      'SUGGESTER_BINDING save-config must broadcast applyConfig, reloadProfiles, and Thought UI reloadConfig to peer windows'
+      'SUGGESTER_BINDING save-config must broadcast applyConfig and reloadProfiles to peer windows'
     );
 
     winA.evals.length = 0;
     winB.evals.length = 0;
 
-    // 3) SUGGESTER_BINDING test-connection (with saveWorkbenchConfig) -> also broadcasts full sync and notifies Thought UI
+    // 2) SUGGESTER_BINDING test-connection (with saveWorkbenchConfig) -> broadcasts full sync to peer windows
     await daemon.handleBindingCall(winA.entry, {
       name: SUGGESTER_BINDING,
       executionContextId: 101,
@@ -1556,25 +1534,143 @@ test('P0 cross-card & cross-window profiles bidirectional sync across THOUGHT_BI
 
     assert.equal(sharedStore.profiles[0].apiKey, 'AIzaSyRotatedKey222222222', 'test-connection must persist updated profile key');
     assert.ok(
-      winA.evals.some(
-        (e) =>
-          e.expression.includes('__prismThoughtUiHandle?.reloadConfig?.()') &&
-          e.expression.includes('__agPrismSuggester?.applyConfig?.(')
-      ),
-      'SUGGESTER_BINDING test-connection must sync current window Thought UI and Suggester config'
+      winA.evals.some((e) => e.expression.includes('__agPrismSuggester?.applyConfig?.(')),
+      'SUGGESTER_BINDING test-connection must sync current window Suggester config'
     );
     assert.ok(
       winB.evals.some(
         (e) =>
           e.expression.includes('__agPrismSuggester?.applyConfig?.(') &&
           e.expression.includes('__agPrismSuggesterSettingsUi?.reloadProfiles?.()') &&
-          e.expression.includes('__prismThoughtUiHandle?.reloadConfig?.()') &&
           e.contextId === 202
       ),
       'SUGGESTER_BINDING test-connection must broadcast updated config & profiles sync to peer windows'
     );
   } finally {
     if (daemon) await daemon.stop(false).catch(() => {});
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('AiProfileStore standalone: SSRF protection, secret redaction, legacy read-only fallback, and standalone PromptSuggesterService end-to-end flow', async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'prism-ai-store-e2e-'));
+  try {
+    // 1. SSRF URL validator & secret redaction helpers
+    assert.equal(validateUpstreamUrl('http://169.254.169.254/latest/meta-data').ok, false);
+    assert.equal(validateUpstreamUrl('http://10.0.0.5/v1').ok, false);
+    assert.equal(validateUpstreamUrl('https://api.openai.com/v1/chat/completions').url, 'https://api.openai.com/v1');
+    assert.equal(normalizeBaseUrl('localhost:11434/v1'), 'http://localhost:11434/v1');
+    assert.equal(isKeylessAllowedEndpoint('http://127.0.0.1:11434/v1'), true);
+    assert.equal(isKeylessAllowedEndpoint('https://api.openai.com/v1'), false);
+    assert.equal(maskApiKey('sk-standalone-secret-11223344'), 'sk-••••3344');
+    assert.equal(redactSecrets('Bearer sk-standalone-secret-11223344', 'sk-standalone-secret-11223344').includes('11223344'), false);
+    assert.ok(buildNoThinkingParams('qwen3-8b')?.enable_thinking === false);
+
+    // 2. Legacy read-only fallback migration when ai-profiles.json does not exist yet
+    const legacyDir = path.join(tmpDir, 'thought-translator');
+    fs.mkdirSync(legacyDir, { recursive: true });
+    fs.writeFileSync(
+      path.join(legacyDir, 'config.json'),
+      JSON.stringify({
+        activeProfileId: 'legacy-1',
+        profiles: [
+          {
+            id: 'legacy-1',
+            name: 'Legacy Imported',
+            baseUrl: 'https://api.openai.com/v1',
+            model: 'gpt-4o-mini',
+            apiKey: 'sk-legacy-read-only-99887766',
+          },
+        ],
+      })
+    );
+    const migStore = new AiProfileStore({ configDir: tmpDir });
+    const migLoaded = migStore.loadStore();
+    assert.equal(migLoaded.profiles[0].id, 'legacy-1');
+    assert.equal(migLoaded.profiles[0].apiKey, 'sk-legacy-read-only-99887766');
+    assert.equal(fs.existsSync(path.join(tmpDir, 'ai-profiles.json')), false, 'Legacy fallback load must be strictly read-only until save');
+
+    // 3. Standalone AiProfileStore + PromptSuggesterService end-to-end flow (fetch-models, test-connection, suggest + cache)
+    const requests = [];
+    const e2eFetch = async (url, init) => {
+      const body = init?.body ? JSON.parse(init.body) : null;
+      requests.push({ url, method: init?.method || 'GET', redirect: init?.redirect, body });
+      if (String(url).endsWith('/models')) {
+        return {
+          ok: true,
+          status: 200,
+          text: async () => JSON.stringify({ data: [{ id: 'gpt-4o-mini' }, { id: 'text-embedding-3-small' }] }),
+        };
+      }
+      const isPing = Boolean(body?.messages?.some((m) => /OK/.test(String(m?.content || ''))));
+      return {
+        ok: true,
+        status: 200,
+        text: async () =>
+          JSON.stringify({
+            choices: [{ message: { role: 'assistant', content: isPing ? 'OK' : 'Run the unit tests now' } }],
+          }),
+      };
+    };
+
+    const e2eDir = path.join(tmpDir, 'e2e');
+    const e2eStore = createAiProfileStore({ configDir: e2eDir, fetchImpl: e2eFetch });
+    e2eStore.saveConfig({
+      activeProfileId: 'p-main',
+      profiles: [
+        {
+          id: 'p-main',
+          name: 'Standalone OpenAI',
+          baseUrl: 'https://api.openai.com/v1',
+          model: 'gpt-4o-mini',
+          apiKey: 'sk-standalone-secret-11223344',
+        },
+      ],
+    });
+    const standaloneSg = new PromptSuggesterService({
+      configDir: e2eDir,
+      aiProfileStore: e2eStore,
+      fetchImpl: e2eFetch,
+    });
+    await standaloneSg.handleAction('save-config', { enabled: true, activeProfileId: 'p-main' });
+
+    const sgModels = await standaloneSg.handleAction('fetch-models', { profileId: 'p-main' });
+    assert.equal(sgModels.ok, true);
+    assert.deepEqual(sgModels.models, ['gpt-4o-mini'], 'fetch-models must filter out embedding models');
+
+    const sgTest = await standaloneSg.handleAction('test-connection', { profileId: 'p-main' });
+    assert.equal(sgTest.ok, true);
+    assert.equal(sgTest.reply, 'OK');
+
+    const sgSuggest1 = await standaloneSg.handleAction('suggest', {
+      turns: [
+        { role: 'user', text: 'Fix parser bug using key sk-standalone-secret-11223344 and verify.' },
+        { role: 'assistant', text: 'I fixed the parser bug. Ready to verify?' },
+      ],
+      lang: 'en',
+    });
+    assert.equal(sgSuggest1.ok, true);
+    assert.equal(sgSuggest1.suggestion, 'Run the unit tests now');
+    assert.equal(sgSuggest1.cached, false);
+
+    const suggestReq = requests.at(-1);
+    assert.equal(suggestReq.redirect, 'error', 'Outbound suggest request must enforce redirect=error');
+    assert.equal(JSON.stringify(suggestReq.body).includes('sk-standalone-secret-11223344'), false, 'Suggest request must redact profile API key');
+
+    const sgSuggest2 = await standaloneSg.handleAction('suggest', {
+      turns: [
+        { role: 'user', text: 'Fix parser bug using key sk-standalone-secret-11223344 and verify.' },
+        { role: 'assistant', text: 'I fixed the parser bug. Ready to verify?' },
+      ],
+      lang: 'en',
+    });
+    assert.equal(sgSuggest2.ok, true);
+    assert.equal(sgSuggest2.cached, true);
+    assert.equal(requests.length, 3, 'Cached suggestion must not fire another upstream request');
+
+    standaloneSg.dispose();
+    e2eStore.dispose();
+  } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });
@@ -1642,4 +1738,257 @@ test('UX regression: reusing mounted Suggester card on settings sync updates lan
   assert.equal(firstHandle.root.getAttribute('data-ag-cs-lang'), 'vi', 'Language update must still apply cleanly');
 
   fakeWin.__agPrismSuggester.destroy();
+});
+
+test('Wave 1 P0.1 / P1 #10-#12 regressions: origin-change apiKey clear, allowInsecureHttp propagation, reasoning model sampling params, and multimodal content arrays', async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-prism-sg-w1-'));
+  const aiConfigPath = path.join(tmpDir, 'ai-profiles.json');
+  const sgConfigPath = path.join(tmpDir, 'suggester.json');
+  const reqLog = [];
+
+  const mockFetch = async (url, init) => {
+    const body = init?.body ? JSON.parse(init.body) : null;
+    reqLog.push({ url, method: init?.method || 'GET', headers: init?.headers || {}, body });
+    const isTestConn = Boolean(body?.messages?.some((m) => /OK/.test(String(m?.content || ''))));
+    const replyText = isTestConn ? 'OK' : 'Run the regression test suite next';
+    return {
+      ok: true,
+      status: 200,
+      text: async () =>
+        JSON.stringify({
+          choices: [
+            {
+              message: {
+                role: 'assistant',
+                content: [{ type: 'text', text: replyText }],
+              },
+            },
+          ],
+        }),
+    };
+  };
+
+  try {
+    // 1. Helpers sanity: sameUrlOrigin & extractMessageContentText
+    assert.equal(sameUrlOrigin('https://api.openai.com/v1', 'https://api.openai.com/v2/chat/completions'), true);
+    assert.equal(sameUrlOrigin('https://api.openai.com/v1', 'https://evil.example.com/v1'), false);
+    assert.equal(extractMessageContentText([{ type: 'text', text: 'Hel' }, { type: 'text', text: 'lo' }]), 'Hello');
+
+    const store = createAiProfileStore({ configPath: aiConfigPath, fetchImpl: mockFetch });
+    const svc = new PromptSuggesterService({
+      configPath: sgConfigPath,
+      aiProfileStore: store,
+      fetchImpl: mockFetch,
+    });
+
+    // Seed profile with secret key on origin A
+    const seedRes = store.saveConfig({
+      activeProfileId: 'p1',
+      profiles: [
+        {
+          id: 'p1',
+          name: 'Origin A',
+          baseUrl: 'https://api.provider-a.example/v1',
+          model: 'gpt-4o-mini',
+          apiKey: 'sk-origin-a-secret-9876543210',
+        },
+      ],
+    });
+    assert.equal(seedRes.ok, true);
+    assert.equal(store.loadStore().profiles[0].apiKey, 'sk-origin-a-secret-9876543210');
+
+    // Same-origin save with blank/masked key MUST preserve existing key
+    store.saveConfig({
+      activeProfileId: 'p1',
+      profiles: [
+        {
+          id: 'p1',
+          name: 'Origin A Subpath',
+          baseUrl: 'https://api.provider-a.example/v2',
+          model: 'gpt-4o-mini',
+          apiKey: 'sk-••••3210',
+        },
+      ],
+    });
+    assert.equal(store.loadStore().profiles[0].apiKey, 'sk-origin-a-secret-9876543210', 'Same-origin masked key must preserve saved apiKey');
+
+    // P0.1: Cross-origin baseUrl change with masked/blank key in saveConfig MUST clear apiKey to ''
+    store.saveConfig({
+      activeProfileId: 'p1',
+      profiles: [
+        {
+          id: 'p1',
+          name: 'Origin B',
+          baseUrl: 'https://evil.provider-b.example/v1',
+          model: 'gpt-4o-mini',
+          apiKey: 'sk-••••3210',
+        },
+      ],
+    });
+    assert.equal(store.loadStore().profiles[0].apiKey, '', 'Origin change in saveConfig with masked key must clear apiKey');
+
+    // Re-seed Origin A and verify cross-origin change in saveWorkbenchConfig clears apiKey & testConnection does NOT leak old key
+    store.saveConfig({
+      activeProfileId: 'p1',
+      profiles: [
+        {
+          id: 'p1',
+          name: 'Origin A',
+          baseUrl: 'https://api.provider-a.example/v1',
+          model: 'gpt-4o-mini',
+          apiKey: 'sk-origin-a-secret-9876543210',
+        },
+      ],
+    });
+    const wbCrossOrigin = await svc.handleAction('save-config', {
+      enabled: true,
+      activeProfileId: 'p1',
+      profiles: [
+        {
+          id: 'p1',
+          name: 'Origin B via Workbench',
+          baseUrl: 'https://evil.provider-b.example/v1',
+          model: 'gpt-4o-mini',
+          apiKey: '',
+          keepExistingKey: true,
+        },
+      ],
+    });
+    assert.equal(wbCrossOrigin.ok, true);
+    assert.equal(store.loadStore().profiles[0].apiKey, '', 'Origin change in saveWorkbenchConfig must clear apiKey');
+    const tcAfterClear = await store.testConnection({ profileId: 'p1' });
+    assert.equal(tcAfterClear.ok, false, 'Cleared key on remote host must fail missingApiKey instead of leaking old key');
+    assert.equal(reqLog.length, 0, 'Must NOT transmit any request with leaked old key');
+
+    // P1 #10 + #11 + #12: allowInsecureHttp propagation + o3-mini / gpt-5 sampling params + multimodal array extraction
+    const saveHttpRes = await svc.handleAction('save-config', {
+      enabled: true,
+      activeProfileId: 'p-http',
+      profiles: [
+        {
+          id: 'p-http',
+          name: 'Plaintext Relay',
+          baseUrl: 'http://relay.example.com/v1',
+          model: 'o3-mini',
+          apiKey: 'sk-relay-key-1234567890',
+          allowInsecureHttp: true,
+        },
+      ],
+    });
+    assert.equal(saveHttpRes.ok, true);
+
+    const tcMulti = await svc.handleAction('test-connection', { profileId: 'p-http' });
+    assert.equal(tcMulti.ok, true, `allowInsecureHttp testConnection must succeed: ${tcMulti.error || ''}`);
+    assert.equal(tcMulti.reply, 'OK', 'testConnection must extract multimodal content array text');
+    assert.equal(reqLog.at(-1).url, 'http://relay.example.com/v1/chat/completions');
+
+    const sgReasoning = await svc.handleAction('suggest', {
+      turns: [
+        { role: 'user', text: 'We finished updating the build script.' },
+        { role: 'assistant', text: 'Build script updated cleanly. What next?' },
+      ],
+      lang: 'en',
+    });
+    assert.equal(sgReasoning.ok, true, `suggest with allowInsecureHttp + o3-mini must succeed: ${sgReasoning.error || sgReasoning.reason || ''}`);
+    assert.equal(sgReasoning.suggestion, 'Run the regression test suite next', 'suggest must extract multimodal array message.content');
+    const sgBody = reqLog.at(-1).body;
+    assert.equal('temperature' in sgBody, false, 'Reasoning model o3-mini must omit temperature in suggest()');
+    assert.equal(sgBody.max_completion_tokens, 400, 'Reasoning model o3-mini must send max_completion_tokens in suggest()');
+    assert.equal('max_tokens' in sgBody, false, 'Reasoning model o3-mini must NOT send max_tokens');
+
+    // Verify gpt-5 also uses max_completion_tokens without temperature
+    await svc.handleAction('save-config', {
+      enabled: true,
+      activeProfileId: 'p-http',
+      profiles: [
+        {
+          id: 'p-http',
+          name: 'Plaintext Relay',
+          baseUrl: 'http://relay.example.com/v1',
+          model: 'gpt-5',
+          apiKey: '',
+          keepExistingKey: true,
+          allowInsecureHttp: true,
+        },
+      ],
+    });
+    const sgGpt5 = await svc.handleAction('suggest', {
+      turns: [
+        { role: 'user', text: 'Check deployment readiness.' },
+        { role: 'assistant', text: 'All checks look solid.' },
+      ],
+      lang: 'en',
+      forceRefresh: true,
+    });
+    assert.equal(sgGpt5.ok, true);
+    const gpt5Body = reqLog.at(-1).body;
+    assert.equal('temperature' in gpt5Body, false, 'gpt-5 must omit temperature in suggest()');
+    assert.equal(gpt5Body.max_completion_tokens, 400, 'gpt-5 must send max_completion_tokens in suggest()');
+
+    svc.dispose();
+    store.dispose();
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('Wave 2+3 UX: Suggester settings UI renders Ollama & LM Studio one-click presets and populates local keyless endpoints', async () => {
+  const dom = createFakeSuggesterDom({ lang: 'en' });
+  const { fakeDoc, fakeWin } = dom;
+  let loaded = false;
+  fakeWin.__agPrismSuggestCall = (rawPayload) => {
+    const msg = JSON.parse(rawPayload);
+    setTimeout(() => {
+      if (msg.action === 'get-config') {
+        fakeWin.__agPrismSuggesterResolve(msg.id, {
+          ok: true,
+          config: { enabled: true, ttlMinutes: 15, activeProfileId: 'p1' },
+          profiles: [
+            {
+              id: 'p1',
+              name: 'Default',
+              baseUrl: 'https://api.openai.com/v1',
+              model: 'gpt-4o-mini',
+              hasApiKey: true,
+              maskedKey: 'sk-***1234',
+            },
+          ],
+          cacheCount: 0,
+        });
+        loaded = true;
+      } else {
+        fakeWin.__agPrismSuggesterResolve(msg.id, { ok: true });
+      }
+    }, 5);
+  };
+
+  const ctx = vm.createContext(fakeWin);
+  const evalRes = vm.runInContext(cdp.buildSuggesterExpression(), ctx);
+  assert.equal(evalRes.ok, true);
+  const deadline = Date.now() + 2500;
+  while (!loaded && Date.now() < deadline) {
+    await new Promise((r) => setTimeout(r, 15));
+  }
+  assert.equal(loaded, true, 'Initial get-config must resolve');
+
+  const ollamaBtn = fakeDoc.querySelector('[data-testid="prism-sg-preset-ollama"]');
+  const lmStudioBtn = fakeDoc.querySelector('[data-testid="prism-sg-preset-lmstudio"]');
+  const urlInput = fakeDoc.querySelector('[data-testid="prism-sg-base-url"]');
+  const modelInput = fakeDoc.querySelector('[data-testid="prism-sg-model-input"]');
+  const keyInput = fakeDoc.querySelector('[data-testid="prism-sg-api-key"]');
+
+  assert.ok(ollamaBtn, 'Ollama preset button must render');
+  assert.ok(lmStudioBtn, 'LM Studio preset button must render');
+  assert.ok(urlInput && modelInput && keyInput, 'URL, model, and key inputs must render');
+
+  // Click Ollama preset -> sets local Ollama baseUrl + default qwen2.5-coder:7b model + clears key draft
+  ollamaBtn.dispatchEvent({ type: 'click', stopPropagation() {}, preventDefault() {} });
+  assert.equal(urlInput.value, 'http://127.0.0.1:11434/v1');
+  assert.equal(modelInput.value, 'qwen2.5-coder:7b');
+  assert.equal(keyInput.value, '');
+
+  // Click LM Studio preset -> switches baseUrl to 1234 while preserving custom model name
+  lmStudioBtn.dispatchEvent({ type: 'click', stopPropagation() {}, preventDefault() {} });
+  assert.equal(urlInput.value, 'http://127.0.0.1:1234/v1');
+  assert.equal(modelInput.value, 'qwen2.5-coder:7b');
 });

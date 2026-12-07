@@ -51,7 +51,6 @@ const ALLOWED_ROOT_FILES = new Set([
 // Existing legacy version-stamped test files grandfathered until Phase 3 consolidation.
 // New tests MUST be named by domain (or appended to existing domain tests), never v10x-* / issueXX-*.
 const LEGACY_VERSIONED_TESTS = new Set([
-  'v107-beta2-thought-proxy.test.mjs',
   'v107-beta2-ui.test.mjs',
   'v107-beta3-compact-ctx.test.mjs',
   'v107-beta3-installer-hardening.test.mjs',
@@ -61,7 +60,6 @@ const LEGACY_VERSIONED_TESTS = new Set([
   'v107-beta3-wallpaper.test.mjs',
   'v107-beta4-features.test.mjs',
   'v107-bundle-cache.test.mjs',
-  'v107-channel5-thought.test.mjs',
   'v107-channel6-inline-diff.test.mjs',
   'v107-clawd-physics.test.mjs',
   'v107-context-menu-btw.test.mjs',

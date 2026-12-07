@@ -26,6 +26,8 @@
     "oauth_creds.json",
     "google_accounts.json",
     "agy-prism-studio-config.backup.json",
+    "ai-profiles.json",
+    "agy-prism-studio-ai-profiles.json",
     "agy-prism-studio-thought.json",
     "agy-prism-studio-thought-cache.json",
     "agy-prism-studio-suggester.json",

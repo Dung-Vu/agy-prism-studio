@@ -804,8 +804,6 @@ test('style.css covers all 6 Wave-2 config hooks, eliminates double borders & en
     'data-ag-cs-ambient="0"',
     'data-ag-cs-ambient="0.35"',
     'data-ag-cs-ambient="0.7"',
-    'data-ag-prism-thought-view="bilingual"',
-    'data-ag-cs-cjk="1"',
   ]) {
     assert.ok(css.includes(hook), `Expected style.css to implement Wave 2 attribute hook: ${hook}`);
   }
@@ -833,20 +831,7 @@ test('style.css covers all 6 Wave-2 config hooks, eliminates double borders & en
     assert.ok(css.includes(selector), `Expected style.css to include deep-surface rule: ${selector}`);
   }
 
-  // 3) Thought translator Wave-1 (#123) 6 semantic selectors
-  for (const thoughtSel of [
-    '.ag-prism-thought-file-pill',
-    '.ag-prism-thought-fallback-badge',
-    '.ag-prism-thought-retranslate-btn',
-    '.ag-prism-thought-error-bar',
-    '.ag-prism-thought-retry-btn',
-    '.ag-cs-thought-cache-badge',
-    'data-op-zh-failed="1"',
-  ]) {
-    assert.ok(css.includes(thoughtSel), `Expected style.css to style thought-translator selector: ${thoughtSel}`);
-  }
-
-  // 4) Bug-hunt #153 optical, gating & corner parity contracts
+  // 3) Bug-hunt #153 optical, gating & corner parity contracts
   for (const contract of [
     '--ag-ambient-mul:1;--ag-accent-prism-mul:1',
     '[data-ag-cs-accent="cobalt"]>body',
@@ -864,7 +849,7 @@ test('style.css covers all 6 Wave-2 config hooks, eliminates double borders & en
     '.ag-cs-nav-outline-popover::before',
     '.code-line,kbd,[data-lexical-editor="true"] code,.monaco-editor .view-lines,[data-testid="background-task-command"]',
     '[data-ag-cs-logo-ink="foreground"]',
-    '.ag-cs-settings-brand-svg',
+    '.ag-cs-settings-brand-mark svg',
   ]) {
     assert.ok(css.includes(contract), `Expected style.css to enforce #153 fix contract: ${contract}`);
   }
@@ -2078,7 +2063,7 @@ test('Wave D20: ui-runtime mounts bottom prism-reflect on interaction-takeover-c
   // 5) Stacking context unseal (.surface-composer-card z-index:auto) & #ag-prism-pulse-bar z-index (36) > interaction-takeover-card (12)
   assert.match(
     css,
-    /& \.surface-composer-card\{z-index:auto\s*!important;?\}/,
+    /& \.surface-composer-card\{[^}]*z-index:auto\s*!important;?/,
     '.surface-composer-card must set z-index:auto !important to unseal Tailwind z-[1] stacking context'
   );
   const pulseZMatch = css.match(/:is\(#ag-prism-pulse-bar,\[data-ag-prism-pulse-bar\],#ag-pulse-status-bar\):not\(\[data-layout="blocked"\]\)\{z-index:(\d+)\s*!important;?\}/);
@@ -2615,4 +2600,58 @@ test('PR #215: syncAutoScrollFloorGuard heals runaway min-height void while spar
     assert.equal(roInstances[0].disconnected, true, 'destroy() must disconnect shared ResizeObserver');
     assert.equal(roInstances[0].observed.size, 0, 'destroy() must unobserve all floor guard elements');
   }
+});
+
+test('Wave 1 P0.5 Settings left-nav injects [data-ag-cs-prism-nav="1"] ("AGY Prism Studio") and focuses #ag-cs-settings-sec on click', () => {
+  const env = createMockEnv();
+  const dlg = env.createElement('div', { role: 'dialog' });
+  const layout = env.createElement('div');
+  const navCol = env.createElement('nav');
+  const navList = env.createElement('div');
+  const btnGeneral = env.createElement('button', { 'aria-current': 'page' });
+  btnGeneral.textContent = 'General';
+  const btnAppearance = env.createElement('button');
+  btnAppearance.textContent = 'Appearance';
+  const btnAccount = env.createElement('button');
+  btnAccount.textContent = 'Account';
+  navList.appendChild(btnGeneral);
+  navList.appendChild(btnAppearance);
+  navList.appendChild(btnAccount);
+  navCol.appendChild(navList);
+
+  const panel = env.createElement('div', { class: 'p-6' });
+  const h2 = env.createElement('h2');
+  h2.textContent = 'Appearance';
+  const space = env.createElement('div', { class: 'space-y-2' });
+  const prismSec = env.createElement('section', { id: 'ag-cs-settings-sec', 'data-open': '0' });
+  let focusedPrism = 0;
+  prismSec.__openAndFocusPrism = () => {
+    focusedPrism += 1;
+    prismSec.setAttribute('data-open', '1');
+  };
+  panel.appendChild(h2);
+  panel.appendChild(space);
+  panel.appendChild(prismSec);
+  layout.appendChild(navCol);
+  layout.appendChild(panel);
+  dlg.appendChild(layout);
+  env.body.appendChild(dlg);
+
+  enhancerMod.syncSettingsDialogChrome(env.doc);
+
+  assert.equal(dlg.getAttribute('data-ag-cs-settings-dlg'), '1');
+  assert.equal(navCol.getAttribute('data-ag-cs-settings-nav'), '1');
+  const prismNavBtn = navCol.querySelector('[data-ag-cs-prism-nav="1"]');
+  assert.ok(prismNavBtn, 'Settings left-nav must inject [data-ag-cs-prism-nav="1"]');
+  assert.equal(prismNavBtn.textContent, 'AGY Prism Studio');
+
+  // Re-syncing must stay idempotent (no duplicate nav button)
+  enhancerMod.syncSettingsDialogChrome(env.doc);
+  assert.equal(navCol.querySelectorAll('[data-ag-cs-prism-nav="1"]').length, 1);
+
+  // Clicking AGY Prism Studio nav button focuses & opens #ag-cs-settings-sec and activates nav highlight
+  prismNavBtn.click();
+  assert.equal(focusedPrism, 1, 'Clicking [data-ag-cs-prism-nav="1"] must invoke #ag-cs-settings-sec.__openAndFocusPrism()');
+  assert.equal(prismSec.getAttribute('data-open'), '1');
+  assert.equal(prismNavBtn.getAttribute('data-ag-cs-nav-active'), '1');
 });

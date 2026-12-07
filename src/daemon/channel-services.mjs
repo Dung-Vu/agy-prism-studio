@@ -1,8 +1,7 @@
-// AGY Prism Studio lazy lifecycle manager for channel-specific local backend services (Omni / Sidebar / Thought / Wallpaper / Suggester)
+// AGY Prism Studio lazy lifecycle manager for channel-specific local backend services (Omni / Sidebar / Wallpaper / Suggester / AI Profile Store)
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { OmniServer } from '../../vendor/omni-viewer/omni-server.mjs';
 import { PKG_VERSION, SIDEBAR_BINDING } from './constants.mjs';
 
 export class ChannelServiceManager {
@@ -15,7 +14,7 @@ export class ChannelServiceManager {
     onSidebarServiceStarted = null,
     omniExecHooks = null,
     sidebarService = null,
-    thoughtService = null,
+    aiProfileStore = null,
     wallpaperService = null,
     suggesterService = null,
   } = {}) {
@@ -29,10 +28,12 @@ export class ChannelServiceManager {
 
     this.omniServer = null;
     this._omniServerPromise = null;
+    this._omniStopped = false;
     this.sidebarService = sidebarService;
     this._sidebarServicePromise = null;
     this._sidebarStopped = false;
-    this._lazyThoughtService = thoughtService;
+    this._lazyAiProfileStore = aiProfileStore;
+    this._aiProfileStorePromise = null;
     this._lazyWallpaperService = wallpaperService;
     this._wallpaperServicePromise = null;
     this._wallpaperStopped = false;
@@ -46,12 +47,14 @@ export class ChannelServiceManager {
   }
 
   markStarted() {
+    this._omniStopped = false;
     this._sidebarStopped = false;
     this._wallpaperStopped = false;
     this._suggesterStopped = false;
   }
 
   markStopping() {
+    this._omniStopped = true;
     this._sidebarStopped = true;
     this._wallpaperStopped = true;
     this._suggesterStopped = true;
@@ -70,16 +73,47 @@ export class ChannelServiceManager {
     };
   }
 
-  async ensureThoughtService() {
-    if (this._lazyThoughtService) return this._lazyThoughtService;
-    const modUrl = new URL('../../vendor/thought-translator/translator-service.mjs', import.meta.url);
-    const { ThoughtTranslatorService } = await import(modUrl.href);
-    this._lazyThoughtService = new ThoughtTranslatorService({
-      getLanguage: () => this._getCdp?.()?.readConfig?.()?.language || '',
-      allowInsecureHttp: false,
-      allowPrivateIp: false,
-    });
-    return this._lazyThoughtService;
+  async ensureAiProfileStore() {
+    if (this._suggesterStopped) return null;
+    if (this._lazyAiProfileStore) return this._lazyAiProfileStore;
+    if (this._aiProfileStorePromise) return this._aiProfileStorePromise;
+    this._aiProfileStorePromise = (async () => {
+      const localPath = this._rootDir
+        ? path.join(this._rootDir, 'vendor', 'prompt-suggester', 'ai-profile-store.mjs')
+        : '';
+      const modHref =
+        localPath && fs.existsSync(localPath)
+          ? pathToFileURL(localPath).href
+          : new URL('../../vendor/prompt-suggester/ai-profile-store.mjs', import.meta.url).href;
+      const mod = await import(modHref);
+      const factory = mod?.createAiProfileStore;
+      const Ctor = mod?.AiProfileStore;
+      if (this._suggesterStopped) return null;
+      const opts = {
+        getLanguage: () => this._getCdp?.()?.readConfig?.()?.language || '',
+        allowInsecureHttp: false,
+        allowPrivateIp: false,
+      };
+      const store = typeof factory === 'function'
+        ? factory(opts)
+        : typeof Ctor === 'function'
+          ? new Ctor(opts)
+          : null;
+      if (!store) return null;
+      if (this._suggesterStopped) {
+        try {
+          if (typeof store.dispose === 'function') await store.dispose();
+        } catch {}
+        return null;
+      }
+      this._lazyAiProfileStore = store;
+      return store;
+    })();
+    try {
+      return await this._aiProfileStorePromise;
+    } finally {
+      this._aiProfileStorePromise = null;
+    }
   }
 
   async ensureWallpaperService() {
@@ -119,7 +153,7 @@ export class ChannelServiceManager {
       const mod = await import(pathToFileURL(svcPath).href);
       const factory = mod?.createPromptSuggesterService || mod?.default;
       if (this._suggesterStopped || typeof factory !== 'function') return null;
-      const svc = factory({ getTranslatorService: () => this.ensureThoughtService() });
+      const svc = factory({ getAiProfileStore: () => this.ensureAiProfileStore() });
       if (this._suggesterStopped) {
         try {
           if (typeof svc?.dispose === 'function') await svc.dispose();
@@ -165,11 +199,16 @@ export class ChannelServiceManager {
         } catch {}
       }
 
+      if (this._sidebarStopped) return null;
       const svc = new Ctor({
         logger: (m) => this._log(m),
         hostAdapter,
         getLanguage: () => this._getCdp?.()?.readConfig?.()?.language || '',
       });
+      if (this._sidebarStopped) {
+        try { await svc.dispose?.(); } catch {}
+        return null;
+      }
       this.sidebarService = svc;
       this._onSidebarServiceStarted?.(svc);
       return svc;
@@ -182,11 +221,23 @@ export class ChannelServiceManager {
   }
 
   async ensureOmniServer() {
+    if (this._omniStopped) return null;
     if (this.omniServer && this.omniServer.running) return this.omniServer;
     if (this._omniServerPromise) return this._omniServerPromise;
     this._omniServerPromise = (async () => {
+      const omniPath = this._rootDir ? path.join(this._rootDir, 'vendor', 'omni-viewer', 'omni-server.mjs') : '';
+      const modHref =
+        omniPath && fs.existsSync(omniPath)
+          ? pathToFileURL(omniPath).href
+          : new URL('../../vendor/omni-viewer/omni-server.mjs', import.meta.url).href;
+      const { OmniServer } = await import(modHref);
+      if (this._omniStopped) return null;
       const srv = new OmniServer({ rootDir: this._rootDir, execHooks: this._omniExecHooks });
       await srv.start();
+      if (this._omniStopped) {
+        await srv.stop?.().catch?.(() => {});
+        return null;
+      }
       this.omniServer = srv;
       this._onOmniServerStarted?.(srv);
       return srv;
@@ -199,6 +250,9 @@ export class ChannelServiceManager {
   }
 
   async stopOmniServer() {
+    if (this._omniServerPromise) {
+      await this._omniServerPromise.catch(() => null);
+    }
     if (!this.omniServer) return;
     const oldSrv = this.omniServer;
     this.omniServer = null;
@@ -208,13 +262,14 @@ export class ChannelServiceManager {
 
   async disposeAll() {
     this.markStopping();
-    if (this._lazyThoughtService) {
-      const th = this._lazyThoughtService;
-      this._lazyThoughtService = null;
+    await this._aiProfileStorePromise?.catch(() => null);
+    if (this._lazyAiProfileStore) {
+      const st = this._lazyAiProfileStore;
+      this._lazyAiProfileStore = null;
       try {
-        if (typeof th.dispose === 'function') await th.dispose();
-        else if (typeof th.close === 'function') await th.close();
-        else if (typeof th.stop === 'function') await th.stop();
+        if (typeof st.dispose === 'function') await st.dispose();
+        else if (typeof st.close === 'function') await st.close();
+        else if (typeof st.stop === 'function') await st.stop();
       } catch {}
     }
     await this.stopOmniServer();

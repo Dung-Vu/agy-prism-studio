@@ -126,7 +126,7 @@ test('aggregateUsageRollup excludes subagents from sessions, filters ranges, and
   assert.equal(all.activeDays, 3);
   assert.equal(all.peakHour, '3 CH');
   assert.equal(all.model, 'Gemini 4 Argon');
-  assert.match(all.funBook, /Đạo Đức Kinh/);
+  assert.match(all.funBook, /The Elements of Style/);
 
   const seven = usageCore.aggregateUsageRollup(records, '7d', 0.0, true, now);
   assert.equal(seven.sessions, 1);
@@ -4641,4 +4641,55 @@ test('Entry metrics isolate SSH, remote and unverified documents from the deskto
   const last = await tel._entryStores.get(entries[1]).storePromise;
   await tel.disposeAll();
   assert.equal(last.disposed, true);
+});
+
+test('Audit #2, #18 & #21 regressions: platform guard on linux, defaultTimeZone no Asia/Shanghai, Shadow CSS \\00b7 & HOME_BOOKS clean English titles', async () => {
+  const fsMod = await import('node:fs');
+  const { agentExecutables, platformPaths } = await import('../vendor/pulse-dashboard/compat/platform.mjs');
+  const { defaultTimeZone } = await import('../vendor/pulse-dashboard/sidecars/panel/usage-keys.mjs');
+
+  // #2: Unsupported platform throws cleanly while Windows & macOS succeed
+  assert.throws(
+    () => agentExecutables({ platform: 'linux', env: {} }),
+    /Supported platforms: Windows, macOS/,
+    'agentExecutables({ platform: "linux" }) must throw unsupported platform error'
+  );
+  assert.throws(
+    () => platformPaths({ platform: 'linux', env: {} }),
+    /Supported platforms: Windows, macOS/,
+    'platformPaths({ platform: "linux" }) must throw unsupported platform error'
+  );
+  assert.ok(agentExecutables({ platform: 'win32', env: {}, home: 'C:\\Users\\test' }).length >= 1);
+  assert.ok(agentExecutables({ platform: 'darwin', env: {}, home: '/Users/test' }).length >= 1);
+
+  // #21: defaultTimeZone() uses host Intl timezone or UTC fallback (never hardcoded Asia/Shanghai)
+  const detectedTz = defaultTimeZone();
+  assert.ok(typeof detectedTz === 'string' && detectedTz.length > 0);
+  const origDtf = Intl.DateTimeFormat;
+  try {
+    Intl.DateTimeFormat = function () { return { resolvedOptions: () => ({ timeZone: '' }) }; };
+    assert.equal(defaultTimeZone(), 'UTC', 'Empty Intl timeZone must fall back to UTC');
+    Intl.DateTimeFormat = function () { throw new Error('intl-failed'); };
+    assert.equal(defaultTimeZone(), 'UTC', 'Throwing Intl.DateTimeFormat must fall back to UTC');
+  } finally {
+    Intl.DateTimeFormat = origDtf;
+  }
+  for (const rel of [
+    '../vendor/pulse-dashboard/sidecars/panel/usage-keys.mjs',
+    '../vendor/pulse-dashboard/sidecars/panel/usage.mjs',
+    '../vendor/pulse-dashboard/sidecars/panel/usage-disk-worker.mjs',
+  ]) {
+    const src = fsMod.readFileSync(new URL(rel, import.meta.url), 'utf8');
+    assert.equal(src.includes('Asia/Shanghai'), false, `${rel} must not hardcode Asia/Shanghai`);
+  }
+  const inlineFbSrc = fsMod.readFileSync(new URL('../vendor/pulse-dashboard/inline-fallback.js', import.meta.url), 'utf8');
+  assert.ok(inlineFbSrc.includes('content:"\\\\00b7"'), 'inline-fallback.js Shadow CSS must use ASCII escape \\00b7 for separator dot');
+
+  // #18: HOME_BOOKS uses clean English titles with no dead vi fields
+  assert.ok(Array.isArray(usageCore.HOME_BOOKS) && usageCore.HOME_BOOKS.length > 0);
+  for (const book of usageCore.HOME_BOOKS) {
+    assert.ok(typeof book.en === 'string' && book.en.trim().length > 0, `HOME_BOOKS[${book.key}] must have non-empty English title`);
+    assert.equal(Object.prototype.hasOwnProperty.call(book, 'vi'), false, `HOME_BOOKS[${book.key}] must not carry dead vi field`);
+    assert.equal(usageCore.homeBookTitle(book), book.en, `homeBookTitle(${book.key}) must return book.en`);
+  }
 });

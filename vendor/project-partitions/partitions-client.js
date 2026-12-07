@@ -596,18 +596,21 @@
     }
 
     function handleDomMutations(mutations) {
-      if (destroyed || !enabled) return;
+      if (destroyed || !enabled || doc.hidden) return;
       if (activeNativeMenu && activeNativeMenu.isConnected === false) { activeNativeMenu = null; closeSubmenu(); }
       let needSidebarCheck = false;
       const wantMenu = Boolean(lastProjMenuTrigger && Date.now() - lastProjMenuTrigger.ts < 2000);
+      const needSidebar = !observedListEl || observedListEl.isConnected === false;
+      if (!wantMenu && !needSidebar) return;
       for (const m of mutations || []) {
         if (m?.type !== 'childList') continue;
         for (const n of m.addedNodes || []) {
           if (!n || n.nodeType !== 1 || n.getAttribute?.('data-ag-owned') === '1') continue;
-          if (wantMenu && (n.matches?.('[role="menu"], .agy-overlay') || n.querySelector?.('[role="menu"], .agy-overlay'))) {
+          const hasChildEl = Boolean(n.firstElementChild || n.children?.length);
+          if (wantMenu && (n.matches?.('[role="menu"], .agy-overlay') || (hasChildEl && n.querySelector?.('[role="menu"], .agy-overlay')))) {
             tryInjectIntoNativeMenu(n);
           }
-          if (n.matches?.('[data-testid="conversation-list-sidebar"]') || n.querySelector?.('[data-testid="conversation-list-sidebar"]')) needSidebarCheck = true;
+          if (needSidebar && (n.matches?.('[data-testid="conversation-list-sidebar"]') || (hasChildEl && n.querySelector?.('[data-testid="conversation-list-sidebar"]')))) needSidebarCheck = true;
         }
       }
       if (needSidebarCheck) scheduleRender(false);
@@ -658,16 +661,21 @@
           priority: 'normal',
           observeOptions: { childList: true, subtree: true },
           filter: (m) => {
-            if (destroyed || !enabled || m?.type !== 'childList') return false;
+            if (destroyed || !enabled || doc.hidden || m?.type !== 'childList') return false;
             if (activeNativeMenu && activeNativeMenu.isConnected === false) return true;
             const added = m.addedNodes;
             if (!added || !added.length) return false;
             const wantMenu = Boolean(lastProjMenuTrigger && Date.now() - lastProjMenuTrigger.ts < 2000);
+            const needSidebar = !observedListEl || observedListEl.isConnected === false;
+            if (!wantMenu && !needSidebar) return false;
+            const tgt = m.target;
+            if (tgt && tgt.closest?.('[data-testid="autoscroll-viewport"],[data-testid="planner-response-text"],[data-testid="agent-response"]')) return false;
             for (let i = 0; i < added.length; i++) {
               const n = added[i];
               if (!n || n.nodeType !== 1 || n.getAttribute?.('data-ag-owned') === '1') continue;
-              if (wantMenu && (n.matches?.('[role="menu"], .agy-overlay') || n.querySelector?.('[role="menu"], .agy-overlay'))) return true;
-              if (n.matches?.('[data-testid="conversation-list-sidebar"]') || n.querySelector?.('[data-testid="conversation-list-sidebar"]')) return true;
+              const hasChildEl = Boolean(n.firstElementChild || n.children?.length);
+              if (wantMenu && (n.matches?.('[role="menu"], .agy-overlay') || (hasChildEl && n.querySelector?.('[role="menu"], .agy-overlay')))) return true;
+              if (needSidebar && (n.matches?.('[data-testid="conversation-list-sidebar"]') || (hasChildEl && n.querySelector?.('[data-testid="conversation-list-sidebar"]')))) return true;
             }
             return false;
           },
@@ -681,7 +689,7 @@
       }
 
       pollTimer = setInterval(() => {
-        if (destroyed || !enabled) return;
+        if (destroyed || !enabled || doc.hidden) return;
         if (observedListEl?.isConnected && (state.partitions.length === 0 || observedListEl.querySelector?.('.ag-prism-partitions-root'))) return;
         const listEl = doc.querySelector?.('[data-testid="conversation-list-sidebar"]');
         if (listEl && (observedListEl !== listEl || (state.partitions.length > 0 && !listEl.querySelector?.('.ag-prism-partitions-root')))) {

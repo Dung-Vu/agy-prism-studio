@@ -1,6 +1,6 @@
 import Foundation
 
-/// Precompiled static Ch13-Ch16 runtime channel fallback loader for native macOS Watcher.
+/// Precompiled static runtime channel fallback loader (Ch13-Ch16, Ch18) for native macOS Watcher.
 /// Reads precompiled expressions from runtime-channels/<id>.js gated by config.json without concatenating JS.
 enum RuntimeChannelFallback {
     static let channelIds: [String] = [
@@ -8,6 +8,7 @@ enum RuntimeChannelFallback {
         "effortSlider",
         "workbenchEnhancer",
         "contextMenu",
+        "rippleEngine",
     ]
 
     static let watchedRelPaths: [String] = channelIds.map { "runtime-channels/\($0).js" }
@@ -50,6 +51,18 @@ enum RuntimeChannelFallback {
         case "contextMenu":
             if let v = reconciled["contextMenu"] { return !isOffValue(v) }
             return true
+        case "rippleEngine":
+            let homeLayout = lowerString(reconciled, "homeLayout")
+            let homeRippleOff = isOffValue(reconciled["homeRipple"])
+            let homeGlowOff = isOffValue(reconciled["homeGlow"])
+            let homeOn = (homeLayout != "off") && (!homeRippleOff || !homeGlowOff)
+            let convRipple = lowerString(reconciled, "convRipple")
+            let convRippleOn = !convRipple.isEmpty && convRipple != "off" && convRipple != "false"
+            let ambientVal = reconciled["ambientIntensity"]
+            let ambientStr = lowerString(reconciled, "ambientIntensity")
+            let ambientZero = (ambientVal?.intValue == 0) || ambientStr == "0"
+            let ambientOn = !isOffValue(ambientVal) && !ambientZero
+            return homeOn || convRippleOn || ambientOn
         default:
             return false
         }

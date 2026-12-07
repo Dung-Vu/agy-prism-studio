@@ -29,6 +29,9 @@ function createTestElement(tagName = 'div', attrs = {}, rect = { left: 0, top: 0
     disabled: attrMap.has('disabled'),
     isContentEditable: attrMap.get('contenteditable') === 'true' || attrMap.get('contenteditable') === '',
     children,
+    get firstElementChild() {
+      return children[0] || null;
+    },
     parentElement: null,
     parentNode: null,
     animateCalls,
@@ -251,7 +254,7 @@ test('spring, stagger, glideIndicator, drawStroke, and triggerIcon adapt across 
   }
 });
 
-test('bindMicroInteractions explicitly skips .ag-prism-thought-raw-toggle and .ag-prism-thought-overlay with 0 animations and 0 attribute mutations', () => {
+test('bindMicroInteractions explicitly skips [data-prism-ignore] subtrees with 0 animations and 0 attribute mutations', () => {
   const prevDoc = globalThis.document;
   const prevMatch = globalThis.matchMedia;
   const html = createTestElement('html', { 'data-ag-cs-motion': 'ultra' });
@@ -265,13 +268,13 @@ test('bindMicroInteractions explicitly skips .ag-prism-thought-raw-toggle and .a
   const iconSvg = createTestElement('svg', { 'data-anim-icon': 'plus-spin', class: 'ag-anim-icon' });
   iconBtn.appendChild(iconSvg);
 
-  // Thought Translator "Raw" toggle button and overlay tree
-  const thoughtOverlay = createTestElement('div', { class: 'ag-prism-thought-overlay' });
-  const thoughtRawBtn = createTestElement('button', { class: 'ag-prism-thought-raw-toggle' });
-  const thoughtInnerSvg = createTestElement('svg', { 'data-anim-icon': 'sparkles-pen' });
-  thoughtRawBtn.appendChild(thoughtInnerSvg);
-  thoughtOverlay.appendChild(thoughtRawBtn);
-  const standaloneRawBtn = createTestElement('button', { class: 'btn ag-prism-thought-raw-toggle secondary' });
+  // [data-prism-ignore] excluded overlay tree and standalone ignored button
+  const ignoredOverlay = createTestElement('div', { 'data-prism-ignore': '1' });
+  const ignoredBtn = createTestElement('button', { class: 'btn' });
+  const ignoredInnerSvg = createTestElement('svg', { 'data-anim-icon': 'sparkles-pen' });
+  ignoredBtn.appendChild(ignoredInnerSvg);
+  ignoredOverlay.appendChild(ignoredBtn);
+  const standaloneIgnoredBtn = createTestElement('button', { class: 'btn secondary', 'data-prism-ignore': '1' });
 
   const disabledBtn = createTestElement('button', { disabled: 'true' });
   const ariaDisabledBtn = createTestElement('div', { role: 'button', 'aria-disabled': 'true' });
@@ -286,8 +289,8 @@ test('bindMicroInteractions explicitly skips .ag-prism-thought-raw-toggle and .a
     normalBtn,
     roleBtn,
     iconBtn,
-    thoughtOverlay,
-    standaloneRawBtn,
+    ignoredOverlay,
+    standaloneIgnoredBtn,
     disabledBtn,
     ariaDisabledBtn,
     noSpringBtn,
@@ -311,20 +314,20 @@ test('bindMicroInteractions explicitly skips .ag-prism-thought-raw-toggle and .a
     assert.equal(iconSvg.animateCalls.length, 1);
     assert.equal(iconBtn.animateCalls.length, 1);
 
-    // Verify .ag-prism-thought-raw-toggle and children receive 0 animations and 0 attribute writes across all events/calls
-    for (const thoughtTarget of [thoughtRawBtn, thoughtInnerSvg, thoughtOverlay, standaloneRawBtn]) {
-      root.dispatch('pointerover', { target: thoughtTarget, relatedTarget: root });
-      root.dispatch('focusin', { target: thoughtTarget });
-      root.dispatch('pointerdown', { target: thoughtTarget });
+    // Verify [data-prism-ignore] elements and children receive 0 animations and 0 attribute writes across all events/calls
+    for (const ignoredTarget of [ignoredBtn, ignoredInnerSvg, ignoredOverlay, standaloneIgnoredBtn]) {
+      root.dispatch('pointerover', { target: ignoredTarget, relatedTarget: root });
+      root.dispatch('focusin', { target: ignoredTarget });
+      root.dispatch('pointerdown', { target: ignoredTarget });
     }
-    motionEngine.spring(thoughtRawBtn, [{ transform: 'scale(0.9)' }, { transform: 'scale(1)' }]);
-    motionEngine.triggerIcon(thoughtRawBtn, 'hover');
+    motionEngine.spring(ignoredBtn, [{ transform: 'scale(0.9)' }, { transform: 'scale(1)' }]);
+    motionEngine.triggerIcon(ignoredBtn, 'hover');
 
-    assert.equal(thoughtRawBtn.animateCalls.length, 0, '.ag-prism-thought-raw-toggle must never receive WAAPI animations');
-    assert.equal(thoughtInnerSvg.animateCalls.length, 0, 'Icons inside .ag-prism-thought-raw-toggle must never animate');
-    assert.equal(standaloneRawBtn.animateCalls.length, 0, 'Standalone .ag-prism-thought-raw-toggle must never animate');
-    assert.equal(thoughtRawBtn.attrWrites, 0, '.ag-prism-thought-raw-toggle must have 0 attribute mutations');
-    assert.deepEqual(thoughtRawBtn.style, {}, '.ag-prism-thought-raw-toggle inline style must remain completely untouched');
+    assert.equal(ignoredBtn.animateCalls.length, 0, '[data-prism-ignore] descendant button must never receive WAAPI animations');
+    assert.equal(ignoredInnerSvg.animateCalls.length, 0, 'Icons inside [data-prism-ignore] must never animate');
+    assert.equal(standaloneIgnoredBtn.animateCalls.length, 0, 'Standalone [data-prism-ignore] button must never animate');
+    assert.equal(ignoredBtn.attrWrites, 0, '[data-prism-ignore] descendant must have 0 attribute mutations');
+    assert.deepEqual(ignoredBtn.style, {}, '[data-prism-ignore] descendant inline style must remain completely untouched');
 
     for (const excluded of [disabledBtn, ariaDisabledBtn, noSpringBtn, editableInBtn, wrapperRoleBtn, composerBox, hugeContainer]) {
       root.dispatch('pointerdown', { target: excluded });
@@ -542,33 +545,30 @@ test('cdp.REMOVE_EXPRESSION cleanly unwraps stream chunks without losing text, r
   assert.equal(animSvg.parentNode, null);
 });
 
-test('motionEngine WeakMap ancestor exclusion cache short-circuits repeated 300Hz pointerover walks while staying reactive to class changes', () => {
+test('motionEngine WeakMap ancestor exclusion cache short-circuits repeated 300Hz pointerover walks while staying reactive to data-prism-ignore changes', () => {
   const prevPerf = globalThis.performance;
   let fakeNow = 1000;
   globalThis.performance = { now: () => fakeNow };
 
   try {
-    let parentClassReads = 0;
-    const makeTrackedNode = (cls = '') => {
-      let curCls = cls;
+    let ignoreAttrReads = 0;
+    const makeTrackedNode = (ignored = false) => {
+      let curIgnored = Boolean(ignored);
       const children = [];
       const n = {
         parentElement: null,
         parentNode: null,
-        get className() {
-          return curCls;
-        },
-        set className(v) {
-          curCls = String(v);
+        setIgnored(v) {
+          curIgnored = Boolean(v);
         },
         getAttribute(k) {
-          if (k === 'class') {
-            parentClassReads++;
-            return curCls;
-          }
-          return null;
+          return k === 'data-prism-ignore' && curIgnored ? '1' : null;
         },
-        hasAttribute() {
+        hasAttribute(k) {
+          if (k === 'data-prism-ignore') {
+            ignoreAttrReads++;
+            return curIgnored;
+          }
           return false;
         },
         appendChild(ch) {
@@ -581,39 +581,39 @@ test('motionEngine WeakMap ancestor exclusion cache short-circuits repeated 300H
       return n;
     };
 
-    const rootWrap = makeTrackedNode('conversation-root');
-    const midA = makeTrackedNode('prose-section');
-    const midB = makeTrackedNode('prose-paragraph');
-    const leaf = makeTrackedNode('prose-word');
+    const rootWrap = makeTrackedNode(false);
+    const midA = makeTrackedNode(false);
+    const midB = makeTrackedNode(false);
+    const leaf = makeTrackedNode(false);
     rootWrap.appendChild(midA);
     midA.appendChild(midB);
     midB.appendChild(leaf);
 
     motionEngine.invalidateExclusionCache();
     assert.equal(motionEngine.isThoughtExcluded(leaf), false);
-    const readsFirstCall = parentClassReads;
-    assert.ok(readsFirstCall >= 3);
+    const readsFirstCall = ignoreAttrReads;
+    assert.ok(readsFirstCall >= 4);
 
-    // 50 repeated checks within the same 48ms high-refresh window only inspect leaf's own class (0 ancestor walks)
-    parentClassReads = 0;
+    // 50 repeated checks within the same 48ms high-refresh window only inspect leaf's own data-prism-ignore (0 ancestor walks)
+    ignoreAttrReads = 0;
     for (let i = 0; i < 50; i++) {
       assert.equal(motionEngine.isThoughtExcluded(leaf), false);
     }
-    assert.equal(parentClassReads, 50, 'Ancestors must be served from WeakMap without walking up DOM tree');
+    assert.equal(ignoreAttrReads, 50, 'Ancestors must be served from WeakMap without walking up DOM tree');
 
     // Sibling under cached midB also short-circuits at midB without walking midA / rootWrap
-    const siblingLeaf = makeTrackedNode('prose-code');
+    const siblingLeaf = makeTrackedNode(false);
     midB.appendChild(siblingLeaf);
-    parentClassReads = 0;
+    ignoreAttrReads = 0;
     assert.equal(motionEngine.isThoughtExcluded(siblingLeaf), false);
-    assert.equal(parentClassReads, 2, 'Sibling leaf should stop immediately at cached parent midB');
+    assert.equal(ignoreAttrReads, 2, 'Sibling leaf should stop immediately at cached parent midB');
 
     // Mutating leaf itself or invalidating cache reflects exclusion immediately
-    leaf.className = 'ag-prism-thought-raw-toggle';
+    leaf.setIgnored(true);
     assert.equal(motionEngine.isThoughtExcluded(leaf), true);
 
-    leaf.className = 'prose-word';
-    rootWrap.className = 'ag-prism-thought-overlay';
+    leaf.setIgnored(false);
+    rootWrap.setIgnored(true);
     motionEngine.invalidateExclusionCache();
     assert.equal(motionEngine.isThoughtExcluded(leaf), true);
   } finally {
@@ -1013,16 +1013,14 @@ test('smooth-caret bumpMetricsEpoch invalidates emptyCaretProbeCache and prism-r
   }
 });
 
-test('#257: Velvet stream feathering — Layer A block reveal, Layer B 5-bucket CSS.highlights ink fade (0 DOM split & 0fps idle), and Layer C .ag-prism-thought-chunk CSS', () => {
+test('#257: Velvet stream feathering — Layer A block reveal and Layer B 5-bucket CSS.highlights ink fade (0 DOM split & 0fps idle)', () => {
   const streamMod = require(path.join(ROOT_DIR, 'stream-choreography.js'));
   const cssSrc = fs.readFileSync(path.join(ROOT_DIR, 'style.css'), 'utf8');
 
-  // Verify Layer B & Layer C CSS rules in style.css
+  // Verify Layer B CSS rules in style.css
   for (let i = 0; i < 5; i++) {
     assert.ok(cssSrc.includes(`::highlight(ag-stream-f${i})`), `Missing ::highlight(ag-stream-f${i}) in style.css`);
   }
-  assert.match(cssSrc, /\.ag-prism-thought-chunk\{animation:ag-prism-thought-chunk-in (?:\.32s|320ms) cubic-bezier\(\.22,1,\.36,1\) both;?\}/);
-  assert.match(cssSrc, /@keyframes ag-prism-thought-chunk-in\{0%\{opacity:\.08;?\}68%\{opacity:\.94;?\}100%\{opacity:1;?\}\}/);
 
   const prevDoc = globalThis.document;
   const prevCss = globalThis.CSS;
@@ -1030,10 +1028,14 @@ test('#257: Velvet stream feathering — Layer A block reveal, Layer B 5-bucket 
   const prevPerf = globalThis.performance;
   const prevRaf = globalThis.requestAnimationFrame;
   const prevCaf = globalThis.cancelAnimationFrame;
+  const prevSt = globalThis.setTimeout;
+  const prevCt = globalThis.clearTimeout;
 
   let nowMs = 1000;
   let nextRafId = 1;
+  let nextTimerId = 1;
   const rafMap = new Map();
+  const timerMap = new Map();
   const highlightMap = new Map();
 
   class MockHighlight extends Set {}
@@ -1140,6 +1142,14 @@ test('#257: Velvet stream feathering — Layer A block reveal, Layer B 5-bucket 
     globalThis.cancelAnimationFrame = (id) => {
       rafMap.delete(id);
     };
+    globalThis.setTimeout = (cb, ms = 0) => {
+      const id = nextTimerId++;
+      timerMap.set(id, { cb, dueAt: nowMs + Math.max(0, Number(ms) || 0) });
+      return id;
+    };
+    globalThis.clearTimeout = (id) => {
+      timerMap.delete(id);
+    };
     globalThis.document = {
       documentElement: html,
       body,
@@ -1213,8 +1223,15 @@ test('#257: Velvet stream feathering — Layer A block reveal, Layer B 5-bucket 
     // 3. Step through all 5 buckets (f0 -> f1 -> f2 -> f3 -> f4) and graduate cleanly to 0fps at >= 300ms
     const stepAt = (ts) => {
       nowMs = ts;
+      for (const [tid, entry] of [...timerMap.entries()]) {
+        if (entry.dueAt <= ts) {
+          timerMap.delete(tid);
+          entry.cb();
+        }
+      }
       const fn = [...rafMap.values()][0];
       rafMap.clear();
+      assert.equal(typeof fn, 'function', `Expected scheduled fade step rAF at ts=${ts}`);
       fn(ts);
       return ctl.getHighlightFadeState();
     };
@@ -1264,6 +1281,8 @@ test('#257: Velvet stream feathering — Layer A block reveal, Layer B 5-bucket 
     globalThis.performance = prevPerf;
     globalThis.requestAnimationFrame = prevRaf;
     globalThis.cancelAnimationFrame = prevCaf;
+    globalThis.setTimeout = prevSt;
+    globalThis.clearTimeout = prevCt;
   }
 });
 

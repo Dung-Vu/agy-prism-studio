@@ -22,19 +22,17 @@
 ## Tính năng chính
 
 - **4 giao diện Sáng / Tối**: Obsidian Dark, Warm Charcoal, Daylight Crystal và Warm Alabaster, tự động theo chế độ sáng/tối của Antigravity.
-- **Song ngữ Việt – Anh (`vi + en`)**: Giao diện cài đặt và Việt hóa ứng dụng Antigravity + Swarm (`Ch4` / `Ch4.5`), hỗ trợ khôi phục nguyên bản tiếng Anh khi tắt.
-- **Kiến trúc 17 kênh nạp theo nhu cầu (`Ch2–Ch17`)**: Tính năng tắt tiêu tốn `0 B` (không biên dịch, không nạp, không chiếm RAM), gồm:
+- **Song ngữ Việt – Anh (`vi + en`)**: Giao diện cài đặt và bảng điều khiển AGY Prism Studio hỗ trợ tiếng Việt (mặc định) và tiếng Anh.
+- **Kiến trúc 15 kênh nạp theo nhu cầu (`Ch2–Ch3`, `Ch6–Ch18`)**: Tính năng tắt tiêu tốn `0 B` (không biên dịch, không nạp, không chiếm RAM), gồm:
   - Omni File Viewer & trình duyệt cạnh (`Ch2`)
   - Chat Mode / Sidebar Studio (`Ch3`)
-  - Việt hóa giao diện & Swarm (`Ch4`, `Ch4.5`)
-  - Dịch suy nghĩ theo luồng — Dịch máy hoặc AI OpenAI-compatible (`Ch5`)
   - Xem Inline Diff trực tiếp trong hội thoại (`Ch6`)
   - Hình nền tĩnh / video cục bộ (`Ch7`)
   - Bảng chọn mô hình tuần hoàn 2D mặc định & chế độ phím 3D (`Ch8`)
   - Bảng điều khiển Cài đặt (`Ch9`)
   - Linh vật pixel (`Ch10`) & Gợi ý prompt (`Ch11`)
   - Bảng tổng quan Home Studio (`Ch12`), Ống ngữ cảnh 512K & Quota 5h/tuần (`Ch13`)
-  - Thanh trượt mức suy luận (`Ch14`), Nâng cấp bàn làm việc (`Ch15`), Menu chuột phải `/btw` (`Ch16`) và Phân vùng dự án 3 cấp (`Ch17`).
+  - Thanh trượt mức suy luận (`Ch14`), Nâng cấp bàn làm việc (`Ch15`), Menu chuột phải `/btw` (`Ch16`), Phân vùng dự án 3 cấp (`Ch17`) và Bộ hiệu ứng Matrix Ripple / Horizon Glow (`Ch18`).
 - **Tối ưu hiệu năng & bảo mật cục bộ**: 0 dependency npm chạy thực tế, không chỉnh sửa `app.asar` hay cơ sở dữ liệu `.db` của Antigravity, HTTP cục bộ chỉ mở trên `127.0.0.1`.
 
 ---
@@ -54,11 +52,17 @@ cd agy-prism-studio
 # 1. Đồng bộ plugin cục bộ và khởi chạy daemon nền
 npm run install:plugin
 
-# 2. Kiểm tra trạng thái cài đặt và daemon
+# 2. Kiểm tra trạng thái cài đặt, phiên bản, watcher & daemon (JSON)
 node tools/install-plugin.cjs --status
+
+# 3. Gỡ cài đặt (mặc định bảo toàn config/custom.css/wallpapers; thêm --purge-data để xóa sạch cấu hình & dữ liệu phụ trợ)
+node tools/install-plugin.cjs --uninstall
+node tools/install-plugin.cjs --uninstall --purge-data
 ```
 
-Mở **Cài đặt → Giao diện → AGY Prism Studio** trong Antigravity để tùy chỉnh.
+> Trình cài độc lập Windows (`agy-prism-studio-installer.exe`) và macOS (`AGY Prism Studio.app/Contents/MacOS/AGY Prism Studio`) hỗ trợ các cờ tương đương: `--status`, `--uninstall`, `--purge-data`, `--silent`, `--help`.
+
+Mở tab **AGY Prism Studio** ở thanh điều hướng trái trong **Settings** của Antigravity (hoặc **Settings → Appearance → AGY Prism Studio**, hay bấm nút bánh răng trực tiếp trên **Home Studio**) để tùy chỉnh. *(Giao diện gốc của Antigravity giữ nguyên tiếng Anh; bảng điều khiển AGY Prism Studio mặc định tiếng Việt và hỗ trợ đổi `vi / en`.)*
 
 ---
 
@@ -74,7 +78,6 @@ npm run inject                 # Nạp thử một lần qua CDP
 npm run remove                 # Gỡ toàn bộ giao diện tùy biến và khôi phục gốc
 npm run build:installer        # Build trình cài Windows (dist/agy-prism-studio-installer.exe)
 npm run build:macos            # Build app & DMG Universal trên macOS
-npm run build:agy-dock         # Đóng gói gói plugin .zip (dung-vu.agy-prism-studio)
 ```
 
 ---
@@ -91,11 +94,11 @@ agy-prism-studio/
 ├── style.css / ui-runtime.js / settings-panel.js / i18n-*.js
 ├── src/                        # Lõi phân lớp: utils / config / cdp / compat / compiler / channels / runtime / platform / security / daemon
 ├── sidecars/daemon/            # Daemon nền (cập nhật, lưu trữ hội thoại, gomemlimit, addon)
-├── vendor/                     # 17 kênh tính năng nạp theo nhu cầu (Ch2–Ch17)
+├── vendor/                     # Các mô-đun kênh tính năng nạp theo nhu cầu (15 kênh: Ch2–Ch3, Ch6–Ch18)
 ├── installer/                  # Mã nguồn trình cài & watcher native cho Windows (C#) và macOS (Swift)
 ├── scripts/                    # Công cụ build, đồng bộ phiên bản, chạy test & đo hiệu năng
 ├── tools/install-plugin.cjs    # Trình cài đặt & đồng bộ plugin bằng Node CLI
-├── docs/                       # Ma trận tương thích Antigravity & cấu hình mẫu tăng cường bảo mật
+├── docs/                       # Ma trận tương thích Antigravity
 └── test/                       # Bộ test theo miền & test/gates/
 ```
 

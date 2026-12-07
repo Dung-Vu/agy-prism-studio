@@ -1,12 +1,11 @@
 // AGY Prism Studio table-driven Binding RPC dispatcher and unified main-frame context auth guard (Tier 2, composed class)
-import { OMNI_BINDING } from '../../vendor/omni-viewer/omni-server.mjs';
 import { sanitizeSecretText } from '../../sidecars/daemon/redact.mjs';
 import {
   METRICS_BINDING,
   REPO_BINDING,
-  THOUGHT_BINDING,
   USAGE_BINDING,
   INLINE_DIFF_BINDING,
+  OMNI_BINDING,
   SIDEBAR_BINDING,
   WALLPAPER_BINDING,
   SUGGESTER_BINDING,
@@ -149,6 +148,10 @@ async function handleSettingBinding(rpc, entry, payload, executionContextId) {
       await deliverPeriodicPickerFullToEntry(rpc.channelOrchestrator, entry, executionContextId);
       return;
     }
+    if (parsed.action === 'request-mascot-stage') {
+      await rpc.channelOrchestrator.deliverMascotStageToEntry(entry, executionContextId);
+      return;
+    }
     const updated =
       parsed.action === 'patch-batch' && parsed.entries && typeof parsed.entries === 'object'
         ? rpc.channelOrchestrator.updateConfigBatch(parsed.entries)
@@ -187,7 +190,9 @@ async function handleRepoBinding(rpc, entry, payload, executionContextId) {
   }
   if (inputPayload.version === undefined && typeof parsed?.input === 'string') inputPayload.version = parsed.input;
 
-  const result = await rpc.invokeExecuteRepoAction({ ...inputPayload, action });
+  const result = action === 'request-mascot-stage'
+    ? await rpc.channelOrchestrator.deliverMascotStageToEntry(entry, executionContextId)
+    : await rpc.invokeExecuteRepoAction({ ...inputPayload, action });
   if (reqId !== null && checkCtx()) {
     const safeId = Number(reqId) | 0;
     const payloadExpr = formatJsonArgForEval(result);
@@ -237,152 +242,6 @@ async function handleMetricsBinding(rpc, entry, payload, executionContextId) {
   await sendFireAndForgetEval(entry.session, expr, executionContextId);
 }
 
-async function handleThoughtBinding(rpc, entry, payload, executionContextId) {
-  const checkCtx = makeHostGuard(entry, executionContextId);
-  if (!checkCtx() || typeof payload !== 'string' || payload.length > 131072) return;
-  let parsed;
-  try { parsed = JSON.parse(payload); } catch { return; }
-  const reqId = parsed && Number.isSafeInteger(parsed.id) ? parsed.id : null;
-  if (reqId === null) return;
-  const input = parsed?.input && typeof parsed.input === 'object' ? parsed.input : {};
-  const action = parsed?.action || input.action || 'get-config';
-
-  let result;
-  try {
-    const svc = await rpc.channelOrchestrator.ensureThoughtService();
-    if (action === 'get-config') {
-      result = svc.getSanitizedConfig();
-    } else if (action === 'save-config') {
-      result = svc.saveConfig(input);
-    } else if (action === 'get-cache') {
-      if (typeof svc._ensureCacheLoadedAsync === 'function') await svc._ensureCacheLoadedAsync();
-      result = svc.getWarmCacheSnapshot(
-        Number(input.limit) > 0 ? Number(input.limit) : 40,
-        Number(input.maxChars) > 0 ? Number(input.maxChars) : 80000
-      );
-    } else if (action === 'cache-stats') {
-      if (typeof svc._ensureCacheLoadedAsync === 'function') await svc._ensureCacheLoadedAsync();
-      result = svc.getCacheStats();
-    } else if (action === 'clear-cache') {
-      result = svc.clearCache();
-    } else if (action === 'cancel-translate') {
-      result = svc.cancelPending(
-        input.requestId !== undefined || input.key !== undefined ? input : parsed?.requestId ?? parsed?.key ?? input
-      );
-    } else if (action === 'fetch-models') {
-      result = await svc.fetchModels(input);
-    } else if (action === 'test-connection') {
-      result = await svc.testConnection(input);
-    } else if (action === 'diagnose') {
-      result = typeof svc.diagnose === 'function' ? await svc.diagnose(input) : { ok: false, error: 'diagnose_not_supported' };
-    } else if (action === 'translate-stream') {
-      const THOUGHT_STREAM_FRAME_MS = 56;
-      let lastSent = '';
-      let pendingPartial = null;
-      let sendingPartial = false;
-      let lastFrameAt = 0;
-      let frameTimer = null;
-      let streamDone = false;
-      const clearFrameTimer = () => {
-        if (frameTimer !== null) {
-          rpc._clearTimeout(frameTimer);
-          frameTimer = null;
-        }
-      };
-      const scheduleFlushPartial = () => {
-        if (streamDone || sendingPartial || pendingPartial === null || !checkCtx()) return;
-        const elapsed = lastFrameAt > 0 ? rpc._now() - lastFrameAt : THOUGHT_STREAM_FRAME_MS;
-        if (elapsed >= THOUGHT_STREAM_FRAME_MS) {
-          clearFrameTimer();
-          void flushPartial();
-          return;
-        }
-        if (frameTimer === null) {
-          frameTimer = rpc._setTimeout(() => {
-            frameTimer = null;
-            if (!streamDone && pendingPartial !== null) void flushPartial();
-          }, THOUGHT_STREAM_FRAME_MS - elapsed);
-          frameTimer?.unref?.();
-        }
-      };
-      const flushPartial = async () => {
-        if (sendingPartial) return;
-        sendingPartial = true;
-        try {
-          while (pendingPartial !== null) {
-            if (streamDone || !checkCtx()) { pendingPartial = null; break; }
-            const target = pendingPartial;
-            pendingPartial = null;
-            if (target === lastSent) continue;
-            const frame = lastSent.length > 0 && target.startsWith(lastSent) ? { a: target.slice(lastSent.length), o: lastSent.length } : target;
-            const safeId = Number(reqId) | 0;
-            const chunkExpr = `window.__agPrismThoughtOnChunk && window.__agPrismThoughtOnChunk(${safeId}, ${serializeJsonForEval(frame)})`;
-            try {
-              await sendFireAndForgetEval(entry.session, chunkExpr, executionContextId, 0, { rethrow: true });
-              lastSent = target;
-              lastFrameAt = rpc._now();
-            } catch {
-              lastSent = '';
-            }
-            if (pendingPartial !== null && !streamDone && rpc._now() - lastFrameAt < THOUGHT_STREAM_FRAME_MS) {
-              break;
-            }
-          }
-        } finally {
-          sendingPartial = false;
-          if (!streamDone && pendingPartial !== null) scheduleFlushPartial();
-        }
-      };
-      try {
-        result = await svc.translateThought({
-          text: input.text || '',
-          mode: input.mode || 'ai',
-          priority: Number(input.priority || 0),
-          requestId: input.requestId ? String(input.requestId) : '',
-          force: Boolean(input.force),
-          bypassCache: Boolean(input.bypassCache),
-          targetLang: input.targetLang || input.lang || '',
-          onPartial: (partialText) => {
-            if (streamDone || !checkCtx()) return;
-            pendingPartial = String(partialText || '');
-            scheduleFlushPartial();
-          },
-        });
-      } finally {
-        streamDone = true;
-        pendingPartial = null;
-        clearFrameTimer();
-      }
-    } else {
-      result = { ok: false, error: `Unknown thought action: ${action}` };
-    }
-  } catch (err) {
-    result = { ok: false, error: sanitizeSecretText(err?.message || err) };
-  }
-
-  if (checkCtx()) {
-    const safeId = Number(reqId) | 0;
-    const payloadExpr = formatJsonArgForEval(result);
-    const resolveExpr = `window.__agPrismThoughtResolve && window.__agPrismThoughtResolve(${safeId}, ${payloadExpr})`;
-    await sendFireAndForgetEval(entry.session, resolveExpr, executionContextId);
-  }
-  if (action === 'save-config' && result && result.ok) {
-    const selfNotifyExpr = '(() => { try { window.__agPrismSuggesterSettingsUi?.reloadProfiles?.(); } catch {} try { window.__agPrismSuggester?.sync?.(); } catch {} })()';
-    const peerNotifyExpr = "(() => { try { window.__agPrismSuggesterSettingsUi?.reloadProfiles?.(); } catch {} try { window.__agPrismSuggester?.sync?.(); } catch {} try { const sec = document.getElementById?.('ag-cs-settings-sec') || document.getElementById?.('ag-prism-settings-sec'); sec?.__prismThoughtUiHandle?.reloadConfig?.(); } catch {} })()";
-    const notifyTasks = [];
-    if (checkCtx()) {
-      notifyTasks.push(sendFireAndForgetEval(entry.session, selfNotifyExpr, executionContextId, 2000));
-    }
-    for (const other of rpc.sessionRegistry.sessions.values()) {
-      if (!other || other === entry) continue;
-      const target = resolveTrustedBroadcastContextId(other);
-      if (!target.ok) continue;
-      notifyTasks.push(sendFireAndForgetEval(other.session, peerNotifyExpr, target.contextId, 2000));
-    }
-    if (notifyTasks.length > 0) await Promise.allSettled(notifyTasks);
-  }
-}
-
 async function handleUsageBinding(rpc, entry, payload, executionContextId) {
   const checkCtx = makeHostGuard(entry, executionContextId);
   if (!checkCtx() || typeof payload !== 'string' || payload.length > 65536) return;
@@ -391,24 +250,24 @@ async function handleUsageBinding(rpc, entry, payload, executionContextId) {
   const reqId = parsed && Number.isSafeInteger(parsed.id) ? parsed.id : null;
   if (reqId === null) return;
   const tel = rpc.telemetrySubsystem;
-  tel.beginActivity();
   let result;
-  try {
-    const reqScopeKey = typeof parsed.scopeKey === 'string' && parsed.scopeKey.trim() ? parsed.scopeKey.trim() : '';
-    result = await tel.fetchUsageRollupBatch(parsed.items, {
-      action: parsed.action || 'fetch-batch',
-      includeSummaries: Boolean(parsed.includeSummaries),
-      entry,
-      ...(reqScopeKey ? { scopeKey: reqScopeKey } : {}),
-    });
-  } catch (err) {
-    result = { ok: false, error: sanitizeSecretText(err?.message || err), records: [] };
-  } finally {
-    tel.endActivity();
+  if (!tel._customMetricsProvider && tel.isDisabled?.()) {
+    tel.releaseIdle?.(true);
+    result = { ok: false, disabled: true, records: [] };
+  } else {
+    tel.beginActivity();
+    try {
+      const reqScopeKey = typeof parsed.scopeKey === 'string' && parsed.scopeKey.trim() ? parsed.scopeKey.trim() : '';
+      result = await tel.fetchUsageRollupBatch(parsed.items, { action: parsed.action || 'fetch-batch', includeSummaries: Boolean(parsed.includeSummaries), entry, ...(reqScopeKey ? { scopeKey: reqScopeKey } : {}) });
+    } catch (err) {
+      result = { ok: false, error: sanitizeSecretText(err?.message || err), records: [] };
+    } finally {
+      tel.endActivity();
+      if (!tel._customMetricsProvider && tel.isDisabled?.() && tel._telemetryInFlight === 0) tel.releaseIdle?.(true);
+    }
   }
   if (checkCtx()) {
-    const safeId = Number(reqId) | 0;
-    const resolveExpr = `window.__agPrismUsageResolve && window.__agPrismUsageResolve(${safeId}, ${formatJsonArgForEval(result)})`;
+    const resolveExpr = `window.__agPrismUsageResolve && window.__agPrismUsageResolve(${Number(reqId) | 0}, ${formatJsonArgForEval(result)})`;
     await sendFireAndForgetEval(entry.session, resolveExpr, executionContextId);
   }
 }
@@ -500,9 +359,16 @@ async function handleSidebarBinding(rpc, entry, payload, executionContextId) {
       strictContextType: true,
     });
   if (!checkHost()) return;
-  const cdp = rpc.getCdp();
-  if (cdp?.readConfig?.()?.sidebarStudio !== 'on') {
-    return { ok: false, error: 'Chat Beta is disabled' };
+  const disabledErr = { ok: false, error: 'Chat Beta is disabled' };
+  if (rpc.getCdp()?.readConfig?.()?.sidebarStudio !== 'on') {
+    const idMatch = typeof payload === 'string' && payload.length <= 128 * 1024 ? /^\s*\{\s*"id"\s*:\s*([1-9]\d{0,9})\b/.exec(payload) : null;
+    if (idMatch && checkHost()) {
+      const safeId = serializeJsonForEval(Number(idMatch[1]));
+      const disabledReply = { ok: false, disabled: true, error: { code: 'CAPABILITY_UNAVAILABLE', message: 'Sidebar Studio disabled', retryable: false } };
+      const resolveExpr = `(() => { const r = ${formatJsonArgForEval(disabledReply)}; const b = window.__agPrismSidebarBridge; if (b && typeof b.resolve === 'function') b.resolve(${safeId}, r); if (typeof window.__agPrismSidebarResolve === 'function' && (!b || window.__agPrismSidebarResolve !== b.resolve)) window.__agPrismSidebarResolve(${safeId}, r); })()`;
+      await sendFireAndForgetEval(entry.session, resolveExpr, executionContextId);
+    }
+    return disabledErr;
   }
   if (typeof payload !== 'string') return;
   const SIDEBAR_MAX_PAYLOAD_BYTES = 12 * 1024 * 1024;
@@ -514,7 +380,14 @@ async function handleSidebarBinding(rpc, entry, payload, executionContextId) {
   if (!parsed || typeof parsed !== 'object' || !Number.isSafeInteger(parsed.id) || parsed.id < 1) return;
   if (parsed.action !== 'import-spark-file' && payloadBytes > 128 * 1024) return;
   const { id, input: _transportCopy, ...request } = parsed;
+  const action = typeof parsed.action === 'string' ? parsed.action : '';
   const safeId = serializeJsonForEval(Math.trunc(Number(id)));
+  const disabledResult = {
+    ok: false,
+    disabled: true,
+    action,
+    error: { code: 'CAPABILITY_UNAVAILABLE', message: 'Sidebar Studio disabled', retryable: false },
+  };
   const unavailable = {
     ok: false,
     error: { code: 'CAPABILITY_UNAVAILABLE', message: 'Sidebar Studio service unavailable', retryable: true },
@@ -526,7 +399,7 @@ async function handleSidebarBinding(rpc, entry, payload, executionContextId) {
       if (!checkHost()) return;
       if (typeof svc?.handleRpc === 'function') result = await svc.handleRpc(request);
     } else {
-      result = { ok: false, error: 'Chat Beta is disabled' };
+      result = disabledResult;
     }
   } catch {}
   if (checkHost()) {
@@ -680,12 +553,10 @@ async function handleSuggesterBinding(rpc, entry, payload, executionContextId) {
     const applyStmt = syncConfig
       ? `try { window.__agPrismSuggester?.applyConfig?.(${serializeJsonForEval(syncConfig)}, ${serializeJsonForEval(syncBackend)}); } catch {}`
       : '';
-    const thoughtReloadStmt =
-      "try { const sec = document.getElementById?.('ag-cs-settings-sec') || document.getElementById?.('ag-prism-settings-sec'); sec?.__prismThoughtUiHandle?.reloadConfig?.(); } catch {}";
-    const selfSyncExpr = `(() => { ${thoughtReloadStmt} ${applyStmt} })()`;
-    const peerSyncExpr = `(() => { ${applyStmt} try { window.__agPrismSuggesterSettingsUi?.reloadProfiles?.(); } catch {} ${thoughtReloadStmt} })()`;
+    const selfSyncExpr = applyStmt ? `(() => { ${applyStmt} })()` : '';
+    const peerSyncExpr = `(() => { ${applyStmt} try { window.__agPrismSuggesterSettingsUi?.reloadProfiles?.(); } catch {} })()`;
     const broadcastTasks = [];
-    if (checkCtx()) {
+    if (checkCtx() && selfSyncExpr) {
       broadcastTasks.push(sendFireAndForgetEval(entry.session, selfSyncExpr, executionContextId, 2000));
     }
     for (const other of rpc.sessionRegistry.sessions.values()) {
@@ -705,7 +576,6 @@ const dispatchProjectPartitionsBinding = (rpc, entry, payload, ctxId) => handleP
 const STATIC_BINDING_TABLE = Object.freeze({
   [REPO_BINDING]: handleRepoBinding,
   [METRICS_BINDING]: handleMetricsBinding,
-  [THOUGHT_BINDING]: handleThoughtBinding,
   [USAGE_BINDING]: handleUsageBinding,
   [INLINE_DIFF_BINDING]: handleInlineDiffBinding,
   [OMNI_BINDING]: handleOmniBinding,
@@ -717,7 +587,7 @@ const STATIC_BINDING_TABLE = Object.freeze({
 
 export class RpcDispatcher {
   constructor(opts = {}) {
-    const { getCdp = () => null, sessionRegistry = null, channelOrchestrator = null, telemetrySubsystem = null, updateStorageSubsystem = null, invokeExecuteRepoAction = null, invokeBroadcastConfigRefresh = null, invokeEnsureMainFrameId = null, clock = null } = opts;
+    const { getCdp = () => null, sessionRegistry = null, channelOrchestrator = null, telemetrySubsystem = null, updateStorageSubsystem = null, invokeExecuteRepoAction = null, invokeBroadcastConfigRefresh = null, invokeEnsureMainFrameId = null } = opts;
     this._getCdp = getCdp;
     this.sessionRegistry = sessionRegistry;
     this.channelOrchestrator = channelOrchestrator;
@@ -726,9 +596,6 @@ export class RpcDispatcher {
     this._invokeExecuteRepoAction = invokeExecuteRepoAction;
     this._invokeBroadcastConfigRefresh = invokeBroadcastConfigRefresh;
     this._invokeEnsureMainFrameId = invokeEnsureMainFrameId;
-    this._now = typeof clock?.now === 'function' ? clock.now : Date.now;
-    this._setTimeout = typeof clock?.setTimeout === 'function' ? clock.setTimeout : setTimeout;
-    this._clearTimeout = typeof clock?.clearTimeout === 'function' ? clock.clearTimeout : clearTimeout;
   }
 
   getCdp() { return this._getCdp(); }

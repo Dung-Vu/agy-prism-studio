@@ -72,7 +72,23 @@
     var badgeTm = 0, lockTm = 0, resizeRaf = 0, pendOpenOff = null, pendVerifyTm = 0;
     var themeObs = null, liveModelMgr = null, rmMql = null, rmHandler = null;
     var cachedW = (rt && Number(rt.innerWidth)) || 1024, cachedH = (rt && Number(rt.innerHeight)) || 800;
-    var dLs = [], rLs = [];
+    var dLs = [], rLs = [], moveBound = false;
+    var BADGE_CLICK_SEL = 'button,[role="button"],[role="menuitem"],[role="option"],[role="listbox"],[role="menu"],[role="combobox"],[data-testid="model-selector-trigger"],[data-testid="model-selector-panel"],[data-testid="conversation-row-sidebar"],[data-testid="conversation-list-sidebar"]';
+    var BADGE_IGNORE_SEL = '[data-markdown-root],pre,code,[contenteditable="true"],textarea,input';
+
+    function setMoveListening(on) {
+      if (!doc) return;
+      if (on && !moveBound && isFn(doc.addEventListener)) { doc.addEventListener('pointermove', onMove, true); moveBound = true; }
+      else if (!on && moveBound && isFn(doc.removeEventListener)) { doc.removeEventListener('pointermove', onMove, true); moveBound = false; }
+    }
+    function isBadgeSyncClickTarget(tgt) {
+      if (!tgt) return false;
+      if (isFn(tgt.closest)) {
+        if (tgt.closest(BADGE_IGNORE_SEL)) return false;
+        if (tgt.closest(BADGE_CLICK_SEL)) return true;
+      }
+      return Boolean(br && isFn(br.matchModelTriggerButton) && br.matchModelTriggerButton(tgt, rt, doc));
+    }
 
     function onD(t, fn, cap) { if (doc && doc.addEventListener) { doc.addEventListener(t, fn, Boolean(cap)); dLs.push([t, fn, Boolean(cap)]); } }
     function onR(t, fn, cap) { if (rt && rt.addEventListener) { rt.addEventListener(t, fn, Boolean(cap)); rLs.push([t, fn, Boolean(cap)]); } }
@@ -357,6 +373,7 @@
         if (p.ring && p.ring.el) sty.safeRemove(p.ring.el);
         hold = null;
       }
+      setMoveListening(false);
       ringOn = false;
       if (chk && doc && doc.querySelectorAll) {
         var rs = doc.querySelectorAll('.ag-pp-hold-ring');
@@ -431,6 +448,7 @@
         sx: sx, sy: sy0, lx: sx, ly: sy0, drifted: false, longP: false, ring: null, rTm: 0, oTm: 0,
       };
       hold = st;
+      setMoveListening(true);
       st.rTm = setT(function () {
         if (hold !== st || dead || isLock(trig)) { cancelHold(false); return; }
         st.rTm = 0;
@@ -500,7 +518,7 @@
         if (Date.now() > trailMs) { trailMs = 0; trailBtn = null; }
         else if (ev && sy.isIn(trailBtn, tgt)) { sy.stopEv(ev); if (ev.type === 'click') { trailMs = 0; trailBtn = null; } return; }
       }
-      if (!supMs) { if (ev && ev.type === 'click' && !view) scheduleBadgeSync(60); return; }
+      if (!supMs) { if (ev && ev.type === 'click' && !view && isBadgeSyncClickTarget(tgt)) scheduleBadgeSync(60); return; }
       if (Date.now() > supMs) { supMs = 0; supBtn = null; return; }
       if (ev && view && sy.isIn(view.rootEl, tgt)) return;
       sy.stopEv(ev);
@@ -585,7 +603,7 @@
       if (!doc || !doc.documentElement) return;
       doc.documentElement.setAttribute(sty.ROOT_MARKER_ATTR, '1'); sty.ensureStyles(doc);
       onD('pointerdown', onDown, true); onD('mousedown', onMouseDown, true);
-      onD('pointermove', onMove, true); onD('pointerup', onUp, true);
+      onD('pointerup', onUp, true);
       onD('pointercancel', onCancel, true); onD('contextmenu', onCancel, true);
       onD('mouseup', onSupClick, true); onD('click', onSupClick, true);
       onD('keydown', onKey, true); onR('resize', onResize, false);
@@ -601,7 +619,7 @@
       if (themeObs) { try { themeObs.disconnect(); } catch (e) {} themeObs = null; }
       if (rmMql && rmHandler && isFn(rmMql.removeEventListener)) { try { rmMql.removeEventListener('change', rmHandler); } catch (e2) {} }
       rmMql = null; rmHandler = null; supMs = 0; supBtn = null; trailMs = 0; trailBtn = null;
-      close(true); unbind(); sty.invalidateComputedThemeCache(doc);
+      close(true); setMoveListening(false); unbind(); sty.invalidateComputedThemeCache(doc);
       if (sty.cleanupUiResiduals) sty.cleanupUiResiduals(doc);
     }
 

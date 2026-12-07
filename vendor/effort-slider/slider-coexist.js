@@ -146,13 +146,15 @@
     if (typeof BaseMO !== 'function') return null;
     return function TMO(cb) {
       const subId = 'effort-slider-' + ++tmoSeq;
-      let tm = null, closeTm = null, lastAt = 0, q = [], disc = false, wasOpen = false, curTrig = null, unBus = null;
+      let tm = null, closeTm = null, lastAt = 0, q = [], disc = false, wasOpen = false, curTrig = null, unBus = null, trigMo = null;
       const syncTrig = () => {
         if (disc) return;
         const tr = qs(doc, TR_SEL);
         if (!tr || tr === curTrig) return;
+        if (trigMo) { try { trigMo.disconnect(); } catch {} }
+        else { trigMo = new BaseMO(onRecords); }
         curTrig = tr;
-        try { inner.observe(tr, { characterData: true, subtree: true }); } catch {}
+        try { trigMo.observe(tr, { characterData: true, subtree: true }); } catch {}
       };
       const flush = (fSync) => {
         tm = null;
@@ -181,8 +183,10 @@
       const onRecords = (recs) => {
         if (disc) return;
         stats.rawMutations += 1;
+        const touched = touchesModel(recs, new Map());
+        if (!wasOpen && !touched) { stats.skippedIrrelevant += 1; return; }
         const open = isMenu(doc), closed = wasOpen && !open;
-        if (!closed && !touchesModel(recs, new Map())) { stats.skippedIrrelevant += 1; return; }
+        if (!closed && !touched) { stats.skippedIrrelevant += 1; return; }
         if (Array.isArray(recs)) for (let i = 0; i < recs.length && q.length < 48; i++) q.push(recs[i]);
         const el = Date.now() - lastAt, wMs = open ? MENU_THROTTLE_MS : THROTTLE_MS;
         let subAdded = false;
@@ -210,6 +214,7 @@
       const wrap = {
         observe(t, o) {
           disc = false;
+          wasOpen = isMenu(doc);
           const normOpts = t === doc?.body && o?.characterData ? { ...o, characterData: false } : o;
           const bus = doc?.defaultView?.__agDomBus || doc?.defaultView?.__agPrismDomBus;
           if (t === doc?.body && typeof bus?.subscribe === 'function') {
@@ -237,6 +242,7 @@
           if (tm !== null) { clearTimeout(tm); tm = null; }
           if (closeTm !== null) { clearTimeout(closeTm); closeTm = null; }
           if (unBus) { try { unBus(); } catch {} unBus = null; }
+          if (trigMo) { try { trigMo.disconnect(); } catch {} trigMo = null; }
           curTrig = null;
           q = [];
           return inner.disconnect();

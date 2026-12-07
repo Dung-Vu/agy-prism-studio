@@ -9,7 +9,6 @@ const require = createRequire(import.meta.url);
 const ROOT = path.resolve(import.meta.dirname, '..');
 const cdp = require(path.join(ROOT, 'cdp.js'));
 const ctxMenuMod = require(path.join(ROOT, 'context-menu-btw.js'));
-const i18nRuntime = require(path.join(ROOT, 'vendor', 'host-i18n', 'host-i18n-runtime.js'));
 
 function checkBalancedBraces(css) {
   let depth = 0;
@@ -843,59 +842,6 @@ test('v1.0.7-beta.2 Task 6 (/btw context menu capture phase): beats host #root s
     ctl.destroy();
     assert.equal(docCap.length, 0, 'destroy() must remove capture-phase contextmenu listener');
   }
-});
-
-test('v1.0.7-beta.2 Task 7 (Issue #18 Layer A): vendor/host-i18n/vi.json covers all 6 builtin Swarm host strings, preserves Swarm, and restores losslessly', () => {
-  const dict = JSON.parse(fs.readFileSync(path.join(ROOT, 'vendor', 'host-i18n', 'vi.json'), 'utf8'));
-  const expectedKeys = [
-    'Unlock the power of agent swarms.',
-    "Live view of the native swarm board, roster and @mention graph for the current conversation's swarm.",
-    "(Preview & Quota Heavy) Run a swarm: several agents working in parallel on one task, each in its own conversation, collaborating through a shared message board. Use when the work splits into pieces that can be done at the same time, or when a second pair of eyes should check the first pair's work.",
-    "What the coordinator writes so the Swarm UI's Overview can show the swarm's goal, its groups of work and a screenshot timeline. Load it before you brief and add the first workers to a swarm.",
-    'ONLY for the native-swarm worker whose brief says it is the monitor. On a timer, it checks whether the whole swarm has stalled and calls on the one member who can unstick it. Coordinators and other workers: do not load this.',
-    "ONLY for the native-swarm worker whose brief says it is the narrator. It watches the board and keeps the facts behind the user's Overview (view.json) current. Coordinators and other workers: do not load this.",
-  ];
-  for (const key of expectedKeys) {
-    const val = dict.exact[key];
-    assert.equal(typeof val, 'string', `Missing Swarm host-i18n key: ${key}`);
-    assert.ok(/swarm/i.test(val), `Translation must preserve "Swarm": ${val}`);
-    assert.equal(/[\u4e00-\u9fff]/.test(val), false, `Vietnamese translation must contain 0 CJK text: ${val}`);
-    assert.notEqual(val, key, `Vietnamese translation must translate key: ${key}`);
-  }
-  assert.ok(typeof i18nRuntime.createHostI18nEngine === 'function');
-  const eng = i18nRuntime.createHostI18nEngine(dict);
-  for (const key of expectedKeys) {
-    assert.equal(eng.translate(key), dict.exact[key], `Host i18n engine must translate "${key}"`);
-  }
-});
-
-test('v1.0.7-beta.2 #192 [P2-3]: settings-panel.js remount & inject.js fallback remove expression both purge prism-thought-general-config companion card', () => {
-  const settingsSrc = fs.readFileSync(path.join(ROOT, 'settings-panel.js'), 'utf8');
-  const injectSrc = fs.readFileSync(path.join(ROOT, 'inject.js'), 'utf8');
-  assert.ok(
-    settingsSrc.includes('[data-testid="prism-thought-ai-config"],[data-testid="prism-thought-general-config"]'),
-    'settings-panel.js mountThoughtUiIfReady must clean stale prism-thought-general-config alongside prism-thought-ai-config'
-  );
-  const fbMatch = injectSrc.match(/const FALLBACK_THOUGHT_REMOVE_EXPRESSION\s*=\s*("(?:\\.|[^"\\])*");/);
-  assert.ok(fbMatch, 'inject.js must define FALLBACK_THOUGHT_REMOVE_EXPRESSION');
-  const fbExpr = JSON.parse(fbMatch[1]);
-  assert.ok(
-    fbExpr.includes('prism-thought-general-config'),
-    'inject.js FALLBACK_THOUGHT_REMOVE_EXPRESSION must clean prism-thought-general-config'
-  );
-  const removed = [];
-  const res = vm.runInNewContext(fbExpr, {
-    window: { __agPrismThought: { destroy() {} } },
-    globalThis: {},
-    document: {
-      querySelectorAll(sel) {
-        assert.ok(sel.includes('prism-thought-ai-config') && sel.includes('prism-thought-general-config'));
-        return [{ remove: () => removed.push('ai') }, { remove: () => removed.push('general') }];
-      },
-    },
-  });
-  assert.deepEqual(removed, ['ai', 'general']);
-  assert.equal(res.ok, true);
 });
 
 test('v1.0.7-beta.2 CSS hygiene & Channel 1 payload budget gate', () => {

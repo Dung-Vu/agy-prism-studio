@@ -13,7 +13,7 @@ namespace AgyClaudeStyle
                 "Tùy chọn:\r\n" +
                 "  --silent, -s, /S      Chạy ẩn không mở cửa sổ giao diện\r\n" +
                 "  --uninstall           Gỡ cài đặt AGY Prism Studio và khôi phục giao diện gốc\r\n" +
-                "  --purge-data          Xóa luôn cấu hình, cài đặt dịch suy nghĩ & cache telemetry khi gỡ\r\n" +
+                "  --purge-data          Xóa luôn cấu hình, dữ liệu phụ trợ & cache telemetry khi gỡ\r\n" +
                 "  --status              In trạng thái cài đặt và chạy hiện tại dạng JSON\r\n" +
                 "  --popup               Hiện hộp thoại kết quả sau khi chạy ẩn\r\n" +
                 "  --no-autostart        Bỏ qua lối tắt khởi động và mục registry Gỡ cài đặt\r\n" +
@@ -31,7 +31,7 @@ namespace AgyClaudeStyle
                 "Options:\r\n" +
                 "  --silent, -s, /S      Run silently without the GUI window\r\n" +
                 "  --uninstall           Uninstall AGY Prism Studio and restore the native UI\r\n" +
-                "  --purge-data          Also purge saved configs, thought settings & telemetry cache on uninstall\r\n" +
+                "  --purge-data          Also purge saved configs, sidecar data & telemetry cache on uninstall\r\n" +
                 "  --status              Print current installation and runtime status as JSON\r\n" +
                 "  --popup               Show a result dialog after silent execution\r\n" +
                 "  --no-autostart        Skip startup shortcut and Uninstall registry registration\r\n" +

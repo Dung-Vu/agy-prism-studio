@@ -25,7 +25,7 @@
   const readNowMs = () => (typeof performance !== 'undefined' && performance.now ? performance.now() : Date.now());
 
   const RUNNING_SEL =
-    '[data-testid="input-cancel-button"], [data-testid="stop-button"], [data-testid="cancel-button"], [data-testid="agent-loading"], [data-testid="thinking-collapsible-trigger"][data-op-thought-state="streaming"]';
+    '[data-testid="input-cancel-button"], [data-testid="stop-button"], [data-testid="cancel-button"], [data-testid="agent-loading"]';
   const DECISION_SEL = '[data-testid="interaction-takeover-card"], [data-testid="side-question-panel"]';
   const SUBAGENT_SEL = '[data-testid="subagent-tab-conversation"]';
   const CV_SEL = '[data-testid="conversation-view"]';
@@ -204,16 +204,18 @@
     isWindowFocused,
     extPane = false,
     rippleCore,
+    getRippleCore,
     setAttrIfChanged,
     runGuardedMut,
   }) {
     let convAura = null, preferredView = null, overrideAmbient = null, overrideSpectrum = null;
-    let externalAwaiting = null, externalErrorPending = false, wb = false;
+    let externalAwaiting = null, externalErrorPending = false, wb = false, dynRippleCore = rippleCore || null;
     const WB = 'data-ag-cs-win-blur', PM_A = 'data-ag-cs-perf-mode';
     const PP_OPEN = 'data-ag-pp-open';
     const getHtml = () => getD()?.documentElement || null;
     const ga = (k) => getHtml()?.getAttribute?.(k);
     const rw = () => G.__agPrismRippleWorker || null;
+    const getRC = () => (isF(getRippleCore) ? getRippleCore() : dynRippleCore);
     const getPerfMode = () => String(getHtml()?.dataset?.agCsPerfMode || ga(PM_A) || '').trim().toLowerCase();
     const isPerf = (m = getPerfMode()) => m === 'performance' || m === 'eco';
     const isAB = () => ga(WB) === '1';
@@ -401,11 +403,13 @@
           seatParent.insertBefore(a.host, seatParent.firstChild);
           try { a.ro?.observe(seatParent); } catch {}
           if (!canDeferRelayout) { if (reW > 0 && reH > 0 && a.applySize) a.applySize(reW, reH); else a.relayout?.(); }
+          if (a.glow?.mode === 'none' && getRC()?.mountBrandHorizonGlow) a.upgradeGlow?.();
           a.wasRunning = runRe; a.runStartedAt = runRe ? nowRe : 0; a.decisionHolding = a.unfocusedHold = false;
           a.sleepReason = ''; a.phase = phaseRe; a.phaseAt = nowRe;
           setAttrIfChanged(a.host, 'data-aura-phase', phaseRe); a.wake(!canDeferRelayout);
           return;
         }
+        if (a.glow?.mode === 'none' && getRC()?.mountBrandHorizonGlow) a.upgradeGlow?.();
         const prevPhase = a.phase, nextPhase = advancePhase(readNowMs());
         if (!isAB()) wb = false;
         if (isH()) { a.releaseBacking?.(); return; }
@@ -485,26 +489,26 @@
 
       function mountGlow(p2d, sw) {
         if (sw) { try { state.glow?.dispose?.(true); } catch {} swapCv(); }
-        const wm = rw();
+        const wm = rw(), rc = getRC();
         let g = null;
-        if (wm?.mountManagedGlow) {
+        if (rc && wm?.mountManagedGlow) {
           g = wm.mountManagedGlow({
-            getCanvas: () => glowCanvas, swapCanvas: swapCv, rippleCore, doc: getD() || docRef,
+            getCanvas: () => glowCanvas, swapCanvas: swapCv, rippleCore: rc, doc: getD() || docRef,
             prefer2D: !!p2d, allowWorker: !workerFailed, antialias: false, onContextLost: onLost,
             onFallbackDone: () => { workerFailed = true; if (isDestroyed() || convAura !== state) return; try { state.glow?.dispose?.(); } catch {} mountGlow(0, 1); resyncGlow(); },
             onUpgradeReady: () => { if (!isDestroyed() && convAura === state && !workerFailed && state.glow?.mode === 'webgl2') { mountGlow(0, 1); resyncGlow(); } },
           });
         } else {
           const mk = (u) => {
-            if (!rippleCore?.mountBrandHorizonGlow) return NOOP_GLOW;
-            if (!u) { glowCanvas.addEventListener?.('webglcontextlost', onLost); return rippleCore.mountBrandHorizonGlow(glowCanvas, { width: 0, height: 0 }); }
-            return rippleCore.mountBrandHorizonGlow(glowCanvas, { prefer2D: true, antialias: false, width: 0, height: 0, onContextLost: onLost });
+            if (!rc?.mountBrandHorizonGlow) return NOOP_GLOW;
+            if (!u) { glowCanvas.addEventListener?.('webglcontextlost', onLost); return rc.mountBrandHorizonGlow(glowCanvas, { width: 0, height: 0 }); }
+            return rc.mountBrandHorizonGlow(glowCanvas, { prefer2D: true, antialias: false, width: 0, height: 0, onContextLost: onLost });
           };
           g = mk(p2d);
-          if (rippleCore?.mountBrandHorizonGlow && g?.mode === 'none' && !p2d && !isPerf()) { try { g.dispose?.(true); } catch {} swapCv(); g = mk(1); }
+          if (rc?.mountBrandHorizonGlow && g?.mode === 'none' && !p2d && !isPerf()) { try { g.dispose?.(true); } catch {} swapCv(); g = mk(1); }
         }
         state.glow = g; gLost = false;
-        if (glowCanvas?.style) glowCanvas.style.display = (!rippleCore?.mountBrandHorizonGlow || g?.mode !== 'none') ? '' : 'none';
+        if (glowCanvas?.style) glowCanvas.style.display = (!rc?.mountBrandHorizonGlow || g?.mode !== 'none') ? '' : 'none';
       }
 
       function recoverLost() {
@@ -567,7 +571,7 @@
         const h = parentH > 0 ? M.max(1, M.round(parentH * CONV_AURA_HEIGHT_RATIO)) : 0;
         const pm = getPerfMode(), pmChg = pm !== lastPerfKey, dpr = isPerf(pm) ? 0.4 : CONV_GLOW_SCALE;
         lastPerfKey = pm;
-        if (pmChg && rippleCore?.mountBrandHorizonGlow && (isPerf(pm) ? state.glow?.mode === '2d' : state.glow?.mode === 'none')) { mountGlow(0, 1); drawnOnce = false; }
+        if (pmChg && getRC()?.mountBrandHorizonGlow && (isPerf(pm) ? state.glow?.mode === '2d' : state.glow?.mode === 'none')) { mountGlow(0, 1); drawnOnce = false; }
         const need = bkRel || (w > 0 && h > 0 && !hasCvBuf());
         if (!need && w === state.width && h === state.height && dpr === state.dpr) return;
         state.width = w; state.height = h; state.dpr = dpr;
@@ -603,7 +607,7 @@
         frameWanted = false;
         if (isDestroyed() || convAura !== state) return;
         if (isH()) { releaseBacking(); return; }
-        if (rippleCore?.mountBrandHorizonGlow && state.glow?.mode === 'none') { enterAuraSleep('settled'); return; }
+        if (getRC()?.mountBrandHorizonGlow && state.glow?.mode === 'none') { enterAuraSleep('settled'); return; }
 
         const ambient = resolveAmbient();
         if (ambient <= 0) {
@@ -707,10 +711,29 @@
         else drawNow(readNowMs());
       }
 
+      state.upgradeGlow = () => {
+        const rc = getRC();
+        if (!rc?.mountBrandHorizonGlow || state.glow?.mode !== 'none' || isDestroyed() || convAura !== state || state.parked || !state.host?.isConnected) return false;
+        workerFailed = false; recTries = 0; gLost = false;
+        mountGlow(0, 1);
+        drawnOnce = false; state.sleepReason = '';
+        if (state.width > 0 && state.height > 0) resyncGlow();
+        else { layout(true); wake(true); }
+        return state.glow?.mode !== 'none';
+      };
+      state.detachGlow = () => {
+        if (convAura !== state) return;
+        try { state.glow?.dispose?.(true); } catch {}
+        state.glow = NOOP_GLOW; gLost = false; drawnOnce = false;
+        if (glowCanvas?.style) glowCanvas.style.display = 'none';
+        if (!isWorkerGlow()) { try { glowCanvas.width = glowCanvas.height = 0; } catch {} }
+        enterAuraSleep('settled');
+      };
       state.wake = wake;
       state.releaseBacking = releaseBacking;
       state.relayout = () => { if (!bkRel) state.width = state.height = -1; drawnOnce = false; layout(true); };
       state.refreshTheme = () => {
+        if (state.glow?.mode === 'none' && getRC()?.mountBrandHorizonGlow) state.upgradeGlow();
         state.glow?.invalidate?.();
         if (isH()) return releaseBacking();
         if (bkRel) layout(true);
@@ -856,6 +879,15 @@
       }
     }
 
+    function onRippleEngineAttached(nextCore) {
+      if (nextCore !== undefined) dynRippleCore = nextCore || null;
+      else if (!isF(getRippleCore) && !dynRippleCore && G.__agCsRippleCore) dynRippleCore = G.__agCsRippleCore;
+      return Boolean(convAura?.upgradeGlow?.());
+    }
+    function onRippleEngineDetached() {
+      if (!isF(getRippleCore)) dynRippleCore = null;
+      convAura?.detachGlow?.();
+    }
     function refreshTheme() { convAura?.refreshTheme?.(); }
     function wake(immediate = false) { convAura?.wake?.(immediate); }
     function getInstance() { return convAura; }
@@ -864,6 +896,7 @@
       prime, sync, unmount, wake, setActiveView, getActiveView, triggerStart, triggerLiftoffEbb,
       advancePhase, refreshTheme, setAmbientIntensity, setSpectrumMode, setSemanticState,
       triggerErrorHalted, triggerLongTaskComplete, getInstance,
+      onRippleEngineAttached, onRippleEngineDetached,
     };
   }
 

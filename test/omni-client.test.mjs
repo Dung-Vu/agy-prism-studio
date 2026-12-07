@@ -706,8 +706,8 @@ test('URI decoding, line range parsing, relative path calculation, stable hash &
   assert.equal(omniMod.detectPreviewKind('/media/spec.pdf'), 'pdf');
 });
 
-// ── 2. Native Host Browser Tab Routing (Yields Host `<a href>`, Handles `.ag-prism-thought-overlay a` & Bare Links) ─
-test('yields host-native http(s) <a href> to Antigravity v2.33.0+ router, while routing .ag-prism-thought-overlay links with Ctrl/Cmd inversion & zero .ag-omni-dock', async () => {
+// ── 2. Native Host Browser Tab Routing (Yields Host `<a href>`, Handles `.ag-omni-autolink` Bare Links) ─
+test('yields host-native http(s) <a href> to Antigravity v2.33.0+ router, while routing .ag-omni-autolink links with Ctrl/Cmd inversion & zero .ag-omni-dock', async () => {
   const env = createFakeDomEnvironment();
   const { window, document, FakeEvent, externalOpened } = env;
   const host = mountMockHostRoot(document, { withBrowserCtx: true, withV2: true, overviewOpen: true });
@@ -733,20 +733,18 @@ test('yields host-native http(s) <a href> to Antigravity v2.33.0+ router, while 
   hostLink.textContent = 'Host Native Link';
   resp.appendChild(hostLink);
 
-  // Prism-owned `.ag-prism-thought-overlay` link (no host React `uB()` hook -> handled by Omni!)
-  const thoughtOverlay = document.createElement('div');
-  thoughtOverlay.className = 'ag-prism-thought-overlay';
-  const link = document.createElement('a');
-  link.setAttribute('href', 'https://github.com/org/repo');
-  link.textContent = 'GitHub Repo';
-  thoughtOverlay.appendChild(link);
-  resp.appendChild(thoughtOverlay);
+  // Omni-owned `.ag-omni-autolink` bare URL span (handled by Omni with Ctrl/Cmd inversion!)
+  const link = document.createElement('span');
+  link.className = 'ag-omni-autolink';
+  link.setAttribute('data-omni-url', 'https://github.com/org/repo');
+  link.textContent = 'https://github.com/org/repo';
+  resp.appendChild(link);
 
   const dlLink = document.createElement('a');
   dlLink.setAttribute('href', 'https://example.org/release.zip');
   dlLink.setAttribute('download', 'release.zip');
   dlLink.textContent = 'Download ZIP';
-  thoughtOverlay.appendChild(dlLink);
+  resp.appendChild(dlLink);
 
   mainPane.appendChild(resp);
   document.body.appendChild(auxSplit);
@@ -774,12 +772,12 @@ test('yields host-native http(s) <a href> to Antigravity v2.33.0+ router, while 
   assert.equal(hostCtxEv.defaultPrevented, false, 'Must yield host-native <a href> right-click to official S4a menu');
   assert.equal(document.querySelector('[data-testid="ag-omni-context-menu"]'), null);
 
-  // `<a download>` must NOT be intercepted even inside `.ag-prism-thought-overlay`
+  // `<a download>` must NOT be intercepted
   const dlEv = new FakeEvent('click', { bubbles: true, cancelable: true, button: 0 });
   dlLink.dispatchEvent(dlEv);
   assert.equal(dlEv.defaultPrevented, false);
 
-  // `.ag-prism-thought-overlay` link opens via host React Context `openUrlInBrowserPane` with ZERO `.ag-omni-dock`!
+  // `.ag-omni-autolink` opens via host React Context `openUrlInBrowserPane` with ZERO `.ag-omni-dock`!
   const clickEv1 = new FakeEvent('click', { bubbles: true, cancelable: true, button: 0 });
   link.dispatchEvent(clickEv1);
   await flushMicrotasks();
@@ -804,7 +802,7 @@ test('yields host-native http(s) <a href> to Antigravity v2.33.0+ router, while 
   await flushMicrotasks();
   assert.equal(externalOpened.length, 2);
 
-  link.setAttribute('href', 'https://github.com/org/repo/pulls');
+  link.setAttribute('data-omni-url', 'https://github.com/org/repo/pulls');
   link.dispatchEvent(new FakeEvent('click', { bubbles: true, cancelable: true, button: 0, metaKey: true }));
   await flushMicrotasks();
   assert.equal(host.contextCalls.length, 2);
@@ -898,11 +896,13 @@ test('right-clicking file pills & thought code chips opens native workbench tab,
   pill.textContent = 'intro.mp4';
   document.body.appendChild(pill);
 
-  const thoughtCode = document.createElement('code');
-  thoughtCode.className = 'ag-prism-thought-code';
-  thoughtCode.textContent = 'vendor/omni-viewer/omni-server.mjs#L114';
-  document.body.appendChild(thoughtCode);
-  const tcMeta = omniMod.extractTargetMeta(thoughtCode);
+  const autoFileChip = document.createElement('span');
+  autoFileChip.className = 'ag-omni-autolink';
+  autoFileChip.setAttribute('data-omni-path', 'vendor/omni-viewer/omni-server.mjs');
+  autoFileChip.setAttribute('data-omni-line-start', '114');
+  autoFileChip.textContent = 'vendor/omni-viewer/omni-server.mjs#L114';
+  document.body.appendChild(autoFileChip);
+  const tcMeta = omniMod.extractTargetMeta(autoFileChip);
   assert.equal(tcMeta?.kind, 'file');
   assert.equal(tcMeta?.filePath, 'vendor/omni-viewer/omni-server.mjs');
   assert.equal(tcMeta?.lineStart, 114);
@@ -1046,7 +1046,7 @@ test('CSS.highlights engine highlights bare URLs & paths with ZERO TextNode spli
 });
 
 // ── 5b. Fallback `<span>` Linkifier (Headless Environments Without CSS.highlights) ─
-test('fallback span linkifier works when CSS.highlights is unavailable and strictly skips pre/code/composer/thought-overlay', () => {
+test('fallback span linkifier works when CSS.highlights is unavailable and strictly skips pre/code/composer/external-widget', () => {
   const env = createFakeDomEnvironment({ enableCssHighlights: false });
   const { window, document } = env;
 
@@ -1062,13 +1062,13 @@ test('fallback span linkifier works when CSS.highlights is unavailable and stric
   code.textContent = 'const url = "https://do-not-touch.example.com"; // src/secret/raw.ts';
   pre.appendChild(code);
 
-  const thoughtOverlay = document.createElement('div');
-  thoughtOverlay.className = 'ag-prism-thought-overlay';
-  thoughtOverlay.textContent = 'Translated thought mentioning https://skip-thought.example.com and lib/a.js';
+  const extWidget = document.createElement('div');
+  extWidget.setAttribute('data-agy-hans-ui', '1');
+  extWidget.textContent = 'External widget mentioning https://skip-ext.example.com and lib/a.js';
 
   resp.appendChild(para);
   resp.appendChild(pre);
-  resp.appendChild(thoughtOverlay);
+  resp.appendChild(extWidget);
   document.body.appendChild(resp);
 
   const client = omniMod.createOmniClient({ window, document });
@@ -1082,7 +1082,7 @@ test('fallback span linkifier works when CSS.highlights is unavailable and stric
   assert.equal(autolinks[2].getAttribute('data-omni-path'), 'src/core/engine.ts');
 
   assert.equal(pre.querySelectorAll('.ag-omni-autolink').length, 0);
-  assert.equal(thoughtOverlay.querySelectorAll('.ag-omni-autolink').length, 0);
+  assert.equal(extWidget.querySelectorAll('.ag-omni-autolink').length, 0);
 
   client.sync({ omniModule: 'off' });
   assert.equal(document.querySelectorAll('.ag-omni-autolink').length, 0);
@@ -2010,16 +2010,17 @@ test('auto-preview circuit breaker skips >128KB HTML/SVG via sync hint, resolveP
     assert.ok(notice, 'Top bar must display large-file circuit-breaker notice');
     assert.match(notice.textContent, /128KB/);
 
-    // Verify all 9 locales render valid notice with 0 CJK in non-CJK locales
+    // Verify bilingual (vi + en) locales render distinct valid notice with 0 CJK
     const cjkRe = /[\u3400-\u9FFF\uF900-\uFAFF]/;
-    for (const lang of ['zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'es', 'fr', 'de', 'tr']) {
+    const noticeByLang = new Map();
+    for (const lang of ['vi', 'en']) {
       env1.document.documentElement.setAttribute('data-ag-cs-lang', lang);
       client1.sync({ omniModule: 'on' });
       assert.ok(notice.textContent.includes('128KB'), `${lang} notice must mention 128KB`);
-      if (['en', 'ko', 'es', 'fr', 'de', 'tr'].includes(lang)) {
-        assert.equal(cjkRe.test(notice.textContent), false, `${lang} notice must have 0 CJK chars`);
-      }
+      assert.equal(cjkRe.test(notice.textContent), false, `${lang} notice must have 0 CJK chars`);
+      noticeByLang.set(lang, notice.textContent.trim());
     }
+    assert.notEqual(noticeByLang.get('vi'), noticeByLang.get('en'), 'vi and en large-file notices must be distinct');
 
     // Manual click on Preview button activates iframe even when >128KB
     const switcher1 = layer1.querySelector('[data-testid="ag-omni-aux-switcher"]');

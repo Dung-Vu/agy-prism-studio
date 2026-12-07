@@ -8,7 +8,7 @@
  *     `AUX_PAGE_SIZE`, `getAuxPageCount`, `getAuxPageSlice`, `findAuxPageForId`)
  *   - Honest 2026Q4 public benchmark lookup (`BENCHMARK_2026Q4_DB`, `resolveBenchmarkMetrics`)
  *     that NEVER borrows Carbon or GPT-OSS scores for unknown/unbenchmarked models
- *   - Strict VI/EN bilingual display helpers (host-DOM CJK effort regexes retained for matching)
+ *   - Strict VI/EN bilingual display helpers (VI/EN effort regexes retained for matching)
  *
  * Contract:
  *   globalThis.__agPeriodicModelCatalog = { ... }
@@ -55,9 +55,8 @@
       xhigh: 'Extra',
       max: 'Max',
     };
-    var EFFORT_LABELS_ZH = EFFORT_LABELS;
-    var EFFORT_LABELS_VI = {"off":"Tắt","minimal":"T.thiểu","low":"Thấp","medium":"T.bình","high":"Cao","xhigh":"Rất cao","max":"Tối đa"};
-    var CATALOG_VI = {"grp":{"nonmetal":"Phi kim hoạt động","noble":"Khí hiếm","alkali":"Kim loại kiềm","alkaline":"Kim loại kiềm thổ","metalloid":"Á kim","halogen":"Halogen","post-transition":"Kim loại hậu chuyển tiếp","transition":"Kim loại chuyển tiếp","lanthanoid":"Dãy Lanthanoid","actinoid":"Dãy Actinoid"},"lore":{"1":"Nhóm 1 · Phi kim hoạt động · Suy luận nhanh, thông lượng cao","6":"Nhóm 14 · Nhân Carbon hóa trị 4 · Tổng hợp sâu chủ lực","10":"Nhóm 18 · Khí hiếm · Đa phương thức độ trễ thấp","18":"Nhóm 18 · Khí hiếm · Chính xác cân bằng & tinh tế thị giác"},"radar":{"aa":{"l":"AA v5","v":"AA"},"term":{"l":"TermBench","v":"Term"},"sci":{"l":"HLE-D","v":"K.học"},"swe":{"l":"SWE-Pro","v":"SWE"},"tps":{"l":"Tốc độ","v":"Tốc độ"}},"elSpec":{"1":{"tagline":"Nhóm 1 Phi kim hoạt động · Nhân suy luận nhanh, thông lượng cao","scenes":["Tìm nhanh","512K Đa luồng","Độ trễ thấp"]},"6":{"tagline":"Nhóm 14 Carbon hóa trị 4 · Tổng hợp sâu & kiến trúc chủ lực","scenes":["Suy luận","512K Kiến trúc","Code Pro"]},"10":{"tagline":"Nhóm 18 Khí hiếm · Đa phương thức độ trễ thấp & tinh chỉnh UI","scenes":["Code trực tiếp","Đa phương thức","Dựng UI"]},"18":{"tagline":"Nhóm 18 Khí hiếm · Kiểm thử thị giác thẩm mỹ & độ chính xác cân bằng","scenes":["QA Thị giác","Rà soát 512K","Chính xác"]},"fallback":{"tagline":"Dòng nguyên tố Google · Nhân context dài nguyên bản","scenes":["Suy luận","Sinh code","Context 512K"]}},"aux":{"orchestrator":{"tagline":"Công tắc khóa lõi kép · Lập kế hoạch + chạy nền 1H","scenes":["Lõi kép","Định tuyến 512K","Chạy nền 1H"]},"flash":{"tagline":"Nhân siêu tốc dưới 1 giây · Khám phá codebase & phân loại nhanh","scenes":["Tìm nhanh","Lọc log","Song song"]},"claude-opus":{"tagline":"Nhân suy luận đỉnh cao · Kiểm tra code sâu & tổng hợp tinh tế","scenes":["Rà soát code","Debug sâu","Soạn thảo"]},"claude-sonnet":{"tagline":"Nhân lập trình linh hoạt · Dựng UI nhanh & dùng tool hiệu quả","scenes":["Dựng UI","Build nhanh","Dùng tool"]},"gpt-oss":{"tagline":"Ma trận logic · Đối chiếu backend chéo & suy luận toán học","scenes":["Thuật toán","Rà soát","Kiểm logic"]},"blind":{"tagline":"Phím trống cụm macro phụ CNC 2x3 · Keycap anod dự phòng","scenes":["Dự phòng","Phím trống","AUX-06"]}}};
+    var EFFORT_LABELS_VI = EFFORT_LABELS;
+    var CATALOG_VI = {"grp":{"nonmetal":"Phi kim hoạt động","noble":"Khí hiếm","alkali":"Kim loại kiềm","alkaline":"Kim loại kiềm thổ","metalloid":"Á kim","halogen":"Halogen","post-transition":"Kim loại hậu chuyển tiếp","transition":"Kim loại chuyển tiếp","lanthanoid":"Dãy Lanthanoid","actinoid":"Dãy Actinoid"},"lore":{"1":"Nhóm 1 · Phi kim hoạt động · Suy luận nhanh, thông lượng cao","6":"Nhóm 14 · Carbon · Suy luận sâu & kiến trúc chủ lực","10":"Nhóm 18 · Khí hiếm · Đa phương thức độ trễ thấp","18":"Nhóm 18 · Khí hiếm · Chính xác cân bằng & kiểm tra thị giác"},"radar":{"aa":{"l":"AA v5","v":"AA"},"term":{"l":"TermBench","v":"Term"},"sci":{"l":"HLE-D","v":"K.học"},"swe":{"l":"SWE-Pro","v":"SWE"},"tps":{"l":"Tốc độ","v":"Tốc độ"}},"elSpec":{"1":{"tagline":"Nhóm 1 Phi kim hoạt động · Suy luận nhanh, thông lượng cao","scenes":["Tìm nhanh","512K Đa luồng","Độ trễ thấp"]},"6":{"tagline":"Nhóm 14 Carbon · Suy luận sâu & kiến trúc chủ lực","scenes":["Suy luận","512K Kiến trúc","Code Pro"]},"10":{"tagline":"Nhóm 18 Khí hiếm · Đa phương thức độ trễ thấp & tinh chỉnh UI","scenes":["Code trực tiếp","Đa phương thức","Dựng UI"]},"18":{"tagline":"Nhóm 18 Khí hiếm · Kiểm thử thị giác & độ chính xác cân bằng","scenes":["QA Thị giác","Rà soát 512K","Chính xác"]},"fallback":{"tagline":"Dòng nguyên tố Google · Context dài nguyên bản","scenes":["Suy luận","Sinh code","Context 512K"]}},"aux":{"orchestrator":{"tagline":"Chế độ lõi kép · Lập kế hoạch + chạy nền 1H","scenes":["Lõi kép","Định tuyến 512K","Chạy nền 1H"]},"flash":{"tagline":"Phản hồi siêu nhanh dưới 1 giây · Khám phá codebase & phân loại nhanh","scenes":["Tìm nhanh","Lọc log","Song song"]},"claude-opus":{"tagline":"Suy luận sâu hàng đầu · Rà soát code & tổng hợp chi tiết","scenes":["Rà soát code","Debug sâu","Soạn thảo"]},"claude-sonnet":{"tagline":"Lập trình linh hoạt · Dựng UI nhanh & dùng công cụ hiệu quả","scenes":["Dựng UI","Build nhanh","Dùng tool"]},"gpt-oss":{"tagline":"Suy luận logic · Đối chiếu backend & toán học","scenes":["Thuật toán","Rà soát","Kiểm logic"]},"blind":{"tagline":"Phím phụ dự phòng · Chưa gán model","scenes":["Dự phòng","Phím trống","AUX-06"]}}};
     function _isCatVi(v) { return typeof v === 'string' && /^vi(?:\b|-)|^vietnamese$|^tieng[- ]viet$|^tiếng[- ]việt$/i.test(v.trim()); }
 
     var MODEL_TRIGGER_TEXT_RE =
@@ -66,7 +65,7 @@
     var EXCLUDED_FAMILY_RE =
       /\b(?:orchestrator|claude|anthropic|sonnet|opus|haiku|gpt|openai|codex|deepseek|llama|mistral|qwen)\b|\bo[134](?:-[a-z0-9]+)?\b/i;
 
-    var ZH_EFFORT_PAREN_RE =
+    var EFFORT_PAREN_RE =
       /\s*\(\s*(rất cao|tối đa|cao|trung bình|thấp|tối thiểu|tự động|tắt)\s*\)\s*$/i;
 
     var EN_EFFORT_PAREN_RE =
@@ -216,7 +215,6 @@
           slotZ: r[0],
           symbol: r[1],
           name: r[2],
-          zh: '',
           mass: r[3],
           row: r[4],
           col: r[5],
@@ -237,7 +235,6 @@
         slotZ: fr[4],
         symbol: fr[1],
         name: fr[2],
-        zh: '',
         mass: fr[3],
         row: parentSlot ? parentSlot.row : 6,
         col: parentSlot ? parentSlot.col : 3,
@@ -767,7 +764,8 @@
       if (w === 'rất cao') return 'xhigh';
       if (w === 'tối đa') return 'max';
       if (w === 'trung bình') return 'medium';
-      if (w === 'thấp' || w === 'tối thiểu') return 'low';
+      if (w === 'tối thiểu') return 'minimal';
+      if (w === 'thấp') return 'low';
       if (w === 'tắt') return 'off';
       if (w === 'tự động') return 'auto';
       return 'high';
@@ -784,7 +782,7 @@
       var clean = String(rawLabel || '').replace(/^.*?\bcurrent:\s*/i, '').trim();
       var effort = '';
       var hasExplicit = false;
-      var zhM = ZH_EFFORT_PAREN_RE.exec(clean);
+      var zhM = EFFORT_PAREN_RE.exec(clean);
       if (zhM) {
         effort = normalizeZhEffortWord(zhM[1]);
         clean = clean.slice(0, zhM.index).trim();
@@ -846,7 +844,7 @@
       var effort = '';
       var hasExplicitEffort = false;
 
-      var zhMatch = ZH_EFFORT_PAREN_RE.exec(baseName);
+      var zhMatch = EFFORT_PAREN_RE.exec(baseName);
       if (zhMatch) {
         effort = normalizeZhEffortWord(zhMatch[1]);
         baseName = baseName.slice(0, zhMatch.index).trim();
@@ -915,7 +913,6 @@
         elementSymbol: matchedElement.symbol,
         name: slot.name,
         elementName: matchedElement.name,
-        zh: slot.zh,
         mass: slot.mass,
         group: slot.group,
         baseName: baseName,
@@ -950,7 +947,6 @@
             slotZ: parsed.slotZ,
             symbol: slot ? slot.symbol : parsed.symbol,
             name: parsed.elementName || parsed.name,
-            zh: slot ? slot.zh : parsed.zh,
             mass: slot ? slot.mass : parsed.mass,
             group: slot ? slot.group : parsed.group,
             baseName: parsed.baseName,
@@ -1007,7 +1003,6 @@
           symbol: raw.symbol,
           name: raw.name,
           elementName: raw.name,
-          zh: raw.zh,
           mass: raw.mass,
           group: raw.group,
           baseName: raw.baseName,
@@ -1688,13 +1683,14 @@
         };
       }
       var nativeDesc = typeof slot.nativeDescription === 'string' ? slot.nativeDescription.trim() : '';
+      var viAux = useVi ? (CATALOG_VI.aux[slot.id] || (!slot.available ? CATALOG_VI.aux.blind : null)) : null;
       return {
         id: slot.id || '',
         title: slot.title || '',
         shortLabel: slot.shortLabel || '',
         roleTag: slot.roleTag || '',
-        tagline: nativeDesc || (useVi && CATALOG_VI.aux[slot.id] ? CATALOG_VI.aux[slot.id].tagline : (slot.taglineEn || '')),
-        scenes: (useVi && CATALOG_VI.aux[slot.id] ? CATALOG_VI.aux[slot.id].scenes : (slot.scenesEn || [])).slice(),
+        tagline: nativeDesc || (viAux ? viAux.tagline : (slot.taglineEn || '')),
+        scenes: (viAux ? viAux.scenes : (slot.scenesEn || [])).slice(),
         nativeDescription: nativeDesc,
       };
     }
@@ -1711,11 +1707,11 @@
       EFFORT_ORDER: EFFORT_ORDER,
       EFFORT_NORM_MAP: EFFORT_NORM_MAP,
       EFFORT_LABELS: EFFORT_LABELS,
-      EFFORT_LABELS_ZH: EFFORT_LABELS_ZH,
       EFFORT_LABELS_VI: EFFORT_LABELS_VI,
+      CATALOG_VI: CATALOG_VI,
       MODEL_TRIGGER_TEXT_RE: MODEL_TRIGGER_TEXT_RE,
       EXCLUDED_FAMILY_RE: EXCLUDED_FAMILY_RE,
-      ZH_EFFORT_PAREN_RE: ZH_EFFORT_PAREN_RE,
+      EFFORT_PAREN_RE: EFFORT_PAREN_RE,
       EN_EFFORT_PAREN_RE: EN_EFFORT_PAREN_RE,
       ELEMENTS_90: ELEMENTS_90,
       SLOT_BY_Z: SLOT_BY_Z,

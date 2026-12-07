@@ -663,7 +663,11 @@ test('Wave 3 ui-runtime: P1-1 mascot power sync, P1-2a narrowed dirtyFlags, P1-2
   body.appendChild(ownedBox);
   ownedBox._closestQueries.length = 0;
   mainMo.cb([{ type: 'childList', target: body, addedNodes: [ownedBox], removedNodes: [] }]);
-  assert.ok(ownedBox._closestQueries.includes('[data-ag-owned],[data-prism-ignore]'), 'P1-2b: isOwnPluginNode must hit fast owned selector');
+  assert.equal(
+    ownedBox._closestQueries.every((q) => q === '[data-prism-ignore]'),
+    true,
+    `P1-2b: direct owned node must short-circuit via O(1) hasAttribute without calling closest() for OWN_PLUGIN_SELECTOR (got ${JSON.stringify(ownedBox._closestQueries)})`
+  );
   assert.equal(
     ownedBox._closestQueries.some((q) => q.includes('.ag-cs-home-panel-seat')),
     false,
@@ -1078,13 +1082,12 @@ test('Wave 3 stream-choreography P1-3c: historical English "Thinking Process" ne
     assert.equal(bodyLatestDone.getAttribute('data-ag-cs-thought-streaming'), '1');
   }
 
-  // Case 3: Explicit data-op-thought-state="streaming" always wins even on non-tail trigger
+  // Case 3: Historical done trigger stays done once latest trigger finishes ("Thought for 3s")
   lblLatestDone.textContent = 'Thought for 3s';
-  trigHistEn.setAttribute('data-op-thought-state', 'streaming');
   ctl.syncThinkingSparks({ brand: 'gemini' });
   ctl.syncDualStreamEngine();
-  assert.equal(trigHistEn.querySelector('.ag-cs-thinking-spark').getAttribute('data-state'), 'streaming');
-  assert.equal(bodyHistEn.getAttribute('data-ag-cs-thought-streaming'), '1');
+  assert.equal(trigHistEn.querySelector('.ag-cs-thinking-spark').getAttribute('data-state'), 'done');
+  assert.equal(bodyHistEn.hasAttribute('data-ag-cs-thought-streaming'), false);
   assert.equal(trigLatestDone.querySelector('.ag-cs-thinking-spark').getAttribute('data-state'), 'done');
   assert.equal(bodyLatestDone.hasAttribute('data-ag-cs-thought-streaming'), false);
 
@@ -1701,4 +1704,140 @@ test('P1 Effort Slider cleanup strips data-ces-orch-b/tunable, conv-aura compute
   assert.ok(titleWritesInsideGuard >= 1, 'outlineTitleEl.textContent update must run inside runGuardedMut');
   assert.equal(titleWritesOutsideGuard, 0, 'outlineTitleEl.textContent must never mutate outside runGuardedMut');
   eCtl.destroy();
+});
+
+test('Phase 4 runtime perf: stepCrystalLoop pauses on data-ag-cs-win-blur="1", and ripple-worker caches probe by UA & skips when ripples off', async () => {
+  // 1) model-glyph-crystal stepCrystalLoop drops to 0 fps when window loses focus (data-ag-cs-win-blur="1")
+  const crystalSrc = fs.readFileSync(path.join(ROOT, 'model-glyph-crystal.js'), 'utf8');
+  const html = makeDomNode('html', { 'data-ag-cs-ambient': '1' });
+  const body = makeDomNode('body');
+  html.appendChild(body);
+  const panel = makeDomNode('div', { 'data-testid': 'model-selector-panel' });
+  const orchRow = makeDomNode('div', { role: 'menuitem', 'data-testid': 'model-selector-orchestrator', 'data-ces-model-selected': 'true' });
+  orchRow.textContent = 'Orchestrator';
+  panel.appendChild(orchRow);
+  body.appendChild(panel);
+
+  const rafs = [];
+  let nowT = 2000;
+  let steps = 0;
+  const fakeDoc = {
+    hidden: false,
+    documentElement: html,
+    body,
+    createElement: (t) => makeDomNode(t),
+    querySelector: (s) => html.querySelector(s),
+    querySelectorAll: (s) => html.querySelectorAll(s),
+  };
+  const sbC = {
+    document: fakeDoc,
+    performance: { now: () => nowT },
+    requestAnimationFrame(cb) { rafs.push(cb); return rafs.length; },
+    cancelAnimationFrame() {},
+    Map, Set, Array, Object, Math, Number, String, Boolean, RegExp,
+  };
+  sbC.window = sbC;
+  sbC.globalThis = sbC;
+  vm.runInNewContext(crystalSrc, sbC);
+  const ctl = sbC.__agPrismModelGlyphCrystal.createModelGlyphCrystalController({
+    animatedIcons: null,
+    crystalPrismCore: {
+      mountCrystalPrismBar() {
+        return {
+          setReduceMotion() {},
+          setPointerClient() {},
+          wake() {},
+          step() { steps += 1; },
+          isIdle: () => false,
+          isMotionHot: () => true,
+          dispose() {},
+        };
+      },
+    },
+    isDestroyed: () => false,
+    isComposerRestyleEnabled: () => true,
+    getLang: () => 'en',
+    isDarkTheme: () => true,
+    motionReduced: () => false,
+    getMinFrameGapMs: () => 0,
+    canMountRealCanvas: () => true,
+    getLastPointerPos: () => ({ x: -9999, y: -9999 }),
+    setAttrIfChanged: (el, k, v) => el.setAttribute(k, v),
+    getCfg: () => ({ effortSliderModule: 'auto' }),
+  });
+
+  ctl.syncModelSelectorPanel({ isOrchestrator: true });
+  assert.equal(rafs.length, 1, 'Initial mount must schedule kick rAF');
+  rafs.shift()(); // Run kick() while focused -> mounts mInst, runs initial step, schedules stepCrystalLoop
+  assert.ok(rafs.length >= 1, 'Active focused Orchestrator crystal bar must schedule stepCrystalLoop rAF');
+  const pendingLoop = rafs.pop();
+
+  // Simulate window blur -> stepCrystalLoop must exit with 0 step() calls and 0 new rAFs
+  html.setAttribute('data-ag-cs-win-blur', '1');
+  const stepsBeforeBlur = steps;
+  nowT += 20;
+  pendingLoop(nowT);
+  assert.equal(steps, stepsBeforeBlur, 'Blurred window must not execute mInst.step()');
+  assert.equal(rafs.length, 0, 'Blurred window must drop to 0 fps (0 queued rAFs)');
+
+  // Focus returns -> sync resumes rAF cleanly
+  html.removeAttribute('data-ag-cs-win-blur');
+  ctl.syncModelSelectorPanel({ isOrchestrator: true });
+  assert.ok(rafs.length >= 1, 'Refocused window must resume crystal rAF loop');
+  ctl.teardownCrystalMount();
+
+  // 2) ripple-worker: skip worker probe when homeRipple === false && convRipple === 'off', and cache probe result in sessionStorage keyed by UA
+  const rwSrc = fs.readFileSync(path.join(ROOT, 'src', 'runtime', 'ripple-worker.js'), 'utf8');
+  const sharedStorage = new Map();
+  const makeRwSandbox = (ua, cfg) => {
+    let createdWorkers = 0;
+    const sb = {
+      navigator: { userAgent: ua },
+      sessionStorage: {
+        getItem: (k) => (sharedStorage.has(k) ? sharedStorage.get(k) : null),
+        setItem: (k, v) => sharedStorage.set(k, String(v)),
+        removeItem: (k) => sharedStorage.delete(k),
+      },
+      __agPrism: cfg ? { getState: () => ({ cfg }) } : null,
+      OffscreenCanvas: class { constructor(w, h) { this.width = w; this.height = h; } },
+      Blob: class { constructor(p) { this.p = p; } },
+      URL: { createObjectURL: () => 'blob:test', revokeObjectURL() {} },
+      Worker: class {
+        constructor() { createdWorkers += 1; }
+        postMessage() { queueMicrotask(() => this.onmessage?.({ data: { type: 'probe', ok: true, reason: 'ok' } })); }
+        terminate() {}
+      },
+      setTimeout, clearTimeout, queueMicrotask, Promise, Math, Number, String, Boolean, Array, Object, Date, Set, Map, JSON, Error,
+    };
+    sb.window = sb;
+    sb.globalThis = sb;
+    vm.runInNewContext(rwSrc, sb);
+    return { api: sb.__agPrismRippleWorker, getCreated: () => createdWorkers };
+  };
+
+  // 2a) Both ripples off -> 0 Workers spawned
+  const rwOff = makeRwSandbox('Electron/35.0', { homeRipple: false, convRipple: 'off' });
+  const skipped = await rwOff.api.probeWorkerWebGL2({ timeoutMs: 50 });
+  assert.equal(skipped.skipped, true);
+  assert.equal(skipped.reason, 'ripples-disabled');
+  assert.equal(rwOff.getCreated(), 0, 'Must skip spawning WebGL2 probe worker when both ripples are off');
+
+  // 2b) Ripples enabled -> spawns 1 Worker and caches in sessionStorage under UA
+  const rw1 = makeRwSandbox('Electron/35.0', { homeRipple: true, convRipple: 'off' });
+  const r1 = await rw1.api.probeWorkerWebGL2({ timeoutMs: 50 });
+  assert.equal(r1.ok, true);
+  assert.equal(rw1.getCreated(), 1);
+
+  // 2c) Fresh window with SAME UA reuses sessionStorage cache (0 Workers spawned!)
+  const rw2 = makeRwSandbox('Electron/35.0', { homeRipple: true, convRipple: 'off' });
+  const r2 = await rw2.api.probeWorkerWebGL2({ timeoutMs: 50 });
+  assert.equal(r2.ok, true);
+  assert.equal(r2.cached, true);
+  assert.equal(rw2.getCreated(), 0, 'Same-UA window must reuse cached probe result with 0 probe Workers');
+
+  // 2d) Fresh window with DIFFERENT UA invalidates cache and re-probes
+  const rw3 = makeRwSandbox('Electron/36.0', { homeRipple: true, convRipple: 'off' });
+  const r3 = await rw3.api.probeWorkerWebGL2({ timeoutMs: 50 });
+  assert.equal(r3.ok, true);
+  assert.equal(rw3.getCreated(), 1, 'Changed UA must invalidate probe cache and run fresh probe');
 });

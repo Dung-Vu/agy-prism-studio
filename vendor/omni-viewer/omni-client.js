@@ -107,17 +107,14 @@
     '[data-testid="entity-pill"]',
     '.inline-pill',
     '.code-block',
-    '.ag-prism-thought-overlay',
-    '.ag-prism-thought-chunk',
   '.ag-omni-autolink','.ag-omni-menu','.ag-omni-aux-bar','[data-agy-hans-ui]','#agy-theme-switcher','#agy-theme-menu','#antigravity-quota-widget','#antigravity-translation-audit','#ag-usage-monitor-capsule','#ag-usage-monitor-portal',
   ].join(', ');
-  const STREAMING_EXCLUDED_SELECTOR = '[data-ag-cs-spark-streaming="1"], [data-ag-cs-thought-streaming="1"]';
+  const STREAMING_EXCLUDED_SELECTOR = '[data-ag-cs-spark-streaming="1"]';
   const EXCLUDED_ANCESTOR_SELECTOR = `${STATIC_EXCLUDED_SELECTOR}, ${STREAMING_EXCLUDED_SELECTOR}`;
 
   const FILE_PILL_SELECTOR = [
     '[data-testid="entity-pill"]',
     '.inline-pill',
-    '.ag-prism-thought-file-pill',
     'a[href^="file:"]',
     'a[href^="vscode-file:"]',
     'a[href^="antigravity-ide://file"]',
@@ -575,11 +572,7 @@
     const anchor = findClosest(el, 'a[href]');
     if (anchor) {
       const href = String(anchor.getAttribute('href') || '').trim();
-      if (isHttpUrl(href)) {
-        return findClosest(anchor, '.ag-prism-thought-overlay')
-          ? { kind: 'url', url: href, text: (anchor.textContent || '').trim(), element: anchor }
-          : null;
-      }
+      if (isHttpUrl(href)) return null;
       if (/^(?:file|vscode-file|antigravity-ide):/i.test(href)) {
         const p = parseFileUriToPath(href);
         if (p.filePath) {
@@ -588,20 +581,6 @@
             lineStart: p.lineStart, lineEnd: p.lineEnd,
             text: (anchor.textContent || '').trim() || getBaseName(p.filePath), element: anchor,
           };
-        }
-      }
-    }
-
-    const thoughtCode = findClosest(el, 'code.ag-prism-thought-code');
-    if (thoughtCode) {
-      const rawCode = (thoughtCode.textContent || '').trim().replace(/^@/, '');
-      if (isHttpUrl(rawCode)) return { kind: 'url', url: rawCode, text: rawCode, element: thoughtCode };
-      if (/^localhost:\d{2,5}(?:\/[^\s]*)?$/i.test(rawCode)) return { kind: 'url', url: 'http://' + rawCode, text: rawCode, element: thoughtCode };
-      if (!/\s/.test(rawCode)) {
-        const p = parseFileUriToPath(rawCode);
-        const ext = getFileExt(p.filePath);
-        if (ext && KNOWN_FILE_EXTS.has(ext)) {
-          return { kind: 'file', filePath: p.filePath, lineStart: p.lineStart, lineEnd: p.lineEnd, text: rawCode, element: thoughtCode };
         }
       }
     }
@@ -1554,14 +1533,7 @@
           return;
         }
       }
-      const anchor = findClosest(el, 'a[href]');
-      if (anchor) {
-        if (anchor.hasAttribute('download') || anchor.getAttribute('data-testid') === 'entity-pill') return;
-        const href = String(anchor.getAttribute('href') || '').trim();
-        if (!isHttpUrl(href) || !findClosest(anchor, '.ag-prism-thought-overlay')) return;
-        ev.preventDefault(); ev.stopPropagation(); void openUrl(href, resolveEffectiveLinkMode(ev));
-        return;
-      }
+      if (findClosest(el, 'a[href]')) return;
 
       // 3. Check zero-DOM-mutation CSS Highlight token at click coordinates
       if ((urlHighlight?.size || pathHighlight?.size) && highlightedParentCount.get(el)) {
@@ -1592,7 +1564,7 @@
       if (!el) return;
       if (findClosest(el, '[data-testid="agent-input-box"] [contenteditable="true"]')) { closeContextMenu(); return; }
       const nativeAnchor = findClosest(el, 'a[href]');
-      if (nativeAnchor && !findClosest(nativeAnchor, '.ag-prism-thought-overlay') && isHttpUrl(String(nativeAnchor.getAttribute('href') || '').trim())) {
+      if (nativeAnchor && isHttpUrl(String(nativeAnchor.getAttribute('href') || '').trim())) {
         closeContextMenu(); return;
       }
       let selectedText = '';
@@ -2430,7 +2402,7 @@ const tid = cur.getAttribute?.('data-testid');
 if (tid === 'agent-input-box' || tid === 'conversation-row-sidebar' || tid === 'conversation-list-sidebar' || tid === 'project-header') return finish(true);
 if (cur.parentElement?.getAttribute?.('data-testid') === 'sidebar-split' && cur === cur.parentElement.firstElementChild) return finish(true);
 const cls = typeof cur.className === 'string' ? cur.className : '';
-if (cls && (cls.indexOf('ag-prism-thought-') !== -1 || cls.indexOf('ag-omni-') !== -1 || cls.indexOf('ces-root') !== -1 || cls.indexOf('ag-cs-stream-chunk') !== -1 || cls.indexOf('ag-cs-code-scan') !== -1 || cls.indexOf('ag-cs-crab') !== -1 || cls.indexOf('ag-cs-conv-aura-host') !== -1 || cls.indexOf('ag-cs-ripple-host') !== -1 || cls.indexOf('ag-anim-icon') !== -1 || cls.indexOf('ag-cs-thinking-spark') !== -1 || cls.indexOf('ag-cs-prism-rim-cv') !== -1 || cls.indexOf('ag-cs-smooth-caret') !== -1 || cls.indexOf('ag-v2-mascot-') !== -1 || cls.indexOf('ag-v2-chroma-fx') !== -1)) return finish(true);
+if (cls && (cls.indexOf('ag-omni-') !== -1 || cls.indexOf('ces-root') !== -1 || cls.indexOf('ag-cs-stream-chunk') !== -1 || cls.indexOf('ag-cs-code-scan') !== -1 || cls.indexOf('ag-cs-crab') !== -1 || cls.indexOf('ag-cs-conv-aura-host') !== -1 || cls.indexOf('ag-cs-ripple-host') !== -1 || cls.indexOf('ag-anim-icon') !== -1 || cls.indexOf('ag-cs-thinking-spark') !== -1 || cls.indexOf('ag-cs-prism-rim-cv') !== -1 || cls.indexOf('ag-cs-smooth-caret') !== -1 || cls.indexOf('ag-v2-mascot-') !== -1 || cls.indexOf('ag-v2-chroma-fx') !== -1)) return finish(true);
 }
 return finish(false);
 }
@@ -2588,8 +2560,9 @@ D.addEventListener('click', onDocClickCapture, true); D.addEventListener('contex
 D.addEventListener('keydown', onDocKeyDown, true); D.addEventListener('mousemove', onDocPointerMove, { passive: true });
 D.addEventListener('visibilitychange', onWindowBlurOrScroll); D.addEventListener('scroll', onWindowBlurOrScroll, { capture: true, passive: true });
 W.addEventListener?.('blur', onWindowBlurOrScroll); W.addEventListener?.('resize', onWindowBlurOrScroll); W.addEventListener?.('message', onWindowMessage);
-const domAttrFilter = ['data-ag-cs-spark-streaming', 'data-ag-cs-thought-streaming', 'data-active-file-uri', 'data-file-uri', 'data-uri', 'data-file-path'];
+const domAttrFilter = ['data-ag-cs-spark-streaming', 'data-active-file-uri', 'data-file-uri', 'data-uri', 'data-file-path'];
 const onDomMutations = (mutations) => {
+if (D.hidden) return;
 const batchIgnored = typeof WeakMap === 'function' ? new WeakMap() : null;
 const auxCache = mountedAuxSwitches.size > 0 ? new Map() : null;
 const inAuxSplit = (el) => {
@@ -2620,7 +2593,7 @@ if (mountedAuxSwitches.size > 0 && inAuxSplit(m.target)) scheduleIncrementalScan
 } else scheduleIncrementalScan(m.target);
 } else if (m.type === 'attributes') {
 const a = m.attributeName;
-if ((a === 'data-ag-cs-spark-streaming' || a === 'data-ag-cs-thought-streaming') && m.target && !m.target.hasAttribute?.(a)) scheduleIncrementalScan(m.target);
+if (a === 'data-ag-cs-spark-streaming' && m.target && !m.target.hasAttribute?.(a)) scheduleIncrementalScan(m.target);
 else if ((a === 'data-active-file-uri' || a === 'data-file-uri' || a === 'data-uri' || a === 'data-file-path') && m.target && inAuxSplit(m.target)) scheduleIncrementalScan(m.target);
 }
 }

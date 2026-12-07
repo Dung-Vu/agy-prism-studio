@@ -12,7 +12,6 @@ const cdp = require(path.join(ROOT, 'cdp.js'));
 const locales = require(path.join(ROOT, 'i18n-locales.js'));
 const sliderCoexist = require(path.join(ROOT, 'vendor', 'effort-slider', 'slider-coexist.js'));
 const upstreamSlider = require(path.join(ROOT, 'vendor', 'effort-slider', 'upstream-client.js'));
-const hostI18nFactory = require(path.join(ROOT, 'vendor', 'host-i18n', 'host-i18n-runtime.js'));
 const dualMascotRig = require(path.join(ROOT, 'dual-mascot-rig.js'));
 
 function createFakeDom() {
@@ -559,34 +558,6 @@ test('v1.0.7-beta.4: effortMemory guard remembers per-model & Orchestrator effor
   ctl.destroy();
 });
 
-test('v1.0.7-beta.4: host-i18n rollbackAllSnapshots restores detached-then-reattached nodes without leaks', () => {
-  const { doc, win } = createFakeDom();
-  const btn = doc.createElement('button');
-  btn.setAttribute('aria-label', 'Settings');
-  const txt = doc.createTextNode('Settings');
-  btn.appendChild(txt);
-  doc.body.appendChild(btn);
-
-  const inst = hostI18nFactory.mountHostI18n({
-    root: win,
-    doc,
-    mode: 'on',
-    dict: { exact: { Settings: 'Cài đặt' } },
-  });
-  assert.equal(txt.nodeValue, 'Cài đặt');
-  assert.equal(btn.getAttribute('aria-label'), 'Cài đặt');
-
-  // Simulate React temporarily detaching node while tracker prunes, then reattaching same node
-  doc.body.removeChild(btn);
-  inst.getStatus(); // triggers countTranslatedUnits -> prune()
-  doc.body.appendChild(btn);
-
-  // Destroy must STILL roll back both text and aria-label!
-  inst.destroy();
-  assert.equal(txt.nodeValue, 'Settings');
-  assert.equal(btn.getAttribute('aria-label'), 'Settings');
-});
-
 test('v1.0.7-beta.4: effort slider settings popup & new i18n keys have complete English translations', () => {
   const { doc, win } = createFakeDom();
   doc.documentElement.setAttribute('data-ag-cs-lang', 'en');
@@ -599,14 +570,14 @@ test('v1.0.7-beta.4: effort slider settings popup & new i18n keys have complete 
   assert.ok(dlg.textContent.includes('Close'));
   close();
 
-  for (const lang of ['zh-CN', 'zh-TW', 'yue', 'en', 'ja']) {
+  for (const lang of ['vi', 'en']) {
     const ui = locales.getUiStrings(lang);
     assert.ok(ui.setEffortMemoryTitle, `missing setEffortMemoryTitle for ${lang}`);
     assert.ok(ui.setEffortMemoryDesc, `missing setEffortMemoryDesc for ${lang}`);
-    assert.ok(ui.hostI18nOffExtHint, `missing hostI18nOffExtHint for ${lang}`);
+    assert.equal(ui.hostI18nOffExtHint, undefined, `retired hostI18nOffExtHint must be removed for ${lang}`);
   }
   const enUi = locales.getUiStrings('en');
-  assert.ok(!/[\u4e00-\u9fff]/.test(enUi.setEffortMemoryTitle + enUi.setEffortMemoryDesc + enUi.hostI18nOffExtHint));
+  assert.ok(!/[\u4e00-\u9fff]/.test(enUi.setEffortMemoryTitle + enUi.setEffortMemoryDesc));
 });
 
 test('v1.0.7-beta.4: Issue #38 macOS relaunch normalizes .app bundle, strips ELECTRON_RUN_AS_NODE, waits for Helpers & SingletonLock, uses open -na', () => {
@@ -628,23 +599,9 @@ test('v1.0.7-beta.4: Issue #38 macOS relaunch normalizes .app bundle, strips ELE
   assert.ok(sh.includes('on run argv'), 'AppleScript quit must use argv instead of string interpolation');
 });
 
-test('v1.0.7-beta.4: ui-runtime switches host-i18n to off reverse-restore on off and destroys on auto+en, loads Ch9 Settings, and toggles mascot peek on takeover/queued/model-menu', () => {
+test('v1.0.7-beta.4: ui-runtime loads Ch9 Settings cleanly and toggles mascot peek on takeover/queued/periodic-picker', () => {
   const vm = require('node:vm');
   const { doc, win } = createFakeDom();
-  doc.documentElement.setAttribute('data-ag-prism-host-i18n', 'active');
-
-  let hostI18nDestroyed = 0;
-  let hostI18nModes = [];
-  win.__agPrismHostI18n = {
-    destroy() {
-      hostI18nDestroyed += 1;
-      doc.documentElement.removeAttribute('data-ag-prism-host-i18n');
-    },
-    setMode(m) {
-      hostI18nModes.push(m);
-      doc.documentElement.setAttribute('data-ag-prism-host-i18n', m === 'off' ? 'off-enforced' : 'active');
-    },
-  };
   win.performance = { now: () => Date.now() };
   win.requestAnimationFrame = () => 0;
   win.cancelAnimationFrame = () => {};
@@ -702,13 +659,12 @@ test('v1.0.7-beta.4: ui-runtime switches host-i18n to off reverse-restore on off
     HTMLElement: win.HTMLElement,
     Element: win.Element,
     Node: win.Node,
-    __agPrismHostI18n: win.__agPrismHostI18n,
   };
   sandbox.window = sandbox;
   sandbox.globalThis = sandbox;
   doc.defaultView = sandbox;
 
-  const expr = cdp.buildInjectExpression({ ...cdp.DEFAULT_CONFIG, hostLocalization: 'on', language: 'zh-CN' });
+  const expr = cdp.buildInjectExpression({ ...cdp.DEFAULT_CONFIG, language: 'en' });
   const res = vm.runInNewContext(expr, sandbox);
   assert.equal(res.status, 'ok');
   try {
@@ -758,16 +714,7 @@ test('v1.0.7-beta.4: ui-runtime switches host-i18n to off reverse-restore on off
     sandbox.__agPrism.sync();
     assert.equal(crab.getAttribute('data-ag-mascot-peek'), null, 'closing overlays must exit peek');
 
-    // Toggle hostLocalization to 'off' -> immediately calls window.__agPrismHostI18n.setMode('off') (reverse English restore)
-    const beforeDestroy = hostI18nDestroyed;
-    const beforeModesLen = hostI18nModes.length;
-    sandbox.__agPrism.saveSettingsBatch({ hostLocalization: 'off' });
-    sandbox.__agPrism.sync();
-    assert.equal(hostI18nDestroyed, beforeDestroy, 'switching hostLocalization to off must call setMode("off") instead of destroy()');
-    assert.equal(hostI18nModes.slice(beforeModesLen).at(-1), 'off', 'switching hostLocalization to off must call setMode("off")');
-    assert.equal(doc.documentElement.getAttribute('data-ag-prism-host-i18n'), 'off-enforced');
-
-    // Settings panel (Channel 9 on-demand) in hostLocalization === 'off' with [data-agy-hans-ui] shows external localization notice
+    // Settings panel (Channel 9 on-demand) mounts cleanly and omits retired hostLocalization row
     const dlg = doc.createElement('div');
     dlg.setAttribute('role', 'dialog');
     const pane = doc.createElement('div');
@@ -791,182 +738,9 @@ test('v1.0.7-beta.4: ui-runtime switches host-i18n to off reverse-restore on off
       toggleBtn.dispatchEvent({ type: 'click', target: toggleBtn });
     }
     sandbox.__agPrism.sync();
-    const hiDesc = sec.querySelector('[data-ag-cs-row="hostLocalization"] [data-k="d"]');
-    assert.ok(hiDesc);
-    assert.equal(hiDesc.textContent, locales.getUiStrings('zh-CN').hostI18nOffExtHint);
-    assert.equal(hiDesc.getAttribute('data-ag-cs-hi-warn'), 'ext');
-
-    // Switching to auto + English immediately calls window.__agPrismHostI18n.destroy() and shows the external-i18n warning pill
-    const beforeAutoEnDestroy = hostI18nDestroyed;
-    sandbox.__agPrism.saveSettingsBatch({ hostLocalization: 'auto', language: 'en' });
-    sandbox.__agPrism.sync();
-    assert.ok(hostI18nDestroyed > beforeAutoEnDestroy, 'switching hostLocalization to auto + en must immediately call destroy()');
-    assert.equal(doc.documentElement.getAttribute('data-ag-prism-host-i18n'), null);
-    const secEn = doc.getElementById('ag-cs-settings-sec');
-    const toggleBtnEn = secEn?.querySelector('button[aria-expanded]');
-    if (toggleBtnEn && toggleBtnEn.getAttribute('aria-expanded') === 'false') {
-      toggleBtnEn.dispatchEvent({ type: 'click', target: toggleBtnEn });
-    }
-    sandbox.__agPrism.sync();
-    const hiDescEn = secEn?.querySelector('[data-ag-cs-row="hostLocalization"] [data-k="d"]');
-    assert.ok(hiDescEn);
-    assert.equal(hiDescEn.textContent, locales.getUiStrings('en').hostI18nOffExtHint);
-    assert.equal(hiDescEn.getAttribute('data-ag-cs-hi-warn'), 'ext');
+    assert.equal(sec.querySelector('[data-ag-cs-row="hostLocalization"]'), null, 'retired hostLocalization row must not mount');
   } finally {
     sandbox.__agPrism?.destroy?.();
-  }
-});
-
-test('v1.0.7: thought-client auto-translates asynchronously updated & newly added conversation titles without observing chat stream', async () => {
-  const vm = require('node:vm');
-  const { doc, win } = createFakeDom();
-  const observers = [];
-  class MockMutationObserver {
-    constructor(cb) {
-      this.cb = cb;
-      this.targets = [];
-      observers.push(this);
-    }
-    observe(target, opts) { this.targets.push({ target, opts }); }
-    disconnect() { this.targets = []; }
-    takeRecords() { return []; }
-    trigger(records) { this.cb(records, this); }
-  }
-
-  // Sidebar list with an initial placeholder new conversation row
-  const listEl = doc.createElement('div');
-  listEl.setAttribute('data-testid', 'conversation-list-sidebar');
-  const row1 = doc.createElement('div');
-  row1.setAttribute('data-testid', 'conversation-row-sidebar');
-  const row1Span = doc.createElement('span');
-  row1Span.className = 'truncate';
-  const row1Text = doc.createTextNode('New Conversation');
-  row1Span.appendChild(row1Text);
-  row1.appendChild(row1Span);
-  listEl.appendChild(row1);
-  doc.body.appendChild(listEl);
-
-  // Top breadcrumb nav (workspace + active conversation title)
-  const nav = doc.createElement('nav');
-  const bc1 = doc.createElement('a');
-  bc1.setAttribute('data-testid', 'breadcrumb-segment');
-  bc1.appendChild(doc.createTextNode('agy-prism-studio'));
-  const bc2 = doc.createElement('a');
-  bc2.setAttribute('data-testid', 'breadcrumb-segment');
-  const bc2Span = doc.createElement('span');
-  bc2Span.className = 'truncate';
-  const bc2Text = doc.createTextNode('New Conversation');
-  bc2Span.appendChild(bc2Text);
-  bc2.appendChild(bc2Span);
-  nav.appendChild(bc1);
-  nav.appendChild(bc2);
-  doc.body.appendChild(nav);
-
-  // Chat stream area (must NEVER be observed by titleObserver)
-  const convView = doc.createElement('div');
-  convView.setAttribute('data-testid', 'conversation-view');
-  const autoScroll = doc.createElement('div');
-  autoScroll.setAttribute('data-testid', 'autoscroll-viewport');
-  convView.appendChild(autoScroll);
-  doc.body.appendChild(convView);
-
-  const dict = {
-    'New Conversation': 'Hội thoại mới',
-    'Optimize Async Title Sync': 'Tối ưu đồng bộ tiêu đề bất đồng bộ',
-    'Debug WebGL Rim Layer': 'Gỡ lỗi lớp viền WebGL',
-  };
-  const batchCalls = [];
-  const bridge = {
-    async call(req) {
-      if (req?.action === 'get-cache') return { ok: true, entries: {}, translateTitles: true };
-      return { ok: true };
-    },
-    async translateStream(req) {
-      const payload = JSON.parse(req.text);
-      batchCalls.push(payload.items);
-      return { ok: true, items: payload.items.map((s) => dict[s] || s) };
-    },
-  };
-
-  const sandbox = {
-    window: null,
-    globalThis: null,
-    document: doc,
-    console,
-    setTimeout,
-    clearTimeout,
-    performance: { now: () => Date.now() },
-    navigator: { language: 'zh-CN' },
-    localStorage: win.localStorage,
-    MutationObserver: MockMutationObserver,
-    getComputedStyle: () => ({ display: 'block', visibility: 'visible', opacity: '1' }),
-    __agPrismThoughtBridge: bridge,
-    innerHeight: 900,
-    innerWidth: 1400,
-  };
-  sandbox.window = sandbox;
-  sandbox.globalThis = sandbox;
-  doc.defaultView = sandbox;
-
-  const thoughtSrc = fs.readFileSync(path.join(ROOT, 'vendor', 'thought-translator', 'thought-client.js'), 'utf8');
-  vm.runInNewContext(thoughtSrc, sandbox);
-  const th = sandbox.__agPrismThought;
-  assert.ok(th);
-
-  try {
-    th.sync({ thoughtTranslate: 'machine', language: 'zh-CN', translateTitles: true });
-    th.scanImmediate();
-    await new Promise((r) => setTimeout(r, 30));
-
-    assert.equal(row1Text.nodeValue, 'Hội thoại mới');
-    assert.equal(bc2Text.nodeValue, 'Hội thoại mới');
-    assert.ok(th.__observedTitleRoots.has(listEl), 'titleObserver must observe conversation-list-sidebar');
-    assert.ok(th.__observedTitleRoots.has(nav), 'titleObserver must observe breadcrumb nav');
-    assert.equal(th.__observedTitleRoots.has(doc.body), false, 'titleObserver must NEVER observe document.body');
-    assert.equal(th.__observedTitleRoots.has(convView), false, 'titleObserver must NEVER observe conversation-view');
-
-    const titleObs = observers.find((o) => o.targets.some((t) => t.target === listEl));
-    assert.ok(titleObs, 'title MutationObserver must be active');
-
-    // Echo of our own translation write must NOT trigger another RPC
-    const callsAfterInit = batchCalls.length;
-    titleObs.trigger([{ type: 'characterData', target: row1Text }]);
-    await new Promise((r) => setTimeout(r, 180));
-    assert.equal(batchCalls.length, callsAfterInit, 'self-written translated text must not loop-trigger scan');
-
-    // Simulate Antigravity backend asynchronously replacing placeholder text in-place (characterData)
-    row1Text.nodeValue = 'Optimize Async Title Sync';
-    bc2Text.nodeValue = 'Optimize Async Title Sync';
-    titleObs.trigger([
-      { type: 'characterData', target: row1Text },
-      { type: 'characterData', target: bc2Text },
-    ]);
-    await new Promise((r) => setTimeout(r, 200));
-    assert.equal(row1Text.nodeValue, 'Tối ưu đồng bộ tiêu đề bất đồng bộ', 'sidebar new conversation title must auto-translate on async characterData update');
-    assert.equal(bc2Text.nodeValue, 'Tối ưu đồng bộ tiêu đề bất đồng bộ', 'breadcrumb new conversation title must auto-translate on async characterData update');
-    assert.equal(batchCalls.length, callsAfterInit + 1, 'simultaneous sidebar+breadcrumb updates must coalesce into 1 batch RPC');
-
-    // Simulate a brand new sidebar row inserted dynamically (childList)
-    const row2 = doc.createElement('div');
-    row2.setAttribute('data-testid', 'conversation-row-sidebar');
-    const row2Span = doc.createElement('span');
-    row2Span.className = 'truncate';
-    const row2Text = doc.createTextNode('Debug WebGL Rim Layer');
-    row2Span.appendChild(row2Text);
-    row2.appendChild(row2Span);
-    listEl.appendChild(row2);
-    titleObs.trigger([{ type: 'childList', target: listEl, addedNodes: [row2] }]);
-    await new Promise((r) => setTimeout(r, 200));
-    assert.equal(row2Text.nodeValue, 'Gỡ lỗi lớp viền WebGL', 'newly inserted sidebar row must auto-translate');
-
-    // Disabling translateTitles disconnects titleObserver and restores latest English originals (NOT stale placeholder)
-    th.setTranslateTitles(false);
-    assert.equal(th.__observedTitleRoots.size, 0, 'disabling translateTitles must disconnect titleObserver');
-    assert.equal(row1Text.nodeValue, 'Optimize Async Title Sync');
-    assert.equal(bc2Text.nodeValue, 'Optimize Async Title Sync');
-    assert.equal(row2Text.nodeValue, 'Debug WebGL Rim Layer');
-  } finally {
-    th.destroy();
   }
 });
 

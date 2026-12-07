@@ -1635,9 +1635,20 @@ function bootPrismWorkbench(INIT_STATE, I18N_TABLE) {
     viewport.addEventListener('pointerup', onUp);
     viewport.addEventListener('pointercancel', onUp);
 
-    requestAnimationFrame(fitToViewport);
+    let fitRafId = requestAnimationFrame(() => {
+      fitRafId = 0;
+      fitToViewport();
+    });
     return () => {
+      if (fitRafId) {
+        cancelAnimationFrame(fitRafId);
+        fitRafId = 0;
+      }
       viewport.removeEventListener('wheel', onWheel);
+      viewport.removeEventListener('pointerdown', onDown);
+      viewport.removeEventListener('pointermove', onMove);
+      viewport.removeEventListener('pointerup', onUp);
+      viewport.removeEventListener('pointercancel', onUp);
     };
   }
 
@@ -2029,9 +2040,16 @@ function bootPrismWorkbench(INIT_STATE, I18N_TABLE) {
           })
           .catch(() => {});
       }
-      requestAnimationFrame(drawWaveformOnce);
+      let waveInitRaf = requestAnimationFrame(() => {
+        waveInitRaf = 0;
+        drawWaveformOnce();
+      });
       state._abortWaveDecode = () => {
         waveAborted = true;
+        if (waveInitRaf) {
+          cancelAnimationFrame(waveInitRaf);
+          waveInitRaf = 0;
+        }
         try { waveAbortCtl?.abort(); } catch {}
       };
     }

@@ -103,24 +103,6 @@ async function listPages(port) {
   return targets.filter(isEligibleTarget);
 }
 
-async function listSwarmTargets(port) {
-  const res = await fetch(`http://127.0.0.1:${port}/json/list`, {
-    signal: AbortSignal.timeout(2000),
-  });
-  const targets = await res.json();
-  if (!Array.isArray(targets)) return [];
-  return targets
-    .filter((t) => {
-      if (!t || (t.type !== 'iframe' && t.type !== 'page') || !t.webSocketDebuggerUrl) return false;
-      return isSwarmSidecarUrl(t.url);
-    })
-    .map((t) => ({
-      ...t,
-      url: redactSensitiveUrl(t.url || ''),
-      title: redactSensitiveUrl(t.title || t.url || ''),
-    }));
-}
-
 async function getBrowserWsUrl(port) {
   try {
     const res = await fetch(`http://127.0.0.1:${port}/json/version`, {
@@ -367,7 +349,6 @@ module.exports = {
   validateCdpWsUrl,
   isAllowedCdpMethod,
   listPages,
-  listSwarmTargets,
   getBrowserWsUrl,
   CdpSession,
 };

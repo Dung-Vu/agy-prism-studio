@@ -1,7 +1,7 @@
 // Zero-dependency lexical CSS minifier, UTF-16 LZSS compressor & CSS phrase-dictionary packer (L1 src/compiler/)
 'use strict';
 
-const { flattenNestedCss } = require('./css-flatten.cjs');
+const { flattenNestedCss, expandTopLevelIsCss } = require('./css-flatten.cjs');
 
 function minifyCss(css) {
   const n = css.length;
@@ -557,14 +557,13 @@ function applyBatchPhraseReplacements(work, freq, freeTokens, dict, tokChars, co
 }
 
 const CSS_BUCKET_ORDER = Object.freeze([
-  'core', 'paletteWarm', 'paletteHost', 'accentCustom', 'convRipple', 'thoughtExt', 'viewHome', 'viewSidebar', 'viewSettings', 'motionOff', 'motionSubtle', 'motionFull', 'themeLight',
+  'core', 'paletteWarm', 'paletteHost', 'accentCustom', 'convRipple', 'viewHome', 'viewSidebar', 'viewSettings', 'motionOff', 'motionSubtle', 'motionFull', 'themeLight',
 ]);
 const CSS_BUCKET_MARK_PREFIX = '/*@ag:';
 const VIEW_HOME_RE = /(?:\.agy-home\b|\.ag-cs-home-|\.ag-cs-quota-|\.ag-cs-qbar-|\[data-ag-cs-home="(?:studio|classic)"\])/;
 const VIEW_SIDEBAR_RE = /(?:\[data-ag-cs-sidebar="on"\]|\.ag-cs-sb-more-|\[data-ag-sb-more-)/;
 const VIEW_SETTINGS_RE = /(?:#ag-cs-settings-sec\b|\[data-ag-cs-settings-dlg="1"\]|\bdiv\[role="dialog"\]|\.agy-dialog\b)/;
-const THOUGHT_EXT_RE = /(?:\.ag-prism-thought-|\[data-ag-prism-thought-view=|\[data-op-(?:thought-panel|zh-))/;
-const KEYFRAME_BUCKET_MAP = { 'ag-b-gr': 'viewHome', 'ag-cs-sonar-pulse-light': 'themeLight', 'ag-prism-thought-chunk-in': 'thoughtExt' };
+const KEYFRAME_BUCKET_MAP = { 'ag-b-gr': 'viewHome', 'ag-cs-sonar-pulse-light': 'themeLight' };
 const BUCKET_PREDICATES = [
   ['themeLight', (s) => s.includes('[data-ag-cs-theme="light"]')],
   ['paletteWarm', (s) => s.includes('[data-ag-cs-palette="warm"]')],
@@ -573,7 +572,6 @@ const BUCKET_PREDICATES = [
   ['convRipple', (s) => s.includes('[data-ag-cs-conv-ripple="1"]')],
   ['viewHome', (s) => VIEW_HOME_RE.test(s)],
   ['viewSettings', (s) => VIEW_SETTINGS_RE.test(s)],
-  ['thoughtExt', (s) => THOUGHT_EXT_RE.test(s)],
   ['motionOff', (s) => s.includes('[data-ag-cs-motion="off"]')],
   ['motionSubtle', (s) => s.includes('[data-ag-cs-motion="subtle"]')],
   ['motionFull', (s) => s.includes('[data-ag-cs-motion="standard"]') || s.includes('[data-ag-cs-motion="ultra"]') || s.includes(':not([data-ag-cs-motion])')],
@@ -673,7 +671,8 @@ function assembleBucketedCss(buckets) {
 
 function packCssJsExpr(css, options = null) {
   const shouldFlatten = !(options && options.flatten === false);
-  const flatMin = shouldFlatten ? minifyCss(flattenNestedCss(css)) : css;
+  const flatBase = shouldFlatten ? minifyCss(flattenNestedCss(css)) : css;
+  const flatMin = shouldFlatten && options && options.expandTopLevelIs === true ? expandTopLevelIsCss(flatBase) : flatBase;
   // Default outputs a single contiguous flattened minified CSS block (preserves LZSS window without 13-bucket markers);
   // pass { bucketize: true } explicitly to retain legacy bucketed format for backward compatibility
   const shouldBucket = shouldFlatten && Boolean(options && options.bucketize === true) && flatMin.includes('html[data-ag-cs-style]');

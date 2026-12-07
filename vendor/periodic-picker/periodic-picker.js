@@ -50,13 +50,11 @@
       return m && typeof m.createKeyboard3DRenderer === 'function' ? m : null;
     }
     function resolveBentoUiModule(rt) { return resolveSiblingModule(rt, ['__agPeriodicBentoUi'], './bento-ui.js'); }
-    function resolvePeriodicI18n9Loc(rt) { return resolveSiblingModule(rt, ['__agPeriodicI18n9Loc'], './periodic-i18n-9loc.js'); }
 
     var defaultAudioFx = resolveAudioFxModule(null) || {};
     var defaultCatalog = resolveModelCatalogModule(null) || {};
     var defaultHostBridge = resolveHostBridgeModule(null) || {};
     var defaultBentoUi = resolveBentoUiModule(null) || {};
-    var defaultI18n9 = resolvePeriodicI18n9Loc(null) || null;
 
     /* Interaction & Layout Constants */
 
@@ -130,7 +128,7 @@
       var ks = 'tierOrch,tierLocked,tierAuxSingle,tierXHigh,tierHigh,tierMed,tierLow,sessPre,sessSuf,nonPlanner,reserved,clickOrch,compare,active,orchLatched,standby,effDefault,notInOrch,orch1HTagline,orchLockedTags,tierNonPlanner,tierOrchSwitch,unrelNonPlanner,unrelAuxBlind,unrelNoModels,unrelStandby,thinkDepth,thinkMode,plannerStatus,elemStatus,grpPre,grpSuf,elemSeriesSuf,blindDescSuf,blindSubSuf,synced,pickerAria,hudAria,resetTitle,resetLbl,muteOn,muteOff,muteInit,closeLbl'.split(',');
       var rows = {
         en: 'Routine steps offloaded to 1H (~168 tok/s)|Anodized Blind Key · 0.00U Locked|0.76U Levitation + Adaptive Mode|Extra · 1.06U 3-Ring Holographic Field|High · 0.88U Crystal Pillar Lift|Medium · 0.64U Dual-Flux Balanced Lift|Low · 0.40U Agile Low-Latency Float|Current session: | · Click a lit keycap to switch|NON-PLANNER|RESERVED|CLICK TO LATCH ORCH|COMPARE|ACTIVE|ORCH LATCHED|STANDBY|Default|Not in Orchestrator planner allowlist · Unlatch #0 Orch to use standalone|In Orchestrator mode, 1H runs as fast background runner (~168 tok/s) · Unlatch #0 Orch for standalone use|Orch Locked~1H Runner~Standalone|#0 Orch Latched · Click #0 to Unlock|#0 Latching Switch · Planner + 1H|#0 Orch Latched · Click #0 to Unlock|Reserved · Blind Macro Key|No live element models detected|Standby · Matte PBT Keycap|Thinking Level|Thinking Mode|Planner Status|Element Status|Group ||Google Element Series|Unreleased Element Keycap|Standby Keycap|SYNCED|Periodic Table 3D Model Picker|3D View Reset & Accessibility Controls|Reset 3D View (R)|Reset|Audio muted (Click to unmute)|Toggle Mechanical Keycap Audio|Toggle Mechanical Keycap Audio|Confirm and close',
-        vi: "Tác vụ thường dồn sang 1H (~168 tok/s)|Phím trống anod · Khóa 0.00U|Nâng 0.76U + Chế độ thích ứng|Extra · 1.06U Trường hologram 3 vòng|High · 0.88U Nâng trụ pha lê|Medium · 0.64U Nâng cân bằng từ thông kép|Low · 0.40U Nâng lướt độ trễ thấp|Phiên hiện tại: | · Nhấp phím sáng để đổi|NGOÀI PLANNER|DỰ PHÒNG|NHẤP ĐỂ KHÓA ORCH|SO SÁNH|ĐANG DÙNG|ĐÃ KHÓA ORCH|ĐANG CHỜ|Mặc định|Không nằm trong danh sách Planner của Orchestrator · Mở khóa #0 Orch để dùng riêng|Ở chế độ Orchestrator, 1H chạy nền tốc độ cao (~168 tok/s) · Mở khóa #0 Orch để dùng riêng|Khóa Orch~1H Chạy nền~Dùng riêng|Đã khóa #0 Orch · Nhấp #0 để mở|Công tắc khóa #0 · Planner + 1H|Đã khóa #0 Orch · Nhấp #0 để mở|Dự phòng · Phím macro trống|Không phát hiện model nguyên tố nào|Đang chờ · Keycap PBT nhám|Mức độ suy nghĩ|Chế độ suy nghĩ|Trạng thái Planner|Trạng thái nguyên tố|Nhóm ||Dòng nguyên tố Google|Phím nguyên tố chưa mở|Keycap chờ|ĐÃ ĐỒNG BỘ|Trình chọn Model Bảng tuần hoàn 3D|Đặt lại góc nhìn 3D & điều khiển trợ năng|Đặt lại góc nhìn 3D (R)|Đặt lại|Đã tắt tiếng (Nhấp để bật)|Bật/tắt âm thanh phím cơ|Bật/tắt âm thanh phím cơ|Xác nhận và đóng",
+        vi: "Tác vụ nền chuyển sang 1H (~168 tok/s)|Phím trống · Khóa 0.00U|Chế độ thích ứng · 0.76U|Extra · Suy luận tối đa (1.06U)|High · Suy luận sâu (0.88U)|Medium · Suy luận cân bằng (0.64U)|Low · Phản hồi nhanh, độ trễ thấp (0.40U)|Phiên hiện tại: | · Nhấp phím sáng để đổi|NGOÀI PLANNER|DỰ PHÒNG|NHẤP ĐỂ BẬT ORCH|SO SÁNH|ĐANG DÙNG|ĐANG BẬT ORCH|ĐANG CHỜ|Mặc định|Không nằm trong danh sách Planner của Orchestrator · Tắt #0 Orch để dùng riêng|Ở chế độ Orchestrator, 1H chạy nền tốc độ cao (~168 tok/s) · Tắt #0 Orch để dùng riêng|Khóa Orch~1H Chạy nền~Dùng riêng|Đang bật #0 Orch · Nhấp #0 để tắt|Công tắc #0 · Planner + 1H|Đang bật #0 Orch · Nhấp #0 để tắt|Dự phòng · Phím trống|Không phát hiện model nguyên tố nào|Đang chờ · Phím dự phòng|Mức độ suy nghĩ|Chế độ suy nghĩ|Trạng thái Planner|Trạng thái nguyên tố|Nhóm ||Dòng nguyên tố Google|Phím nguyên tố chưa phát hành|Phím chờ|ĐÃ ĐỒNG BỘ|Trình chọn Model Bảng tuần hoàn 3D|Đặt lại góc nhìn 3D & điều khiển trợ năng|Đặt lại góc nhìn 3D (R)|Đặt lại|Đã tắt tiếng (Nhấp để bật)|Bật/tắt âm thanh phím cơ|Bật/tắt âm thanh phím cơ|Xác nhận và đóng",
       };
       var out = {};
       for (var lg in rows) {
@@ -270,7 +268,6 @@
       var hostBridge = resolveHostBridgeModule(root) || defaultHostBridge;
       var orchLiveBadge = resolveSiblingModule(root, ['__agPeriodicOrchLiveBadge'], './orch-live-badge.js');
       var bentoUi = resolveBentoUiModule(root) || defaultBentoUi;
-      var i18n9Mod = resolvePeriodicI18n9Loc(root) || defaultI18n9;
 
       var ROOT_ID = bentoUi.ROOT_ID || 'ag-prism-periodic-picker-root';
       var ROOT_MARKER_ATTR = bentoUi.ROOT_MARKER_ATTR || 'data-ag-prism-periodic-picker';
@@ -428,7 +425,9 @@
 
       /* ── Controller Runtime State ──────────────────────────────────────── */
 
-      var holdState = null, ringOn = false, isReplayingNativeTrigger = false, pendingLongPressReleaseBtn = null, suppressUntilMs = 0, suppressTargetBtn = null, suppressTrailingUntilMs = 0, suppressTrailingBtn = null, suppressTimer = 0;
+      var holdState = null, docPointerMoveBound = false, ringOn = false, isReplayingNativeTrigger = false, pendingLongPressReleaseBtn = null, suppressUntilMs = 0, suppressTargetBtn = null, suppressTrailingUntilMs = 0, suppressTrailingBtn = null, suppressTimer = 0;
+      var BADGE_SYNC_CLICK_SEL = 'button,[role="button"],[role="menuitem"],[role="option"],[role="listbox"],[role="menu"],[role="combobox"],[data-testid="model-selector-trigger"],[data-testid="model-selector-panel"],[data-testid="conversation-row-sidebar"],[data-testid="conversation-list-sidebar"]';
+      var BADGE_SYNC_IGNORE_SEL = '[data-markdown-root],pre,code,[contenteditable="true"],textarea,input';
       var overlayEl = null, deskmatEl = null, dockTopRimEl = null, dockGripEl = null, spatialDockEl = null, bentoRefs = null, stageEl = null, floorShadowEl = null, canvasEl = null, hitLayerEl = null, hudPillEl = null, swatchesWrapEl = null, activeRenderer = null, standbyRenderer = null, standbyDisposeTimer = 0, dockResizeObserver = null, cachedShell = null, cachedHostTelemetry = null, activeHudElementsKey = '';
       var cachedOverlayWidth = 1280, cachedComposerHeight = 0;
       var cachedDockBounds = { left: 60, top: 220, width: 1280, height: 340 };
@@ -1095,6 +1094,27 @@
         } catch (e) {}
       }
 
+      function syncDocPointerMoveListener() {
+        var want = Boolean(!isDestroyed && currentMode !== 'off' && (holdState || overlayEl));
+        if (want && !docPointerMoveBound && doc && typeof doc.addEventListener === 'function') {
+          doc.addEventListener('pointermove', onDocPointerMove, true);
+          docPointerMoveBound = true;
+        } else if (!want && docPointerMoveBound && doc && typeof doc.removeEventListener === 'function') {
+          doc.removeEventListener('pointermove', onDocPointerMove, true);
+          docPointerMoveBound = false;
+        }
+      }
+
+      function isBadgeSyncClickTarget(target) {
+        var el = target && target.nodeType === 3 ? target.parentElement : target;
+        if (!el) return false;
+        if (typeof el.closest === 'function') {
+          if (el.closest(BADGE_SYNC_IGNORE_SEL)) return false;
+          if (el.closest(BADGE_SYNC_CLICK_SEL)) return true;
+        }
+        return Boolean(typeof hostBridge.matchModelTriggerButton === 'function' && hostBridge.matchModelTriggerButton(el, root, doc));
+      }
+
       function cancelHold(willOpenImmediately) {
         var p = holdState, chk = ringOn || Boolean(p && p.ring);
         if (p) {
@@ -1105,6 +1125,7 @@
           if (p.ring && p.ring.el) safeRemove(p.ring.el);
           holdState = null;
         }
+        syncDocPointerMoveListener();
         ringOn = false;
         if (chk && doc && typeof doc.querySelectorAll === 'function') {
           try {
@@ -1819,8 +1840,7 @@
           var isOrchAux = Boolean(orchLatched && selectedGlobalAuxIndex > 0);
           var sAuxLvl = resolveLevelForAuxWithMemory(sAux, selectedGlobalAuxIndex, '');
           var sAuxEff = sAuxLvl ? sAuxLvl.effort : 'high';
-          var curP9 = i18n9Mod && i18n9Mod.getPack ? i18n9Mod.getPack(langKey) : null;
-          var sAuxEffLabel = (curP9 && curP9.eff && curP9.eff[sAuxEff]) || catalog.getLocalizedEffortLabel(sAuxEff, langKey) || EFFORT_LABELS[sAuxEff] || 'High';
+          var sAuxEffLabel = (catalog.getLocalizedEffortLabel && catalog.getLocalizedEffortLabel(sAuxEff, langKey)) || EFFORT_LABELS[sAuxEff] || 'High';
           return {
             accentHex: isOrchAux ? '#8B5CF6' : sAux.accentHex || '#3B82F6',
             secondaryHex: isOrchAux ? '#F5B942' : sAux.secondaryHex || sAux.accentHex || '#67E8F9',
@@ -1851,8 +1871,7 @@
         var isOrchMain = Boolean(orchLatched);
         var cSlotMeta = SLOT_BY_Z.get(cz) || ELEMENTS_90[5];
         var cTag = cSlotMeta ? String(cz) + cSlotMeta.symbol : '6C';
-        var curP9c = i18n9Mod && i18n9Mod.getPack ? i18n9Mod.getPack(langKey) : null;
-        var cEffLabel = (curP9c && curP9c.eff && curP9c.eff[cEff || 'high']) || catalog.getLocalizedEffortLabel(cEff || 'high', langKey) || EFFORT_LABELS[cEff || 'high'] || 'High';
+        var cEffLabel = (catalog.getLocalizedEffortLabel && catalog.getLocalizedEffortLabel(cEff || 'high', langKey)) || EFFORT_LABELS[cEff || 'high'] || 'High';
         return {
           accentHex: isOrchMain ? '#8B5CF6' : cProf.accentHex,
           secondaryHex: isOrchMain ? '#F5B942' : cProf.secondaryHex || cProf.accentHex,
@@ -1890,11 +1909,10 @@
 
       function buildCurrentDeckPayload(langOrZh) {
         var langCode = typeof langOrZh === 'string' ? langOrZh : 'en';
-        var zh = false;
+        var catLang = langCode === 'vi' ? 'vi' : false;
         var pk = getPpI18nPack(langCode);
-        var p9 = i18n9Mod && typeof i18n9Mod.getPack === 'function' ? i18n9Mod.getPack(langCode) : null;
-        var grpLbl = function (gKey, gInf) { return (p9 && p9.groups && p9.groups[gKey]) || gInf.en; };
-        var effLbl = function (eff) { return (p9 && p9.eff && p9.eff[eff]) || EFFORT_LABELS[eff] || eff || pk.effDefault; };
+        var grpLbl = function (gKey, gInf) { return (catalog.getGroupLabel && catalog.getGroupLabel(gKey, catLang)) || gInf.en; };
+        var effLbl = function (eff) { return (catalog.getLocalizedEffortLabel && catalog.getLocalizedEffortLabel(eff, catLang)) || EFFORT_LABELS[eff] || eff || pk.effDefault; };
         var currentSessionOpt = activeHostCtx && activeHostCtx.selectedModel;
         var currentParsed = catalog.parseElementModelLabel(currentSessionOpt);
         var sessionBanner = null;
@@ -1903,7 +1921,6 @@
           sessionBanner = pk.sessPre + rawName + pk.sessSuf;
         }
 
-        var catLang = langCode === 'vi' ? 'vi' : false;
         var runnerBench1H = orchLatched ? catalog.resolveBenchmarkMetrics(1, 'high', catLang, true) : null;
         var activePlannerTopo = resolveActivePlannerTopologyLabel();
 
@@ -2012,9 +2029,9 @@
             : pk.active;
 
           var auxSingle = auxLevelsOut.length <= 1;
-          var auxKey9 = inspectAuxSlot.available ? inspectAuxSlot.id : (inspectAuxSlot.id && p9 && p9.auxTag && p9.auxTag[inspectAuxSlot.id] ? inspectAuxSlot.id : 'blind');
-          var auxTag9 = (p9 && p9.auxTag && p9.auxTag[auxKey9]) || inspectAuxSlot.taglineEn;
-          var auxMicroTags = (p9 && p9.auxScenes && p9.auxScenes[auxKey9]) || inspectAuxSlot.scenesEn;
+          var auxDisp = catalog.resolveAuxSlotDisplay ? catalog.resolveAuxSlotDisplay(inspectAuxSlot, catLang) : null;
+          var auxTag9 = (auxDisp && auxDisp.tagline) || inspectAuxSlot.taglineEn;
+          var auxMicroTags = (auxDisp && auxDisp.scenes && auxDisp.scenes.length ? auxDisp.scenes : inspectAuxSlot.scenesEn);
           var auxOptRef = inspectAuxSlot.defaultOption || null;
           for (var aoi = 0; aoi < auxLevelsOut.length; aoi += 1) {
             if (auxLevelsOut[aoi] && auxLevelsOut[aoi].active && auxLevelsOut[aoi].option) {
@@ -2112,13 +2129,13 @@
         var fullElemEntry = fullAvailableByZ.get(inspectZ) || null;
         var groupInfo = GROUP_META[slot.group] || GROUP_META.transition || { en: '' };
         var elProf = ELEMENT_SPEC_PROFILES[slot.z] || ELEMENT_SPEC_PROFILES.fallback;
-        var elK9 = p9 && p9.elTag && p9.elTag[String(slot.z)] ? String(slot.z) : 'fallback';
-        var elTag9 = (p9 && p9.elTag && p9.elTag[elK9]) || elProf.taglineEn;
+        var elDisp = catalog.resolveElementDisplay ? catalog.resolveElementDisplay(slot, catLang) : null;
+        var elTag9 = (elDisp && elDisp.tagline) || elProf.taglineEn;
 
         if (availEntry) {
           var lore = ELEMENT_LORE[slot.z];
           var subtitle = lore
-            ? ((p9 && p9.elLore && p9.elLore[slot.z]) || lore.en)
+            ? ((elDisp && elDisp.lore) || lore.en)
             : pk.grpPre + slot.col + pk.grpSuf + ' · ' + grpLbl(slot.group, groupInfo) + ' · ' + pk.elemSeriesSuf;
 
           var activeEff = selectedZ === slot.z ? activeEffortByZ.get(slot.z) || '' : '';
@@ -2151,7 +2168,7 @@
           var elemCardBadge = isOrchElemPlanner
             ? 'ORCH · ' + slot.numLabel + ' ' + slot.symbol + ' · +1H'
             : slot.numLabel + ' ' + slot.symbol + ' · ' + elProf.roleTag;
-          var elMicroTags = (p9 && p9.elScenes && p9.elScenes[elK9]) || elProf.scenesEn;
+          var elMicroTags = (elDisp && elDisp.scenes && elDisp.scenes.length ? elDisp.scenes : elProf.scenesEn);
 
           return {
             inspectKind: 'element',
@@ -5400,6 +5417,7 @@
           }
         }
 
+        syncDocPointerMoveListener();
         playSound('chime');
         return true;
       }
@@ -5500,6 +5518,7 @@
         }
 
         /* Restore host desktop pet immediately out of peek mode */
+        syncDocPointerMoveListener();
         syncPrismHostUi();
       }
 
@@ -5659,6 +5678,7 @@
           didPrewarm: false,
         };
         holdState = state;
+        syncDocPointerMoveListener();
 
         state.ringTimer = setTimer(function () {
           var lockedNow = isHostModelTriggerLocked(triggerBtn);
@@ -5903,7 +5923,7 @@
         }
 
         if (!suppressUntilMs) {
-          if (ev && ev.type === 'click' && !overlayEl) scheduleBadgeSync(60);
+          if (ev && ev.type === 'click' && !overlayEl && isBadgeSyncClickTarget(ev.target)) scheduleBadgeSync(60);
           return;
         }
         if (Date.now() > suppressUntilMs) {
@@ -6123,7 +6143,6 @@
         bentoUi.ensureStyles(doc);
         onDoc('pointerdown', onDocPointerDown, true);
         onDoc('mousedown', onDocMouseDown, true);
-        onDoc('pointermove', onDocPointerMove, true);
         onDoc('pointerup', onDocPointerUp, true);
         onDoc('pointercancel', onDocPointerCancel, true);
         onDoc('contextmenu', onDocPointerCancel, true);
@@ -6160,6 +6179,7 @@
         releaseAllHeavyCaches();
         removeAllMiniKeycaps();
         removeAllListeners();
+        syncDocPointerMoveListener();
         if (typeof bentoUi.cleanupUiResiduals === 'function') bentoUi.cleanupUiResiduals(doc);
       }
 

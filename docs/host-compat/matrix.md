@@ -11,10 +11,10 @@ Tài liệu này phục vụ **AGY Prism Studio** khi Antigravity cập nhật g
 | Phiên bản Antigravity | Thay đổi chính | Hợp đồng ảnh hưởng | Mô-đun liên quan | Chiến lược xử lý |
 | --- | --- | --- | --- | --- |
 | **v2.33.x** | Khung chính `.agy-shell`, thanh bên `[data-testid="sidebar-split"]`, luồng hội thoại `[data-testid="conversation-view"]`, ô nhập `[data-testid="agent-input-box"]` và cờ `--remote-debugging-port=0`. | `sidebarSplit`, `modelSelectorTrigger`, `modelSelectorPanel`, `composerFooter`, `composerEditor`, `conversationView`, `chatBackdropChain`, `mainContentBody` | `style.css`, `ui-runtime.js`, `smooth-caret.js`, `conv-aura.js` | Giữ làm chuẩn nền ở lớp `primary`. |
-| **v2.34.x** | Bổ sung Radix Portal (`[data-radix-popper-content-wrapper]`), panel phụ bên phải (`overview-panel-host` / `aux-pane-split`), `autoscroll-viewport` và thẻ bước kế hoạch (`step-plan`). | `hoverCardPortal`, `autoscrollViewport`, `overviewPanelHost`, `stepPlan`, `chatBackdropChain` | `style.css`, `ui-runtime.js`, `host-workbench-enhancer.js`, `vendor/omni-viewer/omni-client.js`, `vendor/thought-translator/thought-client.js` | Ưu tiên `data-testid` ở `primary`, giữ `.agy-*` ở `fallback`. |
-| **v2.35.x** | Cập nhật nút chọn mức suy luận (Effort), trạng thái khóa mô hình, nút hỏi nhanh `/btw` (`side-question-button`) và đồng bộ theme Swarm (`data-ag-prism-mode`). | `modelSelectorTrigger`, `composerFooter`, `sideQuestionButton`, `chatBackdropChain` | `vendor/effort-slider/slider-coexist.js`, `context-menu-btw.js`, `vendor/host-i18n/swarm-i18n-runtime.js`, `style.css` | Khai báo tập trung trong `host-selectors.cjs`. |
+| **v2.34.x** | Bổ sung Radix Portal (`[data-radix-popper-content-wrapper]`), panel phụ bên phải (`overview-panel-host` / `aux-pane-split`), `autoscroll-viewport` và thẻ bước kế hoạch (`step-plan`). | `hoverCardPortal`, `autoscrollViewport`, `overviewPanelHost`, `stepPlan`, `chatBackdropChain` | `style.css`, `ui-runtime.js`, `host-workbench-enhancer.js`, `vendor/omni-viewer/omni-client.js` | Ưu tiên `data-testid` ở `primary`, giữ `.agy-*` ở `fallback`. |
+| **v2.35.x** | Cập nhật nút chọn mức suy luận (Effort), trạng thái khóa mô hình và nút hỏi nhanh `/btw` (`side-question-button`). | `modelSelectorTrigger`, `composerFooter`, `sideQuestionButton`, `chatBackdropChain` | `vendor/effort-slider/slider-coexist.js`, `context-menu-btw.js`, `style.css` | Khai báo tập trung trong `host-selectors.cjs`. |
 | **v2.35.2** | Gộp nhóm `Gemini Models` trong quota; chỉnh viền ô nhập ở chế độ tối. | `modelSelectorTrigger`, `composerEditor` | `usage-core.js`, `inline-fallback.js`, `style.css` | Phân loại nhóm quota ưu tiên theo `id`/`groupId`/`name`/`label` trước khi quét mô tả. |
-| **v2.36.0** (`Chrome/152`) | Cửa sổ cài đặt chuyển sang dựng sẵn `display:none`; thay đổi DOM khu vực suy nghĩ (`thinking-collapsible-trigger`). | `hoverCardPortal`, `stepPlan` | `ui-runtime.js`, `settings-panel.js`, `vendor/thought-translator/thought-client.js`, `style.css` | `ui-runtime.js` dùng `dom-bus.replayRecords()` + `runGuardedMut` để bắt sự kiện chuyển tab cài đặt. |
+| **v2.36.0** (`Chrome/152`) | Cửa sổ cài đặt dựng sẵn `display:none`; hỗ trợ gắn mục điều hướng trái chuyên biệt (`[data-ag-cs-prism-nav="1"]`) và tách bộ hiệu ứng Matrix Ripple / Horizon Glow sang kênh nạp theo nhu cầu `Ch18 rippleEngine`. | `hoverCardPortal`, `stepPlan`, `chatBackdropChain` | `ui-runtime.js`, `settings-panel.js`, `ripple-core.js`, `home-ripple-host.js`, `src/runtime/ripple-worker.js`, `style.css` | `ui-runtime.js` dùng `dom-bus.replayRecords()` + `runGuardedMut` bắt sự kiện chuyển tab Settings và gắn `[data-ag-cs-prism-nav="1"]`; `Ch18 rippleEngine` nạp khi bật ripple/glow/ambient và đảm bảo `0 B` khi tắt. |
 
 ---
 
@@ -28,7 +28,7 @@ Mỗi điểm neo DOM dùng 3 lớp dự phòng:
 | Contract ID | Mức độ (`tier`) | Phạm vi (`scope`) | Từ phiên bản | Mô-đun sử dụng chính |
 | --- | --- | --- | --- | --- |
 | `sidebarSplit` | `critical` | `shell` | `2.33.0` | `style.css`, `ui-runtime.js`, `host-workbench-enhancer.js` |
-| `chatBackdropChain` | `critical` | `shell` | `2.33.0` | `style.css`, `ui-runtime.js`, `home-ripple-host.js`, `conv-aura.js` |
+| `chatBackdropChain` | `critical` | `shell` | `2.33.0` | `style.css`, `ui-runtime.js`, `Ch18 rippleEngine` (`ripple-core.js`, `home-ripple-host.js`, `src/runtime/ripple-worker.js`), `conv-aura.js` |
 | `mainContentBody` | `critical` | `shell` | `2.33.0` | `style.css`, `ui-runtime.js`, `home-studio-panel.js`, `host-workbench-enhancer.js` |
 | `conversationView` | `critical` | `conversation` | `2.33.0` | `style.css`, `ui-runtime.js`, `stream-choreography.js`, `conv-aura.js`, `context-menu-btw.js` |
 | `composerEditor` | `critical` | `conversation` | `2.33.0` | `style.css`, `ui-runtime.js`, `smooth-caret.js`, `vendor/prompt-suggester/suggester-client.js` |
@@ -38,8 +38,10 @@ Mỗi điểm neo DOM dùng 3 lớp dự phòng:
 | `autoscrollViewport` | `major` | `conversation` | `2.34.0` | `style.css`, `ui-runtime.js`, `host-workbench-enhancer.js` |
 | `modelSelectorPanel` | `optional` | `overlay` | `2.33.0` | `style.css`, `ui-runtime.js`, `vendor/periodic-picker/periodic-picker.js` |
 | `hoverCardPortal` | `optional` | `overlay` | `2.34.0` | `style.css`, `ui-runtime.js` |
-| `stepPlan` | `optional` | `overlay` | `2.34.0` | `style.css`, `ui-runtime.js`, `vendor/thought-translator/thought-client.js` |
+| `stepPlan` | `optional` | `overlay` | `2.34.0` | `style.css`, `ui-runtime.js` |
 | `sideQuestionButton` | `optional` | `overlay` | `2.35.0` | `context-menu-btw.js`, `ui-runtime.js` |
+
+> **Neo Settings left-nav**: `ui-runtime.js` + `settings-panel.js` gắn mục điều hướng chuyên biệt `[data-ag-cs-prism-nav="1"]` vào thanh trái cửa sổ Settings của Antigravity (giữ fallback bên trong **Settings → Appearance** nếu cấu trúc nav host thay đổi).
 
 ---
 

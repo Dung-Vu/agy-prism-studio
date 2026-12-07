@@ -31,12 +31,21 @@ export function classifyQuotaGroupId(groups, model) {
   return kind ? null : list[0].id;
 }
 
-export function dateKey(time, zone = 'Asia/Shanghai') {
-  let fmt = DATE_FMT_CACHE.get(zone);
+export function defaultTimeZone() {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+  } catch {
+    return 'UTC';
+  }
+}
+
+export function dateKey(time, zone = defaultTimeZone()) {
+  const tz = zone || defaultTimeZone();
+  let fmt = DATE_FMT_CACHE.get(tz);
   if (!fmt) {
-    fmt = new Intl.DateTimeFormat('en-CA', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit' });
+    fmt = new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' });
     if (DATE_FMT_CACHE.size >= 32) DATE_FMT_CACHE.delete(DATE_FMT_CACHE.keys().next().value);
-    DATE_FMT_CACHE.set(zone, fmt);
+    DATE_FMT_CACHE.set(tz, fmt);
   }
   const parts = fmt.formatToParts(time);
   const get = (key) => parts.find((p) => p.type === key).value;

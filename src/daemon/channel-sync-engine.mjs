@@ -1,8 +1,7 @@
-// AGY Prism Studio table-driven 17-channel mount, 3-tier pipeline, on-demand Ch8 dispatch, config sync, and teardown engine
-import { OMNI_BINDING } from '../../vendor/omni-viewer/omni-server.mjs';
+// AGY Prism Studio table-driven deferred-channel mount, 3-tier pipeline, on-demand Ch8 dispatch, config sync, and teardown engine
 import {
-  METRICS_BINDING, REPO_BINDING, THOUGHT_BINDING, USAGE_BINDING,
-  SIDEBAR_BINDING, INLINE_DIFF_BINDING, WALLPAPER_BINDING, SUGGESTER_BINDING, PARTITIONS_BINDING,
+  METRICS_BINDING, REPO_BINDING, USAGE_BINDING,
+  OMNI_BINDING, SIDEBAR_BINDING, INLINE_DIFF_BINDING, WALLPAPER_BINDING, SUGGESTER_BINDING, PARTITIONS_BINDING,
 } from './constants.mjs';
 import {
   ENTRY_FSM_STATES, ensureEntryFsm, transitionEntryState, recordEntryCh1Outcome, resetAllChannelCircuits,
@@ -13,7 +12,6 @@ import { CHANNEL_STATIC_SPECS, buildSidebarCleanupExpression } from './channel-c
 const BINDING_BY_CHANNEL = Object.freeze({
   omni: { name: () => OMNI_BINDING, addedField: 'omniBindingAdded' },
   sidebar: { name: () => SIDEBAR_BINDING, addedField: 'sidebarBindingAdded' },
-  thought: { name: () => THOUGHT_BINDING, addedField: 'thoughtBindingAdded' },
   inlineDiff: { name: () => INLINE_DIFF_BINDING, addedField: 'inlineDiffBindingAdded' },
   wallpaper: { name: (cdp) => cdp?.WALLPAPER_BINDING || WALLPAPER_BINDING, addedField: 'wallpaperBindingAdded' },
   suggester: { name: (cdp) => cdp?.SUGGESTER_BINDING || SUGGESTER_BINDING, addedField: 'suggesterBindingAdded' },
@@ -27,8 +25,38 @@ const PERSISTENT_SPECS = Object.freeze(
 const PERIODIC_STUB_CLEANUP_SNIPPET =
   "try{window.__agPrismPeriodicStub?.destroy?.()}catch{}for(const k of['__agPrismPeriodicStub','__agPrismPeriodicStubFactory','__agPeriodicPendingOpen','__agPeriodicFullLoaded','__agPeriodicStubHash','__prismPickerMode']){try{delete window[k]}catch{}try{delete globalThis[k]}catch{}}";
 
+const NEW_DOC_COALESCE_MS = 400;
+const clearPendingMainNewDocTimer = (entry) => {
+  if (entry?._mainNewDocTimer) { clearTimeout(entry._mainNewDocTimer); entry._mainNewDocTimer = null; }
+};
+
+async function scheduleCoalescedMainNewDocScript(entry, source, coalesceMs = NEW_DOC_COALESCE_MS) {
+  if (!entry || entry.session?.closed || !source) return null;
+  if (entry.scriptId && entry._lastMainNewDocSource === source && !entry._mainNewDocTimer) return entry.scriptId;
+  entry._pendingMainNewDocSource = source;
+  const now = Date.now(), elapsed = now - (entry._lastMainNewDocAt || 0);
+  if (entry._mainNewDocTimer || (entry.scriptId && elapsed < coalesceMs)) {
+    clearPendingMainNewDocTimer(entry);
+    const waitMs = Math.max(40, entry._lastMainNewDocAt ? Math.min(coalesceMs, coalesceMs - elapsed) : coalesceMs);
+    const timer = setTimeout(() => {
+      entry._mainNewDocTimer = null;
+      const latest = entry._pendingMainNewDocSource;
+      if (!latest || entry.session?.closed || (entry.scriptId && entry._lastMainNewDocSource === latest)) return;
+      entry._lastMainNewDocAt = Date.now();
+      void replaceEntryNewDocScript(entry, 'scriptId', latest).then((id) => { if (id) entry._lastMainNewDocSource = latest; }).catch(() => {});
+    }, waitMs);
+    timer.unref?.();
+    entry._mainNewDocTimer = timer;
+    return entry.scriptId || null;
+  }
+  entry._lastMainNewDocAt = now;
+  const id = await replaceEntryNewDocScript(entry, 'scriptId', source);
+  if (id) entry._lastMainNewDocSource = source;
+  return id;
+}
+
 function isTier2PipelineSpec(spec) {
-  return spec.tier === 'core' || spec.tier === 'i18n' || spec.id === 'telemetry' || spec.id === 'homeStudio';
+  return spec.tier === 'core' || spec.id === 'telemetry' || spec.id === 'homeStudio' || spec.id === 'rippleEngine';
 }
 
 function isAlwaysOnTrackable(spec, cfg = null) {
@@ -44,7 +72,7 @@ function isPersistentChannelEnabled(orch, spec, cfg) {
   const id = spec.id;
   return (
     (!hasEnabledFn || orch.isChannelEnabled(spec, cfg)) &&
-    (id === 'omni' || id === 'sidebar' || id === 'hostI18n' || id === 'thought' || typeof orch?.hasChannelFile !== 'function' || orch.hasChannelFile(spec))
+    (id === 'omni' || id === 'sidebar' || typeof orch?.hasChannelFile !== 'function' || orch.hasChannelFile(spec))
   );
 }
 
@@ -83,7 +111,6 @@ function resetEntryChannelState(entry, spec, markSkipped = false) {
   if (f.sigField) entry[f.sigField] = '';
   if (f.scriptSigField) entry[f.scriptSigField] = '';
   if (f.skippedField) entry[f.skippedField] = Boolean(markSkipped);
-  if (spec.id === 'hostI18n') entry.hostI18nSkippedByLiveCfg = false;
   if (spec.id === 'periodicPicker') entry.periodicPickerFullDelivered = false;
   recordChannelOff(entry, spec.id);
 }
@@ -224,7 +251,7 @@ export async function recordTrackableSkipOutcome(orch, entry, spec, evalRes, has
   }
 }
 
-async function recordPersistentEvalOutcome(orch, entry, spec, evalRes, { chHash, chSig, scriptId, stage, now = Date.now(), resetThoughtOnFail = false }) {
+async function recordPersistentEvalOutcome(orch, entry, spec, evalRes, { chHash, chSig, scriptId, stage, now = Date.now() }) {
   const id = spec.id;
   const f = spec.fields;
   if (spec.tracksSkippedNonHost) {
@@ -239,20 +266,6 @@ async function recordPersistentEvalOutcome(orch, entry, spec, evalRes, { chHash,
       entry.sidebarMounted = true;
       recordChannelSuccess(entry, 'sidebar', { scriptId });
     }
-  } else if (id === 'hostI18n') {
-    if (evalRes?.skippedByLiveCfg) {
-      entry.hostI18nMounted = false;
-      entry.hostI18nSkippedByLiveCfg = true;
-      entry.lastHostI18nSig = chSig;
-      recordChannelSkipped(entry, 'hostI18n', { codeHash: chSig });
-    } else if (evalRes && evalRes.ok) {
-      entry.hostI18nMounted = true;
-      entry.hostI18nSkippedByLiveCfg = false;
-      entry.lastHostI18nSig = chSig;
-      recordChannelSuccess(entry, 'hostI18n', { codeHash: chSig, scriptId });
-    } else {
-      recordChannelEvalFailure(orch, entry, 'hostI18n', evalRes, { now, stage });
-    }
   } else if (evalRes && evalRes.ok) {
     if (spec.respectSkippedByLiveCfg && evalRes.skippedByLiveCfg) {
       entry[f.mountedField] = false;
@@ -264,15 +277,11 @@ async function recordPersistentEvalOutcome(orch, entry, spec, evalRes, { chHash,
       recordChannelSuccess(entry, id, { codeHash: chHash || chSig, scriptId });
     }
   } else {
-    if (id === 'thought' && resetThoughtOnFail) {
-      entry.thoughtMounted = false;
-      entry.lastThoughtSig = '';
-    }
     recordChannelEvalFailure(orch, entry, id, evalRes, { now, stage });
   }
 }
 
-// On-demand Ch8 full 8-module bundle fetch that upgrades the light stub (triggered by request-periodic-picker)
+// On-demand Ch8 full mode-conditioned bundle fetch (7-module 2D / 9-module 3D) that upgrades the light stub (triggered by request-periodic-picker)
 export async function deliverPeriodicPickerFullToEntry(orch, entry, executionContextId = null) {
   if (!orch || !entry || entry.session?.closed || entry._periodicPickerFullInFlight) return false;
   const cdp = orch.getCdp();
@@ -337,6 +346,7 @@ export async function cleanupChannelOnEntry(orch, entry, spec, { forceSidebarCle
 
 export async function teardownAllEntryChannelScripts(orch, entry, session = entry?.session, { markSkippedNonHost = false, removeBindings = true, resetMascot = true, resetHomeStudio = true } = {}) {
   if (!entry) return;
+  clearPendingMainNewDocTimer(entry); entry._lastMainNewDocSource = ''; entry._pendingMainNewDocSource = '';
   await replaceEntryNewDocScript(entry, 'scriptId', '', session);
 
   for (const spec of PERSISTENT_SPECS) {
@@ -372,7 +382,7 @@ export async function healSingleChannelOnEntry(orch, entry, spec, cfg, probe, { 
   } else if (id === 'sidebar' && !afterCh1Heal) {
     await orch.ensureSidebarService().catch(() => null);
     await ensureChannelBinding(orch, entry, 'sidebar', 2600, true);
-  } else if ((id === 'thought' || id === 'inlineDiff') && !afterCh1Heal) {
+  } else if (id === 'inlineDiff' && !afterCh1Heal) {
     await ensureChannelBinding(orch, entry, id, 2600, true);
   } else if (id === 'wallpaper' || id === 'suggester' || id === 'projectPartitions') {
     await ensureChannelBinding(orch, entry, id, 2600, true);
@@ -388,7 +398,7 @@ export async function healSingleChannelOnEntry(orch, entry, spec, cfg, probe, { 
     const needScriptReplace =
       !entry[f.scriptField] ||
       ((id === 'wallpaper' || id === 'projectPartitions') && Boolean(chHash && entry[f.scriptSigField] !== chHash)) ||
-      (id !== 'omni' && id !== 'thought' && !spec.tracksSkippedNonHost && Boolean(chSig && entry[f.scriptSigField] !== chSig));
+      (id !== 'omni' && !spec.tracksSkippedNonHost && Boolean(chSig && entry[f.scriptSigField] !== chSig));
     if (needScriptReplace) {
       const addedId = await replaceEntryNewDocScript(entry, f.scriptField, activeExpr);
       if (f.scriptSigField) entry[f.scriptSigField] = addedId ? chSig : '';
@@ -398,7 +408,6 @@ export async function healSingleChannelOnEntry(orch, entry, spec, cfg, probe, { 
   let needsEval = forceEval || afterCh1Heal || !probe;
   if (!needsEval) {
     if (id === 'omni' || id === 'sidebar') needsEval = true;
-    else if (id === 'thought') needsEval = !probe.hasThought || !probe.hasThoughtSettingsUi || !entry.thoughtMounted;
     else if (id === 'inlineDiff') needsEval = !probe.hasInlineDiff || !entry.inlineDiffMounted;
     else if (id === 'wallpaper') needsEval = !probe.hasWallpaper || !probe.hasWallpaperUi || hashMismatch || !entry.wallpaperMounted;
     else if (id === 'suggester') needsEval = probe.hasSuggester === false || probe.hasSuggesterUi === false || !entry.suggesterMounted;
@@ -414,7 +423,6 @@ export async function healSingleChannelOnEntry(orch, entry, spec, cfg, probe, { 
     scriptId: entry[f.scriptField],
     stage: 'heal',
     now,
-    resetThoughtOnFail: afterCh1Heal,
   });
 }
 
@@ -426,9 +434,6 @@ async function applySinglePersistentChannel(orch, entry, spec, getCurrentCfg) {
   if (f.skippedField && typeof entry[f.skippedField] !== 'boolean') entry[f.skippedField] = false;
   const hadBefore = Boolean((f.scriptField && entry[f.scriptField]) || (f.mountedField && entry[f.mountedField]) || (id === 'omni' && entry.lastOmniExpr));
 
-  if (id === 'hostI18n' && cfgNow?.hostLocalization === 'off' && !entry.session.closed) {
-    await orch.swarmManager.syncIsolatedHostI18n(entry, true);
-  }
   if (f.scriptField) await replaceEntryNewDocScript(entry, f.scriptField, '');
 
   const enabledNow = isPersistentChannelEnabled(orch, spec, cfgNow);
@@ -448,7 +453,6 @@ async function applySinglePersistentChannel(orch, entry, spec, getCurrentCfg) {
         chSig,
         scriptId: addedId,
         stage: 'apply',
-        resetThoughtOnFail: true,
       });
     } else if (hadBefore) {
       await cleanupChannelOnEntry(orch, entry, spec, { forceSidebarCleanup: hadBefore, timeoutMs: 0 });
@@ -464,10 +468,6 @@ async function applySinglePersistentChannel(orch, entry, spec, getCurrentCfg) {
     await cleanupChannelOnEntry(orch, entry, spec, { timeoutMs: 0 });
   } else {
     resetEntryChannelState(entry, spec, false);
-  }
-
-  if (id === 'hostI18n' && cfgNow?.hostLocalization !== 'off' && entry.isolatedHostI18nPaused && !entry.session.closed) {
-    await orch.swarmManager.syncIsolatedHostI18n(entry, false);
   }
 }
 
@@ -514,7 +514,9 @@ export async function applyAllChannelsToEntry(orch, entry) {
     }
 
     // Tier 1: Ch1 stylesheet and core runtime frame first
-    await replaceEntryNewDocScript(entry, 'scriptId', orch.injectExpr);
+    clearPendingMainNewDocTimer(entry);
+    const initScriptId = await replaceEntryNewDocScript(entry, 'scriptId', orch.injectExpr);
+    if (initScriptId) { entry._lastMainNewDocSource = orch.injectExpr; entry._lastMainNewDocAt = Date.now(); }
     const sidebarDocument = entry.sidebarDocument;
     const mainRes = await entry.session.evaluate(orch.injectExpr);
     orch.sessionRegistry.markSidebarHostVerified(entry, sidebarDocument, mainRes?.status === 'ok');
@@ -548,7 +550,7 @@ export async function applyAllChannelsToEntry(orch, entry) {
       else if (pendingBootReq.action === 'request-home-studio-panel') await orch.deliverHomeStudioChannelToEntry(entry, pendingBootReq.ctxId);
     }
 
-    // Tier 2: core visible interactive channels (core / i18n / telemetry / homeStudio) in parallel
+    // Tier 2: core visible interactive channels (core / telemetry / homeStudio) in parallel
     const tier2Specs = PERSISTENT_SPECS.filter(isTier2PipelineSpec);
     const tier3Specs = PERSISTENT_SPECS.filter((s) => !isTier2PipelineSpec(s));
     if (!entry.session.closed && tier2Specs.length > 0) {
@@ -612,10 +614,34 @@ export async function runBroadcastConfigRefresh(orch) {
         if (orch._configSeq !== snapSeq) { restoreAllAcks(); orch._broadcastPending = true; continue; }
       }
 
-      orch.invokeRebuildBundle({ deferDiskCacheWrite: true });
+      const prevCfg = orch._lastBroadcastCfg || null;
+      const nextCdpSig = typeof orch.readCdpFileSig === 'function' ? orch.readCdpFileSig() : '';
+      const cdpTreeChanged = Boolean(nextCdpSig && orch._cdpFileSig && nextCdpSig !== orch._cdpFileSig);
+      if (prevCfg && orch.injectExpr && !cdpTreeChanged && typeof cdpPre?.buildInjectExpression === 'function') {
+        const changedKeys = new Set();
+        for (const k of new Set([...Object.keys(prevCfg), ...Object.keys(preCfg)])) if (prevCfg[k] !== preCfg[k]) changedKeys.add(k);
+        const cacheOpts = orch.getChannelCacheOpts?.(true) || null;
+        if (changedKeys.size > 0) {
+          orch.injectExpr = cacheOpts ? cdpPre.buildInjectExpression(preCfg, cacheOpts) : cdpPre.buildInjectExpression(preCfg);
+          const hm = typeof orch.injectExpr === 'string' ? orch.injectExpr.match(/"codeHash":"([^"]+)"/) : null;
+          if (hm) orch.codeHash = hm[1];
+        }
+        for (const spec of PERSISTENT_SPECS) {
+          if (!isPersistentChannelEnabled(orch, spec, preCfg)) { if (orch.getChannelExpr(spec.id)) orch.setChannelExpr(spec.id, ''); continue; }
+          const prevSig = typeof spec.cfgSig === 'function' ? spec.cfgSig(prevCfg) : '';
+          const nextSig = typeof spec.cfgSig === 'function' ? spec.cfgSig(preCfg) : '';
+          const keyChanged = Array.isArray(spec.configKeys) && spec.configKeys.some((k) => changedKeys.has(k));
+          if (!orch.getChannelExpr(spec.id) || prevSig !== nextSig || keyChanged) orch.buildChannelExpr(spec, preCfg, cacheOpts);
+        }
+        if (cacheOpts && orch.isRunning()) orch.scheduleBundleCacheFlush?.();
+      } else {
+        orch.invokeRebuildBundle({ deferDiskCacheWrite: true });
+      }
       const cdp = orch.getCdp();
       const injectSnap = orch.injectExpr;
       const currentCfg = typeof cdp?.readConfig === 'function' ? cdp.readConfig() : {};
+      const langChanged = !prevCfg || prevCfg.language !== currentCfg.language || prevCfg.lang !== currentCfg.lang;
+      orch._lastBroadcastCfg = currentCfg && typeof currentCfg === 'object' ? { ...currentCfg } : null;
       orch._configFingerprintTracker?.recordApplied(currentCfg);
       if (currentCfg?.telemetryModule === 'off') orch.onTelemetryDisabled?.();
       orch.onConfigRefreshed?.(currentCfg);
@@ -624,7 +650,7 @@ export async function runBroadcastConfigRefresh(orch) {
         const id = spec.id;
         const enabled = isPersistentChannelEnabled(orch, spec, currentCfg);
         let snap = enabled ? orch.getChannelExpr(id) : '';
-        if (enabled && !snap && id !== 'omni' && id !== 'sidebar' && id !== 'hostI18n') {
+        if (enabled && !snap && id !== 'omni' && id !== 'sidebar') {
           snap = orch.buildChannelExpr(spec, currentCfg);
         }
         const hash = snap ? orch.getChannelExprHash(spec, snap) : '';
@@ -633,8 +659,9 @@ export async function runBroadcastConfigRefresh(orch) {
       });
 
       const canFastRefresh = typeof cdp?.buildConfigRefreshExpression === 'function';
-      const baseRefreshExpr = canFastRefresh ? cdp.buildConfigRefreshExpression() : null;
-      await orch.swarmManager.syncSwarmSessionsForConfig(currentCfg).catch(() => {});
+      const baseRefreshExpr = canFastRefresh
+        ? cdp.buildConfigRefreshExpression(null, langChanged ? null : { omitUiSlice: true })
+        : null;
       if (activeItems.length === 0) continue;
 
       await Promise.allSettled(
@@ -654,14 +681,9 @@ export async function runBroadcastConfigRefresh(orch) {
             };
             if (abortIfStale()) return;
 
-            const hostI18nOffNow = currentCfg?.hostLocalization === 'off';
-            let isoPauseRes = null;
-            if (hostI18nOffNow && !entry.session.closed) isoPauseRes = await orch.swarmManager.syncIsolatedHostI18n(entry, true);
-            if (abortIfStale()) return;
-
             const refreshExpr =
               canFastRefresh && entryAck > 0
-                ? cdp.buildConfigRefreshExpression(null, { __ackEpoch: entryAck })
+                ? cdp.buildConfigRefreshExpression(null, langChanged ? { __ackEpoch: entryAck } : { __ackEpoch: entryAck, omitUiSlice: true })
                 : baseRefreshExpr;
             let refreshedFast = false;
             let skippedStale = false;
@@ -710,32 +732,6 @@ export async function runBroadcastConfigRefresh(orch) {
                 continue;
               }
 
-              if (id === 'hostI18n') {
-                const skippedSameSig = Boolean(entry.hostI18nSkippedByLiveCfg && entry.lastHostI18nSig === sig);
-                const changed = Boolean(
-                  enabled && snap && !skippedSameSig &&
-                    (forceFullConvergence || entry.lastHostI18nSig !== sig || !entry.hostI18nScriptId || !entry.hostI18nMounted)
-                );
-                if (enabled && snap) {
-                  let evaluatedFresh = false;
-                  if (!skippedStale && !entry.session.closed && (!refreshedFast || changed)) {
-                    const evalRes = await evalChannelExpressionSafe(entry.session, snap, 0);
-                    evaluatedFresh = Boolean(evalRes && evalRes.ok && !evalRes.skippedByLiveCfg && !evalRes.reused);
-                    await recordPersistentEvalOutcome(orch, entry, spec, evalRes, { chHash: hash, chSig: sig, scriptId: entry.hostI18nScriptId, stage: 'broadcast' });
-                  }
-                  if (hostI18nOffNow && isoPauseRes && isoPauseRes.newlyPaused && !evaluatedFresh && !skippedStale && !entry.session.closed) {
-                    await orch.swarmManager.forceMainWorldHostI18nOffRescan(entry);
-                  }
-                } else if (hadBefore && !skippedStale && !entry.session.closed) {
-                  await evalFireAndForgetSafe(entry.session, buildEffectiveCleanupExpr(orch, spec), 0);
-                  resetEntryChannelState(entry, spec, false);
-                }
-                if (!hostI18nOffNow && entry.isolatedHostI18nPaused && !skippedStale && !entry.session.closed) {
-                  await orch.swarmManager.syncIsolatedHostI18n(entry, false);
-                }
-                continue;
-              }
-
               const isSkipped = Boolean(spec.tracksSkippedNonHost && f.skippedField && entry[f.skippedField]);
               const changed = Boolean(
                 enabled && snap && !isSkipped &&
@@ -747,8 +743,8 @@ export async function runBroadcastConfigRefresh(orch) {
                     const prevMode = String(entry.lastPeriodicPickerSig).split(':')[0];
                     const nextMode = String(sig || '').split(':')[0];
                     const modeChanged = Boolean(prevMode && nextMode && prevMode !== nextMode);
-                    // Mode switch or hot language switch after keyboard3d single-locale load: tear down and reset stub for lazy reload
-                    if (modeChanged || (nextMode === 'keyboard3d' && entry.periodicPickerFullDelivered)) {
+                    // Only tear down on actual 2D <-> 3D mode switch (3D bundle is locale-independent)
+                    if (modeChanged) {
                       await evalFireAndForgetSafe(entry.session, buildEffectiveCleanupExpr(orch, spec), 0);
                       entry.periodicPickerFullDelivered = false;
                     }
@@ -757,7 +753,7 @@ export async function runBroadcastConfigRefresh(orch) {
                   const evalRes = await evalChannelExpressionSafe(entry.session, snap, 0);
                   await recordPersistentEvalOutcome(orch, entry, spec, evalRes, { chHash: hash, chSig: sig, scriptId: entry[f.scriptField], stage: 'broadcast' });
                 }
-              } else if ((hadBefore || (!isAlwaysOnTrackable(spec, currentCfg) && id !== 'omni' && id !== 'thought' && !isPersistentChannelEnabled(orch, spec, currentCfg))) && !skippedStale && !entry.session.closed) {
+              } else if ((hadBefore || (!isAlwaysOnTrackable(spec, currentCfg) && id !== 'omni' && !isPersistentChannelEnabled(orch, spec, currentCfg))) && !skippedStale && !entry.session.closed) {
                 if (hadBefore && (id === 'inlineDiff' || id === 'wallpaper' || id === 'suggester' || id === 'projectPartitions')) await removeChannelBinding(orch, entry, id);
                 if (hadBefore) await evalFireAndForgetSafe(entry.session, buildEffectiveCleanupExpr(orch, spec), 0);
                 resetEntryChannelState(entry, spec, false);
@@ -770,7 +766,7 @@ export async function runBroadcastConfigRefresh(orch) {
               return;
             }
 
-            await replaceEntryNewDocScript(entry, 'scriptId', injectSnap);
+            await scheduleCoalescedMainNewDocScript(entry, injectSnap);
             for (const cs of channelSnaps) {
               const f = cs.spec.fields;
               if (!f.scriptField) continue;

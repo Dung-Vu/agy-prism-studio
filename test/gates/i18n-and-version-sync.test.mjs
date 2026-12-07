@@ -18,7 +18,7 @@ const i18nCore = require(path.join(ROOT, 'i18n-core.js'));
 const i18nLocales = require(path.join(ROOT, 'i18n-locales.js'));
 
 const CANONICAL_LOCALES = ['vi', 'en'];
-const VISIBLE_LANG_OPTIONS = ['vi'];
+const VISIBLE_LANG_OPTIONS = ['vi', 'en'];
 const CJK_RE = /[\u3400-\u9FFF\uF900-\uFAFF]/;
 const LITERAL_CJK_RE = /[\u3000-\u30FF\u3400-\u9FFF\uAC00-\uD7AF\uF900-\uFAFF\uFF00-\uFFEF]/;
 const FORBIDDEN_TERM_RE = /\u516b\u65b9\u65c5\u4eba|octopath/i;
@@ -41,12 +41,12 @@ function listRepoFiles() {
   }
 }
 
-test('Law 9a: Bilingual vi + en completeness, LANG_OPTIONS=[vi], 0 CJK in vi/en, 0 standalone yue dictionaries', () => {
+test('Law 9a: Bilingual vi + en completeness, LANG_OPTIONS=[vi, en], 0 CJK in vi/en, 0 standalone yue dictionaries', () => {
   // 1) Core i18n-core.js + i18n-locales.js
   assert.deepEqual(
     i18nCore.LANG_OPTIONS.map((o) => o.id),
     VISIBLE_LANG_OPTIONS,
-    'i18n-core LANG_OPTIONS must expose only vi'
+    'i18n-core LANG_OPTIONS must expose [vi, en]'
   );
   assert.deepEqual([...i18nCore.SUPPORTED_LANG_IDS], CANONICAL_LOCALES, 'i18n-core SUPPORTED_LANG_IDS must be [vi, en]');
   assert.equal(i18nCore.normalizeLanguage('vi-VN'), 'vi');
@@ -137,8 +137,7 @@ test('Law 9b: Zero forbidden third-party game terms across all user-facing docs,
       rel.startsWith('src/') ||
       rel.startsWith('docs/') ||
       rel.startsWith('.github/') ||
-      rel.startsWith('installer/') ||
-      (rel.startsWith('vendor/host-i18n/') && rel.endsWith('.json'))
+      rel.startsWith('installer/')
     ) {
       userFacingTargets.add(rel);
     }
@@ -199,4 +198,97 @@ test('Law 3: Single version SSOT (package.json#version) matches all static ancho
     `Version SSOT sync failed (${result.version}):\n${result.errors.join('\n')}`
   );
   assert.ok(result.checked.length >= 15, `Expected >= 15 version anchors verified, got ${result.checked.length}`);
+});
+
+test('Permanent Slim Gate: deleted Ch4/Ch5 paths stay absent & 0 unused UI keys in i18n-locales.js', () => {
+  const cdp = require(path.join(ROOT, 'cdp.js'));
+
+  // 1) Deleted Ch4/Ch5 modules & obsolete swarm coordinator must remain permanently absent
+  for (const deletedRel of [
+    'vendor/host-i18n',
+    'vendor/thought-translator',
+    'src/channels/builders-i18n.cjs',
+    'src/daemon/swarm-session-manager.mjs',
+  ]) {
+    assert.equal(
+      fs.existsSync(path.join(ROOT, deletedRel)),
+      false,
+      `Permanently deleted path must stay absent: ${deletedRel}`
+    );
+  }
+  const channelIds = cdp.CHANNEL_REGISTRY.map((c) => c.id);
+  assert.equal(channelIds.includes('hostI18n'), false, 'hostI18n channel must stay permanently removed');
+  assert.equal(channelIds.includes('thoughtTranslate'), false, 'thoughtTranslate channel must stay permanently removed');
+
+  // 2) Every UI key in i18n-locales.js must be referenced in production source (0 dead i18n keys)
+  let untracked = [];
+  try {
+    untracked = execFileSync('git', ['ls-files', '--others', '--exclude-standard'], {
+      cwd: ROOT,
+      encoding: 'utf8',
+      windowsHide: true,
+      stdio: ['ignore', 'pipe', 'ignore'],
+    })
+      .split(/\r?\n/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+  } catch {}
+  const prodFiles = [...new Set([...listRepoFiles(), ...untracked])].filter(
+    (rel) =>
+      /\.(?:js|cjs|mjs|cs|swift)$/.test(rel) &&
+      !rel.startsWith('test/') &&
+      rel !== 'i18n-locales.js' &&
+      fs.existsSync(path.join(ROOT, rel))
+  );
+  let corpus = '';
+  for (const rel of prodFiles) {
+    corpus += '\n' + fs.readFileSync(path.join(ROOT, rel), 'utf8');
+  }
+
+  // Account cleanly for dynamic RS(key, opts, explicitStem?) calls in settings-panel.js
+  const spSrc = fs.readFileSync(path.join(ROOT, 'settings-panel.js'), 'utf8');
+  const dynamicKeys = new Set();
+  const rsRe = /\bRS\(\s*'([A-Za-z0-9_]+)'/g;
+  let rm;
+  while ((rm = rsRe.exec(spSrc))) {
+    const key = rm[1];
+    let idx = rm.index + 3;
+    let depth = 1;
+    let inStr = null;
+    const args = [];
+    let argStart = idx;
+    for (; idx < spSrc.length && depth > 0; idx++) {
+      const ch = spSrc[idx];
+      if (inStr) {
+        if (ch === '\\') { idx += 1; continue; }
+        if (ch === inStr) inStr = null;
+        continue;
+      }
+      if (ch === "'" || ch === '"' || ch === '`') { inStr = ch; continue; }
+      if (ch === '(' || ch === '[' || ch === '{') depth += 1;
+      else if (ch === ')' || ch === ']' || ch === '}') {
+        depth -= 1;
+        if (depth === 0) args.push(spSrc.slice(argStart, idx).trim());
+      } else if (ch === ',' && depth === 1) {
+        args.push(spSrc.slice(argStart, idx).trim());
+        argStart = idx + 1;
+      }
+    }
+    let stem = key[0].toUpperCase() + key.slice(1);
+    if (args.length >= 3) {
+      const sm = args[2].match(/^['"]([A-Za-z0-9_]+)['"]$/);
+      if (sm) stem = sm[1];
+    }
+    dynamicKeys.add(`set${stem}Title`);
+    dynamicKeys.add(`set${stem}Desc`);
+  }
+
+  const allKeys = Object.keys(i18nLocales.getUiStrings('vi'));
+  const unused = [];
+  for (const k of allKeys) {
+    if (dynamicKeys.has(k)) continue;
+    const re = new RegExp(`(?<![A-Za-z0-9_$])${k}(?![A-Za-z0-9_$])`);
+    if (!re.test(corpus)) unused.push(k);
+  }
+  assert.deepEqual(unused, [], `Unused i18n-locales.js UI keys detected (${unused.length}): ${unused.join(', ')}`);
 });

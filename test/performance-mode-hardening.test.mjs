@@ -1004,11 +1004,10 @@ test('Bug 4: performance-only drains disable prism-rim-canvas, cap dual-mascot-r
     }
   }
 
-  // 3) Flattened style.css check: disables decorative blur/scroll-timeline/sheen only in performance scope while preserving loading spinners & balanced/quality
+  // 3) Flattened style.css check: disables decorative blur/sheen only in performance scope while preserving loading spinners & balanced/quality
   {
     const rawCss = fs.readFileSync(path.join(ROOT, 'style.css'), 'utf8');
     const flatCss = cssPack.minifyCss(cssFlatten.flattenNestedCss(cssPack.minifyCss(rawCss)));
-    assert.ok(flatCss.includes('html[data-ag-cs-style][data-ag-cs-perf-mode="performance"] [data-testid="conversation-view"]::before{animation:none!important;animation-timeline:auto!important;opacity:0!important}'));
     assert.ok(flatCss.includes('html[data-ag-cs-style][data-ag-cs-perf-mode="performance"] :is(.ag-cs-model-glyph,[data-ag-cs-sonar="1"]){filter:none!important;animation:none!important}'));
     assert.ok(flatCss.includes('html[data-ag-cs-style][data-ag-cs-perf-mode="performance"] .ag-cs-liftoff-veil{display:none!important}'));
     assert.ok(flatCss.includes('html[data-ag-cs-style][data-ag-cs-perf-mode="performance"] :is([data-ag-overview-running="1"],[data-ag-sp-running="1"],[data-ag-cs-caustic="1"],[data-ag-cs-fiber-camp])::after{animation:none!important}'));
@@ -1020,8 +1019,6 @@ test('Bug 4: performance-only drains disable prism-rim-canvas, cap dual-mascot-r
     assert.ok(perfLine, 'Focused performance load-shedding rule must exist');
     assert.equal(perfLine.includes('status-loading-spinner'), false, 'Focused performance rule must keep loading spinner visible');
     assert.equal(perfLine.includes('input-cancel-button'), false, 'Focused performance rule must keep stop button visible');
-
-    // Default balanced/quality @supports scroll-driven header and model-glyph rules stay intact
-    assert.ok(rawCss.includes('@supports (animation-timeline:scroll()){html[data-ag-cs-style] [data-testid="conversation-view"]::before{opacity:0;animation:ag-cs-top-fade linear both;animation-timeline:scroll(nearest block);animation-range:0px 28px}}'));
+    assert.equal(rawCss.includes('ag-cs-top-fade'), false, 'Dead broken scroll-timeline ag-cs-top-fade rule stays removed');
   }
 });

@@ -34,9 +34,11 @@ function collectRegistryChannelFiles(channelId) {
     const abs = path.join(ROOT_DIR, ...rel.split('/'));
     if (!fs.existsSync(abs)) continue;
     try {
+      const raw = fs.readFileSync(abs, 'utf8');
+      const compact = rel.endsWith('.json') ? JSON.stringify(JSON.parse(raw)) : cdp.minifyJs(raw);
       entries.push({
         name: rel,
-        data: Buffer.from(cdp.minifyJs(fs.readFileSync(abs, 'utf8')), 'utf8'),
+        data: Buffer.from(compact, 'utf8'),
       });
     } catch {}
   }
@@ -57,7 +59,6 @@ function createManifest() {
     defaultConfig: cdp.DEFAULT_CONFIG,
     validators: VALIDATORS,
     removeExpression: cdp.REMOVE_EXPRESSION,
-    swarmI18nRemoveExpression: cdp.SWARM_I18N_REMOVE_EXPRESSION,
   };
 }
 
@@ -167,13 +168,12 @@ function renderPrismIconPng(size) {
 }
 
 function collectOptionalSidebarTopEntries() { return collectRegistryChannelFiles('sidebar'); }
-function collectOptionalThoughtTopEntries() { return collectRegistryChannelFiles('thought'); }
 function collectOptionalInlineDiffTopEntries() { return collectRegistryChannelFiles('inlineDiff'); }
 function collectOptionalWallpaperTopEntries() { return collectRegistryChannelFiles('wallpaper'); }
 function collectOptionalSuggesterTopEntries() { return collectRegistryChannelFiles('suggester'); }
 
-// Precompile Ch13-Ch16 fallback expressions from cdp.CHANNEL_REGISTRY into top-level runtime-channels/<id>.js
-// so zero-Node native watchers can read and inject them conditionally based on config.json.
+// Precompile static runtime fallback expressions (Ch13-Ch16, Ch18) from cdp.CHANNEL_REGISTRY into
+// top-level runtime-channels/<id>.js so zero-Node native watchers can inject them conditionally.
 function collectStaticRuntimeChannelEntries() {
   const allEnabledCfg = {
     ...cdp.DEFAULT_CONFIG,
@@ -182,9 +182,14 @@ function collectStaticRuntimeChannelEntries() {
     workbenchEnhancer: 'on',
     sidebarRestyle: true,
     sidebarNavFold: true,
-    scrollBottomMotion: 'on',
+    scrollBottomMotion: 'smooth',
     motionLevel: 'ultra',
     contextMenu: true,
+    homeLayout: 'studio',
+    homeRipple: true,
+    homeGlow: true,
+    convRipple: 'medium',
+    ambientIntensity: '100',
   };
   const entries = [];
   for (const ch of getStaticRuntimeChannels()) {
@@ -205,33 +210,16 @@ function collectStaticRuntimeChannelEntries() {
 }
 
 function collectOptionalOffloadedRuntimeTopEntries() {
-  const entries = [];
-  for (const ch of getStaticRuntimeChannels()) {
-    entries.push(...collectRegistryChannelFiles(ch.id));
-  }
-  entries.push(...collectStaticRuntimeChannelEntries());
-  return entries;
-}
-
-function collectOptionalPeriodicPickerStubTopEntries() {
-  const rel = 'vendor/periodic-picker/periodic-picker-stub.js';
-  const abs = path.join(ROOT_DIR, ...rel.split('/'));
-  if (!fs.existsSync(abs)) return [];
-  try {
-    return [{ name: rel, data: Buffer.from(cdp.minifyJs(fs.readFileSync(abs, 'utf8')), 'utf8') }];
-  } catch {
-    return [];
-  }
+  return collectStaticRuntimeChannelEntries();
 }
 
 function collectOptionalOmniTopEntries() {
   const entries = [];
   for (const ch of cdp.CHANNEL_REGISTRY || []) {
-    if (ch && ch.topLevelPack && !ch.staticRuntimePack) {
+    if (ch && (ch.id === 'omni' || ch.id === 'inlineDiff')) {
       entries.push(...collectRegistryChannelFiles(ch.id));
     }
   }
-  entries.push(...collectOptionalPeriodicPickerStubTopEntries());
   entries.push(...collectOptionalOffloadedRuntimeTopEntries());
   return entries;
 }
@@ -287,11 +275,11 @@ function collectNativePluginEntries(activeConfigFile) {
     }
   };
 
-  walkSubDir('assets');
-  walkSubDir('src');
-  walkSubDir('vendor');
+  const walkedDirs = new Set(['sidecars']);
   walkSubDir('sidecars');
-  for (const sub of Array.isArray(cdp.SYNC_SUBDIRS) ? cdp.SYNC_SUBDIRS : []) {
+  for (const sub of ['assets', 'src', 'vendor', ...(Array.isArray(cdp.SYNC_SUBDIRS) ? cdp.SYNC_SUBDIRS : [])]) {
+    if (!sub || walkedDirs.has(sub)) continue;
+    walkedDirs.add(sub);
     walkSubDir(sub);
   }
   return entries;
@@ -324,7 +312,7 @@ function createInstallManifestPayload({
     obsoletePaths,
     extraProtectedPaths,
   });
-  const json = JSON.stringify(manifest, null, 2) + '\n';
+  const json = JSON.stringify(manifest) + '\n';
   return {
     manifest,
     json,
@@ -463,7 +451,6 @@ export {
   resolveActiveConfigFile,
   collectOptionalOmniTopEntries,
   collectOptionalSidebarTopEntries,
-  collectOptionalThoughtTopEntries,
   collectOptionalInlineDiffTopEntries,
   collectOptionalWallpaperTopEntries,
   collectOptionalSuggesterTopEntries,

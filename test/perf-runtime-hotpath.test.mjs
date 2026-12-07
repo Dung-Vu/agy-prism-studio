@@ -17,7 +17,6 @@ const { createPrismRimCanvasController } = require(path.join(ROOT, 'prism-rim-ca
 require(path.join(ROOT, 'conv-aura.js'));
 const { createConvAuraController } = globalThis.__agPrismConvAura;
 const { createHostEnhancerController } = require(path.join(ROOT, 'host-workbench-enhancer.js'));
-const hostI18nRuntime = require(path.join(ROOT, 'vendor', 'host-i18n', 'host-i18n-runtime.js'));
 const { REMOVE_EXPRESSION } = require(path.join(ROOT, 'src', 'channels', 'teardown.cjs'));
 
 function createLiteDom() {
@@ -403,110 +402,6 @@ test('2. MRI Top 5 & Top 1 (host-workbench-enhancer): reclaim data-ag-overview-r
   assert.ok(pop && !pop.hidden, 'Removing Base UI attr must invalidate cache and open legacy floating outline');
 
   ctl.destroy();
-});
-
-test('3. MRI Top 1 (host-i18n-runtime): repeat-hover WeakMap dedup 0 disconnect/0 QSA, silent overlay dirty-gate wakeup & rAF batching', () => {
-  const { doc } = createLiteDom();
-  let now = 10000;
-  let disconnectCalls = 0, floatQsaCalls = 0;
-  const timers = new Map();
-  let nextTid = 1;
-  const rafs = [];
-  const obsList = [];
-  class FakeMO {
-    constructor(cb) { this.cb = cb; this.connected = false; obsList.push(this); }
-    observe() { this.connected = true; }
-    disconnect() { disconnectCalls++; this.connected = false; }
-    takeRecords() { return []; }
-  }
-  const origQsa = doc.querySelectorAll.bind(doc);
-  doc.querySelectorAll = (sel) => {
-    if (String(sel).includes('[role="tooltip"]') && String(sel).includes('.monaco-hover')) floatQsaCalls++;
-    return origQsa(sel);
-  };
-  const win = {
-    document: doc,
-    MutationObserver: FakeMO,
-    addEventListener() {},
-    removeEventListener() {},
-  };
-  const btn1 = doc.createElement('button');
-  btn1.textContent = 'Save';
-  const btn2 = doc.createElement('button');
-  btn2.textContent = 'Copy';
-  const btn3 = doc.createElement('button');
-  btn3.textContent = 'Open';
-  const btn4 = doc.createElement('button');
-  btn4.textContent = 'Delete';
-  doc.body.appendChild(btn1);
-  doc.body.appendChild(btn2);
-  doc.body.appendChild(btn3);
-  doc.body.appendChild(btn4);
-
-  const advance = (ms) => {
-    now += ms;
-    for (const [id, t] of [...timers.entries()]) {
-      if (t.at <= now) { timers.delete(id); t.fn(); }
-    }
-  };
-  const flushRaf = () => { while (rafs.length) rafs.shift()(); };
-
-  const inst = hostI18nRuntime.mountHostI18n({
-    root: win,
-    doc,
-    mode: 'on',
-    dict: { exact: { Save: 'Lưu', Copy: 'Sao chép', Open: 'Mở', Delete: 'Xóa' }, patterns: [] },
-    MutationObserver: FakeMO,
-    nowFn: () => now,
-    setTimeoutFn: (fn, ms) => { const id = nextTid++; timers.set(id, { fn, at: now + (ms || 0) }); return id; },
-    clearTimeoutFn: (id) => { timers.delete(id); },
-    rafFn: (cb) => { rafs.push(cb); return rafs.length; },
-    cancelRafFn: () => {},
-  });
-
-  // First hover on btn1: runs 1 leading target scan and marks hoverClean
-  advance(200);
-  disconnectCalls = 0; floatQsaCalls = 0;
-  doc.dispatchEvent({ type: 'pointerenter', target: btn1 });
-  assert.equal(disconnectCalls, 1, 'First hover executes 1 leading scan');
-  advance(100);
-  assert.equal(floatQsaCalls, 0);
-
-  // Repeat hover on already-clean btn1 (>60ms later, unchanged DOM): 0 disconnect, 0 QSA, 0 new timers!
-  disconnectCalls = 0; floatQsaCalls = 0;
-  for (let i = 0; i < 8; i++) {
-    advance(200);
-    doc.dispatchEvent({ type: 'pointerenter', target: btn1 });
-  }
-  assert.equal(disconnectCalls, 0, 'Repeat hover on clean button with unchanged DOM must do 0 disconnectObserver');
-  assert.equal(floatQsaCalls, 0, 'Repeat hover with unchanged DOM must do 0 full-page overlay QSA');
-  assert.equal(timers.size, 0, 'Repeat hover with unchanged DOM must not spawn redundant hoverScanTimer');
-
-  // Trigger a leading scan with btn2 (updates lastHoverTime=now), then sweep btn3 & btn4 within 10ms (<120ms): batches into 1 rAF scan
-  doc.dispatchEvent({ type: 'pointerenter', target: btn2 });
-  disconnectCalls = 0;
-  rafs.length = 0;
-  advance(10);
-  doc.dispatchEvent({ type: 'pointerenter', target: btn3 });
-  advance(10);
-  doc.dispatchEvent({ type: 'pointerenter', target: btn4 });
-  assert.equal(disconnectCalls, 0, 'High-frequency hovers inside 120ms window must not block main thread synchronously');
-  assert.equal(rafs.length, 1, 'Rapid consecutive hovers should coalesce into a single rAF');
-  flushRaf();
-  assert.equal(disconnectCalls, 1, 'Coalesced rAF executes only 1 target scan');
-
-  // Silently append a new tooltip at end of body (bypassing MO) -> dirty gate invalidates and translates
-  const tip = doc.createElement('div');
-  tip.setAttribute('role', 'tooltip');
-  tip.textContent = 'Delete';
-  doc.body.childNodes.push(tip);
-  tip.parentNode = doc.body;
-  advance(200);
-  doc.dispatchEvent({ type: 'pointerenter', target: btn1 });
-  advance(120);
-  assert.equal(tip.textContent, 'Xóa', 'Silent new overlay at end of body must bypass dirty gate and translate cleanly');
-
-  inst.destroy();
 });
 
 test('4. PR #153 & PR #180 Canvas hot paths: TANH_LUT accuracy, home-ripple rectAt/!wasA, prism-rim drawRefl gradient cache (keeping isRT), conv-aura extPane/running cache', () => {

@@ -17,7 +17,7 @@ const SHA256_HEX_RE = /^[0-9a-f]{64}$/;
 const CODE_HASH_RE = /^[0-9a-z]{1,16}$/;
 const BUNDLE_CACHE_ROOT_MEM_TTL_MS = 500;
 
-// Auxiliary channel shard slots (e.g. Ch8 stub & 2D standard pack) kept separate from the 16-entry CHANNEL_CACHE_NAMES list
+// Auxiliary channel shard slots (e.g. Ch8 stub/2D pack, Ch9 mascot stage) kept separate from the 15-entry CHANNEL_CACHE_NAMES list
 const CHANNEL_SUB_SLOTS = Object.freeze({
   periodicPickerStub: Object.freeze({
     parentChannel: 'periodicPicker',
@@ -28,6 +28,11 @@ const CHANNEL_SUB_SLOTS = Object.freeze({
     parentChannel: 'periodicPicker',
     format: 'minRuntime',
     shardFile: 'ch-periodicPicker-2d.json',
+  }),
+  mascotStage: Object.freeze({
+    parentChannel: 'settings',
+    format: 'minRuntime',
+    shardFile: 'ch-mascot-stage.json',
   }),
 });
 
@@ -190,14 +195,6 @@ function isValidChannelCacheEntry(channelName, entry) {
     if (channelName === 'sidebar' && /setPrefValues?/i.test(entry.minCode)) return false;
     if (computeHash(entry.minCode) !== entry.codeHash) return false;
     return sha256Text(`${entry.codeHash}\0${entry.minCode}`) === entry.payloadSha256;
-  }
-  if (format === 'runtimeAndDict') {
-    if (!hasOwn('minRuntime') || typeof entry.minRuntime !== 'string' || entry.minRuntime.length === 0) return false;
-    if (!hasOwn('dictRaw') || typeof entry.dictRaw !== 'string' || entry.dictRaw.length === 0) return false;
-    const totalBytes = Buffer.byteLength(entry.minRuntime, 'utf8') + Buffer.byteLength(entry.dictRaw, 'utf8');
-    if (totalBytes > CHANNEL_CACHE_MAX_PAYLOAD_BYTES) return false;
-    if (computeHash(`${entry.minRuntime}:${entry.dictRaw}`) !== entry.codeHash) return false;
-    return sha256Text(`${entry.codeHash}\0${entry.minRuntime}\0${entry.dictRaw}`) === entry.payloadSha256;
   }
   if (format === 'clientAndUi') {
     if (!hasOwn('minClient') || typeof entry.minClient !== 'string' || entry.minClient.length === 0) return false;

@@ -1,10 +1,9 @@
 // AGY Prism Studio window health probe scheduler & FSM incremental heal engine
-import { OMNI_BINDING } from '../../vendor/omni-viewer/omni-server.mjs';
 import {
   METRICS_BINDING,
   REPO_BINDING,
-  THOUGHT_BINDING,
   USAGE_BINDING,
+  OMNI_BINDING,
 } from './constants.mjs';
 import { normalizeUsageScopeKey } from './telemetry-scope.mjs';
 import {
@@ -22,7 +21,7 @@ import {
   healSecondaryChannels,
 } from './session-heal-channels.mjs';
 
-const EARLY_SYNC_EXCLUDED_IDS = new Set(['omni', 'sidebar', 'hostI18n', 'swarmI18n', 'settings']);
+const EARLY_SYNC_EXCLUDED_IDS = new Set(['omni', 'sidebar', 'settings']);
 
 function anyChannelNeedsEarlySync(orch, entry, cfg, now, force = false) {
   for (const spec of CHANNEL_STATIC_SPECS) {
@@ -31,16 +30,16 @@ function anyChannelNeedsEarlySync(orch, entry, cfg, now, force = false) {
     const f = spec.fields;
     const exprNow = orch.getChannelExpr(spec.id);
     const isAlwaysOnTrackable = Boolean(spec.tracksSkippedNonHost && !f.cdpShouldFn);
-    const available = isAlwaysOnTrackable
-      ? Boolean(exprNow || orch.hasChannelFile(spec, { bypassCache: force }))
-      : orch.isChannelEnabled(spec, cfg) && (spec.id === 'thought' ? true : Boolean(exprNow || orch.hasChannelFile(spec, { bypassCache: force })));
+    const available =
+      orch.isChannelEnabled(spec, cfg) &&
+      Boolean(exprNow || orch.hasChannelFile(spec, { bypassCache: force }));
     if (!available) {
       if (entry[f.scriptField] || entry[f.mountedField]) return true;
       continue;
     }
     if (spec.tracksSkippedNonHost && f.skippedField && entry[f.skippedField]) continue;
     if (!entry[f.scriptField] || !entry[f.mountedField]) return true;
-    if (spec.id !== 'thought' && !isAlwaysOnTrackable && exprNow && f.sigField && f.scriptSigField) {
+    if (!isAlwaysOnTrackable && exprNow && f.sigField && f.scriptSigField) {
       const expSig = orch.getChannelCfgSig(spec, cfg, exprNow);
       if (expSig && (entry[f.sigField] !== expSig || entry[f.scriptSigField] !== expSig)) {
         return true;
@@ -130,7 +129,6 @@ export async function verifyAndHealEntryUnlocked(orch, entry, force = false) {
       (entry.sidebarHostVerified === false && probe.isHostDom) ||
       !probe.hasPrism ||
       !probe.hasRepoBridge ||
-      !probe.hasThoughtBridge ||
       !probe.hasUsageBridge ||
       probe.prismAttr !== cdp.PLUGIN_VERSION ||
       probe.hasLegacyCss ||
@@ -141,29 +139,6 @@ export async function verifyAndHealEntryUnlocked(orch, entry, force = false) {
     if (needsCh1Heal) {
       transitionEntryState(entry, ENTRY_FSM_STATES.HEALING, 'ch1-heal');
       healed = true;
-      if (omniEnabled) await orch.ensureOmniServer().catch(() => null);
-      if (sidebarEnabled) await orch.ensureSidebarService().catch(() => null);
-      const seenBind = new Set();
-      const bindTask = (name) => {
-        if (!name || seenBind.has(name)) return null;
-        seenBind.add(name);
-        return entry.session.send('Runtime.addBinding', { name }, 2600).catch(() => {});
-      };
-      await Promise.all(
-        [
-          bindTask(cdp.SETTING_BINDING),
-          bindTask(METRICS_BINDING),
-          bindTask(REPO_BINDING),
-          bindTask(THOUGHT_BINDING),
-          bindTask(USAGE_BINDING),
-          orch.ensureBinding(entry, 'inlineDiff', 2600, true),
-          omniEnabled ? bindTask(OMNI_BINDING) : null,
-          sidebarEnabled ? orch.ensureBinding(entry, 'sidebar', 2600, true) : null,
-        ].filter(Boolean)
-      );
-      entry.thoughtBindingAdded = true;
-      if (omniEnabled) entry.omniBindingAdded = true;
-
       const sidebarDocument = entry.sidebarDocument;
       const healRes = await entry.session.evaluate(orch.injectExpr, false, 4500);
       reg.markSidebarHostVerified(entry, sidebarDocument, healRes?.status === 'ok');
@@ -181,6 +156,32 @@ export async function verifyAndHealEntryUnlocked(orch, entry, force = false) {
       if (ch1Outcome.deferred) {
         deferredThisPass = true;
       } else {
+        if (entry.sidebarHostVerified === true) {
+          if (omniEnabled) await orch.ensureOmniServer().catch(() => null);
+          if (sidebarEnabled) await orch.ensureSidebarService().catch(() => null);
+          const inlineDiffSpec = orch.getRegisteredChannel('inlineDiff');
+          const inlineDiffEnabled = Boolean(inlineDiffSpec && orch.isChannelEnabled(inlineDiffSpec, cfg));
+          const seenBind = new Set();
+          const bindTask = (name) => {
+            if (!name || seenBind.has(name)) return null;
+            seenBind.add(name);
+            return entry.session.send('Runtime.addBinding', { name }, 2600).catch(() => {});
+          };
+          await Promise.all(
+            [
+              bindTask(cdp.SETTING_BINDING),
+              bindTask(cdp.LEGACY_SETTING_BINDING),
+              bindTask(METRICS_BINDING),
+              bindTask(REPO_BINDING),
+              bindTask(USAGE_BINDING),
+              inlineDiffEnabled ? orch.ensureBinding(entry, 'inlineDiff', 2600, true) : null,
+              omniEnabled ? bindTask(OMNI_BINDING) : null,
+              sidebarEnabled ? orch.ensureBinding(entry, 'sidebar', 2600, true) : null,
+            ].filter(Boolean)
+          );
+          entry._coreBindingsAdded = true;
+          if (omniEnabled) entry.omniBindingAdded = true;
+        }
         healed = await healSecondaryChannels(orch, entry, cfg, probe, plan, { afterCh1Heal: true, now });
         orch.log(`[↻] Hot-healed window to AGY Prism Studio v${cdp.PLUGIN_VERSION}: ${orch.redact(entry.title)}`);
       }

@@ -4311,3 +4311,41 @@ test('PR #154: lock unavailable/zero-quota models, auto-pick first available, to
     sandbox.__agPrismSidebar.destroy();
   }
 });
+
+test('Wave 2+3 macOS parity: SidebarStudioService pickFolder passes AG_PRISM_PICK_INIT_DIR to osascript and preserves -128 cancel', async () => {
+  const src = fs.readFileSync(SERVICE_FILE, 'utf8');
+  assert.ok(src.includes('AG_PRISM_PICK_INIT_DIR'), 'MAC_PICK_FOLDER_AS must read AG_PRISM_PICK_INIT_DIR');
+  assert.ok(src.includes('default location (POSIX file pInit)'), 'MAC_PICK_FOLDER_AS must pass default location (POSIX file pInit)');
+  assert.ok(src.includes('if errNum is -128 then error errMsg number errNum'), 'MAC_PICK_FOLDER_AS must rethrow -128 user cancel');
+
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-prism-sb-mac-pick-'));
+  const realInitDir = fs.realpathSync(tmpDir);
+  const calls = [];
+  try {
+    const svc = new SidebarStudioService({
+      dataDir: tmpDir,
+      platform: 'darwin',
+      execFile: async (bin, args, opts) => {
+        calls.push({ bin, args, opts });
+        if (calls.length === 1) return { stdout: `${realInitDir}\n` };
+        const err = new Error('User canceled. (-128)');
+        err.stderr = 'execution error: User canceled. (-128)';
+        throw err;
+      },
+    });
+
+    const okRes = await svc.pickFolder({ title: 'Pick Workspace', initialDir: tmpDir }, 'en');
+    assert.equal(okRes.ok, true);
+    assert.equal(okRes.canceled, false);
+    assert.equal(okRes.path, realInitDir);
+    assert.equal(calls[0].bin, '/usr/bin/osascript');
+    assert.equal(calls[0].opts.env.AG_PRISM_PICK_TITLE, 'Pick Workspace');
+    assert.equal(calls[0].opts.env.AG_PRISM_PICK_INIT_DIR, realInitDir);
+
+    const cancelRes = await svc.pickFolder({ title: 'Pick Workspace', initialDir: tmpDir }, 'en');
+    assert.deepEqual(cancelRes, { ok: true, canceled: true, path: null }, 'macOS -128 error must resolve cleanly to canceled: true');
+    svc.dispose?.();
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});

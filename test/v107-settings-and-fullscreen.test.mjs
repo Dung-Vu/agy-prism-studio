@@ -468,10 +468,10 @@ test('#3 motionLevel=subtle restores injected host animated icons immediately', 
   ctx.api.destroy();
 });
 
-test('#5 legacy aliases normalize claude->warm & dual->crab, #7b thoughtView omits attr when off, #8b palette=host light avoids alabaster split-brain', () => {
+test('#5 legacy aliases normalize claude->warm & dual->crab, #8b palette=host light avoids alabaster split-brain', () => {
   let capturedSpectrumFn = null;
   const ctx = bootUiRuntime(
-    { palette: 'claude', mascot: 'dual', thoughtTranslate: 'off', thoughtView: 'immersive', lightPreset: 'alabaster' },
+    { palette: 'claude', mascot: 'dual', lightPreset: 'alabaster' },
     {
       extraGlobals: {
         __agPrismConvAura: {
@@ -504,15 +504,6 @@ test('#5 legacy aliases normalize claude->warm & dual->crab, #7b thoughtView omi
   const lastCall = ctx.settingCalls[ctx.settingCalls.length - 1];
   assert.equal(lastCall?.entries?.palette, 'warm');
   assert.equal(lastCall?.entries?.mascot, 'crab');
-
-  // #7b: thoughtTranslate=off must NOT write data-ag-prism-thought-view
-  assert.equal(ctx.html.hasAttribute('data-ag-prism-thought-view'), false, 'thoughtTranslate=off must omit data-ag-prism-thought-view');
-  ctx.api.saveSettingsBatch({ thoughtView: 'bilingual' });
-  assert.equal(ctx.html.hasAttribute('data-ag-prism-thought-view'), false, 'changing thoughtView while thoughtTranslate=off must still omit attr');
-  ctx.api.saveSettingsBatch({ thoughtTranslate: 'machine' });
-  assert.equal(ctx.html.getAttribute('data-ag-prism-thought-view'), 'bilingual', 'enabling thoughtTranslate must stamp data-ag-prism-thought-view');
-  ctx.api.saveSettingsBatch({ thoughtTranslate: 'off' });
-  assert.equal(ctx.html.hasAttribute('data-ag-prism-thought-view'), false, 'disabling thoughtTranslate must remove data-ag-prism-thought-view');
 
   // #8b: light mode + lightPreset=alabaster only applies warm spectrum to obsidian (NOT host)
   ctx.body.classList.add('theme-light');
@@ -636,7 +627,7 @@ test('2-2A homeRipple=false decouples from convAura (stays active while ambient>
   ctx.api.destroy();
 });
 
-test('#6 updateChannel sends { version, channel } immediately without 40ms race & #8a dims all 5 parent-child setting pairs', async () => {
+test('#6 updateChannel sends { version, channel } immediately without 40ms race & #8a dims all parent-child setting pairs', async () => {
   const settingsPanel = require(path.join(ROOT, 'settings-panel.js'));
   const i18nCore = require(path.join(ROOT, 'i18n-core.js'));
   const i18nLocales = require(path.join(ROOT, 'i18n-locales.js'));
@@ -703,7 +694,6 @@ test('#6 updateChannel sends { version, channel } immediately without 40ms race 
     convRipple: 'off',
     logoInk: 'accent',
     language: 'zh-CN',
-    hostLocalization: 'auto',
     composerRestyle: true,
     placeholderStyle: 'studio',
     smoothCaret: true,
@@ -713,9 +703,6 @@ test('#6 updateChannel sends { version, channel } immediately without 40ms race 
     mascot: 'crab',
     sidebarRestyle: true,
     sidebarCompact: false,
-    thoughtTranslate: 'off',
-    thoughtTrigger: 'preload',
-    thoughtView: 'immersive',
     telemetryModule: 'auto',
     effortSliderModule: 'auto',
     omniModule: 'on',
@@ -731,14 +718,12 @@ test('#6 updateChannel sends { version, channel } immediately without 40ms race 
       lazyFold: false,
       getLang: () => state.language,
       uiText: (l) => i18nLocales.getUiStrings(l),
-      isZh: () => true,
       i18nCore,
       formatSettingsSummary: () => 'summary',
       resolveSettingRowActiveValue: (k) => state[k],
       isSettingButtonMatch: (k, valJson, cur) => JSON.parse(valJson) === cur,
       saveSetting: (k, v) => { state[k] = v; },
       saveSettingsBatch: (p) => { Object.assign(state, p); },
-      getThoughtTranslateMode: () => state.thoughtTranslate,
       handledGroupClicks: new WeakSet(),
       runSettingsGroupGlide: null,
       runGuardedMut: (fn) => fn(),
@@ -766,18 +751,7 @@ test('#6 updateChannel sends { version, channel } immediately without 40ms race 
     const badge = sec.querySelector('[data-ag-cs-update-badge]');
     assert.equal(badge.hidden, false, 'Beta update response must immediately light up update badge');
 
-    // #8a: initial state has thoughtTranslate='off' -> thoughtTrigger & thoughtView already dimmed
-    for (const k of ['thoughtTrigger', 'thoughtView']) {
-      assert.equal(rowOf(k).style.opacity, '0.55', `${k} must dim when thoughtTranslate=off`);
-      assert.equal(rowOf(k).getAttribute('data-ag-cs-dimmed'), '1');
-    }
-    btnOf('thoughtTranslate', 'machine').click();
-    for (const k of ['thoughtTrigger', 'thoughtView']) {
-      assert.equal(rowOf(k).style.opacity, '', `${k} must restore when thoughtTranslate=machine`);
-      assert.equal(rowOf(k).hasAttribute('data-ag-cs-dimmed'), false);
-    }
-
-    // composerRestyle=false -> placeholderStyle dims
+    // #8a: composerRestyle=false -> placeholderStyle dims
     btnOf('composerRestyle', false).click();
     assert.equal(rowOf('placeholderStyle').style.opacity, '0.55');
     assert.equal(rowOf('placeholderStyle').getAttribute('data-ag-cs-dimmed'), '1');
@@ -856,11 +830,12 @@ test('CSS hygiene, dual-split :not([data-split-overlaid]), dead brand SVG CSS re
   assert.match(css, /&>div:first-child:not\(\[data-split-overlaid="true"\]\)\{min-width:min\(332px,46%\)\s*!important;?\}/);
   assert.match(css, /&>div:last-child:not\(\[data-split-overlaid="true"\]\)\{max-width:calc\(100% - min\(332px,46%\) - 1px\)\s*!important;?\}/);
 
-  // 2-3 dead logoInk settings brand rect/stroke rules removed, mono grayscale preserved
+  // 2-3 dead logoInk settings brand rect/stroke rules & unused .ag-cs-settings-brand-svg removed, mono grayscale preserved
   assert.equal(css.includes('.ag-cs-settings-brand-mark svg) path:nth-of-type(n+2)'), false, 'Dead brand SVG path stroke rule must be removed');
   assert.equal(css.includes('.ag-cs-settings-brand-mark svg){& rect{'), false, 'Dead brand SVG rect fill rule must be removed');
+  assert.equal(css.includes('.ag-cs-settings-brand-svg'), false, 'Unused .ag-cs-settings-brand-svg selector must be removed');
   assert.ok(
-    css.includes(':is(.ag-cs-settings-brand-svg,.ag-cs-settings-brand-mark svg){filter:grayscale(1);}'),
+    css.includes('html[data-ag-cs-style][data-ag-cs-accent="mono"] .ag-cs-settings-brand-mark svg{filter:grayscale(1);}'),
     'accentTone=mono must apply grayscale(1) to settings brand SVG'
   );
 
@@ -884,4 +859,147 @@ test('CSS hygiene, dual-split :not([data-split-overlaid]), dead brand SVG CSS re
   const expr = cdp.buildInjectExpression(cdp.DEFAULT_CONFIG);
   const bytes = Buffer.byteLength(expr, 'utf8');
   assert.ok(bytes < 550000, `Channel 1 bundle must stay < 550,000 B, got ${bytes} B`);
+});
+
+test('Phase 4 settings UX: macOS hides Auto Update, static UPSTREAM_CREDITS removed, and Mascot Stage loads WebGL2 on demand via request-mascot-stage', async () => {
+  const settingsPanel = require(path.join(ROOT, 'settings-panel.js'));
+  const i18nCore = require(path.join(ROOT, 'i18n-core.js'));
+  const i18nLocales = require(path.join(ROOT, 'i18n-locales.js'));
+
+  // 1) Static UPSTREAM_CREDITS removed from settings-panel.js
+  assert.equal(settingsPanel.UPSTREAM_CREDITS, undefined);
+
+  const runMount = async (platform) => {
+    const html = makeMiniNode('html');
+    const head = makeMiniNode('head');
+    const body = makeMiniNode('body');
+    const dialog = makeMiniNode('div', { role: 'dialog' });
+    const panel = makeMiniNode('div', { class: 'p-6' });
+    const h2 = makeMiniNode('h2');
+    h2.textContent = 'Appearance';
+    const nativeSec = makeMiniNode('div', { class: 'space-y-2' });
+    panel.appendChild(h2);
+    panel.appendChild(nativeSec);
+    dialog.appendChild(panel);
+    body.appendChild(dialog);
+    html.appendChild(head);
+    html.appendChild(body);
+
+    const prevDoc = globalThis.document;
+    const prevWin = globalThis.window;
+    const prevLs = globalThis.localStorage;
+    const prevGl = globalThis.__agOctopathStageWebGL;
+    const prevFbArt = globalThis.__agPrismMascotFallbackArt;
+    const prevStageMod = globalThis.__agPrismMascotCastingStage;
+    delete globalThis.__agOctopathStageWebGL;
+    delete globalThis.__agPrismMascotFallbackArt;
+    delete globalThis.__agPrismMascotCastingStage;
+
+    const lsMap = new Map([['ag-prism:settings-open', '1']]);
+    const repoCalls = [];
+    let webglMounts = 0;
+
+    globalThis.localStorage = {
+      getItem: (k) => (lsMap.has(k) ? lsMap.get(k) : null),
+      setItem: (k, v) => lsMap.set(k, String(v)),
+      removeItem: (k) => lsMap.delete(k),
+    };
+    const fakeWin = {
+      navigator: { platform },
+      requestAnimationFrame: () => 0,
+      cancelAnimationFrame() {},
+      addEventListener() {},
+      removeEventListener() {},
+      __agPrismRepoBridge: {
+        request: (arg) => {
+          repoCalls.push(arg);
+          if (arg.action === 'request-mascot-stage') {
+            globalThis.__agPrismMascotFallbackArt = require('../vendor/clawd-mascot/mascot-fallback-art.js');
+            globalThis.__agPrismMascotCastingStage = require('../vendor/clawd-mascot/mascot-casting-stage.js');
+            globalThis.__agOctopathStageWebGL = {
+              createStage() {
+                webglMounts += 1;
+                return {
+                  setPointer() {},
+                  isContextLost: () => false,
+                  render: () => true,
+                  dispose() {},
+                  getStats: () => ({ backend: 'webgl2' }),
+                };
+              },
+            };
+          }
+          return Promise.resolve({ ok: true, action: arg.action });
+        },
+      },
+    };
+    const fakeDoc = {
+      hidden: false,
+      defaultView: fakeWin,
+      documentElement: html,
+      head,
+      body,
+      createElement: (t) => makeMiniNode(t),
+      getElementById: (id) => html.querySelector(`#${id}`),
+      querySelector: (s) => html.querySelector(s),
+      querySelectorAll: (s) => html.querySelectorAll(s),
+      addEventListener() {},
+      removeEventListener() {},
+    };
+    globalThis.document = fakeDoc;
+    globalThis.window = fakeWin;
+
+    try {
+      const state = { ...settingsPanel.getDefaultSettingsPatch(), language: 'vi' };
+      settingsPanel.mountOrSyncSettingsSection({
+        version: '1.0.9-beta.2',
+        lazyFold: false,
+        getLang: () => state.language,
+        uiText: (l) => i18nLocales.getUiStrings(l),
+        i18nCore,
+        formatSettingsSummary: () => 'summary',
+        resolveSettingRowActiveValue: (k) => state[k],
+        isSettingButtonMatch: (k, valJson, cur) => JSON.parse(valJson) === cur,
+        saveSetting: (k, v) => { state[k] = v; },
+        saveSettingsBatch: (p) => { Object.assign(state, p); },
+        handledGroupClicks: new WeakSet(),
+        runSettingsGroupGlide: () => {},
+        runGuardedMut: (fn) => fn(),
+      });
+      const sec = fakeDoc.getElementById('ag-cs-settings-sec');
+      const hasAutoUpdate = Boolean(sec.querySelector('[data-ag-cs-row="autoUpdate"]'));
+      const hasUpdateChannel = Boolean(sec.querySelector('[data-ag-cs-row="updateChannel"]'));
+      const hasHostLocalization = Boolean(sec.querySelector('[data-ag-cs-row="hostLocalization"]'));
+      const langVals = [...sec.querySelectorAll('button[data-ag-cs-key="language"]')].map((b) => JSON.parse(b.getAttribute('data-ag-cs-val')));
+
+      // Trigger on-demand Mascot Stage open() -> calls request-mascot-stage and upgrades to WebGL2
+      sec.__agMascotStageApi.open();
+      await new Promise((r) => setTimeout(r, 10));
+      const stageBackend = sec.__agMascotStageApi.getBackend();
+      sec.__agMascotStageApi.dispose();
+      return { hasAutoUpdate, hasUpdateChannel, hasHostLocalization, langVals, repoCalls, webglMounts, stageBackend };
+    } finally {
+      globalThis.document = prevDoc;
+      globalThis.window = prevWin;
+      globalThis.localStorage = prevLs;
+      if (prevGl === undefined) delete globalThis.__agOctopathStageWebGL;
+      else globalThis.__agOctopathStageWebGL = prevGl;
+      if (prevFbArt === undefined) delete globalThis.__agPrismMascotFallbackArt;
+      else globalThis.__agPrismMascotFallbackArt = prevFbArt;
+      if (prevStageMod === undefined) delete globalThis.__agPrismMascotCastingStage;
+      else globalThis.__agPrismMascotCastingStage = prevStageMod;
+    }
+  };
+
+  const macRes = await runMount('MacIntel');
+  assert.equal(macRes.hasAutoUpdate, false, 'macOS must hide Auto Update hot-reload toggle');
+  assert.equal(macRes.hasUpdateChannel, true, 'macOS must keep Update Channel selector');
+  assert.equal(macRes.hasHostLocalization, false, 'retired hostLocalization row must not mount');
+  assert.deepEqual(macRes.langVals, ['vi', 'en'], 'language selector must expose bilingual [vi, en] options');
+  assert.ok(macRes.repoCalls.some((c) => c.action === 'request-mascot-stage'), 'opening Mascot Stage must request decoupled WebGL2 bundle');
+  assert.equal(macRes.webglMounts, 1, 'Mascot Stage must upgrade to WebGL2 once __agOctopathStageWebGL arrives');
+  assert.equal(macRes.stageBackend, 'webgl2');
+
+  const winRes = await runMount('Win32');
+  assert.equal(winRes.hasAutoUpdate, true, 'Windows must display Auto Update toggle');
 });

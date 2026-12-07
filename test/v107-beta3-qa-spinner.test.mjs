@@ -538,76 +538,41 @@ test('Task 2, 3, 4 & Invariants: Q&A selected contrast (.bg-secondary.border-bor
   for (const dead of ['.ag-cs-orbital-backdrop', '.ag-cs-orbit-arc', '.ag-cs-orbit-reticle', '.ag-cs-orbit-node']) {
     assert.equal(css.includes(dead), false, `Dead Home Studio orbital CSS selector ${dead} must be purged`);
   }
+  assert.equal(css.includes('.ag-cs-settings-brand-svg'), false, 'Unused .ag-cs-settings-brand-svg selector must be purged');
   assert.ok(
-    css.includes('html[data-ag-cs-style][data-ag-cs-accent="mono"] :is(.ag-cs-settings-brand-svg,.ag-cs-settings-brand-mark svg){filter:grayscale(1);}'),
-    'Mono accent grayscale rule for .ag-cs-settings-brand-svg and .ag-cs-settings-brand-mark svg must be preserved'
+    css.includes('html[data-ag-cs-style][data-ag-cs-accent="mono"] .ag-cs-settings-brand-mark svg{filter:grayscale(1);}'),
+    'Mono accent grayscale rule for .ag-cs-settings-brand-mark svg must be preserved'
   );
   assert.ok(css.includes('.ag-cs-glyph-orbit') && css.includes('ag-cs-orbit-spin'), 'Active glyph/spinner orbit styles must remain intact');
 
-  // ── Verify flattenMainStyleSheet expands both Task 2 and Task 3 rules cleanly ──
-  const fnMatch = ui.match(/function flattenMainStyleSheet\(\)[\s\S]*?\n  \}/);
-  assert.ok(fnMatch, 'flattenMainStyleSheet must exist in ui-runtime.js');
-  const styleEl = {
-    textContent: '',
-    attrs: new Map([['data-ag-cs-css-hash', 'qa-test']]),
-    getAttribute(k) { return this.attrs.get(k) || null; },
-    setAttribute(k, v) { this.attrs.set(k, String(v)); },
-    sheet: {
-      cssRules: [
-        {
-          type: 1,
-          selectorText: 'html[data-ag-cs-style]',
-          style: { cssText: '' },
-          cssRules: [
-            {
-              type: 1,
-              selectorText: '& :is([data-testid="ask-question-option"],label[for$="-__write_in__"])',
-              style: { cssText: 'position:relative;' },
-              cssRules: [
-                {
-                  type: 1,
-                  selectorText: '&:is(.bg-secondary.border-border,[aria-selected="true"])',
-                  style: { cssText: 'background:var(--_q5) !important;' },
-                  cssRules: [
-                    {
-                      type: 1,
-                      selectorText: '& [data-testid$="-shortcut-badge"]',
-                      style: { cssText: 'background:var(--_q0) !important;' },
-                    },
-                  ],
-                },
-              ],
-            },
-          ],
-        },
-        {
-          type: 1,
-          selectorText: 'html[data-ag-cs-style] :is([data-testid="subagent-node"],[data-ag-sub-running="1"]) [data-testid="status-loading-spinner"] [data-agent-state-dot]:first-child',
-          style: { cssText: 'width:7px !important;height:2px !important;' },
-        },
-      ],
-    },
-  };
-  const sb = {
-    CODE_HASH: 'qa-test',
-    runGuardedMut: (fn) => fn(),
-    document: { getElementById: (id) => (id === 'ag-prism-css' ? styleEl : null) },
-  };
-  vm.runInNewContext(`${fnMatch[0]}; flattenMainStyleSheet();`, sb);
+  // ── Verify dead runtime flattenMainStyleSheet is purged and compile-time flattenNestedCss expands Task 2 & Task 3 rules cleanly ──
+  assert.equal(ui.includes('function flattenMainStyleSheet'), false, 'Dead runtime flattenMainStyleSheet must be removed from ui-runtime.js');
+  const { flattenNestedCss } = require(path.join(ROOT, 'src', 'compiler', 'css-pack.cjs'));
+  const sampleNested = [
+    'html[data-ag-cs-style]{',
+    '  & :is([data-testid="ask-question-option"],label[for$="-__write_in__"]){',
+    '    position:relative;',
+    '    &:is(.bg-secondary.border-border,[aria-selected="true"]){',
+    '      background:var(--_q5) !important;',
+    '      & [data-testid$="-shortcut-badge"]{background:var(--_q0) !important;}',
+    '    }',
+    '  }',
+    '}',
+    'html[data-ag-cs-style] :is([data-testid="subagent-node"],[data-ag-sub-running="1"]) [data-testid="status-loading-spinner"] [data-agent-state-dot]:first-child{width:7px !important;height:2px !important;}',
+  ].join('\n');
+  const flatOut = flattenNestedCss(sampleNested, { expandTopLevelIs: true });
   assert.ok(
-    styleEl.textContent.includes('html[data-ag-cs-style] [data-testid="ask-question-option"].bg-secondary.border-border,') &&
-      styleEl.textContent.includes('{background:var(--_q5) !important;}'),
-    'Flattener must expand Q&A .bg-secondary.border-border selected rule'
+    flatOut.includes('html[data-ag-cs-style] :is([data-testid="ask-question-option"],label[for$="-__write_in__"]):is(.bg-secondary.border-border,[aria-selected="true"]){background:var(--_q5) !important;}'),
+    'Compile-time flattener must preserve Q&A .bg-secondary.border-border selected rule'
   );
   assert.ok(
-    styleEl.textContent.includes('html[data-ag-cs-style] label[for$="-__write_in__"].bg-secondary.border-border [data-testid$="-shortcut-badge"],') &&
-      styleEl.textContent.includes('{background:var(--_q0) !important;}'),
-    'Flattener must expand write-in selected shortcut badge rule'
+    flatOut.includes('html[data-ag-cs-style] :is([data-testid="ask-question-option"],label[for$="-__write_in__"]):is(.bg-secondary.border-border,[aria-selected="true"]) [data-testid$="-shortcut-badge"]{background:var(--_q0) !important;}'),
+    'Compile-time flattener must preserve write-in selected shortcut badge rule'
   );
   assert.ok(
-    styleEl.textContent.includes('html[data-ag-cs-style] [data-testid="subagent-node"] [data-testid="status-loading-spinner"] [data-agent-state-dot]:first-child,') &&
-      styleEl.textContent.includes('html[data-ag-cs-style] [data-ag-sub-running="1"] [data-testid="status-loading-spinner"] [data-agent-state-dot]:first-child{width:7px !important;height:2px !important;}'),
-    'Flattener must expand subagent-only spinner dash rule cleanly'
+    flatOut.includes('html[data-ag-cs-style] [data-testid="subagent-node"] [data-testid="status-loading-spinner"] [data-agent-state-dot]:first-child,') &&
+      flatOut.includes('html[data-ag-cs-style] [data-ag-sub-running="1"] [data-testid="status-loading-spinner"] [data-agent-state-dot]:first-child{width:7px !important;height:2px !important;}'),
+    'Compile-time flattener must expand subagent-only spinner dash rule cleanly'
   );
 });
 

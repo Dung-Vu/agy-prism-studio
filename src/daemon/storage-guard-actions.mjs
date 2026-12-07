@@ -3,8 +3,14 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { normalizeRendererSummaries } from '../../vendor/pulse-dashboard/sidecars/panel/renderer-rpc-adapter.mjs';
-import * as conversationArchive from '../../sidecars/daemon/conversation-archive.mjs';
 import { sanitizeSecretText } from '../../sidecars/daemon/redact.mjs';
+
+let _conversationArchiveMod = null, _conversationArchivePromise = null;
+export function getLoadedConversationArchive() { return _conversationArchiveMod; }
+export async function ensureConversationArchive() {
+  if (_conversationArchiveMod) return _conversationArchiveMod;
+  return (_conversationArchivePromise ??= import('../../sidecars/daemon/conversation-archive.mjs').then((m) => (_conversationArchiveMod = m)));
+}
 import {
   GUID_RE,
   resolvePortFileCandidates,
@@ -162,7 +168,8 @@ export function collectArchiveExtraSignals(upd, convDir, visibleMainIds = [], ex
 
 export function flushCatalogIndexFromMemory(upd, arch, convDir, archiveDir) {
   try {
-    const mod = arch || conversationArchive;
+    const mod = arch || _conversationArchiveMod;
+    if (!mod) return false;
     const warmSums = upd.telemetry?.getWarmReaderSummaries?.() || {};
     const extraSignals = collectArchiveExtraSignals(upd, convDir, []);
     const hasWarm =
@@ -249,24 +256,34 @@ export async function snapshotUsageBeforeArchive(upd, candidateItems = [], { max
   return { fetched, flushed: true };
 }
 
-export function resolveWatcherPidFilePath({ platform = process.platform, env = process.env, homeDir = os.homedir() } = {}) {
+function readWatcherStatePidFile(pluginDir) {
+  if (!pluginDir || typeof pluginDir !== 'string') return '';
+  try {
+    const stateFile = path.join(pluginDir, '.watcher-state.json');
+    if (!fs.existsSync(stateFile)) return '';
+    const st = assertNotSymlinkSync(stateFile, 'watcher state');
+    if (!st || !st.isFile() || st.size > 4096) return '';
+    const parsed = JSON.parse(fs.readFileSync(stateFile, 'utf8'));
+    const raw = typeof parsed?.pidFile === 'string' ? parsed.pidFile.trim() : '';
+    if (!raw || raw.includes('\0') || /^[/\\]{2}/.test(raw) || !path.isAbsolute(raw)) return '';
+    return path.resolve(raw);
+  } catch { return ''; }
+}
+
+export function resolveWatcherPidFilePath({ platform = process.platform, env = process.env, homeDir = os.homedir(), pluginDir = '' } = {}) {
+  const fromState = readWatcherStatePidFile(pluginDir);
+  if (fromState) return fromState;
   if (platform === 'win32') {
-    const localAppData =
-      typeof env?.LOCALAPPDATA === 'string' && env.LOCALAPPDATA.trim()
-        ? env.LOCALAPPDATA.trim()
-        : path.join(homeDir, 'AppData', 'Local');
+    const localAppData = typeof env?.LOCALAPPDATA === 'string' && env.LOCALAPPDATA.trim() ? env.LOCALAPPDATA.trim() : path.join(homeDir, 'AppData', 'Local');
     return path.join(localAppData, 'agy-prism-studio', '.watch.pid');
   }
-  if (platform === 'darwin') {
-    return path.join(homeDir, 'Library', 'Application Support', 'agy-prism-studio', '.watch.pid');
-  }
+  if (platform === 'darwin') return path.join(homeDir, 'Library', 'Application Support', 'agy-prism-studio', '.watch.pid');
   return '';
 }
 
-export function isLocalWatcherAlive(_testOverrides = null) {
+export function isLocalWatcherAlive(_testOverrides = null, pluginDir = '') {
   if (typeof _testOverrides?.watcherAlive === 'boolean') return _testOverrides.watcherAlive;
   if (typeof _testOverrides?.watcherAlive === 'function') return Boolean(_testOverrides.watcherAlive());
-  // When unit tests inject spawnHook without explicit watcherAlive, take the fallback spawn path to avoid host watcher interference
   if (typeof _testOverrides?.spawnHook === 'function') return false;
   const pidFile =
     typeof _testOverrides?.watcherPidFile === 'string'
@@ -275,6 +292,7 @@ export function isLocalWatcherAlive(_testOverrides = null) {
           platform: _testOverrides?.platform || process.platform,
           env: _testOverrides?.env || process.env,
           homeDir: _testOverrides?.homeDir || os.homedir(),
+          pluginDir: _testOverrides?.pluginDir || pluginDir || '',
         });
   if (!pidFile || !fs.existsSync(pidFile)) return false;
   try {
@@ -285,22 +303,17 @@ export function isLocalWatcherAlive(_testOverrides = null) {
     const pid = parseInt(raw, 10);
     if (!Number.isInteger(pid) || pid <= 0 || pid === process.pid) return false;
     const killFn = typeof _testOverrides?.killFn === 'function' ? _testOverrides.killFn : process.kill;
-    try {
-      killFn(pid, 0);
-      return true;
-    } catch (err) {
-      return err?.code === 'EPERM';
-    }
-  } catch {
-    return false;
-  }
+    try { killFn(pid, 0); return true; } catch (err) { return err?.code === 'EPERM'; }
+  } catch { return false; }
 }
 
 export function isWindowsHostSidecarJobObject(_testOverrides = null) {
   if ((_testOverrides?.platform || process.platform) !== 'win32') return false;
   if (typeof _testOverrides?.inHostJobObject === 'boolean') return _testOverrides.inHostJobObject;
+  const env = _testOverrides?.env || process.env;
   const argv = Array.isArray(_testOverrides?.execArgv) ? _testOverrides.execArgv : process.execArgv || [];
   if (argv.some((a) => /sidecar_sdk/i.test(String(a || '')))) return true;
+  if (String(env?.AG_PRISM_STANDALONE_DAEMON || '').trim() === '1') return false;
   return /^(?:antigravity|agy)\.exe$/i.test(path.win32.basename(String(_testOverrides?.execPath || process.execPath || '')));
 }
 
@@ -310,7 +323,7 @@ export function scheduleOfflineArchiveTask(upd, arch, taskPayload, _testOverride
     ownDaemonPid: Number.isInteger(Number(taskPayload?.ownDaemonPid)) && Number(taskPayload.ownDaemonPid) > 0 ? Number(taskPayload.ownDaemonPid) : process.pid,
     ...(upd?.rootDir ? { pluginDir: upd.rootDir } : {}),
   };
-  if (isLocalWatcherAlive(_testOverrides)) {
+  if (isLocalWatcherAlive(_testOverrides, upd?.rootDir || '')) {
     try {
       const handed = arch.writePendingArchiveTask(payload.archiveDir, payload);
       arch.writeActiveArchiveTask(payload.archiveDir, { action: payload.action, pid: 0, handoff: true, id: handed.payload.id });
@@ -365,14 +378,15 @@ export function resolveCdpQuitTarget(upd, _testOverrides = null) {
 export async function handleStorageAction(upd, action, _testOverrides = null, rawInput = {}) {
   let acquiredArchiveLock = false;
   const reqLang = resolveGuardActionLang(upd, rawInput);
+  const arch = await ensureConversationArchive();
   if (action === 'archive-and-restart') {
     if (rawInput?.confirm !== true) {
       return { ok: false, action, error: 'confirmation_required' };
     }
-    const lockCheckArchiveDir = _testOverrides?.archiveDir || conversationArchive.getDefaultArchiveDir();
+    const lockCheckArchiveDir = _testOverrides?.archiveDir || arch.getDefaultArchiveDir();
     const diskActiveLock =
-      typeof conversationArchive.inspectActiveArchiveTask === 'function'
-        ? conversationArchive.inspectActiveArchiveTask(lockCheckArchiveDir, _testOverrides?.activeLockCheckOpts || _testOverrides || {})
+      typeof arch.inspectActiveArchiveTask === 'function'
+        ? arch.inspectActiveArchiveTask(lockCheckArchiveDir, _testOverrides?.activeLockCheckOpts || _testOverrides || {})
         : { active: false };
     if (
       upd._archiveActionInFlight ||
@@ -385,7 +399,6 @@ export async function handleStorageAction(upd, action, _testOverrides = null, ra
     acquiredArchiveLock = true;
   }
   try {
-    const arch = conversationArchive;
     const now = Number.isFinite(_testOverrides?.now) ? _testOverrides.now : Date.now();
     const forceFresh = Boolean(rawInput?.force);
     const labels = typeof arch.getStorageWorkbenchLabels === 'function' ? arch.getStorageWorkbenchLabels(reqLang) : null;
@@ -468,7 +481,7 @@ export async function handleStorageAction(upd, action, _testOverrides = null, ra
     const idxAgeMs = Number.isFinite(parsedUpdatedAt) ? Math.max(0, now - parsedUpdatedAt) : Infinity;
     const mustRefreshIndex =
       action === 'prepare-archive' ||
-      action === 'archive-and-restart' ||
+      (action === 'archive-and-restart' && (!existingIdx || idxAgeMs > 300000)) ||
       forceFresh ||
       !existingIdx ||
       idxAgeMs > 1800000 ||
@@ -612,32 +625,15 @@ export async function handleStorageAction(upd, action, _testOverrides = null, ra
     const lastArchiveResult = arch.readLastArchiveResult(archiveDir);
     const guardState = readStorageGuardState(upd);
     const base = {
-      ok: true,
-      action,
-      totalMb: scan.totalMb,
-      walMb: scan.walMb,
-      conversationCount: scan.conversationCount,
-      mainCount: scan.mainCount,
-      mainMb: scan.mainMb,
-      subagentCount: scan.subagentCount,
-      subagentMb: scan.subagentMb,
-      unknownCount: scan.unknownCount,
-      unknownMb: scan.unknownMb,
-      archivableSubagentCount: scan.archivableSubagentCount,
-      archivableSubagentMb: scan.archivableSubagentMb,
-      archivableOldMainCount: scan.archivableOldMainCount,
-      archivableOldMainMb: scan.archivableOldMainMb,
-      lsMemoryMb: scan.lsMemoryMb,
-      warn: scan.warn,
-      warnReasons: scan.warnReasons,
-      warnThresholds: scan.warnThresholds,
-      archiveDir: scan.archiveDir,
-      autoArchiveOnExit: getAutoArchiveOnExitSetting(upd),
-      batchesCount: batches.length,
-      batches: recentBatches,
-      latestBatch: batches[0] || null,
-      lastArchiveResult,
-      snoozeUntilMs: guardState.snoozeUntilMs,
+      ok: true, action, totalMb: scan.totalMb, walMb: scan.walMb, conversationCount: scan.conversationCount,
+      mainCount: scan.mainCount, mainMb: scan.mainMb, subagentCount: scan.subagentCount, subagentMb: scan.subagentMb,
+      unknownCount: scan.unknownCount, unknownMb: scan.unknownMb,
+      archivableSubagentCount: scan.archivableSubagentCount, archivableSubagentMb: scan.archivableSubagentMb,
+      archivableOldMainCount: scan.archivableOldMainCount, archivableOldMainMb: scan.archivableOldMainMb,
+      lsMemoryMb: scan.lsMemoryMb, warn: scan.warn, warnReasons: scan.warnReasons, warnThresholds: scan.warnThresholds,
+      archiveDir: scan.archiveDir, autoArchiveOnExit: getAutoArchiveOnExitSetting(upd),
+      batchesCount: batches.length, batches: recentBatches, latestBatch: batches[0] || null,
+      lastArchiveResult, snoozeUntilMs: guardState.snoozeUntilMs,
     };
 
     if (action === 'storage-detail') {
@@ -698,17 +694,18 @@ export async function handleStorageAction(upd, action, _testOverrides = null, ra
     }
 
     if (action === 'archive-and-restart') {
+      const siblingProbe = typeof _testOverrides?.inspectExternalSiblingHosts === 'function'
+        ? _testOverrides.inspectExternalSiblingHosts()
+        : (!_testOverrides && typeof arch.inspectExternalSiblingHosts === 'function' ? arch.inspectExternalSiblingHosts() : null);
+      if (siblingProbe?.blocked) {
+        const blockerList = (Array.isArray(siblingProbe.names) && siblingProbe.names.length > 0 ? siblingProbe.names : ['Antigravity IDE', 'agy.exe']).join(', ');
+        let prep = null;
+        if (upd?.rootDir) { try { prep = arch.writeHelperScripts({ scriptPath: path.join(upd.rootDir, 'sidecars', 'daemon', 'conversation-archive.mjs'), archiveDir, mode: 'subagents', subagentMaxAgeHours: subagentHours, writeArchiveScript: true, writeRestoreScript: true, lang: reqLang }); } catch {} }
+        return { ...base, ...(prep ? { ...prep, fallbackPrepared: true, clipPath: prep.archiveScriptPath } : {}), ok: false, action, code: 'EXTERNAL_HOST_RUNNING', blockers: siblingProbe.names || [], error: getStorageMessage('externalSiblingHostBlocked', reqLang, { blockers: blockerList }) };
+      }
       if (_testOverrides?.forceBusy !== true) {
         const idleState = await checkActiveHostIdleState(upd, _testOverrides);
-        if (!idleState?.idle) {
-          return {
-            ok: false,
-            action,
-            code: 'HOST_BUSY',
-            error: getStorageMessage('hostBusyArchive', reqLang),
-            idleState,
-          };
-        }
+        if (!idleState?.idle) return { ok: false, action, code: 'HOST_BUSY', error: getStorageMessage('hostBusyArchive', reqLang), idleState };
       }
       const snapRes =
         scan.archivableSubagents?.length > 0 && !_testOverrides?.skipUsageSnapshot
@@ -746,6 +743,13 @@ export async function handleStorageAction(upd, action, _testOverrides = null, ra
         },
         _testOverrides
       );
+      let fallbackHelpers = null;
+      if (!spawnRes?.spawned && spawnRes?.code === 'WATCHER_REQUIRED_WIN32_SIDECAR' && upd?.rootDir) {
+        try {
+          const scriptPath = path.join(upd.rootDir, 'sidecars', 'daemon', 'conversation-archive.mjs');
+          fallbackHelpers = arch.writeHelperScripts({ scriptPath, archiveDir, mode: 'subagents', subagentMaxAgeHours: subagentHours, writeArchiveScript: true, writeRestoreScript: true, lang: reqLang });
+        } catch {}
+      }
       if (spawnRes?.spawned) {
         upd._autoArchiveExitRan = true;
         if (!_testOverrides) upd._archiveScheduledAt = Date.now();
@@ -753,6 +757,7 @@ export async function handleStorageAction(upd, action, _testOverrides = null, ra
       upd.invalidateStorageHealthCache();
       return {
         ...base,
+        ...(fallbackHelpers ? { ...fallbackHelpers, fallbackPrepared: true, clipPath: fallbackHelpers.archiveScriptPath } : {}),
         ok: Boolean(spawnRes?.spawned),
         ...(spawnRes?.spawned
           ? {}

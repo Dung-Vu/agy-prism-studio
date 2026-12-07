@@ -1,5 +1,5 @@
 // Deferred runtime channel builders: Ch13 (Telemetry HUD & vial), Ch14 (Effort Slider),
-// Ch15 (Workbench Enhancer), Ch16 (Context Menu /btw)
+// Ch15 (Workbench Enhancer), Ch16 (Context Menu /btw), Ch18 (Matrix Ripple Engine)
 'use strict';
 
 const fs = require('fs');
@@ -15,6 +15,7 @@ const { resolveBundleCachePathOption } = require('../compiler/cache-validate.cjs
 const { minifyEmbeddedCssTemplate } = require('../compiler/js-serializer.cjs');
 const { minifySingleSource } = require('../compiler/js-string-pool.cjs');
 const { minifyEmbeddedGlslTemplates, stripUnusedUpstreamMenuObserver } = require('../compiler/part-preprocess.cjs');
+const { WORKBENCH_ENHANCER_UI_KEYS, EFFORT_UI_KEYS, buildDeferredChannelUiSliceExpr } = require('../compiler/ch1-templates.cjs');
 const { CHANNEL_MAIN_FRAME_HOST_GUARD } = require('./host-guard.cjs');
 
 function unwrapConfigAndOpts(config, opts, cfgKeys) {
@@ -94,10 +95,12 @@ function createRuntimeChannelBuilders({ rootDir, readConfig, bundleCache }) {
 
     const bootCfgJson = serializeJsonForEval(cfg);
     const hashJson = serializeJsonForEval(codeHash);
+    const uiSliceExpr = buildDeferredChannelUiSliceExpr(rootDir, cfg, EFFORT_UI_KEYS);
 
     return `(() => {
   try {
 ${CHANNEL_MAIN_FRAME_HOST_GUARD}
+    ${uiSliceExpr}
 
     const cleanupTelemetry = () => {
       try { (window.__agPrism || window.__agClaudeStyle)?.detachTelemetry?.(); } catch {}
@@ -240,7 +243,7 @@ ${CHANNEL_MAIN_FRAME_HOST_GUARD}
   }
 
   function buildEffortSliderChannelExpression(config = null, opts = null) {
-    const { resolvedCfg, resolvedOpts } = unwrapConfigAndOpts(config, opts, ['effortSliderModule', 'effortSlider', 'effortMemory']);
+    const { resolvedCfg, resolvedOpts } = unwrapConfigAndOpts(config, opts, ['effortSliderModule', 'effortSlider', 'effortMemory', 'language', 'lang']);
     const cfg = resolvedCfg && typeof resolvedCfg === 'object' ? reconcileConfigAliases(resolvedCfg) : readConfig();
     if (!shouldEnableEffortSlider(cfg)) return '';
     const { minRuntime, codeHash } = readCompiledEffortSliderAssets(resolvedOpts);
@@ -248,10 +251,12 @@ ${CHANNEL_MAIN_FRAME_HOST_GUARD}
 
     const bootCfgJson = serializeJsonForEval(cfg);
     const hashJson = serializeJsonForEval(codeHash);
+    const uiSliceExpr = buildDeferredChannelUiSliceExpr(rootDir, cfg, EFFORT_UI_KEYS);
 
     return `(() => {
   try {
 ${CHANNEL_MAIN_FRAME_HOST_GUARD}
+    ${uiSliceExpr}
 
     const cleanupEffortSlider = () => {
       try { (window.__agPrismEffortSlider || globalThis.__agPrismEffortSlider)?.destroy?.(); } catch {}
@@ -332,7 +337,7 @@ ${CHANNEL_MAIN_FRAME_HOST_GUARD}
       cfg.sidebarRestyle === false &&
       (cfg.sidebarNavFold === 'off' || cfg.sidebarNavFold === false) &&
       (cfg.scrollBottomMotion === 'instant' || cfg.scrollBottomMotion === 'off') &&
-      (cfg.motionLevel === 'off' || cfg.motionLevel === 'minimal')
+      cfg.motionLevel === 'off'
     ) {
       return false;
     }
@@ -376,7 +381,7 @@ ${CHANNEL_MAIN_FRAME_HOST_GUARD}
 
   function buildWorkbenchEnhancerChannelExpression(config = null, opts = null) {
     const { resolvedCfg, resolvedOpts } = unwrapConfigAndOpts(config, opts, [
-      'workbenchEnhancer', 'sidebarRestyle', 'sidebar', 'sidebarNavFold', 'scrollBottomMotion', 'motionLevel',
+      'workbenchEnhancer', 'sidebarRestyle', 'sidebar', 'sidebarNavFold', 'scrollBottomMotion', 'motionLevel', 'language', 'lang',
     ]);
     const cfg = resolvedCfg && typeof resolvedCfg === 'object' ? reconcileConfigAliases(resolvedCfg) : readConfig();
     if (!shouldEnableWorkbenchEnhancer(cfg)) return '';
@@ -384,10 +389,12 @@ ${CHANNEL_MAIN_FRAME_HOST_GUARD}
     if (!minRuntime || !codeHash) return '';
 
     const hashJson = serializeJsonForEval(codeHash);
+    const uiSliceExpr = buildDeferredChannelUiSliceExpr(rootDir, cfg, WORKBENCH_ENHANCER_UI_KEYS);
 
     return `(() => {
   try {
 ${CHANNEL_MAIN_FRAME_HOST_GUARD}
+    ${uiSliceExpr}
 
     const cleanupEnhancer = () => {
       try { (window.__agPrism || window.__agClaudeStyle)?.detachHostEnhancer?.(); } catch {}
@@ -402,7 +409,12 @@ ${CHANNEL_MAIN_FRAME_HOST_GUARD}
         const c = (window.__agPrism || window.__agClaudeStyle)?.getState?.()?.cfg;
         if (!c || typeof c !== 'object') return false;
         if (c.workbenchEnhancer === 'off' || c.workbenchEnhancer === false) return true;
-        return c.sidebarRestyle === false && c.sidebarNavFold === 'off' && c.scrollBottomMotion === 'instant' && c.motionLevel === 'off';
+        return (
+          c.sidebarRestyle === false &&
+          (c.sidebarNavFold === 'off' || c.sidebarNavFold === false) &&
+          (c.scrollBottomMotion === 'instant' || c.scrollBottomMotion === 'off') &&
+          c.motionLevel === 'off'
+        );
       } catch { return false; }
     };
 
@@ -570,7 +582,133 @@ ${CHANNEL_MAIN_FRAME_HOST_GUARD}
   })()`;
   }
 
+  // ── Channel 18: Matrix Ripple & Horizon Glow Engine (ripple-worker + ripple-core + home-ripple-host) ──
+  function isRippleEngineEnabledCfg(cfg) {
+    const homeOn = (cfg.homeLayout || cfg.homeMode || 'studio') !== 'off' && (cfg.homeRipple !== false || cfg.homeGlow !== false);
+    const convOn =
+      (cfg.convRipple && cfg.convRipple !== 'off') ||
+      (cfg.ambientIntensity !== 'off' && cfg.ambientIntensity !== false && cfg.ambientIntensity !== '0' && cfg.ambientIntensity !== 0);
+    return Boolean(homeOn || convOn);
+  }
+
+  function shouldEnableRippleEngine(config = null) {
+    const cfg = config && typeof config === 'object' ? reconcileConfigAliases(config) : readConfig();
+    return isRippleEngineEnabledCfg(cfg);
+  }
+
+  function readCompiledRippleEngineAssets(opts = null) {
+    const rels = ['src/runtime/ripple-worker.js', 'ripple-core.js', 'home-ripple-host.js'];
+    const absPaths = rels.map((rel) => path.join(rootDir, ...rel.split('/')));
+    if (absPaths.some((p) => !fs.existsSync(p))) {
+      return { sig: '', minRuntime: '', codeHash: '' };
+    }
+    const sig = absPaths.map((p) => getFileSig(p)).join('|');
+    const cachePath = resolveBundleCachePathOption(opts);
+    const curMem = bundleCache.getChannelMemCache('rippleEngine');
+    if (!cachePath && curMem && curMem.sig === sig && curMem.codeHash) {
+      return curMem;
+    }
+    const fileEntries = rels.map((rel, i) => ({ rel, fullPath: absPaths[i] }));
+    return bundleCache.resolveChannelAssetsWithDiskCache({
+      channelName: 'rippleEngine',
+      sig,
+      fileEntries,
+      opts,
+      compileFn: () => {
+        const joined = absPaths
+          .map((assetPath) => minifyEmbeddedGlslTemplates(fs.readFileSync(assetPath, 'utf8')))
+          .join(';\n');
+        const minRuntime = minifySingleSource(joined, { allowMemberProps: false });
+        const codeHash = computeHash(minRuntime);
+        return { minRuntime, codeHash };
+      },
+      toCacheEntry: (assets, sourceHash) => ({
+        sourceHash,
+        codeHash: assets.codeHash,
+        minRuntime: assets.minRuntime,
+        payloadSha256: sha256Text(`${assets.codeHash}\0${assets.minRuntime}`),
+        updatedAt: Date.now(),
+      }),
+      fromCacheEntry: (entry) => ({
+        minRuntime: entry.minRuntime,
+        codeHash: entry.codeHash,
+      }),
+    });
+  }
+
+  function buildRippleEngineChannelExpression(config = null, opts = null) {
+    const { resolvedCfg, resolvedOpts } = unwrapConfigAndOpts(config, opts, [
+      'homeLayout', 'homeMode', 'homeRipple', 'ripple', 'homeGlow', 'convRipple', 'ambientIntensity',
+    ]);
+    const cfg = resolvedCfg && typeof resolvedCfg === 'object' ? reconcileConfigAliases(resolvedCfg) : readConfig();
+    if (!shouldEnableRippleEngine(cfg)) return '';
+    const { minRuntime, codeHash } = readCompiledRippleEngineAssets(resolvedOpts);
+    if (!minRuntime || !codeHash) return '';
+
+    const hashJson = serializeJsonForEval(codeHash);
+
+    return `(() => {
+  try {
+${CHANNEL_MAIN_FRAME_HOST_GUARD}
+    const cleanupRipple = () => {
+      try { (window.__agPrism || window.__agClaudeStyle)?.detachRippleEngine?.(); } catch {}
+      try { (window.__agPrismRippleWorker || globalThis.__agPrismRippleWorker)?.disposeAll?.(); } catch {}
+      try { document.querySelectorAll?.('.ag-cs-ripple-host, .ag-cs-ripple-layer')?.forEach?.((n) => n.remove()); } catch {}
+      for (const k of ['__agPrismRippleEngine', '__agPrismRippleWorker', '__agCsRippleCore', '__agPrismHomeRippleHost']) {
+        try { delete window[k]; } catch {}
+        try { delete globalThis[k]; } catch {}
+      }
+    };
+    const isLiveOff = () => {
+      try {
+        const c = (window.__agPrism || window.__agClaudeStyle)?.getState?.()?.cfg;
+        if (!c || typeof c !== 'object') return false;
+        const hOn = (c.homeLayout || c.homeMode || 'studio') !== 'off' && (c.homeRipple !== false || c.homeGlow !== false);
+        const cOn = (c.convRipple && c.convRipple !== 'off') || (c.ambientIntensity !== 'off' && c.ambientIntensity !== false && c.ambientIntensity !== '0' && c.ambientIntensity !== 0);
+        return !(hOn || cOn);
+      } catch { return false; }
+    };
+    const targetHash = ${hashJson};
+    const mountOrReuse = () => {
+      if (needDomMarkerOnReady && !hasDomMarker() && (isPlainHttpLocalhost || !/\\bantigravity\\b/i.test(String(document.title || '')))) {
+        return { ok: false, status: 'skipped-non-host' };
+      }
+      if (isLiveOff()) {
+        cleanupRipple();
+        return { ok: true, status: 'off', skippedByLiveCfg: true };
+      }
+      const existing = window.__agPrismRippleEngine || globalThis.__agPrismRippleEngine;
+      const hasCore = Boolean(window.__agCsRippleCore || globalThis.__agCsRippleCore);
+      const hasHost = Boolean(window.__agPrismHomeRippleHost || globalThis.__agPrismHomeRippleHost);
+      if (existing && existing.__prismCodeHash === targetHash && hasCore && hasHost) {
+        try { (window.__agPrism || window.__agClaudeStyle)?.attachRippleEngine?.(); } catch {}
+        return { ok: true, reused: true, codeHash: targetHash };
+      }
+      if (existing || hasCore || hasHost) cleanupRipple();
+      ;${minRuntime};
+      for (const k of ['__agPrismRippleWorker', '__agCsRippleCore', '__agPrismHomeRippleHost']) {
+        const v = globalThis[k] || window[k];
+        if (v) { try { window[k] = v; globalThis[k] = v; } catch {} }
+      }
+      const marker = { __prismCodeHash: targetHash };
+      try { window.__agPrismRippleEngine = globalThis.__agPrismRippleEngine = marker; } catch {}
+      try { (window.__agPrism || window.__agClaudeStyle)?.attachRippleEngine?.(); } catch {}
+      return { ok: true, status: 'mounted', codeHash: targetHash };
+    };
+    if ((needDomMarkerOnReady || !document.documentElement) && typeof document.addEventListener === 'function') {
+      document.addEventListener('DOMContentLoaded', () => { try { mountOrReuse(); } catch {} }, { once: true });
+      return { ok: true, status: 'deferred', codeHash: targetHash };
+    }
+    return mountOrReuse();
+  } catch (err) {
+    return { ok: false, status: 'error', channel: 'rippleEngine', error: String(err && err.message || err).slice(0, 300), stack: String(err && err.stack || '').slice(0, 600) };
+  }
+  })()`;
+  }
+
   return {
+    shouldEnableRippleEngine,
+    buildRippleEngineChannelExpression,
     shouldEnableTelemetry,
     buildTelemetryChannelExpression,
     shouldEnableEffortSlider,

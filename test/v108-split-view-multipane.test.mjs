@@ -334,11 +334,11 @@ test('Issue #62 CSS & Budget Gate: tiling-splitter transparent hitbox + ::before
   assert.equal(pvbTxt.includes('\r'), false);
   assert.equal(/innerHTML|outerHTML|insertAdjacentHTML/.test(pvbTxt), false);
 
-  // Channel 1 9-lang budget < 549,500 B
-  for (const lang of ['auto', 'zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'es', 'fr', 'de']) {
+  // Channel 1 auto/vi/en budget < 390,000 B
+  for (const lang of ['auto', 'vi', 'en']) {
     const expr = cdp.buildInjectExpression({ ...cdp.DEFAULT_CONFIG, language: lang }, { bundleCachePath: '' });
     const bytes = Buffer.byteLength(expr, 'utf8');
-    assert.ok(bytes < 549500, `Channel 1 (${lang}) must stay < 549,500 B, got ${bytes}`);
+    assert.ok(bytes < 390000, `Channel 1 (${lang}) must stay < 390,000 B, got ${bytes}`);
   }
 });
 
@@ -391,7 +391,7 @@ test('Issue #62 Multi-Pane Telemetry & Single-Vial Follow: independent bars/RO/c
 
   vm.runInNewContext(fs.readFileSync(path.join(ROOT, 'vendor', 'pulse-dashboard', 'inline-fallback.js'), 'utf8'), sb);
   const tel = sb.__agPrismTelemetry;
-  tel.sync({ telemetryModule: 'on', language: 'zh-CN' });
+  tel.sync({ telemetryModule: 'on', language: 'vi' });
   await new Promise((r) => setTimeout(r, 30));
 
   const bars = tel.getBars();

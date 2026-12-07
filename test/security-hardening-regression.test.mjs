@@ -14,7 +14,6 @@ import {
   PrismDaemon,
   REPO_BINDING,
   OMNI_BINDING,
-  THOUGHT_BINDING,
   USAGE_BINDING,
   METRICS_BINDING,
   INLINE_DIFF_BINDING,
@@ -22,7 +21,7 @@ import {
   SUGGESTER_BINDING,
 } from '../sidecars/daemon/main.mjs';
 import { readSafeInlineDiff } from '../src/daemon/inline-diff-service.mjs';
-import { ThoughtTranslatorService } from '../vendor/thought-translator/translator-service.mjs';
+import { AiProfileStore } from '../vendor/prompt-suggester/ai-profile-store.mjs';
 import { PromptSuggesterService } from '../vendor/prompt-suggester/suggester-service.mjs';
 import { OmniServer, SANDBOX_HTML_CSP, isSensitiveFilePath } from '../vendor/omni-viewer/omni-server.mjs';
 import { createWallpaperService } from '../vendor/wallpaper/wallpaper-service.mjs';
@@ -194,7 +193,7 @@ test('hardening-regression 2: daemon enforces isTrustedHostContext across all pr
       [SETTING_BINDING, { id: 1, key: 'palette', value: 'graphite' }],
       [REPO_BINDING, { id: 2, action: 'status' }],
       [OMNI_BINDING, { id: 3, action: 'status' }],
-      [THOUGHT_BINDING, { id: 4, action: 'get-config' }],
+      [SUGGESTER_BINDING, { id: 4, action: 'get-config' }],
       [USAGE_BINDING, { id: 5, action: 'list-summaries' }],
       [METRICS_BINDING, { id: 6, input: {} }],
     ];
@@ -393,8 +392,8 @@ test('hardening-regression 3: inline-diff-service blocks [include]/[includeIf] w
   }
 });
 
-// 4) translator-service.mjs & channel-services.mjs fail-closed defaults + local Ollama allowed
-test('hardening-regression 4: translator-service & channel-services default fail-closed on remote HTTP and RFC1918 while allowing loopback Ollama', async () => {
+// 4) ai-profile-store.mjs & channel-services.mjs fail-closed defaults + local Ollama allowed
+test('hardening-regression 4: ai-profile-store & channel-services default fail-closed on remote HTTP and RFC1918 while allowing loopback Ollama', async () => {
   const tmpDir = mkTmp('prism-sec-reg-4-');
   try {
     const channelServicesSrc = fs.readFileSync(path.join(ROOT_DIR, 'src', 'daemon', 'channel-services.mjs'), 'utf8');
@@ -402,7 +401,7 @@ test('hardening-regression 4: translator-service & channel-services default fail
     assert.match(channelServicesSrc, /allowPrivateIp:\s*false/);
 
     const fetched = [];
-    const svc = new ThoughtTranslatorService({
+    const svc = new AiProfileStore({
       configDir: tmpDir,
       fetchImpl: async (url) => {
         fetched.push(String(url));
@@ -529,7 +528,7 @@ test('hardening-regression 7: suggester-service fetchModels blocks cross-origin 
   const tmpDir = mkTmp('prism-sec-reg-7-');
   try {
     const authHeaders = [];
-    const tr = new ThoughtTranslatorService({
+    const tr = new AiProfileStore({
       configDir: tmpDir,
       dnsLookup: async () => [{ address: '93.184.216.34', family: 4 }],
       fetchImpl: async (url, init) => {
@@ -548,7 +547,7 @@ test('hardening-regression 7: suggester-service fetchModels blocks cross-origin 
     });
     assert.equal(saved.ok, true);
 
-    const sg = new PromptSuggesterService({ configDir: tmpDir, translatorService: tr });
+    const sg = new PromptSuggesterService({ configDir: tmpDir, aiProfileStore: tr });
 
     // Cross-origin copyKeyFromId MUST NOT send p-openai's secret key to evil.example
     await sg.fetchModels({
@@ -573,27 +572,25 @@ test('hardening-regression 7: suggester-service fetchModels blocks cross-origin 
   }
 });
 
-// 8) Ch6/Ch7/Ch11 optional module toggles (0 compile, 0 inject, 0 binding, full teardown) + docs/config.hardened.example.json
-test('hardening-regression 8: inlineDiffModule/wallpaperModule/suggesterModule=off yields 0 compile/inject/binding and full teardown on->off; docs/config.hardened.example.json validates 100%', async () => {
-  // 8a) docs/config.hardened.example.json schema validation
-  const hardenedCfgPath = path.join(ROOT_DIR, 'docs', 'config.hardened.example.json');
-  const hardenedCfg = JSON.parse(fs.readFileSync(hardenedCfgPath, 'utf8'));
-  for (const [k, v] of Object.entries(hardenedCfg)) {
-    assert.ok(Object.prototype.hasOwnProperty.call(cdp.CONFIG_SCHEMA, k), `Unknown key in config.hardened.example.json: ${k}`);
-    assert.equal(cdp.validateConfigEntry(k, v), true, `Invalid value for ${k}=${JSON.stringify(v)}`);
-  }
-  assert.equal(hardenedCfg.inlineDiffModule, 'off');
-  assert.equal(hardenedCfg.wallpaperModule, 'off');
-  assert.equal(hardenedCfg.suggesterModule, 'off');
+// 8) Ch6/Ch7/Ch11 optional module toggles (0 compile, 0 inject, 0 binding, full teardown)
+test('hardening-regression 8: inlineDiffModule/wallpaperModule/suggesterModule=off yields 0 compile/inject/binding and full teardown on->off; wallpaper/suggester default off', async () => {
+  // 8a) Retired docs/config.hardened.example.json removed; schema defaults wallpaperModule & suggesterModule to off
+  assert.equal(fs.existsSync(path.join(ROOT_DIR, 'docs', 'config.hardened.example.json')), false, 'Retired config.hardened.example.json must remain absent');
+  assert.equal(cdp.CONFIG_SCHEMA.wallpaperModule.default, 'off');
+  assert.equal(cdp.CONFIG_SCHEMA.suggesterModule.default, 'off');
 
-  // 8b) Registry defaultShouldEnable gates Ch6/Ch7/Ch11
+  // 8b) Registry defaultShouldEnable gates Ch6/Ch7/Ch11 (inlineDiff defaults on; wallpaper & suggester default off)
   const byId = new Map(CHANNEL_STATIC_SPECS.map((s) => [s.id, s]));
-  for (const [chId, cfgKey] of [['inlineDiff', 'inlineDiffModule'], ['wallpaper', 'wallpaperModule'], ['suggester', 'suggesterModule']]) {
+  for (const [chId, cfgKey, defEnabled] of [
+    ['inlineDiff', 'inlineDiffModule', true],
+    ['wallpaper', 'wallpaperModule', false],
+    ['suggester', 'suggesterModule', false],
+  ]) {
     const spec = byId.get(chId);
     assert.ok(spec && typeof spec.defaultShouldEnable === 'function', `${chId} must define defaultShouldEnable`);
     assert.equal(spec.defaultShouldEnable({ [cfgKey]: 'off' }), false);
     assert.equal(spec.defaultShouldEnable({ [cfgKey]: 'on' }), true);
-    assert.equal(spec.defaultShouldEnable({}), true);
+    assert.equal(spec.defaultShouldEnable({}), defEnabled);
   }
 
   // 8c) Daemon with all 3 set to 'off': 0 compile, 0 inject, 0 channel binding; toggling on -> off tears down cleanly
@@ -838,14 +835,13 @@ test('hardening-regression 10: periodic-picker.js and periodic-2d-picker.js bail
   }
 });
 
-// 11) i18n-vi-locale.js: fixed foldCollapseHint & uninstallDone + 0 CJK characters (retired i18n-tr-locale.js removed)
-test('hardening-regression 11: i18n-vi-locale.js has accurate Vietnamese foldCollapseHint & uninstallDone with 0 CJK chars', () => {
+// 11) Unified i18n-locales.js: accurate Vietnamese foldCollapseHint & uninstallDone + 0 CJK (retired split files absent)
+test('hardening-regression 11: i18n-locales.js has accurate Vietnamese foldCollapseHint & uninstallDone with 0 CJK chars and retired split locale files stay absent', () => {
   assert.equal(fs.existsSync(path.join(ROOT_DIR, 'src', 'runtime', 'i18n-tr-locale.js')), false, 'Retired i18n-tr-locale.js must remain absent');
-  const viSrc = fs.readFileSync(path.join(ROOT_DIR, 'src', 'runtime', 'i18n-vi-locale.js'), 'utf8');
-  const g = {};
-  vm.runInNewContext(viSrc, { globalThis: g, window: g });
-  const vi = g.__agPrismI18nVi;
-  assert.ok(vi && typeof vi === 'object', 'Expected __agPrismI18nVi dictionary');
+  assert.equal(fs.existsSync(path.join(ROOT_DIR, 'src', 'runtime', 'i18n-vi-locale.js')), false, 'Retired i18n-vi-locale.js must remain absent');
+  const i18nLocales = require(path.join(ROOT_DIR, 'i18n-locales.js'));
+  const vi = i18nLocales.getUiStrings('vi');
+  assert.ok(vi && typeof vi === 'object', 'Expected vi UI strings dictionary');
   assert.equal(vi.foldCollapseHint, 'Nhấp để thu gọn bảng cài đặt');
   assert.equal(vi.uninstallDone, 'Đang gỡ cài đặt; khôi phục giao diện gốc');
   for (const [k, v] of Object.entries(vi)) {

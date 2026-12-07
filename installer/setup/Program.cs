@@ -696,15 +696,46 @@ namespace AgyClaudeStyle.Installer
             try { File.Delete(filePath); } catch { }
         }
 
-        private static void PurgeUserPluginData(string pluginDir)
+        private static InstallManifestInfo LoadInstallManifestForUninstall(string pluginDir, string installDir)
+        {
+            string[] dirs = new string[] { pluginDir, installDir };
+            for (int i = 0; i < dirs.Length; i++)
+            {
+                string d = dirs[i];
+                if (string.IsNullOrEmpty(d) || !Directory.Exists(d) || IsReparsePoint(d)) continue;
+                string mfPath = Path.Combine(d, "install-manifest.json");
+                if (File.Exists(mfPath) && !IsReparsePoint(mfPath))
+                {
+                    return InstallManifestHelper.LoadFromDir(d, IsReparsePoint);
+                }
+            }
+            try
+            {
+                using (Stream resStream = Assembly.GetExecutingAssembly().GetManifestResourceStream("AGY_PAYLOAD.zip"))
+                {
+                    if (resStream != null)
+                    {
+                        using (ZipArchive archive = new ZipArchive(resStream, ZipArchiveMode.Read))
+                        {
+                            return InstallManifestHelper.LoadFromZip(archive, "install-manifest.json");
+                        }
+                    }
+                }
+            }
+            catch { }
+            return null;
+        }
+
+        private static void PurgeUserPluginData(string pluginDir, InstallManifestInfo manifest = null)
         {
             // Hard redline: never touch conversations_archive, Antigravity-Spark, or prism-knowledge-space.
             string hostCfgDir = CdpHelper.ResolveHostGeminiConfigDir(pluginDir);
             if (!string.IsNullOrEmpty(hostCfgDir) && Directory.Exists(hostCfgDir) && !IsReparsePoint(hostCfgDir))
             {
-                string[] exactFiles = new string[]
+                string[] fallbackExactFiles = new string[]
                 {
                     "agy-prism-studio-config.backup.json",
+                    "agy-prism-studio-ai-profiles.json",
                     "agy-prism-studio-thought.json",
                     "agy-prism-studio-thought-cache.json",
                     "agy-prism-studio-usage-rollup-cache.json",
@@ -714,6 +745,7 @@ namespace AgyClaudeStyle.Installer
                     "agy-prism-studio-wallpaper.json",
                     "agy-prism-studio-suggester.json",
                 };
+                string[] exactFiles = InstallManifestHelper.ResolvePurgeDataFiles(manifest, fallbackExactFiles);
                 for (int i = 0; i < exactFiles.Length; i++)
                 {
                     SafeDeleteFileNoReparsePoint(Path.Combine(hostCfgDir, exactFiles[i]));
@@ -1439,6 +1471,7 @@ namespace AgyClaudeStyle.Installer
                 key.SetValue("InstallLocation", installDir, RegistryValueKind.String);
                 key.SetValue("DisplayIcon", exePath + ",0", RegistryValueKind.String);
                 key.SetValue("UninstallString", QuotePathArgumentStrict(exePath, "UninstallString") + " --uninstall", RegistryValueKind.String);
+                key.SetValue("QuietUninstallString", QuotePathArgumentStrict(exePath, "QuietUninstallString") + " --uninstall --silent", RegistryValueKind.String);
                 key.SetValue("NoModify", 1, RegistryValueKind.DWord);
                 key.SetValue("NoRepair", 1, RegistryValueKind.DWord);
             }
@@ -1770,6 +1803,54 @@ namespace AgyClaudeStyle.Installer
                 });
         }
 
+        public static string ReadInstalledVersion(string pluginDir, string installDir)
+        {
+            string[] candidates = new string[]
+            {
+                !string.IsNullOrEmpty(pluginDir) ? Path.Combine(pluginDir, "install-manifest.json") : null,
+                !string.IsNullOrEmpty(installDir) ? Path.Combine(installDir, "install-manifest.json") : null,
+                !string.IsNullOrEmpty(installDir) ? Path.Combine(installDir, "manifest.json") : null,
+                !string.IsNullOrEmpty(pluginDir) ? Path.Combine(pluginDir, "plugin.json") : null,
+            };
+            for (int i = 0; i < candidates.Length; i++)
+            {
+                string fp = candidates[i];
+                if (string.IsNullOrEmpty(fp) || !File.Exists(fp) || IsReparsePoint(fp)) continue;
+                try
+                {
+                    Dictionary<string, object> obj = MiniJson.ParseObject(File.ReadAllText(fp, Encoding.UTF8));
+                    object vObj;
+                    if (obj != null && obj.TryGetValue("version", out vObj))
+                    {
+                        string ver = (vObj as string ?? "").Trim();
+                        if (!string.IsNullOrEmpty(ver)) return ver;
+                    }
+                }
+                catch { }
+            }
+            return null;
+        }
+
+        public static bool IsWatcherAliveInDir(string installDir)
+        {
+            if (string.IsNullOrEmpty(installDir)) return false;
+            string pidPath = Path.Combine(installDir, ".watch.pid");
+            if (!File.Exists(pidPath) || IsReparsePoint(pidPath)) return false;
+            try
+            {
+                string raw = File.ReadAllText(pidPath, Encoding.UTF8).Trim();
+                int pid;
+                if (!int.TryParse(raw, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out pid) || pid <= 0) return false;
+                using (Process p = Process.GetProcessById(pid))
+                {
+                    if (p.HasExited) return false;
+                    string name = (p.ProcessName ?? "").ToLowerInvariant();
+                    return name == "agy-prism-studio-watcher" || name == "obsidian-prism-watcher";
+                }
+            }
+            catch { return false; }
+        }
+
         public static string BuildHelpText()
         {
             return InstallerStrings.SetupHelpText();
@@ -1921,12 +2002,16 @@ namespace AgyClaudeStyle.Installer
                 bool preservedConfig = false;
                 const string nativePrefix = "native-plugin/";
                 InstallManifestInfo installM = null, pluginM = null;
+                bool hasNativeManifestInZip = false;
                 using (Stream resStream = Assembly.GetExecutingAssembly().GetManifestResourceStream("AGY_PAYLOAD.zip"))
                 {
                     if (resStream == null) throw new InvalidOperationException(InstallerI18n.Tr("Thiếu tài nguyên nhúng AGY_PAYLOAD.zip trong trình cài đặt", "Embedded installer resource AGY_PAYLOAD.zip is missing"));
                     using (ZipArchive archive = new ZipArchive(resStream, ZipArchiveMode.Read))
                     {
                         InstallManifestHelper.LoadArchiveManifests(archive, out installM, out pluginM);
+                        hasNativeManifestInZip = archive.GetEntry("native-plugin/install-manifest.json") != null;
+                        if (!hasNativeManifestInZip && installM != null) pluginM = installM;
+                        HashSet<string> verifiedParentDirs = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
                         foreach (ZipArchiveEntry entry in archive.Entries)
                         {
                             if (string.IsNullOrEmpty(entry.Name)) continue;
@@ -1939,13 +2024,30 @@ namespace AgyClaudeStyle.Installer
                             string destPath = ResolveSafeZipEntryDestPath(targetRoot, relPath);
                             currentTargetPath = destPath;
                             string parent = Path.GetDirectoryName(destPath);
-                            if (!string.IsNullOrEmpty(parent)) { Directory.CreateDirectory(parent); AssertNoReparsePointChain(parent, targetRoot); }
+                            if (!string.IsNullOrEmpty(parent) && verifiedParentDirs.Add(parent + "\0" + targetRoot))
+                            {
+                                Directory.CreateDirectory(parent);
+                                AssertNoReparsePointChain(parent, targetRoot);
+                            }
                             uint destTag;
                             if (IsReparsePoint(destPath, out destTag))
                                 throw new InvalidOperationException(InstallerI18n.TrFormat("Tệp đích là liên kết tượng trưng hoặc reparse point [{0}]; đã từ chối ghi đè: {1}", "Target file is a symbolic link or reparse point [{0}]; overwrite refused: {1}", CdpHelper.DescribeReparseTag(destTag), destPath));
                             if (InstallManifestHelper.ShouldSkipProtectedExtract(relPath, isNative, destPath, installM, pluginM, ref preservedConfig)) continue;
                             WriteZipEntryWithRetry(entry, destPath);
                         }
+                    }
+                }
+                if (!hasNativeManifestInZip && !string.IsNullOrEmpty(pluginDir))
+                {
+                    string rootManifestSrc = Path.Combine(installDir, "install-manifest.json");
+                    string pluginManifestDest = ResolveSafeZipEntryDestPath(pluginDir, "install-manifest.json");
+                    if (File.Exists(rootManifestSrc) && !IsReparsePoint(rootManifestSrc) && Directory.Exists(pluginDir))
+                    {
+                        AssertNoReparsePointChain(pluginDir, pluginDir);
+                        uint mfDestTag;
+                        if (IsReparsePoint(pluginManifestDest, out mfDestTag))
+                            throw new InvalidOperationException(InstallerI18n.TrFormat("Tệp đích là liên kết tượng trưng hoặc reparse point [{0}]; đã từ chối ghi đè: {1}", "Target file is a symbolic link or reparse point [{0}]; overwrite refused: {1}", CdpHelper.DescribeReparseTag(mfDestTag), pluginManifestDest));
+                        CopyFileWithRetry(rootManifestSrc, pluginManifestDest, true);
                     }
                 }
                 InstallManifestHelper.CleanupBothDirs(installDir, pluginDir, installM, pluginM, IsReparsePoint, AssertNoReparsePointChain);
@@ -2002,9 +2104,9 @@ namespace AgyClaudeStyle.Installer
                 result.ConfigSummary = InstallerI18n.TrFormat(
                     "Ngôn ngữ={0} | Bảng màu={1} | Chuyển động={2} | Omni={3}",
                     "Lang={0} | Palette={1} | Motion={2} | Omni={3}",
-                    activeCfg.ContainsKey("language") ? activeCfg["language"] : "auto",
+                    activeCfg.ContainsKey("language") ? activeCfg["language"] : "vi",
                     activeCfg.ContainsKey("palette") ? activeCfg["palette"] : "obsidian",
-                    activeCfg.ContainsKey("motionLevel") ? activeCfg["motionLevel"] : "standard",
+                    activeCfg.ContainsKey("motionLevel") ? activeCfg["motionLevel"] : "ultra",
                     activeCfg.ContainsKey("omniModule") ? activeCfg["omniModule"] : "on"
                 );
 
@@ -2123,13 +2225,8 @@ namespace AgyClaudeStyle.Installer
                 {
                     watcherArgs += " --lang " + explicitWatcherLang;
                 }
-                ProcessStartInfo psi = new ProcessStartInfo();
-                psi.FileName = watcherExe;
-                psi.Arguments = watcherArgs;
-                psi.WorkingDirectory = installDir;
-                psi.UseShellExecute = false;
-                psi.CreateNoWindow = true;
-                psi.WindowStyle = ProcessWindowStyle.Hidden;
+                string watcherPidFile = Path.Combine(installDir, ".watch.pid");
+                CdpHelper.WriteWatcherStateFile(pluginDir, watcherPidFile, installDir);
 
                 Exception watcherStartErr = null;
                 int[] startBackoffs = new int[] { 150, 300, 500 };
@@ -2138,15 +2235,43 @@ namespace AgyClaudeStyle.Installer
                 {
                     try
                     {
-                        Process.Start(psi);
-                        watcherStarted = true;
-                        break;
+                        int watcherPid;
+                        int win32Err;
+                        if (DetachedProcessLauncher.Start(watcherExe, watcherArgs, installDir, null, out watcherPid, out win32Err))
+                        {
+                            watcherStarted = true;
+                            break;
+                        }
+                        watcherStartErr = new System.ComponentModel.Win32Exception(win32Err);
                     }
                     catch (Exception wEx)
                     {
                         watcherStartErr = wEx;
-                        if (wTry < startBackoffs.Length) Thread.Sleep(startBackoffs[wTry]);
                     }
+                    if (wTry < startBackoffs.Length) Thread.Sleep(startBackoffs[wTry]);
+                }
+                if (watcherStarted)
+                {
+                    for (int pidWait = 0; pidWait < 20; pidWait++)
+                    {
+                        try
+                        {
+                            if (File.Exists(watcherPidFile) && !CdpHelper.IsUnsafeReparsePoint(watcherPidFile))
+                            {
+                                int parsedPid;
+                                if (int.TryParse(File.ReadAllText(watcherPidFile, Encoding.UTF8).Trim(), out parsedPid) && parsedPid > 0)
+                                {
+                                    using (Process wp = Process.GetProcessById(parsedPid))
+                                    {
+                                        if (!wp.HasExited) break;
+                                    }
+                                }
+                            }
+                        }
+                        catch { }
+                        Thread.Sleep(100);
+                    }
+                    CdpHelper.WriteWatcherStateFile(pluginDir, watcherPidFile, installDir);
                 }
                 if (!watcherStarted)
                 {
@@ -2338,79 +2463,16 @@ namespace AgyClaudeStyle.Installer
             }
         }
 
-        private const string FallbackSwarmI18nRemoveExpression =
-            "(() => { try { window.__agPrismSwarmI18n && window.__agPrismSwarmI18n.destroy && window.__agPrismSwarmI18n.destroy(); } catch {} try { document.documentElement && document.documentElement.removeAttribute && document.documentElement.removeAttribute('data-ag-prism-swarm-i18n'); } catch {} try { delete window.__agPrismSwarmI18n; } catch {} try { delete globalThis.__agPrismSwarmI18n; } catch {} try { delete window.__agPrismSwarmI18nFactory; } catch {} try { delete globalThis.__agPrismSwarmI18nFactory; } catch {} return { ok: true, status: 'off' }; })()";
-
         private static readonly System.Text.RegularExpressions.Regex SensitiveUrlQueryRegex =
             new System.Text.RegularExpressions.Regex(
                 @"([?&](?:token|auth|signature|key|secret)=)[^&\s#""']+",
                 System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.Compiled
             );
 
-        private static readonly System.Text.RegularExpressions.Regex SwarmSidecarHostRegex =
-            new System.Text.RegularExpressions.Regex(
-                @"^swarm--swarm_board-\d+$",
-                System.Text.RegularExpressions.RegexOptions.Compiled
-            );
-
         private static string RedactSensitiveUrl(string raw)
         {
             if (string.IsNullOrEmpty(raw)) return "";
             return SensitiveUrlQueryRegex.Replace(raw, "$1<REDACTED>");
-        }
-
-        private static bool IsSwarmSidecarUrl(string rawUrl)
-        {
-            if (string.IsNullOrWhiteSpace(rawUrl)) return false;
-            try
-            {
-                Uri u = new Uri(rawUrl.Trim());
-                if (!string.Equals(u.Scheme, "plugin", StringComparison.OrdinalIgnoreCase)) return false;
-                if (!SwarmSidecarHostRegex.IsMatch(u.Host ?? "")) return false;
-                if (!u.IsDefaultPort && u.Port >= 0) return false;
-                if (!string.IsNullOrEmpty(u.UserInfo)) return false;
-                if (!string.Equals(u.AbsolutePath, "/", StringComparison.Ordinal)) return false;
-                return true;
-            }
-            catch
-            {
-                return false;
-            }
-        }
-
-        private static async Task<List<CdpPageInfo>> ListSwarmTargetsAsync(int port)
-        {
-            List<CdpPageInfo> res = new List<CdpPageInfo>();
-            using (System.Net.Http.HttpClient http = new System.Net.Http.HttpClient())
-            {
-                http.Timeout = TimeSpan.FromMilliseconds(2000);
-                string url = string.Format("http://127.0.0.1:{0}/json/list", port);
-                string json = await http.GetStringAsync(url).ConfigureAwait(false);
-                List<object> targets = MiniJson.ParseArray(json);
-                if (targets == null) return res;
-                for (int i = 0; i < targets.Count; i++)
-                {
-                    Dictionary<string, object> t = targets[i] as Dictionary<string, object>;
-                    if (t == null) continue;
-                    string type = t.ContainsKey("type") ? (t["type"] as string ?? "") : "";
-                    string wsUrl = t.ContainsKey("webSocketDebuggerUrl") ? (t["webSocketDebuggerUrl"] as string ?? "") : "";
-                    string pageUrl = t.ContainsKey("url") ? (t["url"] as string ?? "") : "";
-                    string title = t.ContainsKey("title") ? (t["title"] as string ?? "") : "";
-                    if ((string.Equals(type, "iframe", StringComparison.OrdinalIgnoreCase) ||
-                         string.Equals(type, "page", StringComparison.OrdinalIgnoreCase)) &&
-                        !string.IsNullOrEmpty(wsUrl) &&
-                        IsSwarmSidecarUrl(pageUrl))
-                    {
-                        CdpPageInfo info = new CdpPageInfo();
-                        info.Id = t.ContainsKey("id") ? (t["id"] as string ?? wsUrl) : wsUrl;
-                        info.Title = RedactSensitiveUrl(string.IsNullOrEmpty(title) ? pageUrl : title);
-                        info.Url = RedactSensitiveUrl(pageUrl);
-                        info.WebSocketDebuggerUrl = wsUrl;
-                        res.Add(info);
-                    }
-                }
-            }
-            return res;
         }
 
         public static OperationResult RunUninstall(InstallerOptions opts, Action<int, string> progress)
@@ -2451,22 +2513,12 @@ namespace AgyClaudeStyle.Installer
             int? port = CdpHelper.ReadPort(opts.CdpPort);
             result.CdpPort = port;
             string removeExpr = null;
-            string swarmRemoveExpr = null;
             string manifestPath = Path.Combine(installDir, "manifest.json");
             if (File.Exists(manifestPath))
             {
                 try { removeExpr = PluginManifest.Load(installDir).RemoveExpression; } catch { }
-                try
-                {
-                    Dictionary<string, object> rawDisk = MiniJson.ParseObject(File.ReadAllText(manifestPath, Encoding.UTF8));
-                    if (rawDisk != null && rawDisk.ContainsKey("swarmI18nRemoveExpression"))
-                    {
-                        swarmRemoveExpr = rawDisk["swarmI18nRemoveExpression"] as string;
-                    }
-                }
-                catch { }
             }
-            if (string.IsNullOrEmpty(removeExpr) || string.IsNullOrEmpty(swarmRemoveExpr))
+            if (string.IsNullOrEmpty(removeExpr))
             {
                 try
                 {
@@ -2479,23 +2531,15 @@ namespace AgyClaudeStyle.Installer
                             using (StreamReader sr = new StreamReader(entry.Open(), Encoding.UTF8))
                             {
                                 Dictionary<string, object> raw = MiniJson.ParseObject(sr.ReadToEnd());
-                                if (string.IsNullOrEmpty(removeExpr) && raw.ContainsKey("removeExpression"))
+                                if (raw.ContainsKey("removeExpression"))
                                 {
                                     removeExpr = raw["removeExpression"] as string;
-                                }
-                                if (string.IsNullOrEmpty(swarmRemoveExpr) && raw.ContainsKey("swarmI18nRemoveExpression"))
-                                {
-                                    swarmRemoveExpr = raw["swarmI18nRemoveExpression"] as string;
                                 }
                             }
                         }
                     }
                 }
                 catch { }
-            }
-            if (string.IsNullOrEmpty(swarmRemoveExpr))
-            {
-                swarmRemoveExpr = FallbackSwarmI18nRemoveExpression;
             }
 
             if (port.HasValue && !string.IsNullOrEmpty(removeExpr))
@@ -2513,27 +2557,6 @@ namespace AgyClaudeStyle.Installer
                                 string title = RedactSensitiveUrl(CdpHelper.ShortTitle(pages[i]));
                                 result.InjectedPages.Add(title);
                                 report(55, InstallerI18n.TrFormat("Đã khôi phục giao diện gốc: {0}", "Restored native UI: {0}", title));
-                            }
-                        }
-                        catch { }
-                    }
-                }
-                catch { }
-            }
-            if (port.HasValue && !string.IsNullOrEmpty(swarmRemoveExpr))
-            {
-                try
-                {
-                    List<CdpPageInfo> swarmTargets = ListSwarmTargetsAsync(port.Value).GetAwaiter().GetResult();
-                    for (int i = 0; i < swarmTargets.Count; i++)
-                    {
-                        try
-                        {
-                            using (CdpSession s = CdpSession.ConnectAsync(swarmTargets[i].WebSocketDebuggerUrl, 2000).GetAwaiter().GetResult())
-                            {
-                                s.EvaluateAsync(swarmRemoveExpr, false).GetAwaiter().GetResult();
-                                string title = RedactSensitiveUrl(CdpHelper.ShortTitle(swarmTargets[i]));
-                                report(62, InstallerI18n.TrFormat("Đã khôi phục khung Swarm gốc: {0}", "Restored native Swarm pane: {0}", title));
                             }
                         }
                         catch { }
@@ -2595,6 +2618,8 @@ namespace AgyClaudeStyle.Installer
                 BackupUserConfigBeforeUninstall(installDir, pluginDir);
             }
 
+            InstallManifestInfo purgeManifest = opts.PurgeData ? LoadInstallManifestForUninstall(pluginDir, installDir) : null;
+
             if (!string.IsNullOrEmpty(pluginDir))
             {
                 CdpHelper.SyncHostPluginRegistry(pluginDir, false);
@@ -2636,7 +2661,7 @@ namespace AgyClaudeStyle.Installer
             if (opts.PurgeData)
             {
                 report(92, InstallerI18n.Tr("Đang xóa sạch cấu hình plugin và cache telemetry...", "Purging plugin configuration and telemetry cache..."));
-                PurgeUserPluginData(pluginDir);
+                PurgeUserPluginData(pluginDir, purgeManifest);
             }
 
             result.Ok = true;
@@ -2921,8 +2946,8 @@ namespace AgyClaudeStyle.Installer
             _subtitleLabel = new Label();
             _subtitleLabel.UseMnemonic = false;
             _subtitleLabel.Text = InstallerI18n.Tr(
-                "Bộ giao diện, chuyển động, telemetry context & dịch suy nghĩ cho Antigravity",
-                "Theme, motion, context telemetry & thought translation suite for Antigravity");
+                "Bộ giao diện, chuyển động, thanh trượt Effort & telemetry context cho Antigravity",
+                "Theme, motion, effort slider & context telemetry suite for Antigravity");
             _subtitleLabel.ForeColor = Color.FromArgb(96, 165, 250);
             _subtitleLabel.Font = new Font(uiFontFamily, 9f, FontStyle.Regular);
             _subtitleLabel.AutoSize = true;
@@ -3017,7 +3042,7 @@ namespace AgyClaudeStyle.Installer
                     string targetDir = (!string.IsNullOrEmpty(_activePluginDir) && Directory.Exists(_activePluginDir))
                         ? _activePluginDir
                         : _activeInstallDir;
-                    if (!string.IsNullOrEmpty(targetDir) && Directory.Exists(targetDir)) Process.Start("explorer.exe", targetDir);
+                    if (!string.IsNullOrEmpty(targetDir) && Directory.Exists(targetDir)) Process.Start("explorer.exe", "\"" + targetDir.Replace("\"", "") + "\"");
                 }
                 catch { }
             };
@@ -3048,9 +3073,8 @@ namespace AgyClaudeStyle.Installer
                 {
                     if (!string.IsNullOrEmpty(_antigravityExe) && File.Exists(_antigravityExe))
                     {
-                        ProcessStartInfo lpsi = new ProcessStartInfo(_antigravityExe, CdpHelper.CdpOptInFlag);
-                        lpsi.UseShellExecute = false;
-                        Process.Start(lpsi);
+                        int agPid;
+                        CdpHelper.StartDetachedProcessNoInherit(_antigravityExe, CdpHelper.CdpOptInFlag, Path.GetDirectoryName(_antigravityExe), null, out agPid);
                     }
                 }
                 catch { }
@@ -3347,12 +3371,13 @@ namespace AgyClaudeStyle.Installer
                                 if (!ok) return false;
                                 for (int w = 0; w < 24; w++)
                                 {
-                                    int? newPort = CdpHelper.ReadPort(null);
+                                    int? newPort = CdpHelper.ReadPort(_opts.CdpPort);
                                     if (newPort.HasValue)
                                     {
                                         if (!_opts.NoNativeDaemon && res.NativePluginDeployed)
                                         {
-                                            CdpHelper.EnsureNativeDaemonRunning(res.PluginDir, newPort, res.AntigravityExe, AppendLog);
+                                            // Pass only explicit CLI override port (null normally), never ephemeral newPort.
+                                            CdpHelper.EnsureNativeDaemonRunning(res.PluginDir, _opts.CdpPort, res.AntigravityExe, AppendLog);
                                         }
                                         return true;
                                     }
@@ -3528,10 +3553,12 @@ namespace AgyClaudeStyle.Installer
                 int? port = CdpHelper.ReadPort(opts.CdpPort);
                 Dictionary<string, object> st = new Dictionary<string, object>(StringComparer.Ordinal);
                 st["installed"] = Directory.Exists(dir) && File.Exists(Path.Combine(dir, "agy-prism-studio-watcher.exe"));
+                st["version"] = InstallerCore.ReadInstalledVersion(pluginDir, dir);
                 st["installDir"] = dir;
                 st["pluginDir"] = pluginDir;
                 st["nativePluginInstalled"] = !string.IsNullOrEmpty(pluginDir) && File.Exists(Path.Combine(pluginDir, "plugin.json"));
                 st["nativeDaemonAlive"] = !string.IsNullOrEmpty(pluginDir) && CdpHelper.IsNativeDaemonAlive(pluginDir);
+                st["watcherAlive"] = InstallerCore.IsWatcherAliveInDir(dir);
                 st["startupShortcut"] = File.Exists(InstallerCore.GetStartupShortcutPath());
                 st["antigravityExe"] = ag.ExePath;
                 st["antigravityVersion"] = ag.Version;

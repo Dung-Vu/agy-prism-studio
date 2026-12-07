@@ -2,7 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
-import * as conversationArchive from '../../sidecars/daemon/conversation-archive.mjs';
+import { getLoadedConversationArchive, ensureConversationArchive } from './storage-guard-actions.mjs';
 import {
   DEFAULT_ROOT_DIR,
   resolvePortFileCandidates,
@@ -186,7 +186,7 @@ export class DaemonLoop {
       rootDir: this._getRootDir(),
       defaultRootDir: DEFAULT_ROOT_DIR,
       extraMarkerPath: this._pendingRunInBgMarkerPath,
-      getDefaultAppStoragePath: conversationArchive.getDefaultAntigravityAppStoragePath,
+      getDefaultAppStoragePath: () => this._getCdp?.()?.getAntigravityAppStoragePath?.() || '',
       log: (m) => this.log(m),
     });
   }
@@ -340,7 +340,7 @@ export class DaemonLoop {
         reg.hostFsmState = HOST_FSM_STATES.IDLE;
         rg._noPortSinceMs = 0;
         rg._hasActiveCdpPort = false;
-        if (reg.sessions.size > 0 || ch.swarmManager.swarmSessions.size > 0 || reg.browserSession) {
+        if (reg.sessions.size > 0 || reg.browserSession) {
           await this._detachAll(true);
         }
         return { attached: 0, disabled: true };
@@ -405,7 +405,7 @@ export class DaemonLoop {
           reg._prevAttachedCount = reg.sessions.size;
           tel.releaseIdle(Boolean(tel.isDisabled()));
           try {
-            upd.checkDiskCoreDriftAndRestart?.({ force: false, reason: 'core-runtime-upgrade' });
+            void upd.checkDiskCoreDriftAndRestartAsync?.({ force: false, reason: 'core-runtime-upgrade' })?.catch?.(() => {});
           } catch {}
           return {
             attached: reg.sessions.size,
@@ -463,7 +463,7 @@ export class DaemonLoop {
       } else if (this.timer) {
         rg.maybeSyncShortcuts(false, { hasActivePort: true });
         try {
-          upd.checkDiskCoreDriftAndRestart?.({ force: false, reason: 'core-runtime-upgrade' });
+          void upd.checkDiskCoreDriftAndRestartAsync?.({ force: false, reason: 'core-runtime-upgrade' })?.catch?.(() => {});
         } catch {}
       }
 
@@ -487,13 +487,6 @@ export class DaemonLoop {
           if (!entry.session.closed) {
             await ch.teardownAllEntryChannelScripts(entry, entry.session, { removeBindings: true });
             await evalFireAndForgetSafe(entry.session, cdp.REMOVE_EXPRESSION, 0);
-            if (entry._isoPauseTimers) {
-              for (const tid of entry._isoPauseTimers) clearTimeout(tid);
-              entry._isoPauseTimers.clear();
-            }
-            if (entry.isolatedHostI18nPaused) {
-              await ch.swarmManager.syncIsolatedHostI18n(entry, false).catch(() => {});
-            }
           }
           transitionEntryState(entry, ENTRY_FSM_STATES.DETACHED, 'target-gone');
           entry.session.close();
@@ -557,6 +550,9 @@ export class DaemonLoop {
     const ch = this.channelOrchestrator;
     const upd = this.updateStorageSubsystem;
     const rootDir = this._getRootDir();
+    if (upd?.getAutoArchiveOnExitSetting?.()) {
+      void ensureConversationArchive().catch(() => {});
+    }
 
     ch.services.markStarted();
     this.running = true;
@@ -665,7 +661,13 @@ export class DaemonLoop {
 
     reg.hostFsmState = HOST_FSM_STATES.STOPPING;
     tel.flushUsageDiskCache();
-    upd.triggerDetachedExitArchiveSync(conversationArchive, cleanPageDom, _testOverrides);
+    const preloadedArch = _testOverrides?.arch || getLoadedConversationArchive();
+    if (preloadedArch) {
+      upd.triggerDetachedExitArchiveSync(preloadedArch, cleanPageDom, _testOverrides);
+    } else if (upd.shouldTriggerExitArchive?.(cleanPageDom, _testOverrides)) {
+      const lazyArch = await ensureConversationArchive().catch(() => null);
+      if (lazyArch) upd.triggerDetachedExitArchiveSync(lazyArch, cleanPageDom, _testOverrides);
+    }
 
     ch.services.markStopping();
     this.running = false;

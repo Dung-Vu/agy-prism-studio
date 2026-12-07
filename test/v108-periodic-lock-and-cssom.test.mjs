@@ -543,7 +543,7 @@ function createDomSandbox({ pathname = '/conv-1' } = {}) {
   };
 }
 
-test('style.css: zero -webkit-mask:var(--_m0) / background:var(--_x0), 6 CSSOM-safe masks, 0 :has(), 0 non-ASCII & Ch1 9-lang < 549,500 B', () => {
+test('style.css: zero -webkit-mask:var(--_m0) / background:var(--_x0), 6 CSSOM-safe masks, 0 :has(), 0 non-ASCII & Ch1 auto/vi/en < 390,000 B', () => {
   const css = fs.readFileSync(path.join(ROOT_DIR, 'style.css'), 'utf8');
   assert.equal(css.includes('-webkit-mask:var(--_m0)'), false, 'must not contain CSSOM-dropped -webkit-mask:var(--_m0)');
   assert.equal(css.includes('--_m0'), false, 'must remove obsolete --_m0 token');
@@ -554,11 +554,11 @@ test('style.css: zero -webkit-mask:var(--_m0) / background:var(--_x0), 6 CSSOM-s
   assert.equal(/:has\(/.test(css), false, 'style.css must have 0 :has()');
   assert.equal(/[^\x00-\x7F]/.test(css), false, 'style.css must be 100% ASCII');
 
-  const langs = ['auto', 'zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'es', 'fr', 'de'];
+  const langs = ['auto', 'vi', 'en'];
   for (const lang of langs) {
     const expr = cdp.buildInjectExpression({ ...cdp.DEFAULT_CONFIG, language: lang }, { bundleCachePath: '' });
     const bytes = Buffer.byteLength(expr, 'utf8');
-    assert.ok(bytes < 549500, `Channel 1 (${lang}) must be strictly < 549,500 B, got ${bytes}`);
+    assert.ok(bytes < 390000, `Channel 1 (${lang}) must be strictly < 390,000 B, got ${bytes}`);
   }
 });
 
@@ -615,7 +615,7 @@ test('model-glyph-crystal & ui-runtime: readButtonLabelWithoutGlyph skips mini-k
   convView.appendChild(inputBox);
   runtimeEnv.body.appendChild(convView);
 
-  const injectExpr = cdp.buildInjectExpression({ lang: 'zh-CN', motionLevel: 'ultra' });
+  const injectExpr = cdp.buildInjectExpression({ language: 'vi', motionLevel: 'ultra' });
   const res = vm.runInContext(injectExpr, runtimeEnv.sandbox);
   assert.equal(res.status, 'ok');
   assert.equal(card.hasAttribute('data-ag-cs-fiber-camp'), false, 'initial mount must not fire fiber pulse');
@@ -997,7 +997,7 @@ test('prism-rim + ui-runtime: data-ag-pp-open="1" keeps composer, step-plan, hom
   env.body.appendChild(overviewMirror);
 
   // Inject full Channel 1 runtime
-  const injectExpr = cdp.buildInjectExpression({ ...cdp.DEFAULT_CONFIG, language: 'zh-CN', motionLevel: 'ultra' }, { bundleCachePath: '' });
+  const injectExpr = cdp.buildInjectExpression({ ...cdp.DEFAULT_CONFIG, language: 'vi', motionLevel: 'ultra' }, { bundleCachePath: '' });
   const res = vm.runInContext(injectExpr, env.sandbox);
   assert.equal(res.status, 'ok');
 

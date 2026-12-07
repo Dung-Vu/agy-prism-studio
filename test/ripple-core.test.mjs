@@ -1053,12 +1053,11 @@ test('style.css enforces GPU compositor offloading, dual daylight presets (Cryst
   assert.equal(css.includes('ag-cs-row-aurora'), false, 'Expensive background-position row-aurora loop must be removed');
   assert.equal(css.includes('ag-cs-pill-breath'), false, 'Expensive filter:brightness pill-breath loop must be removed');
 
-  // 3) Specificity & anti-dark-edge guards (no fullscreen mask-image on scroll viewports) + warm/claude shared tone + zero-flicker .ag-prism-thought-raw-toggle
+  // 3) Specificity & anti-dark-edge guards (no fullscreen mask-image on scroll viewports) + warm/claude shared tone
   assert.ok(css.includes('[data-testid="autoscroll-viewport"]{-webkit-mask-image:none !important;mask-image:none !important;}'));
   assert.ok(css.includes('&[data-ag-cs-style][data-ag-cs-style] [data-testid="thinking-collapsible-trigger"]+div{'));
   assert.ok(css.includes('&[data-ag-cs-style][data-ag-cs-style] [data-testid="thinking-collapsible-trigger"][aria-expanded="true"]+div{'));
   assert.ok(css.includes('[data-ag-cs-palette="warm"]'));
-  assert.ok(css.includes('.ag-prism-thought-raw-toggle{') && css.includes('animation:none !important'));
 
   // 4) Dual daylight optical presets (Daylight Crystal & Warm Alabaster) + high-saturation jewel quad for Hero C/D/E
   for (const token of [

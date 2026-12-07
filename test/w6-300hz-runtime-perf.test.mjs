@@ -494,143 +494,6 @@ test('w6-2: ui-runtime omits Wave 6 whole-turn bleed marking, axO debounces chil
   }
 });
 
-// 3. thought-client: Read-before-Write separation in scanNow/scanToolSummaryContainers & 48ms MO debounce
-test('w6-3: thought-client batches all probeViewportBand reads before translation DOM writes and debounces streaming/wait MOs', async () => {
-  const { doc, win } = createMiniDom();
-  const opLog = [];
-  const moInstances = [];
-  class SpyMO {
-    constructor(cb) {
-      this.cb = cb;
-      this.disconnected = false;
-      moInstances.push(this);
-    }
-    observe(target, opts) { this.target = target; this.opts = opts; }
-    disconnect() { this.disconnected = true; }
-  }
-
-  let now = 1000;
-  const convRoot = makeNode(doc, 'div', { 'data-testid': 'conversation-view' });
-
-  // Build 2 expanded thought panels (panel1 non-latest -> triggers probeViewportBand, panel2 latest)
-  const makeThought = (text, streaming = false) => {
-    const wrap = makeNode(doc, 'div');
-    const btn = makeNode(doc, 'button', { 'data-testid': 'thinking-collapsible-trigger', 'aria-expanded': 'true' });
-    btn.textContent = streaming ? 'Thinking...' : 'Thought for 2s';
-    const panel = makeNode(doc, 'div');
-    const p = makeNode(doc, 'p');
-    p.textContent = text;
-    panel.appendChild(p);
-    panel.getBoundingClientRect = () => {
-      opLog.push('read:thought-rect');
-      return { left: 0, top: 80, right: 600, bottom: 240, width: 600, height: 160 };
-    };
-    const origIns = panel.insertBefore.bind(panel);
-    panel.insertBefore = (c, ref) => {
-      opLog.push('write:thought-dom');
-      return origIns(c, ref);
-    };
-    const origApp = panel.appendChild.bind(panel);
-    panel.appendChild = (c) => {
-      opLog.push('write:thought-dom');
-      return origApp(c);
-    };
-    wrap.appendChild(btn);
-    wrap.appendChild(panel);
-    convRoot.appendChild(wrap);
-    return { btn, panel };
-  };
-
-  makeThought('Analyzing project performance bottlenecks for first thought block.');
-  const second = makeThought('Planning second step optimization for rendering latency.');
-
-  // Add a visible tool summary trigger + row
-  const toolTrig = makeNode(doc, 'button', { 'data-testid': 'tool-group-collapsible', 'aria-expanded': 'true' });
-  toolTrig.textContent = 'Analyzed 3 files';
-  toolTrig.getBoundingClientRect = () => {
-    opLog.push('read:tool-rect');
-    return { left: 0, top: 300, right: 600, bottom: 330, width: 600, height: 30 };
-  };
-  const toolBody = makeNode(doc, 'div');
-  toolBody.getBoundingClientRect = () => {
-    opLog.push('read:tool-rect');
-    return { left: 0, top: 330, right: 600, bottom: 420, width: 600, height: 90 };
-  };
-  const toolRow = makeNode(doc, 'div', { 'data-testid': 'tool-call-row' });
-  const toolSpan = makeNode(doc, 'span');
-  toolSpan.textContent = 'Searched runtime hooks in workspace';
-  toolRow.appendChild(toolSpan);
-  toolBody.appendChild(toolRow);
-  convRoot.appendChild(toolTrig);
-  convRoot.appendChild(toolBody);
-  doc.body.appendChild(convRoot);
-
-  const sb = {
-    window: null,
-    globalThis: null,
-    document: doc,
-    innerHeight: 900,
-    innerWidth: 1440,
-    MutationObserver: SpyMO,
-    Date: { now: () => now },
-    setTimeout,
-    clearTimeout,
-    localStorage: { getItem: () => null, setItem() {}, removeItem() {} },
-    __agPrismThoughtBridge: {
-      call: async () => ({ ok: true }),
-      translateStream: async () => ({ ok: true, text: 'Đã phân tích nút cổ chai hiệu năng', items: ['Đã phân tích 3 tệp', 'Đã tìm hook runtime trong không gian làm việc'] }),
-    },
-    Set, WeakSet, Map, WeakMap, Array, Object, Number, Math, String, Boolean, JSON, Promise, RegExp,
-  };
-  sb.window = sb;
-  sb.globalThis = sb;
-  vm.runInNewContext(fs.readFileSync(path.join(ROOT, 'vendor', 'thought-translator', 'thought-client.js'), 'utf8'), sb);
-
-  const api = sb.window.__agPrismThought;
-  try {
-    api.sync({ thoughtTranslate: 'machine', thoughtTrigger: 'expand', language: 'zh-CN', translateToolSummaries: true, translateTitles: false });
-    opLog.length = 0;
-    api.scanImmediate();
-
-    const lastReadIdx = Math.max(opLog.lastIndexOf('read:thought-rect'), opLog.lastIndexOf('read:tool-rect'));
-    const firstWriteIdx = opLog.indexOf('write:thought-dom');
-    assert.ok(lastReadIdx >= 0, 'Must perform viewport rect reads during scanImmediate');
-    assert.ok(firstWriteIdx > lastReadIdx, `All getBoundingClientRect reads (last@${lastReadIdx}) must precede any translation DOM write (first@${firstWriteIdx}): ${JSON.stringify(opLog)}`);
-
-    // Verify streaming MO debounces 30 rapid token mutations into 1 leading + 1 trailing (48ms) instead of 30 synchronous checks
-    const streamTrig = makeNode(doc, 'button', { 'data-testid': 'thinking-collapsible-trigger', 'aria-expanded': 'true' });
-    streamTrig.textContent = 'Thinking';
-    const streamPanel = makeNode(doc, 'div');
-    const sp = makeNode(doc, 'p');
-    sp.textContent = 'Drafting...';
-    streamPanel.appendChild(sp);
-    const wrap3 = makeNode(doc, 'div');
-    wrap3.appendChild(streamTrig);
-    wrap3.appendChild(streamPanel);
-    convRoot.appendChild(wrap3);
-    second.btn.setAttribute('aria-expanded', 'false');
-    api.scanImmediate();
-
-    const streamMo = moInstances.find((m) => m.target === streamTrig && !m.disconnected);
-    assert.ok(streamMo, 'Streaming trigger observer must be attached');
-    let textReads = 0;
-    const origTextDesc = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(streamTrig), 'textContent');
-    Object.defineProperty(streamTrig, 'textContent', {
-      get() {
-        textReads++;
-        return 'Thinking';
-      },
-      configurable: true,
-    });
-    for (let i = 0; i < 30; i++) streamMo.cb([{ type: 'characterData', target: streamTrig }]);
-    assert.ok(textReads <= 2, `30 burst streaming mutations inside 48ms must debounce checks (got ${textReads} textContent reads)`);
-    if (origTextDesc) Object.defineProperty(streamTrig, 'textContent', origTextDesc);
-  } finally {
-    api.destroy();
-    assert.ok(moInstances.every((m) => m.disconnected || m.target === doc.documentElement), 'destroy() must disconnect streaming/wait observers');
-  }
-});
-
 // 4. prompt-suggester: 0 querySelector calls on streaming text/inline nodes & 120ms debounce on onMut
 test('w6-4: prompt-suggester avoids querySelector storms on streaming text/inline nodes and debounces onMut by 120ms', () => {
   const { doc, win } = createMiniDom();
@@ -743,7 +606,6 @@ test('w6-6: 0 innerHTML writes, 0 UTF-8 BOM, 0 CRLF, and all Channel 1 + modifie
   const touched = [
     'host-workbench-enhancer.js',
     'ui-runtime.js',
-    'vendor/thought-translator/thought-client.js',
     'vendor/prompt-suggester/suggester-client.js',
     'vendor/omni-viewer/omni-client.js',
     'vendor/sidebar-studio/sidebar-client.js',
@@ -760,7 +622,7 @@ test('w6-6: 0 innerHTML writes, 0 UTF-8 BOM, 0 CRLF, and all Channel 1 + modifie
     }
   }
 
-  for (const lang of ['auto', 'zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'es', 'fr', 'de', 'tr']) {
+  for (const lang of ['auto', 'vi', 'en']) {
     const expr = cdp.buildInjectExpression({ ...cdp.DEFAULT_CONFIG, language: lang }, { bundleCachePath: '' });
     const bytes = Buffer.byteLength(expr, 'utf8');
     assert.ok(bytes < 390000, `Channel 1 [${lang}] must be < 390,000 B, got ${bytes}`);
