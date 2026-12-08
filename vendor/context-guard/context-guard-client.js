@@ -10,6 +10,10 @@
 
   const OWNER_KEY = '__agSessionGuardOwner', STANDALONE_KEY = '__agSessionGuard', OWNER_TAG = 'agy-prism-studio';
   const COMPACT_CMD = '/compact', AUTO_SEND_COOLDOWN_MS = 120000, DEFAULT_COUNTDOWN_MS = 8000, DEFAULT_SNOOZE_MS = 120000;
+  const isCompactVal = (raw, allowChip = false) => {
+    const v = String(raw || '').replace(/[\u200B-\u200D\uFEFF]/g, '').trim().toLowerCase();
+    return v === COMPACT_CMD || (allowChip && v === 'compact');
+  };
   const THRESHOLDS = Object.freeze(['off', '75', '80', '85', '90']);
   const shieldApi = () => G.__agPrismContextGuardShield || (typeof require === 'function' ? (() => { try { return require('./context-guard-shield.js'); } catch { return null; } })() : null) || null;
   const resolveLocaleIdx = (l, d, w) => shieldApi()?.resolveLocaleIdx?.(l, d, w) ?? 1;
@@ -141,8 +145,8 @@
       tx.done = true;
       if (rollback && tx.editor && tx.editor.isConnected !== false) {
         const tag = String(tx.editor.tagName || '').toUpperCase();
-        const cur = String((tag === 'TEXTAREA' || tag === 'INPUT' ? tx.editor.value : tx.editor.textContent) || '').replace(/\u200B/g, '').trim();
-        if (cur === COMPACT_CMD) {
+        const cur = tag === 'TEXTAREA' || tag === 'INPUT' ? tx.editor.value : tx.editor.textContent;
+        if (isCompactVal(cur, Boolean(tx.chipPicked))) {
           safe(() => {
             if (tag === 'TEXTAREA' || tag === 'INPUT') tx.editor.value = '';
             else tx.editor.textContent = '';
@@ -176,7 +180,7 @@
       };
       const shield = engageScrollShield(), wr = writeComposer(COMPACT_CMD, { allowEmptyOnly: true }, txCv, true);
       if (!wr.ok) { shield.release(); return wr; }
-      const tx = { id: ++compactTxSeq, cid: startCid, editor: wr.editor, shield, cancelled: false, done: false };
+      const tx = { id: ++compactTxSeq, cid: startCid, editor: wr.editor, shield, cancelled: false, done: false, chipPicked: false };
       activeCompactTx = tx;
       const commitSent = () => {
         tx.done = true;
@@ -187,12 +191,12 @@
       };
       const abortTx = (reason) => {
         const curDraft = readDraft(txCv, true);
-        const shouldRollback = curDraft === COMPACT_CMD;
+        const shouldRollback = isCompactVal(curDraft, Boolean(tx.chipPicked));
         cancelActiveCompactTx(shouldRollback);
         restoreFocus(wr.editor);
         return { ok: false, reason };
       };
-      const isTxValid = () => {
+      const isTxValid = (allowChip = false) => {
         if (tx.cancelled || tx.done || destroyed || !cfg.enabled) return false;
         if (syncNavEpoch() || navEpoch !== txEpoch) return false;
         if (wr.editor?.isConnected === false) return false;
@@ -201,8 +205,8 @@
         if (detectCascadeId(curCv || txCv, true) !== startCid) return false;
         if (hasPendingApproval(null, curCv || txCv) || isStreaming(curCv || txCv)) return false;
         const tag = String(wr.editor.tagName || '').toUpperCase();
-        const cur = String((tag === 'TEXTAREA' || tag === 'INPUT' ? wr.editor.value : wr.editor.textContent) || '').replace(/\u200B/g, '').trim();
-        return cur === COMPACT_CMD;
+        const cur = tag === 'TEXTAREA' || tag === 'INPUT' ? wr.editor.value : wr.editor.textContent;
+        return isCompactVal(cur, allowChip);
       };
       if (typeof options.onSubmitCompact === 'function') {
         if (!isTxValid()) return abortTx('aborted');
@@ -222,12 +226,18 @@
       }
       const pollMs = numOpt(options.slashPollMs, 5, 45), delayMs = numOpt(options.slashSubmitDelayMs, 0, 50);
       const pick = (t) => {
-        if (!isTxValid()) { abortTx('aborted'); return false; }
+        if (!isTxValid(false)) { abortTx('aborted'); return false; }
+        tx.chipPicked = true;
         safe(() => t.clickTarget.click());
+        let sendTries = 0;
         const fin = () => {
-          if (!isTxValid()) { abortTx('aborted'); return false; }
+          if (!isTxValid(true)) { abortTx('aborted'); return false; }
           const sent = clickSendBtn(wr.editor);
-          if (!sent) { abortTx('no-send-btn'); return false; }
+          if (!sent) {
+            if (delayMs > 0 && ++sendTries < 5) { scheduleSlash(fin, delayMs); return true; }
+            abortTx('no-send-btn');
+            return false;
+          }
           commitSent();
           restoreFocus(wr.editor);
           return true;

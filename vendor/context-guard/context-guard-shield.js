@@ -576,7 +576,7 @@
   function clickSendBtn(ed, isClickable) {
     const box = ed?.closest?.('[data-testid="agent-input-box"], .surface-composer-card') || ed?.closest?.('form') || null;
     if (!box) return false;
-    for (const sel of ['[data-testid="input-send-button"]', '[data-testid="send-button"]', 'button[aria-label*="Send" i]', 'button[type="submit"]']) {
+    for (const sel of ['[data-testid="input-send-button"]', '[data-testid="send-button"]', '[data-tooltip-id="input-send-button-send-tooltip"]', 'button[aria-label*="Send" i]', 'button[type="submit"]']) {
       const btn = qa(box, sel).find(isClickable);
       if (btn) { btn.click(); return true; }
     }

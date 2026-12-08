@@ -458,6 +458,30 @@ test('Ch24 safety blockers (draft, pending approval, streaming) and Lexical roll
     assert.equal(sends, 0);
     assert.equal(lexEd.textContent, '');
   }
+
+  // Lexical slash-chip conversion: selecting /compact replaces text with chip text "compact" & enables send-button async
+  {
+    const { win: wC, doc: dC, makeEl: mkC } = createMockCgEnv({ cascadeId: '33333333-3333-4444-5555-666666666666' });
+    const box = dC.querySelector('[data-testid="agent-input-box"]');
+    dC.querySelector('[data-testid="composer-editor-input"]').remove();
+    const lexEd = mkC('div'); lexEd.setAttribute('data-lexical-editor', 'true'); lexEd.setAttribute('contenteditable', 'true'); box.appendChild(lexEd);
+    let sends = 0;
+    const sendBtn = mkC('button'); sendBtn.setAttribute('data-testid', 'send-button'); sendBtn.disabled = true;
+    sendBtn.click = () => { sends += 1; lexEd.textContent = ''; }; box.appendChild(sendBtn);
+    const opt = mkC('div'); opt.setAttribute('id', 'typeahead-item-0'); opt.setAttribute('role', 'option');
+    const lbl = mkC('span'); lbl.setAttribute('data-testid', 'menu-option-label'); lbl.textContent = 'compact';
+    lbl.click = () => { lexEd.textContent = '\u200Bcompact\u00A0'; setTimeout(() => { sendBtn.disabled = false; }, 20); };
+    opt.appendChild(lbl); dC.body.appendChild(opt);
+    const ctrlC = cgClient.createContextGuardController({
+      win: wC, doc: dC, enabled: true, compactThreshold: '80',
+      countdownMs: 0, scrollSettleMs: 0, slashPollMs: 10, slashSubmitDelayMs: 15, autoPoll: false,
+    });
+    assert.equal(ctrlC.triggerSilentCompact().ok, true);
+    await new Promise((r2) => setTimeout(r2, 90));
+    assert.equal(sends, 1, 'Must click send-button after Lexical converts /compact to chip text "compact"');
+    assert.equal(lexEd.textContent, '');
+    ctrlC.destroy();
+  }
 });
 
 test('Ch24 scroll-shield pins viewport with 0 residue, releases on .agy-scroll-bottom, and /clear handoff redacts secrets', async () => {
