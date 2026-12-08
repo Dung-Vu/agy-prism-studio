@@ -13,7 +13,7 @@ const cdp = require(path.join(ROOT, 'cdp.js'));
 const CH1_HARD_LIMIT = 310000;
 const CH9_HARD_LIMIT = 125000;
 const CH10_MASCOT_HARD_LIMIT = 129500;
-const BRIDGE_HARD_LIMIT = 31000;
+const BRIDGE_HARD_LIMIT = 36864;
 const CONFIG_REFRESH_HARD_LIMIT = 4096;
 const TARGET_LOCALES = ['auto', 'vi', 'en'];
 

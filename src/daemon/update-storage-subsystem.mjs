@@ -2,6 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import { exportSanitizedConfigFile } from './config-export.mjs';
 import { spawn } from 'node:child_process';
 import { isAutomatedTestRuntime } from './pid-lock.mjs';
 import { CHANNEL_STATIC_SPECS } from './channel-coordinator.mjs';
@@ -575,6 +576,16 @@ export class UpdateStorageSubsystem {
     }
     if (action === 'gomemlimit-status' || action === 'gomemlimit-set' || action === 'gomemlimit-clear') {
       return this.handleGoMemLimitAction(action, rawInput);
+    }
+    if (action === 'export-config') {
+      return exportSanitizedConfigFile({
+        baseDir: this.rootDir,
+        version: rawInput?.version || this.getVersion?.() || '1.0.9-beta.2',
+        rawSettings: rawInput?.settings || null,
+        fallbackCfg: this.readConfig?.() || null,
+        downloadsDir: rawInput?._testOverrides?.downloadsDir || '',
+        isTestRuntime: Boolean(rawInput?._testOverrides?.isTestRuntime),
+      });
     }
     if (action === 'uninstall') {
       return this.handleUninstallAction(rawInput);

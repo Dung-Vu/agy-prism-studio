@@ -81,8 +81,8 @@ const isElementLike = (n) => !!(n && (n.nodeType === 1 || (n.nodeType === undefi
 const safeParseJsonObj = (raw) => { if (!raw || typeof raw !== 'string') return null; try { const p = JSON.parse(raw); return p && typeof p === 'object' && !isA(p) ? p : null; } catch { return null; } };
 
 const BOOL_ALIAS_PAIRS = [['homeRipple', 'ripple'], ['composerRestyle', 'composer'], ['sidebarRestyle', 'sidebar']];
-const OFF_K='sidebarNavFold|projectPartitions|sidebarStudio|contextGuard|composerDrafts'.split('|'),ON_K='omniModule|effortMemory|hostPerf'.split('|'),ONOFF_STR_KEYS=['telemetryModule','effortSliderModule',...OFF_K,...ON_K];
-const BF_KEYS = 'sidebarCompact|codeLigatures|autoArchiveOnExit|ignoreReducedMotion'.split('|'), BT_KEYS = ['homeGlow', 'smoothCaret', 'contextMenu'];
+const OFF_K='sidebarNavFold|projectPartitions|sidebarStudio|contextGuard|composerDrafts'.split('|'),ON_K='omniModule|effortMemory|hostPerf|inlineDiffModule'.split('|'),ONOFF_STR_KEYS=['telemetryModule','effortSliderModule',...OFF_K,...ON_K];
+const BF_KEYS = 'sidebarCompact|codeLigatures|autoArchiveOnExit|ignoreReducedMotion|telemetrySpeedCard'.split('|'), BT_KEYS = ['homeGlow', 'smoothCaret', 'contextMenu'];
 const PICK_SETS = new Map();
 const pickOf = (v, s, d) => { let set = PICK_SETS.get(s); if (!set) PICK_SETS.set(s, set = new Set(s.split('|'))); return set.has(v) ? v : d; };
 const normConvRipple = (v) => (v === true || v === 'true' || v === 'on' ? 'medium' : pickOf(v, 'subtle|medium|full', 'off'));
@@ -90,32 +90,32 @@ const normPeriodicPicker = (v) => (v === false || v === 'false' || v === 'off' ?
 
 const normPerfMode = (v) => (v === 'eco' || v === 'performance' ? 'performance' : v === 'quality' ? 'quality' : 'balanced');
 
-const normalizeConfigShape = (rawCfg) => {
-const out = { ...(rawCfg || {}) };
-if (out.palette === 'claude') out.palette = 'warm';
-out.performanceMode = normPerfMode(out.performanceMode);
-out.homeLayout = out.homeMode = pickOf(out.homeLayout ?? out.homeMode, 'classic|off', 'studio');
-out.ambientIntensity = String(out.ambientIntensity ?? '100');
-for (const [k, s, d] of [
-['palette', 'host|obsidian|warm', 'obsidian'], ['motionLevel', 'off|subtle|standard|ultra', 'ultra'],
-['targetFps', '60|120|180|native', '180'], ['telemetryModule', 'on|off', 'auto'],
-['effortSliderModule', 'on|off', 'auto'], ['accentTone', 'follow|cobalt|iris|amber|mono', 'follow'],
-['cornerStyle', 'sharp|balanced|soft', 'balanced'], ['ambientIntensity', '0|35|70|100', '100'],
-['darkAura', 'subtle|balanced|vivid', 'balanced'], ['compactThreshold', 'off|75|80|85|90', '80'],
-]) out[k] = pickOf(out[k], s, d);
-for (const [bKey, sKey] of BOOL_ALIAS_PAIRS) { const v = out[bKey] !== undefined ? out[bKey] : out[sKey], on = v === undefined ? true : v !== false && v !== 'off'; out[bKey] = on; out[sKey] = on ? 'on' : 'off'; }
-if (out.homeGlow === undefined && out.homeRipple === false) out.homeGlow = false;
-out.placeholderStyle = out.promptStyle = (out.placeholderStyle ?? out.promptStyle) === 'host' ? 'host' : 'studio';
-out.mascot = out.mascot === 'off' || out.mascot === false ? 'off' : /^(minis|quad(-minis)?|r:[ckdw0-4,+m]+)$/.test(out.mascot) ? out.mascot : 'crab';
-out.convRipple = normConvRipple(out.convRipple);
-for (const k of BF_KEYS) out[k] = out[k] === true || out[k] === 'on';
-for (const k of OFF_K) out[k] = out[k] === 'on' || out[k] === true ? 'on' : 'off';
-for (const k of BT_KEYS) out[k] = out[k] === undefined ? true : out[k] !== false && out[k] !== 'off';
-for (const k of ON_K) out[k] = out[k] === 'off' || out[k] === false ? 'off' : 'on';
-out.periodicModelPicker = normPeriodicPicker(out.periodicModelPicker);
-for (const [k, a, b] of [['lightPreset','alabaster','crystal'],['darkAuraStyle','neon','prism'],['scrollBottomMotion','instant','smooth'],['linkTarget','external','builtin'],['telemetryQuotaMode','both','compact']]) out[k] = out[k] === a ? a : b;
-const rawLang = (out.language && out.language !== 'auto' ? String(out.language).trim() : '') || (out.lang && out.lang !== 'auto' ? String(out.lang).trim() : '');
-if (rawLang) out.language = out.lang = rawLang;
+const normalizeConfigShape=(rawCfg)=>{
+const out={...(rawCfg||{})};
+if(out.palette==='claude')out.palette='warm';
+out.performanceMode=normPerfMode(out.performanceMode);
+out.homeLayout=out.homeMode=pickOf(out.homeLayout??out.homeMode,'classic|off','studio');
+out.ambientIntensity=String(out.ambientIntensity??'100');
+for(const[k,s,d]of[
+['palette','host|obsidian|warm','obsidian'],['motionLevel','off|subtle|standard|ultra','ultra'],
+['targetFps','60|120|180|native','180'],['telemetryModule','on|off','auto'],
+['effortSliderModule','on|off','auto'],['accentTone','follow|cobalt|iris|amber|mono','follow'],
+['cornerStyle','sharp|balanced|soft','balanced'],['ambientIntensity','0|35|70|100','100'],
+['darkAura','subtle|balanced|vivid','subtle'],['compactThreshold','off|75|80|85|90','80'],
+])out[k]=pickOf(out[k],s,d);
+for(const[bKey,sKey]of BOOL_ALIAS_PAIRS){const v=out[bKey]!==undefined?out[bKey]:out[sKey],on=v===undefined?true:v!==false&&v!=='off';out[bKey]=on;out[sKey]=on?'on':'off';}
+if(out.homeGlow===undefined&&out.homeRipple===false)out.homeGlow=false;
+out.placeholderStyle=out.promptStyle=(out.placeholderStyle??out.promptStyle)==='host'?'host':'studio';
+out.mascot=out.mascot==='off'||out.mascot===false?'off':/^(minis|quad(-minis)?|r:[ckdw0-4,+m]+)$/.test(out.mascot)?out.mascot:'crab';
+out.convRipple=normConvRipple(out.convRipple);
+for(const k of BF_KEYS)out[k]=out[k]===true||out[k]==='on';
+for(const k of OFF_K)out[k]=out[k]==='on'||out[k]===true?'on':'off';
+for(const k of BT_KEYS)out[k]=out[k]===undefined?true:out[k]!==false&&out[k]!=='off';
+for(const k of ON_K)out[k]=out[k]==='off'||out[k]===false?'off':'on';
+out.periodicModelPicker=normPeriodicPicker(out.periodicModelPicker);
+for(const[k,a,b]of[['lightPreset','alabaster','crystal'],['darkAuraStyle','neon','prism'],['scrollBottomMotion','instant','smooth'],['linkTarget','external','builtin'],['telemetryQuotaMode','both','compact']])out[k]=out[k]===a?a:b;
+const rawLang=(out.language&&out.language!=='auto'?String(out.language).trim():'')||(out.lang&&out.lang!=='auto'?String(out.lang).trim():'');
+if(rawLang)out.language=out.lang=rawLang;
 return out;
 };
 
@@ -683,13 +683,12 @@ const omni = W.__agPrismOmni, meta = W.__agPrismOmniServerMeta || null, sb = W._
 const ctxMenu = getCtx();
 ownedCtxMenu = ctxMenu || null;
 const motionLv = getMotionLevel(), ctxEnabled = cfg.contextMenu !== false && cfg.contextMenu !== 'off' && !destroyed, curLang = getLang();
-const key = [VERSION, curLang, motionLv, getTelemetryMode(), cfg.telemetryQuotaMode, aoMode('effortSliderModule'), onOffMode('effortMemory'), onOffMode('omniModule'), getLinkTarget(), +(cfg.sidebarStudio === 'on'), +ctxEnabled, meta?.baseUrl || '', sbMeta?.version || '', +!!sbMeta?.serviceReady, +!!tel, +!!eff, +!!cp, +!!omni, +!!sb, +!!ctxMenu].join('|');
+const key = [VERSION, curLang, motionLv, getTelemetryMode(), cfg.telemetryQuotaMode, cfg.telemetryMetrics||'', +(cfg.telemetrySpeedCard===true), cfg.telemetryCardOrder||'', aoMode('effortSliderModule'), onOffMode('effortMemory'), onOffMode('omniModule'), getLinkTarget(), +(cfg.sidebarStudio==='on'), +ctxEnabled, meta?.baseUrl||'', sbMeta?.version||'', +!!sbMeta?.serviceReady, +!!tel, +!!eff, +!!cp, +!!omni, +!!sb, +!!ctxMenu].join('|');
 if (!force && key === lastAbsorbedSyncKey) return;
-const crystalArrived = Boolean(cp && cp !== lastCrystalPrismCore);
+const crystalArrived = !!(cp && cp !== lastCrystalPrismCore);
 lastCrystalPrismCore = cp || null;
 lastAbsorbedSyncKey = key;
 safe(() => tel?.sync?.(cfg)); safe(() => eff?.sync?.(cfg));
-// Refresh model picker panel when Ch14 (effortSlider) lazy-mounts __agCrystalPrismCore so open crystal bars activate immediately
 if (crystalArrived) syncMP(latestPrimaryModelInfo);
 safe(() => (onOffMode('omniModule') === 'off' ? omni?.destroy?.() : omni?.sync?.(cfg, meta)));
 safe(() => sb?.sync?.(cfg, sbMeta)); safe(() => ctxMenu?.sync?.({ enabled: ctxEnabled, lang: curLang, motionLevel: motionLv }));
@@ -706,13 +705,12 @@ const tf = getTargetFps(), tel = getTelemetryMode(), eff = aoMode('effortSliderM
 const acc = getAccentTone(), cn = getCornerStyle(), lig = isCodeLigaturesEnabled() ? '1' : '0', amb = getAmbientIntensitySetting();
 runGuardedMut(() => {
 const csA = {
-style: '1', theme: dk ? 'dark' : 'light', palette: pal, 'light-preset': lp, motion: mLv,
-'perf-mode': pm, 'target-fps': tf, telemetry: tel, 'telemetry-quota': cfg.telemetryQuotaMode, 'effort-slider': eff,
-accent: acc, corners: cn,
-'scroll-bottom': cfg.scrollBottomMotion, ligatures: lig,
-ambient: String(Number(amb) / 100), 'dark-aura': cfg.darkAura, 'dark-aura-style': cfg.darkAuraStyle, home: cfg.homeLayout,
-composer: cfg.composer, 'logo-ink': cfg.logoInk === 'foreground' ? 'foreground' : 'accent',
-sidebar: cfg.sidebar, 'sidebar-compact': cfg.sidebarCompact ? 'on' : 'off', 'sb-fold': cfg.sidebarNavFold, lang,
+style:'1',theme:dk?'dark':'light',palette:pal,'light-preset':lp,motion:mLv,
+'perf-mode':pm,'target-fps':tf,telemetry:tel,'telemetry-quota':cfg.telemetryQuotaMode,'telemetry-metrics':String(cfg.telemetryMetrics||''),'telemetry-speed-card':cfg.telemetrySpeedCard===true?'1':'0','telemetry-card-order':String(cfg.telemetryCardOrder||''),'effort-slider':eff,
+accent:acc,corners:cn,'scroll-bottom':cfg.scrollBottomMotion,ligatures:lig,
+ambient:String(Number(amb)/100),'dark-aura':cfg.darkAura,'dark-aura-style':cfg.darkAuraStyle,home:cfg.homeLayout,
+composer:cfg.composer,'logo-ink':cfg.logoInk==='foreground'?'foreground':'accent',
+sidebar:cfg.sidebar,'sidebar-compact':cfg.sidebarCompact?'on':'off','sb-fold':cfg.sidebarNavFold,lang,
 };
 for (const [k, v] of O.entries(csA)) setAttrIfChanged(html, 'data-ag-cs-' + k, v);
 for (const [k, v] of [['', VERSION], ['-omni', onOffMode('omniModule')], ['-link-target', getLinkTarget()], ['-sidebar-studio', cfg.sidebarStudio]]) setAttrIfChanged(html, 'data-ag-prism' + k, v);

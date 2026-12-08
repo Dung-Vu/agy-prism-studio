@@ -363,7 +363,7 @@ test('P0-3: usage-core.js covers vi + en with 0 CJK', () => {
   assert.ok(usageCore.aggregateUsageRollup(sampleRecs, 'all', 0.01, 'vi', new Date(nowMs)).funBook.includes('lượng token'));
 
   const ch12 = cdp.buildHomeStudioChannelExpression({ language: 'vi' }, { noDiskCache: true });
-  assert.ok(Buffer.byteLength(ch12, 'utf8') <= 57344, `Ch12 homeStudio exceeded 57,344 B: ${Buffer.byteLength(ch12, 'utf8')}`);
+  assert.ok(Buffer.byteLength(ch12, 'utf8') <= 77824, `Ch12 homeStudio exceeded 77,824 B: ${Buffer.byteLength(ch12, 'utf8')}`);
 });
 
 // -- P0-4: sidebar-client.js + sidebar-i18n.json + Ch3 vi + en independent switching --

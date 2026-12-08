@@ -567,7 +567,7 @@ enum CdpHelper {
     private static let canonicalLangValues = ["auto", "vi", "en"]
     private static let onOffValues = ["on", "off"]
     private static let autoOnOffValues = ["auto", "on", "off"]
-    private static let strictOnBoolKeys = ["ignoreReducedMotion", "sidebarCompact", "codeLigatures", "autoArchiveOnExit"]
+    private static let strictOnBoolKeys = ["ignoreReducedMotion", "sidebarCompact", "codeLigatures", "autoArchiveOnExit", "telemetrySpeedCard"]
     private static let notOffBoolKeys = ["homeGlow", "smoothCaret", "contextMenu"]
 
     private static let enumSchemaSpecs: [(String, String, String)] = [
@@ -584,15 +584,15 @@ enum CdpHelper {
         ("sidebar", "on", "O"), ("sidebarNavFold", "off", "off,on"), ("projectPartitions", "off", "O"),
         ("scrollBottomMotion", "smooth", "smooth,instant"), ("accentTone", "follow", "follow,cobalt,iris,amber,mono"),
         ("cornerStyle", "balanced", "sharp,balanced,soft"), ("ambientIntensity", "100", "0,35,70,100"),
-        ("darkAura", "balanced", "subtle,balanced,vivid"),
+        ("darkAura", "subtle", "subtle,balanced,vivid"),
         ("omniModule", "on", "O"), ("linkTarget", "builtin", "builtin,external"),
         ("sidebarStudio", "off", "O"),
         ("contextGuard", "off", "O"), ("compactThreshold", "80", "off,75,80,85,90"),
-        ("composerDrafts", "off", "O"), ("hostPerf", "on", "O"),
+        ("composerDrafts", "off", "O"), ("hostPerf", "on", "O"), ("inlineDiffModule", "on", "O"),
     ]
     private static let boolSchemaDefaultTrueKeys = ["homeRipple", "homeGlow", "composerRestyle", "sidebarRestyle", "smoothCaret", "contextMenu"]
-    private static let boolSchemaDefaultFalseKeys = ["ignoreReducedMotion", "sidebarCompact", "codeLigatures", "autoArchiveOnExit"]
-    private static let stringSchemaKeys: [String] = []
+    private static let boolSchemaDefaultFalseKeys = ["ignoreReducedMotion", "sidebarCompact", "codeLigatures", "autoArchiveOnExit", "telemetrySpeedCard"]
+    private static let stringSchemaKeys: [String] = ["telemetryMetrics", "telemetryCardOrder"]
 
     private static func expandEnumSpec(_ spec: String) -> JsonValue {
         let items: [String]
@@ -745,6 +745,18 @@ enum CdpHelper {
             out["mascot"] = .string(normMascot)
         }
         if let pv = out["pollIntervalMs"], let iv = extractSchemaInteger(pv) { out["pollIntervalMs"] = .int(iv) }
+        for lk in ["telemetryMetrics", "telemetryCardOrder"] {
+            if let lv = out[lk] {
+                var rawStr = ""
+                if let arr = lv.arrayValue {
+                    rawStr = arr.compactMap { $0.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }.filter { !$0.isEmpty }.joined(separator: ",")
+                } else if let s = lv.stringValue {
+                    rawStr = s
+                }
+                let cleaned = String(rawStr.unicodeScalars.filter { $0 != "\0" && $0 != "\r" && $0 != "\n" })
+                out[lk] = .string(String(cleaned.prefix(160)))
+            }
+        }
         return out
     }
 
@@ -771,7 +783,7 @@ enum CdpHelper {
                     if v.boolValue != nil { cfg[k] = v }
                     continue
                 }
-                if k == "inlineDiffModule" || k == "wallpaperModule" || k == "suggesterModule" {
+                if k == "wallpaperModule" || k == "suggesterModule" {
                     if let s = v.stringValue, s == "on" || s == "off" { cfg[k] = v }
                     continue
                 }
@@ -809,7 +821,7 @@ enum CdpHelper {
             if case .bool = value { return true }
             return false
         }
-        if key == "inlineDiffModule" || key == "wallpaperModule" || key == "suggesterModule" {
+        if key == "wallpaperModule" || key == "suggesterModule" {
             return value.stringValue == "on" || value.stringValue == "off"
         }
         guard let rule = manifest.validators[key] ?? builtinValidators[key] else { return false }
@@ -1944,7 +1956,7 @@ enum CdpHelper {
             "T(()=>(off(e?.telemetryModule)?(api.detachTelemetry?.(),P('Telemetry')?.destroy?.(),dw('__agPrismCapsuleSkin,__agCsPulseBridgeInst')):(P('Telemetry')?.sync?.(e),api.syncTelemetry?.())));\n" +
             "T(()=>(off(e?.effortSliderModule)?(P('EffortSlider')?.destroy?.(),dw('__agOrchCrystalPanel,__agPrismModelSync,__agEffortSliderI18n')):P('EffortSlider')?.sync?.(e)));\n" +
             "if(off(e?.contextMenu))T(()=>P('ContextMenu')?.destroy?.());\n" +
-            "T(()=>P('InlineDiff')?.sync?.(e));\n" +
+            "T(()=>(off(e?.inlineDiffModule)?P('InlineDiff')?.destroy?.():P('InlineDiff')?.sync?.(e)));\n" +
             "T(()=>(e?.omniModule==='off'?P('Omni')?.destroy?.():P('Omni')?.sync?.(e,P('OmniServerMeta')||null)));\n" +
             "if(e?.sidebarStudio!=='on'){T(()=>{P('Sidebar')?.sync?.(e,P('SidebarMeta')||null);P('Sidebar')?.destroy?.();dw('__agPrismSidebar,__agPrismSidebarModals');});T(()=>ra('data-ag-prism-mode,data-ag-prism-chat-kind,data-ag-prism-chat-telemetry,data-ag-cs-space,data-ag-cs-space-palette,data-ag-cs-space-accent'));}\n" +
             "else T(()=>P('Sidebar')?.sync?.(e,P('SidebarMeta')||null));\n" +

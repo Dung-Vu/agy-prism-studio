@@ -784,6 +784,7 @@ test('P0-2 pulse inline-fallback: tierRo uses entry.contentRect.width without ex
   };
   sb.window = sb;
   sb.globalThis = sb;
+  vm.runInNewContext(fs.readFileSync(path.join(ROOT, 'vendor', 'pulse-dashboard', 'capsule-skin.js'), 'utf8'), sb);
   vm.runInNewContext(src, sb);
 
   sb.__agPrismTelemetry.sync({ telemetryModule: 'on', language: 'zh-CN' });

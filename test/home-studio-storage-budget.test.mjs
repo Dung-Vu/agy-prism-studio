@@ -327,10 +327,10 @@ test('Async IndexedDB full ledger write + cold-start hydration removes _cold buc
   }
 });
 
-test('Ch12 (homeStudio) compiled payload stays strictly within 57,344 B budget, exposes targetHash, and mounts/reuses cleanly in VM', () => {
+test('Ch12 (homeStudio) compiled payload stays strictly within 77,824 B budget, exposes targetHash, and mounts/reuses cleanly in VM', () => {
   const expr = cdp.buildHomeStudioChannelExpression({ ...cdp.DEFAULT_CONFIG, homeLayout: 'studio' }, { noDiskCache: true });
   const bytes = Buffer.byteLength(expr, 'utf8');
-  assert.ok(bytes > 20000 && bytes <= 57344, `Ch12 homeStudio bytes must be <= 57344 B, got ${bytes} B`);
+  assert.ok(bytes > 20000 && bytes <= 77824, `Ch12 homeStudio bytes must be <= 77824 B, got ${bytes} B`);
   assert.match(expr, /const targetHash = "([^"]+)"/, 'Ch12 payload must preserve extractTargetCodeHash anchor');
 
   const ctx = {

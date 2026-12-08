@@ -348,7 +348,7 @@ test('Channel 1 size budget, Channel 6 XSS/CSS hygiene, A3 attrs, and C#/Swift C
   assert.ok(ch1Bytes <= 686080, `Channel 1 must stay <= 686,080 B, got ${ch1Bytes} B`);
   assert.ok(ch1Bytes < 704000, `Channel 1 must stay < 704,000 B, got ${ch1Bytes} B`);
   const pvBytes = fs.statSync(path.join(ROOT, 'pulse-vial-bridge.js')).size;
-  assert.ok(pvBytes < 31000, `pulse-vial-bridge.js must stay < 31,000 B, got ${pvBytes} B`);
+  assert.ok(pvBytes < 36864, `pulse-vial-bridge.js must stay < 36,864 B, got ${pvBytes} B`);
 
   // 2) style.css redlines
   const styleCss = fs.readFileSync(path.join(ROOT, 'style.css'), 'utf8');

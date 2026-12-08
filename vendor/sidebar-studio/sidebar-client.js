@@ -58,8 +58,8 @@
   };
 
   const DEFAULT_CHAT_POLICY = {
-    pure: { webSearch: true, imageAndFiles: true, keepUserRules: true, zeroTools: false, allowedPlugins: [], allowedMcps: [] },
-    spark: { fileAccess: true, schedule: true, webSearch: true, imageAndFiles: true, keepUserRules: true, sandbox: true, allowedPlugins: [], allowedMcps: [] },
+    pure: { webSearch: true, imageAndFiles: true, keepUserRules: true, zeroTools: false, instructionsEnabled: false, instructions: '' },
+    spark: { fileAccess: true, schedule: true, webSearch: true, imageAndFiles: true, keepUserRules: true, sandbox: true, instructionsEnabled: false, instructions: '' },
     showTelemetryAboveComposer: true, showStarterChips: true,
   };
 
@@ -72,6 +72,7 @@
     workFolder: 'Workspace folder', dirFiles: 'Files', safetyGuard: 'Protected', sharedProtected: 'Shared · Protected',
     chipsPure: [], chipsSpark: [], sysJoinSep: '; ', sysCapTpl: 'Available capabilities: {0}.',
     sysPureCapEnd: '', sysSparkSandbox: '', sysPureId: '', sysSparkId: '',
+    sysCustomHdr: 'Persona and tone within the limits below:',
     modelDescFallback: 'Google Gemini conversational model', attDefaultPrompt: 'Analyze the attached content.',
   };
   const SB_I18N_VI_FB = {"phAskShort":"Hỏi bất cứ điều gì…","phAskHome":"Hỏi bất cứ điều gì…","phSpark":"Giao việc để tôi xử lý…","sysCapTpl":"Các khả năng khả dụng: {0}.","attDefaultPrompt":"Hãy phân tích nội dung đính kèm."};
@@ -394,6 +395,8 @@
     '.ag-prism-policy-sec{display:flex;flex-direction:column;gap:6px;padding:11px 12px;border-radius:16px;background:var(--ag-sb-container);border:1px solid var(--ag-sb-hairline)}',
     '.ag-prism-policy-sec-title{display:flex;align-items:center;justify-content:space-between;font-size:12px;font-weight:600;color:var(--ag-sb-fg);margin-bottom:2px}',
     '.ag-prism-policy-sec-cnt{font-size:11px;font-weight:450;color:var(--ag-sb-dim)}',
+    'textarea.ag-prism-modal-input{height:auto;padding:8px 12px;resize:vertical}',
+    '.ag-prism-policy-instr-off{opacity:.46}',
     '.ag-prism-switch-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:6px 4px;border-radius:10px;cursor:pointer;transition:background-color 140ms ease}',
     '.ag-prism-switch-row:hover{background:var(--ag-sb-hover)}',
     '.ag-prism-switch-row[data-disabled="1"]{opacity:.46;pointer-events:none}',
@@ -1010,28 +1013,20 @@
     }
 
     function getEffectiveChatPolicy() {
-      const raw = snapshot && snapshot.prefs && snapshot.prefs.chatPolicy ? snapshot.prefs.chatPolicy : null;
-      const rawPure = raw && raw.pure && typeof raw.pure === 'object' ? raw.pure : {};
-      const rawSpark = raw && raw.spark && typeof raw.spark === 'object' ? raw.spark : {};
+      const raw = snapshot?.prefs?.chatPolicy;
+      const readMode = (kind) => {
+        const mode = { ...DEFAULT_CHAT_POLICY[kind] };
+        const input = raw?.[kind];
+        for (const key of Object.keys(mode)) {
+          if (typeof input?.[key] === typeof mode[key]) mode[key] = input[key];
+        }
+        mode.allowedPlugins = Array.isArray(input?.allowedPlugins) ? input.allowedPlugins.slice() : [];
+        mode.allowedMcps = Array.isArray(input?.allowedMcps) ? input.allowedMcps.slice() : [];
+        return mode;
+      };
       return {
-        pure: {
-          webSearch: typeof rawPure.webSearch === 'boolean' ? rawPure.webSearch : DEFAULT_CHAT_POLICY.pure.webSearch,
-          imageAndFiles: typeof rawPure.imageAndFiles === 'boolean' ? rawPure.imageAndFiles : DEFAULT_CHAT_POLICY.pure.imageAndFiles,
-          keepUserRules: typeof rawPure.keepUserRules === 'boolean' ? rawPure.keepUserRules : DEFAULT_CHAT_POLICY.pure.keepUserRules,
-          zeroTools: typeof rawPure.zeroTools === 'boolean' ? rawPure.zeroTools : DEFAULT_CHAT_POLICY.pure.zeroTools,
-          allowedPlugins: Array.isArray(rawPure.allowedPlugins) ? rawPure.allowedPlugins.slice() : [],
-          allowedMcps: Array.isArray(rawPure.allowedMcps) ? rawPure.allowedMcps.slice() : [],
-        },
-        spark: {
-          fileAccess: typeof rawSpark.fileAccess === 'boolean' ? rawSpark.fileAccess : DEFAULT_CHAT_POLICY.spark.fileAccess,
-          schedule: typeof rawSpark.schedule === 'boolean' ? rawSpark.schedule : DEFAULT_CHAT_POLICY.spark.schedule,
-          webSearch: typeof rawSpark.webSearch === 'boolean' ? rawSpark.webSearch : DEFAULT_CHAT_POLICY.spark.webSearch,
-          imageAndFiles: typeof rawSpark.imageAndFiles === 'boolean' ? rawSpark.imageAndFiles : DEFAULT_CHAT_POLICY.spark.imageAndFiles,
-          keepUserRules: typeof rawSpark.keepUserRules === 'boolean' ? rawSpark.keepUserRules : DEFAULT_CHAT_POLICY.spark.keepUserRules,
-          sandbox: typeof rawSpark.sandbox === 'boolean' ? rawSpark.sandbox : DEFAULT_CHAT_POLICY.spark.sandbox,
-          allowedPlugins: Array.isArray(rawSpark.allowedPlugins) ? rawSpark.allowedPlugins.slice() : [],
-          allowedMcps: Array.isArray(rawSpark.allowedMcps) ? rawSpark.allowedMcps.slice() : [],
-        },
+        pure: readMode('pure'),
+        spark: readMode('spark'),
         showTelemetryAboveComposer:
           typeof raw?.showTelemetryAboveComposer === 'boolean'
             ? raw.showTelemetryAboveComposer
@@ -1041,6 +1036,12 @@
             ? raw.showStarterChips
             : DEFAULT_CHAT_POLICY.showStarterChips,
       };
+    }
+
+    function getNewChatInstructions(kind) {
+      const mode = getEffectiveChatPolicy()[kind === 'spark' ? 'spark' : 'pure'];
+      const customInstructions = mode.instructions;
+      return mode.instructionsEnabled && customInstructions.trim() ? { customInstructions } : {};
     }
 
     async function refreshHostCapabilities(force) {
@@ -1243,28 +1244,13 @@
         if (capSummary.length === 0) capSummary.push(T('sysNoTools'));
       }
 
-      const capJoin = capSummary.join(T('sysJoinSep'));
-      const systemPromptSections = isPure
-        ? [
-            {
-              title: 'identity',
-              content: T('sysPureId'),
-            },
-            {
-              title: 'capabilities',
-              content: T('sysCapTpl', capJoin) + T('sysPureCapEnd'),
-            },
-          ]
-        : [
-            {
-              title: 'identity',
-              content: T('sysSparkId'),
-            },
-            {
-              title: 'capabilities',
-              content: T('sysCapTpl', capJoin) + (allowSandbox ? T('sysSparkSandbox') : ''),
-            },
-          ];
+      const baseId = T(isPure ? 'sysPureId' : 'sysSparkId');
+      const customInstr = opts?.customInstructions;
+      const capEnd = isPure ? T('sysPureCapEnd') : allowSandbox ? T('sysSparkSandbox') : '';
+      const systemPromptSections = [
+        { title: 'identity', content: customInstr ? T('sysCustomHdr') + '\n' + customInstr + '\n\n' + baseId : baseId },
+        { title: 'capabilities', content: T('sysCapTpl', capSummary.join(T('sysJoinSep'))) + capEnd },
+      ];
 
       const customAgentConfig = {
         systemPromptSections,
@@ -1391,7 +1377,9 @@
       const basePlanner = baseCfg.plannerConfig && typeof baseCfg.plannerConfig === 'object' ? baseCfg.plannerConfig : {};
       const override = sessionModelOverrides.get(cid);
       const effectiveModel = override && typeof override.modelEnum === 'number' ? override.modelEnum : basePlanner.planModel;
-      const bundle = buildChatIsolationBundle(kind, effectiveModel, basePlanner, null);
+      const bundle = buildChatIsolationBundle(kind, effectiveModel, basePlanner, {
+        customInstructions: typeof assign.instructionSnapshot === 'string' ? assign.instructionSnapshot : '',
+      });
       cleanReq.cascadeConfig = {
         ...baseCfg,
         ...bundle.cascadeConfig,
@@ -1874,13 +1862,14 @@
           if (host.reservedMap.has(idempotencyKey)) {
             return { ok: true, ...host.reservedMap.get(idempotencyKey), replayed: true };
           }
+          const instructionArgs = getNewChatInstructions(kind);
           const convSvc = getHostConversationService();
           const reserveFn =
             convSvc &&
             (convSvc.reserveConversation || convSvc.createConversation || convSvc.reserveSession);
           if (typeof reserveFn === 'function') {
             try {
-              const out = await reserveFn.call(convSvc, { idempotencyKey, scopeRef, kind, title, dirPath, modelId, effort });
+              const out = await reserveFn.call(convSvc, { idempotencyKey, scopeRef, kind, title, dirPath, modelId, effort, ...instructionArgs });
               const cid = typeof out?.cascadeId === 'string' ? out.cascadeId.trim() : '';
               if (!cid) return { ok: false, error: 'empty-reserved-cascade-id' };
               const knownIds = new Set(catalogItems.map((x) => x.cascadeId));
@@ -1903,7 +1892,7 @@
             if (!hostCapabilities.loaded) {
               await refreshHostCapabilities(false);
             }
-            const iso = buildChatIsolationBundle(kind, requestedModel, null, { dirPath });
+            const iso = buildChatIsolationBundle(kind, requestedModel, null, { dirPath, ...instructionArgs });
             const basePayload = {
               source: 1,
               cascadeId: draftCid,
@@ -1980,6 +1969,7 @@
           if (host.deliveredMap.has(idempotencyKey)) {
             return { status: 'delivered', cascadeId, replayed: true };
           }
+          const instructionArgs = getNewChatInstructions(kind);
           const convSvc = getHostConversationService();
           const sendFn = convSvc && (convSvc.deliverFirstMessage || convSvc.sendMessage);
           if (typeof sendFn === 'function') {
@@ -1993,6 +1983,7 @@
                 dirPath,
                 modelId,
                 effort,
+                ...instructionArgs,
               });
               if (out && out.status === 'delivered' && out.cascadeId === cascadeId) {
                 setBoundedMapEntry(host.deliveredMap, idempotencyKey, { cascadeId });
@@ -2018,7 +2009,7 @@
                   });
                 } catch {}
               }
-              const iso = buildChatIsolationBundle(kind, modelEnum, null, { dirPath });
+              const iso = buildChatIsolationBundle(kind, modelEnum, null, { dirPath, ...instructionArgs });
               const stagedAtts = Array.isArray(host.pendingFirstAttachments) ? host.pendingFirstAttachments.slice() : [];
               const textParts = [String(message)];
               const mediaList = [];
@@ -3203,6 +3194,7 @@ return { nav: cachedSidebarSlots.nav, nativeList: cachedSidebarSlots.nativeList,
         host.chatHomeEl._refs.sendBtn.disabled = true;
       }
       try {
+        if (!(await callDaemonRpc('get-state', {}))?.ok) return;
         if (doesDaemonNeedSync(getLiveCapabilities())) {
           await syncCatalogNow();
         }

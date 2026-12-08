@@ -666,19 +666,19 @@ test('prism-rim-canvas (1A & #8b): follows targetFps (native/180/120/60) without
   px += 12;
   ctl.onPointerMove({ clientX: px, clientY: 140 });
   clock.flushRafs(5);
-  assert.equal(lastGradientStops[0][1], '#9A3412', 'Light obsidian + alabaster must use warm rim stops');
+  assert.equal(lastGradientStops[0][1], '#F59E0B', 'Light obsidian + alabaster must use warm optical crystal rim stops');
 
   html.setAttribute('data-ag-cs-palette', 'host');
   px += 12;
   ctl.onPointerMove({ clientX: px, clientY: 140 });
   clock.flushRafs(5);
-  assert.equal(lastGradientStops[0][1], '#2563EB', 'Light host + alabaster must stay default blue rim stops');
+  assert.equal(lastGradientStops[0][1], '#0EA5E9', 'Light host + alabaster must stay default optical crystal blue rim stops');
 
   html.setAttribute('data-ag-cs-palette', 'warm');
   px += 12;
   ctl.onPointerMove({ clientX: px, clientY: 140 });
   clock.flushRafs(5);
-  assert.equal(lastGradientStops[0][1], '#9A3412', 'Light warm palette must keep warm rim stops');
+  assert.equal(lastGradientStops[0][1], '#F59E0B', 'Light warm palette must keep warm optical crystal rim stops');
 
   // 3g) Idle VRAM reclaim after 1800ms when pointer leaves box range
   assert.ok(createdCanvases[0].width > 0);

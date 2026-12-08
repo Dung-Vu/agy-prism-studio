@@ -17,6 +17,7 @@ const { minifyJs, minifySingleSource } = require('../compiler/js-string-pool.cjs
 const { minifyEmbeddedGlslTemplates, stripUnusedUpstreamMenuObserver } = require('../compiler/part-preprocess.cjs');
 const { WORKBENCH_ENHANCER_UI_KEYS, EFFORT_UI_KEYS, buildDeferredChannelUiSliceExpr } = require('../compiler/ch1-templates.cjs');
 const { CHANNEL_MAIN_FRAME_HOST_GUARD } = require('./host-guard.cjs');
+const { createTelemetryChannelBuilders } = require('./builders-telemetry.cjs');
 
 const EFFORT_SLIDER_WRAPPER_TPL = minifyJs(`(targetHash) => {
   try {
@@ -113,152 +114,12 @@ function unwrapConfigAndOpts(config, opts, cfgKeys) {
 }
 
 function createRuntimeChannelBuilders({ rootDir, readConfig, bundleCache }) {
-  // ── Channel 13: Telemetry (vial-core + pulse-vial-bridge + inline-fallback) ──
-  function shouldEnableTelemetry(config = null) {
-    const cfg = config && typeof config === 'object' ? reconcileConfigAliases(config) : readConfig();
-    return cfg.telemetryModule !== 'off' && cfg.telemetryModule !== false;
-  }
-
-  function readCompiledTelemetryAssets(opts = null) {
-    const rels = [
-      'vial-core.js',
-      'vendor/pulse-dashboard/capsule-skin.js',
-      'pulse-vial-bridge.js',
-      'vendor/pulse-dashboard/inline-fallback.js',
-    ];
-    const absPaths = rels.map((rel) => path.join(rootDir, ...rel.split('/')));
-    if (absPaths.some((p) => !fs.existsSync(p))) {
-      return { sig: '', minRuntime: '', codeHash: '' };
-    }
-    const sig = absPaths.map((p) => getFileSig(p)).join('|');
-    const cachePath = resolveBundleCachePathOption(opts);
-    const curMem = bundleCache.getChannelMemCache('telemetry');
-    if (!cachePath && curMem && curMem.sig === sig && curMem.codeHash) {
-      return curMem;
-    }
-    const fileEntries = rels.map((rel, i) => ({ rel, fullPath: absPaths[i] }));
-    return bundleCache.resolveChannelAssetsWithDiskCache({
-      channelName: 'telemetry',
-      sig,
-      fileEntries,
-      opts,
-      compileFn: () => {
-        const minRuntime = absPaths.map(assetPath => {
-          const source = fs.readFileSync(assetPath, 'utf8');
-          return minifySingleSource(minifyEmbeddedCssTemplate(source), { allowMemberProps: false });
-        }).join(';\n');
-        const codeHash = computeHash(minRuntime);
-        return { minRuntime, codeHash };
-      },
-      toCacheEntry: (assets, sourceHash) => ({
-        sourceHash,
-        codeHash: assets.codeHash,
-        minRuntime: assets.minRuntime,
-        payloadSha256: sha256Text(`${assets.codeHash}\0${assets.minRuntime}`),
-        updatedAt: Date.now(),
-      }),
-      fromCacheEntry: (entry) => ({
-        minRuntime: entry.minRuntime,
-        codeHash: entry.codeHash,
-      }),
-    });
-  }
-
-  function buildTelemetryChannelExpression(config = null, opts = null) {
-    const { resolvedCfg, resolvedOpts } = unwrapConfigAndOpts(config, opts, ['telemetryModule', 'telemetryQuotaMode', 'language', 'lang']);
-    const cfg = resolvedCfg && typeof resolvedCfg === 'object' ? reconcileConfigAliases(resolvedCfg) : readConfig();
-    if (!shouldEnableTelemetry(cfg)) return '';
-    const { minRuntime, codeHash } = readCompiledTelemetryAssets(resolvedOpts);
-    if (!minRuntime || !codeHash) return '';
-
-    const bootCfgJson = serializeJsonForEval(cfg);
-    const hashJson = serializeJsonForEval(codeHash);
-    const uiSliceExpr = buildDeferredChannelUiSliceExpr(rootDir, cfg, EFFORT_UI_KEYS);
-
-    return `(() => {
-  try {
-${CHANNEL_MAIN_FRAME_HOST_GUARD}
-    ${uiSliceExpr}
-
-    const cleanupTelemetry = () => {
-      try { (window.__agPrism || window.__agClaudeStyle)?.detachTelemetry?.(); } catch {}
-      try { (window.__agCsPulseBridgeInst || globalThis.__agCsPulseBridgeInst)?.destroy?.(); } catch {}
-      try { (window.__agPrismTelemetry || globalThis.__agPrismTelemetry)?.destroy?.(); } catch {}
-      try { document.querySelectorAll?.('[data-ag-prism-fallback="1"]')?.forEach?.((n) => n.remove()); } catch {}
-      try {
-        document.querySelectorAll?.('[data-ag-prism-hidden="1"]')?.forEach?.((el) => {
-          el.removeAttribute('data-ag-prism-hidden');
-          const st = el.style;
-          if (st && typeof st.removeProperty === 'function') {
-            ['display','position','left','top','width','height','opacity','pointer-events','visibility','overflow'].forEach((p) => st.removeProperty(p));
-          }
-        });
-      } catch {}
-      for (const k of ['__agPrismTelemetry','__agVialCore','__agPrismCapsuleSkin','__agCsPulseVialBridge','__agCsPulseBridgeInst']) {
-        try { delete window[k]; } catch {}
-        try { delete globalThis[k]; } catch {}
-      }
-    };
-    const getLiveCfg = () => {
-      try {
-        const st = (window.__agPrism || window.__agClaudeStyle)?.getState?.();
-        return st && st.cfg && typeof st.cfg === 'object' ? st.cfg : null;
-      } catch { return null; }
-    };
-
-    const bootCfg = ${bootCfgJson};
-    const targetHash = ${hashJson};
-    const mountOrReuse = () => {
-      if (needDomMarkerOnReady && !hasDomMarker() && (isPlainHttpLocalhost || !/\\bantigravity\\b/i.test(String(document.title || '')))) {
-        return { ok: false, status: 'skipped-non-host' };
-      }
-      const liveCfg = getLiveCfg();
-      if (liveCfg && (liveCfg.telemetryModule === 'off' || liveCfg.telemetryModule === false)) {
-        cleanupTelemetry();
-        return { ok: true, status: 'off', skippedByLiveCfg: true };
-      }
-      const effectiveCfg = liveCfg || bootCfg;
-      const existing = window.__agPrismTelemetry || globalThis.__agPrismTelemetry;
-      const hasVial = Boolean(window.__agVialCore || globalThis.__agVialCore);
-      const hasSkin = Boolean(window.__agPrismCapsuleSkin || globalThis.__agPrismCapsuleSkin);
-      const hasBridge = Boolean(window.__agCsPulseVialBridge || globalThis.__agCsPulseVialBridge);
-      if (existing && existing.__prismCodeHash === targetHash && hasVial && hasSkin && hasBridge) {
-        try { existing.sync?.(effectiveCfg); } catch {}
-        try { (window.__agPrism || window.__agClaudeStyle)?.syncTelemetry?.(); } catch {}
-        return { ok: true, reused: true, codeHash: targetHash };
-      }
-
-      cleanupTelemetry();
-      ;${minRuntime};
-
-      const mounted = window.__agPrismTelemetry || globalThis.__agPrismTelemetry;
-      if (mounted && typeof mounted === 'object') {
-        mounted.__prismCodeHash = targetHash;
-        try { window.__agPrismTelemetry = mounted; } catch {}
-        try { globalThis.__agPrismTelemetry = mounted; } catch {}
-      }
-      const vc = globalThis.__agVialCore || window.__agVialCore;
-      if (vc) { try { window.__agVialCore = vc; globalThis.__agVialCore = vc; } catch {} }
-      const cs = globalThis.__agPrismCapsuleSkin || window.__agPrismCapsuleSkin;
-      if (cs) { try { window.__agPrismCapsuleSkin = cs; globalThis.__agPrismCapsuleSkin = cs; } catch {} }
-      const pv = globalThis.__agCsPulseVialBridge || window.__agCsPulseVialBridge;
-      if (pv) { try { window.__agCsPulseVialBridge = pv; globalThis.__agCsPulseVialBridge = pv; } catch {} }
-      try { mounted?.sync?.(effectiveCfg); } catch {}
-      try { (window.__agPrism || window.__agClaudeStyle)?.syncTelemetry?.(); } catch {}
-      try { (window.__agPrism || window.__agClaudeStyle)?.syncAbsorbed?.(); } catch {}
-      return { ok: true, status: 'mounted', codeHash: targetHash };
-    };
-
-    if ((needDomMarkerOnReady || !document.documentElement) && typeof document.addEventListener === 'function') {
-      document.addEventListener('DOMContentLoaded', () => { try { mountOrReuse(); } catch {} }, { once: true });
-      return { ok: true, status: 'deferred', codeHash: targetHash };
-    }
-    return mountOrReuse();
-  } catch (err) {
-    return { ok: false, status: 'error', channel: 'telemetry', error: String(err && err.message || err).slice(0, 300), stack: String(err && err.stack || '').slice(0, 600) };
-  }
-  })()`;
-  }
+  // ── Channel 13: Telemetry (vial-core + capsule-skin + popover-layout + speed-card + pulse-vial-bridge + inline-fallback) ──
+  const { shouldEnableTelemetry, buildTelemetryChannelExpression } = createTelemetryChannelBuilders({
+    rootDir,
+    readConfig,
+    bundleCache,
+  });
 
   // ── Channel 14: Effort Slider (crystal-prism-core + orch-crystal-panel + model-sync-helper + upstream-client + slider-coexist) ──
   function shouldEnableEffortSlider(config = null) {

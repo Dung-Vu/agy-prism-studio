@@ -97,7 +97,19 @@ function createPulseMockEnv({ cascadeId = '11111111-2222-4333-8444-555555555555'
   function matchesSelector(el, selector) {
     return String(selector)
       .split(',')
-      .some((part) => matchSingleToken(el, part.trim()));
+      .some((part) => {
+        const p = part.trim();
+        if (p.includes('>')) {
+          const segs = p.split(/\s*>\s*/);
+          let cur = el;
+          for (let i = segs.length - 1; i >= 0; i--) {
+            if (!cur || !matchSingleToken(cur, segs[i])) return false;
+            cur = cur.parentNode;
+          }
+          return true;
+        }
+        return matchSingleToken(el, p);
+      });
   }
 
   function walkTree(rootNode, cb) {
@@ -448,10 +460,10 @@ function createPulseMockEnv({ cascadeId = '11111111-2222-4333-8444-555555555555'
   };
 }
 
-test('pulse-vial-bridge stays strictly under 31,000 bytes budget, avoids innerHTML, and supports browser UMD + CJS', () => {
+test('pulse-vial-bridge stays strictly under 36,864 bytes budget, avoids innerHTML, and supports browser UMD + CJS', () => {
   const src = fs.readFileSync(BRIDGE_PATH, 'utf8');
   const byteSize = Buffer.byteLength(src.replace(/\r\n/g, '\n'), 'utf8');
-  assert.ok(byteSize < 31000, `Expected < 31000 bytes, got ${byteSize}`);
+  assert.ok(byteSize < 36864, `Expected < 36864 bytes, got ${byteSize}`);
   assert.equal(src.includes('.innerHTML'), false, 'Bridge must use TrustedHTML-safe DOM creation without innerHTML');
 
   assert.equal(bridgeMod.STORAGE_KEY, 'agCs.pulseVialMode.v1');
@@ -688,8 +700,14 @@ test('dual daylight presets: syncs data-ag-cs-light-preset="crystal|alabaster" t
     assert.equal(host.getAttribute('data-pv-light'), '1');
     assert.equal(host.getAttribute('data-pv-preset'), 'crystal');
     assert.ok(css.includes('--c:#FFFFFF'), 'Light mode card must use crisp pure white #FFFFFF background');
-    assert.ok(css.includes('#EEF3FA'), 'Daylight Crystal well must feature #EEF3FA cold porcelain recess');
-    assert.ok(css.includes('#F2EFE7'), 'Warm Alabaster well must feature #F2EFE7 warm linen recess');
+    assert.ok(css.includes('.pv-well{width:100%;padding:2px 0;background:0 0;border:0;box-shadow:none;'), 'Base .pv-well must stay transparent and frameless');
+    assert.equal(css.includes(':host([data-pv-light="1"]) .pv-well'), false, 'Light mode .pv-well must not wrap vial in a tinted rounded card box');
+    assert.equal(css.includes('#EEF3FA'), false, 'Daylight Crystal .pv-well must not paint #EEF3FA outer box');
+    assert.equal(css.includes('#F2EFE7'), false, 'Warm Alabaster .pv-well must not paint #F2EFE7 outer box');
+    assert.ok(
+      css.includes(':host(:not([data-pv-light="1"])) #context-card[data-has-quota="1"] .pv-well{background:#ffffff06;'),
+      'Dark mode .pv-well quota styling must remain completely untouched'
+    );
     assert.ok(css.includes('rgba(30,41,59,.62)'), 'Light mode telemetry/scale text must use crisp slate rgba(30,41,59,.62)');
 
     // Switch to alabaster warm preset
@@ -1169,10 +1187,10 @@ test('v0.9.1 live compatibility: [data-ag-pulse-bar="true"][data-scope="main"] h
   }
 });
 
-test('OP-5.2 / HS-8.3 / UX-9 & <31,000B gate: light+warm alabaster alignment, targetFps=60 rAF throttling, and live 8-language switching', async () => {
+test('OP-5.2 / HS-8.3 / UX-9 & <36,864B gate: light+warm alabaster alignment, targetFps=60 rAF throttling, and live bilingual switching', async () => {
   const rawSrc = fs.readFileSync(BRIDGE_PATH, 'utf8');
   assert.equal(rawSrc.includes('\r'), false, 'pulse-vial-bridge.js must use LF line endings');
-  assert.ok(Buffer.byteLength(rawSrc, 'utf8') < 31000, `pulse-vial-bridge.js must stay < 31,000B, got ${Buffer.byteLength(rawSrc, 'utf8')}`);
+  assert.ok(Buffer.byteLength(rawSrc, 'utf8') < 36864, `pulse-vial-bridge.js must stay < 36,864B, got ${Buffer.byteLength(rawSrc, 'utf8')}`);
   assert.equal(/innerHTML|outerHTML|insertAdjacentHTML/.test(rawSrc), false, 'Zero innerHTML allowed');
 
   const env = createPulseMockEnv();

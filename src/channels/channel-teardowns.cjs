@@ -215,6 +215,8 @@ const HOME_STUDIO_REMOVE_EXPRESSION = `(() => {
   try { delete globalThis.__agHomeStudioPanel; } catch {}
   try { delete window.__agPrismHomeStorage; } catch {}
   try { delete globalThis.__agPrismHomeStorage; } catch {}
+  try { delete window.__agPrismHomeExpand; } catch {}
+  try { delete globalThis.__agPrismHomeExpand; } catch {}
   try { delete window.__agCsUsageCore; } catch {}
   try { delete globalThis.__agCsUsageCore; } catch {}
   return { ok: true, status: 'off' };
@@ -239,7 +241,7 @@ const TELEMETRY_REMOVE_EXPRESSION = `(() => {
       }
     });
   } catch {}
-  for (const k of ['__agPrismTelemetry','__agVialCore','__agPrismCapsuleSkin','__agCsPulseVialBridge','__agCsPulseBridgeInst','__agPrismMetricsBridge','__agPulseExternalBridge']) {
+  for (const k of ['__agPrismTelemetry','__agVialCore','__agPrismCapsuleSkin','__agCsPulseVialBridge','__agCsPulseBridgeInst','__agPrismMetricsBridge','__agPulseExternalBridge','__agCsPulseCardLayout','__agCsTelemetrySpeedCard']) {
     try { delete window[k]; } catch {}
     try { delete globalThis[k]; } catch {}
   }

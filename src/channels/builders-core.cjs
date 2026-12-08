@@ -488,6 +488,7 @@ ${CHANNEL_OMNI_SIDEBAR_HOST_GUARD}
   // Ch6 standalone injection (Inline Diff preview + styles & context menu): decoupled from Ch1, returns '' if missing, codeHash idempotent
   function buildInlineDiffInjectExpression(config = null, opts = null) {
     const cfg = config && typeof config === 'object' ? reconcileConfigAliases(config) : readConfig();
+    if (cfg.inlineDiffModule === 'off' || cfg.inlineDiffModule === false) return '';
     let minCode = '';
     let codeHash = '';
     if (opts && typeof opts.customClientSource === 'string') {

@@ -4264,8 +4264,8 @@ test('PR #41: Home Studio distinguishes cumulative vs active-only sessions with 
   assert.equal(actAgg.calls, 3);
 
   const EXPECTED_2 = {
-    vi: { all: 'Cả lưu trữ', active: 'Hiện tại', kA: 'Hiện có', kH: 'Lưu trữ' },
-    en: { all: 'All', active: 'Current', kA: 'Active', kH: 'Archived' },
+    vi: { all: 'Cả lịch sử', active: 'Hiện tại', kA: 'Hiện có', kH: 'Lịch sử' },
+    en: { all: 'All', active: 'Current', kA: 'Active', kH: 'History' },
   };
   const HAN_RE = /[\u4E00-\u9FFF]/;
 
@@ -4682,8 +4682,8 @@ test('Audit #2, #18 & #21 regressions: platform guard on linux, defaultTimeZone 
     const src = fsMod.readFileSync(new URL(rel, import.meta.url), 'utf8');
     assert.equal(src.includes('Asia/Shanghai'), false, `${rel} must not hardcode Asia/Shanghai`);
   }
-  const inlineFbSrc = fsMod.readFileSync(new URL('../vendor/pulse-dashboard/inline-fallback.js', import.meta.url), 'utf8');
-  assert.ok(inlineFbSrc.includes('content:"\\\\00b7"'), 'inline-fallback.js Shadow CSS must use ASCII escape \\00b7 for separator dot');
+  const capsuleSkinSrc = fsMod.readFileSync(new URL('../vendor/pulse-dashboard/capsule-skin.js', import.meta.url), 'utf8');
+  assert.ok(capsuleSkinSrc.includes('content:"\\\\00b7"'), 'capsule-skin.js Shadow CSS must use ASCII escape \\00b7 for separator dot');
 
   // #18: HOME_BOOKS uses clean English titles with no dead vi fields
   assert.ok(Array.isArray(usageCore.HOME_BOOKS) && usageCore.HOME_BOOKS.length > 0);

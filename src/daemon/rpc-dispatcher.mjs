@@ -185,7 +185,7 @@ async function handleRepoBinding(rpc, entry, payload, executionContextId) {
   const passthroughKeys = [
     'confirm', 'purgeData', 'force', 'version',
     'value', 'batchName', 'batch', 'lang', 'mode', 'oldMain', 'hours', 'listOnly',
-    'autoArchiveOnExit',
+    'autoArchiveOnExit', 'settings',
   ];
   for (const k of passthroughKeys) {
     if (inputPayload[k] === undefined && parsed?.[k] !== undefined) inputPayload[k] = parsed[k];

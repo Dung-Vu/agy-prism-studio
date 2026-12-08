@@ -689,7 +689,7 @@ test('data-ag-cs-prism-reflect="top" symmetric top prism reflection: optics, 6 a
     ctl.onPointerMove({ clientX: 420, clientY: 310, target: composerCard });
     drainRafs();
     const strokeMono = topCv._ctx.ops.find((op) => op[0] === 'stroke');
-    assert.ok(strokeMono && Math.abs(strokeMono[2] - 0.46 * 0.58) < 0.002, `mono aR must attenuate by 0.58 to ~0.2668, got ${strokeMono?.[2]}`);
+    assert.ok(strokeMono && Math.abs(strokeMono[2] - 0.76 * 0.58) < 0.002, `daylight mono aR must attenuate by 0.58 to ~0.4408, got ${strokeMono?.[2]}`);
     assert.ok(gradStops.some((g) => g.kind === 'radial' && g.stops.some(([, c]) => String(c).includes('59,130,246'))), 'daylight top ambient glow must be soft blue (59,130,246)');
 
     // 6) Under rimOff() (motion=off), invalidateMetrics reclaims canvas immediately and pointer moves trigger 0 rAF / 0 draw

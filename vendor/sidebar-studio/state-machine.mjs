@@ -71,6 +71,8 @@ export const DEFAULT_CHAT_POLICY = Object.freeze({
     imageAndFiles: true,
     keepUserRules: true,
     zeroTools: false,
+    instructionsEnabled: false,
+    instructions: '',
     allowedPlugins: Object.freeze([]),
     allowedMcps: Object.freeze([]),
   }),
@@ -81,6 +83,8 @@ export const DEFAULT_CHAT_POLICY = Object.freeze({
     imageAndFiles: true,
     keepUserRules: true,
     sandbox: true,
+    instructionsEnabled: false,
+    instructions: '',
     allowedPlugins: Object.freeze([]),
     allowedMcps: Object.freeze([]),
   }),
@@ -268,40 +272,30 @@ function resolveStrictBoolean(rawVal, fallbackVal, defaultVal) {
   return defaultVal;
 }
 
+function sanitizeInstructions(text) {
+  return typeof text === 'string' ? text.replace(/\r\n?/g, '\n').replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/g, '').slice(0, 8000) : '';
+}
+
 export function sanitizeChatPolicy(raw, fallback = DEFAULT_CHAT_POLICY) {
   const fb = isPlainObject(fallback) ? fallback : DEFAULT_CHAT_POLICY;
-  const fbPure = isPlainObject(fb.pure) ? fb.pure : DEFAULT_CHAT_POLICY.pure;
-  const fbSpark = isPlainObject(fb.spark) ? fb.spark : DEFAULT_CHAT_POLICY.spark;
   const src = isPlainObject(raw) ? raw : {};
-  const srcPure = isPlainObject(src.pure) ? src.pure : {};
-  const srcSpark = isPlainObject(src.spark) ? src.spark : {};
+  const sanitizeMode = (kind) => {
+    const defaults = DEFAULT_CHAT_POLICY[kind];
+    const input = isPlainObject(src[kind]) ? src[kind] : {};
+    const prior = isPlainObject(fb[kind]) ? fb[kind] : defaults;
+    const mode = {
+      instructions: sanitizeInstructions(typeof input.instructions === 'string' ? input.instructions : prior.instructions),
+      allowedPlugins: sanitizePolicyNameList(Array.isArray(input.allowedPlugins) ? input.allowedPlugins : prior.allowedPlugins),
+      allowedMcps: sanitizePolicyNameList(Array.isArray(input.allowedMcps) ? input.allowedMcps : prior.allowedMcps),
+    };
+    for (const key of Object.keys(defaults)) {
+      if (typeof defaults[key] === 'boolean') mode[key] = resolveStrictBoolean(input[key], prior[key], defaults[key]);
+    }
+    return mode;
+  };
   return {
-    pure: {
-      webSearch: resolveStrictBoolean(srcPure.webSearch, fbPure.webSearch, DEFAULT_CHAT_POLICY.pure.webSearch),
-      imageAndFiles: resolveStrictBoolean(srcPure.imageAndFiles, fbPure.imageAndFiles, DEFAULT_CHAT_POLICY.pure.imageAndFiles),
-      keepUserRules: resolveStrictBoolean(srcPure.keepUserRules, fbPure.keepUserRules, DEFAULT_CHAT_POLICY.pure.keepUserRules),
-      zeroTools: resolveStrictBoolean(srcPure.zeroTools, fbPure.zeroTools, DEFAULT_CHAT_POLICY.pure.zeroTools),
-      allowedPlugins: sanitizePolicyNameList(
-        Array.isArray(srcPure.allowedPlugins) ? srcPure.allowedPlugins : fbPure.allowedPlugins
-      ),
-      allowedMcps: sanitizePolicyNameList(
-        Array.isArray(srcPure.allowedMcps) ? srcPure.allowedMcps : fbPure.allowedMcps
-      ),
-    },
-    spark: {
-      fileAccess: resolveStrictBoolean(srcSpark.fileAccess, fbSpark.fileAccess, DEFAULT_CHAT_POLICY.spark.fileAccess),
-      schedule: resolveStrictBoolean(srcSpark.schedule, fbSpark.schedule, DEFAULT_CHAT_POLICY.spark.schedule),
-      webSearch: resolveStrictBoolean(srcSpark.webSearch, fbSpark.webSearch, DEFAULT_CHAT_POLICY.spark.webSearch),
-      imageAndFiles: resolveStrictBoolean(srcSpark.imageAndFiles, fbSpark.imageAndFiles, DEFAULT_CHAT_POLICY.spark.imageAndFiles),
-      keepUserRules: resolveStrictBoolean(srcSpark.keepUserRules, fbSpark.keepUserRules, DEFAULT_CHAT_POLICY.spark.keepUserRules),
-      sandbox: resolveStrictBoolean(srcSpark.sandbox, fbSpark.sandbox, DEFAULT_CHAT_POLICY.spark.sandbox),
-      allowedPlugins: sanitizePolicyNameList(
-        Array.isArray(srcSpark.allowedPlugins) ? srcSpark.allowedPlugins : fbSpark.allowedPlugins
-      ),
-      allowedMcps: sanitizePolicyNameList(
-        Array.isArray(srcSpark.allowedMcps) ? srcSpark.allowedMcps : fbSpark.allowedMcps
-      ),
-    },
+    pure: sanitizeMode('pure'),
+    spark: sanitizeMode('spark'),
     showTelemetryAboveComposer: resolveStrictBoolean(
       src.showTelemetryAboveComposer,
       fb.showTelemetryAboveComposer,
@@ -743,6 +737,7 @@ export function validateState(raw) {
         }
         const pl = entry.placement;
         const extraMeta = {};
+        if (typeof entry.instructionSnapshot === 'string') extraMeta.instructionSnapshot = sanitizeInstructions(entry.instructionSnapshot);
         if (entry.pinned === true) extraMeta.pinned = true;
         if (entry.archived === true) extraMeta.archived = true;
         if (typeof entry.titleOverride === 'string' && entry.titleOverride.trim() && !hasControlChars(entry.titleOverride)) {
@@ -1142,6 +1137,7 @@ export function selectSnapshot(state, runtime = {}) {
       mode: 'chat',
       placement: cloneJsonSafe(a.placement),
       continuation: a.continuation || 'ready',
+      instructionSnapshot: a.instructionSnapshot ?? '',
       ...(a.pinned ? { pinned: true } : {}),
       ...(a.archived ? { archived: true } : {}),
       ...(a.titleOverride ? { titleOverride: a.titleOverride } : {}),
@@ -2039,6 +2035,7 @@ export function reduce(state, event, facts = {}) {
         mode: 'chat',
         placement: normPlacement,
         continuation: crossProjectMove ? 'needs-rebind' : existing.continuation || 'ready',
+        instructionSnapshot: existing.instructionSnapshot ?? '',
       };
       next.rev = state.rev + 1;
       return {
@@ -2094,10 +2091,13 @@ export function reduce(state, event, facts = {}) {
           : { kind: 'spark', sparkProjectId: placement.sparkProjectId };
 
       const next = cloneState(state);
+      const policy = state.prefs?.chatPolicy?.[placement.kind === 'spark' ? 'spark' : 'pure'];
+      const instructions = policy?.instructionsEnabled === true ? sanitizeInstructions(policy.instructions) : '';
       next.assignments[cid] = {
         mode: 'chat',
         placement: normPlacement,
         continuation: 'ready',
+        instructionSnapshot: instructions.trim() ? instructions : '',
       };
 
       // Reset to default Knowledge root draft only if draftRev still matches the initiating version

@@ -171,7 +171,7 @@ export async function removeChannelBinding(orch, entry, channelId, timeoutMs = 2
   const meta = BINDING_BY_CHANNEL[channelId];
   const sess = sessionOverride || entry?.session;
   if (!meta || !entry || !sess || sess.closed) return;
-  if ((channelId === 'sidebar' && !entry.sidebarBindingAdded) || (channelId === 'projectPartitions' && !entry.projectPartitionsBindingAdded) || (channelId === 'composerDrafts' && !entry.composerDraftsBindingAdded)) return;
+  if ((channelId === 'sidebar' && !entry.sidebarBindingAdded) || (channelId === 'projectPartitions' && !entry.projectPartitionsBindingAdded) || (channelId === 'composerDrafts' && !entry.composerDraftsBindingAdded) || (channelId === 'inlineDiff' && !entry.inlineDiffBindingAdded)) return;
   const bindingName = meta.name(orch.getCdp());
   if (bindingName) {
     await sess.send('Runtime.removeBinding', { name: bindingName }, timeoutMs).catch(() => {});
@@ -231,7 +231,7 @@ export async function recordTrackableSkipOutcome(orch, entry, spec, evalRes, has
       if (f.skippedField) entry[f.skippedField] = false;
       entry[f.sigField] = hash;
       recordChannelSkipped(entry, spec.id, { codeHash: hash });
-      if (spec.id === 'projectPartitions' || spec.id === 'composerDrafts') await removeChannelBinding(orch, entry, spec.id);
+      if (spec.id === 'projectPartitions' || spec.id === 'composerDrafts' || spec.id === 'inlineDiff') await removeChannelBinding(orch, entry, spec.id);
     } else {
       entry[f.mountedField] = true;
       if (f.skippedField) entry[f.skippedField] = false;

@@ -109,6 +109,7 @@ function createMockCdpServer() {
         expr.includes('const targetHash =') &&
         (expr.includes('__agPrismInlineDiff') ||
           expr.includes('__agPrismTelemetry') ||
+          expr.includes("channel: 'telemetry'") ||
           expr.includes('__agPrismEffortSlider') ||
           expr.includes('__agPrismHostEnhancer') ||
           expr.includes('__agPrismContextMenu') ||

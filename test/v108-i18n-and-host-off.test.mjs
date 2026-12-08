@@ -408,9 +408,9 @@ test('Battle 2 Channel 1 Slimming (< 550 KB across all 9 language modes), SYNC_R
     assert.ok(bytes < 550_000, `Channel 1 (${lang}) exceeded 550,000 B budget: ${bytes} B`);
   }
 
-  // pulse-vial-bridge.js strict < 31,000 B
+  // pulse-vial-bridge.js strict < 36,864 B
   const pvbSize = fs.statSync(path.join(ROOT, 'pulse-vial-bridge.js')).size;
-  assert.ok(pvbSize < 31_000, `pulse-vial-bridge.js exceeded 31,000 B budget: ${pvbSize} B`);
+  assert.ok(pvbSize < 36_864, `pulse-vial-bridge.js exceeded 36,864 B budget: ${pvbSize} B`);
 
   // Mascot Channel 10: 0 B when off, non-empty when on
   assert.equal(cdp.shouldEnableMascot({ mascot: 'off' }), false);

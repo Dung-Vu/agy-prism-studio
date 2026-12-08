@@ -111,7 +111,7 @@
     R + '[data-corners="sharp"]{--p2-radius:4px;--p2-cell-r:2px;}',
     R + '[data-corners="soft"]{--p2-radius:14px;--p2-cell-r:6px;}',
     R + '[data-kit="warm-dark"]{' + WARM_KIT + '}',
-    R + '[data-theme="light"]{--p2-spot-alpha:0.062;--p2-spot-mid:0.020;--p2-veil-alpha:0.10;--p2-sheen:rgba(255,255,255,0.56);--p2-cur-glow:0.20;--p2-el-ey:0.36;--p2-el-ex:0.13;--p2-el-hey:0.54;--p2-el-hex:0.26;' +
+    R + '[data-theme="light"]{--p2-spot-alpha:0.095;--p2-spot-mid:0.036;--p2-veil-alpha:0.14;--p2-sheen:rgba(255,255,255,0.56);--p2-cur-glow:0.20;--p2-el-ey:0.36;--p2-el-ex:0.13;--p2-el-hey:0.54;--p2-el-hex:0.26;' +
       elDef(1, '#0369A1', '#0284C7', '#0EA5E9', '#0369A1', 'rgba(2,132,199,0.78)', 'rgba(2,132,199,0.22)', '2,132,199') +
       elDef(6, '#1D4ED8', '#2563EB', '#3B82F6', '#1D4ED8', 'rgba(29,78,216,0.78)', 'rgba(37,99,235,0.24)', '37,99,235') +
       elDef(10, '#B54715', '#D95D24', '#EA6738', '#C2410C', 'rgba(194,65,12,0.78)', 'rgba(217,93,36,0.22)', '217,93,36') +

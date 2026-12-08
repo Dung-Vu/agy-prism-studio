@@ -226,7 +226,7 @@ const CHANNEL_STATIC_SPECS = Object.freeze([
   defineSpec({
     id: 'settings', channelNumber: 9, order: 90, tier: 'addon', injectMode: 'on-demand-rpc', precompileOnBoot: false,
     label: 'Settings Panel & Full Locales',
-    configKeys: ['language', 'performanceMode', 'ignoreReducedMotion', 'telemetryQuotaMode', 'homeGlow', 'projectPartitions', 'contextGuard', 'compactThreshold', 'composerDrafts', 'hostPerf'],
+    configKeys: ['language', 'performanceMode', 'ignoreReducedMotion', 'telemetryQuotaMode', 'telemetrySpeedCard', 'homeGlow', 'projectPartitions', 'contextGuard', 'compactThreshold', 'composerDrafts', 'hostPerf', 'inlineDiffModule'],
     files: [
       'i18n-locales.js', 'assets/brand-mark-svg.js', 'src/runtime/i18n-ext-beta4.js',
       'settings-panel.js', 'src/runtime/settings-ext-beta4.js',
@@ -282,9 +282,9 @@ const CHANNEL_STATIC_SPECS = Object.freeze([
   }),
   defineSpec({
     id: 'homeStudio', channelNumber: 12, order: 120, tier: 'studio',
-    label: 'Home Studio Dashboard', configKeys: ['homeLayout', 'language'], files: ['usage-core.js', 'src/runtime/home-studio-storage.js', 'home-studio-panel.js'],
+    label: 'Home Studio Dashboard', configKeys: ['homeLayout', 'language'], files: ['usage-core.js', 'src/runtime/home-studio-storage.js', 'src/runtime/home-studio-expand.js', 'home-studio-panel.js'],
     mountGlobal: '__agPrismHomeStudioPanel', probeExtraKeys: ['needsHomeStudioChannel'],
-    respectSkippedByLiveCfg: true, budgetBytes: 56 * 1024,
+    respectSkippedByLiveCfg: true, budgetBytes: 76 * 1024,
     probeLines: [
       'hasHomeStudio: Boolean(window.__agPrismHomeStudioPanel || globalThis.__agPrismHomeStudioPanel || window.__agHomeStudioPanel || globalThis.__agHomeStudioPanel)',
       "homeStudioCodeHash: String((window.__agPrismHomeStudioPanel || globalThis.__agPrismHomeStudioPanel || window.__agHomeStudioPanel || globalThis.__agHomeStudioPanel)?.__prismCodeHash || '')",
@@ -328,9 +328,16 @@ const CHANNEL_STATIC_SPECS = Object.freeze([
   }),
   defineSpec({
     id: 'telemetry', channelNumber: 13, order: 130, tier: 'runtime', staticRuntimePack: true,
-    label: 'Telemetry Bar & Physical Vial', configKeys: ['telemetryModule', 'telemetryQuotaMode', 'language'],
-    files: ['vial-core.js', 'vendor/pulse-dashboard/capsule-skin.js', 'pulse-vial-bridge.js', 'vendor/pulse-dashboard/inline-fallback.js'],
-    mountGlobal: '__agPrismTelemetry', respectSkippedByLiveCfg: true, budgetBytes: 128 * 1024,
+    label: 'Telemetry Bar & Physical Vial', configKeys: ['telemetryModule', 'telemetryQuotaMode', 'telemetryMetrics', 'telemetrySpeedCard', 'telemetryCardOrder', 'language'],
+    files: [
+      'vial-core.js',
+      'vendor/pulse-dashboard/capsule-skin.js',
+      'vendor/pulse-dashboard/telemetry-popover-layout.js',
+      'vendor/pulse-dashboard/telemetry-speed-card.js',
+      'pulse-vial-bridge.js',
+      'vendor/pulse-dashboard/inline-fallback.js',
+    ],
+    mountGlobal: '__agPrismTelemetry', respectSkippedByLiveCfg: true, budgetBytes: 144 * 1024,
     probeLines: [
       'hasTelemetry: Boolean((window.__agPrismTelemetry || globalThis.__agPrismTelemetry) && (window.__agVialCore || globalThis.__agVialCore) && (window.__agPrismCapsuleSkin || globalThis.__agPrismCapsuleSkin) && (window.__agCsPulseVialBridge || globalThis.__agCsPulseVialBridge))',
       "telemetryCodeHash: String((window.__agPrismTelemetry || globalThis.__agPrismTelemetry)?.__prismCodeHash || '')",

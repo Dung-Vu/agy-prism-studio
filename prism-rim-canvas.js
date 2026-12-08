@@ -4,19 +4,20 @@
   const G = root || (typeof globalThis !== 'undefined' ? globalThis : window);
   if (!G) return;
 
+  const LB = '59,130,246', LV = '124,58,237';
   const RIM_PALETTES = Object.fromEntries(
     (
-      'default|0=rgba(255,255,255,.96)/.24=#4285F4/.5=#9B72CB/.74=#EA4335/.92=#FBBC04/1=rgba(251,188,4,0)|0=#2563EB/.32=#7C3AED/.64=#EA4335/.88=#D97706/1=rgba(217,119,6,0);' +
-      'warm|0=rgba(255,246,238,.95)/.26=#F6BD60/.54=#F0A37E/.82=#D97757/1=rgba(217,119,87,0)|0=#9A3412/.34=#C25934/.68=#D97757/.9=#D97706/1=rgba(217,119,6,0);' +
-      'cobalt|0=rgba(240,249,255,.96)/.26=#7CE2FF/.56=#4285F4/.86=#1B49B2/1=rgba(27,73,178,0)|0=#1D4ED8/.35=#2563EB/.7=#0284C7/.92=#38BDF8/1=rgba(56,189,248,0);' +
-      'iris|0=rgba(245,243,255,.95)/.26=#DDD6FE/.56=#A58AF8/.86=#6D28D9/1=rgba(109,40,217,0)|0=#5B21B6/.36=#7C3AED/.7=#8B5CF6/.92=#A855F7/1=rgba(168,85,247,0);' +
-      'amber|0=rgba(255,251,235,.95)/.26=#FDE68A/.56=#F2B84B/.86=#D97706/1=rgba(217,119,6,0)|0=#92400E/.36=#B45309/.7=#D97706/.92=#F59E0B/1=rgba(245,158,11,0);' +
-      'mono|0=rgba(248,250,252,.92)/.28=#E2E8F0/.6=#94A3B8/.88=#64748B/1=rgba(100,116,139,0)|0=#1E293B/.36=#334155/.7=#64748B/.92=#94A3B8/1=rgba(148,163,184,0)'
+      'default|0=rgba(255,255,255,.96)/.24=#4285F4/.5=#9B72CB/.74=#EA4335/.92=#FBBC04/1=rgba(251,188,4,0)|0=#0EA5E9/.24=#2563EB/.5=#7C3AED/.76=#E11D48/.92=#D97706/1=;' +
+      'warm|0=rgba(255,246,238,.95)/.26=#F6BD60/.54=#F0A37E/.82=#D97757/1=rgba(217,119,87,0)|0=#F59E0B/.26=#D97706/.56=#EA580C/.84=#C25934/1=;' +
+      'cobalt|0=rgba(240,249,255,.96)/.26=#7CE2FF/.56=#4285F4/.86=#1B49B2/1=rgba(27,73,178,0)|0=#0EA5E9/.26=#0284C7/.56=#2563EB/.86=#4F46E5/1=;' +
+      'iris|0=rgba(245,243,255,.95)/.26=#DDD6FE/.56=#A58AF8/.86=#6D28D9/1=rgba(109,40,217,0)|0=#8B5CF6/.26=#7C3AED/.56=#9333EA/.86=#DB2777/1=;' +
+      'amber|0=rgba(255,251,235,.95)/.26=#FDE68A/.56=#F2B84B/.86=#D97706/1=rgba(217,119,6,0)|0=#F59E0B/.26=#D97706/.56=#EA580C/.86=#B45309/1=;' +
+      'mono|0=rgba(248,250,252,.92)/.28=#E2E8F0/.6=#94A3B8/.88=#64748B/1=rgba(100,116,139,0)|0=#334155/.28=#475569/.6=#64748B/.88=#94A3B8/1='
     )
       .split(';')
       .map((b) => {
         const [k, d, l] = b.split('|');
-        const p = (x) => x.split('/').map((t) => { const [u, v] = t.split('='); return [+u, v]; });
+        const p = (x) => { let q = ''; return x.split('/').map((t) => { const [u, v] = t.split('='); return [+u, v ? (q = v) : q + '00']; }); };
         return [k, { dark: p(d), light: p(l) }];
       })
   );
@@ -232,16 +233,17 @@
       if ((rW || 0) * (rH || 0) > 120000) return;
       const dO = edgeD(lx, ly, rW, rH);
       if (dO > 42) return;
-      const a = effA * mx(0, 1 - dO / 42) * (dark ? 1 : 0.65);
+      const a = effA * mx(0, 1 - dO / 42) * (dark ? 1 : 0.62);
       if (a <= 0.01) return;
       const rx = gx + 3.2 * dpr, ry = gy + 4.2 * dpr, gk = `${dpr}|${dark ? 1 : 0}`;
       const cx = rx + 2 * dpr, cy = ry + 3 * dpr, rr = 26 * dpr;
       const x0 = cx > rr ? (cx - rr) | 0 : 0, y0 = cy > rr ? (cy - rr) | 0 : 0;
       const x1 = mn(w, Math.ceil(cx + rr)), y1 = mn(h, Math.ceil(cy + rr));
       ctx.save(); ctx.globalAlpha = (ctx.globalAlpha ?? 1) * a;
+      const iz = `rgba(${LB},0)`;
       if (x1 > x0 && y1 > y0) {
         ctx.save(); ctx.translate(cx, cy);
-        ctx.fillStyle = cGrad(e, 'rr', gk, () => addS(ctx.createRadialGradient(0, 0, 0, 0, 0, rr), dark ? [0, rg('248,252,255', 0.135), 0.45, rg('216,232,252', 0.05), 1, 'rgba(200,220,250,0)'] : [0, rg('37,99,235', 0.065), 1, 'rgba(37,99,235,0)']));
+        ctx.fillStyle = cGrad(e, 'rr', gk, () => addS(ctx.createRadialGradient(0, 0, 0, 0, 0, rr), dark ? [0, rg('248,252,255', 0.135), 0.45, rg('216,232,252', 0.05), 1, 'rgba(200,220,250,0)'] : [0, rg(LB, 0.08), 0.45, rg(LV, 0.038), 1, iz]));
         ctx.fillRect(x0 - cx, y0 - cy, x1 - x0, y1 - y0);
         ctx.restore();
       }
@@ -249,8 +251,8 @@
         ctx.save(); ctx.translate(rx + ox * dpr, ry + oy * dpr); traceGhost(ctx, s);
         ctx.fillStyle = cGrad(e, slot, gk, () => addS(ctx.createLinearGradient(0, 0, lx1 * s, ly1 * s), st)); ctx.fill(); ctx.restore();
       };
-      drawL('rl1', -0.55, -0.55, 1.18 * dpr, 8, 16, dark ? [0, rg('232,242,255', 0.055), 0.55, rg('204,224,248', 0.024), 1, 'rgba(180,205,238,0)'] : [0, rg('15,23,42', 0.032), 1, 'rgba(15,23,42,0)']);
-      drawL('rl2', 0, 0, 1.04 * dpr, 7, 15, dark ? [0, rg('252,254,255', 0.115), 0.45, rg('222,235,252', 0.048), 1, rg('190,210,240', 0.006)] : [0, rg('15,23,42', 0.06), 1, 'rgba(15,23,42,0.004)']);
+      drawL('rl1', -0.55, -0.55, 1.18 * dpr, 8, 16, dark ? [0, rg('232,242,255', 0.055), 0.55, rg('204,224,248', 0.024), 1, 'rgba(180,205,238,0)'] : [0, rg(LV, 0.06), 0.55, rg(LB, 0.028), 1, iz]);
+      drawL('rl2', 0, 0, 1.04 * dpr, 7, 15, dark ? [0, rg('252,254,255', 0.115), 0.45, rg('222,235,252', 0.048), 1, rg('190,210,240', 0.006)] : [0, rg('14,165,233', 0.1), 0.45, rg('37,99,235', 0.045), 1, iz]);
       ctx.restore();
     };
 
@@ -271,7 +273,7 @@
         const att = isRT
           ? (ot > 150 ? mx(0, 1 - (ot - 150) / 190) : ob > 0 ? mx(0, 1 - ob / 80) : 1)
           : (ob > 150 ? mx(0, 1 - (ob - 150) / 190) : ly < 0 ? mx(0, 1 + ly / 80) : 1);
-        aR = effA * 0.46 * att;
+        aR = effA * (dark ? 0.46 : 0.76) * att;
         if (aR <= 0.004) { clrEnt(e); return true; }
       }
       const dprCap = busOf()?.getAdaptiveDprCap?.(1.5) || 1.5;
@@ -308,19 +310,19 @@
           ctx.save();
           strokeRR(ctx, 0, 0, w, h, mn(w * 0.5, h * 0.5, cssR * dpr));
           ctx.clip();
-          fillRad(ctx, gx, gy, 210 * dpr, w, h, dark ? [0, rg('238,245,255', 0.068 * effA), 0.42, rg('206,224,250', 0.026 * effA), 0.8, rg('180,202,238', 0.006 * effA), 1, 'rgba(180,202,238,0)'] : [0, rg('37,99,235', 0.042 * effA), 0.5, rg('37,99,235', 0.014 * effA), 1, 'rgba(37,99,235,0)']);
+          fillRad(ctx, gx, gy, (dark ? 210 : 200) * dpr, w, h, dark ? [0, rg('238,245,255', 0.068 * effA), 0.42, rg('206,224,250', 0.026 * effA), 0.8, rg('180,202,238', 0.006 * effA), 1, 'rgba(180,202,238,0)'] : [0, rg(LB, 0.062 * effA), 0.46, rg(LV, 0.035 * effA), 1, `rgba(${LB},0)`]);
           if (isFn(ctx.translate) && isFn(ctx.createLinearGradient)) drawRefl(e, ctx, gx, gy, w, h, dpr, dark, effA, e.rect.width, e.rect.height, lx, ly);
           ctx.restore();
         }
-        const mSt = dark ? [0, 'rgba(255,255,255,.95)', .24, 'rgba(232,240,252,0.56)', .54, 'rgba(186,202,228,.18)', .85, 'rgba(148,168,198,.03)', 1, 'rgba(148,168,198,0)'] : [0, 'rgba(30,64,175,.52)', .42, 'rgba(59,130,246,.2)', 1, 'rgba(59,130,246,0)'];
-        strokeRad('ms', `${gr}|${dark ? 1 : 0}`, gx, gy, gr, 1.35 * dpr, effA, (x, y, rad) => addS(ctx.createRadialGradient(x, y, 0, x, y, rad), mSt));
+        const mSt = dark ? [0, 'rgba(255,255,255,.95)', .24, 'rgba(232,240,252,0.56)', .54, 'rgba(186,202,228,.18)', .85, 'rgba(148,168,198,.03)', 1, 'rgba(148,168,198,0)'] : [0, '#0EA5E9', .26, '#2563EB', .56, '#7C3AED', .84, 'rgba(2,132,199,.38)', 1, '#0284C700'];
+        strokeRad('ms', `${gr}|${dark ? 1 : 0}`, gx, gy, gr, (dark ? 1.35 : 1.45) * dpr, dark ? effA : mn(.88, effA * .84), (x, y, rad) => addS(ctx.createRadialGradient(x, y, 0, x, y, rad), mSt));
         return resA();
       }
 
       if (isRB || isRT) {
-        const gyR = isRT ? -16 * dpr : h + 16 * dpr, grR = mx(radius * 1.15, 220) * dpr;
+        const gyR = isRT ? -16 * dpr : h + 16 * dpr, grR = (dark ? mx(radius * 1.15, 220) : mx(radius * 1.1, 200)) * dpr;
         if (aR > 0.004) {
-          strokeRad(isRT ? 'rt' : 'rb', `${grR}|${dark ? 1 : 0}|${toneKey}`, gx, gyR, grR, 1.15 * dpr, aR, (x, y, rad) => palS(ctx.createRadialGradient(x, y, 0, x, y, rad), toneKey, dark));
+          strokeRad(isRT ? 'rt' : 'rb', `${grR}|${dark ? 1 : 0}|${toneKey}`, gx, gyR, grR, (dark ? 1.15 : 1.4) * dpr, aR, (x, y, rad) => palS(ctx.createRadialGradient(x, y, 0, x, y, rad), toneKey, dark));
           if (canClip) {
             ctx.save(); strokeRR(ctx, inset, inset, rw, rh, rr); ctx.clip();
             const wh = mn(rh, (isRT ? 16 : 14) * dpr), wc = dark ? '255,255,255' : '59,130,246', wr = mx(grR * 0.72, 160 * dpr);
@@ -353,7 +355,7 @@
         return resA();
       }
 
-      strokeRad('nm', `${gr}|${dark ? 1 : 0}|${toneKey}`, gx, gy, gr, 1.45 * dpr, effA, (x, y, rad) => palS(ctx.createRadialGradient(x, y, 0, x, y, rad), toneKey, dark));
+      strokeRad('nm', `${gr}|${dark ? 1 : 0}|${toneKey}`, gx, gy, gr, (dark ? 1.45 : 1.55) * dpr, dark ? effA : mn(.92, effA * .86), (x, y, rad) => palS(ctx.createRadialGradient(x, y, 0, x, y, rad), toneKey, dark));
       return resA();
     };
 
@@ -555,7 +557,8 @@
         if (e.py !== ny) { e.py = ny; e.box.style.setProperty(vy, ny); }
       };
       runGuardedMut(() => {
-        for (const e of pBoxes) drawEntry(e, 280, 240, '--ag-px', '--ag-py', 0);
+        const bMax = dark ? 280 : 260, bGrad = dark ? 240 : 220;
+        for (const e of pBoxes) drawEntry(e, bMax, bGrad, '--ag-px', '--ag-py', 0);
         if (orchE) { drawEntry(orchE, 120, 96, '--orch-px', '--orch-py', 10); setCrystalPointerClient?.(x, y); }
       });
       if (allowRd) { dpx = x; dpy = y; } else rstP();

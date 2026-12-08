@@ -5,7 +5,7 @@ import {Worker} from 'node:worker_threads';
 import {readFile,writeFile,mkdir,rename,readdir,unlink,open,stat,lstat} from 'node:fs/promises';
 import {join} from 'node:path';
 import {createHash,randomUUID} from 'node:crypto';
-import {tokenCount,requestCacheMetrics} from './metrics.mjs';
+import {tokenCount,resolveInputTokens,requestCacheMetrics} from './metrics.mjs';
 import {platformPaths} from '../../compat/platform.mjs';
 import {discoverLocalConversations,conversationId} from './local-conversations.mjs';
 import {setImmediate as yieldToLiveRequests} from 'node:timers/promises';
@@ -90,7 +90,7 @@ export function usageRecords(raw,conversationId,{maxRows=Infinity,maxBytes=Infin
   for(const [index,g] of (trajectory.generatorMetadata||[]).entries()){
     const chat=g.chatModel,u=chat?.usage;if(!u)continue;
     const output=tokenCount(u.outputTokens),cache=requestCacheMetrics(u);
-    const uncached=cache?.uncachedTokens??tokenCount(u.inputTokens);
+    const uncached=cache?.uncachedTokens??resolveInputTokens(u);
     const read=tokenCount(u.cacheReadTokens)??(u.cacheReadTokens===undefined?0:null);
     const write=tokenCount(u.cacheWriteTokens)??(u.cacheWriteTokens===undefined?0:null);
     // Empty failed-attempt records have no reported consumption.

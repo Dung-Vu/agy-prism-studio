@@ -85,8 +85,8 @@
     return out;
   }
 
-  const DA_V = [.62, .76, .88, .68, .9, .24, .28], DA_B = [.46, .6, .74, .5, .8, .2, .25], DA_FD = [0, .31, 0, 0, .7, 0, .22], DA_FL = [0, .64, 0, 0, .7, 0, .22];
-  const gDa = (d, a) => (d ? (a === 'vivid' ? DA_V : a === 'balanced' ? DA_B : 0) : 0);
+  const DA_V = [.7, .82, .94, .92, .98, .265, .298], DA_B = [.52, .63, .76, .86, .93, .23, .26], DA_S = [.34, .44, .58, .76, .84, .195, .222], DA_FL = [0, .64, 0, 0, .7, 0, .22];
+  const gDa = (d, a) => (d ? (a === 'vivid' ? DA_V : a === 'balanced' ? DA_B : DA_S) : 0);
 
   function computeConvAuraOptics(phase, phaseAt, now, dark, wasRunning, out = {}, da = 'subtle') {
     const dt = gDa(dark, da);
@@ -521,7 +521,7 @@
         const dark = isDarkTheme(), spectrum = resolveSpectrum(), da = ga('data-ag-cs-dark-aura') || 'balanced';
         let opt = computeConvAuraOptics(phase, state.phaseAt, now, dark, state.wasRunning, OPTICS_BUF, da);
         if (inLift) {
-          const p = mx(0, mn(1, lEl / 520)), ease = 1 - M.pow(1 - p, 2.25), dt = gDa(dark, da) || (dark ? DA_FD : DA_FL);
+          const p = mx(0, mn(1, lEl / 520)), ease = 1 - M.pow(1 - p, 2.25), dt = gDa(dark, da) || DA_FL;
           opt = fillOptics(OPTICS_BUF, 0.92 + (dt[1] - 0.92) * ease, scaleConvReach(0.31 + (dt[6] - 0.31) * ease), 0.78 + (dt[4] - 0.78) * ease, 0.38 * (1 - ease), 1.65 + (1.45 - 1.65) * ease, 'none', 16);
         }
         const isGpu = !!(state.glow && (state.glow.mode === 'webgl2' || state.glow.mode === 'worker-webgl2')), sGpu = isGpu && isF(getMinFrameGapMs), rawPG = rw()?.getPerfMinGapMs?.(getD() || docRef) || 0;

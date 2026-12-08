@@ -772,11 +772,11 @@ namespace AgyClaudeStyle
         private static readonly string[] CanonicalLangValues = new string[] { "auto", "vi", "en" };
         private static readonly string[] OnOffValues = new string[] { "on", "off" };
         private static readonly string[] AutoOnOffValues = new string[] { "auto", "on", "off" };
-        private static readonly string[] StrictOnBoolKeys = new string[] { "ignoreReducedMotion", "sidebarCompact", "codeLigatures", "autoArchiveOnExit" };
+        private static readonly string[] StrictOnBoolKeys = new string[] { "ignoreReducedMotion", "sidebarCompact", "codeLigatures", "autoArchiveOnExit", "telemetrySpeedCard" };
         private static readonly string[] NotOffBoolKeys = new string[] { "homeGlow", "smoothCaret", "contextMenu" };
         private static readonly string[] BoolToOnOffKeys = new string[] { "telemetryModule", "effortSliderModule", "effortMemory", "sidebarNavFold", "projectPartitions", "omniModule", "sidebarStudio", "contextGuard", "composerDrafts", "hostPerf", "inlineDiffModule", "wallpaperModule", "suggesterModule" };
 
-        private static bool IsOptOnOffKey(string k) { return k == "inlineDiffModule" || k == "wallpaperModule" || k == "suggesterModule"; }
+        private static bool IsOptOnOffKey(string k) { return k == "wallpaperModule" || k == "suggesterModule"; }
 
         private static readonly string[,] EnumSchemaSpecs = new string[,]
         {
@@ -793,15 +793,15 @@ namespace AgyClaudeStyle
             { "sidebar", "on", "O" }, { "sidebarNavFold", "off", "off,on" }, { "projectPartitions", "off", "O" },
             { "scrollBottomMotion", "smooth", "smooth,instant" }, { "accentTone", "follow", "follow,cobalt,iris,amber,mono" },
             { "cornerStyle", "balanced", "sharp,balanced,soft" }, { "ambientIntensity", "100", "0,35,70,100" },
-            { "darkAura", "balanced", "subtle,balanced,vivid" },
+            { "darkAura", "subtle", "subtle,balanced,vivid" },
             { "omniModule", "on", "O" }, { "linkTarget", "builtin", "builtin,external" },
             { "sidebarStudio", "off", "O" },
             { "contextGuard", "off", "O" }, { "compactThreshold", "80", "off,75,80,85,90" },
-            { "composerDrafts", "off", "O" }, { "hostPerf", "on", "O" }
+            { "composerDrafts", "off", "O" }, { "hostPerf", "on", "O" }, { "inlineDiffModule", "on", "O" }
         };
         private static readonly string[] BoolSchemaDefaultTrueKeys = new string[] { "homeRipple", "homeGlow", "composerRestyle", "sidebarRestyle", "smoothCaret", "contextMenu" };
-        private static readonly string[] BoolSchemaDefaultFalseKeys = new string[] { "ignoreReducedMotion", "sidebarCompact", "codeLigatures", "autoArchiveOnExit" };
-        private static readonly string[] StringSchemaKeys = new string[] { };
+        private static readonly string[] BoolSchemaDefaultFalseKeys = new string[] { "ignoreReducedMotion", "sidebarCompact", "codeLigatures", "autoArchiveOnExit", "telemetrySpeedCard" };
+        private static readonly string[] StringSchemaKeys = new string[] { "telemetryMetrics", "telemetryCardOrder" };
 
         private static List<object> ExpandEnumSpec(string spec)
         {
@@ -947,51 +947,27 @@ namespace AgyClaudeStyle
                 res["sidebar"] = on ? "on" : "off";
             }
             object cr;
-            if (res.TryGetValue("convRipple", out cr))
-            {
-                if (cr is bool) res["convRipple"] = (bool)cr ? "medium" : "off";
-                else if (cr is string) { string lc = ((string)cr).Trim().ToLowerInvariant(); if (lc == "on" || lc == "true") res["convRipple"] = "medium"; else if (lc == "off" || lc == "false") res["convRipple"] = "off"; else if (lc == "subtle" || lc == "medium" || lc == "full") res["convRipple"] = lc; }
-            }
+            if (res.TryGetValue("convRipple", out cr)) { if (cr is bool) res["convRipple"] = (bool)cr ? "medium" : "off"; else if (cr is string) { string lc = ((string)cr).Trim().ToLowerInvariant(); if (lc == "on" || lc == "true") res["convRipple"] = "medium"; else if (lc == "off" || lc == "false") res["convRipple"] = "off"; else if (lc == "subtle" || lc == "medium" || lc == "full") res["convRipple"] = lc; } }
             object pp;
-            if (res.TryGetValue("periodicModelPicker", out pp))
-            {
-                if (pp is bool) res["periodicModelPicker"] = (bool)pp ? "standard" : "off";
-                else if (pp is string) { string lp = ((string)pp).Trim().ToLowerInvariant(); if (lp == "on" || lp == "true" || lp == "2d" || lp == "lowpower" || lp == "standard") res["periodicModelPicker"] = "standard"; else if (lp == "3d" || lp == "keyboard3d") res["periodicModelPicker"] = "keyboard3d"; else if (lp == "off" || lp == "false") res["periodicModelPicker"] = "off"; }
-            }
+            if (res.TryGetValue("periodicModelPicker", out pp)) { if (pp is bool) res["periodicModelPicker"] = (bool)pp ? "standard" : "off"; else if (pp is string) { string lp = ((string)pp).Trim().ToLowerInvariant(); if (lp == "on" || lp == "true" || lp == "2d" || lp == "lowpower" || lp == "standard") res["periodicModelPicker"] = "standard"; else if (lp == "3d" || lp == "keyboard3d") res["periodicModelPicker"] = "keyboard3d"; else if (lp == "off" || lp == "false") res["periodicModelPicker"] = "off"; } }
             for (int i = 0; i < StrictOnBoolKeys.Length; i++) { object sv; if (res.TryGetValue(StrictOnBoolKeys[i], out sv) && (sv is bool || sv is string)) res[StrictOnBoolKeys[i]] = ToStrictOnBool(sv); }
             for (int i = 0; i < NotOffBoolKeys.Length; i++) { object sv; if (res.TryGetValue(NotOffBoolKeys[i], out sv) && (sv is bool || sv is string)) res[NotOffBoolKeys[i]] = ToBoolOnOff(sv); }
             for (int i = 0; i < BoolToOnOffKeys.Length; i++) { object bv; if (res.TryGetValue(BoolToOnOffKeys[i], out bv) && bv is bool) res[BoolToOnOffKeys[i]] = (bool)bv ? "on" : "off"; }
             object palVal;
-            if (res.TryGetValue("palette", out palVal) && string.Equals(palVal as string, "claude", StringComparison.Ordinal))
-            {
-                res["palette"] = "warm";
-            }
+            if (res.TryGetValue("palette", out palVal) && string.Equals(palVal as string, "claude", StringComparison.Ordinal)) res["palette"] = "warm";
             object perfVal;
-            if (res.TryGetValue("performanceMode", out perfVal) && perfVal is string)
-            {
-                string ps = (string)perfVal;
-                if (ps == "auto") res["performanceMode"] = "balanced";
-                else if (ps == "eco") res["performanceMode"] = "performance";
-            }
+            if (res.TryGetValue("performanceMode", out perfVal) && perfVal is string) { string ps = (string)perfVal; if (ps == "auto") res["performanceMode"] = "balanced"; else if (ps == "eco") res["performanceMode"] = "performance"; }
             object mascotVal;
-            if (res.TryGetValue("mascot", out mascotVal) && mascotVal is string)
-            {
-                string ms = (string)mascotVal;
-                if (string.Equals(ms, "dual", StringComparison.Ordinal))
-                {
-                    res["mascot"] = "crab";
-                }
-                else
-                {
-                    string normMascot = NormalizeMascotConfigValue(ms);
-                    if (normMascot != null) res["mascot"] = normMascot;
-                }
-            }
-            object pollObj;
-            long pollInt;
-            if (res.TryGetValue("pollIntervalMs", out pollObj) && TryGetSchemaInteger(pollObj, out pollInt))
-            {
-                res["pollIntervalMs"] = pollInt;
+            if (res.TryGetValue("mascot", out mascotVal) && mascotVal is string) { string ms = (string)mascotVal; if (ms == "dual") res["mascot"] = "crab"; else { string nm = NormalizeMascotConfigValue(ms); if (nm != null) res["mascot"] = nm; } }
+            object pollObj; long pollInt;
+            if (res.TryGetValue("pollIntervalMs", out pollObj) && TryGetSchemaInteger(pollObj, out pollInt)) res["pollIntervalMs"] = pollInt;
+            for (int i = 0; i < StringSchemaKeys.Length; i++) {
+                string lk = StringSchemaKeys[i]; object lv;
+                if (!res.TryGetValue(lk, out lv)) continue;
+                string s = lv as string ?? "";
+                if (lv is List<object>) { var ps = new List<string>(); foreach (object it in (List<object>)lv) { string t = (it != null ? it.ToString() : "").Trim().ToLowerInvariant(); if (t.Length > 0) ps.Add(t); } s = string.Join(",", ps.ToArray()); }
+                s = s.Replace("\0", "").Replace("\r", "").Replace("\n", "");
+                res[lk] = s.Length > 160 ? s.Substring(0, 160) : s;
             }
             return res;
         }
@@ -3478,7 +3454,7 @@ namespace AgyClaudeStyle
                     "T(()=>(off(e?.telemetryModule)?(api.detachTelemetry?.(),P('Telemetry')?.destroy?.(),dw('__agPrismCapsuleSkin,__agCsPulseBridgeInst')):(P('Telemetry')?.sync?.(e),api.syncTelemetry?.())));\n" +
                     "T(()=>(off(e?.effortSliderModule)?(P('EffortSlider')?.destroy?.(),dw('__agOrchCrystalPanel,__agPrismModelSync,__agEffortSliderI18n')):P('EffortSlider')?.sync?.(e)));\n" +
                     "if(off(e?.contextMenu))T(()=>P('ContextMenu')?.destroy?.());\n" +
-                    "T(()=>P('InlineDiff')?.sync?.(e));\n" +
+                    "T(()=>(off(e?.inlineDiffModule)?P('InlineDiff')?.destroy?.():P('InlineDiff')?.sync?.(e)));\n" +
                     "T(()=>(e?.omniModule==='off'?P('Omni')?.destroy?.():P('Omni')?.sync?.(e,P('OmniServerMeta')||null)));\n" +
                     "if(e?.sidebarStudio!=='on'){T(()=>{P('Sidebar')?.sync?.(e,P('SidebarMeta')||null);P('Sidebar')?.destroy?.();dw('__agPrismSidebar,__agPrismSidebarModals');});T(()=>ra('data-ag-prism-mode,data-ag-prism-chat-kind,data-ag-prism-chat-telemetry,data-ag-cs-space,data-ag-cs-space-palette,data-ag-cs-space-accent'));}\n" +
                     "else T(()=>P('Sidebar')?.sync?.(e,P('SidebarMeta')||null));\n" +

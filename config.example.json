@@ -10,6 +10,9 @@
   "targetFps": "180",
   "telemetryModule": "auto",
   "telemetryQuotaMode": "compact",
+  "telemetryMetrics": "",
+  "telemetrySpeedCard": false,
+  "telemetryCardOrder": "",
   "effortSliderModule": "auto",
   "effortMemory": "on",
   "periodicModelPicker": "standard",
@@ -37,7 +40,7 @@
   "cornerStyle": "balanced",
   "codeLigatures": false,
   "ambientIntensity": "100",
-  "darkAura": "balanced",
+  "darkAura": "subtle",
   "omniModule": "on",
   "linkTarget": "builtin",
   "sidebarStudio": "off",
@@ -46,5 +49,6 @@
   "compactThreshold": "80",
   "composerDrafts": "off",
   "hostPerf": "on",
+  "inlineDiffModule": "on",
   "pollIntervalMs": 2500
 }

@@ -128,6 +128,22 @@
       "Cô lập bố cục an toàn cho tin nhắn ngoài khung nhìn, giải mã ảnh bất đồng bộ không phá hủy và tạm dừng canvas trang trí ẩn để cuộn mượt mà mà vẫn giữ nguyên kính mờ và hoạt ảnh GPU.",
       "Safely isolates offscreen turn layout, enables non-destructive async image decoding, and pauses idle decorative canvases for smoother scrolling while preserving backdrop blur and GPU animations.",
     ],
+    setTelemetrySpeedCardTitle: [
+      "Thẻ tốc độ Telemetry độc lập",
+      "Independent Telemetry Speed Card",
+    ],
+    setTelemetrySpeedCardDesc: [
+      "Mở thẻ tốc độ riêng (TTFT, tốc độ mới nhất, cửa sổ 5 bước, tốc độ phiên và tỷ lệ cache) khi nhấp vào chip tốc độ ở thanh đáy.",
+      "Opens a dedicated speed card (TTFT, latest rate, 5-step window, session TPS, and cache hit) when clicking the speed chip in the footer bar.",
+    ],
+    setInlineDiffTitle: [
+      "Xem trước Diff nội tuyến",
+      "Inline Diff Preview",
+    ],
+    setInlineDiffDesc: [
+      "Hiển thị xem trước thay đổi Git nội tuyến ngay trong thẻ tệp đã chỉnh sửa; tắt để giải phóng hoàn toàn kênh Ch6 và binding nền.",
+      "Displays inline Git diff previews inside edited file cards; turn off to unload Ch6 and its background binding completely.",
+    ],
   });
 
   function normalizeLocale(lang) {

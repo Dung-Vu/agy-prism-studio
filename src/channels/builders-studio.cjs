@@ -613,12 +613,14 @@ ${CHANNEL_MAIN_FRAME_HOST_GUARD}
   function readCompiledHomeStudioAssets(opts = null) {
     const studioPath = path.join(rootDir, 'home-studio-panel.js');
     const storagePath = path.join(rootDir, 'src', 'runtime', 'home-studio-storage.js');
+    const expandPath = path.join(rootDir, 'src', 'runtime', 'home-studio-expand.js');
     const usagePath = path.join(rootDir, 'usage-core.js');
     if (!fs.existsSync(studioPath)) {
       return { sig: '', minRuntime: '', codeHash: '' };
     }
     const hasUsage = fs.existsSync(usagePath);
     const hasStorage = fs.existsSync(storagePath);
+    const hasExpand = fs.existsSync(expandPath);
     const sigParts = [];
     const fileEntries = [];
     if (hasUsage) {
@@ -628,6 +630,10 @@ ${CHANNEL_MAIN_FRAME_HOST_GUARD}
     if (hasStorage) {
       sigParts.push(getFileSig(storagePath));
       fileEntries.push({ rel: 'src/runtime/home-studio-storage.js', fullPath: storagePath });
+    }
+    if (hasExpand) {
+      sigParts.push(getFileSig(expandPath));
+      fileEntries.push({ rel: 'src/runtime/home-studio-expand.js', fullPath: expandPath });
     }
     sigParts.push(getFileSig(studioPath));
     fileEntries.push({ rel: 'home-studio-panel.js', fullPath: studioPath });
@@ -641,6 +647,7 @@ ${CHANNEL_MAIN_FRAME_HOST_GUARD}
       channelName: 'homeStudio',
       sig,
       fileEntries,
+      extraTag: 'hs-v3',
       opts,
       compileFn: () => {
         const stripNodeCjs = (src) =>
@@ -661,10 +668,11 @@ ${CHANNEL_MAIN_FRAME_HOST_GUARD}
           );
         }
         if (hasStorage) parts.push(stripNodeCjs(fs.readFileSync(storagePath, 'utf8')));
+        if (hasExpand) parts.push(stripNodeCjs(minifyEmbeddedCssTemplate(fs.readFileSync(expandPath, 'utf8'))));
         parts.push(
           stripNodeCjs(minifyEmbeddedCssTemplate(fs.readFileSync(studioPath, 'utf8'))).replace(
-            "const getStoreApi = () => G.__agPrismHomeStorage || (typeof require === 'function' ? (() => { try { return require('./src/runtime/home-studio-storage.js'); } catch { return null; } })() : null);",
-            'const getStoreApi = () => G.__agPrismHomeStorage || null;'
+            "const loadRuntimeMod = (key, relPath) => G[key] || (typeof require === 'function' ? (() => { try { return require(relPath); } catch { return null; } })() : null);",
+            'const loadRuntimeMod = (key) => G[key] || null;'
           )
         );
         const rawWrapped = `'use strict';return (() => {
@@ -676,7 +684,7 @@ ${CHANNEL_MAIN_FRAME_HOST_GUARD}
           if (/^(?:devtools:\\/\\/|(?:data|chrome(?:-extension)?|edge|blob|plugin):)/i.test(String(W.location?.href || ''))) return R(false, 'skipped-non-host');
           const a = W.__agPrism || W.__agClaudeStyle, getM = () => G[K] || W[K] || G[L] || W[L], syncA = () => T(() => (a?.syncHomeStudio || a?.sync)?.call(a)), lc = a?.getState?.()?.cfg;
           if (lc && typeof lc === 'object' && (lc.homeLayout || lc.homeMode || 'studio') !== 'studio') {
-            T(() => { const p = '.ag-cs-home-'; a?.detachHomeStudio?.(); D.getElementById?.('ag-prism-studio-v101-css')?.remove?.(); D.querySelectorAll?.(p + 'panel-seat,' + p + 'panel')?.forEach?.((n) => n.remove()); D.documentElement?.removeAttribute?.('data-ag-prism-scope'); for (const o of [W, G]) { delete o[K]; delete o[L]; delete o.__agPrismHomeStorage; } });
+            T(() => { const p = '.ag-cs-home-'; a?.detachHomeStudio?.(); D.getElementById?.('ag-prism-studio-v101-css')?.remove?.(); D.querySelectorAll?.(p + 'panel-seat,' + p + 'panel')?.forEach?.((n) => n.remove()); D.documentElement?.removeAttribute?.('data-ag-prism-scope'); for (const o of [W, G]) { delete o[K]; delete o[L]; delete o.__agPrismHomeStorage; delete o.__agPrismHomeExpand; } });
             return R(true, 'off', { skippedByLiveCfg: true });
           }
           if (getM()?.__prismCodeHash === targetHash) { syncA(); return { ok: true, reused: true, codeHash: targetHash }; }

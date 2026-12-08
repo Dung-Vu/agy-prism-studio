@@ -239,6 +239,22 @@
     }, [['on', 'on'], ['off', 'off']]);
   }
 
+  function ensureTelemetrySpeedCardRow(rootEl, doc, ctx) {
+    const anchorKey = qs(rootEl, '[data-ag-cs-row="telemetryQuotaMode"]') ? 'telemetryQuotaMode' : 'telemetryModule';
+    return ensureSwitchRow(rootEl, doc, 'telemetrySpeedCard', anchorKey, (val, row) => {
+      if (typeof ctx.saveSetting === 'function') ctx.saveSetting('telemetrySpeedCard', val);
+      if (typeof row.__extResync === 'function') row.__extResync();
+    });
+  }
+
+  function ensureInlineDiffRow(rootEl, doc, ctx) {
+    const anchorKey = qs(rootEl, '[data-ag-cs-row="composerDrafts"]') ? 'composerDrafts' : 'linkTarget';
+    return ensureSwitchRow(rootEl, doc, 'inlineDiffModule', anchorKey, (val, row) => {
+      if (typeof ctx.saveSetting === 'function') ctx.saveSetting('inlineDiffModule', val);
+      if (typeof row.__extResync === 'function') row.__extResync();
+    }, [['on', 'on'], ['off', 'off']]);
+  }
+
   function syncSwitchRow(row, key, val, dimmed, titleText, descText, extUi, resyncNow) {
     if (!row) return;
     row.__extResync = resyncNow;
@@ -322,17 +338,21 @@
     const draftsOn = rawDrafts === 'on' || rawDrafts === true;
     const rawHostPerf = readLiveCfg(ctx, 'hostPerf', 'on');
     const hostPerfOn = rawHostPerf !== 'off' && rawHostPerf !== false;
+    const rawSpeedCard = readLiveCfg(ctx, 'telemetrySpeedCard', false);
+    const speedCardOn = rawSpeedCard === true || rawSpeedCard === 'on' || rawSpeedCard === 'true';
+    const rawInlineDiff = readLiveCfg(ctx, 'inlineDiffModule', 'on');
+    const inlineDiffOn = rawInlineDiff !== 'off' && rawInlineDiff !== false;
 
-    const extSig = `${lang}|${perfMode}|${ignoreRm ? 1 : 0}|${motionOff ? 1 : 0}|${homeLayoutOff ? 1 : 0}|${homeGlow ? 1 : 0}|${telOff ? 1 : 0}|${telQuotaMode}|${partOn ? 1 : 0}|${cgOn ? 1 : 0}|${compactThr}|${draftsOn ? 1 : 0}|${hostPerfOn ? 1 : 0}`;
+    const extSig = `${lang}|${perfMode}|${ignoreRm ? 1 : 0}|${motionOff ? 1 : 0}|${homeLayoutOff ? 1 : 0}|${homeGlow ? 1 : 0}|${telOff ? 1 : 0}|${telQuotaMode}|${speedCardOn ? 1 : 0}|${partOn ? 1 : 0}|${cgOn ? 1 : 0}|${compactThr}|${draftsOn ? 1 : 0}|${hostPerfOn ? 1 : 0}|${inlineDiffOn ? 1 : 0}`;
     if (
       rootEl.__extBeta4Sig === extSig &&
       qs(rootEl, '[data-ag-cs-row="performanceMode"]') &&
       qs(rootEl, '[data-ag-cs-row="ignoreReducedMotion"]') &&
       (!qs(rootEl, '[data-ag-cs-row="performanceMode"]') || qs(rootEl, '[data-ag-cs-row="hostPerf"]')) &&
       (!qs(rootEl, '[data-ag-cs-row="homeRipple"]') || qs(rootEl, '[data-ag-cs-row="homeGlow"]')) &&
-      (!qs(rootEl, '[data-ag-cs-row="telemetryModule"]') || qs(rootEl, '[data-ag-cs-row="telemetryQuotaMode"]')) &&
+      (!qs(rootEl, '[data-ag-cs-row="telemetryModule"]') || (qs(rootEl, '[data-ag-cs-row="telemetryQuotaMode"]') && qs(rootEl, '[data-ag-cs-row="telemetrySpeedCard"]'))) &&
       (!qs(rootEl, '[data-ag-cs-row="sidebarNavFold"]') || qs(rootEl, '[data-ag-cs-row="projectPartitions"]')) &&
-      (!qs(rootEl, '[data-ag-cs-row="linkTarget"]') || (qs(rootEl, '[data-ag-cs-row="contextGuard"]') && qs(rootEl, '[data-ag-cs-row="compactThreshold"]') && qs(rootEl, '[data-ag-cs-row="composerDrafts"]')))
+      (!qs(rootEl, '[data-ag-cs-row="linkTarget"]') || (qs(rootEl, '[data-ag-cs-row="contextGuard"]') && qs(rootEl, '[data-ag-cs-row="compactThreshold"]') && qs(rootEl, '[data-ag-cs-row="composerDrafts"]') && qs(rootEl, '[data-ag-cs-row="inlineDiffModule"]')))
     ) {
       return true;
     }
@@ -437,7 +457,18 @@
         }
       }
 
-      // 3. Context Guard, Auto-Compact Threshold (dimmed when Context Guard is off) & Composer Drafts (Modules section)
+      syncSwitchRow(
+        ensureTelemetrySpeedCardRow(rootEl, doc, ctx),
+        'telemetrySpeedCard',
+        speedCardOn,
+        telOff,
+        extUi.setTelemetrySpeedCardTitle || 'Independent Telemetry Speed Card',
+        extUi.setTelemetrySpeedCardDesc || '',
+        extUi,
+        resyncNow
+      );
+
+      // 3. Context Guard, Auto-Compact Threshold (dimmed when Context Guard is off), Composer Drafts & Inline Diff (Modules section)
       syncSwitchRow(
         ensureContextGuardRow(rootEl, doc, ctx),
         'contextGuard',
@@ -480,6 +511,16 @@
         false,
         extUi.setComposerDraftsTitle || 'Composer Draft Persistence',
         extUi.setComposerDraftsDesc || '',
+        extUi,
+        resyncNow
+      );
+      syncSwitchRow(
+        ensureInlineDiffRow(rootEl, doc, ctx),
+        'inlineDiffModule',
+        inlineDiffOn,
+        false,
+        extUi.setInlineDiffTitle || 'Inline Diff Preview',
+        extUi.setInlineDiffDesc || '',
         extUi,
         resyncNow
       );

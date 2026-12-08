@@ -78,8 +78,8 @@
     return o;
   };
   const STUDIO_FB = Object.fromEntries(
-    `en|subagents|tokens||in|out|Low Quota|Running Low|Healthy|What's up next|||All|Current|Active|Archived|Local only|Counts saved local sessions only (excludes cloud)
-vi|subagent|token||vào|ra|Quota thấp|Còn ít|Dồi dào|Làm gì tiếp theo|||Cả lưu trữ|Hiện tại|Hiện có|Lưu trữ|Chỉ cục bộ|Chỉ đếm các phiên đã lưu cục bộ (không gồm đám mây)`.split('\n').map((s) => { const [lang, ...a] = s.split('|'); a[2] ||= 'Swarm'; a[9] ||= ', '; a[10] ||= '?'; return [lang, a]; })
+    `en|subagents|tokens||in|out|Low Quota|Running Low|Healthy|What's up next|||All|Current|Active|History|Local only|Counts saved local sessions only (excludes cloud)|Includes cached usage from archived & deleted sessions
+vi|subagent|token||vào|ra|Quota thấp|Còn ít|Dồi dào|Làm gì tiếp theo|||Cả lịch sử|Hiện tại|Hiện có|Lịch sử|Chỉ cục bộ|Chỉ đếm các phiên đã lưu cục bộ (không gồm đám mây)|Bao gồm mức sử dụng đã lưu đệm từ các phiên lưu trữ & đã xóa`.split('\n').map((s) => { const [lang, ...a] = s.split('|'); a[2] ||= 'Swarm'; a[9] ||= ', '; a[10] ||= '?'; return [lang, a]; })
   );
   const normStudioLang = (l) => {
     const c = G.__agCsI18nCore?.normalizeLanguage;
@@ -94,15 +94,17 @@ vi|subagent|token||vào|ra|Quota thấp|Còn ít|Dồi dào|Làm gì tiếp theo
   const sT = (f, m) => G.setTimeout(f, m), cT = (t) => G.clearTimeout(t);
   const hasRealUsage = (r) => hasTok(r, 1), hasPersistedTokens = (r) => hasTok(r), sleep = (ms) => new Promise((r) => sT(r, ms));
   const getDoc = () => (typeof document < 'u' ? document : null), getWin = () => (typeof window < 'u' ? window : G);
-  const getStoreApi = () => G.__agPrismHomeStorage || (typeof require === 'function' ? (() => { try { return require('./src/runtime/home-studio-storage.js'); } catch { return null; } })() : null);
+  const loadRuntimeMod = (key, relPath) => G[key] || (typeof require === 'function' ? (() => { try { return require(relPath); } catch { return null; } })() : null);
+  const getStoreApi = () => loadRuntimeMod('__agPrismHomeStorage', './src/runtime/home-studio-storage.js');
+  const getExpandApi = () => loadRuntimeMod('__agPrismHomeExpand', './src/runtime/home-studio-expand.js');
 
   const createHomeStudioPanelController = (cfg) => {
     const { usageCore, storageUsageCacheKey = 'ag-prism:trajRollup.v1', waitTickMs = 120, getHomeLayout, getLang, uiText, getDisplayName, ensureHooks, canMountRealCanvas, setAttrIfChanged, runGuardedMut } = cfg;
     const scOpt = cfg.scopeKey || '', isHostDead = cfg.isDestroyed;
     let disposed = false;
-    const isDestroyed = () => disposed || !!isHostDead?.(), usageRecords = new Map(), replacedGreetings = new Map(), stApi = getStoreApi();
+    const isDestroyed = () => disposed || !!isHostDead?.(), usageRecords = new Map(), replacedGreetings = new Map(), stApi = getStoreApi(), expApi = getExpandApi();
     const isColdRec = (id, r) => (stApi ? stApi.isColdId(id, r) : !!r?._cold);
-    let usageLoading = false, usageHasData = false, modelsExpanded = false, wasHero = false, localSaveBlocked = false;
+    let usageLoading = false, usageHasData = false, modelsExpanded = false, wasHero = false, localSaveBlocked = false, isExpanded = false;
     let lastUsageFetchAt = 0, lastQuotaFetchAt = 0, lastQuotaFailAt = 0, lastQuotaTabTriggerAt = 0, lastManualRefreshAt = 0, lastOfflineWaitAt = 0, quotaEpoch = 0, quotaBindingSeq = 0, usageDataEpoch = 0, deferredUsageTimer = 0, heatTipRaf = 0;
     let liveQuotaSnap = null, quotaPending = null, cachedAggData = null, panelSeat = null, panelEl = null, panelBody = null, heatTipEl = null, shownHeatCell = null, pendingHeatCell = null, pendingHeatGrid = null;
     let bookPick = 0.07, activeTab = 'overview', activeRange = 'all', activeWorkspace = 'all', includeArchived = true, detectedCurrentWorkspace = '', lastPanelRenderKey = '', cachedAggKey = '', curScope = 'local';
@@ -150,6 +152,8 @@ vi|subagent|token||vào|ra|Quota thấp|Còn ít|Dồi dào|Làm gì tiếp theo
 
     const getLs = () => typeof localStorage < 'u' && localStorage;
     try { if (getLs()?.getItem(scopePrefKey) === 'active') includeArchived = false; } catch {}
+    isExpanded = !!expApi?.readExpandedPref?.(getLs());
+    const needsQuotaUi = () => activeTab === 'quotas' || (activeTab === 'overview' && isExpanded);
     const cacheStore = stApi?.createScopeCacheStore?.(
       usageRecords, scopeStorageKey, fixRec, hasRealUsage, isDestroyed,
       () => { usageHasData = true; usageDataEpoch += 1; cachedAggKey = ''; if (panelEl?.isConnected) renderHomePanel(); }
@@ -252,11 +256,11 @@ vi|subagent|token||vào|ra|Quota thấp|Còn ít|Dồi dào|Làm gì tiếp theo
             else lastQuotaFetchAt = Date.now();
           }
         } catch {}
-        finally { if (gen === qGen) { if (!ok) { lastQuotaFailAt = Date.now(); lastManualRefreshAt = 0; } quotaPending = null; if (!isDestroyed() && activeTab === 'quotas') renderHomePanel(); } }
+        finally { if (gen === qGen) { if (!ok) { lastQuotaFailAt = Date.now(); lastManualRefreshAt = 0; } quotaPending = null; if (!isDestroyed() && needsQuotaUi()) renderHomePanel(); } }
         return liveQuotaSnap;
       })();
       quotaPending = p;
-      if (activeTab === 'quotas') renderHomePanel();
+      if (needsQuotaUi()) renderHomePanel();
       return p;
     };
 
@@ -478,32 +482,30 @@ vi|subagent|token||vào|ra|Quota thấp|Còn ít|Dồi dào|Làm gì tiếp theo
       if (isFn(G.requestAnimationFrame)) heatTipRaf ||= G.requestAnimationFrame(flushHeatTip);
       else flushHeatTip();
     };
-    const parkPanelSeat = () => { hideHeatTip(); panelSeat?.parentElement?.removeChild(panelSeat); };
+    const parkPanelSeat = () => { hideHeatTip(); expApi?.cancelPanelAnim?.(panelEl, getWin()); panelSeat?.parentElement?.removeChild(panelSeat); };
     const unmountPanelSeat = () => { if (deferredUsageTimer) deferredUsageTimer = (cT(deferredUsageTimer), 0); parkPanelSeat(); panelSeat = panelEl = panelBody = heatTipEl = null; lastPanelRenderKey = ''; };
     const ensurePanelSeat = () => {
       if (getHomeLayout() !== 'studio') { unmountPanelSeat(); return null; }
-      const d = getDoc(), st = d?.head && d.getElementById(STUDIO_STYLE_ID);
-      if (d?.head && (!st || st.textContent !== STUDIO_EXTRA_CSS)) runGuardedMut(() => { if (st) st.textContent = STUDIO_EXTRA_CSS; else { const s = mk('style', '', STUDIO_EXTRA_CSS, { 'data-ag-owned': '1' }); s.id = STUDIO_STYLE_ID; ap(d.head, s); } });
+      const d = getDoc(), st = d?.head && d.getElementById(STUDIO_STYLE_ID), css = STUDIO_EXTRA_CSS + (expApi?.EXPAND_CSS || '');
+      if (d?.head && (!st || st.textContent !== css)) runGuardedMut(() => { if (st) st.textContent = css; else { const s = mk('style', '', css, { 'data-ag-owned': '1' }); s.id = STUDIO_STYLE_ID; ap(d.head, s); } });
       const home = d?.querySelector('.agy-home');
       if (!home) { parkPanelSeat(); return null; }
       const greeting = home.querySelector('[data-testid="home-greeting"]');
       if (!greeting?.parentElement) return null;
       if (!panelBody) { panelSeat = markNoTr(dv(HC + 'panel-seat', { 'data-ag-owned': '1' })); panelEl = mk('section', HC + 'panel'); panelBody = dv(HC + 'panel-body'); ap(panelSeat, panelEl); }
+      expApi?.syncExpandedAttrs?.(panelSeat, panelEl, isExpanded);
       if (panelBody.parentElement !== panelEl) ap(panelEl, panelBody);
       if (!panelSeat.isConnected || panelSeat.parentElement !== greeting.parentElement || panelSeat.previousSibling !== greeting) greeting.parentElement.insertBefore(panelSeat, greeting.nextSibling);
       return panelBody;
     };
 
     const dAct = (k, v, on) => (on ? { [k]: v, 'data-active': '' } : { [k]: v });
+    const syncQuotaNow = () => { const now = Date.now(); if (quotaPending || inCooldown(lastManualRefreshAt, 5000, now)) return; lastManualRefreshAt = lastQuotaTabTriggerAt = now; void refreshLiveTelemetrySnapshot(true); };
+    const warmQuotaSnap = () => { if ((!liveQuotaSnap || isDegradedQuota(liveQuotaSnap)) && !inCooldown(lastQuotaTabTriggerAt, 20000)) { lastQuotaTabTriggerAt = Date.now(); void refreshLiveTelemetrySnapshot(false, { quotaRefresh: true, ignoreFailCooldown: true }); } };
 
     const renderQuotasView = (panel, lang, ui) => {
       const fmtTok = usageCore.formatCompactTokens, qWin = usageCore.quotaWindows, wrap = dv(QC + 'wrap', isDegradedQuota(liveQuotaSnap) ? { 'data-quota-stale': '1' } : null);
-      const refreshBtn = bt(QC + 'refresh', quotaPending ? ui.thinkingEllipsis || 'Loading…' : ui.refreshBtnTitle || 'Refresh', () => {
-        const now = Date.now();
-        if (quotaPending || inCooldown(lastManualRefreshAt, 5000, now)) return;
-        lastManualRefreshAt = lastQuotaTabTriggerAt = now;
-        void refreshLiveTelemetrySnapshot(true);
-      });
+      const refreshBtn = bt(QC + 'refresh', quotaPending ? ui.thinkingEllipsis || 'Loading…' : ui.refreshBtnTitle || 'Refresh', syncQuotaNow);
       refreshBtn.disabled = !!quotaPending;
       ap(wrap, ap(dv(QC + 'toolbar'), sp('', ui.quotaPoolsTitle || 'Model Quota Pools Remaining'), refreshBtn));
       const groups = (liveQuotaSnap?.groups || []).filter((g) => g && (!qWin || qWin(g).length > 0));
@@ -550,13 +552,13 @@ vi|subagent|token||vào|ra|Quota thấp|Còn ít|Dồi dào|Làm gì tiếp theo
       const data = cachedAggData, dm = data.model || '—', wsList = Array.isArray(data.workspaces) ? data.workspaces : [];
       if (activeWorkspace !== 'all' && wsList.length && !wsList.some((w) => w.id === activeWorkspace)) { activeWorkspace = 'all'; return renderHomePanel(true); }
       const isQuotasTab = activeTab === 'quotas', arch = toNum(data.archivedSessions), hasArch = !!(data.hasArchived || arch > 0);
-      const renderKey = [curScope, lang, ui.tabOverview || '', ui.homeScopeAll || '', activeTab, activeRange, activeWorkspace, +includeArchived, +hasArch, +modelsExpanded, +skeleton, isQuotasTab ? `${+!!quotaPending}:${quotaEpoch}` : 0, usageRecords.size, data.sessions, arch, data.calls, data.tokens, data.subagentTokens || 0, data.cacheHitRate?.toFixed(3) ?? '-', data.activeDays, dm].join('|');
+      const renderKey = [curScope, lang, ui.tabOverview || '', ui.homeScopeAll || '', activeTab, activeRange, activeWorkspace, +includeArchived, +hasArch, +modelsExpanded, +isExpanded, +skeleton, needsQuotaUi() ? `${+!!quotaPending}:${quotaEpoch}` : 0, usageRecords.size, data.sessions, arch, data.calls, data.tokens, data.subagentTokens || 0, data.cacheHitRate?.toFixed(3) ?? '-', data.activeDays, dm].join('|');
       if (!force && renderKey === lastPanelRenderKey && panel.childElementCount > 0) return;
       lastPanelRenderKey = renderKey;
 
       const d = getDoc(), ae = d?.activeElement;
       let focusSel = '';
-      if (ae && panel.contains?.(ae)) for (const a of ['data-ag-scope-toggle', 'data-tab', 'data-range', 'data-ag-cs-ws-filter', 'data-ag-cs-open-settings']) { const v = ae.getAttribute?.(a); if (v != null) { focusSel = a === 'data-ag-scope-toggle' || a === 'data-ag-cs-open-settings' ? `[${a}]` : `[${a}="${v}"]`; break; } }
+      if (ae && panel.contains?.(ae)) for (const a of ['data-ag-hs-expand', 'data-ag-scope-toggle', 'data-tab', 'data-range', 'data-ag-cs-ws-filter', 'data-ag-cs-open-settings']) { const v = ae.getAttribute?.(a); if (v != null) { focusSel = a.startsWith('data-ag-') && a !== 'data-ag-cs-ws-filter' ? `[${a}]` : `[${a}="${v}"]`; break; } }
 
       const openPrismSettings = () => {
         const w = getWin();
@@ -588,7 +590,7 @@ vi|subagent|token||vào|ra|Quota thấp|Còn ít|Dồi dào|Làm gì tiếp theo
           const sel = activeTab === id;
           ap(tabs, bt(HC + 'tab', ui[k] || fbT, () => {
             activeTab = id;
-            if (id === 'quotas' && (!liveQuotaSnap || isDegradedQuota(liveQuotaSnap)) && !inCooldown(lastQuotaTabTriggerAt, 20000)) { lastQuotaTabTriggerAt = Date.now(); void refreshLiveTelemetrySnapshot(false, { quotaRefresh: true, ignoreFailCooldown: true }); }
+            if (id === 'quotas') warmQuotaSnap();
             renderHomePanel();
           }, { ...dAct('data-tab', id, sel), role: 'tab', 'aria-selected': String(sel), tabindex: sel ? '0' : '-1' }));
         }
@@ -606,7 +608,7 @@ vi|subagent|token||vào|ra|Quota thấp|Còn ít|Dồi dào|Làm gì tiếp theo
         const scopeLabel = formatScopeBadge(curScope);
         if (scopeLabel) { const badge = markNoTr(sp('ag-cs-home-scope-badge', scopeLabel, { 'data-scope': curScope, 'data-scope-kind': curScope.startsWith('ssh:') ? 'ssh' : 'remote' })); badge.title = scopeLabel; ap(headLeft, badge); }
 
-        const scL = 'homeScopeAll,homeScopeActive,homeScopeActiveCount,homeScopeArchivedCount,homeLocalOnlyTag,homeLocalScopeNote'.split(',').map((k, i) => ui[k] || fb[11 + i]);
+        const scL = 'homeScopeAll,homeScopeActive,homeScopeActiveCount,homeScopeArchivedCount,homeLocalOnlyTag,homeLocalScopeNote,homeScopeHistoryNote'.split(',').map((k, i) => ui[k] || fb[11 + i]);
         const headRight = dv(HC + 'head-right');
         if (!isQuotasTab) {
           if (wsList.length) {
@@ -621,7 +623,7 @@ vi|subagent|token||vào|ra|Quota thấp|Còn ít|Dồi dào|Làm gì tiếp theo
           if (!skeleton && (hasArch || !includeArchived)) {
             const tTip = `${scL[0]} / ${scL[1]}`, sv = isFn(d?.createElementNS) ? ap(mkSv(d, 'svg', ['viewBox', '0 0 24 24', 'aria-hidden', 'true', 'focusable', 'false']), mkSv(d, 'path', ['d', 'M7 10h14l-4-4m0 8H3l4 4'])) : null;
             const tg = ap(bt('ag-cs-hs-tg', '', () => { includeArchived = !includeArchived; try { getLs()?.setItem(scopePrefKey, includeArchived ? 'all' : 'active'); } catch {} cachedAggKey = ''; renderHomePanel(true); }, { 'data-ag-scope-toggle': includeArchived ? 'all' : 'active', 'aria-pressed': String(!includeArchived), 'aria-label': tTip }), sv, sp('', includeArchived ? scL[0] : scL[1]));
-            tg.title = tTip;
+            tg.title = scL[6] ? `${tTip} · ${scL[6]}` : tTip;
             ap(headRight, tg);
           }
           const ranges = dv(HC + 'ranges', { role: 'group', 'aria-label': lang === 'vi' ? 'Khoảng thời gian' : 'Time range' });
@@ -630,6 +632,14 @@ vi|subagent|token||vào|ra|Quota thấp|Còn ít|Dồi dào|Làm gì tiếp theo
             ap(ranges, bt(HC + 'range', usageCore.homeRangeLabel?.(r, lang) || r.labelEn, () => { activeRange = r.id; renderHomePanel(); }, { ...dAct('data-range', r.id, on), 'aria-pressed': String(on) }));
           }
           ap(headRight, ranges);
+        }
+        if (expApi) {
+          ap(headRight, expApi.createExpandToggleButton(d, isExpanded, lang, () => {
+            isExpanded = !isExpanded;
+            expApi.writeExpandedPref(getLs(), isExpanded);
+            if (isExpanded) warmQuotaSnap();
+            expApi.animatePanelToggle(panelEl, isExpanded, () => { expApi.syncExpandedAttrs(panelSeat, panelEl, isExpanded); renderHomePanel(true); }, d, getWin());
+          }));
         }
         const setLbl = lang === 'vi' ? 'Mở cài đặt AGY Prism Studio' : 'Open AGY Prism Studio Settings';
         const gSv = isFn(d?.createElementNS) ? ap(mkSv(d, 'svg', ['viewBox', '0 0 24 24', 'aria-hidden', 'true', 'focusable', 'false']), mkSv(d, 'circle', ['cx', '12', 'cy', '12', 'r', '3']), mkSv(d, 'path', ['d', 'M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09c-.66 0-1.25.4-1.51 1Z'])) : null;
@@ -640,17 +650,18 @@ vi|subagent|token||vào|ra|Quota thấp|Còn ít|Dồi dào|Làm gì tiếp theo
         if (isQuotasTab) return renderQuotasView(panel, lang, ui);
 
         const makeLocalNote = () => dv(HC + 'local-note', scL[5], { 'data-local-scope-note': '1' });
-        const ac = fmtCnt(toNum(data.activeSessions)), ar = fmtCnt(arch), sS = arch > 0 ? `${scL[2]} ${ac} · ${scL[3]} ${ar}` : !includeArchived ? scL[1] : '', stC = HC + 'stat', skA = skeleton ? { 'data-skeleton': '' } : null, fmt = usageCore.homeShortDateFormat(lang);
+        const ac = fmtCnt(toNum(data.activeSessions)), ar = fmtCnt(arch), arSplit = arch > 0 ? `${scL[2]} ${ac} · ${scL[3]} ${ar}` : '', sS = arSplit || (!includeArchived ? scL[1] : ''), stC = HC + 'stat', skA = skeleton ? { 'data-skeleton': '' } : null, fmt = usageCore.homeShortDateFormat(lang);
         if (activeTab === 'overview') {
           const stats = dv(stC + 's'), cacheVal = isFin(data.cacheHitRate) ? usageCore.fmtPct(data.cacheHitRate * 100, 1) : '—';
           const cacheTitle = isFin(data.cacheHitRate) ? `${ui.cacheRead || 'Cache'}: ${fmtTok(data.cacheReadTokens || 0)} / ${fmtTok(data.totalInput || 0)}${data.peakHour ? ` · ${data.peakHour}` : ''}` : data.peakHour || '—';
           const subTok = toNum(data.subagentTokens), subSes = toNum(data.subagentSessions), subPct = data.tokens > 0 && subTok > 0 ? Math.round((subTok / data.tokens) * 100) : 0;
           const uL = 'subagentsUnit,tokenUnit,swarmBadge'.split(',').map((k, i) => ui[k] || fb[i]);
           const swarmSub = subTok > 0 ? (isFn(ui.swarmSplitSub) ? ui.swarmSplitSub(100 - subPct, subPct) : `Main ${100 - subPct}% · ${uL[2]} ${subPct}%`) : '';
-          const sT = `${data.sessions}${subSes > 0 ? ` + ${subSes} ${uL[0]}` : ''}${arch > 0 ? ` (${scL[2]} ${ac} · ${scL[3]} ${ar})` : ''}`;
+          const sT = `${data.sessions}${subSes > 0 ? ` + ${subSes} ${uL[0]}` : ''}${arSplit ? ` (${arSplit})` : ''}`;
+          const sTip = arch > 0 && scL[6] ? `${sT} · ${scL[6]}` : sT;
 
           for (const [k, lb, vt, tt, stx] of [
-            ['sessions', ui.kpiSessions || 'Sessions', fmtCnt(data.sessions), sT, sS],
+            ['sessions', ui.kpiSessions || 'Sessions', fmtCnt(data.sessions), sTip, sS],
             ['calls', ui.kpiCalls || 'Messages', fmtCnt(data.calls), data.calls],
             ['tokens', ui.kpiTokens || 'Total tokens', fmtTok(data.tokens), `${fmtCnt(data.tokens)} ${uL[1]}${swarmSub ? ` (${swarmSub})` : ''} · ${scL[5]}`, swarmSub || scL[4]],
             ['days', ui.kpiDays || 'Active days', fmtCnt(data.activeDays), data.activeDays],
@@ -661,7 +672,6 @@ vi|subagent|token||vào|ra|Quota thấp|Còn ít|Dồi dào|Làm gì tiếp theo
             if (!skeleton) { val.title = tt; if (sEl) sEl.title = tt; }
             ap(stats, ap(cell, sp(stC + '-label', lb), val, sEl));
           }
-          ap(panel, stats);
 
           const heat = dv(HC + 'heat', { ...skA, 'data-local-only': '1', 'aria-label': scL[5] }), heatFrag = isFn(d?.createDocumentFragment) ? d.createDocumentFragment() : heat;
           for (const c of data.grid.cells) {
@@ -672,7 +682,16 @@ vi|subagent|token||vào|ra|Quota thấp|Còn ít|Dồi dào|Làm gì tiếp theo
           ap(heat, heatTipEl = markNoTr(sp(HC + 'heat-hint', { 'aria-hidden': 'true' })));
           heat.addEventListener('mouseover', (ev) => { const t = ev.target?.closest?.('.' + HC + 'heat-cell'); if (t) showHeatTip(t, heat); });
           heat.addEventListener('mouseleave', hideHeatTip);
-          ap(panel, heat, data.funBook ? sp(HC + 'fun', data.funBook) : null, makeLocalNote());
+          const funEl = data.funBook ? sp(HC + 'fun', data.funBook) : null, noteEl = makeLocalNote();
+          if (isExpanded && expApi) {
+            expApi.renderExpandedOverview({
+              panel, doc: d, mainNodes: [stats, heat, funEl, noteEl], lang, ui, fb, liveQuotaSnap, quotaPending, usageCore,
+              onSyncQuota: syncQuotaNow,
+              onInspectQuotas: () => { activeTab = 'quotas'; warmQuotaSnap(); renderHomePanel(); },
+            });
+            return;
+          }
+          ap(panel, stats, heat, funEl, noteEl);
         } else {
           const models = data.models || [], emptyMsg = ui.noModelUsage || 'No model usage data yet';
           if (!models.length) return ap(panel, dv(HC + 'models-empty', !includeArchived && arch > 0 ? `${emptyMsg} (${scL[3]} ${ar})` : emptyMsg), makeLocalNote());

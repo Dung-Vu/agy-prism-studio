@@ -3,7 +3,7 @@
 // Task-scoped usage only. Request identities are hashed in memory and are never
 // included in persisted task summaries; speed and context stay conversation-local.
 import {createHash} from 'node:crypto';
-import {tokenCount,trajectoryMetrics} from './metrics.mjs';
+import {tokenCount,resolveInputTokens,trajectoryMetrics} from './metrics.mjs';
 
 const HASH=/^[a-f0-9]{64}$/;
 const fields=['inputTokens','cacheReadTokens','cacheWriteTokens','outputTokens'];
@@ -70,7 +70,7 @@ export function taskRecords(raw,conversationId){
     // Match trajectoryMetrics request presence. A malformed but present usage
     // container is an unknown request, not evidence that no request occurred.
     const chat=g?.chatModel,u=chat?.usage;if(!u)continue;
-    const input=tokenCount(u.inputTokens);
+    const input=resolveInputTokens(u);
     const planners=(Array.isArray(g.stepIndices)?g.stepIndices:[]).map(i=>Number.isInteger(i)&&i>=0?steps[i]:null).filter(s=>/PLANNER_RESPONSE/.test(String(s?.type||'')));
     const times=planners.map(s=>stamp(s.metadata?.createdAt)).filter(t=>t!==null);
     const at=stamp(chat.chatStartMetadata?.createdAt)??(times.length?Math.min(...times):null);

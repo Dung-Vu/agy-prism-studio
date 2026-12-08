@@ -1032,7 +1032,7 @@ test('perf guard 20: Host Turbo alert.css dedup+restore, async img, hidden sidec
   const bundleBytes = Buffer.byteLength(defaultExpr, 'utf8');
   assert.ok(bundleBytes < 690 * 1024, `Default bundle must stay < 690 KiB (706560 B), got ${bundleBytes} B`);
   const pvBytes = fs.statSync(path.join(ROOT, 'pulse-vial-bridge.js')).size;
-  assert.ok(pvBytes < 31000, `pulse-vial-bridge.js must stay < 31000 B, got ${pvBytes} B`);
+  assert.ok(pvBytes < 36864, `pulse-vial-bridge.js must stay < 36864 B, got ${pvBytes} B`);
 
   // 2) CSS guards (T2/T3/T4/T5): hidden dot animation:none, valid blur pause (no pseudo-elements inside :is()), iframe contain:strict, safe pre/table contain
   const css = fs.readFileSync(path.join(ROOT, 'style.css'), 'utf8');

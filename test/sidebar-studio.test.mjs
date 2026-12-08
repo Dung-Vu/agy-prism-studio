@@ -2824,8 +2824,14 @@ test('v2 sidebar-client enforces web-like Knowledge/Spark MCP+hooks+tools isolat
           currentView: '/',
           chatDraft: { kind: 'knowledge', folderId: null, sparkProjectId: null },
           assignments: {
-            'chat-know-1': { mode: 'chat', placement: { kind: 'knowledge', folderId: null }, continuation: 'ready' },
+            'chat-know-1': { mode: 'chat', placement: { kind: 'knowledge', folderId: null }, continuation: 'ready', instructionSnapshot: 'Frozen Pure persona' },
             'chat-spark-1': { mode: 'chat', placement: { kind: 'spark', sparkProjectId: 'sp1' }, continuation: 'ready' },
+          },
+          prefs: {
+            chatPolicy: {
+              pure: { instructionsEnabled: true, instructions: 'New Pure persona' },
+              spark: { instructionsEnabled: true, instructions: 'New Spark persona' },
+            },
           },
           knowledgeFolders: [],
           sparkProjects: [],
@@ -2858,6 +2864,10 @@ test('v2 sidebar-client enforces web-like Knowledge/Spark MCP+hooks+tools isolat
   assert.equal(startCalls[0].customAgentSpec.config.case, 'customAgent');
   assert.equal(startCalls[0].customAgentSpec.config.value.excludeDefaultComponents, true);
   assert.ok(startCalls[0].customAgentSpec.config.value.toolNames.includes('search_web'));
+  const identity = (config) => config.systemPromptSections.find((section) => section.title === 'identity').content;
+  assert.match(identity(startCalls[0].customAgentSpec.config.value), /^Persona and tone[^\n]*\nNew Pure persona\n\n/);
+  await win.__agPrismSidebarHostOps.deliverFirstMessage({ idempotencyKey: 'iso-k1:s', cascadeId: resv.cascadeId, kind: 'knowledge', message: 'Hi' });
+  assert.equal(identity(rawSendCalls[0].cascadeConfig.plannerConfig.plannerTypeConfig.value), identity(startCalls[0].customAgentSpec.config.value));
   assert.ok(!startCalls[0].customAgentSpec.config.value.toolNames.includes('write_file'));
   assert.equal(startCalls[0].customAgentSpec.customizationConfig.enableJsonHooks, false);
   assert.equal(startCalls[0].customAgentSpec.cascadeConfig.plannerConfig.customizationDiscoveryConfig.hooks.inheritUser, false);
@@ -2881,6 +2891,8 @@ test('v2 sidebar-client enforces web-like Knowledge/Spark MCP+hooks+tools isolat
   assert.equal(patchedKnow.cascadeConfig.plannerConfig.planModel, 1528);
   assert.equal(patchedKnow.cascadeConfig.plannerConfig.plannerTypeConfig.case, 'customAgent');
   assert.equal(patchedKnow.cascadeConfig.plannerConfig.plannerTypeConfig.value.excludeDefaultComponents, true);
+  assert.match(identity(patchedKnow.cascadeConfig.plannerConfig.plannerTypeConfig.value), /\nFrozen Pure persona\n\n/);
+  assert.doesNotMatch(identity(patchedKnow.cascadeConfig.plannerConfig.plannerTypeConfig.value), /New Pure persona/);
   assert.equal(patchedKnow.cascadeConfig.plannerConfig.toolConfig.mcp.forceDisable, true);
   assert.equal(patchedKnow.cascadeConfig.plannerConfig.toolConfig.writeToFile.forceDisable, true);
   assert.equal(patchedKnow.cascadeConfig.plannerConfig.customizationDiscoveryConfig.hooks.inheritUser, false);
@@ -2890,12 +2902,20 @@ test('v2 sidebar-client enforces web-like Knowledge/Spark MCP+hooks+tools isolat
     cascadeConfig: { plannerConfig: { planModel: 1532 } },
   });
   const patchedSpark = wrapperSendCalls[2];
+  assert.doesNotMatch(identity(patchedSpark.cascadeConfig.plannerConfig.plannerTypeConfig.value), /New Spark persona/);
   assert.equal(patchedSpark.cascadeConfig.plannerConfig.toolConfig.mcp.forceDisable, true);
   assert.equal(patchedSpark.cascadeConfig.plannerConfig.toolConfig.invokeSubagent.enabled, false);
   assert.equal(patchedSpark.cascadeConfig.plannerConfig.toolConfig.writeToFile.forceDisable, false, 'Spark keeps controlled file writing by default');
   assert.equal(patchedSpark.cascadeConfig.plannerConfig.toolConfig.schedule.enabled, true, 'Spark enables schedule tool by default');
   assert.equal(patchedSpark.cascadeConfig.plannerConfig.toolConfig.runCommand.forceDisable, undefined, 'Spark sets runCommand approval to OFF without forceDisable');
   assert.equal(patchedSpark.cascadeConfig.plannerConfig.toolConfig.runCommand.autoCommandConfig.autoExecutionPolicy, 1);
+
+  rootEl.__reactFiber$iso.sibling.sibling.memoizedProps.value.core.conversationService = {
+    reserveConversation: async ({ customInstructions }) => ({ cascadeId: customInstructions === 'New Spark persona' ? 'conv-spark' : '' }),
+    sendMessage: async ({ cascadeId, customInstructions }) => ({ cascadeId, status: customInstructions === 'New Spark persona' ? 'delivered' : 'not-received' }),
+  };
+  assert.equal((await win.__agPrismSidebarHostOps.reserveSession({ kind: 'spark', idempotencyKey: 'iso-spark:r' })).cascadeId, 'conv-spark');
+  assert.equal((await win.__agPrismSidebarHostOps.deliverFirstMessage({ kind: 'spark', idempotencyKey: 'iso-spark:s', cascadeId: 'conv-spark' })).status, 'delivered');
 
   // 3) destroy() cleanly uninstalls send guard
   const origFnBeforeDestroy = fakeLsWrapper.sendUserCascadeMessage;
@@ -2911,6 +2931,7 @@ test('prefs.chatPolicy persists Pure/Spark whitelist toggles atomically with san
 
   // Default policy fields are populated automatically
   const initialPolicy = svc.getSnapshot().prefs.chatPolicy;
+  const expectedInstructions = 'A\nB\n\t' + '😀'.repeat(3997) + 'Z';
   assert.equal(initialPolicy.pure.webSearch, true);
   assert.equal(initialPolicy.pure.zeroTools, false);
   assert.deepEqual(initialPolicy.pure.allowedPlugins, []);
@@ -2924,9 +2945,12 @@ test('prefs.chatPolicy persists Pure/Spark whitelist toggles atomically with san
       chatPolicy: {
         pure: {
           zeroTools: false,
+          instructionsEnabled: true,
+          instructions: 'A\r\nB\r\t\x00\x08\x0b\x0c\x1f\x7f' + '😀'.repeat(3997) + 'Zextra',
           allowedPlugins: ['companion-pack', 'COMPANION-PACK', 'bad\nname', '   '],
           allowedMcps: ['docs-mcp'],
         },
+        spark: { instructionsEnabled: false, instructions: 'Spark persona' },
         showTelemetryAboveComposer: false,
       },
     },
@@ -2936,6 +2960,18 @@ test('prefs.chatPolicy persists Pure/Spark whitelist toggles atomically with san
   assert.deepEqual(res1.snapshot.prefs.chatPolicy.pure.allowedMcps, ['docs-mcp']);
   assert.equal(res1.snapshot.prefs.chatPolicy.spark.schedule, true, 'Updating Pure must not affect existing Spark settings');
   assert.equal(res1.snapshot.prefs.chatPolicy.showTelemetryAboveComposer, false);
+  assert.equal(res1.snapshot.prefs.chatPolicy.pure.instructions, expectedInstructions);
+  assert.equal(expectedInstructions.length, 8000);
+  await svc.handleRpcAction('switch-mode', { to: 'chat' });
+  const first = await svc.handleRpcAction('send-chat-first', { message: 'Pure persona test' });
+  assert.equal(first.ok, true);
+  const cid = first.result.cascadeId;
+  assert.equal(first.snapshot.assignments[cid].instructionSnapshot, expectedInstructions);
+  const disabled = await svc.handleRpcAction('set-prefs', { patch: { chatPolicy: { pure: { instructionsEnabled: false }, spark: { instructionsEnabled: true } } } });
+  assert.equal(disabled.snapshot.prefs.chatPolicy.pure.instructions, expectedInstructions);
+  const folder = await svc.handleRpcAction('create-knowledge-folder', { name: 'Persona tests' });
+  const moved = await svc.handleRpcAction('move-chat-session', { cascadeId: cid, folderId: folder.result.folder.id });
+  assert.equal(moved.snapshot.assignments[cid].instructionSnapshot, expectedInstructions);
 
   // Persistence survives restart with 0 global permission writes
   await svc.dispose();
@@ -2944,6 +2980,17 @@ test('prefs.chatPolicy persists Pure/Spark whitelist toggles atomically with san
   assert.deepEqual(reopened.getSnapshot().prefs.chatPolicy.pure.allowedPlugins, ['companion-pack']);
   assert.deepEqual(reopened.getSnapshot().prefs.chatPolicy.pure.allowedMcps, ['docs-mcp']);
   assert.equal(reopened.getSnapshot().prefs.chatPolicy.showTelemetryAboveComposer, false);
+  const persisted = reopened.getSnapshot();
+  assert.equal(persisted.prefs.chatPolicy.pure.instructionsEnabled, false);
+  assert.equal(persisted.prefs.chatPolicy.pure.instructions, expectedInstructions);
+  assert.equal(persisted.prefs.chatPolicy.spark.instructionsEnabled, true);
+  assert.equal(persisted.prefs.chatPolicy.spark.instructions, 'Spark persona');
+  const reset = await reopened.handleRpcAction('set-prefs', { patch: { chatPolicy: sanitizeChatPolicy() } });
+  for (const mode of ['pure', 'spark']) {
+    assert.equal(reset.snapshot.prefs.chatPolicy[mode].instructionsEnabled, false);
+    assert.equal(reset.snapshot.prefs.chatPolicy[mode].instructions, '');
+  }
+  assert.equal(reset.snapshot.assignments[cid].instructionSnapshot, expectedInstructions);
   assert.equal(reopened.getPermissionAudit().globalPermissionWrites, 0);
 });
 
@@ -4428,14 +4475,14 @@ test('sidebar-client-modals.js: all 6 modal/export workflows (policy Reset/Save,
   let modalClosedCount = 0;
 
   const DEFAULT_CHAT_POLICY = {
-    pure: { webSearch: true, imageAndFiles: true, keepUserRules: true, zeroTools: false, allowedPlugins: [], allowedMcps: [] },
-    spark: { fileAccess: true, schedule: false, webSearch: true, imageAndFiles: true, keepUserRules: true, sandbox: false, allowedPlugins: [], allowedMcps: [] },
+    pure: { webSearch: true, imageAndFiles: true, keepUserRules: true, zeroTools: false, instructionsEnabled: false, instructions: '', allowedPlugins: [], allowedMcps: [] },
+    spark: { fileAccess: true, schedule: false, webSearch: true, imageAndFiles: true, keepUserRules: true, sandbox: false, instructionsEnabled: false, instructions: '', allowedPlugins: [], allowedMcps: [] },
     showTelemetryAboveComposer: true,
     showStarterChips: true,
   };
   let curPolicy = {
-    pure: { webSearch: false, imageAndFiles: false, keepUserRules: false, zeroTools: true, allowedPlugins: ['p1'], allowedMcps: ['m1'] },
-    spark: { fileAccess: false, schedule: true, webSearch: false, imageAndFiles: false, keepUserRules: false, sandbox: true, allowedPlugins: ['p1'], allowedMcps: ['m1'] },
+    pure: { webSearch: false, imageAndFiles: false, keepUserRules: false, zeroTools: true, instructionsEnabled: true, instructions: 'Keep Pure concise', allowedPlugins: ['p1'], allowedMcps: ['m1'] },
+    spark: { fileAccess: false, schedule: true, webSearch: false, imageAndFiles: false, keepUserRules: false, sandbox: true, instructionsEnabled: false, instructions: 'Spark draft', allowedPlugins: ['p1'], allowedMcps: ['m1'] },
     showTelemetryAboveComposer: false,
     showStarterChips: false,
   };
@@ -4474,9 +4521,13 @@ test('sidebar-client-modals.js: all 6 modal/export workflows (policy Reset/Save,
     syncChatComposerChrome: () => { syncChromeCalls += 1; },
   });
 
-  // 1) openChatPolicyModal: tab switch, Reset to Default (DEFAULT_CHAT_POLICY), and Save RPC
+  // 1) openChatPolicyModal: tab switch, custom instructions textarea + toggle + reset + Save RPC
   modals.openChatPolicyModal('pure');
   assert.ok(activeModal, 'openChatPolicyModal must mount modal box');
+  const pureTextarea = activeModal.querySelectorAll('textarea')[0];
+  assert.ok(pureTextarea, 'openChatPolicyModal must render custom instructions textarea');
+  assert.equal(pureTextarea.value, 'Keep Pure concise');
+  assert.equal(pureTextarea.disabled, false);
   const policyBtns = activeModal.querySelectorAll('.ag-prism-modal-btn');
   const resetBtn = policyBtns.find((b) => b.textContent === 'resetDefault');
   const savePolicyBtn = policyBtns.find((b) => b.textContent === 'saveAndApply');
@@ -4484,6 +4535,9 @@ test('sidebar-client-modals.js: all 6 modal/export workflows (policy Reset/Save,
   assert.equal(tabs.length, 2);
   await tabs[1].click(); // switch to spark tab
   assert.equal(tabs[1].getAttribute('data-active'), '1');
+  const sparkTextarea = activeModal.querySelectorAll('textarea')[0];
+  assert.equal(sparkTextarea.value, 'Spark draft');
+  assert.equal(sparkTextarea.disabled, true);
   await resetBtn.click(); // P0-2 regression: must use DEFAULT_CHAT_POLICY without ReferenceError
   await savePolicyBtn.click();
   assert.equal(rpcCalls[0].action, 'set-prefs');

@@ -579,10 +579,10 @@ test('P1-7 regression: extractTargetCodeHash extracts exact embedded targetHash 
   assert.equal(extractTargetCodeHash(fullPeriodic3d), m3d[1], 'extractTargetCodeHash must match full 3D periodicPicker targetHash');
 });
 
-test('Native CdpClient.cs & CdpClient.swift align 100% bidirectionally with all 53 keys in src/config/schema.cjs', () => {
+test('Native CdpClient.cs & CdpClient.swift align 100% bidirectionally with all 56 keys in src/config/schema.cjs', () => {
   const schema = cdp.CONFIG_SCHEMA;
   const allSchemaKeys = Object.keys(schema).sort();
-  assert.equal(allSchemaKeys.length, 53, 'CONFIG_SCHEMA expected 53 keys');
+  assert.equal(allSchemaKeys.length, 56, 'CONFIG_SCHEMA expected 56 keys');
 
   const canonicalLangs = [...schema.language.values];
   const autoOnOff = ['auto', 'on', 'off'];
@@ -717,7 +717,7 @@ test('Native CdpClient.cs & CdpClient.swift align 100% bidirectionally with all 
   );
 });
 
-test('settings-panel PRISM_SETTINGS_SCHEMA stays 100% in sync with all 41 user-facing keys in CONFIG_SCHEMA', () => {
+test('settings-panel PRISM_SETTINGS_SCHEMA stays 100% in sync with all 45 user-facing keys in CONFIG_SCHEMA', () => {
   const settingsPanel = require(path.join(ROOT, 'settings-panel.js'));
   const cfgSchema = cdp.CONFIG_SCHEMA;
   const panelSchema = settingsPanel.PRISM_SETTINGS_SCHEMA;
@@ -727,7 +727,6 @@ test('settings-panel PRISM_SETTINGS_SCHEMA stays 100% in sync with all 41 user-f
     'pollIntervalMs',
     'autoPromptCdpRelaunch',
     'autoRelaunchOnBareLaunch',
-    'inlineDiffModule',
     'wallpaperModule',
     'suggesterModule',
   ]);

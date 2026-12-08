@@ -240,7 +240,7 @@ const REMOVE_EXPRESSION = `(() => {
   delete globalThis.__agPrismSwarmI18n;
   delete globalThis.__agPrismSwarmI18nFactory;
   try { delete window.__agOctopathStageWebGL; delete globalThis.__agOctopathStageWebGL; delete window.__agOctopathTavernAtlas; delete globalThis.__agOctopathTavernAtlas; } catch {}
-  for (const k of ['__agPrismGuard', '__agCsChanUi', '__agPrismRippleEngine', '__agPrismRippleWorker', '__agCsRippleCore', '__agPrismHomeRippleHost', '__agPrismMascotFallbackArt', '__agPrismMascotCastingStage']) {
+  for (const k of ['__agPrismGuard', '__agCsChanUi', '__agPrismRippleEngine', '__agPrismRippleWorker', '__agCsRippleCore', '__agPrismHomeRippleHost', '__agPrismHomeExpand', '__agCsPulseCardLayout', '__agCsTelemetrySpeedCard', '__agPrismMascotFallbackArt', '__agPrismMascotCastingStage']) {
     try { delete window[k]; } catch {}
     try { delete globalThis[k]; } catch {}
   }

@@ -66,6 +66,9 @@ const CONFIG_SCHEMA = Object.freeze({
   targetFps: Object.freeze({ type: 'enum', values: Object.freeze(['60', '120', '180', 'native']), default: '180' }),
   telemetryModule: Object.freeze({ type: 'enum', values: AUTO_ON_OFF_VALUES, default: 'auto', coerceBoolToOnOff: true }),
   telemetryQuotaMode: Object.freeze({ type: 'enum', values: Object.freeze(['compact', 'both']), default: 'compact' }),
+  telemetryMetrics: Object.freeze({ type: 'string', default: '', maxLength: 160 }),
+  telemetrySpeedCard: Object.freeze({ type: 'boolean', default: false, stringBoolMode: 'strictOn' }),
+  telemetryCardOrder: Object.freeze({ type: 'string', default: '', maxLength: 160 }),
   effortSliderModule: Object.freeze({ type: 'enum', values: AUTO_ON_OFF_VALUES, default: 'auto', coerceBoolToOnOff: true }),
   effortMemory: Object.freeze({ type: 'enum', values: ON_OFF_VALUES, default: 'on', coerceBoolToOnOff: true }),
   periodicModelPicker: Object.freeze({ type: 'enum', values: Object.freeze(['standard', 'keyboard3d', 'off']), default: 'standard', legacyMap: Object.freeze({ on: 'standard', '2d': 'standard', '3d': 'keyboard3d', lowpower: 'standard' }) }),
@@ -93,7 +96,7 @@ const CONFIG_SCHEMA = Object.freeze({
   cornerStyle: Object.freeze({ type: 'enum', values: Object.freeze(['sharp', 'balanced', 'soft']), default: 'balanced' }),
   codeLigatures: Object.freeze({ type: 'boolean', default: false, stringBoolMode: 'strictOn' }),
   ambientIntensity: Object.freeze({ type: 'enum', values: Object.freeze(['0', '35', '70', '100']), default: '100' }),
-  darkAura: Object.freeze({ type: 'enum', values: Object.freeze(['subtle', 'balanced', 'vivid']), default: 'balanced' }),
+  darkAura: Object.freeze({ type: 'enum', values: Object.freeze(['subtle', 'balanced', 'vivid']), default: 'subtle' }),
   omniModule: Object.freeze({ type: 'enum', values: ON_OFF_VALUES, default: 'on', coerceBoolToOnOff: true }),
   linkTarget: Object.freeze({ type: 'enum', values: Object.freeze(['builtin', 'external']), default: 'builtin' }),
   sidebarStudio: Object.freeze({ type: 'enum', values: ON_OFF_VALUES, default: 'off', coerceBoolToOnOff: true }),
@@ -102,10 +105,10 @@ const CONFIG_SCHEMA = Object.freeze({
   compactThreshold: Object.freeze({ type: 'enum', values: Object.freeze(['off', '75', '80', '85', '90']), default: '80' }),
   composerDrafts: Object.freeze({ type: 'enum', values: ON_OFF_VALUES, default: 'off', coerceBoolToOnOff: true }),
   hostPerf: Object.freeze({ type: 'enum', values: ON_OFF_VALUES, default: 'on', coerceBoolToOnOff: true }),
+  inlineDiffModule: Object.freeze({ type: 'enum', values: ON_OFF_VALUES, default: 'on', coerceBoolToOnOff: true }),
   pollIntervalMs: Object.freeze({ type: 'integer', default: 2500, min: 500, max: 60000, inValidators: false }),
   autoPromptCdpRelaunch: Object.freeze({ type: 'boolean', optional: true, strictBoolean: true, inValidators: false }),
   autoRelaunchOnBareLaunch: Object.freeze({ type: 'boolean', optional: true, strictBoolean: true, inValidators: false }),
-  inlineDiffModule: Object.freeze({ type: 'enum', values: ON_OFF_VALUES, default: 'on', optional: true, inValidators: false, coerceBoolToOnOff: true }),
   wallpaperModule: Object.freeze({ type: 'enum', values: ON_OFF_VALUES, default: 'off', optional: true, inValidators: false, coerceBoolToOnOff: true }),
   suggesterModule: Object.freeze({ type: 'enum', values: ON_OFF_VALUES, default: 'off', optional: true, inValidators: false, coerceBoolToOnOff: true }),
 });
@@ -270,6 +273,19 @@ function reconcileConfigAliases(raw) {
   if (has('mascot') && typeof out.mascot === 'string') {
     const normMascot = normalizeMascotConfigValue(out.mascot);
     if (normMascot !== null) out.mascot = normMascot;
+  }
+
+  for (const listKey of ['telemetryMetrics', 'telemetryCardOrder']) {
+    if (has(listKey)) {
+      const maxLen = CONFIG_SCHEMA[listKey].maxLength || 160;
+      const rawVal = out[listKey];
+      const strVal = Array.isArray(rawVal)
+        ? rawVal.map((x) => String(x || '').trim().toLowerCase()).filter(Boolean).join(',')
+        : typeof rawVal === 'string'
+          ? rawVal
+          : '';
+      out[listKey] = strVal.replace(/[\0\r\n]/g, '').slice(0, maxLen);
+    }
   }
 
   if (rawPerfAuto) _autoPerfModeConfigs.add(out);

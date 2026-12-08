@@ -139,7 +139,7 @@
     accentTone: mkSp(['follow', 'cobalt', 'iris', 'amber', 'mono']),
     cornerStyle: mkSp(['sharp', 'balanced', 'soft'], 'balanced'),
     ambientIntensity: mkSp(['0', '35', '70', '100'], '100'),
-    darkAura: mkSp(['subtle', 'balanced', 'vivid'], 'balanced'),
+    darkAura: mkSp(['subtle', 'balanced', 'vivid'], 'subtle'),
     motionLevel: mkSp(['off', 'subtle', 'standard', 'ultra'], 'ultra'),
     performanceMode: mkSp(['balanced', 'performance', 'quality'], null, { auto: 'balanced', eco: 'performance' }),
     ignoreReducedMotion: S_F,
@@ -163,6 +163,9 @@
     projectPartitions: S_OFF,
     telemetryModule: S_AUTO,
     telemetryQuotaMode: mkSp(['compact', 'both']),
+    telemetryMetrics: O.freeze({ type: 'string', default: '', maxLength: 160 }),
+    telemetrySpeedCard: S_F,
+    telemetryCardOrder: O.freeze({ type: 'string', default: '', maxLength: 160 }),
     effortSliderModule: S_AUTO,
     effortMemory: S_ON,
     periodicModelPicker: mkSp(['standard', 'keyboard3d', 'off'], null, { on: 'standard', '2d': 'standard', '3d': 'keyboard3d', lowpower: 'standard', true: 'standard', false: 'off' }),
@@ -174,6 +177,7 @@
     compactThreshold: mkSp(['off', '75', '80', '85', '90'], '80'),
     composerDrafts: S_OFF,
     hostPerf: S_ON,
+    inlineDiffModule: S_ON,
   });
 
   const SCENE_PRESETS = O.freeze({
@@ -1814,12 +1818,38 @@
             return false;
           };
           const exportBtn = mkB('ag-cs-cfg-btn', U('cfgExportBtn', 'Export JSON'), 'data-ag-cs-cfg-action', 'export');
-          onClk(exportBtn, () => {
+          onClk(exportBtn, async () => {
             const lNow = getLang(), uNow = uiText(lNow), cur = {};
             for (const k of SCHEMA_KEYS) cur[k] = effVal(k, lNow);
             if (isPersistedAutoLang()) cur.language = 'auto';
             const win = getWin();
             const jsonStr = JSON.stringify(buildSanitizedConfigExport(cur, version), null, 2);
+            const copyClip = async () => {
+              try {
+                const clp = win?.navigator?.clipboard;
+                if (clp && isFn(clp.writeText)) return await clp.writeText(jsonStr).then(() => true, () => false);
+              } catch {}
+              return false;
+            };
+            const repoBridge = win?.__agPrismRepoBridge;
+            if (repoBridge && isFn(repoBridge.call)) {
+              try {
+                const res = await repoBridge.call({ action: 'export-config', settings: cur, version }, 6000);
+                if (res && res.ok && res.exportedPath) {
+                  const copied = await copyClip();
+                  const msg = lNow === 'vi'
+                    ? (copied ? `Đã lưu: ${res.exportedPath} (đã sao chép)` : `Đã lưu: ${res.exportedPath}`)
+                    : (copied ? `Saved: ${res.exportedPath} (copied)` : `Saved: ${res.exportedPath}`);
+                  setCfgStatus(msg, 'ok');
+                  return;
+                }
+                if (res && res.ok === false && res.code === 'config_write_failed') {
+                  setCfgStatus(lNow === 'vi' ? 'Xuất tệp cấu hình thất bại' : 'Config file export failed', 'err');
+                  return;
+                }
+              } catch {}
+            }
+            let downloaded = false;
             try {
               if (typeof Blob !== 'undefined' && typeof URL !== 'undefined' && isFn(URL.createObjectURL)) {
                 const url = URL.createObjectURL(new Blob([jsonStr], { type: 'application/json;charset=utf-8' }));
@@ -1828,11 +1858,11 @@
                 dl.download = `agy-prism-studio-settings-v${version}.json`;
                 dl.click?.();
                 setTimeout(() => URL.revokeObjectURL(url), 1500);
-              } else win?.navigator?.clipboard?.writeText?.(jsonStr)?.catch?.(() => {});
-            } catch {
-              win?.navigator?.clipboard?.writeText?.(jsonStr)?.catch?.(() => {});
-            }
-            setCfgStatus(uNow.cfgExportOk || 'OK', 'ok');
+                downloaded = true;
+              }
+            } catch {}
+            const copied = await copyClip();
+            setCfgStatus(downloaded || copied ? (uNow.cfgExportOk || 'OK') : (lNow === 'vi' ? 'Xuất cấu hình thất bại' : 'Config export failed'), downloaded || copied ? 'ok' : 'err');
           });
 
           const handleImportRaw = (rawText) => {

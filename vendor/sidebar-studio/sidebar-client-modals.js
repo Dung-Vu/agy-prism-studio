@@ -12,14 +12,18 @@
       const initPolicy = getEffectiveChatPolicy();
       const draft = {
         pure: {
+          instructionsEnabled: false,
+          instructions: '',
           ...initPolicy.pure,
-          allowedPlugins: initPolicy.pure.allowedPlugins.slice(),
-          allowedMcps: initPolicy.pure.allowedMcps.slice(),
+          allowedPlugins: (initPolicy.pure?.allowedPlugins || []).slice(),
+          allowedMcps: (initPolicy.pure?.allowedMcps || []).slice(),
         },
         spark: {
+          instructionsEnabled: false,
+          instructions: '',
           ...initPolicy.spark,
-          allowedPlugins: initPolicy.spark.allowedPlugins.slice(),
-          allowedMcps: initPolicy.spark.allowedMcps.slice(),
+          allowedPlugins: (initPolicy.spark?.allowedPlugins || []).slice(),
+          allowedMcps: (initPolicy.spark?.allowedMcps || []).slice(),
         },
         showTelemetryAboveComposer: initPolicy.showTelemetryAboveComposer,
         showStarterChips: initPolicy.showStarterChips,
@@ -49,7 +53,9 @@
         row.appendChild(sw);
         row.addEventListener('click', () => {
           if (disabled) return;
-          onToggle(!checked);
+          checked = !checked;
+          sw.setAttribute('data-checked', checked ? '1' : '0');
+          onToggle(checked);
         });
         return row;
       };
@@ -90,6 +96,12 @@
 
         const scrollBody = el('div', 'ag-prism-policy-scroll');
         box.appendChild(scrollBody);
+        const secPlugins = el('div', 'ag-prism-policy-sec');
+        const secMcp = el('div', 'ag-prism-policy-sec');
+        const isCurrentModal = () => {
+          const curModal = getActiveModal();
+          return Boolean(curModal && (curModal === box || box.parentElement === curModal));
+        };
 
         const renderBody = () => {
           pureTabBtn.setAttribute('data-active', activeTab === 'pure' ? '1' : '0');
@@ -194,7 +206,63 @@
           }
           scrollBody.appendChild(secCore);
 
-          const secPlugins = el('div', 'ag-prism-policy-sec');
+          const secInstr = el('div', 'ag-prism-policy-sec');
+          const instrTitle = T('polInstrTitle');
+          const instrHead = el('div', 'ag-prism-policy-sec-title', instrTitle);
+          const instrCount = el('span', 'ag-prism-policy-sec-cnt');
+          instrHead.appendChild(instrCount);
+          const instrInput = el('textarea', 'ag-prism-modal-input');
+          instrInput.rows = 4;
+          instrInput.maxLength = 8000;
+          instrInput.placeholder = T('polInstrPh');
+          instrInput.setAttribute('aria-label', instrTitle);
+          instrInput.value = cur.instructions || '';
+          const syncCount = () => { instrCount.textContent = `${instrInput.value.length} / 8000`; };
+          const syncEnabled = (enabled) => {
+            instrInput.disabled = !enabled;
+            if (enabled) instrInput.classList.remove('ag-prism-policy-instr-off');
+            else instrInput.classList.add('ag-prism-policy-instr-off');
+          };
+          syncCount();
+          syncEnabled(Boolean(cur.instructionsEnabled));
+          instrInput.addEventListener('input', () => { cur.instructions = instrInput.value; syncCount(); });
+          secInstr.appendChild(instrHead);
+          secInstr.appendChild(makeSwitchRow(T('polInstrEnable'), '', Boolean(cur.instructionsEnabled), (enabled) => {
+            cur.instructionsEnabled = enabled;
+            syncEnabled(enabled);
+          }));
+          secInstr.appendChild(instrInput);
+          scrollBody.appendChild(secInstr);
+          scrollBody.appendChild(secPlugins);
+          scrollBody.appendChild(secMcp);
+
+          const secUi = el('div', 'ag-prism-policy-sec');
+          secUi.appendChild(el('div', 'ag-prism-policy-sec-title', T('polUiSec')));
+          secUi.appendChild(
+            makeSwitchRow(
+              T('polTelLbl'),
+              T('polTelDesc'),
+              draft.showTelemetryAboveComposer,
+              (v) => { draft.showTelemetryAboveComposer = v; renderBody(); }
+            )
+          );
+          secUi.appendChild(
+            makeSwitchRow(
+              T('polChipsLbl'),
+              T('polChipsDesc'),
+              draft.showStarterChips,
+              (v) => { draft.showStarterChips = v; renderBody(); }
+            )
+          );
+          scrollBody.appendChild(secUi);
+          renderCatalog();
+        };
+
+        const renderCatalog = () => {
+          const cur = draft[activeTab];
+          const zeroLocked = activeTab === 'pure' && cur.zeroTools;
+          clearNode(secPlugins);
+          clearNode(secMcp);
           const pHead = el('div', 'ag-prism-policy-sec-title');
           pHead.appendChild(el('span', '', T('polPluginsHdr')));
           pHead.appendChild(
@@ -223,7 +291,7 @@
                   pSet.has(p.name.toLowerCase()),
                   (v) => {
                     cur.allowedPlugins = toggleInList(cur.allowedPlugins, p.name, v);
-                    renderBody();
+                    renderCatalog();
                   },
                   tags,
                   zeroLocked || p.disabled
@@ -231,9 +299,6 @@
               );
             }
           }
-          scrollBody.appendChild(secPlugins);
-
-          const secMcp = el('div', 'ag-prism-policy-sec');
           const mHead = el('div', 'ag-prism-policy-sec-title');
           mHead.appendChild(el('span', '', T('polMcpHdr')));
           mHead.appendChild(
@@ -257,7 +322,7 @@
                   mSet.has(m.serverName.toLowerCase()),
                   (v) => {
                     cur.allowedMcps = toggleInList(cur.allowedMcps, m.serverName, v);
-                    renderBody();
+                    renderCatalog();
                   },
                   tags,
                   zeroLocked
@@ -265,27 +330,6 @@
               );
             }
           }
-          scrollBody.appendChild(secMcp);
-
-          const secUi = el('div', 'ag-prism-policy-sec');
-          secUi.appendChild(el('div', 'ag-prism-policy-sec-title', T('polUiSec')));
-          secUi.appendChild(
-            makeSwitchRow(
-              T('polTelLbl'),
-              T('polTelDesc'),
-              draft.showTelemetryAboveComposer,
-              (v) => { draft.showTelemetryAboveComposer = v; renderBody(); }
-            )
-          );
-          secUi.appendChild(
-            makeSwitchRow(
-              T('polChipsLbl'),
-              T('polChipsDesc'),
-              draft.showStarterChips,
-              (v) => { draft.showStarterChips = v; renderBody(); }
-            )
-          );
-          scrollBody.appendChild(secUi);
         };
 
         pureTabBtn.addEventListener('click', () => { activeTab = 'pure'; renderBody(); });
@@ -311,11 +355,16 @@
         saveBtn.setAttribute('data-variant', 'primary');
         saveBtn.addEventListener('click', async () => {
           saveBtn.disabled = true;
-          const r = await callDaemonRpc('set-prefs', { patch: { chatPolicy: draft } });
-          close();
-          if (r && r.ok) {
+          try {
+            const r = await callDaemonRpc('set-prefs', { patch: { chatPolicy: draft } });
+            if (!r?.ok || !isCurrentModal()) return;
+            close();
             syncChatComposerChrome(false);
             showToast(T('savedToast'));
+          } catch {
+            // Keep the draft available after a transport failure.
+          } finally {
+            saveBtn.disabled = false;
           }
         });
         foot.appendChild(resetBtn);
@@ -326,7 +375,7 @@
         renderBody();
         void refreshHostCapabilities(true).then(() => {
           catalogLoading = false;
-          const curModal = getActiveModal(); if (curModal && curModal.isConnected) renderBody();
+          if (isCurrentModal()) renderCatalog();
         });
       });
     }
