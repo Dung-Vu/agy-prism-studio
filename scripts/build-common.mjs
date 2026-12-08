@@ -55,6 +55,7 @@ function createManifest() {
     wallpaperBinding: cdp.WALLPAPER_BINDING,
     suggesterBinding: cdp.SUGGESTER_BINDING,
     partitionsBinding: cdp.PARTITIONS_BINDING,
+    draftsBinding: cdp.DRAFTS_BINDING,
     parts: [...cdp.RUNTIME_PARTS],
     defaultConfig: cdp.DEFAULT_CONFIG,
     validators: VALIDATORS,
@@ -172,7 +173,7 @@ function collectOptionalInlineDiffTopEntries() { return collectRegistryChannelFi
 function collectOptionalWallpaperTopEntries() { return collectRegistryChannelFiles('wallpaper'); }
 function collectOptionalSuggesterTopEntries() { return collectRegistryChannelFiles('suggester'); }
 
-// Precompile static runtime fallback expressions (Ch13-Ch16, Ch18) from cdp.CHANNEL_REGISTRY into
+// Precompile static runtime fallback expressions (Ch13-Ch16, Ch18, Ch26) from cdp.CHANNEL_REGISTRY into
 // top-level runtime-channels/<id>.js so zero-Node native watchers can inject them conditionally.
 function collectStaticRuntimeChannelEntries() {
   const allEnabledCfg = {
@@ -190,6 +191,7 @@ function collectStaticRuntimeChannelEntries() {
     homeGlow: true,
     convRipple: 'medium',
     ambientIntensity: '100',
+    hostPerf: 'on',
   };
   const entries = [];
   for (const ch of getStaticRuntimeChannels()) {

@@ -25,6 +25,7 @@ import {
   buildSidebarCleanupExpression,
 } from './channel-coordinator.mjs';
 import { ChannelServiceManager } from './channel-services.mjs';
+import { cloneConfigSnapshot, syncBundleForConfigRefresh } from './channel-refresh-fastpath.mjs';
 import {
   ensureChannelBinding,
   removeChannelBinding,
@@ -80,6 +81,7 @@ export class ChannelOrchestrator {
       aiProfileStore: deps.aiProfileStore || null,
       wallpaperService: deps.wallpaperService || null,
       suggesterService: deps.suggesterService || null,
+      composerDraftsStore: deps.composerDraftsStore || null,
       onOmniServerStarted: (srv) => {
         const cdp = this.getCdp();
         if (typeof cdp?.buildOmniClientExpression === 'function') {
@@ -141,7 +143,7 @@ export class ChannelOrchestrator {
     const spec = this.getRegisteredChannel(id);
     const slot = this._getSlot(id);
     slot.expr = next;
-    slot.hashSrc = typeof next === 'string' ? next : '';
+    slot.hashSrc = '';
     slot.hash = typeof next === 'string' && next ? computeChannelHash(spec, next) : '';
     return next;
   }
@@ -155,11 +157,14 @@ export class ChannelOrchestrator {
   }
 
   getChannelHashSource(id) {
-    return this._getSlot(id).hashSrc;
+    const slot = this._getSlot(id);
+    return slot.hashSrc || slot.expr || '';
   }
 
   setChannelHashSource(id, src) {
-    this._getSlot(id).hashSrc = String(src || '');
+    const slot = this._getSlot(id);
+    const next = String(src || '');
+    slot.hashSrc = next === slot.expr ? '' : next;
   }
 
   getChannelExprHash(specOrId, exprOverride = undefined) {
@@ -168,10 +173,10 @@ export class ChannelOrchestrator {
     const slot = this._getSlot(spec.id);
     const str = typeof exprOverride === 'string' ? exprOverride : typeof slot.expr === 'string' ? slot.expr : '';
     if (!str) return '';
-    if (str === slot.hashSrc && slot.hash) return slot.hash;
+    if (slot.hash && (str === slot.expr || str === slot.hashSrc)) return slot.hash;
     const hash = computeChannelHash(spec, str);
     if (str === slot.expr) {
-      slot.hashSrc = str;
+      slot.hashSrc = '';
       slot.hash = hash;
     }
     return hash;
@@ -490,17 +495,25 @@ export class ChannelOrchestrator {
         : { cachePath: bundleCachePath }
       : null;
 
-    this.injectExpr = cacheOpts ? cdp.buildInjectExpression(cfg || undefined, cacheOpts) : cdp.buildInjectExpression(cfg || undefined);
-    const m = typeof this.injectExpr === 'string' ? this.injectExpr.match(/"codeHash":"([^"]+)"/) : null;
-    this.codeHash = m ? m[1] : '';
+    if (typeof cdp?.beginStatEpoch === 'function') cdp.beginStatEpoch();
+    try {
+      this.injectExpr = cacheOpts ? cdp.buildInjectExpression(cfg || undefined, cacheOpts) : cdp.buildInjectExpression(cfg || undefined);
+      const m = typeof this.injectExpr === 'string' ? this.injectExpr.match(/"codeHash":"([^"]+)"/) : null;
+      this.codeHash = m ? m[1] : '';
 
-    // Table-driven precompilation of all precompileOnBoot channels; on-demand channels (settings) remain cleared until needed
-    for (const spec of CHANNEL_STATIC_SPECS) {
-      if (!spec.precompileOnBoot) {
-        this.setChannelExpr(spec.id, '');
-        continue;
+      // Table-driven precompilation of all precompileOnBoot channels; on-demand channels (settings) remain cleared until needed
+      for (const spec of CHANNEL_STATIC_SPECS) {
+        if (!spec.precompileOnBoot) {
+          this.setChannelExpr(spec.id, '');
+          continue;
+        }
+        this.buildChannelExpr(spec, cfg, cacheOpts, { allowSidebarWithoutReadConfig: true });
       }
-      this.buildChannelExpr(spec, cfg, cacheOpts, { allowSidebarWithoutReadConfig: true });
+    } finally {
+      if (typeof cdp?.endStatEpoch === 'function') cdp.endStatEpoch();
+    }
+    if (cfg && typeof cfg === 'object') {
+      this._lastBroadcastCfg = cloneConfigSnapshot(cfg);
     }
 
     if (bundleCachePath) {
@@ -513,6 +526,10 @@ export class ChannelOrchestrator {
       }
     }
     return this.injectExpr;
+  }
+
+  syncBundleForConfigRefresh(preCfg, persistentSpecs, isEnabledFn) {
+    return syncBundleForConfigRefresh(this, preCfg, persistentSpecs, isEnabledFn);
   }
 
   resolveWatchedConfigPath() {
@@ -571,9 +588,11 @@ export class ChannelOrchestrator {
     return { applied: true, hash: res.hash, configSeq: this._configSeq };
   }
 
-  updateConfigBatch(entriesObj) {
-    if (!entriesObj || typeof entriesObj !== 'object' || Array.isArray(entriesObj)) return false;
+  updateConfigBatchWithResult(entriesObj) {
     const cdp = this.getCdp();
+    if (!entriesObj || typeof entriesObj !== 'object' || Array.isArray(entriesObj)) {
+      return { ok: false, config: cdp?.readConfig?.() || null, error: 'invalid_config' };
+    }
     const validPatch = {};
     let count = 0;
     for (const [k, v] of Object.entries(entriesObj)) {
@@ -582,22 +601,35 @@ export class ChannelOrchestrator {
         count += 1;
       }
     }
-    if (count === 0) return false;
-    const cfgPath = this.resolveWatchedConfigPath();
     const current = cdp.readConfig();
+    if (count === 0) return { ok: false, config: current, error: 'empty_config_patch' };
+    const cfgPath = this.resolveWatchedConfigPath();
     const expandedPatch = typeof cdp.reconcileConfigAliases === 'function' ? cdp.reconcileConfigAliases(validPatch) : validPatch;
     const next = { ...current, ...expandedPatch };
-    this._configFingerprintTracker.recordSelfWrite(next);
-    writeFileAtomicSync(cfgPath, JSON.stringify(next, null, 2) + '\n', { mode: 0o600 });
-    cdp?.invalidateConfigCache?.();
-    if (Object.prototype.hasOwnProperty.call(expandedPatch, 'autoArchiveOnExit')) {
-      this._deps.onAutoArchiveSettingChanged?.();
+    try {
+      this._configFingerprintTracker.recordSelfWrite(next);
+      writeFileAtomicSync(cfgPath, JSON.stringify(next, null, 2) + '\n', { mode: 0o600 });
+      cdp?.invalidateConfigCache?.();
+      if (Object.prototype.hasOwnProperty.call(expandedPatch, 'autoArchiveOnExit')) {
+        this._deps.onAutoArchiveSettingChanged?.();
+      }
+      if (expandedPatch.composerDrafts === 'off' || ((current?.composerDrafts === 'on' || current?.composerDrafts === true) && next?.composerDrafts !== 'on' && next?.composerDrafts !== true)) {
+        void this.releaseComposerDraftsOnOff({ purge: true });
+      } else if (this.services && !this.services._disposing && (next?.composerDrafts === 'on' || next?.composerDrafts === true)) {
+        this.services._composerDraftsStopped = false;
+      }
+      this._configSeq += 1;
+      for (const entry of this.sessionRegistry.sessions.values()) {
+        resetAllChannelCircuits(entry);
+      }
+      return { ok: true, config: next };
+    } catch {
+      return { ok: false, config: current, error: 'config_write_failed' };
     }
-    this._configSeq += 1;
-    for (const entry of this.sessionRegistry.sessions.values()) {
-      resetAllChannelCircuits(entry);
-    }
-    return true;
+  }
+
+  updateConfigBatch(entriesObj) {
+    return this.updateConfigBatchWithResult(entriesObj).ok;
   }
 
   updateConfigSetting(key, value) {
@@ -739,4 +771,8 @@ export class ChannelOrchestrator {
   ensureAiProfileStore() { return this.services.ensureAiProfileStore(); }
   ensureWallpaperService() { return this.services.ensureWallpaperService(); }
   ensureSuggesterService() { return this.services.ensureSuggesterService(); }
+  ensureComposerDraftsStore() { return this.services.ensureComposerDraftsStore(); }
+  getComposerDraftsStore() { return this.services.ensureComposerDraftsStore(); }
+  shutdownComposerDrafts() { return this.services.shutdownComposerDrafts(); }
+  releaseComposerDraftsOnOff(opts = {}) { return this.services.releaseComposerDraftsOnOff({ ...opts, onCleared: () => this.setChannelExpr('composerDrafts', '') }); }
 }

@@ -452,8 +452,8 @@ test('6. style.css bottom-0 fade overlay mask rule excludes [data-testid="conver
 
   const rawLine = styleCss
     .split('\n')
-    .find((l) => l.includes('div.pointer-events-none[class*="bottom-0"]') && l.includes('opacity:0!important'));
-  assert.ok(rawLine, 'style.css must define the bottom-0 fade overlay hide rule');
+    .find((l) => l.includes('div.pointer-events-none.bottom-0') && l.includes('opacity:0!important'));
+  assert.ok(rawLine, 'style.css must define the bottom-0 fade overlay hide rule without [class*=]');
 
   const splitTopLevelSelectors = (selText) => {
     const out = [];
@@ -482,14 +482,14 @@ test('6. style.css bottom-0 fade overlay mask rule excludes [data-testid="conver
     return out.filter(Boolean);
   };
 
-  const requiredExcl = ':not([data-testid="conversation-navigator"]):not([class*="inset-y-0"]):not([class*="top-0"])';
+  const requiredExcl = ':not([data-testid="conversation-navigator"]):not(.inset-y-0):not(.top-0)';
   const rawBodyStart = rawLine.indexOf('{');
   const rawBranches = splitTopLevelSelectors(rawLine.slice(0, rawBodyStart));
   assert.equal(rawBranches.length, 2, `expected 2 selector branches on bottom-0 fade rule, got ${rawBranches.length}`);
   for (const branch of rawBranches) {
     assert.ok(
-      branch.includes(`div.pointer-events-none[class*="bottom-0"]${requiredExcl}`),
-      `source branch must restrict to bottom-0 and exclude conversation-navigator & full-height rails: ${branch}`
+      branch.includes(`div.pointer-events-none.bottom-0${requiredExcl}`),
+      `source branch must restrict to .bottom-0 and exclude conversation-navigator & full-height rails: ${branch}`
     );
   }
 
@@ -501,8 +501,8 @@ test('6. style.css bottom-0 fade overlay mask rule excludes [data-testid="conver
   assert.equal(flatBranches.length, 2, 'flattened bottom-0 fade rule must preserve both branches');
   for (const branch of flatBranches) {
     assert.ok(
-      branch.includes(`div.pointer-events-none[class*="bottom-0"]${requiredExcl}`),
-      `flattened branch must restrict to bottom-0 and exclude conversation-navigator & full-height rails: ${branch}`
+      branch.includes(`div.pointer-events-none.bottom-0${requiredExcl}`),
+      `flattened branch must restrict to .bottom-0 and exclude conversation-navigator & full-height rails: ${branch}`
     );
   }
 
@@ -510,12 +510,13 @@ test('6. style.css bottom-0 fade overlay mask rule excludes [data-testid="conver
   const matchesTargetDiv = (branch, divSpec) => {
     const tail = branch.slice(branch.lastIndexOf('div.pointer-events-none'));
     const cls = String(divSpec.className || '');
+    const clsTokens = cls.split(/\s+/);
     const testId = String(divSpec.testId || '');
-    if (!cls.split(/\s+/).includes('pointer-events-none')) return false;
-    if (tail.includes('[class*="bottom-0"]') && !cls.includes('bottom-0')) return false;
+    if (!clsTokens.includes('pointer-events-none')) return false;
+    if (tail.includes('.bottom-0') && !clsTokens.includes('bottom-0')) return false;
     if (tail.includes(':not([data-testid="conversation-navigator"])') && testId === 'conversation-navigator') return false;
-    if (tail.includes(':not([class*="inset-y-0"])') && cls.includes('inset-y-0')) return false;
-    if (tail.includes(':not([class*="top-0"])') && cls.includes('top-0')) return false;
+    if (tail.includes(':not(.inset-y-0)') && clsTokens.includes('inset-y-0')) return false;
+    if (tail.includes(':not(.top-0)') && clsTokens.includes('top-0')) return false;
     return true;
   };
 
@@ -642,7 +643,7 @@ test('Wave P3-B: overview-panel frosted-glass GPU layer decoupling & Top expensi
   // Performance / motion="off" blur degradation must cover decoupled ::before layers
   const perfDegradeLine = styleCss.split('\n').find((l) => l.includes(':is([data-ag-cs-perf-mode="performance"],[data-ag-cs-motion="off"])')) || '';
   assert.ok(
-    perfDegradeLine.includes(':is([data-ag-cs-overview-shell="1"],.animate-overview-panel)::before{backdrop-filter:none!important}'),
+    perfDegradeLine.includes(',[data-ag-cs-overview-shell="1"],.animate-overview-panel)::before{backdrop-filter:none!important}'),
     'performance/motion="off" blur suppression must also target decoupled overview ::before layers'
   );
 

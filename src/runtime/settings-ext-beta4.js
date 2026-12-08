@@ -1,4 +1,4 @@
-// Beta.4 settings panel extension (performance mode, ignore OS reduced-motion, home glow, footer quota & project partitions)
+// Beta.4 settings panel extension (performance mode, hostPerf, ignore OS reduced-motion, home glow, footer quota, project partitions, context guard, compact threshold & composer drafts)
 // Strictly 0 HTML-sink writes; mounted on demand in Ch9 settings panel without growing legacy ratcheted files
 (function (root, factory) {
   const api = factory(root);
@@ -23,6 +23,7 @@
     compact: 'optQuotaCompact',
     both: 'optQuotaBoth',
   });
+  const COMPACT_THRESHOLDS = Object.freeze(['off', '75', '80', '85', '90']);
 
   const sa = (el, k, v = '') => el && el.setAttribute && el.setAttribute(k, String(v));
   const ga = (el, k) => (el && el.getAttribute ? el.getAttribute(k) : null);
@@ -191,6 +192,53 @@
     }, [['on', 'on'], ['off', 'off']]);
   }
 
+  function ensureHostPerfRow(rootEl, doc, ctx) {
+    return ensureSwitchRow(rootEl, doc, 'hostPerf', 'performanceMode', (val, row) => {
+      if (typeof ctx.saveSetting === 'function') ctx.saveSetting('hostPerf', val);
+      if (typeof row.__extResync === 'function') row.__extResync();
+    }, [['on', 'on'], ['off', 'off']]);
+  }
+
+  function ensureContextGuardRow(rootEl, doc, ctx) {
+    return ensureSwitchRow(rootEl, doc, 'contextGuard', 'linkTarget', (val, row) => {
+      if (typeof ctx.saveSetting === 'function') ctx.saveSetting('contextGuard', val);
+      if (typeof row.__extResync === 'function') row.__extResync();
+    }, [['on', 'on'], ['off', 'off']]);
+  }
+
+  function ensureCompactThresholdRow(rootEl, doc, ctx) {
+    let row = qs(rootEl, '[data-ag-cs-row="compactThreshold"]');
+    if (row) return row;
+    const anchorRow = qs(rootEl, '[data-ag-cs-row="contextGuard"]');
+    if (!anchorRow || !anchorRow.parentElement) return null;
+    const grp = mk(doc, 'div', 'ag-cs-seg-group');
+    sa(grp, 'role', 'group');
+    row = createExtRowShell(doc, 'compactThreshold', anchorRow, false, grp);
+    for (let i = 0; i < COMPACT_THRESHOLDS.length; i++) {
+      const val = COMPACT_THRESHOLDS[i];
+      const btn = mk(doc, 'button', SEG_BTN_CLS);
+      btn.type = 'button'; sa(btn, 'type', 'button');
+      sa(btn, 'data-ag-cs-ext-key', 'compactThreshold');
+      sa(btn, 'data-ag-cs-ext-val', JSON.stringify(val));
+      sa(btn, 'data-ag-cs-ext-thr', val);
+      btn.addEventListener('click', (ev) => {
+        ev?.stopPropagation?.();
+        if (typeof ctx.saveSetting === 'function') ctx.saveSetting('compactThreshold', val);
+        if (typeof row.__extResync === 'function') row.__extResync();
+      });
+      grp.appendChild(btn);
+    }
+    return row;
+  }
+
+  function ensureComposerDraftsRow(rootEl, doc, ctx) {
+    const anchorKey = qs(rootEl, '[data-ag-cs-row="compactThreshold"]') ? 'compactThreshold' : 'linkTarget';
+    return ensureSwitchRow(rootEl, doc, 'composerDrafts', anchorKey, (val, row) => {
+      if (typeof ctx.saveSetting === 'function') ctx.saveSetting('composerDrafts', val);
+      if (typeof row.__extResync === 'function') row.__extResync();
+    }, [['on', 'on'], ['off', 'off']]);
+  }
+
   function syncSwitchRow(row, key, val, dimmed, titleText, descText, extUi, resyncNow) {
     if (!row) return;
     row.__extResync = resyncNow;
@@ -253,7 +301,6 @@
     const win = (rawCtx && rawCtx.win) || doc.defaultView || (typeof window !== 'undefined' ? window : G);
     const lang = (rawCtx && rawCtx.lang) || ga(rootEl, 'data-ag-cs-lang') || 'en';
     const extUi = getExtStrings(lang, rawCtx && rawCtx.ui);
-    const isViUi = /^vi(?:\b|-)|^vietnamese$|^tieng[- ]viet$|^tiếng[- ]việt$/i.test(String(lang || '').trim());
     const ctx = Object.assign({}, rawCtx || {}, { doc, win, lang, ui: extUi });
     const runMut = typeof ctx.runGuardedMut === 'function' ? ctx.runGuardedMut : (fn) => fn();
 
@@ -267,15 +314,25 @@
     const telQuotaMode = readLiveCfg(ctx, 'telemetryQuotaMode', 'compact') === 'both' ? 'both' : 'compact';
     const rawPart = readLiveCfg(ctx, 'projectPartitions', 'off');
     const partOn = rawPart === 'on' || rawPart === true;
+    const rawCg = readLiveCfg(ctx, 'contextGuard', 'off');
+    const cgOn = rawCg === 'on' || rawCg === true;
+    const rawThr = String(readLiveCfg(ctx, 'compactThreshold', '80') || '80');
+    const compactThr = COMPACT_THRESHOLDS.includes(rawThr) ? rawThr : '80';
+    const rawDrafts = readLiveCfg(ctx, 'composerDrafts', 'off');
+    const draftsOn = rawDrafts === 'on' || rawDrafts === true;
+    const rawHostPerf = readLiveCfg(ctx, 'hostPerf', 'on');
+    const hostPerfOn = rawHostPerf !== 'off' && rawHostPerf !== false;
 
-    const extSig = `${lang}|${perfMode}|${ignoreRm ? 1 : 0}|${motionOff ? 1 : 0}|${homeLayoutOff ? 1 : 0}|${homeGlow ? 1 : 0}|${telOff ? 1 : 0}|${telQuotaMode}|${partOn ? 1 : 0}`;
+    const extSig = `${lang}|${perfMode}|${ignoreRm ? 1 : 0}|${motionOff ? 1 : 0}|${homeLayoutOff ? 1 : 0}|${homeGlow ? 1 : 0}|${telOff ? 1 : 0}|${telQuotaMode}|${partOn ? 1 : 0}|${cgOn ? 1 : 0}|${compactThr}|${draftsOn ? 1 : 0}|${hostPerfOn ? 1 : 0}`;
     if (
       rootEl.__extBeta4Sig === extSig &&
       qs(rootEl, '[data-ag-cs-row="performanceMode"]') &&
       qs(rootEl, '[data-ag-cs-row="ignoreReducedMotion"]') &&
+      (!qs(rootEl, '[data-ag-cs-row="performanceMode"]') || qs(rootEl, '[data-ag-cs-row="hostPerf"]')) &&
       (!qs(rootEl, '[data-ag-cs-row="homeRipple"]') || qs(rootEl, '[data-ag-cs-row="homeGlow"]')) &&
       (!qs(rootEl, '[data-ag-cs-row="telemetryModule"]') || qs(rootEl, '[data-ag-cs-row="telemetryQuotaMode"]')) &&
-      (!qs(rootEl, '[data-ag-cs-row="sidebarNavFold"]') || qs(rootEl, '[data-ag-cs-row="projectPartitions"]'))
+      (!qs(rootEl, '[data-ag-cs-row="sidebarNavFold"]') || qs(rootEl, '[data-ag-cs-row="projectPartitions"]')) &&
+      (!qs(rootEl, '[data-ag-cs-row="linkTarget"]') || (qs(rootEl, '[data-ag-cs-row="contextGuard"]') && qs(rootEl, '[data-ag-cs-row="compactThreshold"]') && qs(rootEl, '[data-ag-cs-row="composerDrafts"]')))
     ) {
       return true;
     }
@@ -307,6 +364,18 @@
           }
         }
       }
+
+      // 0b. Host Performance Accelerator toggle (right after Performance Mode)
+      syncSwitchRow(
+        ensureHostPerfRow(rootEl, doc, ctx),
+        'hostPerf',
+        hostPerfOn,
+        false,
+        extUi.setHostPerfTitle || 'Host Performance Accelerator',
+        extUi.setHostPerfDesc || '',
+        extUi,
+        resyncNow
+      );
 
       // 1. Ignore OS reduced-motion toggle (Motion section) & home bottom glow toggle (right after homeRipple)
       syncSwitchRow(
@@ -367,6 +436,53 @@
           }
         }
       }
+
+      // 3. Context Guard, Auto-Compact Threshold (dimmed when Context Guard is off) & Composer Drafts (Modules section)
+      syncSwitchRow(
+        ensureContextGuardRow(rootEl, doc, ctx),
+        'contextGuard',
+        cgOn,
+        false,
+        extUi.setContextGuardTitle || 'Context Guard & Auto-Compact',
+        extUi.setContextGuardDesc || '',
+        extUi,
+        resyncNow
+      );
+      const thrRow = ensureCompactThresholdRow(rootEl, doc, ctx);
+      if (thrRow) {
+        thrRow.__extResync = resyncNow;
+        const tEl = qs(thrRow, '[data-k="t"]');
+        const dEl = qs(thrRow, '[data-k="d"]');
+        if (tEl && tEl.textContent !== extUi.setCompactThresholdTitle) tEl.textContent = extUi.setCompactThresholdTitle || 'Auto-Compact Threshold';
+        if (dEl && dEl.textContent !== extUi.setCompactThresholdDesc) dEl.textContent = extUi.setCompactThresholdDesc || '';
+        if (thrRow.style) thrRow.style.opacity = !cgOn ? '0.55' : '';
+        if (!cgOn) sa(thrRow, 'data-ag-cs-dimmed', '1');
+        else ra(thrRow, 'data-ag-cs-dimmed');
+        const grp = qs(thrRow, '.ag-cs-seg-group');
+        if (grp) {
+          const btns = grp.querySelectorAll ? grp.querySelectorAll('button[data-ag-cs-ext-key="compactThreshold"]') : [];
+          for (let i = 0; i < btns.length; i++) {
+            const b = btns[i];
+            const val = ga(b, 'data-ag-cs-ext-thr') || '80';
+            const lbl = val === 'off' ? (extUi.optCompactOff || extUi.offLabel || 'Off') : `${val}%`;
+            if (b.textContent !== lbl) b.textContent = lbl;
+            const act = val === compactThr;
+            sa(b, 'aria-pressed', act ? 'true' : 'false');
+            if (act) sa(b, 'data-pressed');
+            else ra(b, 'data-pressed');
+          }
+        }
+      }
+      syncSwitchRow(
+        ensureComposerDraftsRow(rootEl, doc, ctx),
+        'composerDrafts',
+        draftsOn,
+        false,
+        extUi.setComposerDraftsTitle || 'Composer Draft Persistence',
+        extUi.setComposerDraftsDesc || '',
+        extUi,
+        resyncNow
+      );
     });
 
     const prevVals = rootEl.__extBeta4Vals;
@@ -381,6 +497,24 @@
     return true;
   }
 
+  function formatSettingsSummary(pal, lightPreset, motLvl, ui = {}) {
+    const palLbl = ({ host: ui.optHost || 'Host', warm: ui.optWarm || 'Alabaster' })[pal] || ui.optObsidian || 'Obsidian';
+    const lightLbl = lightPreset === 'alabaster' ? (ui.optLightAlabaster || 'Warm Alabaster') : (ui.optLightCrystal || 'Daylight Crystal');
+    const motLbl = ({ off: ui.optMotionOff || 'Off', subtle: ui.optMotionSubtle || 'Subtle', standard: ui.optMotionStandard || 'Standard' })[motLvl] || ui.optMotionUltra || 'Ultra';
+    return `${palLbl} · ${lightLbl} · ${motLbl}`;
+  }
+
+  function resolveSettingRowActiveValue(key, lang, rawCfg, normCfgFn) {
+    if (key === 'language') return lang;
+    if (key === 'mascot' && rawCfg?.mascot === 'dual') return 'crab';
+    const nc = typeof normCfgFn === 'function' ? normCfgFn(rawCfg) : rawCfg;
+    return nc?.[key];
+  }
+
+  function isSettingButtonMatch(key, btnValJson, curVal) {
+    return JSON.stringify(curVal) === btnValJson || (key === 'palette' && (curVal === 'warm' || curVal === 'claude') && (btnValJson === '"warm"' || btnValJson === '"claude"'));
+  }
+
   function dispose(docOverride) {
     const doc = docOverride || (typeof document !== 'undefined' ? document : null);
     if (!doc) return;
@@ -390,7 +524,11 @@
   return {
     PERF_MODES,
     QUOTA_MODES,
+    COMPACT_THRESHOLDS,
     sync,
+    formatSettingsSummary,
+    resolveSettingRowActiveValue,
+    isSettingButtonMatch,
     dispose,
   };
 });

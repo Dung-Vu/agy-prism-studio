@@ -43,6 +43,7 @@ enum InstallManifestHelper {
         "agy-prism-studio-sidebar.json.lock",
         "agy-prism-studio-wallpaper.json",
         "agy-prism-studio-suggester.json",
+        "agy-prism-studio-drafts.json",
     ]
 
     private static let skippedNativeNames: Set<String> = [

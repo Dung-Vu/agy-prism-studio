@@ -473,7 +473,7 @@ test('security-daemon 5: _handleStorageAction refreshes on NaN updatedAt and pro
   }
 });
 
-test('security-daemon 6: writeFileAtomicSync rejects symlink parent directory and symlink target file (including before copyFileSync fallback)', () => {
+test('security-daemon 6: writeFileAtomicSync rejects symlink parent directory and symlink target file and fails closed without copyFile fallback', () => {
   const tmpRoot = makeTempDir('ag-prism-sec-atomic-');
   try {
     const realDir = path.join(tmpRoot, 'real-dir');
@@ -527,16 +527,14 @@ test('security-daemon 6: writeFileAtomicSync rejects symlink parent directory an
       assert.equal(fs.readFileSync(victimFile, 'utf8'), 'KEEP_INTACT');
     }
 
-    // Statically verify parent-dir and target-file lstatSync symlink guards precede Windows copyFileSync fallback
-    const fsAtomicSrc = fs.readFileSync(path.join(ROOT_DIR, 'src', 'daemon', 'fs-atomic.mjs'), 'utf8');
-    const copyIdx = fsAtomicSrc.indexOf('fs.copyFileSync(tmpPath, resolvedTarget)');
-    assert.ok(copyIdx > 0, 'Windows copyFileSync fallback logic must remain present');
-    const beforeCopyWindow = fsAtomicSrc.slice(Math.max(0, copyIdx - 220), copyIdx);
-    assert.ok(
-      beforeCopyWindow.includes("assertNotSymlinkSync(dir, 'target directory')") &&
-        beforeCopyWindow.includes("assertNotSymlinkSync(resolvedTarget, 'target file')"),
-      'Parent dir and target file non-symlink checks must run right before copyFileSync fallback'
-    );
+    // Statically verify non-atomic Windows copyFileSync / copyFile fallback is removed (fail-closed)
+    const daemonAtomicSrc = fs.readFileSync(path.join(ROOT_DIR, 'src', 'daemon', 'fs-atomic.mjs'), 'utf8');
+    const utilAtomicSrc = fs.readFileSync(path.join(ROOT_DIR, 'src', 'utils', 'fs-atomic.cjs'), 'utf8');
+    assert.equal(daemonAtomicSrc.includes('copyFileSync'), false, 'src/daemon/fs-atomic.mjs must not use non-atomic copyFileSync fallback');
+    assert.equal(daemonAtomicSrc.includes('promises.copyFile'), false, 'src/daemon/fs-atomic.mjs must not use non-atomic copyFile fallback');
+    assert.equal(utilAtomicSrc.includes('copyFileSync'), false, 'src/utils/fs-atomic.cjs must not use non-atomic copyFileSync fallback');
+    assert.equal(utilAtomicSrc.includes('promises.copyFile'), false, 'src/utils/fs-atomic.cjs must not use non-atomic copyFile fallback');
+    assert.ok(utilAtomicSrc.includes('assertNotSymlinkSync'), 'src/utils/fs-atomic.cjs must enforce symlink rejection');
   } finally {
     fs.rmSync(tmpRoot, { recursive: true, force: true });
   }
@@ -1554,22 +1552,26 @@ test('security-daemon 24: RetrieveUserQuotaSummary({ forceRefresh: true }) enfor
   assert.equal(first.body.forceRefresh, true);
   assert.equal(first.downgraded, false);
 
-  // No cache and still within cooldown -> downgrade to non-forced refresh (strip forceRefresh)
+  // Before a valid success response arrives (incl. null / empty groups / empty buckets), forceRefresh must never lock out for 60s
   now += 15_000;
-  const noCacheDowngraded = guard.prepare({ forceRefresh: true, tag: 'x' });
-  assert.equal(noCacheDowngraded.action, 'forward');
-  assert.equal('forceRefresh' in noCacheDowngraded.body, false);
-  assert.equal(noCacheDowngraded.downgraded, true);
+  guard.recordSuccess(null);
+  guard.recordSuccess({ response: { groups: [] } });
+  guard.recordSuccess({ groups: [{ displayName: 'Gemini', buckets: [] }] });
+  const stillAllowed = guard.prepare({ forceRefresh: true, tag: 'x' });
+  assert.equal(stillAllowed.action, 'forward');
+  assert.equal(stillAllowed.body.forceRefresh, true);
+  assert.equal(stillAllowed.downgraded, false);
+  assert.equal(guard.getState('').remainingMs, 0);
 
-  // After caching, another forceRefresh inside cooldown short-circuits to cached value
+  // After caching valid quota, another forceRefresh inside cooldown short-circuits to cached value
   guard.recordSuccess({ credits: 42 });
   now += 15_000;
   const cachedHit = guard.prepare({ forceRefresh: true });
   assert.equal(cachedHit.action, 'cached');
   assert.deepEqual(cachedHit.result, { credits: 42 });
 
-  // After 60s elapses, allow forceRefresh: true again
-  now += 31_000;
+  // After 60s elapses from recordSuccess, allow forceRefresh: true again
+  now += 46_000;
   const afterCooldown = guard.prepare({ forceRefresh: true });
   assert.equal(afterCooldown.action, 'forward');
   assert.equal(afterCooldown.body.forceRefresh, true);
@@ -1595,7 +1597,15 @@ test('security-daemon 24: RetrieveUserQuotaSummary({ forceRefresh: true }) enfor
             parsed = { forceRefresh: /"forceRefresh"\s*:\s*true/.test(String(expr || '')) };
           }
           sentBodies.push(parsed);
-          return { ok: true, data: { userStatus: { cascadeModelConfigData: { clientModelConfigs: [{ label: `q-${sentBodies.length}` }] } }, seq: sentBodies.length } };
+          return {
+            ok: true,
+            data: {
+              response: {
+                groups: [{ displayName: 'Gemini', buckets: [{ bucketId: 'gemini-5h', remainingFraction: 0.9 }] }],
+              },
+              seq: sentBodies.length,
+            },
+          };
         },
       },
     },
@@ -1796,7 +1806,7 @@ test('Renderer quota cooldown follows the account and canonical scope across win
     return { pageId, detectedScopeKey, session: { evaluate: async expr => {
       if (expr.includes('"method":"GetUserStatus"')) return { ok: true, data: { userStatus: { email } } };
       sends.push(/"forceRefresh":true/.test(expr));
-      return { ok: true, data: { groups: [] } };
+      return { ok: true, data: { groups: [{ displayName: 'Gemini', buckets: [{ bucketId: 'gemini-5h', remainingFraction: 0.9 }] }] } };
     } } };
   }
   const quota = 'RetrieveUserQuotaSummary';
@@ -1956,4 +1966,85 @@ test('Audit #3, #4 & #21 regressions: inject.js Ch6 off + sidebarHostVerified/ma
   } finally {
     await daemon.stop(false);
   }
+});
+
+test('security-daemon: probeWindowsProcessImageNameSync fail-closed status, acquireProcessFileLock lifecycle, and inline-diff-filter hardening', async () => {
+  const { probeWindowsProcessImageNameSync } = await import('../src/daemon/pid-lock.mjs');
+  const { isArchiveOwnerProcessAlive } = await import('../sidecars/daemon/archive-lock-guard.mjs');
+  const { acquireProcessFileLock } = require(path.join(ROOT_DIR, 'src', 'utils', 'process-file-lock.cjs'));
+  const { isSensitiveInlineDiffPath } = await import('../src/daemon/inline-diff-filter.mjs');
+
+  // 1) probeWindowsProcessImageNameSync distinguishes alive / exited / unknown
+  const aliveRes = probeWindowsProcessImageNameSync(4321, () => '"node.exe","4321","Console","1","45,000 K"\r\n');
+  assert.deepEqual(aliveRes, { status: 'alive', imageName: 'node.exe' });
+  const exitedRes = probeWindowsProcessImageNameSync(4321, () => 'INFO: No tasks are running which match the specified criteria.\r\n');
+  assert.deepEqual(exitedRes, { status: 'exited', imageName: '' });
+  const unknownRes = probeWindowsProcessImageNameSync(4321, () => { throw new Error('tasklist timeout'); });
+  assert.deepEqual(unknownRes, { status: 'unknown', imageName: '' });
+
+  // Archive lock owner check fails closed when Windows probe returns 'unknown'
+  assert.equal(
+    isArchiveOwnerProcessAlive(4321, {
+      platform: 'win32',
+      isPidAliveFn: () => true,
+      execFn: () => { throw new Error('tasklist timeout'); },
+    }),
+    true,
+    'Archive owner liveness check must fail closed on unknown Windows probe'
+  );
+  assert.equal(
+    isArchiveOwnerProcessAlive(4321, {
+      platform: 'win32',
+      isPidAliveFn: () => true,
+      execFn: () => 'INFO: No tasks are running.\r\n',
+    }),
+    false
+  );
+  assert.equal(
+    isArchiveOwnerProcessAlive(4321, {
+      platform: 'win32',
+      isPidAliveFn: () => true,
+      execFn: () => '"notepad.exe","4321","Console","1","12,000 K"\r\n',
+    }),
+    false,
+    'PID recycled to unrelated Windows binary must not count as archive owner'
+  );
+
+  // 2) acquireProcessFileLock: live blocks, exited reclaims, corrupt respects grace window
+  const tmpRoot = makeTempDir('ag-prism-pfl-');
+  try {
+    const lockFile = path.join(tmpRoot, 'op.lock');
+    const rel1 = acquireProcessFileLock(lockFile);
+    assert.equal(typeof rel1, 'function');
+    assert.equal(acquireProcessFileLock(lockFile), null, 'Active lock must block second caller');
+    rel1();
+    assert.equal(fs.existsSync(lockFile), false, 'Release must unlink lock file');
+
+    // Stale owner PID reclaimed when isOwnerAlive returns false
+    fs.writeFileSync(lockFile, JSON.stringify({ pid: 999999, token: 'stale', startedAt: new Date(0).toISOString() }), 'utf8');
+    const rel2 = acquireProcessFileLock(lockFile, 0, { isOwnerAlive: () => false });
+    assert.equal(typeof rel2, 'function', 'Dead owner lock must be reclaimed');
+    rel2();
+
+    // Corrupt lock blocked within grace window, recovered after grace window
+    fs.writeFileSync(lockFile, '{corrupt', 'utf8');
+    const st = fs.lstatSync(lockFile);
+    assert.equal(acquireProcessFileLock(lockFile, 0, { nowMs: st.mtimeMs + 1000, corruptGraceMs: 10000 }), null);
+    const rel3 = acquireProcessFileLock(lockFile, 0, { nowMs: st.mtimeMs + 15000, corruptGraceMs: 10000 });
+    assert.equal(typeof rel3, 'function', 'Expired corrupt lock must be recovered');
+    rel3();
+  } finally {
+    fs.rmSync(tmpRoot, { recursive: true, force: true });
+  }
+
+  // 3) inline-diff-filter blocks plugin sensitive subdirs and Windows trailing dot/space bypasses
+  assert.equal(isSensitiveInlineDiffPath('/Users/demo/.gemini/config/plugins/agy-prism-studio/ui-runtime.js'), false);
+  assert.equal(isSensitiveInlineDiffPath('/Users/demo/.gemini/config/plugins/agy-prism-studio/backups/snapshots/snap.json'), true);
+  assert.equal(isSensitiveInlineDiffPath('/Users/demo/.gemini/config/plugins/agy-prism-studio/wallpapers/bg.png'), true);
+  assert.equal(isSensitiveInlineDiffPath('/Users/demo/.gemini/config/plugins/agy-prism-studio/module-memory.json'), true);
+  assert.equal(isSensitiveInlineDiffPath('/Users/demo/.gemini/config/plugins/agy-prism-studio/project-partitions.json'), true);
+  assert.equal(isSensitiveInlineDiffPath('/Users/demo/.gemini/antigravity/sidecar_data/state.json'), true);
+  assert.equal(isSensitiveInlineDiffPath('/Users/demo/.gemini./config/plugins/agy-prism-studio/ui-runtime.js'), true);
+  assert.equal(isSensitiveInlineDiffPath('C:\\Users\\demo\\project\\config.json.'), true);
+  assert.equal(isSensitiveInlineDiffPath('C:\\Users\\demo\\project\\.env '), true);
 });

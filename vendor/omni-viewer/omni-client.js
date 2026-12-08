@@ -29,6 +29,30 @@
   const HL_URL_NAME = 'ag-omni-url';
   const HL_PATH_NAME = 'ag-omni-path';
   const GUID_RE = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
+  const REMOTE_AUTH_RE = /^(?:ssh-remote|wsl|dev-container|attached-container|tunnel|codespaces|remote)(?:\+|$|:)/i;
+  const REMOTE_URL_RE = /(?:^|[?&#])(?:remoteAuthority|vscodeRemoteAuthority)=([^&#]+)|(?:vscode-remote:|ssh-remote\+|dev-container\+)/i;
+  const REMOTE_TITLE_RE = /\[(?:SSH|WSL|Dev Container|Tunnel|Codespaces)(?::|\]|\s)/i;
+  function detectRemoteAuthority(win, doc) {
+    const w = win || (typeof window !== 'undefined' ? window : null);
+    const d = doc || w?.document || null;
+    const direct = String(w?.__agPrismRemoteAuthority || '').trim();
+    if (direct) return direct;
+    const scopeAttr = String(d?.documentElement?.getAttribute?.('data-ag-prism-scope') || '').trim();
+    if (/^(?:ssh|remote|wsl|dev-container):/i.test(scopeAttr)) return scopeAttr;
+    try {
+      const loc = w?.location;
+      const href = decodeURIComponent(String((loc?.href || '') + (loc?.search || '')));
+      const m = href.match(REMOTE_URL_RE);
+      if (m) return m[1] || m[0];
+      if (REMOTE_AUTH_RE.test(String(loc?.host || loc?.hostname || ''))) return loc.host || loc.hostname;
+    } catch (_) {
+      const m = String((w?.location?.href || '') + (w?.location?.search || '')).match(REMOTE_URL_RE);
+      if (m) return m[1] || m[0];
+    }
+    const tm = String(d?.title || '').match(REMOTE_TITLE_RE);
+    return tm ? tm[0].replace(/^\[|[\]:\s]+$/g, '') : '';
+  }
+  const isRemoteWindow = (win, doc) => Boolean(detectRemoteAuthority(win, doc));
 
   // Compact 2-locale fallback table [vi, en]; primary source is `window.__agCsLocales`
   const LANG_INDEX = { vi: 0, en: 1 };
@@ -619,7 +643,7 @@
     `.ag-omni-autolink:hover{background:color-mix(in srgb,${ACC} 16%,transparent);text-decoration-color:${ACC}}`,
     'html[data-ag-cs-motion="off"] .ag-omni-autolink,html[data-ag-cs-motion="off"] .ag-omni-menu,html[data-ag-cs-motion="off"] .ag-omni-mermaid-zoom-btn{transition:none!important;animation:none!important}',
     '.ag-omni-menu{position:fixed;z-index:2147483640;min-width:208px;max-width:300px;padding:5px;border-radius:var(--ag-cs-r-lg,10px);background:var(--ag-cs-popover-bg,var(--card,rgba(23,24,30,.95)));color:var(--foreground,#F2F2F5);border:1px solid var(--ag-cs-border-2,var(--card-border,rgba(255,255,255,.12)));box-shadow:var(--ag-cs-surface-sh,0 14px 36px rgba(0,0,0,.38));backdrop-filter:blur(16px) saturate(140%);-webkit-backdrop-filter:blur(16px) saturate(140%);font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;font-size:12.5px;line-height:1.35;user-select:none;outline:none}',
-    'html[data-ag-cs-style]:is([data-ag-cs-win-blur="1"],[data-ag-cs-perf-mode="performance"],[data-ag-cs-motion="off"]) :is(.ag-omni-menu,.ag-prism-omni-menu){backdrop-filter:none!important;-webkit-backdrop-filter:none!important}',
+    'html[data-ag-cs-style]:is([data-ag-cs-perf-mode="performance"],[data-ag-cs-motion="off"]) :is(.ag-omni-menu,.ag-prism-omni-menu){backdrop-filter:none!important;-webkit-backdrop-filter:none!important}',
     `.ag-omni-menu-header{padding:4px 8px 5px;font-size:11px;color:var(--muted-foreground,rgba(148,163,184,.85));white-space:nowrap;overflow:hidden;text-overflow:ellipsis;border-bottom:1px solid var(--ag-cs-border-1,var(--border,rgba(148,163,184,.14)));margin-bottom:4px;font-family:${MONO}}`,
     '.ag-omni-menu-sep{height:1px;margin:4px;background:var(--ag-cs-border-1,var(--border,rgba(148,163,184,.15)))}',
     '.ag-omni-menu-item{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;padding:6px 9px;border:0;border-radius:var(--ag-cs-r-sm,4px);background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer}',
@@ -824,11 +848,13 @@
     }
 
     function applyServerMeta(src) {
-      if (!src?.baseUrl || !src?.token) return null;
+      if (!src?.baseUrl || !src?.token || isRemote()) return null;
       return (serverMeta = { baseUrl: String(src.baseUrl).replace(/\/+$/, ''), token: String(src.token), port: src.port || null });
     }
+    const isRemote = () => Boolean(env.remoteAuthority || isRemoteWindow(W, D));
 
     async function ensureServerMeta() {
+      if (isRemote()) return null;
       if (serverMeta?.baseUrl && serverMeta?.token) return serverMeta;
       return applyServerMeta(W?.__agPrismOmniServerMeta) || applyServerMeta(await callOmniRpc('getServerInfo', {}));
     }
@@ -1239,6 +1265,7 @@
       const lineEnd = opts.lineEnd ?? parsed.lineEnd ?? null;
       const mode = opts.mode || 'workbench';
       if (mode === 'reveal') return revealFileInFolder(cleanPath, opts.rawUri);
+      if (isRemote()) return mode === 'external' ? openExternalTarget(cleanPath) : false;
       if (mode === 'external' || !enabled) return openExternalTarget(cleanPath);
 
       let finalPath = cleanPath;
@@ -1295,6 +1322,21 @@
         p.id = 'ag-prism-overlay-portal';
         p.setAttribute('data-ag-owned', '1');
         if (p.style) p.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:9990;contain:layout style';
+        D.body.appendChild(p);
+      }
+      return p || b;
+    }
+
+    function getAuxPortal() {
+      const b = D?.body || D?.documentElement;
+      if (!b) return null;
+      let p = D.getElementById?.('ag-prism-aux-portal') || b.querySelector?.('#ag-prism-aux-portal');
+      if (!p && D.body && typeof D.createElement === 'function') {
+        p = markNoTranslate(D.createElement('div'));
+        p.id = 'ag-prism-aux-portal';
+        p.setAttribute('data-ag-owned', '1');
+        p.setAttribute('data-ag-prism-omni-owned', '1');
+        if (p.style) p.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:20;contain:layout style';
         D.body.appendChild(p);
       }
       return p || b;
@@ -1527,6 +1569,7 @@
         const autoUrl = autoSpan.getAttribute('data-omni-url'), autoPath = autoSpan.getAttribute('data-omni-path');
         if (autoUrl) { ev.preventDefault(); ev.stopPropagation(); void openUrl(autoUrl, resolveEffectiveLinkMode(ev)); return; }
         if (autoPath) {
+          if (isRemote() && !(ev.ctrlKey || ev.metaKey)) return;
           ev.preventDefault(); ev.stopPropagation();
           const ls = parseInt(autoSpan.getAttribute('data-omni-line-start') || '', 10), le = parseInt(autoSpan.getAttribute('data-omni-line-end') || '', 10);
           void openFile(autoPath, { mode: ev.ctrlKey || ev.metaKey ? 'external' : 'workbench', lineStart: Number.isFinite(ls) ? ls : null, lineEnd: Number.isFinite(le) ? le : null });
@@ -1542,6 +1585,7 @@
         if (!sel) {
           const hit = hitTestHighlightedToken(ev.clientX, ev.clientY);
           if (hit) {
+            if (hit.kind === 'file' && isRemote() && !(ev.ctrlKey || ev.metaKey)) return;
             ev.preventDefault();
             ev.stopPropagation();
             if (hit.kind === 'url') {
@@ -1716,6 +1760,11 @@
       }
       if (openedNativeTabs.length > 128) {
         openedNativeTabs.splice(0, openedNativeTabs.length - 128);
+      }
+      if (mountedAuxSwitches.size > 0) {
+        for (const rec of Array.from(mountedAuxSwitches)) {
+          if (!rec?.hostEl?.isConnected) unmountSingleAuxSwitch(rec);
+        }
       }
     }
 
@@ -1936,6 +1985,7 @@
     }
 
     async function resolveAutoPreviewFileSize(rec, opGen) {
+      if (isRemote()) return null;
       const syncSize = readSyncFileSizeHint(rec.viewEl, rec.hostEl);
       if (syncSize !== null) return syncSize;
       const hasRpc = Boolean(W?.__agPrismOmniBridge?.call || typeof W?.__agPrismOmniCall === 'function');
@@ -2161,6 +2211,7 @@
     }
 
     async function maybeAutoActivateAux(rec) {
+      if (isRemote()) return;
       const opGen = rec.gen;
       if (hasHostUnsupportedState(rec.viewEl, rec.hostEl)) {
         if (rec.activeMode === 'workbench' && rec.iframe && serverMeta?.baseUrl && serverMeta?.token) {
@@ -2267,7 +2318,7 @@
         if (!ext || !AUX_SWITCHABLE_EXTS.has(ext)) continue;
         const hostEl = resolveAuxMountHost(viewEl);
         if (auxSwitchByHost.has(hostEl) || hasMountedAuxAncestor(hostEl)) continue;
-        const portal = getOverlayPortal();
+        const portal = getAuxPortal();
         if (!portal) continue;
         const layer = markNoTranslate(D.createElement('div'));
         layer.className = 'ag-omni-aux-layer';
@@ -2604,7 +2655,7 @@ domObserver = { disconnect: bus.subscribe('omni-dom', onDomMutations, { doc: D, 
 } else if (typeof W.MutationObserver === 'function') {
 domObserver = new W.MutationObserver(onDomMutations);
 const obsRoot = D.body || D.documentElement;
-if (obsRoot) domObserver.observe(obsRoot, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: domAttrFilter });
+if (obsRoot) domObserver.observe(obsRoot, { childList: true, subtree: true, attributes: true, attributeFilter: domAttrFilter });
 }
 runScanNow(D.body || D.documentElement);
 }
@@ -2623,6 +2674,8 @@ D.removeEventListener('click', onDocClickCapture, true); D.removeEventListener('
 D.removeEventListener('keydown', onDocKeyDown, true); D.removeEventListener('mousemove', onDocPointerMove, { passive: true });
 D.removeEventListener('visibilitychange', onWindowBlurOrScroll); D.removeEventListener('scroll', onWindowBlurOrScroll, { capture: true, passive: true });
 try { D.getElementById?.(STYLE_EL_ID)?.remove?.(); } catch (_) {}
+const ap = D.getElementById?.('ag-prism-aux-portal') || D.body?.querySelector?.('#ag-prism-aux-portal');
+if (ap && !ap.children?.length) try { ap.remove(); } catch (_) {}
 if (removeRootAttrs) { const pr = D.getElementById?.('ag-prism-overlay-portal'); if (pr && !pr.children?.length) try { pr.remove(); } catch (_) {} }
 if (D.documentElement) {
 D.documentElement.removeAttribute?.('data-ag-omni-hover-token');
@@ -2634,7 +2687,8 @@ mounted = false;
 }
 function sync(cfg = null, incomingServerMeta = null) {
 purgeLegacyOmniDock();
-if (incomingServerMeta && typeof incomingServerMeta === 'object' && incomingServerMeta.baseUrl) {
+if (isRemote()) serverMeta = null;
+else if (incomingServerMeta && typeof incomingServerMeta === 'object' && incomingServerMeta.baseUrl) {
 serverMeta = {
 baseUrl: String(incomingServerMeta.baseUrl).replace(/\/+$/, ''),
 token: String(incomingServerMeta.token || ''),
@@ -2694,6 +2748,7 @@ broadcastThemeAndLocaleSync();
         version: VERSION,
         enabled,
         mounted,
+        isRemote: isRemote(),
         highlightMode: supportsHighlightApi() ? 'css-highlights' : 'span-fallback',
         linkTarget,
         hasServerMeta: Boolean(serverMeta?.baseUrl && serverMeta?.token),
@@ -2724,6 +2779,8 @@ broadcastThemeAndLocaleSync();
     AUTO_PREVIEW_EXTS,
     AUTO_PREVIEW_MAX_BYTES,
     matchesShallowHostError,
+    detectRemoteAuthority,
+    isRemoteWindow,
     createOmniClient,
     shortStableHash,
     normalizeLangCode,

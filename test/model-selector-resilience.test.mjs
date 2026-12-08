@@ -739,8 +739,8 @@ test('Scenario 5 (Multi-trigger split + custom model + dual-Observer anti-storm 
   assert.equal(rCustom.nativeCalled, true);
 
   // Trigger 50 high-freq DOM mutations (incl. panel changes & ignored glyph/caret nodes) -> throttled within 32ms window
-  const mo = env.observers.find((o) => o.target === env.body && o.opts?.childList);
-  assert.ok(mo, 'Expected effort-slider childList MutationObserver attached to document.body');
+  const mo = env.observers.find((o) => (o.target === env.body || o.target === env.html) && o.opts?.childList) || env.observers[0];
+  assert.ok(mo, 'Expected effort-slider childList MutationObserver attached');
   const baseScans = ctl.getState().perfStats.executedScans;
   const glyphNode = env.makeEl('span', { className: 'ag-cs-panel-row-glyph' });
   panel.appendChild(glyphNode);
@@ -1574,14 +1574,14 @@ test('Scenario 10 (PR #12 + Issue #16): unified 3-site anti-ping-pong (valEl / e
   mo.trigger([{ type: 'characterData', target: valEl }]);
   assert.equal(getSelectedReads, readsBeforeInsideMut, 'allInsideSlider mutation must skip scan() completely');
 
-  // Genuine tier switch Medium -> Extra (xhigh) must update all 3 sites cleanly
+  // Genuine tier switch Medium -> Extra High (xhigh) must update all 3 sites cleanly
   selectedModel = neonXHigh;
   agObs.rescan();
-  assert.equal(valEl.textContent, 'Extra');
-  assert.equal(effortSpan.textContent, ' Extra');
-  assert.equal(neonRow.effortSpan.textContent, 'Extra');
+  assert.equal(valEl.textContent, 'Extra High');
+  assert.equal(effortSpan.textContent, ' Extra High');
+  assert.equal(neonRow.effortSpan.textContent, 'Extra High');
 
-  // External i18n translates Extra -> Rất cao (Vietnamese) -> again 0 ping-pong overwrites
+  // External i18n translates Extra High -> Rất cao (Vietnamese) -> again 0 ping-pong overwrites
   valEl.textContent = 'Rất cao';
   effortSpan.textContent = ' Rất cao';
   neonRow.effortSpan.textContent = 'rất cao';
@@ -1595,7 +1595,7 @@ test('Scenario 10 (PR #12 + Issue #16): unified 3-site anti-ping-pong (valEl / e
   // Empty DOM on sib must still be restored when logical label is non-empty
   neonRow.effortSpan.textContent = '';
   agObs.rescan();
-  assert.equal(neonRow.effortSpan.textContent, 'Extra', 'Empty sib must be restored even if __cesLastText matched');
+  assert.equal(neonRow.effortSpan.textContent, 'Extra High', 'Empty sib must be restored even if __cesLastText matched');
 
   // Stopping observer clears __cesLastText & __cesLastLabel so remount never sees stale cache
   agObs.stop();

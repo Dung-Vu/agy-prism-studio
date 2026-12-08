@@ -4,21 +4,11 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {
-  GUID_RE,
-  USAGE_CACHE_MAX_BYTES,
-  USAGE_CACHE_MAX_PER_SCOPE,
-  USAGE_CACHE_MAX_SCOPES,
-  USAGE_CACHE_MAX_TOTAL_RECORDS,
-  resolveUsageCachePath,
-  discoverActivePort,
-  migrateLegacyDirIfMissing,
+  GUID_RE, RPC_ROUTE_STORAGE, USAGE_CACHE_MAX_BYTES, USAGE_CACHE_MAX_PER_SCOPE,
+  USAGE_CACHE_MAX_SCOPES, USAGE_CACHE_MAX_TOTAL_RECORDS,
+  resolveUsageCachePath, discoverActivePort, migrateLegacyDirIfMissing,
 } from './constants.mjs';
-import {
-  assertNotSymlinkSync,
-  assertNotSymlinkAsync,
-  writeFileAtomicSync,
-  writeFileAtomicAsync,
-} from './fs-atomic.mjs';
+import { assertNotSymlinkSync, assertNotSymlinkAsync, writeFileAtomicSync, writeFileAtomicAsync } from './fs-atomic.mjs';
 import { normalizeUsageScopeKey, sanitizeUsageRecord, hasRealUsageRecord } from './telemetry-scope.mjs';
 
 const sha256Utf8 = (text) => crypto.createHash('sha256').update(String(text || ''), 'utf8').digest('hex');
@@ -32,27 +22,46 @@ export function isTelemetryDisabled(tel, cfgOverride = null) {
   }
 }
 
+const ACTIVE_WINDOW_TELEMETRY_GRACE_MS = 300_000;
+
+function hasRecentlyVisitedOpenWindow(tel, now) {
+  const sessions = tel._getSessions?.();
+  if (!sessions || typeof sessions.values !== 'function') return false;
+  for (const entry of sessions.values()) {
+    if (!entry || entry.session?.closed) continue;
+    const touchedAt = entry._lastTelemetryTouchAt || 0;
+    if (touchedAt > 0 && now - touchedAt < ACTIVE_WINDOW_TELEMETRY_GRACE_MS) return true;
+  }
+  return false;
+}
+
 export function releaseIdleTelemetry(tel, force = false) {
-  if (!tel._entryStores.size && !tel._lazyStore && !tel._lazyUsage && !tel._lazyLsClient && !tel._backendSummariesCache) {
-    return false;
-  }
-  if ((tel._telemetryInFlight || 0) > 0) {
-    return false;
-  }
+  const hasAny =
+    tel._entryStores.size || tel._lazyStore || tel._lazyUsage ||
+    tel._lazyLsClient || tel._backendSummariesCache ||
+    tel._scopedTrajCache?.size || tel._usageDiskCache;
+  if (!hasAny) return false;
+  if (
+    (tel._telemetryInFlight || 0) > 0 ||
+    tel._lazyUsage?.syncing ||
+    tel._lazyUsage?.ledger?.diskWrites > 0 ||
+    tel._lazyUsage?.ledger?.diskSummaryPending ||
+    tel._lazyStore?.background?.active
+  ) return false;
   if (!force) {
-    const idleMs = Date.now() - (tel._lastTelemetryActivityAt || 0);
-    if (idleMs < 120000) return false;
-    if (
-      tel._usageCacheFlushPromise ||
-      tel._lazyUsage?.syncing ||
-      tel._lazyUsage?.ledger?.diskWrites > 0 ||
-      tel._lazyUsage?.ledger?.diskSummaryPending ||
-      tel._lazyStore?.background?.active
-    ) {
-      return false;
+    const now = Date.now();
+    const idleMs = now - (tel._lastTelemetryActivityAt || 0);
+    if (idleMs < 60000 || tel._usageCacheFlushPromise) return false;
+    // Prune closed or genuinely expired (>5m) window stores first while keeping recently visited open windows warm.
+    for (const [entry, slot] of [...tel._entryStores.entries()]) {
+      const lastUsedAt = slot?.lastUsedAt || entry?._lastTelemetryTouchAt || 0;
+      if (entry?.session?.closed || !lastUsedAt || now - lastUsedAt >= ACTIVE_WINDOW_TELEMETRY_GRACE_MS) {
+        disposeEntryMetrics(tel, entry);
+      }
     }
+    if (tel._entryStores.size > 0 || hasRecentlyVisitedOpenWindow(tel, now)) return false;
   }
-  for (const entry of tel._entryStores.keys()) disposeEntryMetrics(tel, entry);
+  for (const entry of [...tel._entryStores.keys()]) disposeEntryMetrics(tel, entry);
   const storeClient = tel._lazyStore?.client || null;
   const lsClient = tel._lazyLsClient && tel._lazyLsClient !== storeClient ? tel._lazyLsClient : null;
   const targets = [tel._lazyUsage, tel._lazyStore, lsClient];
@@ -209,10 +218,14 @@ export function disposeEntryMetrics(tel, entry) {
 }
 
 export async function ensureMetricsCollector(tel, entry = null) {
+  const now = Date.now();
+  tel._lastTelemetryActivityAt = now;
+  if (entry) entry._lastTelemetryTouchAt = now;
   if (tel._customMetricsProvider) return tel._customMetricsProvider;
   const scopeKey = entry && tel.resolveEntryScopeKey(entry);
   const isolated = entry && (scopeKey !== 'local' || entry._usageScopeVerified !== true);
   let store;
+  let isolatedSlot = null;
   if (isolated) {
     const documentGeneration = entry.sidebarDocument;
     let slot = tel._entryStores.get(entry);
@@ -228,9 +241,12 @@ export async function ensureMetricsCollector(tel, entry = null) {
           history: createRendererHistory(),
         });
       });
-      slot = { documentGeneration, scopeKey, storePromise };
+      slot = { documentGeneration, scopeKey, storePromise, lastUsedAt: now };
       tel._entryStores.set(entry, slot);
+    } else {
+      slot.lastUsedAt = now;
     }
+    isolatedSlot = slot;
     store = await slot.storePromise;
   } else {
     if (entry) disposeEntryMetrics(tel, entry);
@@ -239,7 +255,10 @@ export async function ensureMetricsCollector(tel, entry = null) {
       const activePort = discoverActivePort(tel._overridePort, tel._portFile);
       tel._lazyStore ??= new MetricsStore({
         dataDir: resolveTelemetryDataDir(tel),
-        rendererRpc: (m, b) => tel.invokeRendererLsRpc(m, b, { scopeKey: 'local' }),
+        rendererRpc: (m, b) => {
+          const ctx = RPC_ROUTE_STORAGE.getStore();
+          return tel.invokeRendererLsRpc(m, b, ctx && ctx.owner === tel ? { ...ctx, scopeKey: ctx.scopeKey || 'local' } : { scopeKey: 'local' });
+        },
         quotaGuard: tel._quotaForceRefreshGuard,
         ...(activePort ? { cdpPort: activePort } : {}),
       });
@@ -247,16 +266,23 @@ export async function ensureMetricsCollector(tel, entry = null) {
     store = tel._lazyStore;
   }
   return async (input) => {
+    const callNow = Date.now();
+    tel._lastTelemetryActivityAt = callNow;
+    if (entry) entry._lastTelemetryTouchAt = callNow;
+    if (isolatedSlot) isolatedSlot.lastUsedAt = callNow;
     if (!isolated) syncClientCdpPort(tel, store);
     const safeId = input?.conversationId && GUID_RE.test(input.conversationId) ? input.conversationId : null;
-    const base = await store.snapshot({
+    const snapParams = {
       conversationId: safeId,
       force: Boolean(input?.force),
       freshContext: Boolean(input?.freshContext),
       quotaRefresh: Boolean(input?.quotaRefresh),
       selectLatest: input?.selectLatest === false ? false : true,
       includeConversations: input?.includeConversations !== false,
-    });
+    };
+    const base = !isolated && entry
+      ? await RPC_ROUTE_STORAGE.run({ owner: tel, preferredEntry: entry, scopeKey: 'local' }, () => store.snapshot(snapParams))
+      : await store.snapshot(snapParams);
     if (isolated && !store.owned()) throw new Error('renderer_document_replaced');
     let usageSnap = null;
     if (!isolated && input?.includeUsage === true) {
@@ -271,7 +297,8 @@ export async function ensureMetricsCollector(tel, entry = null) {
       }
     }
     const transportMode = store.client?.server?.mode === 'renderer-proxy' ? 'renderer-proxy' : '';
-    return { ...base, ...(transportMode ? { transport: transportMode } : {}), usage: usageSnap };
+    const scopeTag = isolated && scopeKey && scopeKey !== 'local' ? { scopeKey } : {};
+    return { ...base, ...(transportMode ? { transport: transportMode } : {}), ...scopeTag, usage: usageSnap };
   };
 }
 
@@ -363,14 +390,7 @@ export function loadUsageDiskCache(tel) {
     if (fs.existsSync(cacheFile)) {
       const dirStat = fs.lstatSync(dir);
       const lst = fs.lstatSync(cacheFile);
-      if (
-        !dirStat.isSymbolicLink() &&
-        dirStat.isDirectory() &&
-        !lst.isSymbolicLink() &&
-        lst.isFile() &&
-        lst.size > 0 &&
-        lst.size <= USAGE_CACHE_MAX_BYTES
-      ) {
+      if (!dirStat.isSymbolicLink() && dirStat.isDirectory() && !lst.isSymbolicLink() && lst.isFile() && lst.size > 0 && lst.size <= USAGE_CACHE_MAX_BYTES) {
         const raw = JSON.parse(fs.readFileSync(cacheFile, 'utf8'));
         if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
           if (raw.version === 2 && raw.scopes && typeof raw.scopes === 'object' && !Array.isArray(raw.scopes)) {
@@ -390,17 +410,16 @@ export function loadUsageDiskCache(tel) {
     }
   } catch {}
   tel._usageDiskCache = scopesMap;
-  if (healedAny) {
-    tel._usageCacheDirty = true;
-    if (!tel._usageCacheTimer) {
-      tel._usageCacheTimer = setTimeout(() => {
-        tel._usageCacheTimer = null;
-        void flushUsageDiskCacheAsync(tel);
-      }, 1500);
-      tel._usageCacheTimer.unref?.();
-    }
-  }
+  if (healedAny) scheduleUsageCacheFlush(tel);
   return scopesMap;
+}
+
+function scheduleUsageCacheFlush(tel) {
+  tel._usageCacheDirty = true;
+  if (!tel._usageCacheTimer) {
+    tel._usageCacheTimer = setTimeout(() => { tel._usageCacheTimer = null; void flushUsageDiskCacheAsync(tel); }, 1500);
+    tel._usageCacheTimer.unref?.();
+  }
 }
 
 export function getUsageDiskCacheScope(tel, scopeKey = 'local', create = false) {
@@ -524,19 +543,26 @@ export function putUsageDiskCache(tel, id, stepCount, lastModifiedSec, record, s
     record: nextRecord,
   };
   // Field-equality dirty-diff guard: never mark _usageCacheDirty or trigger fsync when unchanged
-  if (existing && isUsageCacheEntryEqual(existing, nextEntry)) {
-    return;
-  }
+  if (existing && isUsageCacheEntryEqual(existing, nextEntry)) return;
   bucket.set(key, nextEntry);
-  tel._usageCacheDirty = true;
-  if (!tel._usageCacheTimer) {
-    tel._usageCacheTimer = setTimeout(() => {
-      tel._usageCacheTimer = null;
-      void flushUsageDiskCacheAsync(tel);
-    }, 1500);
-    tel._usageCacheTimer.unref?.();
-  }
+  scheduleUsageCacheFlush(tel);
 }
+
+function isUsageCacheSubagentEntry(key, val) {
+  const rec = val?.record;
+  if (!rec || typeof rec !== 'object') return 0;
+  const self = String(key || rec.cascadeId || '').trim().toLowerCase();
+  const pid = String(rec.parentId || '').trim().toLowerCase();
+  const rid = String(rec.rootId || rec.rootConversationId || '').trim().toLowerCase();
+  if ((pid && pid === self) || (!pid && rid && rid === self)) return 0;
+  return (pid && pid !== self) || (rid && rid !== self) || rec.subagent ? 1 : 0;
+}
+
+const compareUsageCacheEntryPriority = (aK, aV, bK, bV) =>
+  isUsageCacheSubagentEntry(aK, aV) - isUsageCacheSubagentEntry(bK, bV) ||
+  (bV?.lastModifiedSec || 0) - (aV?.lastModifiedSec || 0);
+
+const maxLastModifiedSec = (entries) => entries.reduce((m, [, v]) => Math.max(m, v?.lastModifiedSec || 0), 0);
 
 export function buildUsageDiskCacheSerialized(tel) {
   const normalizedScopes = [];
@@ -545,12 +571,12 @@ export function buildUsageDiskCacheSerialized(tel) {
     const sc = normalizeUsageScopeKey(rawScope);
     if (!sc || !(bucket instanceof Map) || bucket.size === 0) continue;
     let entries = Array.from(bucket.entries());
-    entries.sort((a, b) => (b[1].lastModifiedSec || 0) - (a[1].lastModifiedSec || 0));
+    entries.sort((a, b) => compareUsageCacheEntryPriority(a[0], a[1], b[0], b[1]));
     if (entries.length > USAGE_CACHE_MAX_PER_SCOPE) {
       entries = entries.slice(0, USAGE_CACHE_MAX_PER_SCOPE);
       tel._usageDiskCache.set(sc, new Map(entries));
     }
-    const newestSec = entries[0]?.[1]?.lastModifiedSec || 0;
+    const newestSec = maxLastModifiedSec(entries);
     normalizedScopes.push({ scope: sc, entries, newestSec });
     totalCount += entries.length;
   }
@@ -564,7 +590,7 @@ export function buildUsageDiskCacheSerialized(tel) {
     for (const s of normalizedScopes) {
       for (const [k, v] of s.entries) allItems.push({ scope: s.scope, key: k, val: v });
     }
-    allItems.sort((a, b) => (b.val.lastModifiedSec || 0) - (a.val.lastModifiedSec || 0));
+    allItems.sort((a, b) => compareUsageCacheEntryPriority(a.key, a.val, b.key, b.val));
     const kept = allItems.slice(0, USAGE_CACHE_MAX_TOTAL_RECORDS);
     const byScope = new Map();
     for (const it of kept) {
@@ -577,7 +603,7 @@ export function buildUsageDiskCacheSerialized(tel) {
     }
     normalizedScopes.length = 0;
     for (const [sc, entries] of byScope.entries()) {
-      normalizedScopes.push({ scope: sc, entries, newestSec: entries[0]?.[1]?.lastModifiedSec || 0 });
+      normalizedScopes.push({ scope: sc, entries, newestSec: maxLastModifiedSec(entries) });
     }
   }
 

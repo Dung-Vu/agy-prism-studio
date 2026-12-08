@@ -952,7 +952,7 @@ test('right-clicking file pills & thought code chips opens native workbench tab,
   assert.match(tabInputs.initialUrl, /accent=cobalt/);
 
   // Inline Aux switcher mounts in #ag-prism-overlay-portal (zero React DOM mutation) & locks SEC-7 postMessage origin
-  const auxLayer = document.querySelector('#ag-prism-overlay-portal [data-testid="ag-omni-aux-layer"]');
+  const auxLayer = document.querySelector('#ag-prism-aux-portal [data-testid="ag-omni-aux-layer"]');
   assert.ok(auxLayer, 'Aux layer must mount inside #ag-prism-overlay-portal');
   assert.equal(binShell.children.length, 1, 'React container binShell must keep exact original child count');
   assert.equal(binShell.hasAttribute('data-omni-aux-mounted'), false, 'React container must not receive data-omni-aux-mounted');
@@ -1143,7 +1143,7 @@ test('Mermaid zoom opens native Browser Tab with #raw=<svg> hash, decorates real
   assert.match(mmdInputs.initialUrl, /^http:\/\/127\.0\.0\.1:46000\/viewer\?token=tok_mmd.*kind=mermaid/);
   assert.match(decodeURIComponent(mmdInputs.initialUrl), /#raw=<svg id="mermaid-diagram-1"/);
 
-  const auxLayers = document.querySelectorAll('#ag-prism-overlay-portal [data-testid="ag-omni-aux-layer"]');
+  const auxLayers = document.querySelectorAll('#ag-prism-aux-portal [data-testid="ag-omni-aux-layer"]');
   assert.equal(auxLayers.length, 1, 'Only unsupported binary-file-no-preview must get an Omni rescue layer in portal');
   assert.ok(auxLayers[0].querySelector('[data-testid="ag-omni-aux-switcher"]'), 'Unsupported binary-file-no-preview must mount switcher in portal layer');
   assert.equal(binShell.children.length, 1, 'React binShell must not be mutated');
@@ -1200,7 +1200,7 @@ test('auto-replaces host >20MB File Pane error (UHc without data-testid) with in
   await flushMicrotasks();
 
   // Immediately auto-activates inline Workbench streaming iframe in #ag-prism-overlay-portal with zero React DOM mutation!
-  const layer1 = document.querySelector('#ag-prism-overlay-portal [data-testid="ag-omni-aux-layer"]');
+  const layer1 = document.querySelector('#ag-prism-aux-portal [data-testid="ag-omni-aux-layer"]');
   assert.ok(layer1, 'Must mount Aux layer in #ag-prism-overlay-portal for UHc >20MB error shell');
   const switcher1 = layer1.querySelector('[data-testid="ag-omni-aux-switcher"]');
   const iframe1 = layer1.querySelector('[data-testid="ag-omni-aux-iframe"]');
@@ -1226,7 +1226,7 @@ test('auto-replaces host >20MB File Pane error (UHc without data-testid) with in
   );
   await new Promise((r) => setTimeout(r, 95));
 
-  const iframe2 = document.querySelector('#ag-prism-overlay-portal [data-testid="ag-omni-aux-iframe"]');
+  const iframe2 = document.querySelector('#ag-prism-aux-portal [data-testid="ag-omni-aux-iframe"]');
   assert.ok(iframe2);
   assert.match(iframe2.src, /keynote-4k\.mp4/);
 
@@ -1241,8 +1241,8 @@ test('auto-replaces host >20MB File Pane error (UHc without data-testid) with in
   scrollBox.appendChild(nativeVideo);
   await new Promise((r) => setTimeout(r, 85));
 
-  assert.equal(document.querySelector('#ag-prism-overlay-portal [data-testid="ag-omni-aux-layer"]'), null, 'Must yield to native <=200MB video');
-  assert.equal(document.querySelector('#ag-prism-overlay-portal [data-testid="ag-omni-aux-iframe"]'), null);
+  assert.equal(document.querySelector('#ag-prism-aux-portal [data-testid="ag-omni-aux-layer"]'), null, 'Must yield to native <=200MB video');
+  assert.equal(document.querySelector('#ag-prism-aux-portal [data-testid="ag-omni-aux-iframe"]'), null);
   assert.equal(scrollBox.style.display, undefined, 'Native <=200MB video scroll box style must remain untouched');
 
   client.destroy();
@@ -1327,7 +1327,7 @@ test('auto-previews normal .html/.htm/.svg in aux-pane-split without error banne
   await flushMicrotasks();
 
   // 1) Excluded containers must have ZERO switchers; only 1 portal layer exists for fileShell
-  const allLayers = document.querySelectorAll('#ag-prism-overlay-portal [data-testid="ag-omni-aux-layer"]');
+  const allLayers = document.querySelectorAll('#ag-prism-aux-portal [data-testid="ag-omni-aux-layer"]');
   assert.equal(allLayers.length, 1, 'Only normal .html shell must create a portal aux layer');
   assert.equal(convShell.children.length, 0, 'conversation-view must be excluded');
   assert.equal(asideShell.children.length, 0, 'aside must be excluded');
@@ -1422,7 +1422,7 @@ test('auto-previews normal .html/.htm/.svg in aux-pane-split without error banne
   fiberState.memoizedProps = { fileUri: 'file:///projects/demo/src/app.ts', tabId: 'file__ts_1' };
   editorBox.appendChild(document.createTextNode(' '));
   await new Promise((r) => setTimeout(r, 90));
-  assert.equal(document.querySelector('#ag-prism-overlay-portal [data-testid="ag-omni-aux-layer"]'), null, 'Switching to .ts must unmount portal aux layer');
+  assert.equal(document.querySelector('#ag-prism-aux-portal [data-testid="ag-omni-aux-layer"]'), null, 'Switching to .ts must unmount portal aux layer');
   assert.equal(editorBox.style.display, undefined, 'Native editor style remains untouched after switching to .ts');
 
   client.destroy();
@@ -1799,7 +1799,7 @@ test('aux portal layer never mutates React hostEl, syncs rect via ResizeObserver
     assert.deepEqual(Object.keys(fileShell.style), [], 'Omni must not mutate React hostEl.style');
     assert.deepEqual(Object.keys(editorBox.style), [], 'Omni must not mutate React child style');
 
-    const layer = document.querySelector('#ag-prism-overlay-portal [data-testid="ag-omni-aux-layer"]');
+    const layer = document.querySelector('#ag-prism-aux-portal [data-testid="ag-omni-aux-layer"]');
     assert.ok(layer, 'Aux layer must mount inside #ag-prism-overlay-portal');
     assert.equal(layer.getAttribute('data-ag-prism-omni-owned'), '1');
     assert.equal(layer.style.display, 'flex');
@@ -1865,7 +1865,7 @@ test('async ensureServerMeta disconnect race and userToggled manual override are
   binShell.remove();
   window.__agPrismOmniResolve(pendingReplies.shift().id, { ok: true, baseUrl: 'http://127.0.0.1:46701', token: 'tok_race1' });
   await flushMicrotasks();
-  assert.equal(document.querySelector('#ag-prism-overlay-portal [data-testid="ag-omni-aux-iframe"]'), null, 'Disconnected hostEl must not spawn orphan iframe after async resolve');
+  assert.equal(document.querySelector('#ag-prism-aux-portal [data-testid="ag-omni-aux-iframe"]'), null, 'Disconnected hostEl must not spawn orphan iframe after async resolve');
   client.destroy();
 
   // Case B: User clicks Raw/Source while auto-activation ensureServerMeta() is still pending
@@ -1881,13 +1881,13 @@ test('async ensureServerMeta disconnect race and userToggled manual override are
   try {
     client2.sync({ omniModule: 'on' });
     assert.equal(pendingReplies.length, 1);
-    const switcher = document.querySelector('#ag-prism-overlay-portal [data-testid="ag-omni-aux-switcher"]');
+    const switcher = document.querySelector('#ag-prism-aux-portal [data-testid="ag-omni-aux-switcher"]');
     assert.ok(switcher);
     // User explicitly clicks Raw view before auto-activation resolves
     switcher.children[1].click();
     window.__agPrismOmniResolve(pendingReplies.shift().id, { ok: true, baseUrl: 'http://127.0.0.1:46702', token: 'tok_race2' });
     await flushMicrotasks();
-    assert.equal(document.querySelector('#ag-prism-overlay-portal [data-testid="ag-omni-aux-iframe"]'), null, 'Auto-activation must not overwrite manual user toggle');
+    assert.equal(document.querySelector('#ag-prism-aux-portal [data-testid="ag-omni-aux-iframe"]'), null, 'Auto-activation must not overwrite manual user toggle');
     assert.equal(switcher.children[1].getAttribute('data-active'), '1');
   } finally {
     client2.destroy();
@@ -1966,7 +1966,7 @@ test('matchesShallowHostError short-circuits large subtrees, commentable-content
   const client = omniMod.createOmniClient({ window, document });
   try {
     assert.doesNotThrow(() => client.sync({ omniModule: 'on' }, { baseUrl: 'http://127.0.0.1:46703', token: 'tok_shallow' }));
-    assert.equal(document.querySelector('#ag-prism-overlay-portal [data-testid="ag-omni-aux-layer"]'), null);
+    assert.equal(document.querySelector('#ag-prism-aux-portal [data-testid="ag-omni-aux-layer"]'), null);
   } finally {
     client.destroy();
   }
@@ -2003,7 +2003,7 @@ test('auto-preview circuit breaker skips >128KB HTML/SVG via sync hint, resolveP
     client1.sync({ omniModule: 'on' }, { baseUrl: 'http://127.0.0.1:46704', token: 'tok_big1' });
     await flushMicrotasks();
 
-    const layer1 = env1.document.querySelector('#ag-prism-overlay-portal [data-testid="ag-omni-aux-layer"]');
+    const layer1 = env1.document.querySelector('#ag-prism-aux-portal [data-testid="ag-omni-aux-layer"]');
     assert.ok(layer1);
     assert.equal(layer1.querySelector('[data-testid="ag-omni-aux-iframe"]'), null, '>128KB HTML must NOT auto-activate iframe');
     const notice = layer1.querySelector('[data-testid="ag-omni-large-file-notice"]');
@@ -2065,8 +2065,8 @@ test('auto-preview circuit breaker skips >128KB HTML/SVG via sync hint, resolveP
     client2.sync({ omniModule: 'on' }, { baseUrl: 'http://127.0.0.1:46705', token: 'tok_big2' });
     await flushMicrotasks();
     assert.equal(env2.rpcCalls.length, 0, 'Sync data-omni-file-size must skip RPC');
-    assert.equal(env2.document.querySelector('#ag-prism-overlay-portal [data-testid="ag-omni-aux-iframe"]'), null);
-    assert.ok(env2.document.querySelector('#ag-prism-overlay-portal [data-testid="ag-omni-large-file-notice"]'));
+    assert.equal(env2.document.querySelector('#ag-prism-aux-portal [data-testid="ag-omni-aux-iframe"]'), null);
+    assert.ok(env2.document.querySelector('#ag-prism-aux-portal [data-testid="ag-omni-large-file-notice"]'));
   } finally {
     client2.destroy();
   }
@@ -2093,8 +2093,8 @@ test('auto-preview circuit breaker skips >128KB HTML/SVG via sync hint, resolveP
     await flushMicrotasks();
     assert.equal(fetchedUrls.length, 1);
     assert.match(fetchedUrls[0], /\/meta\?token=tok_big3&path=.*fetch-big\.html&headBytes=1$/);
-    assert.equal(env3.document.querySelector('#ag-prism-overlay-portal [data-testid="ag-omni-aux-iframe"]'), null);
-    assert.ok(env3.document.querySelector('#ag-prism-overlay-portal [data-testid="ag-omni-large-file-notice"]'));
+    assert.equal(env3.document.querySelector('#ag-prism-aux-portal [data-testid="ag-omni-aux-iframe"]'), null);
+    assert.ok(env3.document.querySelector('#ag-prism-aux-portal [data-testid="ag-omni-large-file-notice"]'));
   } finally {
     client3.destroy();
   }

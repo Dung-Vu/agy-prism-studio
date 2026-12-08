@@ -38,6 +38,7 @@ const PURGE_EXACT_FILES = sharedPurgeDataFiles || [
   'agy-prism-studio-sidebar.json.lock',
   'agy-prism-studio-wallpaper.json',
   'agy-prism-studio-suggester.json',
+  'agy-prism-studio-drafts.json',
 ];
 
 function parseCliArgs(argv = process.argv.slice(2)) {

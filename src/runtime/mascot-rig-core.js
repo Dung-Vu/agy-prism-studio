@@ -644,6 +644,115 @@
     return typeof raw === 'string' && parseMascotSpec(raw) !== null;
   }
 
+  // #250 stuck-drag recovery & #297 scroll-to-bottom yield safety guards
+  const SB_YIELD_ATTR = 'data-ag-mascot-sb-yield';
+  const DRAG_ROOT_ATTR = 'data-ag-cs-mascot-drag';
+  function isPtOverScrollBottom(hostEl, x, y, docRef, winRef) {
+    if (!hostEl || !isFin(x) || !isFin(y)) return false;
+    const d = docRef || hostEl.ownerDocument || (typeof document !== 'undefined' ? document : null);
+    const w = winRef || d?.defaultView || (typeof window !== 'undefined' ? window : null);
+    if (hostEl.getAttribute?.(SB_YIELD_ATTR) !== '1' && isFn(hostEl.getBoundingClientRect)) {
+      try {
+        const hr = hostEl.getBoundingClientRect();
+        if (hr && hr.width > 0 && hr.height > 0 && (x < hr.left - 24 || x > hr.right + 24 || y < hr.top - 48 || y > hr.bottom + 24)) return false;
+      } catch {}
+    }
+    const scope = hostEl.closest?.('[data-testid="conversation-view"],[data-tiling-pane],[data-side-panel-body]') || d;
+    const btns = scope?.querySelectorAll?.('.agy-scroll-bottom');
+    if (!btns?.length) return false;
+    for (const b of btns) {
+      if (!b || b.hidden || b.getAttribute?.('aria-hidden') === 'true') continue;
+      try {
+        const cs = w?.getComputedStyle?.(b);
+        if (cs && (cs.display === 'none' || cs.visibility === 'hidden' || cs.pointerEvents === 'none' || (isFin(parseFloat(cs.opacity)) && parseFloat(cs.opacity) <= 0.05))) continue;
+        const br = b.getBoundingClientRect?.();
+        if (br && br.width > 1 && br.height > 1 && x >= br.left - 4 && x <= br.right + 4 && y >= br.top - 4 && y <= br.bottom + 4) return true;
+      } catch {}
+    }
+    return false;
+  }
+
+  let activeGuardCleanup = null;
+  function installMascotSafetyGuards(docRef, winRef) {
+    const d = docRef || (typeof document !== 'undefined' ? document : null);
+    const w = winRef || d?.defaultView || (typeof window !== 'undefined' ? window : null);
+    if (!d || !w || !isFn(d.addEventListener) || !isFn(w.addEventListener)) return () => {};
+    if (activeGuardCleanup) { try { activeGuardCleanup(); } catch {} activeGuardCleanup = null; }
+    let lastDownTarget = null;
+    const releaseStuckDrags = (pid = 0) => {
+      const targets = new Set();
+      if (lastDownTarget?.isConnected) targets.add(lastDownTarget);
+      try { for (const el of d.querySelectorAll?.('.ag-cs-crab [data-dragging="1"]') || []) targets.add(el); } catch {}
+      lastDownTarget = null;
+      for (const el of targets) {
+        try {
+          const PE = w.PointerEvent || (typeof PointerEvent === 'function' ? PointerEvent : null);
+          const ev = PE ? new PE('pointercancel', { bubbles: false, pointerId: pid }) : new Event('pointercancel', { bubbles: false });
+          el.dispatchEvent?.(ev);
+        } catch {}
+      }
+      try { if (d.documentElement?.getAttribute?.(DRAG_ROOT_ATTR) === '1' && !d.querySelector?.('.ag-cs-crab [data-dragging="1"]')) d.documentElement.removeAttribute(DRAG_ROOT_ATTR); } catch {}
+    };
+    const syncYieldAt = (x, y) => {
+      let hosts;
+      try { hosts = d.querySelectorAll?.('.ag-cs-crab'); } catch { return; }
+      if (!hosts?.length) return;
+      for (const h of hosts) {
+        const hit = isPtOverScrollBottom(h, x, y, d, w);
+        const cur = h.getAttribute?.(SB_YIELD_ATTR) === '1';
+        if (hit !== cur) {
+          try { hit ? h.setAttribute?.(SB_YIELD_ATTR, '1') : h.removeAttribute?.(SB_YIELD_ATTR); } catch {}
+          if (hit) releaseStuckDrags();
+        }
+      }
+    };
+    const clearYieldAll = () => {
+      try { for (const h of d.querySelectorAll?.(`.ag-cs-crab[${SB_YIELD_ATTR}="1"]`) || []) h.removeAttribute?.(SB_YIELD_ATTR); } catch {}
+    };
+    const hasDrag = () => Boolean(lastDownTarget || d.documentElement?.getAttribute?.(DRAG_ROOT_ATTR) === '1');
+    const onDocDown = (ev) => {
+      const t = ev?.target;
+      const inCrab = t?.closest?.('.ag-cs-crab');
+      if (inCrab && ev.button === 0) lastDownTarget = t.closest?.('[data-dragging], .ag-cs-crab > div, .ag-cs-crab > canvas') || t;
+      syncYieldAt(ev?.clientX, ev?.clientY);
+    };
+    const onDocMove = (ev) => {
+      if (hasDrag() && typeof ev?.buttons === 'number' && (ev.buttons & 1) === 0) releaseStuckDrags(ev.pointerId || 0);
+      syncYieldAt(ev?.clientX, ev?.clientY);
+    };
+    const onEnd = (ev) => { if (hasDrag()) releaseStuckDrags(ev?.pointerId || 0); };
+    const onBlur = () => { clearYieldAll(); if (hasDrag()) releaseStuckDrags(); };
+    const onVis = () => { if (d.hidden) { clearYieldAll(); if (hasDrag()) releaseStuckDrags(); } };
+    const pOpt = { passive: true }, cOpt = { capture: true, passive: true };
+    d.addEventListener('pointerdown', onDocDown, cOpt);
+    d.addEventListener('pointermove', onDocMove, pOpt);
+    d.addEventListener('pointerleave', clearYieldAll, pOpt);
+    d.addEventListener('lostpointercapture', onEnd, cOpt);
+    d.addEventListener('visibilitychange', onVis);
+    w.addEventListener('pointerup', onEnd, cOpt);
+    w.addEventListener('pointercancel', onEnd, cOpt);
+    w.addEventListener('blur', onBlur, pOpt);
+    const cleanup = () => {
+      d.removeEventListener('pointerdown', onDocDown, cOpt);
+      d.removeEventListener('pointermove', onDocMove, pOpt);
+      d.removeEventListener('pointerleave', clearYieldAll, pOpt);
+      d.removeEventListener('lostpointercapture', onEnd, cOpt);
+      d.removeEventListener('visibilitychange', onVis);
+      w.removeEventListener('pointerup', onEnd, cOpt);
+      w.removeEventListener('pointercancel', onEnd, cOpt);
+      w.removeEventListener('blur', onBlur, pOpt);
+      clearYieldAll();
+      lastDownTarget = null;
+      if (activeGuardCleanup === cleanup) activeGuardCleanup = null;
+    };
+    activeGuardCleanup = cleanup;
+    return cleanup;
+  }
+  const teardownMascotSafetyGuards = () => { if (activeGuardCleanup) activeGuardCleanup(); };
+  if (typeof window !== 'undefined' && typeof document !== 'undefined' && isFn(document.addEventListener) && isFn(window.addEventListener)) {
+    try { installMascotSafetyGuards(document, window); } catch {}
+  }
+
   const pub = {
     DOZE_TICK,
     MASCOT_SPECIES_ORDER,
@@ -660,6 +769,9 @@
     evalChromaColorAt,
     resolveGroundSeparation,
     chooseObstacleAction,
+    isPtOverScrollBottom,
+    installMascotSafetyGuards,
+    teardownMascotSafetyGuards,
   };
   return {
     pub,

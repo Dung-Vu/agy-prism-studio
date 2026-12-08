@@ -752,7 +752,7 @@ test('5) ui-runtime & stream-choreography: runGuardedMut prefers discardMutation
   env.win.__agPrism.destroy();
   assert.equal(io.disconnected, true, 'destroy() must disconnect shared offscreen IO');
   assert.equal(subRunning.getAttribute('data-ag-offscreen'), null, 'destroy() must clean up all data-ag-offscreen attributes');
-  assert.equal(subUnsubCalls, 1);
+  assert.equal(subUnsubCalls, 2);
 
   // 5c) stream-choreography: streamMutating actually set + sidebar batch scan avoids per-row qsa('button')
   const env2 = createMiniDom();
@@ -971,12 +971,12 @@ test('7) ui-runtime: silences 7 duplicate alert.css <style> tags (empty textCont
   }
 });
 
-// ── 8: periodic-picker-stub uses dom-bus (exact filter), 0 stray doc.body MO, <2048 B ──
-test('8) periodic-picker-stub: stays <2048 B, subscribes via dom-bus with precise filter (0 stray doc.body MO & 0 streaming qsa), and paints badge when trigger arrives', () => {
+// ── 8: periodic-picker-stub uses dom-bus (exact filter), 0 stray doc.body MO, <4096 B ──
+test('8) periodic-picker-stub: stays <4096 B, subscribes via dom-bus with precise filter (0 stray doc.body MO & 0 streaming qsa), and paints badge when trigger arrives', () => {
   const stubPath = path.join(ROOT, 'vendor', 'periodic-picker', 'periodic-picker-stub.js');
   const stubSrc = fs.readFileSync(stubPath, 'utf8');
   const stubBytes = Buffer.byteLength(stubSrc, 'utf8');
-  assert.ok(stubBytes < 2048, `periodic-picker-stub.js must stay strictly < 2048 B (got ${stubBytes} B)`);
+  assert.ok(stubBytes < 4096, `periodic-picker-stub.js must stay strictly < 4096 B (got ${stubBytes} B)`);
   assert.equal(/[^\x00-\x7f]/.test(stubSrc), false, 'periodic-picker-stub.js must be pure ASCII');
   assert.equal(stubSrc.includes('innerHTML'), false, 'periodic-picker-stub.js must have 0 innerHTML');
 

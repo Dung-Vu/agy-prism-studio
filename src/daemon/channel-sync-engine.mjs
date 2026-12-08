@@ -1,7 +1,7 @@
 // AGY Prism Studio table-driven deferred-channel mount, 3-tier pipeline, on-demand Ch8 dispatch, config sync, and teardown engine
 import {
   METRICS_BINDING, REPO_BINDING, USAGE_BINDING,
-  OMNI_BINDING, SIDEBAR_BINDING, INLINE_DIFF_BINDING, WALLPAPER_BINDING, SUGGESTER_BINDING, PARTITIONS_BINDING,
+  OMNI_BINDING, SIDEBAR_BINDING, INLINE_DIFF_BINDING, WALLPAPER_BINDING, SUGGESTER_BINDING, PARTITIONS_BINDING, DRAFTS_BINDING,
 } from './constants.mjs';
 import {
   ENTRY_FSM_STATES, ensureEntryFsm, transitionEntryState, recordEntryCh1Outcome, resetAllChannelCircuits,
@@ -16,6 +16,7 @@ const BINDING_BY_CHANNEL = Object.freeze({
   wallpaper: { name: (cdp) => cdp?.WALLPAPER_BINDING || WALLPAPER_BINDING, addedField: 'wallpaperBindingAdded' },
   suggester: { name: (cdp) => cdp?.SUGGESTER_BINDING || SUGGESTER_BINDING, addedField: 'suggesterBindingAdded' },
   projectPartitions: { name: (cdp) => cdp?.PARTITIONS_BINDING || PARTITIONS_BINDING, addedField: 'projectPartitionsBindingAdded' },
+  composerDrafts: { name: (cdp) => cdp?.DRAFTS_BINDING || DRAFTS_BINDING, addedField: 'composerDraftsBindingAdded' },
 });
 
 const PERSISTENT_SPECS = Object.freeze(
@@ -170,8 +171,7 @@ export async function removeChannelBinding(orch, entry, channelId, timeoutMs = 2
   const meta = BINDING_BY_CHANNEL[channelId];
   const sess = sessionOverride || entry?.session;
   if (!meta || !entry || !sess || sess.closed) return;
-  if (channelId === 'sidebar' && !entry.sidebarBindingAdded) return;
-  if (channelId === 'projectPartitions' && !entry.projectPartitionsBindingAdded) return;
+  if ((channelId === 'sidebar' && !entry.sidebarBindingAdded) || (channelId === 'projectPartitions' && !entry.projectPartitionsBindingAdded) || (channelId === 'composerDrafts' && !entry.composerDraftsBindingAdded)) return;
   const bindingName = meta.name(orch.getCdp());
   if (bindingName) {
     await sess.send('Runtime.removeBinding', { name: bindingName }, timeoutMs).catch(() => {});
@@ -189,17 +189,18 @@ export async function replaceEntryNewDocScript(entry, scriptProp, source, sessio
   entry._newDocLocks.set(scriptProp, gate);
   await prev;
   try {
-    if (entry[scriptProp] && session && !session.closed) {
-      await session.send('Page.removeScriptToEvaluateOnNewDocument', { identifier: entry[scriptProp] }).catch(() => {});
+    const prevId = entry[scriptProp];
+    if (!source || !session || session.closed) {
+      if (prevId && session && !session.closed) await session.send('Page.removeScriptToEvaluateOnNewDocument', { identifier: prevId }).catch(() => {});
+      entry[scriptProp] = null;
+      return null;
     }
-    entry[scriptProp] = null;
-    if (!source || !session || session.closed) return null;
     const addRes = await session.send('Page.addScriptToEvaluateOnNewDocument', { source }).catch(() => null);
-    if (addRes && addRes.identifier) {
-      entry[scriptProp] = addRes.identifier;
-      return addRes.identifier;
-    }
-    return null;
+    const nextId = addRes && addRes.identifier ? addRes.identifier : null;
+    if (nextId) entry[scriptProp] = nextId;
+    if (prevId && prevId !== nextId && !session.closed) await session.send('Page.removeScriptToEvaluateOnNewDocument', { identifier: prevId }).catch(() => {});
+    if (!nextId && entry[scriptProp] === prevId) entry[scriptProp] = null;
+    return nextId;
   } finally {
     if (entry._newDocLocks.get(scriptProp) === gate) entry._newDocLocks.delete(scriptProp);
     release();
@@ -230,7 +231,7 @@ export async function recordTrackableSkipOutcome(orch, entry, spec, evalRes, has
       if (f.skippedField) entry[f.skippedField] = false;
       entry[f.sigField] = hash;
       recordChannelSkipped(entry, spec.id, { codeHash: hash });
-      if (spec.id === 'projectPartitions') await removeChannelBinding(orch, entry, spec.id);
+      if (spec.id === 'projectPartitions' || spec.id === 'composerDrafts') await removeChannelBinding(orch, entry, spec.id);
     } else {
       entry[f.mountedField] = true;
       if (f.skippedField) entry[f.skippedField] = false;
@@ -334,9 +335,7 @@ export async function cleanupChannelOnEntry(orch, entry, spec, { forceSidebarCle
   if (!entry || !spec) return;
   const f = spec.fields;
   if (f.scriptField) await replaceEntryNewDocScript(entry, f.scriptField, '');
-  if (spec.id === 'sidebar' || spec.id === 'inlineDiff' || spec.id === 'wallpaper' || spec.id === 'suggester' || spec.id === 'projectPartitions') {
-    await removeChannelBinding(orch, entry, spec.id);
-  }
+  if (spec.id !== 'omni' && BINDING_BY_CHANNEL[spec.id]) await removeChannelBinding(orch, entry, spec.id);
   if (!entry.session.closed) {
     const cleanupExpr = buildEffectiveCleanupExpr(orch, spec, forceSidebarCleanup);
     if (cleanupExpr) await evalFireAndForgetSafe(entry.session, cleanupExpr, timeoutMs);
@@ -384,7 +383,7 @@ export async function healSingleChannelOnEntry(orch, entry, spec, cfg, probe, { 
     await ensureChannelBinding(orch, entry, 'sidebar', 2600, true);
   } else if (id === 'inlineDiff' && !afterCh1Heal) {
     await ensureChannelBinding(orch, entry, id, 2600, true);
-  } else if (id === 'wallpaper' || id === 'suggester' || id === 'projectPartitions') {
+  } else if (id === 'wallpaper' || id === 'suggester' || id === 'projectPartitions' || id === 'composerDrafts') {
     await ensureChannelBinding(orch, entry, id, 2600, true);
   }
 
@@ -397,7 +396,8 @@ export async function healSingleChannelOnEntry(orch, entry, spec, cfg, probe, { 
   if (f.scriptField && id !== 'sidebar') {
     const needScriptReplace =
       !entry[f.scriptField] ||
-      ((id === 'wallpaper' || id === 'projectPartitions') && Boolean(chHash && entry[f.scriptSigField] !== chHash)) ||
+      ((id === 'wallpaper' || id === 'projectPartitions' || id === 'composerDrafts') && Boolean(chHash && entry[f.scriptSigField] !== chHash)) ||
+      (id === 'contextGuard' && Boolean(chSig && entry[f.scriptSigField] !== chSig)) ||
       (id !== 'omni' && !spec.tracksSkippedNonHost && Boolean(chSig && entry[f.scriptSigField] !== chSig));
     if (needScriptReplace) {
       const addedId = await replaceEntryNewDocScript(entry, f.scriptField, activeExpr);
@@ -411,7 +411,7 @@ export async function healSingleChannelOnEntry(orch, entry, spec, cfg, probe, { 
     else if (id === 'inlineDiff') needsEval = !probe.hasInlineDiff || !entry.inlineDiffMounted;
     else if (id === 'wallpaper') needsEval = !probe.hasWallpaper || !probe.hasWallpaperUi || hashMismatch || !entry.wallpaperMounted;
     else if (id === 'suggester') needsEval = probe.hasSuggester === false || probe.hasSuggesterUi === false || !entry.suggesterMounted;
-    else needsEval = !probe[f.probeHasField] || Boolean(chHash && f.probeHashField && probe[f.probeHashField] !== chHash);
+    else needsEval = !probe[f.probeHasField] || Boolean(chHash && f.probeHashField && probe[f.probeHashField] !== chHash) || ((id === 'hostPerf' || id === 'contextGuard') && Boolean(chSig && f.sigField && entry[f.sigField] !== chSig));
   }
   if (!needsEval || entry.session.closed) return;
 
@@ -615,6 +615,8 @@ export async function runBroadcastConfigRefresh(orch) {
       }
 
       const prevCfg = orch._lastBroadcastCfg || null;
+      if (preCfg?.composerDrafts === 'on' || preCfg?.composerDrafts === true) { if (orch.services && !orch.services._disposing) orch.services._composerDraftsStopped = false; }
+      else if (prevCfg && (prevCfg.composerDrafts === 'on' || prevCfg.composerDrafts === true)) { void orch.releaseComposerDraftsOnOff?.({ purge: true }); }
       const nextCdpSig = typeof orch.readCdpFileSig === 'function' ? orch.readCdpFileSig() : '';
       const cdpTreeChanged = Boolean(nextCdpSig && orch._cdpFileSig && nextCdpSig !== orch._cdpFileSig);
       if (prevCfg && orch.injectExpr && !cdpTreeChanged && typeof cdpPre?.buildInjectExpression === 'function') {
@@ -754,7 +756,7 @@ export async function runBroadcastConfigRefresh(orch) {
                   await recordPersistentEvalOutcome(orch, entry, spec, evalRes, { chHash: hash, chSig: sig, scriptId: entry[f.scriptField], stage: 'broadcast' });
                 }
               } else if ((hadBefore || (!isAlwaysOnTrackable(spec, currentCfg) && id !== 'omni' && !isPersistentChannelEnabled(orch, spec, currentCfg))) && !skippedStale && !entry.session.closed) {
-                if (hadBefore && (id === 'inlineDiff' || id === 'wallpaper' || id === 'suggester' || id === 'projectPartitions')) await removeChannelBinding(orch, entry, id);
+                if (hadBefore && id !== 'omni' && BINDING_BY_CHANNEL[id]) await removeChannelBinding(orch, entry, id);
                 if (hadBefore) await evalFireAndForgetSafe(entry.session, buildEffectiveCleanupExpr(orch, spec), 0);
                 resetEntryChannelState(entry, spec, false);
               }

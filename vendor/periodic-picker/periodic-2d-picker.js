@@ -11,7 +11,7 @@
 
   var HOLD_RING_MS = 110, HOLD_OPEN_MS = 420, HOLD_DRIFT_SQ = 144;
   var SUP_CLICK_MS = 650, SUP_TRAIL_MS = 260, SHORT_VP_H = 360, NARROW_W = 620, XS_W = 480, LOCK_GUARD_MS = 280;
-  var THEME_ATTRS = ['data-ag-cs-palette', 'data-ag-cs-theme', 'data-theme', 'data-ag-cs-light-preset', 'data-ag-cs-accent', 'data-ag-cs-corners', 'data-ag-cs-motion', 'data-ag-cs-perf-mode', 'data-ag-cs-ignore-rm', 'data-ag-cs-lang', 'data-ag-prism-mode', 'class'];
+  var THEME_ATTRS = ['data-ag-cs-palette', 'data-ag-cs-theme', 'data-theme', 'data-ag-cs-light-preset', 'data-ag-cs-accent', 'data-ag-cs-corners', 'data-ag-cs-motion', 'data-ag-cs-perf-mode', 'data-ag-cs-ignore-rm', 'data-ag-cs-effort-memory', 'data-ag-cs-lang', 'data-ag-prism-mode', 'class'];
 
   function resolveSibling(rt, key, reqPath) {
     var hs = [rt, typeof globalThis === 'object' ? globalThis : null, typeof window === 'object' ? window : null];
@@ -56,7 +56,7 @@
         __prismPickerMode: 'standard',
         destroy: function () { if (sty.cleanupUiResiduals) sty.cleanupUiResiduals(doc); },
         getStatus: function () { return { status: 'off', mode: 'off', pickerVariant: 'standard', rendererMode: '2d-dom', open: false, orchLatched: false, motionTier: 'off' }; },
-        setMode: function (m) { return m === 'on' ? mountPeriodicPicker({ root: rt, doc: doc, mode: 'on' }) : offApi; },
+        setMode: function (m) { return m === 'on' ? mountPeriodicPicker({ root: rt, doc: doc, mode: 'on', effortMemory: opts.effortMemory }) : offApi; },
         open: function () { return false; }, close: function () {}, isOpen: function () { return false; }, syncBadges: function () {}, onHostTriggerChanged: function () {},
       };
       return offApi;
@@ -99,7 +99,17 @@
     }
     function isLock(b) { return isFn(br.isModelTriggerLocked) && Boolean(br.isModelTriggerLocked(b, doc)); }
     function isChatMode() { var de = doc && doc.documentElement; return Boolean(de && isFn(de.getAttribute) && de.getAttribute('data-ag-prism-mode') === 'chat'); }
-    function syncHost() { try { if (rt && rt.__agPrism && isFn(rt.__agPrism.sync)) rt.__agPrism.sync(); } catch (e) {} }
+    function effMemOpts() {
+      var v = opts.effortMemory;
+      if (v === undefined) {
+        try { v = doc && doc.documentElement && isFn(doc.documentElement.getAttribute) ? doc.documentElement.getAttribute('data-ag-cs-effort-memory') : undefined; } catch (e) { v = undefined; }
+      }
+      return { effortMemory: v };
+    }
+    function syncHost() {
+      try { if (rt && rt.__agPrism && isFn(rt.__agPrism.sync)) rt.__agPrism.sync(); } catch (e) {}
+      try { if (rt && rt.__agCodexEffortSliderInstance && isFn(rt.__agCodexEffortSliderInstance.rescan)) rt.__agCodexEffortSliderInstance.rescan(); } catch (e2) {}
+    }
     function syncRim() { try { if (rt && isFn(rt.__agPrismRimSync)) rt.__agPrismRimSync(); } catch (e) {} syncHost(); }
     function curMotionTier() { return isFn(sty.resolveEffectiveMotion) ? sty.resolveEffectiveMotion(doc, rt) : 'standard'; }
     function closeDelayMs(tier) { return tier === 'subtle' ? 120 : tier === 'ultra' ? 210 : 175; }
@@ -115,16 +125,23 @@
       cachedH = (rt && Number(rt.innerHeight)) || 800;
     }
 
+    var badgeStore = olb && isFn(olb.createTriggerBadgeStore)
+      ? olb.createTriggerBadgeStore({ readCtx: br.readHostModelContext, root: rt, doc: doc })
+      : null;
+
     var badgeEnv = {
       rt: rt, doc: doc, cat: cat, br: br, vw: vw, sty: sty, olb: olb,
       slotByZ: SLOT_BY_Z, exclRe: EXCL_RE,
-      getComZ: function () { return comZ; },
-      getComAux: function () { return comAuxBadge; },
-      clearComAux: function () { comAuxBadge = null; },
+      getComZ: function (b) { return badgeStore ? badgeStore.getZ(b || anchorBtn) : comZ; },
+      getComAux: function (b) { return badgeStore ? badgeStore.getAux(b || anchorBtn) : comAuxBadge; },
+      clearComAux: function (b) { if (badgeStore) badgeStore.clearAux(b || anchorBtn); else comAuxBadge = null; },
       isOpen: function () { return Boolean(view && !dead); },
     };
 
-    function inferOrchBadge(ctx, rawLbl) { return sy.inferOrchBadge(ctx, rawLbl, cat, br, SLOT_BY_Z, comZ); }
+    function inferOrchBadge(ctx, rawLbl) {
+      var z = badgeStore ? badgeStore.getZ(anchorBtn) : comZ;
+      return sy.inferOrchBadge(ctx, rawLbl, cat, br, SLOT_BY_Z, z);
+    }
 
     function recomputeAvail() {
       var reg = orchReg || sy.buildOrchestratorRegistry(hostCtx, cat);
@@ -233,13 +250,19 @@
     }
 
     function commit() {
+      var prevZ = badgeStore ? badgeStore.getZ(anchorBtn) : comZ;
+      var prevAux = badgeStore ? badgeStore.getAux(anchorBtn) : comAuxBadge;
       var r = br.syncHostWithActiveState({
         doc: doc, root: rt, activeHostCtx: hostCtx, orchLatched: orchOn, selectedZ: selZ, selectedAuxIndex: selAux,
         availableByZ: availByZ, auxSlots: effAux, fullAuxSlots: fullAux, activeEffortByZ: effByZ, activeEffortByAux: effByAux,
-        orchRegistry: orchReg, slotByZ: SLOT_BY_Z, activeCommittedElementZ: comZ, activeCommittedAuxBadge: comAuxBadge,
+        orchRegistry: orchReg, slotByZ: SLOT_BY_Z, activeCommittedElementZ: prevZ, activeCommittedAuxBadge: prevAux,
         inferOrchCompactBadgeFromHost: inferOrchBadge, anchorBtn: anchorBtn, onAfterCommit: syncBadges,
+        effortMemory: effMemOpts().effortMemory,
       });
-      if (r) { comZ = r.activeCommittedElementZ; comAuxBadge = r.activeCommittedAuxBadge; }
+      if (r) {
+        comZ = r.activeCommittedElementZ; comAuxBadge = r.activeCommittedAuxBadge;
+        if (badgeStore) badgeStore.set(anchorBtn, comZ, comAuxBadge, br.collectVisibleModelTriggerButtons(doc));
+      }
       syncBadges(); syncHost();
     }
 
@@ -250,8 +273,8 @@
         availableByZ: availByZ, fullAvailableByZ: fullByZ, effectiveAuxAll: effAux,
         orchLatched: orchOn, selectedZ: selZ, selectedAuxIndex: selAux, hoveredZ: hovZ, hoveredAuxIndex: hovAux,
         telemetry: telemetry, compactTier: cachedW < XS_W ? 'xs' : cachedW < NARROW_W ? 'narrow' : 'wide', shortViewport: cachedH < SHORT_VP_H,
-        getEffortForZ: function (z, e) { var lv = br.resolveLevelForElement(e, '', effByZ.get(z) || '', br.getRememberedEffort(rt, doc, e.baseName || e.name, orchOn)); return lv ? lv.effort : ''; },
-        getEffortForAux: function (idx, s) { var lv = br.resolveLevelForAuxSlot(s, '', effByAux.get(idx) || '', br.getRememberedEffort(rt, doc, s.title || s.shortLabel, orchOn)); return lv ? lv.effort : ''; },
+        getEffortForZ: function (z, e) { var lv = br.resolveLevelForElement(e, '', effByZ.get(z) || '', br.getRememberedEffort(rt, doc, e.baseName || e.name, orchOn, effMemOpts())); return lv ? lv.effort : ''; },
+        getEffortForAux: function (idx, s) { var lv = br.resolveLevelForAuxSlot(s, '', effByAux.get(idx) || '', br.getRememberedEffort(rt, doc, s.title || s.shortLabel, orchOn, effMemOpts())); return lv ? lv.effort : ''; },
         resolveAuxCode: br.resolveAuxTwoLetterBadgeCode,
         formatOrchElBadge: function (z) { return br.formatOrchElementCompactBadge(z, SLOT_BY_Z.get(z)); },
         formatOrchAuxBadge: br.formatOrchAuxCompactBadge,
@@ -294,11 +317,11 @@
       var tA = hovAux !== null && effAux[hovAux] && effAux[hovAux].available && effAux[hovAux].id !== 'orchestrator' ? hovAux : selAux;
       if (tZ !== null && availByZ.has(tZ) && hovAux === null) {
         selZ = tZ; selAux = null; effByZ.set(tZ, norm);
-        var e = availByZ.get(tZ); br.writeSharedEffortMemory(rt, doc, e.baseName || e.name, norm, orchOn);
+        var e = availByZ.get(tZ); br.writeSharedEffortMemory(rt, doc, e.baseName || e.name, norm, orchOn, effMemOpts());
         commit(); syncView();
       } else if (tA !== null && effAux[tA] && effAux[tA].available && effAux[tA].id !== 'orchestrator') {
         selAux = tA; selZ = null; effByAux.set(tA, norm);
-        var s = effAux[tA]; br.writeSharedEffortMemory(rt, doc, s.title || s.shortLabel, norm, orchOn);
+        var s = effAux[tA]; br.writeSharedEffortMemory(rt, doc, s.title || s.shortLabel, norm, orchOn, effMemOpts());
         commit(); syncView();
       }
     }
@@ -369,8 +392,13 @@
       var p = hold, chk = ringOn || Boolean(p && p.ring);
       if (p) {
         if (p.rTm) clrT(p.rTm); if (p.oTm) clrT(p.oTm);
-        if (p.ring && p.ring.raf && cRaf) cRaf(p.ring.raf);
-        if (p.ring && p.ring.el) sty.safeRemove(p.ring.el);
+        if (p.ring) {
+          if (isFn(p.ring.remove)) p.ring.remove();
+          else {
+            if (p.ring.raf && cRaf) cRaf(p.ring.raf);
+            if (p.ring.el) sty.safeRemove(p.ring.el);
+          }
+        }
         hold = null;
       }
       setMoveListening(false);
@@ -458,7 +486,11 @@
       st.oTm = setT(function () {
         if (hold !== st || dead || isLock(trig)) { cancelHold(false); return; }
         st.longP = true; pendLpBtn = trig; cancelHold(true); armSup(trig);
-        if (st.wasOpen) close(); else open(trig);
+        if (st.wasOpen && trig === anchorBtn) close();
+        else {
+          if (br.dismissNativeHostMenu) br.dismissNativeHostMenu(br.readHostModelContext(trig, rt, doc), doc);
+          open(trig);
+        }
       }, HOLD_OPEN_MS);
     }
 
@@ -478,8 +510,11 @@
         if (hold.rTm) { clrT(hold.rTm); hold.rTm = 0; }
         if (hold.oTm) { clrT(hold.oTm); hold.oTm = 0; }
         if (hold.ring) {
-          if (hold.ring.raf && cRaf) cRaf(hold.ring.raf);
-          if (hold.ring.el) sty.safeRemove(hold.ring.el);
+          if (isFn(hold.ring.remove)) hold.ring.remove();
+          else {
+            if (hold.ring.raf && cRaf) cRaf(hold.ring.raf);
+            if (hold.ring.el) sty.safeRemove(hold.ring.el);
+          }
           hold.ring = null;
         }
         if (br.setHoldTooltipSuppression) br.setHoldTooltipSuppression(doc, false);
@@ -620,6 +655,7 @@
       if (rmMql && rmHandler && isFn(rmMql.removeEventListener)) { try { rmMql.removeEventListener('change', rmHandler); } catch (e2) {} }
       rmMql = null; rmHandler = null; supMs = 0; supBtn = null; trailMs = 0; trailBtn = null;
       close(true); setMoveListening(false); unbind(); sty.invalidateComputedThemeCache(doc);
+      if (badgeStore) badgeStore.reset(); comZ = null; comAuxBadge = null; anchorBtn = null;
       if (sty.cleanupUiResiduals) sty.cleanupUiResiduals(doc);
     }
 

@@ -791,7 +791,7 @@
 
       function placeMiniBadgeInButton(btn, badge) {
         if (!btn || !badge) return;
-        var glyph = isFn(btn.querySelector) ? btn.querySelector('.ag-cs-model-glyph') : null;
+        var glyph = isFn(btn.querySelector) ? btn.querySelector('[data-testid="model-selector-icon"]') : null;
         if (glyph && glyph.parentNode === btn && isFn(btn.insertBefore)) {
           if (badge.parentNode !== btn || glyph.nextSibling !== badge) {
             if (glyph.nextSibling) btn.insertBefore(badge, glyph.nextSibling);
@@ -5295,46 +5295,25 @@
 
       function onDocSuppressClick(ev) {
         if (isReplayingNativeTrigger || isChatModeActive()) return;
-
+        var stp = function (e) { if (!e) return; if (isFn(e.preventDefault)) e.preventDefault(); if (isFn(e.stopPropagation)) e.stopPropagation(); if (isFn(e.stopImmediatePropagation)) e.stopImmediatePropagation(); };
         if (suppressTrailingUntilMs) {
-          if (Date.now() > suppressTrailingUntilMs) {
-            suppressTrailingUntilMs = 0;
-            suppressTrailingBtn = null;
-          } else if (ev && isTargetWithinNode(suppressTrailingBtn, ev.target)) {
-            if (typeof ev.preventDefault === 'function') ev.preventDefault();
-            if (typeof ev.stopPropagation === 'function') ev.stopPropagation();
-            if (typeof ev.stopImmediatePropagation === 'function') ev.stopImmediatePropagation();
-            if (ev.type === 'click') {
-              suppressTrailingUntilMs = 0;
-              suppressTrailingBtn = null;
-            }
+          if (Date.now() > suppressTrailingUntilMs) { suppressTrailingUntilMs = 0; suppressTrailingBtn = null; }
+          else if (ev && isTargetWithinNode(suppressTrailingBtn, ev.target)) {
+            stp(ev);
+            if (ev.type === 'click') { suppressTrailingUntilMs = 0; suppressTrailingBtn = null; }
             return;
           }
         }
-
         if (!suppressUntilMs) {
           if (ev && ev.type === 'click' && !overlayEl && isBadgeSyncClickTarget(ev.target)) scheduleBadgeSync(60);
           return;
         }
-        if (Date.now() > suppressUntilMs) {
-          suppressUntilMs = 0;
-          suppressTargetBtn = null;
-          return;
-        }
-        if (ev && overlayEl && typeof overlayEl.contains === 'function' && overlayEl.contains(ev.target)) return;
-        if (ev) {
-          if (typeof ev.preventDefault === 'function') ev.preventDefault();
-          if (typeof ev.stopPropagation === 'function') ev.stopPropagation();
-          if (typeof ev.stopImmediatePropagation === 'function') ev.stopImmediatePropagation();
-        }
-        if (ev && ev.type === 'click') {
-          suppressUntilMs = 0;
-          suppressTargetBtn = null;
-          if (suppressTimer) {
-            clearTimer(suppressTimer);
-            suppressTimer = 0;
-          }
-        }
+        var clrSup = function () { suppressUntilMs = 0; suppressTargetBtn = null; if (suppressTimer) { clearTimer(suppressTimer); suppressTimer = 0; } };
+        if (Date.now() > suppressUntilMs) { suppressUntilMs = 0; suppressTargetBtn = null; return; }
+        if (ev && overlayEl && isFn(overlayEl.contains) && overlayEl.contains(ev.target)) return;
+        if (suppressTargetBtn && ev && !isTargetWithinNode(suppressTargetBtn, ev.target)) { clrSup(); return; }
+        stp(ev);
+        if (ev && ev.type === 'click') clrSup();
       }
 
       function onDocKeyDown(ev) {

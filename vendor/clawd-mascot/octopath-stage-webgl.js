@@ -1092,16 +1092,19 @@ void main() {
       allVaos.push(vao); allBuffers.push(vbo);
       return { vao, count: verts.length / strideFloats };
     };
+    const setTexFilter = (linear, wrapRepeat = false) => {
+      const f = linear ? gl.LINEAR : gl.NEAREST, w = wrapRepeat ? gl.REPEAT : gl.CLAMP_TO_EDGE;
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, f);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, f);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, w);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, w);
+    };
     const createPixelTex = (w, h, data, wrapRepeat = false) => {
       const tex = gl.createTexture();
       if (!tex) return null;
       gl.bindTexture(gl.TEXTURE_2D, tex);
       gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, 0);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
-      const wrap = wrapRepeat ? gl.REPEAT : gl.CLAMP_TO_EDGE;
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, wrap);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, wrap);
+      setTexFilter(false, wrapRepeat);
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, data);
       allTextures.push(tex);
       return { tex, w, h };
@@ -1203,16 +1206,12 @@ void main() {
           try {
             gl.bindTexture(gl.TEXTURE_2D, targetInfo.tex);
             gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, 0);
-            gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
-            gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
-            const wrap = wrapRepeat ? gl.REPEAT : gl.CLAMP_TO_EDGE;
-            gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, wrap);
-            gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, wrap);
+            setTexFilter(false, wrapRepeat);
             gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
-            targetInfo.w = iw;
-            targetInfo.h = ih;
+            targetInfo.w = iw; targetInfo.h = ih;
             if (onReady) onReady(iw, ih);
-            if (opts && typeof opts.onAtlasReady === 'function') opts.onAtlasReady();
+            if (isDormant()) needsWakeRender = true;
+            else if (opts && typeof opts.onAtlasReady === 'function') opts.onAtlasReady();
           } catch {}
         };
         img.src = url;
@@ -1300,10 +1299,7 @@ void main() {
     const makeRenderTex = (w, h, linear) => {
       const t = gl.createTexture();
       gl.bindTexture(gl.TEXTURE_2D, t);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, linear ? gl.LINEAR : gl.NEAREST);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, linear ? gl.LINEAR : gl.NEAREST);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      setTexFilter(linear, false);
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
       return t;
     };
@@ -1356,9 +1352,12 @@ void main() {
       mat4Perspective(34 * DEG2RAD, STAGE_W / STAGE_H, 0.5, 28.0),
       mat4LookAt([0, 3.09, 5.99], [0, 0.78, -0.35], [0, 1, 0])
     );
-    let disposed = false;
-    let contextLost = false;
-    let drawFrames = 0;
+    let disposed = false, contextLost = false, drawFrames = 0, needsWakeRender = false, winBlurred = false;
+    const isDormant = () => Boolean(winBlurred || doc?.hidden || doc?.documentElement?.getAttribute?.('data-ag-cs-win-blur') === '1');
+    const setBlur = (b) => { winBlurred = Boolean(b); if (!winBlurred && !disposed && !isDormant()) opts?.onWake?.(needsWakeRender); };
+    const dormEvs = [[win, 'blur', () => setBlur(true)], [win, 'focus', () => setBlur(false)], [doc, 'visibilitychange', () => setBlur(Boolean(doc?.hidden))]];
+    const bindDorm = (on) => dormEvs.forEach(([t, e, f]) => t?.[on ? 'addEventListener' : 'removeEventListener']?.(e, f, false));
+    bindDorm(true);
 
     // 26 ambient spatial pixel dust motes + foreground bokeh motes
     const dustMotes = Array.from({ length: 26 }, (_, i) => ({
@@ -1468,6 +1467,7 @@ void main() {
 
     const render = (now, state) => {
       if (disposed || contextLost || (gl.isContextLost && gl.isContextLost())) return false;
+      if (isDormant()) { needsWakeRender = true; return true; }
       tryBindExternalAtlas();
       if (!resize(false)) return false;
 
@@ -1549,40 +1549,26 @@ void main() {
         tint: [0.76, 0.68, 0.62, 1],
         flags: [0, 0, 1, 0],
       });
+      const uvBox = (x, y, rw, rh, tw, th) => [x / tw, y / th, rw / tw, rh / th];
       const rugRect = activeRects.rug;
       if (rugRect) {
-        const u0 = rugRect.x / propsTexInfo.w;
-        const v0 = rugRect.y / propsTexInfo.h;
-        const uw = rugRect.w / propsTexInfo.w;
-        const vh = rugRect.h / propsTexInfo.h;
         drawSceneMesh(meshRug, propsTexInfo, modelMat(-0.78, 0.012, -0.10, 1, 1, 1), {
-          uvRect: [u0, v0, uw, vh],
+          uvRect: uvBox(rugRect.x, rugRect.y, rugRect.w, rugRect.h, propsTexInfo.w, propsTexInfo.h),
           flags: [0, 1, 1, 0],
         });
       }
 
       // 3c) Right raised two-tier stone plinth & steps for mini-crabs (left edge +1.99, step +1.65, clear of whale)
-      drawSceneMesh(meshMiniPlat, stoneTexInfo, modelMat(2.86, 0.0, -0.14, 1, 1, 1), {
-        uvBounds: [0, 0, 2, 2],
-        tint: [0.96, 0.88, 0.80, 1],
-        flags: [0, 0.65, 1, 0],
-      });
-      drawSceneMesh(meshStepUpper, stoneTexInfo, modelMat(1.90, 0.0, -0.04, 1, 1, 1), {
-        uvBounds: [0, 0, 1, 1],
-        tint: [0.92, 0.84, 0.76, 1],
-        flags: [0, 0.5, 1, 0],
-      });
-      drawSceneMesh(meshStepLower, stoneTexInfo, modelMat(1.73, 0.0, 0.0, 1, 1, 1), {
-        uvBounds: [0, 0, 1, 1],
-        tint: [0.88, 0.80, 0.72, 1],
-        flags: [0, 0.5, 1, 0],
-      });
+      for (const [m, x, z, tint, f1] of [
+        [meshMiniPlat, 2.86, -0.14, [0.96, 0.88, 0.80, 1], 0.65],
+        [meshStepUpper, 1.90, -0.04, [0.92, 0.84, 0.76, 1], 0.5],
+        [meshStepLower, 1.73, 0.0, [0.88, 0.80, 0.72, 1], 0.5],
+      ]) drawSceneMesh(m, stoneTexInfo, modelMat(x, 0.0, z, 1, 1, 1), { uvBounds: [0, 0, m === meshMiniPlat ? 2 : 1, m === meshMiniPlat ? 2 : 1], tint, flags: [0, f1, 1, 0] });
 
       // 3d) Cozy pixel prop standees (gl.NEAREST + rim light + warm glow; skip hearth when external fireplace wall loaded)
       gl.enable(gl.BLEND);
       gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
-      const pw = propsTexInfo.w || 256;
-      const ph = propsTexInfo.h || 256;
+      const pw = propsTexInfo.w || 256, ph = propsTexInfo.h || 256;
       for (let i = 0; i < TAVERN_PROPS_LAYOUT.length; i++) {
         const item = TAVERN_PROPS_LAYOUT[i];
         if (item.skipWithExternalWall && atlasLoadedFlags.wall) continue;
@@ -1590,17 +1576,12 @@ void main() {
         if (!rect) continue;
         const rawAspect = rect.w / Math.max(1, rect.h);
         const aspect = item.wScale && rawAspect < 1.35 ? rawAspect * item.wScale : Math.min(rawAspect, 3.2);
-        const w = item.h * aspect;
-        const swayZ = item.sway && !reduced ? Math.sin(timeSec * 1.4 + i) * item.sway : 0;
+        const w = item.h * aspect, swayZ = item.sway && !reduced ? Math.sin(timeSec * 1.4 + i) * item.sway : 0;
         const m = modelMat(item.x, item.y, item.z, w, item.h, 1, 0, swayZ);
         const mesh = item.anchorY === 0 ? meshUnitQuadTop : meshUnitQuadBot;
-        const u0 = rect.x / pw;
-        const v0 = rect.y / ph;
-        const uw = rect.w / pw;
-        const vh = rect.h / ph;
         const emBoost = (item.emissive || 0) * (rect.emissive !== false ? 1 : 0.4) * (lightMode > 0.5 ? 0.55 : 0.92);
         drawSceneMesh(mesh, propsTexInfo, m, {
-          uvRect: [u0, v0, uw, vh],
+          uvRect: uvBox(rect.x, rect.y, rect.w, rect.h, pw, ph),
           emissive: [item.emCol[0], item.emCol[1], item.emCol[2], emBoost],
           flags: [1, 0, 1, item.rim || 0.45],
         });
@@ -1804,6 +1785,7 @@ void main() {
       gl.uniform4f(uComp.uGrade, lightMode, bloomStr, dofStr, vigStr);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
 
+      needsWakeRender = false;
       drawFrames += 1;
       return true;
     };
@@ -1853,36 +1835,26 @@ void main() {
     const dispose = () => {
       if (disposed) return;
       disposed = true;
+      bindDorm(false);
       try { resizeObs?.disconnect?.(); resizeObs = null; } catch {}
       canvas.removeEventListener?.('webglcontextlost', onCtxLost, false);
       canvas.removeEventListener?.('webglcontextrestored', onCtxRestored, false);
       clearPendingImages();
       cleanupAll();
-      if (spriteCanvas) {
-        spriteCanvas.width = 0;
-        spriteCanvas.height = 0;
-      }
+      if (spriteCanvas) { spriteCanvas.width = 0; spriteCanvas.height = 0; }
       try {
         const extLose = gl.getExtension && gl.getExtension('WEBGL_lose_context');
         if (extLose && typeof extLose.loseContext === 'function') extLose.loseContext();
       } catch {}
-      canvas.width = 0;
-      canvas.height = 0;
+      canvas.width = 0; canvas.height = 0;
     };
 
     return {
-      render,
-      resize,
-      setPointer,
-      pickSlot,
+      render, resize, setPointer, pickSlot,
       isContextLost: () => contextLost,
       getStats: () => ({
-        backend: 'webgl2',
-        width: fbW,
-        height: fbH,
-        drawFrames,
-        atlasLoaded: { ...atlasLoadedFlags },
-        propCount: TAVERN_PROPS_LAYOUT.length,
+        backend: 'webgl2', width: fbW, height: fbH, drawFrames, dormant: isDormant(), needsWakeRender,
+        atlasLoaded: { ...atlasLoadedFlags }, propCount: TAVERN_PROPS_LAYOUT.length,
         cameraYawDeg: Math.round((curYaw / DEG2RAD) * 100) / 100,
         cameraPitchDeg: Math.round((curPitch / DEG2RAD) * 100) / 100,
       }),
@@ -1890,13 +1862,5 @@ void main() {
     };
   }
 
-  return {
-    STAGE_W,
-    STAGE_H,
-    SLOT_WORLD_POS,
-    TAVERN_PROPS_LAYOUT,
-    isRealWebGL2Context,
-    isSupported,
-    createStage,
-  };
+  return { STAGE_W, STAGE_H, SLOT_WORLD_POS, TAVERN_PROPS_LAYOUT, isRealWebGL2Context, isSupported, createStage };
 });

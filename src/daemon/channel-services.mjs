@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { PKG_VERSION, SIDEBAR_BINDING } from './constants.mjs';
+import { ComposerDraftsStore, purgeComposerDraftsFileSync } from './composer-drafts-store.mjs';
 
 export class ChannelServiceManager {
   constructor({
@@ -17,6 +18,7 @@ export class ChannelServiceManager {
     aiProfileStore = null,
     wallpaperService = null,
     suggesterService = null,
+    composerDraftsStore = null,
   } = {}) {
     this._rootDir = rootDir;
     this._getCdp = getCdp;
@@ -40,6 +42,11 @@ export class ChannelServiceManager {
     this._lazySuggesterService = suggesterService;
     this._suggesterServicePromise = null;
     this._suggesterStopped = false;
+    this._injectedComposerDraftsStore = composerDraftsStore;
+    this._lazyComposerDraftsStore = null;
+    this._composerDraftsStopped = false;
+    this._composerDraftsPurgePromise = null;
+    this._disposing = false;
   }
 
   setRootDir(dir) {
@@ -47,17 +54,21 @@ export class ChannelServiceManager {
   }
 
   markStarted() {
+    this._disposing = false;
     this._omniStopped = false;
     this._sidebarStopped = false;
     this._wallpaperStopped = false;
     this._suggesterStopped = false;
+    this._composerDraftsStopped = false;
   }
 
   markStopping() {
+    this._disposing = true;
     this._omniStopped = true;
     this._sidebarStopped = true;
     this._wallpaperStopped = true;
     this._suggesterStopped = true;
+    this._composerDraftsStopped = true;
   }
 
   getSidebarServerMeta() {
@@ -260,8 +271,51 @@ export class ChannelServiceManager {
     await oldSrv.stop?.().catch?.(() => {});
   }
 
+  ensureComposerDraftsStore() {
+    if (this._disposing || this._composerDraftsStopped) return null;
+    if (this._injectedComposerDraftsStore) return this._injectedComposerDraftsStore;
+    const cfg = this._getCdp?.()?.readConfig?.();
+    if (cfg && cfg.composerDrafts !== 'on' && cfg.composerDrafts !== true) return null;
+    if (!this._lazyComposerDraftsStore) this._lazyComposerDraftsStore = new ComposerDraftsStore();
+    return this._lazyComposerDraftsStore;
+  }
+
+  async shutdownComposerDrafts() {
+    const store = this._injectedComposerDraftsStore || this._lazyComposerDraftsStore;
+    this._lazyComposerDraftsStore = null;
+    if (store) {
+      try {
+        await (store.shutdown?.() ?? store.flush?.());
+      } catch {}
+    }
+    if (this._composerDraftsPurgePromise) {
+      await this._composerDraftsPurgePromise.catch(() => {});
+    }
+  }
+
+  releaseComposerDraftsOnOff({ purge = false, onCleared = null } = {}) {
+    this._composerDraftsStopped = true;
+    const store = this._injectedComposerDraftsStore || this._lazyComposerDraftsStore;
+    this._lazyComposerDraftsStore = null;
+    try { onCleared?.(); } catch {}
+    try { this._getCdp?.()?.clearComposerDraftsMemCache?.(); } catch {}
+    if (!purge) {
+      try { store?.dispose?.({ flush: false }); } catch {}
+      return Promise.resolve({ ok: true, deleted: false });
+    }
+    const p = typeof store?.disableAndPurgeAsync === 'function'
+      ? store.disableAndPurgeAsync({ dispose: true })
+      : Promise.resolve(purgeComposerDraftsFileSync());
+    const tracked = p.catch(() => ({ ok: false })).finally(() => {
+      if (this._composerDraftsPurgePromise === tracked) this._composerDraftsPurgePromise = null;
+    });
+    this._composerDraftsPurgePromise = tracked;
+    return tracked;
+  }
+
   async disposeAll() {
     this.markStopping();
+    await this.shutdownComposerDrafts();
     await this._aiProfileStorePromise?.catch(() => null);
     if (this._lazyAiProfileStore) {
       const st = this._lazyAiProfileStore;

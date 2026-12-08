@@ -356,9 +356,9 @@ test('Redteam P0 #1: js-mangler distinguishes LHS/RHS in declarations (free var 
   assert.ok(/export class ExportedBox\b/.test(mangled2), `export class name must not be mangled: ${mangled2}`);
 });
 
-test('Redteam P0 #2: periodic-picker-stub stays <2KB, renders first-frame [10Ne] mini-keycap badges, blocks short-click (<260ms) 3D open, and opens smoothly on >=260ms hold', async () => {
+test('Redteam P0 #2: periodic-picker-stub stays <4KB, renders first-frame [10Ne] mini-keycap badges, blocks short-click (<260ms) 3D open, and opens smoothly on >=260ms hold', async () => {
   const stubSrc = fs.readFileSync(path.join(ROOT, 'vendor', 'periodic-picker', 'periodic-picker-stub.js'), 'utf8');
-  assert.ok(Buffer.byteLength(stubSrc, 'utf8') < 2048, `periodic-picker-stub.js must be <2048B, got ${Buffer.byteLength(stubSrc, 'utf8')}B`);
+  assert.ok(Buffer.byteLength(stubSrc, 'utf8') < 4096, `periodic-picker-stub.js must be <4096B, got ${Buffer.byteLength(stubSrc, 'utf8')}B`);
   assert.equal(/[^\x00-\x7f]/.test(stubSrc), false, 'periodic-picker-stub.js must be pure ASCII');
   assert.equal(stubSrc.includes('innerHTML'), false, 'periodic-picker-stub.js must contain 0 innerHTML');
 

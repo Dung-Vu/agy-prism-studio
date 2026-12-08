@@ -369,14 +369,14 @@ export class AntigravityClient {
     return { steps, cwu, compact, used, afterCompact: Boolean(cwuObj && cwuObj.estimatedAfterCompaction === true) };
   }
 
-  _resolveProxyTrajectoryTtl(cached, sumStamp) {
-    if (this._isProxySettled(cached.data)) return sumStamp && cached.sumStamp && sumStamp === cached.sumStamp ? 60000 : 20000;
-    // Scale full GetCascadeTrajectory TTL (12s-20s) by trajectory size for active sessions to avoid 4s full-tree deserialization
+  _resolveProxyTrajectoryTtl(cached, sumStamp, isRemote = false) {
+    if (this._isProxySettled(cached.data)) return sumStamp && cached.sumStamp && sumStamp === cached.sumStamp ? 60000 : (isRemote ? 30000 : 20000);
+    // Scale full GetCascadeTrajectory TTL (12s-20s; remote 15s-30s) by trajectory size for active sessions
     const steps = Number(cached.ctxSig?.steps ?? cached.data?.numTotalSteps ?? 0) || 0;
     const bytes = Number(cached.bytes || 0) || 0;
-    if (steps >= 200 || bytes >= 768 * 1024) return 20000;
-    if (steps >= 80 || bytes >= 256 * 1024) return 12000;
-    return 4000;
+    if (steps >= 200 || bytes >= 768 * 1024) return isRemote ? 30000 : 20000;
+    if (steps >= 80 || bytes >= 256 * 1024) return isRemote ? 20000 : 12000;
+    return isRemote ? 15000 : 4000;
   }
 
   async _getProxyTrajectory(cascadeId, force = false, summaryOrOpts = null) {
@@ -393,10 +393,11 @@ export class AntigravityClient {
       const stampChanged = Boolean(sumStamp && cached.sumStamp && sumStamp !== cached.sumStamp);
       if (!stampChanged) {
         const settled = this._isProxySettled(cached.data);
-        const ttl = this._resolveProxyTrajectoryTtl(cached, sumStamp);
+        const isRemote = /^(?:ssh|remote|wsl|dev-container):/i.test(scope);
+        const ttl = this._resolveProxyTrajectoryTtl(cached, sumStamp, isRemote);
         if (age < ttl) {
-          const canSettledPeek = settled && !sumStamp && (freshContext || (age >= 3500 && (!cached.peekAt || now - cached.peekAt >= 3500)));
-          const canActivePeek = !settled && (freshContext || (ttl >= 12000 && age >= 3500 && (!cached.peekAt || now - cached.peekAt >= 3000)));
+          const canSettledPeek = settled && !sumStamp && (freshContext || (age >= (isRemote ? 12000 : 3500) && (!cached.peekAt || now - cached.peekAt >= (isRemote ? 12000 : 3500))));
+          const canActivePeek = !settled && (freshContext || (ttl >= 12000 && age >= (isRemote ? 12000 : 3500) && (!cached.peekAt || now - cached.peekAt >= (isRemote ? 12000 : 3000))));
           if (canSettledPeek || canActivePeek) {
             cached.peekAt = now;
             try {
@@ -481,9 +482,18 @@ export class AntigravityClient {
     return req;
   }
 
-  async _callRendererProxy(method, body = {}) {
+  async _callRendererProxy(method, body = {}, scope = 'local') {
     if (typeof this.rendererRpc !== 'function') {
       throw new Error('Local telemetry credentials unavailable in this version');
+    }
+    if (method === 'GetAllCascadeTrajectories' && /^(?:ssh|remote|wsl|dev-container):/i.test(scope)) {
+      const c = (this._proxySumsCache ||= new Map()), inf = (this._proxySumsInFlight ||= new Map()), reqBody = { ...body, excludeSubtrajectories: true, remote: true };
+      const hit = !reqBody.force && c.get(scope);
+      if (hit && this.now() - hit.at < 30000) return hit.data;
+      if (!reqBody.force && inf.has(scope)) return inf.get(scope);
+      const p = Promise.resolve(this.rendererRpc(method, reqBody)).then((d) => (c.set(scope, { at: this.now(), data: d }), d)).finally(() => { if (inf.get(scope) === p) inf.delete(scope); });
+      inf.set(scope, p);
+      return p;
     }
     if (method === 'GetCascadeTrajectory') {
       return this._getProxyTrajectory(body?.cascadeId, Boolean(body?.force));
@@ -530,7 +540,7 @@ export class AntigravityClient {
       return guard && result ? { ...result, fetchedAt: guard.recordSuccess(result, context) } : result;
     };
     try {
-      if (proxy) return received(await this._callRendererProxy(method, effectiveBody));
+      if (proxy) return received(await this._callRendererProxy(method, effectiveBody, scope));
       const result = await new Promise((resolve, reject) => {
         const reqBody =
           method === 'GetCascadeTrajectoryGeneratorMetadata' && effectiveBody && typeof effectiveBody === 'object' && effectiveBody.includeMessages === undefined

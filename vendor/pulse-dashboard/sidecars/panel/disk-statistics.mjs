@@ -3,6 +3,7 @@
 // Disk-backed exact statistics. Run only inside the bounded background worker.
 import {DatabaseSync} from 'node:sqlite';
 import {trajectoryMetrics} from './metrics.mjs';
+import {isShortBurstSample} from './rate-quality.mjs';
 import {usageRecords} from './usage.mjs';
 import {taskRecords,mergeTaskRecords} from './task-usage.mjs';
 import {delegatedIds} from './delegation.mjs';
@@ -75,11 +76,12 @@ CREATE TABLE IF NOT EXISTS deviations(v REAL); CREATE INDEX IF NOT EXISTS deviat
    const mad=this.median('deviations');this.statement('INSERT INTO limits VALUES(?,?)').run(row.profile,Math.max(center*8,center+12*mad));
   }
   for(const row of this.statement('SELECT i,j FROM samples ORDER BY i').iterate()){
-   this.tick();const s=decodeSample(row.j),limit=this.statement('SELECT v FROM limits WHERE profile=?').get(s.profile)?.v;
-   if(!Number.isFinite(s.tps)&&s.duration>0&&s.responseTokens!==null)s.reasons.push('nonfinite-rate');
-   if(s.duration>0&&s.duration<1&&s.responseTokens>0&&s.toolOnly&&s.ttft>=2&&s.ttft/s.duration>=20)s.reasons.push('short-tool-window');
+   this.tick();const s=decodeSample(row.j),limit=this.statement('SELECT v FROM limits WHERE profile=?').get(s.profile)?.v,tokens=s.decodeTokens??s.responseTokens;
+   if(!Number.isFinite(s.tps)&&s.duration>0&&tokens!==null)s.reasons.push('nonfinite-rate');
+   if(s.duration>0&&s.duration<1&&tokens>0&&s.toolOnly&&s.ttft>=2&&s.ttft/s.duration>=20)s.reasons.push('short-tool-window');
+   if(!s.reasons.includes('short-tool-window')&&isShortBurstSample(s))s.reasons.push('short-burst');
    s.outlier=limit!==undefined&&s.tps>limit;if(s.outlier&&s.duration<1&&!s.reasons.length)s.reasons.push('short-outlier');
-   s.status=s.reasons.length?'unreliable':s.responseTokens===null||!(s.duration>0)?'missing':'ok';this.samplePut(row.i,s);
+   s.status=s.reasons.length?'unreliable':tokens===null||!(s.duration>0)?'missing':'ok';this.samplePut(row.i,s);
   }
  }
  toolSeconds(){let start=null,end=null,total=0;for(const {a,b} of this.statement('SELECT a,b FROM intervals ORDER BY a,b').iterate()){this.tick();if(start===null){start=a;end=b;}else if(a<=end)end=Math.max(end,b);else{total+=end-start;start=a;end=b;}}return (total+(start===null?0:end-start))/1000;}

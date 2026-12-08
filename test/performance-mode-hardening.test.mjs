@@ -1009,7 +1009,7 @@ test('Bug 4: performance-only drains disable prism-rim-canvas, cap dual-mascot-r
   {
     const rawCss = fs.readFileSync(path.join(ROOT, 'style.css'), 'utf8');
     const flatCss = cssPack.minifyCss(cssFlatten.flattenNestedCss(cssPack.minifyCss(rawCss)));
-    assert.ok(flatCss.includes('html[data-ag-cs-style][data-ag-cs-perf-mode="performance"] :is(.ag-cs-model-glyph,[data-ag-cs-sonar="1"]){filter:none!important;animation:none!important}'));
+    assert.ok(flatCss.includes('html[data-ag-cs-style][data-ag-cs-perf-mode="performance"] [data-ag-cs-sonar="1"]{filter:none!important;animation:none!important}'));
     assert.ok(flatCss.includes('html[data-ag-cs-style][data-ag-cs-perf-mode="performance"] .ag-cs-liftoff-veil{display:none!important}'));
     assert.ok(flatCss.includes('html[data-ag-cs-style][data-ag-cs-perf-mode="performance"] :is([data-ag-overview-running="1"],[data-ag-sp-running="1"],[data-ag-cs-caustic="1"],[data-ag-cs-fiber-camp])::after{animation:none!important}'));
 

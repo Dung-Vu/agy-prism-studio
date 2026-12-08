@@ -631,6 +631,7 @@ final class WatcherApp {
 
         let runMainWatchLoop: () -> Void = { [self] in
             while !isExiting() {
+            autoreleasepool {
             if Date().timeIntervalSince(lastWatcherStateWrite) >= 30.0 {
                 lastWatcherStateWrite = Date()
                 CdpHelper.writeWatcherStateFile(pluginDir: pluginDir, pidFile: pidFile, installDir: baseDir)
@@ -705,7 +706,7 @@ final class WatcherApp {
                     }
                 }
                 _ = exitSem.wait(timeout: .now() + .milliseconds(750))
-                continue
+                return
             }
             if yieldingToDaemon {
                 yieldingToDaemon = false
@@ -827,6 +828,7 @@ final class WatcherApp {
             }
 
             _ = exitSem.wait(timeout: .now() + .seconds(2))
+            }
             }
         }
 

@@ -454,22 +454,27 @@ enum CdpHelper {
         return nil
     }
 
+    // Shared ephemeral session for /json/list probes.
+    private static let listPagesSession: URLSession = {
+        let cfg = URLSessionConfiguration.ephemeral
+        cfg.connectionProxyDictionary = [:]
+        cfg.urlCache = nil
+        cfg.requestCachePolicy = .reloadIgnoringLocalCacheData
+        cfg.timeoutIntervalForRequest = 2.0
+        cfg.timeoutIntervalForResource = 2.0
+        return URLSession(configuration: cfg)
+    }()
+
     static func listPages(port: Int) throws -> [CdpPageInfo] {
         guard let url = URL(string: "http://127.0.0.1:\(port)/json/list") else {
             throw CdpError("Invalid CDP HTTP URL")
         }
-        let cfg = URLSessionConfiguration.ephemeral
-        cfg.connectionProxyDictionary = [:]
-        cfg.timeoutIntervalForRequest = 2.0
-        cfg.timeoutIntervalForResource = 2.0
-        let session = URLSession(configuration: cfg)
-        defer { session.finishTasksAndInvalidate() }
 
         let sem = DispatchSemaphore(value: 0)
         var fetchedData: Data?
         var fetchedError: Error?
 
-        let task = session.dataTask(with: url) { data, _, err in
+        let task = listPagesSession.dataTask(with: url) { data, _, err in
             fetchedData = data
             fetchedError = err
             sem.signal()
@@ -582,6 +587,8 @@ enum CdpHelper {
         ("darkAura", "balanced", "subtle,balanced,vivid"),
         ("omniModule", "on", "O"), ("linkTarget", "builtin", "builtin,external"),
         ("sidebarStudio", "off", "O"),
+        ("contextGuard", "off", "O"), ("compactThreshold", "80", "off,75,80,85,90"),
+        ("composerDrafts", "off", "O"), ("hostPerf", "on", "O"),
     ]
     private static let boolSchemaDefaultTrueKeys = ["homeRipple", "homeGlow", "composerRestyle", "sidebarRestyle", "smoothCaret", "contextMenu"]
     private static let boolSchemaDefaultFalseKeys = ["ignoreReducedMotion", "sidebarCompact", "codeLigatures", "autoArchiveOnExit"]
@@ -724,7 +731,7 @@ enum CdpHelper {
         }
         for k in strictOnBoolKeys { if let v = out[k], (v.boolValue != nil || v.stringValue != nil) { out[k] = .bool(toStrictOnBool(v)) } }
         for k in notOffBoolKeys { if let v = out[k], (v.boolValue != nil || v.stringValue != nil) { out[k] = .bool(toBoolOnOff(v)) } }
-        for k in ["telemetryModule", "effortSliderModule", "effortMemory", "omniModule", "sidebarStudio", "sidebarNavFold", "projectPartitions", "inlineDiffModule", "wallpaperModule", "suggesterModule"] {
+        for k in ["telemetryModule", "effortSliderModule", "effortMemory", "omniModule", "sidebarStudio", "sidebarNavFold", "projectPartitions", "contextGuard", "composerDrafts", "hostPerf", "inlineDiffModule", "wallpaperModule", "suggesterModule"] {
             if let v = out[k], case .bool(let b) = v { out[k] = .string(b ? "on" : "off") }
         }
         if out["palette"]?.stringValue == "claude" { out["palette"] = .string("warm") }
@@ -1935,7 +1942,7 @@ enum CdpHelper {
             "const qa=(s)=>D.querySelectorAll?.(s)||[],rm=(s)=>qa(s).forEach((n)=>n.remove?.()),ra=(s)=>de&&s.split(',').forEach((a)=>de.removeAttribute?.(a));\n" +
             "const P=(k)=>w['__agPrism'+k],dw=(s,p='')=>s.split(',').forEach((k)=>{T(()=>delete w[p+k]);T(()=>delete G[p+k]);});\n" +
             "T(()=>(off(e?.telemetryModule)?(api.detachTelemetry?.(),P('Telemetry')?.destroy?.(),dw('__agPrismCapsuleSkin,__agCsPulseBridgeInst')):(P('Telemetry')?.sync?.(e),api.syncTelemetry?.())));\n" +
-            "T(()=>(off(e?.effortSliderModule)?(P('EffortSlider')?.destroy?.(),dw('__agEffortSliderI18n')):P('EffortSlider')?.sync?.(e)));\n" +
+            "T(()=>(off(e?.effortSliderModule)?(P('EffortSlider')?.destroy?.(),dw('__agOrchCrystalPanel,__agPrismModelSync,__agEffortSliderI18n')):P('EffortSlider')?.sync?.(e)));\n" +
             "if(off(e?.contextMenu))T(()=>P('ContextMenu')?.destroy?.());\n" +
             "T(()=>P('InlineDiff')?.sync?.(e));\n" +
             "T(()=>(e?.omniModule==='off'?P('Omni')?.destroy?.():P('Omni')?.sync?.(e,P('OmniServerMeta')||null)));\n" +
@@ -1946,6 +1953,7 @@ enum CdpHelper {
             "if(!(e?.homeLayout!=='off'&&(e?.homeRipple!==!1||e?.homeGlow!==!1))&&!(e?.convRipple&&e.convRipple!=='off')&&(off(e?.ambientIntensity)||e?.ambientIntensity==='0'||e?.ambientIntensity===0))T(()=>{api.detachRippleEngine?.();P('RippleWorker')?.disposeAll?.();rm('.ag-cs-ripple-host,.ag-cs-ripple-layer');dw('PrismRippleEngine,PrismRippleWorker,CsRippleCore,PrismHomeRippleHost','__ag');});\n" +
             "if(off(e?.periodicModelPicker))T(()=>{P('PeriodicStub')?.destroy?.();P('PeriodicPicker')?.destroy?.();ra('data-ag-prism-periodic-picker,data-ag-pp-open,data-ag-pp-holding');rm('#ag-prism-periodic-stub-css,#ag-prism-periodic-picker-css,#ag-prism-periodic-picker-root,.ag-pp-hold-ring,.ag-pp-mini-keycap');dw('PeriodicStub,PeriodicStubFactory,PeriodicPicker,PeriodicPickerFactory,Keyboard3D,PeriodicKeyboard3D,OledScreen,GrainAssets','__agPrism');dw('PendingOpen,FullLoaded,StubHash,AudioFx,ModelCatalog,HostBridge,OrchLiveBadge,MockHost,BentoUi,PbrGrainAssets,OledScreen,Keyboard3D,Keyboard3DMath,Keyboard3DChassis,Keyboard3DTextures,PickerDeck,2dStyle,2dView,2dPicker','__agPeriodic');dw('__prismPickerMode');});\n" +
             "T(()=>P('ProjectPartitions')?.[e?.projectPartitions==='on'||e?.projectPartitions===true?'sync':'destroy']?.(e));\n" +
+            "T(()=>P('ContextGuard')?.[e?.contextGuard==='on'||e?.contextGuard===true?'sync':'destroy']?.(e));T(()=>P('ComposerDrafts')?.[e?.composerDrafts==='on'||e?.composerDrafts===true?'sync':'destroy']?.(e));T(()=>(off(e?.hostPerf)?(P('HostPerf')?.destroy?.(),P('HostMediaReclaim')?.destroy?.()):P('HostPerf')?.sync?.(e)));\n" +
             "if(de){de.setAttribute('data-ag-prism-sidebar-studio',e&&e.sidebarStudio==='on'?'on':'off');}\n" +
             "T(()=>{const pm=e&&e.performanceMode,bus=P('DomBus')||w.__agDomBus||G.__agDomBus;if(bus?.applyPerformanceMode)bus.applyPerformanceMode(pm,D,w);else if(de&&pm)de.setAttribute('data-ag-cs-perf-mode',pm==='eco'?'performance':pm==='auto'?'balanced':pm);P('ApplyIgnoreReducedMotion')?.(!!e?.ignoreReducedMotion);});\n" +
             "return{ok:true,refreshed:true,state:liveState};})()")
@@ -1956,7 +1964,7 @@ enum CdpHelper {
     (() => {
       try { window.__agPrismOmni?.destroy?.(); } catch {}
       try { document.getElementById?.('ag-prism-omni-css')?.remove?.(); } catch {}
-      try { document.querySelectorAll?.('.ag-omni-menu,.ag-omni-toast')?.forEach?.((el) => el.remove()); } catch {}
+      try { document.querySelectorAll?.('.ag-omni-menu,.ag-omni-toast,#ag-prism-aux-portal')?.forEach?.((el) => el.remove()); } catch {}
       try { delete window.__agPrismOmni; delete globalThis.__agPrismOmni; } catch {}
       return { ok: true, status: 'off' };
     })()
@@ -2092,7 +2100,7 @@ enum CdpHelper {
         "const mig=()=>T(()=>{if(typeof localStorage==='undefined'||!localStorage)return;const a=localStorage.getItem('ag-claude-style:config'),b=localStorage.getItem('agClaudeStyle.settings.v3'),c=localStorage.getItem('ag-prism:config');if(!c&&(a||b))localStorage.setItem('ag-prism:config',a||b);if(!b&&(c||a))localStorage.setItem('agClaudeStyle.settings.v3',c||a);});\n" +
         "const clr=()=>{T(()=>g(L)?.remove());T(()=>{const o=W.__agClaudeStyle;if(o&&(!W.__agPrism||Number(o.version)<=2)){f(o.destroy)&&o.destroy();delete W.__agClaudeStyle;}});};\n" +
         "const stripForeignMount = () => {\n" +
-        "T(()=>W.__agPrismRippleWorker?.disposeAll?.());T(()=>window.__agPrismTelemetry?.destroy?.());T(()=>window.__agPrismEffortSlider?.destroy?.());T(()=>window.__agPrismThought?.destroy?.());T(()=>window.__agPrismOmni?.destroy?.());T(()=>window.__agPrismContextMenu?.destroy?.());j('__agPrismInlineDiff,__agPrismHostI18n,__agPrismSwarmI18n,__agPrismPeriodicStub,__agPrismPeriodicPicker,__agPrismProjectPartitions,__agPrismCssMgr',(k)=>T(()=>W[k]?.destroy?.()));T(()=>window.__agPrism?.destroy?.());T(()=>{const de=D.documentElement;j('data-ag-prism,data-ag-prism-host-i18n,data-ag-prism-swarm-i18n,data-ag-prism-thought-view,data-ag-prism-periodic-picker,data-ag-pp-open,data-ag-cs-model-menu',(a)=>de?.removeAttribute?.(a));j('data-ag-cs-aux-dual,data-ag-cs-model-overlay',(a)=>Q('['+a+']').forEach((n)=>n.removeAttribute(a)));Q('[data-testid=\"prism-thought-ai-config\"],[data-testid=\"prism-thought-general-config\"],.ag-cs-ctx-menu,.ag-cs-ctx-toast,.ag-cs-inline-diff-box,.ag-cs-diff-ctx-menu,.ag-pp-hold-ring,.ag-pp-mini-keycap').forEach((n)=>n.remove());});j('__agPrismRepoBridge,__agPrismUsageBridge,__agPrismOmniBridge',(k)=>T(()=>W[k]?.dispose?.()));[I,L,...p('ag-prism-settings-v101-css,ag-prism-studio-v101-css,ag-prism-omni-css,ag-prism-inline-diff-css,ag-prism-periodic-stub-css,ag-prism-periodic-picker-css')].map((id)=>T(()=>g(id)?.remove()));j('__agPrismCssMgr,__agPrismPeriodicStub,__agPrismPeriodicStubFactory,__agPeriodicPendingOpen,__agPeriodicFullLoaded,__agPeriodicStubHash,__agPrismHostI18n,__agPrismSwarmI18n,__agPrismSwarmI18nFactory,__agPrismThought,__agPrismToolStepVerbs,__agPrismThoughtSettingsUi,__agPrismInlineDiff,__agPrismInlineDiffFactory,__agPrismInlineDiffResolve,__agPrismResolveInlineDiff,__agPrismContextMenu,__agClaudeStyle',(k)=>{T(()=>delete W[k]);T(()=>delete G[k]);});j(',Factory,Ui,Host',(x)=>{const k='__agPrismProjectPartitions'+x;T(()=>delete W[k]);T(()=>delete G[k]);});T(()=>{delete window.__agPrismOmni;delete globalThis.__agPrismOmni;delete window.__agPrism;delete globalThis.__agPrism;});\n")
+        "T(()=>W.__agPrismRippleWorker?.disposeAll?.());T(()=>window.__agPrismTelemetry?.destroy?.());T(()=>window.__agPrismEffortSlider?.destroy?.());T(()=>window.__agPrismThought?.destroy?.());T(()=>window.__agPrismOmni?.destroy?.());T(()=>window.__agPrismContextMenu?.destroy?.());j('__agPrismInlineDiff,__agPrismHostI18n,__agPrismSwarmI18n,__agPrismPeriodicStub,__agPrismPeriodicPicker,__agPrismProjectPartitions,__agPrismContextGuard,__agPrismComposerDrafts,__agPrismHostPerf,__agPrismHostMediaReclaim,__agPrismCssMgr',(k)=>T(()=>W[k]?.destroy?.()));T(()=>window.__agPrism?.destroy?.());T(()=>{const de=D.documentElement;j('data-ag-prism,data-ag-prism-host-i18n,data-ag-prism-swarm-i18n,data-ag-prism-thought-view,data-ag-prism-periodic-picker,data-ag-pp-open,data-ag-cs-model-menu',(a)=>de?.removeAttribute?.(a));j('data-ag-cs-aux-dual,data-ag-cs-model-overlay',(a)=>Q('['+a+']').forEach((n)=>n.removeAttribute(a)));Q('[data-testid=\"prism-thought-ai-config\"],[data-testid=\"prism-thought-general-config\"],.ag-cs-ctx-menu,.ag-cs-ctx-toast,.ag-cs-inline-diff-box,.ag-cs-diff-ctx-menu,.ag-pp-hold-ring,.ag-pp-mini-keycap').forEach((n)=>n.remove());});j('__agPrismRepoBridge,__agPrismUsageBridge,__agPrismOmniBridge',(k)=>T(()=>W[k]?.dispose?.()));[I,L,...p('ag-prism-settings-v101-css,ag-prism-studio-v101-css,ag-prism-omni-css,ag-prism-inline-diff-css,ag-prism-periodic-stub-css,ag-prism-periodic-picker-css')].map((id)=>T(()=>g(id)?.remove()));j('__agPrismCssMgr,__agPrismPeriodicStub,__agPrismPeriodicStubFactory,__agPeriodicPendingOpen,__agPeriodicFullLoaded,__agPeriodicStubHash,__agPrismHostI18n,__agPrismSwarmI18n,__agPrismSwarmI18nFactory,__agPrismThought,__agPrismToolStepVerbs,__agPrismThoughtSettingsUi,__agPrismInlineDiff,__agPrismInlineDiffFactory,__agPrismInlineDiffResolve,__agPrismResolveInlineDiff,__agPrismContextMenu,__agClaudeStyle',(k)=>{T(()=>delete W[k]);T(()=>delete G[k]);});j(',Factory,Ui,Host',(x)=>{const k='__agPrismProjectPartitions'+x;T(()=>delete W[k]);T(()=>delete G[k]);});T(()=>{delete window.__agPrismOmni;delete globalThis.__agPrismOmni;delete window.__agPrism;delete globalThis.__agPrism;});\n")
         sb.append("    };\n")
         sb.append(
         "const eCss=()=>{const v=M();if(v&&v.cssHash===KH&&!v._disposed)return v;T(()=>v?.destroy?.());const C=W.CSSStyleSheet||(f(G.CSSStyleSheet)?G.CSSStyleSheet:null),BA='data-ag-cs-adopted',u=()=>f(D.adoptedStyleSheets?.[Symbol.iterator]),canA=()=>!!T(()=>C&&f(C.prototype?.replaceSync)&&u()),ls=()=>Array.from(D.adoptedStyleSheets);let sh=null;const det=()=>{sh&&u()&&T(()=>{D.adoptedStyleSheets=ls().filter((s)=>s!==sh);});},put=(t,ad)=>{const r=D.head||D.documentElement;if(!r)return;let style=g(I);if(!style){style=D.createElement('style');style.id=I;}const sa=(x,y)=>{style.getAttribute?.(x)!==y&&style.setAttribute?.(x,y);};if(ad){style.textContent&&(style.textContent='');sa(BA,'1');}else{style.hasAttribute?.(BA)&&style.removeAttribute?.(BA);if(style.textContent!==t){style.textContent=t;style.removeAttribute?.('data-ag-cs-flat');}}sa('data-ag-cs-css-hash',KH);sa('data-ag-cs-flat',KH+':'+(ad?0:t.length));(style.parentNode!==r||(!ad&&r.lastElementChild!==style))&&r.appendChild(style);},m={cssHash:KH,singlePack:!0,_disposed:!1,sync(){if(m._disposed)return m;const ad=canA();m.mode=ad?'adopted':'style';m.activeKeys=['all'];m.activeBytes=css.length;if(ad){if(!sh){sh=new C();sh.replaceSync(css);}const xs=ls();xs.includes(sh)||(D.adoptedStyleSheets=xs.concat(sh));put('',!0);}else{det();put(css,!1);}return m;},destroy(o){if(m._disposed)return;m._disposed=!0;det();sh=null;m.activeKeys=[];m.activeBytes=0;T(()=>{const s=g(I);s&&(o?.keepStyleNode?(s.textContent=''):s.remove?.());});}};return(W.__agPrismCssMgr=G.__agPrismCssMgr=m);};\n" +

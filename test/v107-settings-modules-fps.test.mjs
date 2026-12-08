@@ -323,6 +323,7 @@ function createMiniDom() {
 // ── 1. model-glyph-crystal.js: #2a effortSliderModule='off' + #8b palette='host' ──
 test('model-glyph-crystal (#2a & #8b): effortSliderModule="off" blocks/cleans orchestrator-effort-bar & crystal loop, and light palette="host" avoids alabaster warm tint', () => {
   const src = fs.readFileSync(path.join(ROOT, 'model-glyph-crystal.js'), 'utf8');
+  const ocpSrc = fs.readFileSync(path.join(ROOT, 'src', 'runtime', 'orch-crystal-panel.js'), 'utf8');
   const clock = makeFakeClock(1000);
   const { doc, html, body, makeEl } = createMiniDom();
 
@@ -348,6 +349,7 @@ test('model-glyph-crystal (#2a & #8b): effortSliderModule="off" blocks/cleans or
   };
   sb.window = sb;
   sb.globalThis = sb;
+  vm.runInNewContext(ocpSrc, sb);
   vm.runInNewContext(src, sb);
 
   let mountCount = 0;
@@ -392,7 +394,7 @@ test('model-glyph-crystal (#2a & #8b): effortSliderModule="off" blocks/cleans or
   assert.equal(panel.querySelector('[data-testid="orchestrator-effort-bar"]'), null, 'off attr must block orchestrator-effort-bar mount');
   assert.equal(mountCount, 0, 'off attr must mount 0 crystal instances');
   assert.equal(ctl.getActiveCrystalTrack(), null);
-  assert.ok(panel.querySelectorAll('.ag-cs-panel-row-glyph').length >= 1, 'Model row brand glyphs must remain mounted');
+  assert.equal(panel.querySelectorAll('.ag-cs-panel-row-glyph').length, 0, 'Retired legacy panel row glyphs must stay absent');
 
   // 1b) getCfg().effortSliderModule === 'off' also blocks mount even when html attr is absent
   html.removeAttribute('data-ag-cs-effort-slider');
@@ -863,20 +865,19 @@ test('home-ripple-host (#4, 1A, #8b): ambient=0 blocks click disturb/rAF, active
   clock.flushRafs(6.0);
   assert.equal(fieldDrawCalls, 1);
 
-  // 4d) Low-energy / afterglow tail (waveActive=false, fieldBusy=true) still keeps 33ms power-saving cadence
+  // 4d) Low-energy / afterglow tail (waveActive=false, fieldBusy=true) still keeps 33ms power-saving cadence via native rAF alignment (0 setTimeout)
   waveActive = false;
   fieldBusy = true;
   gapMs = 0;
   fieldDrawCalls = 0;
   clock.flushRafs(3.3);
   assert.equal(fieldDrawCalls, 0, 'Low-energy tail must retain 33ms power-saving floor even when rawGap=0');
-  assert.equal(clock.rafs.size, 0);
-  assert.equal(clock.timers.size, 1, 'Low-energy 300Hz frame should align via setTimeout');
+  assert.equal(clock.rafs.size, 1, 'Low-energy 300Hz frame must align via native rAF');
+  assert.equal(clock.timers.size, 0, 'Low-energy 300Hz frame must NOT arm setTimeout double-hop timer');
 
   // And when fieldBusy settles, returns cleanly to 0fps idle sleep
   fieldBusy = false;
-  clock.advanceTimers(40);
-  clock.flushRafs(4);
+  clock.flushRafs(34);
   assert.equal(m.sleeping, true);
   assert.equal(clock.rafs.size, 0);
   ctl.unmount();

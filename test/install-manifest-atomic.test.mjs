@@ -1247,3 +1247,53 @@ test('P1 #2/#3/#5: installPlugin migrates legacy obsidian-prism plugin/data/regi
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });
+
+test('install-manifest rejects malformed non-object stagedFiles entries, marks effort-i18n.js obsolete, and run-in-bg allows Darwin /var system symlink', () => {
+  assert.ok(
+    DEFAULT_OBSOLETE_PATHS.includes('vendor/effort-slider/effort-i18n.js'),
+    'DEFAULT_OBSOLETE_PATHS must include removed vendor/effort-slider/effort-i18n.js'
+  );
+
+  const tmpDir = mkTmp('prism-manifest-malformed-');
+  try {
+    const targetDir = path.join(tmpDir, 'plugin');
+    fs.mkdirSync(targetDir, { recursive: true });
+    const manifest = buildInstallManifest({
+      version: '1.0.10',
+      entries: [{ path: 'a.js', scope: 'plugin', data: Buffer.from('// ok\n', 'utf8') }],
+    });
+    for (const badInput of [[null], ['not-an-object'], [42]]) {
+      assert.throws(
+        () => applyManifestAtomicUpgrade({ targetDir, stagedFiles: badInput, manifest }),
+        /Invalid staged file entry/i,
+        `Malformed stagedFiles entry ${JSON.stringify(badInput)} must throw`
+      );
+    }
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+
+  // run-in-bg-recovery: Darwin root-owned /var -> private/var symlink permitted, user symlink rejected
+  const { hasSymlinkInChainSync } = require(path.join(ROOT, 'src', 'platform', 'run-in-bg-recovery.cjs'));
+  const fakeDarwinFs = {
+    lstatSync(p) {
+      if (p === '/var') return { isSymbolicLink: () => true, uid: 0 };
+      if (p === '/var/folders/user-link') return { isSymbolicLink: () => true, uid: 501 };
+      return { isSymbolicLink: () => false, uid: 501 };
+    },
+    readlinkSync(p) {
+      if (p === '/var') return 'private/var';
+      return '/tmp/evil';
+    },
+  };
+  assert.equal(
+    hasSymlinkInChainSync('/var/folders/safe/app_storage.json', { platform: 'darwin', fsImpl: fakeDarwinFs }),
+    false,
+    'Root-owned Darwin /var -> private/var symlink must be allowed'
+  );
+  assert.equal(
+    hasSymlinkInChainSync('/var/folders/user-link/app_storage.json', { platform: 'darwin', fsImpl: fakeDarwinFs }),
+    true,
+    'Non-system symlink inside /var must still be rejected'
+  );
+});

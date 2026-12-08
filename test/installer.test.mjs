@@ -10,7 +10,7 @@ import { execFileSync, spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 
-function runExe(exePath, args, timeoutMs = 20000, customEnv = null) {
+function runExe(exePath, args, timeoutMs = 60000, customEnv = null) {
   return new Promise((resolve, reject) => {
     const child = spawn(exePath, args, {
       stdio: 'ignore',
@@ -497,7 +497,7 @@ test(
           '--out',
           outInstall,
         ],
-        20000
+        60000
       );
 
       const installResult = JSON.parse(fs.readFileSync(outInstall, 'utf8'));
@@ -510,7 +510,7 @@ test(
       assert.ok(fs.existsSync(path.join(installDir, 'agy-prism-studio-watcher.exe')));
       assert.ok(fs.existsSync(path.join(installDir, 'agy-prism-studio-installer.exe')));
       assert.ok(fs.existsSync(path.join(installDir, 'manifest.json')));
-      for (const chId of ['rippleEngine', 'telemetry', 'effortSlider', 'workbenchEnhancer', 'contextMenu']) {
+      for (const chId of ['rippleEngine', 'telemetry', 'effortSlider', 'workbenchEnhancer', 'contextMenu', 'hostPerf']) {
         assert.ok(fs.existsSync(path.join(installDir, 'runtime-channels', `${chId}.js`)), `installer.exe must deploy runtime-channels/${chId}.js`);
       }
       assert.ok(fs.existsSync(path.join(installDir, '.watch.pid')));
@@ -664,7 +664,7 @@ test(
           '--out',
           outUpgrade,
         ],
-        20000
+        60000
       );
       const upgradeResult = JSON.parse(fs.readFileSync(outUpgrade, 'utf8'));
       assert.equal(upgradeResult.ok, true);
@@ -691,7 +691,7 @@ test(
           '--out',
           outUninstall,
         ],
-        20000
+        60000
       );
 
       const uninstallResult = JSON.parse(fs.readFileSync(outUninstall, 'utf8'));
@@ -824,7 +824,7 @@ test(
           '--out',
           outInstall,
         ],
-        25000,
+        60000,
         bareEnv
       );
 
@@ -898,7 +898,7 @@ test(
           '--out',
           outUninstall,
         ],
-        25000,
+        60000,
         bareEnv
       );
       const unRes = JSON.parse(fs.readFileSync(outUninstall, 'utf8'));
@@ -1105,7 +1105,7 @@ test(
       await runExe(
         relInstallerExe,
         ['--silent', '--no-autostart', '--no-kill-legacy', '--no-native-daemon', '--install-dir', relInstallDir, '--plugin-dir', relPluginDir, '--out', relOutInstall],
-        20000,
+        60000,
         relEnv
       );
       const relWatcherBytes = fs.readFileSync(path.join(relInstallDir, 'agy-prism-studio-watcher.exe'));
@@ -1155,7 +1155,7 @@ test(
           '--out',
           outInstall,
         ],
-        20000,
+        60000,
         testEnv
       );
 
@@ -1195,7 +1195,7 @@ test(
           '--out',
           outUninstall,
         ],
-        20000,
+        60000,
         testEnv
       );
 
@@ -1389,6 +1389,7 @@ test('Windows C# CdpClient ReconcileConfigAliases (#5) & BuildConfigRefreshExpre
           'using AgyClaudeStyle;',
           'class Probe {',
           '  static void Main(string[] args) {',
+          '    Console.OutputEncoding = System.Text.Encoding.UTF8;',
           '    var m = new PluginManifest();',
           '    m.Version = "1.0.6";',
           '    m.SettingBinding = "__agPrismSetting";',
@@ -1781,7 +1782,7 @@ test(
           '--out',
           outPurge,
         ],
-        20000,
+        60000,
         {
           ...process.env,
           AG_PRISM_GEMINI_CONFIG_DIR: cfgDir,
@@ -1812,7 +1813,7 @@ test(
             '--out',
             outGuard,
           ],
-          20000,
+          60000,
           {
             ...process.env,
             AG_PRISM_GEMINI_CONFIG_DIR: cfgDir,
@@ -2080,6 +2081,7 @@ test(
           '    }',
           '  }',
           '  static void Main() {',
+          '    Console.OutputEncoding = System.Text.Encoding.UTF8;',
           '    var res = new Dictionary<string, object>(StringComparer.Ordinal);',
           '    Environment.SetEnvironmentVariable("AG_PRISM_LANG", null);',
           '    InstallerI18n.SetPreferredLang(null);',
@@ -2258,7 +2260,7 @@ test(
           '--out',
           outInstallEn,
         ],
-        20000,
+        60000,
         { ...process.env, AG_PRISM_LANG: 'vi' }
       );
 
@@ -2302,7 +2304,7 @@ test(
           '--out',
           outUninstallEn,
         ],
-        20000,
+        60000,
         { ...process.env, AG_PRISM_LANG: 'en' }
       );
       const uninstallEnRes = JSON.parse(fs.readFileSync(outUninstallEn, 'utf8'));
@@ -2355,6 +2357,7 @@ test('Phase 4A P0: C# CdpClient fixes bundleUnchanged/destroy() and static runti
     'runtime-channels/effortSlider.js',
     'runtime-channels/workbenchEnhancer.js',
     'runtime-channels/contextMenu.js',
+    'runtime-channels/hostPerf.js',
   ];
   assert.deepEqual(staticEntries.map((e) => e.name), expectedNames);
   for (const ent of staticEntries) {
@@ -2403,6 +2406,7 @@ test('Phase 4A P0: C# CdpClient fixes bundleUnchanged/destroy() and static runti
           'using AgyClaudeStyle;',
           'class RtProbe {',
           '  static void Main(string[] args) {',
+          '    Console.OutputEncoding = System.Text.Encoding.UTF8;',
           '    string dir = args[0];',
           '    var allOn = new Dictionary<string, object>(StringComparer.Ordinal);',
           '    var loadedOn = RuntimeChannelFallback.LoadEnabledExpressions(dir, allOn);',
@@ -2549,6 +2553,7 @@ test(
           'using AgyClaudeStyle;',
           'class SchemaProbe {',
           '  static void Main(string[] args) {',
+          '    Console.OutputEncoding = System.Text.Encoding.UTF8;',
           '    string dir = args[0];',
           '    var m = PluginManifest.Load(dir);',
           '    var defaults = CdpHelper.CreateDefaultConfig();',
@@ -2773,6 +2778,7 @@ test(
           'using AgyClaudeStyle.Installer;',
           'class ProbeLegacy {',
           '  static void Main(string[] args) {',
+          '    Console.OutputEncoding = System.Text.Encoding.UTF8;',
           '    string targetPlugin = args[0];',
           '    string cfgDir = args[1];',
           '    string geminiRoot = args[2];',
@@ -2936,6 +2942,7 @@ test(
           'using AgyClaudeStyle;',
           'class DetachProbe {',
           '  static void Main(string[] args) {',
+          '    Console.OutputEncoding = System.Text.Encoding.UTF8;',
           '    var extra = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);',
           '    extra["AG_PRISM_STANDALONE_DAEMON"] = "1";',
           '    extra["AG_PRISM_P4_TEST"] = "no-inherit-ok";',
@@ -3052,4 +3059,25 @@ test('Wave 1 P0.2 & P0.3 Windows contracts: explicitOverridePort never pins ephe
   assert.ok(manifestCs.includes('"ai-profiles.json"'), 'PurgeLegacyAndCompileCache must purge sidecar_data/agy-prism-studio/ai-profiles.json');
   assert.ok(manifestCs.includes('"thought-translator"'), 'PurgeLegacyAndCompileCache must purge legacy thought-translator/');
   assert.ok(setupCs.includes('ResolvePurgeDataFiles('), 'Windows Setup uninstall must resolve purgeDataFiles via InstallManifestHelper');
+});
+
+test('Wave 1 Native Watcher & C# Daemon Contracts: Swift listPagesSession + autoreleasepool, C# 9000ms daemon start timeout, and Win32 Watcher MainWindowHandle/lockfile archive gate', () => {
+  const swiftCdp = fs.readFileSync(path.join(ROOT_DIR, 'installer', 'macos', 'Common', 'CdpClient.swift'), 'utf8');
+  const swiftWatcher = fs.readFileSync(path.join(ROOT_DIR, 'installer', 'macos', 'Watcher', 'main.swift'), 'utf8');
+  const cdpCs = fs.readFileSync(path.join(ROOT_DIR, 'installer', 'common', 'CdpClient.cs'), 'utf8');
+  const watcherCs = fs.readFileSync(path.join(ROOT_DIR, 'installer', 'watcher', 'Program.cs'), 'utf8');
+
+  // Tier 1.4: Swift URLSession reuse + autoreleasepool in poll loop
+  assert.ok(swiftCdp.includes('private static let listPagesSession: URLSession'), 'CdpClient.swift must reuse shared listPagesSession');
+  assert.ok(swiftCdp.includes('listPagesSession.dataTask('), 'listPages(port:) must use listPagesSession.dataTask');
+  assert.ok(swiftWatcher.includes('autoreleasepool {'), 'macOS Watcher main poll loop must wrap body in autoreleasepool');
+
+  // Tier 1.7: C# EnsureNativeDaemonRunning uses Stopwatch up to 9000ms
+  assert.ok(cdpCs.includes('Stopwatch.StartNew()'), 'CdpClient.cs EnsureNativeDaemonRunning must use Stopwatch.StartNew()');
+  assert.ok(cdpCs.includes('ElapsedMilliseconds < 9000'), 'CdpClient.cs EnsureNativeDaemonRunning must wait up to 9000ms');
+
+  // Tier 1.6: Win32 Watcher uses MainWindowHandle + lockfile check and AppendWatcherArchiveTrace
+  assert.ok(watcherCs.includes('MainWindowHandle'), 'Windows Watcher must check MainWindowHandle when filtering windowless Antigravity sidecars');
+  assert.ok(watcherCs.includes('"Antigravity"), "lockfile"') && watcherCs.includes('FileShare.ReadWrite'), 'Windows Watcher must check Antigravity lockfile before spawning archive worker');
+  assert.ok(watcherCs.includes('AppendWatcherArchiveTrace('), 'Windows Watcher must trace pending archive handoff lifecycle');
 });

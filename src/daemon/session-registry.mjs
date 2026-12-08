@@ -339,6 +339,8 @@ export class SessionRegistry {
         entry.wallpaperSkipped = false;
         entry.suggesterSkipped = false;
         entry.projectPartitionsSkipped = false;
+        entry.contextGuardSkipped = false;
+        entry.composerDraftsSkipped = false;
         resetEntryForNewDocument(entry);
       };
 

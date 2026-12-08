@@ -1992,3 +1992,101 @@ test('Wave 2+3 UX: Suggester settings UI renders Ollama & LM Studio one-click pr
   assert.equal(urlInput.value, 'http://127.0.0.1:1234/v1');
   assert.equal(modelInput.value, 'qwen2.5-coder:7b');
 });
+
+test('Wave 1 Tier 1.9: Suggester enforces cache ttlMinutes expiration, preserves custom baseUrl without forced /v1 (with 404 /v1/models fallback), and normalizes trailing DNS dot', async () => {
+  // 1) validateUpstreamUrl preserves bare-root and custom routes without appending /v1
+  const bareRoot = validateUpstreamUrl('https://relay.example.com/', { allowInsecureHttp: false });
+  assert.equal(bareRoot.ok, true);
+  assert.equal(bareRoot.url, 'https://relay.example.com');
+
+  const customRoute = validateUpstreamUrl('https://relay.example.com/custom/api/v2/', { allowInsecureHttp: false });
+  assert.equal(customRoute.ok, true);
+  assert.equal(customRoute.url, 'https://relay.example.com/custom/api/v2');
+
+  // Trailing DNS root dot is normalized for SSRF blocking and loopback/keyless detection
+  const dottedSsrf = validateUpstreamUrl('http://metadata.google.internal./v1', { allowInsecureHttp: true });
+  assert.equal(dottedSsrf.ok, false);
+  assert.equal(dottedSsrf.reason, 'blocked-ssrf-host');
+  const dottedLoopback = validateUpstreamUrl('http://localhost.:11434/v1', { allowInsecureHttp: false });
+  assert.equal(dottedLoopback.ok, true, 'Loopback localhost. must be recognized as local even with trailing DNS dot');
+  assert.equal(dottedLoopback.insecureHttp, false);
+  assert.equal(isKeylessAllowedEndpoint('http://localhost.:11434/v1'), true);
+  assert.equal(isKeylessAllowedEndpoint('https://api.openai.com./v1'), false);
+
+  // 2) fetchModels falls back to /v1/models when bare-root /models returns 404
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'prism-sg-tier19-'));
+  try {
+    const requestedUrls = [];
+    const store = new AiProfileStore({ configDir: tmpDir });
+    store._request = async (url) => {
+      requestedUrls.push(url);
+      if (url === 'https://relay.example.com/models') {
+        return { ok: false, status: 404, async text() { return '{"error":"not found"}'; } };
+      }
+      if (url === 'https://relay.example.com/v1/models') {
+        return {
+          ok: true,
+          status: 200,
+          async text() { return JSON.stringify({ data: [{ id: 'gpt-4o-mini' }, { id: 'custom-chat' }] }); },
+        };
+      }
+      throw new Error(`Unexpected URL: ${url}`);
+    };
+    const fmRes = await store.fetchModels({
+      baseUrl: 'https://relay.example.com',
+      apiKey: 'sk-test-token-1234',
+    });
+    assert.equal(fmRes.ok, true);
+    assert.deepEqual(requestedUrls, ['https://relay.example.com/models', 'https://relay.example.com/v1/models']);
+    assert.ok(fmRes.models.includes('gpt-4o-mini'));
+
+    // 3) PromptSuggesterService cache stamps cachedAt and expires after ttlMinutes
+    let upstreamCalls = 0;
+    const svc = new PromptSuggesterService({
+      configDir: tmpDir,
+      aiProfileStore: {
+        loadStore: () => ({ activeProfileId: 'p1', profiles: [{ id: 'p1', name: 'Test', baseUrl: 'https://relay.example.com/v1', model: 'gpt-4o-mini', apiKey: 'sk-test' }] }),
+        _resolveEffectiveCredentials: () => ({ baseUrl: 'https://relay.example.com/v1', baseUrlError: '', apiKey: 'sk-test', model: 'gpt-4o-mini' }),
+        async _request() {
+          upstreamCalls += 1;
+          return {
+            ok: true,
+            status: 200,
+            async text() {
+              return JSON.stringify({ choices: [{ message: { content: `Follow-up attempt ${upstreamCalls}` } }] });
+            },
+          };
+        },
+      },
+    });
+    svc.saveConfig({ enabled: true, ttlMinutes: 5 });
+
+    const turns = [{ role: 'assistant', text: 'Finished running the test suite.' }];
+    const first = await svc.handleAction('suggest', { turns, lang: 'en' });
+    assert.equal(first.ok, true);
+    assert.equal(first.cached, false);
+    assert.equal(upstreamCalls, 1);
+
+    // Within TTL -> cache hit
+    const second = await svc.handleAction('suggest', { turns, lang: 'en' });
+    assert.equal(second.ok, true);
+    assert.equal(second.cached, true);
+    assert.equal(upstreamCalls, 1);
+
+    // Backdate cachedAt beyond ttlMinutes (5 min) -> cache miss and fresh upstream fetch
+    assert.ok(svc._memCache.size >= 1, 'Expected cached suggestion entry in _memCache');
+    for (const entry of svc._memCache.values()) {
+      assert.equal(typeof entry.cachedAt, 'number', 'Cache entry must record cachedAt timestamp');
+      entry.cachedAt = Date.now() - 6 * 60 * 1000;
+    }
+    const third = await svc.handleAction('suggest', { turns, lang: 'en' });
+    assert.equal(third.ok, true);
+    assert.equal(third.cached, false);
+    assert.equal(upstreamCalls, 2);
+
+    svc.dispose();
+    store.dispose();
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});

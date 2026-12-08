@@ -54,6 +54,8 @@ function createDomSandbox({ width = 1024, height = 800, lang = 'en' } = {}) {
       this.immediatePropagationStopped = false;
       this.target = init.target || null;
       this.key = init.key || '';
+      this.isComposing = Boolean(init.isComposing);
+      this.keyCode = Number(init.keyCode) || 0;
     }
     preventDefault() { this.defaultPrevented = true; }
     stopPropagation() { this.propagationStopped = true; }
@@ -1354,10 +1356,12 @@ test('v1.0.8 Opt #2/#3/#4: PR #182 click debounce + ringOn skip, zero-reflow ope
   assert.equal(sb.rafs.size, 0);
   assert.equal(sb.timers.size, 0);
 
-  // 5) MRI Top 3: periodic-picker-stub.js <2048 B, 0 mouseenter prewarm, pointerdown/click/keydown real-intent only
+  // 5) MRI Top 3: periodic-picker-stub.js <4096 B readable multi-line source (ADR-008), 0 mouseenter prewarm, pointerdown/click/keydown real-intent + IME guard
   const stubPath = path.join(PP_DIR, 'periodic-picker-stub.js');
   const stubSrc = fs.readFileSync(stubPath, 'utf8');
-  assert.ok(Buffer.byteLength(stubSrc, 'utf8') < 2048, `Stub must stay < 2048 B (got ${Buffer.byteLength(stubSrc, 'utf8')} B)`);
+  assert.ok(Buffer.byteLength(stubSrc, 'utf8') < 4096, `Stub must stay < 4096 B (got ${Buffer.byteLength(stubSrc, 'utf8')} B)`);
+  assert.ok(stubSrc.split('\n').length >= 10, 'periodic-picker-stub.js must remain readable multi-line source');
+  assert.equal(stubSrc.includes("'g'+") || stubSrc.includes('.slice(0,-9)'), false, 'periodic-picker-stub.js must avoid obfuscated property concatenation');
   assert.equal(stubSrc.includes('mouseenter'), false, 'Stub must not contain mouseenter prewarm listener');
   const sbStub = createDomSandbox({ lang: 'en' });
   const rpcLog = [];
@@ -1371,6 +1375,9 @@ test('v1.0.8 Opt #2/#3/#4: PR #182 click debounce + ringOn skip, zero-reflow ope
   assert.equal(rpcLog.length, 0, 'Hovering trigger must trigger 0 RPC injections');
   sbStub.triggerBtn.dispatchEvent(new sbStub.Event('keydown', { bubbles: true, key: 'a' }));
   assert.equal(rpcLog.length, 0, 'Non-activation keydown must trigger 0 RPC injections');
+  sbStub.triggerBtn.dispatchEvent(new sbStub.Event('keydown', { bubbles: true, key: 'Enter', isComposing: true }));
+  sbStub.triggerBtn.dispatchEvent(new sbStub.Event('keydown', { bubbles: true, key: 'Enter', keyCode: 229 }));
+  assert.equal(rpcLog.length, 0, 'IME composition Enter / keyCode 229 must trigger 0 RPC injections');
   sbStub.triggerBtn.dispatchEvent(new sbStub.Event('keydown', { bubbles: true, key: 'Enter' }));
   assert.deepEqual(rpcLog, [{ action: 'request-periodic-picker', reason: 'keydown' }]);
   // Standalone click after cooldown window triggers click RPC

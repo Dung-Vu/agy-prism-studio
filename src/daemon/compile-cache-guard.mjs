@@ -148,8 +148,7 @@ export async function validateCompileCacheDir(dirPath, { allowedBaseDir = '' } =
 function yieldTick(ms) {
   if (!(ms > 0)) return Promise.resolve();
   return new Promise((resolve) => {
-    const t = setTimeout(resolve, ms);
-    t.unref?.();
+    setTimeout(resolve, ms);
   });
 }
 

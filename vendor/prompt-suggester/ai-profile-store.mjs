@@ -159,7 +159,7 @@ export function validateUpstreamUrl(rawUrl, opts = {}) {
     if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
       return { ok: false, reason: 'blocked-protocol', error: `Unsupported Base URL protocol: ${parsed.protocol}` };
     }
-    const cleanHost = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, '');
+    const cleanHost = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, '').replace(/\.$/, '');
     if (isBlockedSsrfHost(cleanHost)) {
       return { ok: false, reason: 'blocked-ssrf-host', error: 'Blocked Base URL host (SSRF protection)' };
     }
@@ -185,7 +185,6 @@ export function validateUpstreamUrl(rawUrl, opts = {}) {
     parsed.search = '';
     let pathname = stripTrailingSlashes(parsed.pathname);
     pathname = stripTrailingSlashes(pathname.replace(/\/chat\/completions$/i, '').replace(/\/models$/i, ''));
-    if (!pathname) pathname = '/v1';
     return { ok: true, url: `${parsed.origin}${pathname}`, isDefault: false, insecureHttp };
   } catch {
     return { ok: false, reason: 'invalid-url', error: 'Invalid Base URL format' };
@@ -203,7 +202,7 @@ export function isKeylessAllowedEndpoint(rawUrl) {
   try {
     const rawParsed = new URL(EXPLICIT_SCHEME_RE.test(raw) ? raw : `http://${raw}`);
     if (rawParsed.protocol !== 'http:' && rawParsed.protocol !== 'https:') return false;
-    const host = rawParsed.hostname.toLowerCase().replace(/^\[|\]$/g, '');
+    const host = rawParsed.hostname.toLowerCase().replace(/^\[|\]$/g, '').replace(/\.$/, '');
     if (isBlockedSsrfHost(host)) return false;
     if (rawParsed.port && BLOCKED_AI_PORTS.has(Number(rawParsed.port))) return false;
     if (
@@ -601,7 +600,7 @@ export class AiProfileStore {
     } catch {
       throw new Error('Invalid request URL');
     }
-    const cleanHost = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, '');
+    const cleanHost = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, '').replace(/\.$/, '');
     const allowHttp = opts?.allowInsecureHttp === true || this._allowInsecureHttp;
     if (parsed.protocol === 'http:' && !isExplicitLoopbackHost(cleanHost) && !allowHttp) {
       throw new Error('Plaintext http:// is blocked for non-loopback endpoints');
@@ -647,15 +646,21 @@ export class AiProfileStore {
     const t0 = Date.now();
     const reqTimeout = createManagedTimeoutSignal(12_000);
     try {
-      const res = await this._request(`${baseUrl}/models`, {
-        method: 'GET',
-        headers,
-        redirect: 'error',
-        allowInsecureHttp,
-        signal: reqTimeout.signal,
-      });
-      const latencyMs = Date.now() - t0;
-      const text = await this._readResponseTextBounded(res, MAX_RESPONSE_BYTES);
+      const reqOpts = { method: 'GET', headers, redirect: 'error', allowInsecureHttp, signal: reqTimeout.signal };
+      let res = await this._request(/\/models$/i.test(baseUrl) ? baseUrl : `${baseUrl}/models`, reqOpts);
+      let latencyMs = Date.now() - t0;
+      let text = await this._readResponseTextBounded(res, MAX_RESPONSE_BYTES);
+      const isBareBase = !/\/models$/i.test(baseUrl) && (() => {
+        try { return new URL(baseUrl).pathname.replace(/\/+$/, '') === ''; } catch { return false; }
+      })();
+      if (res.status === 404 && isBareBase) {
+        const fbRes = await this._request(`${baseUrl}/v1/models`, reqOpts).catch(() => null);
+        if (fbRes) {
+          const fbText = await this._readResponseTextBounded(fbRes, MAX_RESPONSE_BYTES).catch(() => '');
+          latencyMs = Date.now() - t0;
+          if (fbRes.ok) { res = fbRes; text = fbText; }
+        }
+      }
       if (!res.ok) {
         return { ok: false, status: res.status, latencyMs, error: `HTTP ${res.status}: ${redactSecrets(text.slice(0, 220), apiKey)}` };
       }
@@ -703,7 +708,7 @@ export class AiProfileStore {
         messages: [{ role: 'user', content: formatMsg(lang, 'testPrompt') }],
         ...(includeNoThink && noThinkParams ? noThinkParams : {}),
       };
-      return this._request(`${baseUrl}/chat/completions`, {
+      return this._request(/\/chat\/completions$/i.test(baseUrl) ? baseUrl : `${baseUrl}/chat/completions`, {
         method: 'POST',
         headers,
         redirect: 'error',

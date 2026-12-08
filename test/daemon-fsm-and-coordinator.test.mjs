@@ -163,6 +163,9 @@ function makeMinimalDaemon({
     effortSliderModule: 'off',
     workbenchEnhancer: 'off',
     contextMenu: false,
+    contextGuard: 'off',
+    composerDrafts: 'off',
+    hostPerf: 'off',
   };
   daemon._cdp = {
     PLUGIN_VERSION: cdp.PLUGIN_VERSION,
@@ -185,6 +188,9 @@ function makeMinimalDaemon({
     shouldEnableEffortSlider: () => false,
     shouldEnableWorkbenchEnhancer: () => false,
     shouldEnableContextMenu: () => false,
+    shouldEnableContextGuard: () => false,
+    shouldEnableComposerDrafts: () => false,
+    shouldEnableHostPerf: () => false,
     buildConfigRefreshExpression: () => `/* CFG_SYNC ${JSON.stringify(daemon._cdp.readConfig())} */`,
   };
   daemon.rebuildBundle = () => {};
@@ -280,6 +286,7 @@ test('FSM 2: Per-Channel circuit breaker trips to cooldown after 3 consecutive f
       periodicModelPicker: 'off',
       mascot: 'crab',
       homeLayout: 'default',
+      hostPerf: 'off',
     },
   });
   daemon._cdp.shouldEnableMascot = () => true;
@@ -769,7 +776,7 @@ test('Phase 4B True Microkernel: PrismDaemon composes 4 isolated subsystems (0 p
   assert.equal(daemon2.channelOrchestrator.getChannelExpr('periodicPicker'), '');
 });
 
-test('Phase 4D: all 15 channel builders wrap execution in structured try/catch error boundaries without throwing into host', () => {
+test('Phase 4D: all 18 channel builders wrap execution in structured try/catch error boundaries without throwing into host', () => {
   const allEnabledCfg = {
     ...cdp.DEFAULT_CONFIG,
     omniModule: 'on',
@@ -785,6 +792,10 @@ test('Phase 4D: all 15 channel builders wrap execution in structured try/catch e
     workbenchEnhancer: 'on',
     contextMenu: true,
     projectPartitions: 'on',
+    contextGuard: 'on',
+    compactThreshold: '80',
+    composerDrafts: 'on',
+    hostPerf: 'on',
   };
 
   for (const ch of cdp.CHANNEL_REGISTRY) {
@@ -826,7 +837,7 @@ test('Phase 4D: all 15 channel builders wrap execution in structured try/catch e
     const hostileWin = {
       location: { href: 'vscode-file://vscode-app/workbench.html' },
       document: hostileDoc,
-      __agPrism: { getState: () => ({ cfg: { sidebarStudio: 'on', omniModule: 'on', wallpaperModule: 'on', suggesterModule: 'on', homeLayout: 'studio', mascot: 'crab', telemetryModule: 'on', effortSliderModule: 'on', workbenchEnhancer: 'on', contextMenu: true, periodicModelPicker: 'on', projectPartitions: 'on', language: 'vi' } }) },
+      __agPrism: { getState: () => ({ cfg: { sidebarStudio: 'on', omniModule: 'on', wallpaperModule: 'on', suggesterModule: 'on', homeLayout: 'studio', mascot: 'crab', telemetryModule: 'on', effortSliderModule: 'on', workbenchEnhancer: 'on', contextMenu: true, periodicModelPicker: 'on', projectPartitions: 'on', contextGuard: 'on', compactThreshold: '80', composerDrafts: 'on', hostPerf: 'on', language: 'vi' } }) },
       __agPrismOmni: trapExisting,
       __agPrismSidebar: trapExisting,
       __agPrismInlineDiff: trapExisting,
@@ -842,6 +853,9 @@ test('Phase 4D: all 15 channel builders wrap execution in structured try/catch e
       __agPrismHostEnhancer: trapExisting,
       __agPrismContextMenu: trapExisting,
       __agPrismProjectPartitions: trapExisting,
+      __agPrismContextGuard: trapExisting,
+      __agPrismComposerDrafts: trapExisting,
+      __agPrismHostPerf: trapExisting,
     };
     hostileWin.self = hostileWin;
     hostileWin.top = hostileWin;

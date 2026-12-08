@@ -201,11 +201,17 @@ function createFakeDom() {
 test('Issue #57: ui-runtime marks .md-table-host turns & collapsible bodies with data-ag-cs-bleed="1", skips plain turns, updates incrementally, and cleans on destroy', () => {
   const css = fs.readFileSync(path.join(ROOT, 'style.css'), 'utf8');
   const cvLines = css.split('\n').filter((l) => l.includes('content-visibility:auto'));
-  assert.ok(cvLines.length >= 3, 'style.css must retain all 3 offscreen content-visibility:auto rules');
+  assert.ok(cvLines.length >= 2, 'style.css must retain offscreen content-visibility:auto rules for history & changed-files lists');
+  assert.ok(cvLines.some((l) => l.includes('[data-testid="conversation-row-history"]')), 'style.css must retain conversation-row-history content-visibility:auto rule');
+  assert.ok(cvLines.some((l) => l.includes('[data-testid="changed-files-card"] [role="listitem"]')), 'style.css must retain changed-files-card listitem content-visibility:auto rule');
   for (const l of cvLines) {
     assert.ok(l.includes(':not([data-ag-cs-bleed="1"])'), `content-visibility:auto rule must exempt [data-ag-cs-bleed="1"]: ${l}`);
   }
-  assert.ok(css.includes('contain-intrinsic-size:auto 26px'), 'step-level contain-intrinsic-size:auto 26px must be preserved');
+  assert.equal(
+    css.includes('autoscroll-viewport"] .relative.flex.flex-col>div.flex.items-start:not(:nth-last-child(-n+16))'),
+    false,
+    'autoscroll-viewport streaming blocks must not use content-visibility:auto (Issue #264)'
+  );
   assert.equal(/:has\(/.test(css), false, 'style.css must contain zero :has() selectors');
 
   const { doc } = createFakeDom();

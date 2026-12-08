@@ -340,10 +340,10 @@ function trimIncompleteUtf8Tail(buf) {
 }
 
 const httpErr = (statusCode, msg, code) => Object.assign(new Error(msg), { statusCode, ...(code ? { code } : {}) });
-const spawnDetached = (cmd, args, opts = {}) => {
-  const c = spawn(cmd, args, { detached: true, stdio: 'ignore', ...opts });
-  c.on('error', () => {});
-  c.unref();
+const spawnDetached = (cmd, args, opts = {}, fn = spawn) => {
+  const c = fn(cmd, args, { detached: true, stdio: 'ignore', ...opts });
+  c?.on?.('error', () => {});
+  c?.unref?.();
 };
 
 async function resolveSafeFileRealPath(absPath, { allowDir = false } = {}) {
@@ -1136,17 +1136,17 @@ export class OmniServer {
         if (/["`<>\s\\\x00-\x1f\x7f]/.test(safeHref) || (proto === 'mailto:' && /["`<>\s\\]/.test(rawTarget.split('?')[0]))) {
           return { ok: false, blocked: true, error: 'Blocked unsafe URL characters' };
         }
-        if (this.execHooks && typeof this.execHooks.openExternal === 'function') {
-          await this.execHooks.openExternal(safeHref, { kind: 'url' });
-          return { ok: true, target: safeHref, kind: 'url' };
-        }
-        if (process.platform === 'win32') spawnDetached('rundll32.exe', ['url.dll,FileProtocolHandler', safeHref], { windowsHide: true });
-        else if (process.platform === 'darwin') spawnDetached('open', [safeHref]);
-        else return { ok: false, error: `Unsupported platform: ${process.platform}` };
+        const h = this.execHooks;
+        if (typeof h?.openExternal === 'function') { await h.openExternal(safeHref, { kind: 'url' }); return { ok: true, target: safeHref, kind: 'url' }; }
+        const sp = typeof h?.spawnExternal === 'function' ? h.spawnExternal : spawn;
+        const p = typeof h?.platform === 'string' ? h.platform : process.platform;
+        if (p === 'win32') spawnDetached('explorer.exe', [safeHref.replace(/"/g, '%22').replace(/,/g, '%2C')], { windowsHide: true }, sp);
+        else if (p === 'darwin') spawnDetached('open', ['--', safeHref], {}, sp);
+        else return { ok: false, error: `Unsupported platform: ${p}` };
         return { ok: true, target: safeHref, kind: 'url' };
       }
 
-      // Branch B: existing non-sensitive, non-executable local file (double-checked via realpath)
+      // Branch B: existing non-sensitive, non-executable local file
       const parsed = parseRawPathInput(rawTarget, rawParams.workspaceHint || '');
       if (parsed.blockedUnc) return { ok: false, blocked: true, error: 'Blocked remote UNC path' };
       if (!parsed.cleanPath) return { ok: false, error: 'Invalid file path' };
@@ -1154,26 +1154,16 @@ export class OmniServer {
       const lexExt = path.extname(parsed.cleanPath).toLowerCase();
       if (BLOCKED_EXTERNAL_EXEC_EXTS.has(lexExt)) return { ok: false, blocked: true, error: `Blocked executable extension: ${lexExt}` };
       let realTarget, st;
-      try {
-        const resolved = await resolveSafeFileRealPath(parsed.cleanPath, { allowDir: true });
-        realTarget = resolved.realTarget;
-        st = resolved.stat;
-      } catch (err) {
-        return { ok: false, blocked: /blocked|sensitive|unc/i.test(String(err?.message || '')), error: err?.message || 'Target file does not exist' };
-      }
+      try { ({ realTarget, stat: st } = await resolveSafeFileRealPath(parsed.cleanPath, { allowDir: true })); }
+      catch (err) { return { ok: false, blocked: /blocked|sensitive|unc/i.test(String(err?.message || '')), error: err?.message || 'Target file does not exist' }; }
       const realExt = path.extname(realTarget).toLowerCase();
       if (BLOCKED_EXTERNAL_EXEC_EXTS.has(realExt)) return { ok: false, blocked: true, error: `Blocked executable target extension: ${realExt}` };
       if (!st.isFile() && !st.isDirectory()) return { ok: false, error: 'Unsupported target type' };
       if (process.platform !== 'win32' && st.isFile() && (st.mode & 0o111) !== 0) return { ok: false, blocked: true, error: 'Blocked executable file mode' };
-      if (process.platform === 'darwin' && st.isDirectory() && fs.existsSync(path.join(realTarget, 'Contents', 'Info.plist'))) {
-        return { ok: false, blocked: true, error: 'Blocked macOS executable bundle' };
-      }
-      if (this.execHooks && typeof this.execHooks.openExternal === 'function') {
-        await this.execHooks.openExternal(realTarget, { kind: 'file' });
-        return { ok: true, target: realTarget, kind: 'file' };
-      }
+      if (process.platform === 'darwin' && st.isDirectory() && fs.existsSync(path.join(realTarget, 'Contents', 'Info.plist'))) return { ok: false, blocked: true, error: 'Blocked macOS executable bundle' };
+      if (typeof this.execHooks?.openExternal === 'function') { await this.execHooks.openExternal(realTarget, { kind: 'file' }); return { ok: true, target: realTarget, kind: 'file' }; }
       if (process.platform === 'win32') spawnDetached('explorer.exe', [realTarget.replace(/\//g, '\\')], { windowsHide: false });
-      else if (process.platform === 'darwin') spawnDetached('open', [realTarget]);
+      else if (process.platform === 'darwin') spawnDetached('open', ['--', realTarget]);
       else return { ok: false, error: `Unsupported platform: ${process.platform}` };
       return { ok: true, target: realTarget, kind: 'file' };
     }

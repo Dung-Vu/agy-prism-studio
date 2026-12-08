@@ -17,6 +17,7 @@ import {
   checkActiveHostIdleState,
   snapshotUsageBeforeArchive,
   resolveCdpQuitTarget,
+  isLocalWatcherAlive,
   handleStorageAction,
 } from './storage-guard-actions.mjs';
 import {
@@ -24,6 +25,7 @@ import {
   handleStorageSnoozeAction,
   handleGoMemLimitAction,
   resolveStorageGuardLanguage,
+  dismissStorageGuardBanners,
   checkStorageGuardAndNotify,
   maybeRunAutoArchiveOnExit,
   handleUninstallAction,
@@ -606,6 +608,7 @@ export class UpdateStorageSubsystem {
     return resolveStorageGuardLanguage(this, targetEntry, cfg, _testOverrides);
   }
   checkStorageGuardAndNotify(_testOverrides = null) { return checkStorageGuardAndNotify(this, _testOverrides); }
+  dismissStorageGuardBanners() { return dismissStorageGuardBanners(this); }
   maybeRunAutoArchiveOnExit(_testOverrides = null) { return maybeRunAutoArchiveOnExit(this, _testOverrides); }
   handleUninstallAction(rawInput = {}) { return handleUninstallAction(this, rawInput); }
 
@@ -635,25 +638,28 @@ export class UpdateStorageSubsystem {
       const convDir = _testOverrides?.convDir || mod.getDefaultConversationsDir();
       const archiveDir = _testOverrides?.archiveDir || mod.getDefaultArchiveDir();
       this.flushCatalogIndexFromMemory(mod, convDir, archiveDir);
+      const taskPayload = {
+        action: 'auto-exit-archive',
+        ...(_testOverrides?.convDir ? { convDir } : {}),
+        ...(_testOverrides?.archiveDir ? { archiveDir } : {}),
+        gracefulQuit: false,
+        relaunch: false,
+        mode: 'subagents',
+        subagentMaxAgeHours: mod.AUTO_ARCHIVE_SUBAGENT_MAX_AGE_HOURS,
+        settleMs: 4000,
+        waitExitTimeoutMs: 30000,
+      };
+      const targetPlatform = _testOverrides?.platform || process.platform;
+      if (targetPlatform === 'win32' && isLocalWatcherAlive(_testOverrides, this.rootDir) && typeof mod.writePendingArchiveTask === 'function') {
+        mod.writePendingArchiveTask(archiveDir, { ...taskPayload, convDir, archiveDir });
+        return true;
+      }
       const scriptPath = path.join(this.rootDir, 'sidecars', 'daemon', 'conversation-archive.mjs');
-      mod.spawnDetachedArchiveTask(
-        {
-          action: 'auto-exit-archive',
-          ...(_testOverrides?.convDir ? { convDir } : {}),
-          ...(_testOverrides?.archiveDir ? { archiveDir } : {}),
-          gracefulQuit: false,
-          relaunch: false,
-          mode: 'subagents',
-          subagentMaxAgeHours: mod.AUTO_ARCHIVE_SUBAGENT_MAX_AGE_HOURS,
-          settleMs: 4000,
-          waitExitTimeoutMs: 30000,
-        },
-        {
-          scriptPath,
-          spawnHook: _testOverrides?.spawnHook,
-          disableWmiBreakaway: Boolean(_testOverrides?.disableWmiBreakaway),
-        }
-      );
+      mod.spawnDetachedArchiveTask(taskPayload, {
+        scriptPath,
+        spawnHook: _testOverrides?.spawnHook,
+        disableWmiBreakaway: Boolean(_testOverrides?.disableWmiBreakaway),
+      });
       return true;
     } catch {
       return false;

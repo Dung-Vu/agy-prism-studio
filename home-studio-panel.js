@@ -51,9 +51,10 @@
   const REMOTE_TITLE_RE = /\[(SSH|WSL|Dev Container|Codespaces|Tunnel|Remote):\s*([^\]]+)\]/i;
   const LOCAL_URI_RE = /^(?:file:\/\/|[a-z]:[\\/])/i;
   const decUri = (v) => { const s = String(v || '').trim(); try { return s ? decodeURIComponent(s) : ''; } catch { return s; } };
-  const packScope = (pfx, v) => { const c = decUri(v).toLowerCase().replace(/[^a-z0-9._:@-]+/g, '-').replace(/-+/g, '-').replace(/^-+|-+$/g, '').slice(0, 64); return !c || /^(?:__proto__|constructor|prototype)$/.test(c) ? '' : `${pfx}:${c}`; };
-  const mkRem = (k, v) => (/^ssh(?:-remote)?$/i.test(k) ? packScope('ssh', v) : packScope('remote', `${k.toLowerCase()}-${v}`));
-  const extractScopeFromUri = (u) => { const s = decUri(u), m = s && (s.match(/[?&#]remoteAuthority=([^&#\s]+)/i)?.[1] || s).match(/(?:^|vscode-remote:\/\/)([a-z0-9_-]+)\+([^/&#?\s]+)/i); return m ? mkRem(m[1], m[2]) : ''; };
+  const BAD_PROTO = /^(?:__proto__|constructor|prototype)$/i;
+  const packScope = (pfx, v) => { const c = decUri(v).toLowerCase().replace(/[^a-z0-9._:@]+/g, '-').replace(/^-|-$/g, '').slice(0, 64); return !c || BAD_PROTO.test(c) ? '' : `${pfx}:${c}`; };
+  const mkRem = (k, v) => (/^ssh(?:-remote)?$/i.test(k) ? packScope('ssh', v) : BAD_PROTO.test(k) || BAD_PROTO.test(v) ? '' : packScope('remote', `${k.toLowerCase()}-${v}`));
+  const extractScopeFromUri = (u) => { const s = decUri(u), q = s.match(/[?&#]remoteAuthority=([^&#\s]+)/i)?.[1], t = (q || s).replace(/^vscode-remote:\/\//i, ''), m = t.match(/^([a-z0-9_-]+)\+([^/&#?\s]+)/i); return !m || (!q && t === s && (!/^(?:ssh-remote|wsl|(?:dev|attached|k8s)-container|codespaces|tunnel|vsonline)$/i.test(m[1]) || !'/?&#'.includes(t[m[0].length] || ''))) ? '' : mkRem(m[1], m[2]); };
   const normalizeScopeKey = (raw) => {
     const s = String(raw || '').trim();
     if (!s) return '';
@@ -106,7 +107,6 @@ vi|subagent|token||vào|ra|Quota thấp|Còn ít|Dồi dào|Làm gì tiếp theo
     let liveQuotaSnap = null, quotaPending = null, cachedAggData = null, panelSeat = null, panelEl = null, panelBody = null, heatTipEl = null, shownHeatCell = null, pendingHeatCell = null, pendingHeatGrid = null;
     let bookPick = 0.07, activeTab = 'overview', activeRange = 'all', activeWorkspace = 'all', includeArchived = true, detectedCurrentWorkspace = '', lastPanelRenderKey = '', cachedAggKey = '', curScope = 'local';
     const scopePrefKey = 'ag-prism:homeSessionScope.v1', HC = 'ag-cs-home-', QC = 'ag-cs-quota-';
-    const modelColours = usageCore?.createHomeModelColours ? usageCore.createHomeModelColours() : () => ({});
     const mk = (tag, cls, txt, attrs) => {
       if (txt && typeof txt === 'object') { attrs = txt; txt = null; }
       const e = getDoc().createElement(tag);
@@ -161,7 +161,8 @@ vi|subagent|token||vào|ra|Quota thấp|Còn ít|Dồi dào|Làm gì tiếp theo
     loadScopeCache(curScope);
 
     let qGen = 0, qCtx;
-    const clearQuota = (ctx) => { qCtx = ctx; quotaEpoch++; liveQuotaSnap = quotaPending = null; lastQuotaFetchAt = lastQuotaFailAt = 0; return ++qGen; };
+    const isDegradedQuota = (s) => !!(s && (s.connection === 'degraded' || s.stale));
+    const clearQuota = (ctx) => { qCtx = ctx; quotaEpoch++; liveQuotaSnap = quotaPending = null; lastQuotaFetchAt = lastQuotaFailAt = lastManualRefreshAt = 0; return ++qGen; };
     const switchScope = (next) => {
       const norm = normalizeScopeKey(next) || 'local';
       if (norm === curScope) return false;
@@ -225,14 +226,14 @@ vi|subagent|token||vào|ra|Quota thấp|Còn ít|Dồi dào|Làm gì tiếp theo
       const win = getWin(), qk = 'quotaContext', chk = (c) => (c && c !== qCtx ? clearQuota(c) : qGen);
       let gen = chk(win.__agPrismMetricsLast?.[qk]);
       if (quotaPending) return quotaPending;
-      const isLoc = curScope === 'local';
-      if (!force && ((liveQuotaSnap && inCooldown(lastQuotaFetchAt, 45000)) || (!opts?.ignoreFailCooldown && inCooldown(lastQuotaFailAt, 15000)))) return liveQuotaSnap;
+      const isLoc = curScope === 'local', isForce = !!(force || opts?.forceRefresh || opts?.manual), isDegradedSnap = isDegradedQuota(liveQuotaSnap);
+      if (!isForce && ((liveQuotaSnap && !isDegradedSnap && inCooldown(lastQuotaFetchAt, 45000)) || (!opts?.ignoreFailCooldown && inCooldown(lastQuotaFailAt, 15000)))) return liveQuotaSnap;
       const telOff = getDoc()?.documentElement?.getAttribute?.('data-ag-cs-telemetry') === 'off';
       const p = (async () => {
         let ok = 0;
         try {
-          const req = { conversationId: null, force: !!force, quotaRefresh: !!(opts?.quotaRefresh ?? force), selectLatest: false };
-          const host = win.agPulseHost, hm = isFn(host?.getMetrics) && host.getMetrics, isPH = !!host?.__prismFallback, br = isFn(win.__agPrismMetricsBridge?.getMetrics) && win.__agPrismMetricsBridge, mc = isFn(win.__agPrismMetricsCall) && win.__agPrismMetricsCall, tel = win.__agPrismTelemetry;
+          const req = { conversationId: null, force: isForce, quotaRefresh: !!(opts?.quotaRefresh ?? isForce), selectLatest: false };
+          const host = win.agPulseHost, hm = isFn(host?.getMetrics) && host.getMetrics, isPH = !!host?.__prismFallback, mb = win.__agPrismMetricsBridge, br = isFn(mb?.getMetrics) && mb, mc = isFn(win.__agPrismMetricsCall), tel = win.__agPrismTelemetry;
           let snap = null;
           const pick = (v) => { if (v?.[qk] || hasUsableQuotas(v)) snap = v; }, wt = (fn, ms) => withTimeout(fn, ms).then(pick), callHm = (ms) => wt(() => host.getMetrics(req), ms);
           if (isLoc && hm && !isPH && (!qGen || telOff || !(br || mc))) await callHm(3000);
@@ -245,9 +246,13 @@ vi|subagent|token||vào|ra|Quota thấp|Còn ít|Dồi dào|Làm gì tiếp theo
           }
           if (gen !== qGen || isDestroyed()) return liveQuotaSnap;
           gen = chk(snap?.[qk]);
-          if (hasUsableQuotas(snap)) { liveQuotaSnap = snap; lastQuotaFetchAt = Date.now(); lastQuotaFailAt = 0; quotaEpoch++; ok = 1; }
+          if (hasUsableQuotas(snap)) {
+            liveQuotaSnap = snap; lastQuotaFailAt = 0; quotaEpoch++; ok = 1;
+            if (isDegradedQuota(snap)) lastQuotaFetchAt = lastManualRefreshAt = 0;
+            else lastQuotaFetchAt = Date.now();
+          }
         } catch {}
-        finally { if (gen === qGen) { if (!ok) lastQuotaFailAt = Date.now(); quotaPending = null; if (!isDestroyed() && activeTab === 'quotas') renderHomePanel(); } }
+        finally { if (gen === qGen) { if (!ok) { lastQuotaFailAt = Date.now(); lastManualRefreshAt = 0; } quotaPending = null; if (!isDestroyed() && activeTab === 'quotas') renderHomePanel(); } }
         return liveQuotaSnap;
       })();
       quotaPending = p;
@@ -492,7 +497,7 @@ vi|subagent|token||vào|ra|Quota thấp|Còn ít|Dồi dào|Làm gì tiếp theo
     const dAct = (k, v, on) => (on ? { [k]: v, 'data-active': '' } : { [k]: v });
 
     const renderQuotasView = (panel, lang, ui) => {
-      const fmtTok = usageCore.formatCompactTokens, qWin = usageCore.quotaWindows, wrap = dv(QC + 'wrap');
+      const fmtTok = usageCore.formatCompactTokens, qWin = usageCore.quotaWindows, wrap = dv(QC + 'wrap', isDegradedQuota(liveQuotaSnap) ? { 'data-quota-stale': '1' } : null);
       const refreshBtn = bt(QC + 'refresh', quotaPending ? ui.thinkingEllipsis || 'Loading…' : ui.refreshBtnTitle || 'Refresh', () => {
         const now = Date.now();
         if (quotaPending || inCooldown(lastManualRefreshAt, 5000, now)) return;
@@ -533,7 +538,10 @@ vi|subagent|token||vào|ra|Quota thấp|Còn ít|Dồi dào|Làm gì tiếp theo
       const panel = ensurePanelSeat();
       if (!panel) return;
       const fmtTok = usageCore.formatCompactTokens, fmtCnt = usageCore.formatHomeCount, fmtD = usageCore.homeShortDate;
-      const lang = normStudioLang(getLang()), ui = uiText(lang), fb = studioFb(lang), skeleton = !usageHasData;
+      const lang = normStudioLang(getLang()), rawUi = uiText(lang), hm = getWin()?.__agPrismHomeI18n || G.__agPrismHomeI18n, hs = hm && (hm[lang] || hm.en);
+      const ui = hs ? { ...hs } : {};
+      if (rawUi) for (const k in rawUi) if (rawUi[k] !== undefined && rawUi[k] !== '') ui[k] = rawUi[k];
+      const fb = studioFb(lang), skeleton = !usageHasData;
       const aggKey = `${usageDataEpoch}|${usageRecords.size}|${activeRange}|${activeWorkspace}|${+includeArchived}|${lang}|${bookPick}`;
       if (!cachedAggData || cachedAggKey !== aggKey) {
         cachedAggData = usageCore.aggregateUsageRollup([...usageRecords.values()], activeRange, bookPick, lang, undefined, { workspace: activeWorkspace, includeArchived });
@@ -542,7 +550,7 @@ vi|subagent|token||vào|ra|Quota thấp|Còn ít|Dồi dào|Làm gì tiếp theo
       const data = cachedAggData, dm = data.model || '—', wsList = Array.isArray(data.workspaces) ? data.workspaces : [];
       if (activeWorkspace !== 'all' && wsList.length && !wsList.some((w) => w.id === activeWorkspace)) { activeWorkspace = 'all'; return renderHomePanel(true); }
       const isQuotasTab = activeTab === 'quotas', arch = toNum(data.archivedSessions), hasArch = !!(data.hasArchived || arch > 0);
-      const renderKey = [curScope, lang, activeTab, activeRange, activeWorkspace, +includeArchived, +hasArch, +modelsExpanded, +skeleton, isQuotasTab ? `${+!!quotaPending}:${quotaEpoch}` : 0, usageRecords.size, data.sessions, arch, data.calls, data.tokens, data.subagentTokens || 0, data.cacheHitRate?.toFixed(3) ?? '-', data.activeDays, dm].join('|');
+      const renderKey = [curScope, lang, ui.tabOverview || '', ui.homeScopeAll || '', activeTab, activeRange, activeWorkspace, +includeArchived, +hasArch, +modelsExpanded, +skeleton, isQuotasTab ? `${+!!quotaPending}:${quotaEpoch}` : 0, usageRecords.size, data.sessions, arch, data.calls, data.tokens, data.subagentTokens || 0, data.cacheHitRate?.toFixed(3) ?? '-', data.activeDays, dm].join('|');
       if (!force && renderKey === lastPanelRenderKey && panel.childElementCount > 0) return;
       lastPanelRenderKey = renderKey;
 
@@ -580,7 +588,7 @@ vi|subagent|token||vào|ra|Quota thấp|Còn ít|Dồi dào|Làm gì tiếp theo
           const sel = activeTab === id;
           ap(tabs, bt(HC + 'tab', ui[k] || fbT, () => {
             activeTab = id;
-            if (id === 'quotas' && !liveQuotaSnap && !inCooldown(lastQuotaTabTriggerAt, 20000)) { lastQuotaTabTriggerAt = Date.now(); void refreshLiveTelemetrySnapshot(false, { quotaRefresh: true, ignoreFailCooldown: true }); }
+            if (id === 'quotas' && (!liveQuotaSnap || isDegradedQuota(liveQuotaSnap)) && !inCooldown(lastQuotaTabTriggerAt, 20000)) { lastQuotaTabTriggerAt = Date.now(); void refreshLiveTelemetrySnapshot(false, { quotaRefresh: true, ignoreFailCooldown: true }); }
             renderHomePanel();
           }, { ...dAct('data-tab', id, sel), role: 'tab', 'aria-selected': String(sel), tabindex: sel ? '0' : '-1' }));
         }
@@ -670,7 +678,7 @@ vi|subagent|token||vào|ra|Quota thấp|Còn ít|Dồi dào|Làm gì tiếp theo
           if (!models.length) return ap(panel, dv(HC + 'models-empty', !includeArchived && arch > 0 ? `${emptyMsg} (${scL[3]} ${ar})` : emptyMsg), makeLocalNote());
           const ids = models.map((m) => m.id), columns = data.modelDays || [];
           for (const col of columns) for (const id in col.models || {}) ids.push(id);
-          const baseColours = modelColours(ids), colourSpecs = resolveHomeModelColours(ids, baseColours), mcOf = (id) => colourSpecs[id] || { idx: baseColours[id] ?? 0, dark: '#4F8BFF', light: '#2563EB' }, lightNow = isLightHomeTheme(d);
+          const colourSpecs = resolveHomeModelColours(ids), mcOf = (id) => colourSpecs[id] || { idx: 0, dark: '#4F8BFF', light: '#2563EB' }, lightNow = isLightHomeTheme(d);
 
           if (columns.length) {
             let peak = 0, peakIdx = -1;

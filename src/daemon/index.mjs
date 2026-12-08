@@ -14,6 +14,8 @@ import {
   SIDEBAR_BINDING,
   WALLPAPER_BINDING,
   SUGGESTER_BINDING,
+  DRAFTS_BINDING,
+  COMPOSER_DRAFTS_BINDING,
   resolveStorageGuardStatePath,
   resolveUsageCachePath,
   resolvePortFileCandidates,
@@ -105,6 +107,7 @@ export class PrismDaemon {
       aiProfileStore = null,
       wallpaperService = null,
       suggesterService = null,
+      composerDraftsStore = null,
       omniExecHooks = null,
       sidebarService = null,
       relaunchHooks = null,
@@ -190,6 +193,7 @@ export class PrismDaemon {
       aiProfileStore,
       wallpaperService,
       suggesterService,
+      composerDraftsStore,
       sessionRegistry: this.sessionRegistry,
       getCdp,
       setCdp: (nextCdp) => { this._cdp = nextCdp; },
@@ -347,6 +351,9 @@ export class PrismDaemon {
   ensureAiProfileStore() { return this._s().channelOrchestrator.services.ensureAiProfileStore(); }
   ensureWallpaperService() { return this._s().channelOrchestrator.services.ensureWallpaperService(); }
   ensureSuggesterService() { return this._s().channelOrchestrator.services.ensureSuggesterService(); }
+  ensureComposerDraftsStore() { return this._s().channelOrchestrator.ensureComposerDraftsStore(); }
+  getComposerDraftsStore() { return this._s().channelOrchestrator.getComposerDraftsStore(); }
+  shutdownComposerDrafts() { return this._s().channelOrchestrator.shutdownComposerDrafts(); }
 
   _releaseIdleTelemetry(force) { return this._s().telemetrySubsystem.releaseIdle(force); }
   _resolveTelemetryDataDir() { return this._s().telemetrySubsystem.resolveDataDir(); }
@@ -480,6 +487,8 @@ export {
   SIDEBAR_BINDING,
   WALLPAPER_BINDING,
   SUGGESTER_BINDING,
+  DRAFTS_BINDING,
+  COMPOSER_DRAFTS_BINDING,
   OMNI_BINDING,
   resolveStorageGuardStatePath,
   resolveUsageCachePath,

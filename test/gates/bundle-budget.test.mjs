@@ -106,6 +106,9 @@ test('Law 4: Channel 1 (auto + vi + en) < 310,000 B, pulse-vial-bridge.js < 31,0
       motionLevel: 'off',
       contextMenu: false,
       projectPartitions: 'off',
+      contextGuard: 'off',
+      composerDrafts: 'off',
+      hostPerf: 'off',
     }],
   ];
   for (const [label, maskCfg] of disabledMaskConfigs) {
@@ -141,7 +144,7 @@ test('Law 4: Channel 1 (auto + vi + en) < 310,000 B, pulse-vial-bridge.js < 31,0
 });
 
 test('Law 4+: Declarative CHANNEL_REGISTRY multi-channel payloads stay within per-channel budgets', () => {
-  assert.ok(Array.isArray(cdp.CHANNEL_REGISTRY) && cdp.CHANNEL_REGISTRY.length === 15, 'CHANNEL_REGISTRY must cover all 15 delayed/on-demand channels');
+  assert.ok(Array.isArray(cdp.CHANNEL_REGISTRY) && cdp.CHANNEL_REGISTRY.length === 18, 'CHANNEL_REGISTRY must cover all 18 delayed/on-demand channels');
   const seenIds = new Set();
   for (const ch of cdp.CHANNEL_REGISTRY) {
     assert.equal(typeof ch.id, 'string');
@@ -176,6 +179,10 @@ test('Law 4+: Declarative CHANNEL_REGISTRY multi-channel payloads stay within pe
     projectPartitions: 'on',
     scrollBottomMotion: 'smooth',
     sidebarRestyle: true,
+    contextGuard: 'on',
+    compactThreshold: '80',
+    composerDrafts: 'on',
+    hostPerf: 'on',
   };
   const report = cdp.getChannelBudgetReport(allEnabledCfg, { noDiskCache: true });
   assert.equal(report.ok, true, `Over-budget channels: ${report.overBudgetChannels.join(', ')}`);
@@ -190,7 +197,7 @@ test('Law 4+: Declarative CHANNEL_REGISTRY multi-channel payloads stay within pe
     lines.push(`${ch.id}=${ch.bytes}B/${ch.budgetBytes}B`);
   }
 
-  // All 14 toggleable deferred channels (Ch2-Ch3, Ch6-Ch8, Ch10-Ch18) must compile/inject 0 B when disabled
+  // All 17 toggleable deferred channels (Ch2-Ch3, Ch6-Ch8, Ch10-Ch18, Ch24-Ch26) must compile/inject 0 B when disabled
   const allDisabledCfg = {
     ...cdp.DEFAULT_CONFIG,
     omniModule: 'off',
@@ -213,10 +220,13 @@ test('Law 4+: Declarative CHANNEL_REGISTRY multi-channel payloads stay within pe
     motionLevel: 'off',
     contextMenu: false,
     projectPartitions: 'off',
+    contextGuard: 'off',
+    composerDrafts: 'off',
+    hostPerf: 'off',
   };
   const offReport = cdp.getChannelBudgetReport(allDisabledCfg, { noDiskCache: true });
   const toggleableChannelIds = cdp.CHANNEL_REGISTRY.map((c) => c.id).filter((id) => id !== 'settings');
-  assert.equal(toggleableChannelIds.length, 14, 'Expected 14 toggleable channels in CHANNEL_REGISTRY');
+  assert.equal(toggleableChannelIds.length, 17, 'Expected 17 toggleable channels in CHANNEL_REGISTRY');
   let configGatedBuildersChecked = 0;
   for (const id of toggleableChannelIds) {
     const ch = cdp.findChannel(id);
@@ -230,7 +240,7 @@ test('Law 4+: Declarative CHANNEL_REGISTRY multi-channel payloads stay within pe
     assert.equal(row.enabled, false, `${id} budget report row must be disabled`);
     assert.equal(row.bytes, 0, `${id} budget report row must be 0 B when disabled`);
   }
-  assert.equal(configGatedBuildersChecked, 9, 'Expected 9 config-gated channel builders returning 0 B directly');
+  assert.equal(configGatedBuildersChecked, 11, 'Expected 11 config-gated channel builders returning 0 B directly');
   // Wave 2 tight budgets: Ch9 < 125 KB (0 eval via compactStaticStringArrayMap), Ch10 mascot <= 129,500 B, Ch18 rippleEngine <= 98,304 B
   const ch9Row = report.channels.find((c) => c.id === 'settings');
   assert.ok(ch9Row && ch9Row.bytes < CH9_HARD_LIMIT, `Ch9 settings payload (${ch9Row?.bytes} B) must stay < ${CH9_HARD_LIMIT} B after Mascot Casting Stage extraction`);
@@ -245,6 +255,10 @@ test('Law 4+: Declarative CHANNEL_REGISTRY multi-channel payloads stay within pe
   assert.ok(ch10Row && ch10Row.bytes <= CH10_MASCOT_HARD_LIMIT, `Ch10 mascot payload (${ch10Row?.bytes} B) must stay <= ${CH10_MASCOT_HARD_LIMIT} B after shared __agPrismGuard`);
   assert.equal(cdp.findChannel('wallpaper').shouldEnable(cdp.DEFAULT_CONFIG), false, 'wallpaper must default to off');
   assert.equal(cdp.findChannel('suggester').shouldEnable(cdp.DEFAULT_CONFIG), false, 'suggester must default to off');
+  assert.equal(cdp.findChannel('contextGuard').shouldEnable(cdp.DEFAULT_CONFIG), false, 'contextGuard must default to off');
+  assert.equal(cdp.findChannel('composerDrafts').shouldEnable(cdp.DEFAULT_CONFIG), false, 'composerDrafts must default to off');
+  assert.equal(cdp.findChannel('hostPerf').shouldEnable(cdp.DEFAULT_CONFIG), true, 'hostPerf must default to on');
+  assert.equal(cdp.buildComposerDraftsChannelExpression(allDisabledCfg, { noDiskCache: true }), '', 'composerDrafts build must return 0 B when gated off');
 
   console.log(`[bundle-budget] Channels (${report.channels.length}): ${lines.join(', ')}`);
 });

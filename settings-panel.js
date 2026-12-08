@@ -170,6 +170,10 @@
     linkTarget: mkSp(['builtin', 'external']),
     sidebarStudio: S_OFF,
     autoArchiveOnExit: S_F,
+    contextGuard: S_OFF,
+    compactThreshold: mkSp(['off', '75', '80', '85', '90'], '80'),
+    composerDrafts: S_OFF,
+    hostPerf: S_ON,
   });
 
   const SCENE_PRESETS = O.freeze({

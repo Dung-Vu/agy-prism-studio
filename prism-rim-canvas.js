@@ -21,10 +21,10 @@
       })
   );
 
-  const isFn = (v) => typeof v === 'function', mn = Math.min, mx = Math.max, T = (f) => { try { return f(); } catch {} };
-  const ga = (e, k) => e?.getAttribute?.(k);
-  const ra = (e, k) => e?.removeAttribute?.(k);
-  const dis = (e) => !e || e.isConnected === false;
+  const isFn = (v) => typeof v === 'function', mn = Math.min, mx = Math.max, ab = Math.abs, T = (f) => { try { return f(); } catch {} };
+  const ga = (e, k) => e?.getAttribute?.(k), ra = (e, k) => e?.removeAttribute?.(k), dis = (e) => !e || e.isConnected === false;
+  const gbr = (e) => e?.getBoundingClientRect?.(), pNow = () => performance.now();
+  const edgeD = (lx, ly, w, h) => Math.hypot(lx < 0 ? -lx : lx > w ? lx - w : 0, ly < 0 ? -ly : ly > h ? ly - h : 0);
   const addS = (g, a) => { for (let i = 0; i < a.length; i += 2) g.addColorStop(a[i], a[i + 1]); return g; };
   const palS = (g, tk, dk) => { for (const [o, c] of (RIM_PALETTES[tk] || RIM_PALETTES.default)[dk ? 'dark' : 'light']) g.addColorStop(o, c); return g; };
   const rg = (rgb, a) => `rgba(${rgb},${a.toFixed(4)})`;
@@ -35,7 +35,7 @@
     ctx.fillStyle = addS(ctx.createRadialGradient(cx, cy, 0, cx, cy, r), st);
     ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
   };
-  const PB = 'data-ag-cs-prism-box', PM = 'data-ag-cs-prism-mirror', RF = 'data-ag-cs-prism-reflect', CV_A = 'data-ag-cs-prism-cv', CV_C = 'ag-cs-prism-rim-cv', CV_S = '.' + CV_C;
+  const CS = 'data-ag-cs-', PB = CS + 'prism-box', PM = CS + 'prism-mirror', RF = CS + 'prism-reflect', CV_A = CS + 'prism-cv', CV_C = 'ag-cs-prism-rim-cv', CV_S = '.' + CV_C;
   const CAP = { capture: true, passive: true };
 
   const parseAmbientScale = (r) =>
@@ -51,9 +51,10 @@
     onPointerActivity, onComposerRimUpdate,
   }) {
     const ptr = { x: -9999, y: -9999 };
-    let prismRaf = 0, idleT = 0, gapT = 0, drawAt = 0, pDirty = true, cacheAt = 0, rectAt = 0;
+    let prismRaf = 0, idleT = 0, gapT = 0, drawAt = 0, pDirty = true, cacheAt = 0, rectAt = 0, dpx = -9999, dpy = -9999, brSig = '';
     let pBoxes = [], orchE = null, boxRo = null, spIoI = null, cSig = '0';
-    const obsSet = new Set(), trkCvs = new Set(), spObs = new Set(), spVis = new Map(), spOn = new Set();
+    const obsSet = new Set(), layObsSet = new Set(), trkCvs = new Set(), spObs = new Set(), spVis = new Map(), spOn = new Set();
+    const rstP = () => { dpx = dpy = -9999; }, rstD = (d) => { rectAt = 0; rstP(); if (d) pDirty = true; };
 
     const getDoc = () => (typeof document !== 'undefined' ? document : null);
     const winOf = (d) => (typeof window !== 'undefined' ? window : d?.defaultView);
@@ -97,31 +98,19 @@
     const wake = () => { if (canDraw()) { drawAt = 0; schedRaf(); } };
     const clrT = (id) => (id ? (isFn(G.clearTimeout) && clearTimeout(id), 0) : 0);
     const clrIdle = () => { idleT = clrT(idleT); }, clrGap = () => { gapT = clrT(gapT); };
-    const zCv = (c) => { if (c) { if (c.width || c.height) c.width = c.height = 0; if (c.style) c.style.display = 'none'; } };
+    const zCv = (c) => { if (c) { if (c.width || c.height) c.width = c.height = 0; if (c.style) { c.style.display = 'none'; c.style.visibility = ''; c.style.opacity = ''; } } };
     const zEnt = (e, all) => { if (e && (all || e.cl)) { e._s = ''; e._gc = null; e.cl = true; zCv(e.cv); } };
     const rstBr = () => { for (const e of pBoxes) e.br = -1; };
     const offRim = () => { clrRaf(); clrAll(1); };
     const hidRim = () => { clrRaf(); shrinkRims(1); };
-    const cGrad = (e, slot, key, build) => {
-      let c = e._gc;
-      if (!c) c = e._gc = Object.create(null);
-      const h = c[slot];
-      if (h && h.k === key) return h.g;
-      const g = build();
-      c[slot] = { k: key, g };
-      return g;
-    };
+    const cGrad = (e, slot, key, build) => { const c = e._gc || (e._gc = Object.create(null)), h = c[slot]; return h && h.k === key ? h.g : (c[slot] = { k: key, g: build() }).g; };
 
     const shrinkRims = (all) => {
-      clrIdle();
+      clrIdle(); rstP();
       if (!all && isDestroyed()) return;
       for (const e of pBoxes) zEnt(e, all);
       zEnt(orchE, all);
-      if (all) {
-        emitComp(null);
-        for (const c of trkCvs) zCv(c);
-        qsa(CV_S).forEach?.(zCv);
-      }
+      if (all) { emitComp(null); for (const c of trkCvs) zCv(c); qsa(CV_S).forEach?.(zCv); }
     };
     const armIdle = () => {
       if (isDestroyed() || !isFn(G.setTimeout)) return;
@@ -131,21 +120,18 @@
     };
 
     const clrEnt = (e) => {
+      const cv = e?.cv, st = cv?.style;
       if (!e) return;
       e._s = '';
-      if (e.ctx && e.cv && e.cv.width > 0 && e.cv.height > 0 && !e.cl) {
-        T(() => e.ctx.clearRect(0, 0, e.cv.width, e.cv.height));
-        e.cl = true;
-      }
+      if (e.ctx && cv?.width > 0 && cv.height > 0 && !e.cl) T(() => e.ctx.clearRect(0, 0, cv.width, cv.height));
+      e.cl = true;
+      if (st && st.display !== 'none') st.display = 'none';
     };
 
     const clrAll = (immediateShrink = false) => {
-      pBoxes.forEach(clrEnt);
-      clrEnt(orchE);
-      emitComp(null);
+      rstP(); pBoxes.forEach(clrEnt); clrEnt(orchE); emitComp(null);
       (trkCvs.size ? trkCvs : qsa(CV_S)).forEach?.(zClr);
-      if (immediateShrink) shrinkRims(1);
-      else armIdle();
+      if (immediateShrink) shrinkRims(1); else armIdle();
     };
 
     const rmCv = (cv) => {
@@ -158,35 +144,28 @@
       if (host?.hasAttribute?.(CV_A)) ra(host, CV_A);
     };
 
-    const unobsBox = (box) => {
-      if (!box) return;
-      unobs(boxRo, obsSet, box);
-      const off = szOffs.get(box);
-      if (off) { T(off); szOffs.delete(box); }
+    const addObs = (box, map, set, bus, ro, cb) => {
+      if (bus?.observeSize) { if (!map.has(box)) T(() => map.set(box, bus.observeSize(box, cb))); }
+      else if (ro && !set.has(box)) T(() => { ro.observe(box); set.add(box); });
     };
-
+    const pruneObs = (map, set, ro, keep) => {
+      for (const [el, off] of [...map]) if (!keep(el)) { T(off); map.delete(el); }
+      if (ro) for (const el of [...set]) if (!keep(el)) unobs(ro, set, el);
+    };
     const pruneDet = (trk) => {
-      const keepBox = (b) => !dis(b) && ga(b, PB) === '1';
+      const keepBox = (b) => !dis(b) && ga(b, PB) === '1', keepTrk = (b) => !dis(b) && (ga(b, PB) === '1' || b === trk);
       if (pBoxes.length) {
         let kept = null;
         for (let i = 0; i < pBoxes.length; i++) {
           const e = pBoxes[i];
           if (e && keepBox(e.box)) { if (kept) kept.push(e); }
-          else {
-            if (!kept) kept = pBoxes.slice(0, i);
-            if (e?.cv) rmCv(e.cv);
-            if (e?.box) unobsBox(e.box);
-          }
+          else { if (!kept) kept = pBoxes.slice(0, i); if (e?.cv) rmCv(e.cv); }
         }
         if (kept) pBoxes = kept;
       }
-      if (orchE && (dis(orchE.box) || (trk && orchE.box !== trk))) {
-        if (orchE.cv) rmCv(orchE.cv);
-        if (orchE.box) unobsBox(orchE.box);
-        orchE = null;
-      }
-      for (const box of [...obsSet]) if (dis(box) || (ga(box, PB) !== '1' && box !== trk)) unobs(boxRo, obsSet, box);
-      for (const [box, off] of [...szOffs]) if (dis(box) || (ga(box, PB) !== '1' && box !== trk)) { T(off); szOffs.delete(box); }
+      if (orchE && (dis(orchE.box) || (trk && orchE.box !== trk))) { if (orchE.cv) rmCv(orchE.cv); orchE = null; }
+      pruneObs(szOffs, obsSet, boxRo, keepTrk);
+      pruneObs(laySzOffs, layObsSet, boxRo, (c) => !dis(c));
     };
 
     const prOrp = (fullScan = true) => {
@@ -251,7 +230,7 @@
 
     const drawRefl = (e, ctx, gx, gy, w, h, dpr, dark, effA, rW, rH, lx, ly) => {
       if ((rW || 0) * (rH || 0) > 120000) return;
-      const dO = Math.hypot(lx < 0 ? -lx : lx > rW ? lx - rW : 0, ly < 0 ? -ly : ly > rH ? ly - rH : 0);
+      const dO = edgeD(lx, ly, rW, rH);
       if (dO > 42) return;
       const a = effA * mx(0, 1 - dO / 42) * (dark ? 1 : 0.65);
       if (a <= 0.01) return;
@@ -280,16 +259,30 @@
       if (!e || !e.ctx || !e.cv || !e.rect) return false;
       if (!active || amb <= 0.001) { clrEnt(e); return true; }
       const isM = !!e.mm, isRB = !isM && !!e.rb, isRT = !isM && !!e.rt, ip = e.ip || 0;
+      const effA = mx(0, mn(1, amb * (!isM && toneKey === 'mono' ? 0.58 : 1)));
+      if (!isRB && !isRT) {
+        const dEdge = edgeD(lx, ly, e.rect.width, e.rect.height);
+        const maxDrawR = isM ? mx(radius, dark ? 210 : 200) : radius;
+        if (dEdge >= maxDrawR) { clrEnt(e); return true; }
+      }
+      let aR = 0;
+      if (isRB || isRT) {
+        const ob = ly - e.rect.height, ot = -ly;
+        const att = isRT
+          ? (ot > 150 ? mx(0, 1 - (ot - 150) / 190) : ob > 0 ? mx(0, 1 - ob / 80) : 1)
+          : (ob > 150 ? mx(0, 1 - (ob - 150) / 190) : ly < 0 ? mx(0, 1 + ly / 80) : 1);
+        aR = effA * 0.46 * att;
+        if (aR <= 0.004) { clrEnt(e); return true; }
+      }
       const dprCap = busOf()?.getAdaptiveDprCap?.(1.5) || 1.5;
       const dpr = mn(winOf()?.devicePixelRatio || G.devicePixelRatio || 1, dprCap);
       const w = mx(4, Math.round((e.rect.width + ip) * dpr));
       const h = mx(4, Math.round((e.rect.height + ip) * dpr));
       const cssR = e.br >= 0 ? e.br : 10;
-      const effA = mx(0, mn(1, amb * (!isM && toneKey === 'mono' ? 0.58 : 1)));
       const sig = `${w}|${h}|${radius}|${dark ? 1 : 0}|${isM ? 'm' : toneKey}|${isRB ? 'b' : isRT ? 't' : ''}|${effA.toFixed(3)}|${cssR}|${ip}`;
-      const stC = e.cv.style, hCv = stC && stC.display === 'none';
-      if (!e.cl && !hCv && e.cv.width === w && e.cv.height === h && e._s === sig && Math.abs(lx - e._x) < 0.5 && Math.abs(ly - e._y) < 0.5) return true;
-      if (hCv) stC.display = '';
+      const stC = e.cv.style, hCv = stC && (stC.display === 'none' || stC.visibility === 'hidden' || stC.opacity === '0');
+      if (!e.cl && !hCv && e.cv.width === w && e.cv.height === h && e._s === sig && ab(lx - e._x) < 0.5 && ab(ly - e._y) < 0.5) return true;
+      if (hCv) { if (stC.display === 'none') stC.display = ''; if (stC.visibility === 'hidden') stC.visibility = ''; if (stC.opacity === '0') stC.opacity = ''; }
       if (e.cv.width !== w || e.cv.height !== h) { e.cv.width = w; e.cv.height = h; }
       e.cl = false; e._s = sig; e._x = lx; e._y = ly;
       const ctx = e.ctx;
@@ -325,11 +318,7 @@
       }
 
       if (isRB || isRT) {
-        const gyR = isRT ? -16 * dpr : h + 16 * dpr, grR = mx(radius * 1.15, 220) * dpr, ob = ly - e.rect.height, ot = -ly;
-        const att = isRT
-          ? (ot > 150 ? mx(0, 1 - (ot - 150) / 190) : ob > 0 ? mx(0, 1 - ob / 80) : 1)
-          : (ob > 150 ? mx(0, 1 - (ob - 150) / 190) : ly < 0 ? mx(0, 1 + ly / 80) : 1);
-        const aR = effA * 0.46 * att;
+        const gyR = isRT ? -16 * dpr : h + 16 * dpr, grR = mx(radius * 1.15, 220) * dpr;
         if (aR > 0.004) {
           strokeRad(isRT ? 'rt' : 'rb', `${grR}|${dark ? 1 : 0}|${toneKey}`, gx, gyR, grR, 1.15 * dpr, aR, (x, y, rad) => palS(ctx.createRadialGradient(x, y, 0, x, y, rad), toneKey, dark));
           if (canClip) {
@@ -369,10 +358,17 @@
     };
 
     const busOf = () => { const w = winOf(); return G.__agDomBus || G.__agPrismDomBus || w?.__agDomBus || w?.__agPrismDomBus || null; };
-    const szOffs = new Map(), visOffs = new Map();
-    const onResize = () => {
-      pDirty = true; rectAt = 0; rstBr();
-      if (!isDestroyed() && !prismRaf && isFn(G.requestAnimationFrame) && hasLitRim()) wake();
+    const szOffs = new Map(), laySzOffs = new Map(), visOffs = new Map();
+    const curBrSig = () => { const h = getHtml(); return `${ga(h, CS + 'corners') || ''}|${ga(h, CS + 'theme') || ''}|${ga(h, CS + 'palette') || ''}|${ga(h, 'data-ag-prism-mode') || ''}`; };
+    const onResize = (arg) => {
+      if (isDestroyed()) return;
+      rstD(1);
+      const es = Array.isArray(arg) && arg.length ? arg : arg?.entry?.target ? [arg.entry] : null;
+      if (es) {
+        const ts = new Set(es.map((x) => x?.target).filter(Boolean));
+        if (ts.size) { for (const e of pBoxes) if (ts.has(e.box)) e.br = -1; } else rstBr();
+      } else rstBr();
+      if (!prismRaf && isFn(G.requestAnimationFrame) && (hasLitRim() || ptrIn())) wake();
     };
     const ensureRo = () => {
       if (busOf()?.observeSize) return null;
@@ -462,7 +458,8 @@
     };
 
     const rfBox = (now, allowRd) => {
-      const bus = busOf();
+      const bus = busOf(), bSig = curBrSig();
+      if (bSig !== brSig) { brSig = bSig; rstBr(); }
       const sp = scanSp(allowRd), ro = ensureRo(), prevM = new Map(), nextObs = new Set(), next = [], bSet = new Set(), bList = [];
       for (const e of pBoxes) prevM.set(e.box, e);
       for (const b of qsa(`[${PB}="1"]`)) if ((!spOn.has(b) || sp.des.has(b)) && !bSet.has(b)) { bSet.add(b); bList.push(b); }
@@ -472,19 +469,16 @@
       const pre = bList.map((box) => {
         const prev = prevM.get(box), sk = !!bus?.isSkipped?.(box);
         const br = prev && prev.br >= 0 ? prev.br : (allowRd ? readRad(box, 10) : -1);
-        return [box, prev, br, sk ? null : (sp.rcs.get(box) || (allowRd && box.getBoundingClientRect ? box.getBoundingClientRect() : null))];
+        return [box, prev, br, sk ? null : (sp.rcs.get(box) || (allowRd && gbr(box) || null))];
       });
-      const oRect = trk && allowRd && !bus?.isSkipped?.(trk) && trk.getBoundingClientRect ? trk.getBoundingClientRect() : null;
+      const oRect = trk && allowRd && !bus?.isSkipped?.(trk) && gbr(trk) || null;
       const mkEntry = (box, rect, prev, ip, br, mm = false, rb = false, rt = false) => {
-        nextObs.add(box);
-        if (bus?.observeSize) {
-          if (!szOffs.has(box)) T(() => szOffs.set(box, bus.observeSize(box, onResize)));
-        } else if (ro && !obsSet.has(box)) T(() => { ro.observe(box); obsSet.add(box); });
+        nextObs.add(box); addObs(box, szOffs, obsSet, bus, ro, onResize);
         const reuse = !!(prev?.cv?.isConnected), rim = reuse ? prev : ensureCv(box);
         return {
-          box, rect, cv: rim ? rim.cv : null, ctx: rim ? rim.ctx : null, ip, mm, rb, rt, br,
-          cl: prev ? prev.cl : false, _s: prev?._s || '', _x: prev?._x ?? -9999, _y: prev?._y ?? -9999,
-          _gc: reuse ? (prev._gc || null) : null, px: prev ? prev.px : '', py: prev ? prev.py : '',
+          box, rect, cv: rim?.cv || null, ctx: rim?.ctx || null, ip, mm, rb, rt, br,
+          cl: prev ? !!prev.cl : !(rim?.cv?.width > 0 && rim?.cv?.height > 0), _s: prev?._s || '',
+          _x: prev?._x ?? -9999, _y: prev?._y ?? -9999, _gc: reuse ? (prev._gc || null) : null, px: prev?.px || '', py: prev?.py || '',
         };
       };
       runGuardedMut(() => {
@@ -497,8 +491,12 @@
           next.push(mkEntry(box, rect, prev, pad, br, mM, rB, rT));
         }
         if (trk) nextO = mkEntry(trk, oRect, orchE?.box === trk ? orchE : null, 0, 999, false, false, false);
-        for (const [oldEl, off] of [...szOffs]) if (!nextObs.has(oldEl)) { T(off); szOffs.delete(oldEl); }
-        if (ro) for (const oldEl of [...obsSet]) if (!nextObs.has(oldEl)) unobs(ro, obsSet, oldEl);
+        pruneObs(szOffs, obsSet, ro, (el) => nextObs.has(el));
+        const layNext = new Set(), addLay = (c) => { if (c && !dis(c) && !nextObs.has(c)) layNext.add(c); };
+        for (const c of T(() => qsa(LAY_SEL)) || []) addLay(c);
+        for (const b of nextObs) { addLay(T(() => b.closest?.('[data-tiling-pane]'))); addLay(T(() => b.closest?.('[data-testid="conversation-view"]'))); addLay(b.parentElement); }
+        for (const c of layNext) addObs(c, laySzOffs, layObsSet, bus, ro, onResize);
+        pruneObs(laySzOffs, layObsSet, ro, (el) => layNext.has(el));
         prOrp();
       });
       pBoxes = next; orchE = nextO; pDirty = false; cacheAt = now;
@@ -533,7 +531,7 @@
       const { x, y } = ptr, allowRd = ptrIn(), bus = busOf(), hasRo = !!(boxRo || szOffs.size > 0), trk = getActiveCrystalTrack ? getActiveCrystalTrack() : null;
       if (pDirty || !pBoxes.length || (!hasRo && now - cacheAt > 2500) || trk !== (orchE ? orchE.box : null) || pBoxes.some((e) => dis(e.box) || ga(e.box, PB) !== '1' || e.rb !== (!e.mm && ga(e.box, RF) === 'bottom') || e.rt !== (!e.mm && ga(e.box, RF) === 'top') || (e.cv && e.cv.isConnected === false) || (allowRd && (e.br < 0 || (!e.rect && !bus?.isSkipped?.(e.box)))))) {
         rfBox(now, allowRd); rectAt = allowRd ? now : 0;
-      } else if (allowRd && (!rectAt || (!hasRo && now - rectAt >= 64))) rdRec(now);
+      } else if (allowRd && (!rectAt || now - rectAt >= (hasRo ? 500 : 64))) rdRec(now);
       const dark = isDarkTheme(), tk = toneKeyOf(dark);
       let compRim = null;
       const drawEntry = (e, maxR, gradR, vx, vy, minW) => {
@@ -548,7 +546,7 @@
           if (hit) { inR = true; lx = x - r.left; ly = y - r.top; }
         }
         if (!e.mm && !e.rb && !e.rt && e.box?.classList?.contains?.('surface-composer-card')) {
-          const st = inR && Math.abs(ly) < 220 ? mn(1, amb * (tk === 'mono' ? 0.62 : 1)) * (1 - Math.abs(ly) / 220) : 0;
+          const st = inR && ab(ly) < 220 ? mn(1, amb * (tk === 'mono' ? 0.62 : 1)) * (1 - ab(ly) / 220) : 0;
           if (!compRim || st > compRim.strength) compRim = { localX: lx, strength: st, toneKey: tk, dark };
         }
         if (e.ctx && paintRim(e, inR, lx, ly, gradR, dark, tk, amb)) return;
@@ -560,6 +558,7 @@
         for (const e of pBoxes) drawEntry(e, 280, 240, '--ag-px', '--ag-py', 0);
         if (orchE) { drawEntry(orchE, 120, 96, '--orch-px', '--orch-py', 10); setCrystalPointerClient?.(x, y); }
       });
+      if (allowRd) { dpx = x; dpy = y; } else rstP();
       emitComp(compRim);
       armIdle();
     };
@@ -567,41 +566,33 @@
     const schedRaf = () => { if (!prismRaf && !gapT && isFn(G.requestAnimationFrame)) prismRaf = requestAnimationFrame(flushPtr); };
     const clrRaf = () => { clrGap(); if (prismRaf) { isFn(G.cancelAnimationFrame) && cancelAnimationFrame(prismRaf); prismRaf = 0; } };
 
-    const SB_SEL = 'aside,[data-testid="sidebar-split"]>div:first-child,[data-testid="conversation-row-sidebar"],[data-testid="project-header"],[data-hover-card-popup]';
+    const SB_SPLIT = '[data-testid="sidebar-split"]>div:first-child', LAY_SEL = SB_SPLIT + ',[data-testid="aux-pane-split"],.agy-sheet';
+    const SB_SEL = 'aside,' + SB_SPLIT + ',[data-testid="conversation-row-sidebar"],[data-testid="project-header"],[data-hover-card-popup]';
     let sbT = null, sbR = false, sbAt = 0;
-    const inSb = (t, now) => {
-      if (t && t === sbT && now - sbAt < 120) return sbR;
-      let res = false;
-      try { res = !!t?.closest?.(SB_SEL); } catch { res = false; }
-      sbT = t || null; sbR = res; sbAt = now;
-      return res;
-    };
+    const inSb = (t, now) => (t && t === sbT && now - sbAt < 120) ? sbR : (sbT = t || null, sbAt = now, sbR = !!T(() => t?.closest?.(SB_SEL)));
+    const farRect = (e, d, px0 = ptr.x, py0 = ptr.y) => { const r = e?.rect; return !!(r && !dis(e.box) && (r.width < 4 || r.height < 4 || px0 < r.left - d || px0 > r.right + d || py0 < r.top - d || py0 > r.bottom + d)); };
+    const farAll = (px0 = ptr.x, py0 = ptr.y) => rectAt > 0 && pBoxes.every((e) => e.cl && farRect(e, 360, px0, py0)) && (!orchE || (orchE.cl && farRect(orchE, 200, px0, py0)));
 
     const onPointerMove = (ev) => {
       if (isDestroyed() || isWB()) return;
       const x = Number(ev.clientX), y = Number(ev.clientY);
       ptr.x = x; ptr.y = y;
       if (dragOff()) { pDirty = true; return; }
-      const now = performance.now(), rimOn = isRimOn();
-      if (inSb(ev?.target, now)) {
-        ptr.x = ptr.y = -9999;
-        if (rimOn && hasLitRim()) schedRaf();
-        onPointerActivity?.(now);
-        return;
-      }
+      const now = pNow(), rimOn = isRimOn();
+      if (inSb(ev?.target, now)) { ptr.x = ptr.y = -9999; rstP(); if (rimOn && hasLitRim()) schedRaf(); else clrRaf(); onPointerActivity?.(now); return; }
       if (rimOn && !prismRaf) {
-        const far = (e, d) => { const r = e.rect; return e.cl && !dis(e.box) && r && (r.width < 4 || r.height < 4 || x < r.left - d || x > r.right + d || y < r.top - d || y > r.bottom + d); };
-        const farIdle = !pDirty && pBoxes.length > 0 && rectAt > 0 && pBoxes.every((e) => far(e, 360)) && (!orchE || far(orchE, 200));
-        if (!farIdle) schedRaf();
+        if (!pDirty && dpx > -9000 && ab(x - dpx) < 0.5 && ab(y - dpy) < 0.5) { onPointerActivity?.(now); return; }
+        const idleBoxes = !pDirty && !hasLitRim() && ((pBoxes.length > 0 && farAll(x, y)) || (!pBoxes.length && !orchE && !(getActiveCrystalTrack?.()) && cacheAt > 0 && now - cacheAt < 2500));
+        if (!idleBoxes) schedRaf();
       }
       onPointerActivity?.(now);
     };
 
-    const onLeave = () => { if (!isDestroyed() && !isWB()) { ptr.x = ptr.y = -9999; schedRaf(); } };
+    const onLeave = () => { if (!isDestroyed() && !isWB()) { ptr.x = ptr.y = -9999; rstP(); schedRaf(); } };
     const onVis = () => {
       if (isDestroyed()) return;
       if (isH()) hidRim();
-      else if (!isWB() && isRimOn() && ptrIn()) { drawAt = 0; schedRaf(); }
+      else if (!isWB() && isRimOn() && ptrIn()) { drawAt = 0; rstP(); schedRaf(); }
     };
     const onWinBlur = () => { if (!isDestroyed()) { clrRaf(); clrAll(); } };
     const syncBusRects = () => { if (!isDestroyed() && canDraw() && !rectAt) rdRec(); };
@@ -611,16 +602,33 @@
       if (isDestroyed()) return;
       const t = ev?.target, d = getDoc(), w = winOf(d);
       if (!isRootT(t, d, w) && !pBoxes.some((e) => ancOf(t, e?.box)) && !ancOf(t, orchE?.box)) return;
-      rectAt = 0;
-      if (canDraw()) { const bus = busOf(); if ((pBoxes.length || orchE) && bus?.measure) bus.measure('rim:rects', syncBusRects); schedRaf(); }
+      rstD();
+      if (canDraw() && (pBoxes.length || orchE)) {
+        if (!hasLitRim() && !orchE && pBoxes.every((e) => dis(e.box))) return;
+        const bus = busOf();
+        if (bus?.measure) bus.measure('rim:rects', syncBusRects);
+        schedRaf();
+      }
     };
+    const ANIM_IGN = '.ag-cs-smooth-caret,[data-lexical-editor="true"],[contenteditable="true"],.ag-cs-crab,[data-testid="status-loading-spinner"]';
+    const GEOM_TR = /^(?:width|height|(?:max|min)-(?:width|height)|padding|margin|border-(?:width|top-width|right-width|bottom-width|left-width|radius)|flex|grid|inset|top|left|right|bottom|transform|translate|scale)(?:-|$)/i;
     const onAnimEnd = (ev) => {
-      if (ev?.type === 'transitionend' && /color|opacity|shadow|fill|stroke|filter|outline/i.test(ev.propertyName || '')) return;
-      const t = !isDestroyed() && ev?.target, d = getDoc();
+      if (isDestroyed()) return;
+      const pName = ev?.type === 'transitionend' ? (ev.propertyName || '') : '';
+      if (pName && (!GEOM_TR.test(pName) || /color/i.test(pName))) return;
+      const t = ev?.target, d = getDoc();
       if (isRootT(t, d, null) || (t.nodeType !== undefined && t.nodeType !== 1)) return;
-      const hit = (b) => !!(b && (b === t || ancOf(t, b) || ancOf(b, t)));
-      if (!pBoxes.some((e) => hit(e?.box)) && !hit(orchE?.box)) return;
-      rectAt = 0; pDirty = true; wake();
+      if (t.classList?.contains?.('ag-cs-smooth-caret') || T(() => t.closest?.(ANIM_IGN))) return;
+      const hit = (b) => !!(b && (b === t || ancOf(t, b))), inB = (b) => !!(b && b !== t && ancOf(b, t));
+      const anyL = (it) => { for (const c of it) if (!dis(c) && (c === t || ancOf(t, c) || ancOf(c, t))) return true; return false; };
+      let layHit = false;
+      if (!pBoxes.some((e) => hit(e?.box)) && !hit(orchE?.box)) {
+        if (pBoxes.some((e) => inB(e?.box)) || inB(orchE?.box) || !(layHit = anyL(laySzOffs.keys()) || anyL(layObsSet))) return;
+      }
+      if (/border.*radius/i.test(pName)) { for (const e of pBoxes) if (hit(e?.box)) e.br = -1; pDirty = true; }
+      const wakeOk = hasLitRim() || (ptrIn() && (layHit || /transform|translate|scale/i.test(pName) || !farAll()) && canDraw());
+      rstD();
+      if (wakeOk) wake();
     };
     const bindEv = (m) => {
       const d = getDoc(), w = winOf(d);
@@ -639,13 +647,13 @@
     bindEv('addEventListener');
 
     const invalidateMetrics = () => {
-      pDirty = true; rectAt = 0; rstBr();
+      rstD(1); rstBr();
       if (isDestroyed()) return;
       runGuardedMut(() => { prOrp(); if (isH()) hidRim(); else if (!isRimOn()) offRim(); else wake(); });
     };
 
     const mountNewBoxes = () => {
-      pDirty = true; rectAt = 0;
+      rstD(1);
       if (isDestroyed()) return;
       if (isH()) return hidRim();
       if (!isRimOn()) return runGuardedMut(() => { prOrp(false); offRim(); });
@@ -657,18 +665,18 @@
     };
 
     const rescanNow = () => {
-      pDirty = true; rectAt = 0; sbT = null; sbAt = 0;
+      rstD(1); sbT = null; sbAt = 0;
       if (isDestroyed()) return;
       if (isH()) return hidRim();
       if (!isRimOn()) return runGuardedMut(() => { prOrp(false); offRim(); });
-      const now = performance.now();
+      const now = pNow();
       rfBox(now, ptrIn());
       rectAt = ptrIn() ? now : 0;
       wake();
     };
 
     const markDirty = (deferRaf) => {
-      pDirty = true; sbT = null; sbAt = 0; rstBr();
+      pDirty = true; sbT = null; sbAt = 0; rstBr(); rstP();
       if (isDestroyed()) return;
       if (deferRaf && prismRaf) { clrRaf(); schedRaf(); }
       syncSp(0);
@@ -697,10 +705,10 @@
     const teardown = () => {
       setSyncHook(false);
       clrRaf(); emitComp(null); bindEv('removeEventListener'); shrinkRims(1); trkCvs.clear();
-      sbT = null; sbAt = 0; rectAt = 0;
-      clrOffs(szOffs);
+      sbT = null; sbAt = 0; rectAt = 0; rstP();
+      clrOffs(szOffs); clrOffs(laySzOffs);
       if (boxRo) { T(() => boxRo.disconnect()); boxRo = null; }
-      obsSet.clear();
+      obsSet.clear(); layObsSet.clear();
       clrOffs(visOffs);
       if (spIoI) { T(() => spIoI.disconnect()); spIoI = null; }
       spObs.clear(); spVis.clear();

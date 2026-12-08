@@ -92,6 +92,42 @@
       "Bàn phím 3D (Tải cao)",
       "3D Keyboard (High Load)",
     ],
+    setContextGuardTitle: [
+      "Bảo vệ ngữ cảnh & Tự thu gọn",
+      "Context Guard & Auto-Compact",
+    ],
+    setContextGuardDesc: [
+      "Theo dõi dung lượng ngữ cảnh, giữ vị trí cuộn khi hội thoại dài và hiển thị đếm ngược 8 giây (có thể hủy hoặc hoãn 2 phút) trước khi tự động thu gọn phiên.",
+      "Monitors context usage, shields scroll position in long threads, and shows an interruptible 8s countdown (Cancel or Snooze 2m) before auto-compacting.",
+    ],
+    setCompactThresholdTitle: [
+      "Ngưỡng tự động thu gọn",
+      "Auto-Compact Threshold",
+    ],
+    setCompactThresholdDesc: [
+      "Mức sử dụng ngữ cảnh để kích hoạt đếm ngược tự động thu gọn khi Bảo vệ ngữ cảnh đang bật; chọn Tắt để chỉ giữ tính năng bảo vệ cuộn và thẻ ngữ cảnh.",
+      "Context usage threshold that triggers the auto-compact countdown while Context Guard is enabled; choose Off to keep scroll-shield and context card only.",
+    ],
+    optCompactOff: [
+      "Tắt",
+      "Off",
+    ],
+    setComposerDraftsTitle: [
+      "Lưu nháp ô nhập tự động",
+      "Composer Draft Persistence",
+    ],
+    setComposerDraftsDesc: [
+      "Tự động lưu nội dung đang soạn theo từng cuộc trò chuyện và khôi phục khi chuyển phiên hoặc mở lại ứng dụng; tắt để xóa sạch tệp nháp cục bộ.",
+      "Automatically saves unsent composer drafts per conversation and restores them across switches or restarts; turning off purges the local drafts file.",
+    ],
+    setHostPerfTitle: [
+      "Tăng tốc hiệu năng Host",
+      "Host Performance Accelerator",
+    ],
+    setHostPerfDesc: [
+      "Cô lập bố cục an toàn cho tin nhắn ngoài khung nhìn, giải mã ảnh bất đồng bộ không phá hủy và tạm dừng canvas trang trí ẩn để cuộn mượt mà mà vẫn giữ nguyên kính mờ và hoạt ảnh GPU.",
+      "Safely isolates offscreen turn layout, enables non-destructive async image decoding, and pauses idle decorative canvases for smoother scrolling while preserving backdrop blur and GPU animations.",
+    ],
   });
 
   function normalizeLocale(lang) {

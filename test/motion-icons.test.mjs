@@ -14,6 +14,7 @@ const animatedIcons = require(path.join(ROOT_DIR, 'animated-icons.js'));
 
 const REQUIRED_ICONS_WITH_PARTS = [
   ['panel-left', ['.ai-part-rail']],
+  ['panel-right', ['.ai-part-rail']],
   ['sparkles-pen', ['.ai-part-pen', '.ai-part-spark']],
   ['search', ['.ai-part-lens']],
   ['pin', ['.ai-part-pin']],
@@ -237,8 +238,8 @@ test('renderGoogleSparkOrbitSvg authentic 4-color Gaussian soft-glow star: vibra
   assert.match(dataUri, /^data:image\/svg\+xml,/);
 });
 
-test('All 21 micro-animated SVG icons validity, 24x24 stroke contract & .ai-part-* child integrity', () => {
-  assert.equal(animatedIcons.ICON_NAMES.length, 21, `Expected all 21 icons, got ${animatedIcons.ICON_NAMES.length}`);
+test('All 22 micro-animated SVG icons validity, 24x24 stroke contract & .ai-part-* child integrity', () => {
+  assert.equal(animatedIcons.ICON_NAMES.length, 22, `Expected all 22 icons, got ${animatedIcons.ICON_NAMES.length}`);
 
   for (const [iconName, requiredSelectors] of REQUIRED_ICONS_WITH_PARTS) {
     const svg = animatedIcons.renderIcon(iconName, { size: 15 });

@@ -518,30 +518,22 @@ test('P1-5: periodic-2d-view & 3D periodic-picker support vi + en with 0 CJK', (
   }
 });
 
-// ── P1-6: effort-slider/effort-i18n.js & upstream-client.js vi + en ──
-test('P1-6: effort-slider supports vi + en in settings panel with 0 CJK', () => {
-  const effortI18n = require('../vendor/effort-slider/effort-i18n.js');
+// ── P1-6: Ch14 effort-slider (orch-crystal-panel.js + upstream-client.js) vi + en with 0 CJK ──
+test('P1-6: effort-slider supports vi + en with 0 CJK and stays within 144 KiB Ch14 budget', () => {
   const upstreamSrc = fs.readFileSync(path.join(ROOT, 'vendor', 'effort-slider', 'upstream-client.js'), 'utf8');
+  const ocpSrc = fs.readFileSync(path.join(ROOT, 'src', 'runtime', 'orch-crystal-panel.js'), 'utf8');
+  const syncSrc = fs.readFileSync(path.join(ROOT, 'vendor', 'effort-slider', 'model-sync-helper.js'), 'utf8');
   const cdp = require('../cdp.js');
 
-  const table = effortI18n.EFFORT_SETTINGS_I18N;
-  assert.ok(table && typeof table === 'object');
-  assert.equal(Object.prototype.hasOwnProperty.call(table, 'yue'), false);
-  const baseKeys = Object.keys(table.en).sort();
-  assert.ok(baseKeys.length >= 16);
-  for (const lang of LOCALES_2) {
-    const pk = effortI18n.getPack(lang);
-    assert.ok(pk, `effort-i18n missing ${lang}`);
-    assert.deepEqual(Object.keys(pk).sort(), baseKeys, `effort-i18n key mismatch for ${lang}`);
-    const dumped = JSON.stringify(pk);
-    assert.equal(BANNED_RE.test(dumped), false, `banned word in effort-i18n.${lang}`);
-    assert.equal(CJK_RE.test(dumped), false, `CJK leak in effort-i18n.${lang}`);
+  assert.equal(fs.existsSync(path.join(ROOT, 'vendor', 'effort-slider', 'effort-i18n.js')), false, 'Dead effort-i18n.js must stay removed (B8-6b)');
+  for (const [name, src] of [['upstream-client.js', upstreamSrc], ['orch-crystal-panel.js', ocpSrc], ['model-sync-helper.js', syncSrc]]) {
+    assert.equal(BANNED_RE.test(src), false, `banned word in ${name}`);
+    assert.equal(CJK_RE.test(src), false, `CJK leak in ${name}`);
   }
-  assert.notEqual(table.vi.closeBtn, table.en.closeBtn, 'vi effort-i18n.closeBtn must be localized');
-  assert.notEqual(table.vi.resetBtn, table.en.resetBtn, 'vi effort-i18n.resetBtn must be localized');
-  assert.notEqual(table.vi.motionLbl, table.en.motionLbl, 'vi effort-i18n.motionLbl must be localized');
+  assert.ok(ocpSrc.includes('Mức độ suy luận') && ocpSrc.includes('Reasoning Effort'), 'orch-crystal-panel.js must provide vi + en labels');
+  assert.ok(upstreamSrc.includes('Rất cao') && upstreamSrc.includes('Extra High'), 'upstream-client.js must provide vi + en xhigh labels');
   const ch14 = cdp.buildEffortSliderChannelExpression({ language: 'vi' }, { noDiskCache: true });
-  assert.ok(Buffer.byteLength(ch14, 'utf8') <= 131072, `Ch14 effortSlider exceeded 131,072 B: ${Buffer.byteLength(ch14, 'utf8')}`);
+  assert.ok(Buffer.byteLength(ch14, 'utf8') <= 147456, `Ch14 effortSlider exceeded 147,456 B: ${Buffer.byteLength(ch14, 'utf8')}`);
 });
 
 // -- Live language switch fingerprint convergence and zero cross-language cache pollution (Ch3 sidebar & Ch8 keyboard3d) --

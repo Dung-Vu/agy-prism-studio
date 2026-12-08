@@ -119,7 +119,7 @@ export function normalizeApiProvider(provider, meta = {}) {
   }
   const hint = `${meta.modelDisplayName || ''} ${meta.responseModel || ''} ${meta.responseModelFull || ''}`.toLowerCase();
   const custom = meta.customMetadata && typeof meta.customMetadata === 'object' ? meta.customMetadata : {};
-  if (custom.used_claude === 'true' || /\bclaude\b|anthropic|\bsonnet\b|\bopus\b|\bhaiku\b/.test(hint)) {
+  if (custom.used_claude === 'true' || /\bclaude\b|anthropic|\bsonnet\b|\bopus\b|\bhaiku\b/.test(hint) || Number(provider) === 26) {
     return 'API_PROVIDER_ANTHROPIC';
   }
   if (/\bgpt\b|openai|\bo[134]\b/.test(hint)) {
@@ -469,6 +469,8 @@ function buildRendererRpcParams(method, body = {}) {
     if (Number.isInteger(rawMax) && rawMax >= 1 && rawMax <= 4096) safeParams.maxEntries = rawMax;
     if (body?.includeVisibleMainIds === true) safeParams.includeVisibleMainIds = true;
     if (body?.signalsOnly === true) { safeParams.signalsOnly = true; safeParams.includeVisibleMainIds = true; }
+    if (body?.excludeSubtrajectories === true) safeParams.excludeSubtrajectories = true;
+    if (body?.remote === true) safeParams.remote = true;
   }
   return safeParams;
 }
@@ -478,24 +480,50 @@ const g = typeof globalThis !== 'undefined' ? globalThis : typeof window !== 'un
 const guidRe = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const isLs = (v) => Boolean(v && typeof v === 'object' && typeof v.getUserStatus === 'function' && typeof v.getCascadeTrajectory === 'function');
 const isAgentMgr = (v) => Boolean(v && typeof v === 'object' && typeof v.peek === 'function' && typeof v.getAgentStates === 'function');
+const readScopeHint = () => {
+  try {
+    const cleanSeg = (s) => String(s || '').trim().toLowerCase().replace(/[^a-z0-9._:@-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 64);
+    const docEl = typeof document !== 'undefined' && document && document.documentElement;
+    const attr = docEl && typeof docEl.getAttribute === 'function' ? String(docEl.getAttribute('data-ag-prism-scope') || '').trim() : '';
+    if (/^(?:local|ssh:[a-z0-9._:@-]+|remote:[a-z0-9._:@-]+)$/i.test(attr)) return attr.toLowerCase();
+    const href = typeof location !== 'undefined' && location && typeof location.href === 'string' ? location.href : '';
+    if (href) {
+      let dec = href;
+      try { dec = decodeURIComponent(href); } catch {}
+      const sshM = dec.match(/ssh-remote\\+([^/&#?\\s]+)/i);
+      if (sshM && sshM[1]) { const h = cleanSeg(sshM[1]); if (h) return 'ssh:' + h; }
+      const remM = dec.match(/(?:vscode-remote:\\/\\/|remoteAuthority=)([a-z0-9_-]+)\\+([^/&#?\\s]+)/i);
+      if (remM && remM[1] && remM[2]) { const id = cleanSeg(remM[1] + '-' + remM[2]); if (id) return 'remote:' + id; }
+    }
+    const title = typeof document !== 'undefined' && document && typeof document.title === 'string' ? document.title : '';
+    if (title) {
+      const tSsh = title.match(/\\[SSH:\\s*([^\\]]+)\\]/i);
+      if (tSsh && tSsh[1]) { const h = cleanSeg(tSsh[1]); if (h) return 'ssh:' + h; }
+      const tRem = title.match(/\\[(WSL|Dev Container|Codespaces|Tunnel|Remote):\\s*([^\\]]+)\\]/i);
+      if (tRem && tRem[1] && tRem[2]) { const id = cleanSeg(tRem[1] + '-' + tRem[2]); if (id) return 'remote:' + id; }
+    }
+  } catch {}
+  return '';
+};
+const scopeHint = readScopeHint();
+const isRemoteWin = Boolean(params.remote || /^(?:ssh|remote):/i.test(scopeHint));
+const fiberMax = isRemoteWin ? 800 : 4000;
+const refTtl = isRemoteWin ? 30000 : 15000;
 const clearCachedRef = (key) => { try { if (g) delete g[key]; } catch {} };
 const saveCachedRef = (key, v) => {
   if (!g || !v) return;
-  const box = typeof WeakRef === 'function' ? new WeakRef(v) : v;
-  try {
-    Object.defineProperty(g, key, { value: box, configurable: true, writable: true, enumerable: false });
-  } catch {
-    try { g[key] = box; } catch {}
-  }
+  const box = { r: typeof WeakRef === 'function' ? new WeakRef(v) : v, t: Date.now() };
+  try { Object.defineProperty(g, key, { value: box, configurable: true, writable: true, enumerable: false }); }
+  catch { try { g[key] = box; } catch {} }
 };
 const readCachedRef = (key) => {
   try {
-    const ref = g && g[key];
-    if (!ref) return null;
+    const entry = g && g[key];
+    if (!entry) return null;
+    if (entry.t && Date.now() - entry.t >= refTtl) return null;
+    const ref = entry.r || entry;
     return typeof ref.deref === 'function' ? ref.deref() : ref && ref.value ? ref.value : ref;
-  } catch {
-    return null;
-  }
+  } catch { return null; }
 };
 const clearCachedLs = () => clearCachedRef('__agPrismLsRef');
 const saveCachedLs = (v) => saveCachedRef('__agPrismLsRef', v);
@@ -506,11 +534,10 @@ const findLs = (forceRescan = false) => {
   if (!forceRescan) {
     try {
       const cached = readCachedRef('__agPrismLsRef');
-      if (isLs(cached)) {
-        usedCache = true;
-        return cached;
-      }
+      if (isLs(cached)) { usedCache = true; return cached; }
       if (g && g.__agPrismLsRef) clearCachedLs();
+      const miss = g && g.__agPrismLsMiss;
+      if (miss && Date.now() - miss < (isRemoteWin ? 15000 : 5000)) return null;
     } catch {}
   }
   usedCache = false;
@@ -522,19 +549,17 @@ const findLs = (forceRescan = false) => {
   let qi = 0;
   const seen = new Set();
   let visited = 0;
-  while (qi < q.length && visited < 4000) {
+  while (qi < q.length && visited < fiberMax) {
     const f = q[qi++];
     if (!f || seen.has(f)) continue;
     seen.add(f);
     visited += 1;
     const v = f.memoizedProps && f.memoizedProps.value;
-    if (isLs(v)) {
-      saveCachedLs(v);
-      return v;
-    }
+    if (isLs(v)) { saveCachedLs(v); clearCachedRef('__agPrismLsMiss'); return v; }
     if (f.child) q.push(f.child);
     if (f.sibling) q.push(f.sibling);
   }
+  try { if (g) g.__agPrismLsMiss = Date.now(); } catch {}
   return null;
 };
 const ts = (v) => {
@@ -681,7 +706,7 @@ const findAgentMgr = () => {
       const fk = Object.keys(root).find((k) => k.startsWith('__reactContainer$') || k.startsWith('__reactFiber$'));
       if (fk && root[fk]) {
         const q = [root[fk]], seen = new Set();
-        for (let qi = 0, vis = 0; qi < q.length && vis < 4000;) {
+        for (let qi = 0, vis = 0; qi < q.length && vis < fiberMax;) {
           const f = q[qi++];
           if (!f || seen.has(f)) continue;
           seen.add(f); vis += 1;
@@ -781,45 +806,35 @@ if (params.method === 'CheckHostIdleState') {
   let domBusy = false;
   try {
     if (typeof document !== 'undefined' && document) {
+      const ti = (s) => '[data-testid="' + s + '"]', sp = (s) => s.split(',');
       const busySel = [
         '[data-ag-sub-running="1"]',
-        '.ag-cs-conv-aura-host[data-state="thinking"]',
-        '.ag-cs-conv-aura-host[data-state="streaming"]',
-        '.ag-cs-conv-aura-host[data-state="swarm"]',
-        '[data-testid="running-row"]',
-        '[data-testid="background-task-row"]',
-        '[data-testid="input-cancel-button"]',
-        '[data-testid="stop-button"]',
-        '[data-testid="agent-loading"]',
-        '[data-testid="agent-input-box"] [data-testid="cancel-button"]',
-        '[data-testid="stop-generation-button"]',
+        ...sp('thinking,streaming,swarm').map((s) => '.ag-cs-conv-aura-host[data-state="' + s + '"]'),
+        ...sp('running-row,background-task-row').flatMap((r) => [
+          ...sp('[data-status="running"],[data-state="running"],[aria-busy="true"]').map((a) => ti(r) + a),
+          ...sp('status-loading-spinner,status-task-running').map((c) => ti(r) + ' ' + ti(c)),
+          ti(r) + ' .animate-spin',
+        ]),
+        ...sp('input-cancel-button,stop-button,agent-loading,stop-generation-button').map(ti),
+        ti('thinking-collapsible-trigger') + '[data-op-thought-state="streaming"]',
+        ti('agent-input-box') + ' ' + ti('cancel-button'),
       ].join(',');
       const isVis = (el) => {
         if (!el || el.hidden === true) return false;
-        const st = el.style;
-        if (st && (st.display === 'none' || st.visibility === 'hidden')) return false;
         try {
-          if (typeof el.closest === 'function' && el.closest('[hidden]')) return false;
-          if (typeof el.checkVisibility === 'function') {
-            if (el.checkVisibility({ checkVisibilityCSS: true })) return true;
-            if (!st || st.display !== 'contents') return false;
-          }
-          if (typeof getComputedStyle === 'function') {
-            const cs = getComputedStyle(el);
-            if (cs && (cs.display === 'none' || cs.visibility === 'hidden')) return false;
-          }
+          const cl = typeof el.closest === 'function' ? (s) => el.closest(s) : null;
+          const rp = cl && cl(ti('running-items-panel')), z = 'grid-rows-[0fr]';
+          if (cl && (sp('[hidden],[aria-hidden="true"],[data-state="closed"]').some(cl) || (rp && (rp.classList?.contains?.(z) || String(rp.className || '').includes(z))))) return false;
+          if (el.style?.display === 'none' || el.style?.visibility === 'hidden') return false;
+          if (typeof getComputedStyle === 'function') { const cs = getComputedStyle(el); if (cs && (cs.display === 'none' || cs.visibility === 'hidden')) return false; }
         } catch {}
         return true;
       };
-      let firstMatch = typeof document.querySelector === 'function' ? document.querySelector(busySel) : null;
-      if (firstMatch && isVis(firstMatch)) {
-        domBusy = true;
-        if (reason === 'idle') reason = 'dom-busy';
-      } else if (typeof document.querySelectorAll === 'function' && (firstMatch || typeof document.querySelector !== 'function')) {
-        const list = document.querySelectorAll(busySel);
-        for (let i = 0; i < list.length; i += 1) {
-          if (isVis(list[i])) { domBusy = true; if (reason === 'idle') reason = 'dom-busy'; break; }
-        }
+      const firstMatch = typeof document.querySelector === 'function' ? document.querySelector(busySel) : null;
+      const markBusy = () => { domBusy = true; if (reason === 'idle') reason = 'dom-busy'; };
+      if (firstMatch && isVis(firstMatch)) markBusy();
+      else if (typeof document.querySelectorAll === 'function' && (firstMatch || typeof document.querySelector !== 'function')) {
+        for (const el of document.querySelectorAll(busySel)) if (isVis(el)) { markBusy(); break; }
       }
     }
   } catch {}
@@ -1083,50 +1098,13 @@ const execWithLs = async (activeLs, retry = false) => {
     return { ok: true, data: { response: { groups } } };
   }
   if (params.method === 'GetAllCascadeTrajectories') {
-    const readScopeHint = () => {
-      try {
-        const cleanSeg = (s) => String(s || '').trim().toLowerCase().replace(/[^a-z0-9._:@-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 64);
-        const docEl = typeof document !== 'undefined' && document && document.documentElement;
-        const attr = docEl && typeof docEl.getAttribute === 'function' ? String(docEl.getAttribute('data-ag-prism-scope') || '').trim() : '';
-        if (/^(?:local|ssh:[a-z0-9._:@-]+|remote:[a-z0-9._:@-]+)$/i.test(attr)) return attr.toLowerCase();
-        const href = typeof location !== 'undefined' && location && typeof location.href === 'string' ? location.href : '';
-        if (href) {
-          let dec = href;
-          try { dec = decodeURIComponent(href); } catch {}
-          const sshM = dec.match(/ssh-remote\\+([^/&#?\\s]+)/i);
-          if (sshM && sshM[1]) {
-            const h = cleanSeg(sshM[1]);
-            if (h) return 'ssh:' + h;
-          }
-          const remM = dec.match(/(?:vscode-remote:\\/\\/|remoteAuthority=)([a-z0-9_-]+)\\+([^/&#?\\s]+)/i);
-          if (remM && remM[1] && remM[2]) {
-            const id = cleanSeg(remM[1] + '-' + remM[2]);
-            if (id) return 'remote:' + id;
-          }
-        }
-        const title = typeof document !== 'undefined' && document && typeof document.title === 'string' ? document.title : '';
-        if (title) {
-          const tSsh = title.match(/\\[SSH:\\s*([^\\]]+)\\]/i);
-          if (tSsh && tSsh[1]) {
-            const h = cleanSeg(tSsh[1]);
-            if (h) return 'ssh:' + h;
-          }
-          const tRem = title.match(/\\[(WSL|Dev Container|Codespaces|Tunnel|Remote):\\s*([^\\]]+)\\]/i);
-          if (tRem && tRem[1] && tRem[2]) {
-            const id = cleanSeg(tRem[1] + '-' + tRem[2]);
-            if (id) return 'remote:' + id;
-          }
-        }
-      } catch {}
-      return '';
-    };
-    const scopeHint = readScopeHint();
     const maxEntries = Number.isInteger(params.maxEntries) && params.maxEntries >= 1 && params.maxEntries <= 4096 ? params.maxEntries : 1024;
     const visibleMainIds = collectVisibleMainIds();
     const discoveredSubagentIds = collectVisibleSubagentIds(visibleMainIds);
+    const addStrs = (src, dst, ks) => { for (const k of ks) if (typeof src[k] === 'string' && src[k]) dst[k] = src[k]; return dst; };
     const projectSummaryEntry = (v) => {
       const tm = v.trajectoryMetadata && typeof v.trajectoryMetadata === 'object' ? v.trajectoryMetadata : null;
-      return {
+      return addStrs(v, {
         summary: typeof v.summary === 'string' && v.summary ? v.summary : undefined,
         stepCount: numVal(v.stepCount !== undefined ? v.stepCount : v.numTotalSteps),
         lastModifiedTime: ts(v.lastModifiedTime),
@@ -1135,34 +1113,30 @@ const execWithLs = async (activeLs, retry = false) => {
         workspaces: Array.isArray(v.workspaces) ? v.workspaces.slice(0, 4).map((w) => ({ workspaceFolderAbsoluteUri: w && w.workspaceFolderAbsoluteUri })) : undefined,
         ...(v.subagent === true ? { subagent: true } : {}),
         ...(v.isSubagent === true ? { isSubagent: true } : {}),
-        ...(typeof v.parentConversationId === 'string' && v.parentConversationId ? { parentConversationId: v.parentConversationId } : {}),
-        ...(typeof v.parentId === 'string' && v.parentId ? { parentId: v.parentId } : {}),
-        ...(typeof v.parentCascadeId === 'string' && v.parentCascadeId ? { parentCascadeId: v.parentCascadeId } : {}),
-        ...(typeof v.rootConversationId === 'string' && v.rootConversationId ? { rootConversationId: v.rootConversationId } : {}),
-        ...(typeof v.swarmId === 'string' && v.swarmId ? { swarmId: v.swarmId } : {}),
-        ...(typeof v.subagentName === 'string' && v.subagentName ? { subagentName: v.subagentName } : {}),
-        trajectoryMetadata: tm ? {
+        trajectoryMetadata: tm ? addStrs(tm, {
           parentConversationId: tm.parentConversationId,
           parentCascadeId: tm.parentCascadeId,
           rootConversationId: tm.rootConversationId,
           nestingDepth: numVal(tm.nestingDepth),
           ...(tm.isSubagent === true ? { isSubagent: true } : {}),
-          ...(typeof tm.subagentName === 'string' && tm.subagentName ? { subagentName: tm.subagentName } : {}),
-          ...(typeof tm.swarmId === 'string' && tm.swarmId ? { swarmId: tm.swarmId } : {}),
-        } : undefined,
-      };
+        }, ['subagentName', 'swarmId']) : undefined,
+      }, ['parentConversationId', 'parentId', 'parentCascadeId', 'rootConversationId', 'swarmId', 'subagentName']);
+    };
+    const isSubSum = (v, k) => {
+      if (!v || typeof v !== 'object') return 0;
+      const lo = k.toLowerCase(), tm = v.trajectoryMetadata;
+      const pid = String(v.parentConversationId || tm?.parentConversationId || v.parentId || v.parentCascadeId || tm?.parentCascadeId || '').trim().toLowerCase();
+      const rid = String(v.rootConversationId || tm?.rootConversationId || '').trim().toLowerCase();
+      const sp = (pid && pid === lo) || (!pid && rid && rid === lo);
+      return ((pid && pid !== lo) || (rid && rid !== lo) || Number(tm?.nestingDepth || 0) > 0 || (!sp && v.subagent === true) || v.isSubagent === true || tm?.isSubagent === true || v.subagentName || tm?.subagentName || v.swarmId || tm?.swarmId) ? 1 : 0;
     };
     const projectSummariesMap = (sums) => {
       const out = Object.create(null);
       const keys = Object.keys(sums)
         .filter((k) => guidRe.test(k) && sums[k] && typeof sums[k] === 'object')
-        .sort((a, b) => tsSec(sums[b] && sums[b].lastModifiedTime) - tsSec(sums[a] && sums[a].lastModifiedTime))
+        .sort((a, b) => isSubSum(sums[a], a) - isSubSum(sums[b], b) || tsSec(sums[b].lastModifiedTime) - tsSec(sums[a].lastModifiedTime))
         .slice(0, maxEntries);
-      for (let i = 0; i < keys.length; i += 1) {
-        const k = keys[i];
-        const v = sums[k];
-        out[k.toLowerCase()] = projectSummaryEntry(v);
-      }
+      for (const k of keys) out[k.toLowerCase()] = projectSummaryEntry(sums[k]);
       return out;
     };
     const withExtra = (payload) => ({
@@ -1172,19 +1146,14 @@ const execWithLs = async (activeLs, retry = false) => {
       ...(discoveredSubagentIds.length ? { discoveredSubagentIds } : {}),
     });
     if (typeof activeLs.getAllCascadeTrajectories === 'function') {
-      const r = await activeLs.getAllCascadeTrajectories({ excludeSubtrajectories: false });
-      const out = projectSummariesMap((r && r.trajectorySummaries) || {});
-      return { ok: true, data: withExtra({ trajectorySummaries: out }) };
+      const r = await activeLs.getAllCascadeTrajectories({ excludeSubtrajectories: Boolean(params.excludeSubtrajectories || isRemoteWin) });
+      return { ok: true, data: withExtra({ trajectorySummaries: projectSummariesMap((r && r.trajectorySummaries) || {}) }) };
     }
     const reduxSums = findReduxSummaries();
     if (reduxSums && typeof reduxSums === 'object' && Object.keys(reduxSums).length > 0) {
-      const merged = Object.create(null);
-      const sortSecs = Object.create(null);
-      const rKeys = Object.keys(reduxSums);
-      for (let i = 0; i < rKeys.length; i += 1) {
-        const rk = rKeys[i];
-        if (!guidRe.test(rk)) continue;
-        const v = reduxSums[rk];
+      const merged = Object.create(null), sortSecs = Object.create(null);
+      for (const rk of Object.keys(reduxSums)) {
+        const v = guidRe.test(rk) ? reduxSums[rk] : null;
         if (!v || typeof v !== 'object') continue;
         const key = rk.toLowerCase();
         merged[key] = projectSummaryEntry(v);
@@ -1193,42 +1162,28 @@ const execWithLs = async (activeLs, retry = false) => {
       if (typeof activeLs.searchConversations === 'function') {
         try {
           const sr = await activeLs.searchConversations({ query: '' });
-          const sList = Array.isArray(sr && sr.results) ? sr.results : [];
-          for (let i = 0; i < sList.length; i += 1) {
-            const it = sList[i];
-            const rawCid = it && typeof it.cascadeId === 'string' ? it.cascadeId.trim() : '';
+          for (const it of Array.isArray(sr?.results) ? sr.results : []) {
+            const rawCid = typeof it?.cascadeId === 'string' ? it.cascadeId.trim() : '';
             if (!rawCid || !guidRe.test(rawCid)) continue;
-            const cid = rawCid.toLowerCase();
-            const sSec = tsSec(it.lastModifiedTime);
+            const cid = rawCid.toLowerCase(), sSec = tsSec(it.lastModifiedTime);
             const title = typeof it.title === 'string' && it.title.trim() ? it.title.trim() : undefined;
             const ws = typeof it.workspaceName === 'string' ? it.workspaceName.trim() : '';
             if (merged[cid]) {
               if (!merged[cid].summary && title) merged[cid].summary = title;
-              if ((!merged[cid].workspaces || !merged[cid].workspaces.length) && ws) {
-                merged[cid].workspaces = [{ workspaceFolderAbsoluteUri: ws }];
-              }
-              if (sSec > (sortSecs[cid] || 0)) {
-                merged[cid].lastModifiedTime = ts(it.lastModifiedTime);
-                sortSecs[cid] = sSec;
-              }
+              if (!merged[cid].workspaces?.length && ws) merged[cid].workspaces = [{ workspaceFolderAbsoluteUri: ws }];
+              if (sSec > (sortSecs[cid] || 0)) { merged[cid].lastModifiedTime = ts(it.lastModifiedTime); sortSecs[cid] = sSec; }
             } else {
-              merged[cid] = {
-                summary: title,
-                lastModifiedTime: ts(it.lastModifiedTime),
-                ...(ws ? { workspaces: [{ workspaceFolderAbsoluteUri: ws }] } : {}),
-              };
+              merged[cid] = { summary: title, lastModifiedTime: ts(it.lastModifiedTime), ...(ws ? { workspaces: [{ workspaceFolderAbsoluteUri: ws }] } : {}) };
               sortSecs[cid] = sSec;
             }
           }
         } catch {}
       }
       const topKeys = Object.keys(merged)
-        .sort((a, b) => (sortSecs[b] || 0) - (sortSecs[a] || 0))
+        .sort((a, b) => isSubSum(merged[a], a) - isSubSum(merged[b], b) || (sortSecs[b] || 0) - (sortSecs[a] || 0))
         .slice(0, maxEntries);
       const out = Object.create(null);
-      for (let i = 0; i < topKeys.length; i += 1) {
-        out[topKeys[i]] = merged[topKeys[i]];
-      }
+      for (const k of topKeys) out[k] = merged[k];
       return { ok: true, data: withExtra({ trajectorySummaries: out }) };
     }
     if (typeof activeLs.searchConversations === 'function') {

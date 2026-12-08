@@ -544,6 +544,7 @@ test(
           '    return true;',
           '  }',
           '  static void Main(string[] args) {',
+          '    Console.OutputEncoding = System.Text.Encoding.UTF8;',
           '    string uniPath = args[0];',
           '    string noArgsPath = args[1];',
           '    string ansiPath = args[2];',
@@ -720,6 +721,7 @@ test(
           'using AgyClaudeStyle.Installer;',
           'class SelfDelProbe {',
           '  static void Main(string[] args) {',
+          '    Console.OutputEncoding = System.Text.Encoding.UTF8;',
           '    string fakeSelf = args[0];',
           '    string installDir = args[1];',
           '    string sameTemp = args[2];',
@@ -782,3 +784,43 @@ test(
     }
   }
 );
+
+test('av-hygiene 9: host-relaunch uses cdp-port-probe.cjs (zero node -e), omni-server uses explorer.exe/open (zero rundll32), and compile-cache-guard yieldTick is refd', async () => {
+  const hostRelaunchSrc = fs.readFileSync(path.join(ROOT_DIR, 'src', 'platform', 'host-relaunch.cjs'), 'utf8');
+  const cdpProbePath = path.join(ROOT_DIR, 'src', 'platform', 'cdp-port-probe.cjs');
+  const omniSrc = fs.readFileSync(path.join(ROOT_DIR, 'vendor', 'omni-viewer', 'omni-server.mjs'), 'utf8');
+  const ccgSrc = fs.readFileSync(path.join(ROOT_DIR, 'src', 'daemon', 'compile-cache-guard.mjs'), 'utf8');
+
+  assert.ok(fs.existsSync(cdpProbePath), 'src/platform/cdp-port-probe.cjs must exist');
+  assert.ok(hostRelaunchSrc.includes('cdp-port-probe.cjs'), 'host-relaunch.cjs must invoke cdp-port-probe.cjs');
+  assert.equal(/['"]-e['"]/.test(hostRelaunchSrc), false, 'host-relaunch.cjs must not pass inline -e scripts to node');
+  assert.ok(hostRelaunchSrc.includes("encoding: 'buffer'"), 'host-relaunch.cjs must decode tasklist output from raw buffers');
+  assert.equal(/[\u3000-\u30FF\u3400-\u9FFF\uAC00-\uD7AF\uF900-\uFAFF\uFF00-\uFFEF]/.test(hostRelaunchSrc), false, 'host-relaunch.cjs must have zero literal CJK');
+
+  assert.equal(/rundll32/i.test(omniSrc), false, 'omni-server.mjs must not invoke rundll32.exe');
+  assert.ok(omniSrc.includes("'explorer.exe'"), 'omni-server.mjs must open Windows URLs via explorer.exe');
+
+  // Functional check on OmniServer openExternal URL launching across Windows & macOS
+  const { OmniServer } = await import('../vendor/omni-viewer/omni-server.mjs');
+  const spawns = [];
+  const fakeSpawn = (cmd, args, opts) => {
+    spawns.push({ cmd, args, opts });
+    return { on() {}, unref() {} };
+  };
+  const winSrv = new OmniServer({ execHooks: { platform: 'win32', spawnExternal: fakeSpawn } });
+  const winRes = await winSrv.handleRpcAction('openExternal', { target: 'https://example.com/a,b?q=1' });
+  assert.equal(winRes.ok, true);
+  assert.equal(spawns.at(-1).cmd, 'explorer.exe');
+  assert.deepEqual(spawns.at(-1).args, ['https://example.com/a%2Cb?q=1']);
+
+  const macSrv = new OmniServer({ execHooks: { platform: 'darwin', spawnExternal: fakeSpawn } });
+  const macRes = await macSrv.handleRpcAction('openExternal', { target: 'https://example.com/docs' });
+  assert.equal(macRes.ok, true);
+  assert.equal(spawns.at(-1).cmd, 'open');
+  assert.deepEqual(spawns.at(-1).args, ['--', 'https://example.com/docs']);
+
+  // compile-cache-guard yieldTick must not unref an awaited setTimeout
+  const yieldMatch = /function\s+yieldTick\s*\([^)]*\)\s*\{[\s\S]*?\n\}/.exec(ccgSrc);
+  assert.ok(yieldMatch, 'compile-cache-guard.mjs must define yieldTick()');
+  assert.equal(yieldMatch[0].includes('unref'), false, 'yieldTick() must keep its awaited timer refd');
+});

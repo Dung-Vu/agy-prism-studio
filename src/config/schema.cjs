@@ -12,6 +12,7 @@ const INLINE_DIFF_BINDING = '__agPrismInlineDiffCall';
 const WALLPAPER_BINDING = '__agPrismWallpaperCall';
 const SUGGESTER_BINDING = '__agPrismSuggestCall';
 const PARTITIONS_BINDING = '__agPrismPartitionsCall';
+const DRAFTS_BINDING = '__agPrismComposerDraftsRpc';
 
 const CANONICAL_LANG_VALUES = Object.freeze(['auto', 'vi', 'en']);
 const ON_OFF_VALUES = Object.freeze(['on', 'off']);
@@ -97,6 +98,10 @@ const CONFIG_SCHEMA = Object.freeze({
   linkTarget: Object.freeze({ type: 'enum', values: Object.freeze(['builtin', 'external']), default: 'builtin' }),
   sidebarStudio: Object.freeze({ type: 'enum', values: ON_OFF_VALUES, default: 'off', coerceBoolToOnOff: true }),
   autoArchiveOnExit: Object.freeze({ type: 'boolean', default: false, stringBoolMode: 'strictOn' }),
+  contextGuard: Object.freeze({ type: 'enum', values: ON_OFF_VALUES, default: 'off', coerceBoolToOnOff: true }),
+  compactThreshold: Object.freeze({ type: 'enum', values: Object.freeze(['off', '75', '80', '85', '90']), default: '80' }),
+  composerDrafts: Object.freeze({ type: 'enum', values: ON_OFF_VALUES, default: 'off', coerceBoolToOnOff: true }),
+  hostPerf: Object.freeze({ type: 'enum', values: ON_OFF_VALUES, default: 'on', coerceBoolToOnOff: true }),
   pollIntervalMs: Object.freeze({ type: 'integer', default: 2500, min: 500, max: 60000, inValidators: false }),
   autoPromptCdpRelaunch: Object.freeze({ type: 'boolean', optional: true, strictBoolean: true, inValidators: false }),
   autoRelaunchOnBareLaunch: Object.freeze({ type: 'boolean', optional: true, strictBoolean: true, inValidators: false }),
@@ -282,6 +287,7 @@ module.exports = {
   WALLPAPER_BINDING,
   SUGGESTER_BINDING,
   PARTITIONS_BINDING,
+  DRAFTS_BINDING,
   CONFIG_SCHEMA,
   DEFAULT_CONFIG,
   VALIDATORS,

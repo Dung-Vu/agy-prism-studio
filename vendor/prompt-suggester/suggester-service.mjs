@@ -720,9 +720,17 @@ export class PromptSuggesterService {
     return { ok: true, cleared, count: 0 };
   }
 
-  _getCache(key) {
+  _getCache(key, ttlMinutes = null) {
     if (!this._memCache.has(key)) return null;
     const val = this._memCache.get(key);
+    const rawTtl = ttlMinutes == null || ttlMinutes === '' ? NaN : Number(ttlMinutes);
+    const ttl = Number.isFinite(rawTtl) ? Math.max(1, Math.min(120, Math.round(rawTtl))) : this.loadConfig().ttlMinutes;
+    const ttlMs = (ttl || 15) * 60_000;
+    const ts = Number(val?.cachedAt ?? val?.createdAt ?? 0);
+    if (!ts || Date.now() - ts >= ttlMs) {
+      this._memCache.delete(key);
+      return null;
+    }
     this._memCache.delete(key);
     this._memCache.set(key, val);
     return val;
@@ -730,7 +738,8 @@ export class PromptSuggesterService {
 
   _setCache(key, val) {
     if (this._memCache.has(key)) this._memCache.delete(key);
-    this._memCache.set(key, val);
+    const entry = val && typeof val === 'object' ? { ...val, cachedAt: Number(val.cachedAt) || Date.now() } : val;
+    this._memCache.set(key, entry);
     while (this._memCache.size > MAX_CACHE_ENTRIES) {
       const oldest = this._memCache.keys().next().value;
       this._memCache.delete(oldest);
@@ -764,7 +773,7 @@ export class PromptSuggesterService {
     const cacheKey = crypto.createHash('sha256').update(cacheSeed).digest('hex').slice(0, 24);
 
     if (!forceRefresh) {
-      const hit = this._getCache(cacheKey);
+      const hit = this._getCache(cacheKey, cfg.ttlMinutes);
       if (hit && hit.suggestion) {
         return {
           ok: true,

@@ -12,9 +12,9 @@ import { platformPaths } from '../../compat/platform.mjs';
 
 const GUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const SCOPE = /^[0-9a-f]{64}$/;
-const numeric = ['steps','rounds','requests','measuredRequests','missingTiming','tps','latestTps','peakTps','streamingSeconds','modelSeconds','toolSeconds','ttftSeconds','excludedTiming','rateWarnings'];
+const numeric = ['steps','rounds','requests','measuredRequests','missingTiming','tps','sessionTps','windowTps','responseTps','latestTps','peakTps','streamingSeconds','modelSeconds','toolSeconds','ttftSeconds','sessionTtftSeconds','latestTtftSeconds','excludedTiming','rateWarnings'];
 const counts = ['input','output','responseOutput','thinkingOutput','cacheRead','cacheWrite'];
-const cache = ['inputTokens','cachedTokens','cacheWriteTokens','uncachedTokens','outputTokens','measuredRequests','missingRequests','totalTokens','hitRate'];
+const cache = ['inputTokens','cachedTokens','cacheWriteTokens','uncachedTokens','outputTokens','measuredRequests','missingRequests','totalTokens','hitRate','latestHitRate','latestInputTokens','latestCachedTokens','latestCacheWriteTokens','breakCount'];
 const tokens = ['inputTokens','cachedTokens','cacheWriteTokens','uncachedTokens','outputTokens','measuredRequests','inputRequests','outputRequests','missingInputRequests','missingOutputRequests','totalTokens'];
 const number = value => typeof value === 'number' && Number.isFinite(value) && value >= 0;
 
@@ -25,8 +25,11 @@ export function safeMetrics(value, conversationId) {
   const result = { conversationId, counts: {}, cache: {}, source: 'Antigravity request metadata' };
   for (const key of numeric) result[key] = number(value[key]) ? value[key] : null;
   for (const key of counts) result.counts[key] = tokenNumber(value.counts?.[key]) ? value.counts[key] : 0;
-  for (const key of cache) result.cache[key] = (key==='hitRate'?number:tokenNumber)(value.cache?.[key]) ? value.cache[key] : null;
+  for (const key of cache) result.cache[key] = ((key==='hitRate'||key==='latestHitRate')?number:tokenNumber)(value.cache?.[key]) ? value.cache[key] : null;
   if (result.cache.hitRate > 1) result.cache.hitRate = null;
+  if (result.cache.latestHitRate > 1) result.cache.latestHitRate = null;
+  if (result.cache.breakCount === null && value.cache && typeof value.cache === 'object') result.cache.breakCount = 0;
+  result.cache.latestBreak = value.cache?.latestBreak === true;
   for (const key of ['complete','latestShortSample']) result[key] = value[key] === true;
   result.cache.complete = value.cache?.complete === true;
   result.tokens = {};
@@ -67,7 +70,7 @@ export function safeMetrics(value, conversationId) {
   for (const key of ['speedRestoredFromHistory','cacheRestoredFromHistory']) result[key] = value[key] === true;
   for (const key of ['speedSavedAt','cacheSavedAt','lastActiveAt']) result[key] = typeof value[key] === 'string' && Number.isFinite(Date.parse(value[key])) ? new Date(value[key]).toISOString() : null;
   result.recentTps = Array.isArray(value.recentTps) ? value.recentTps.filter(v => number(v) && v > 0).slice(-16).map(v => Math.round(v * 10) / 10) : [];
-  result.rateBasis = value.rateBasis === 'response' ? 'response' : 'all-output';
+  result.rateBasis = ['total-output','response','all-output'].includes(value.rateBasis) ? value.rateBasis : 'all-output';
   result.model = typeof value.model === 'string' ? value.model.slice(0,256) : null;
   result.status = typeof value.status === 'string' && /^[A-Z0-9_]+$/.test(value.status) ? value.status : null;
   result.context = safeContext(value.context) || null;
@@ -82,9 +85,10 @@ export function safeMetrics(value, conversationId) {
   result.timingReasons = Object.fromEntries(RATE_REASONS.map(key=>[key,number(value.timingReasons?.[key]) ? value.timingReasons[key] : 0]));
   result.latestRateStatus = ['ok','missing','unreliable'].includes(value.latestRateStatus) ? value.latestRateStatus : 'missing';
   if (result.rateVersion !== RATE_VERSION) {
-    result.tps = result.latestTps = result.peakTps = result.streamingSeconds = null;
+    result.tps = result.sessionTps = result.windowTps = result.responseTps = result.latestTps = result.peakTps = result.streamingSeconds = null;
     result.recentTps = [];
     result.measuredRequests = 0;
+    result.rateBasis = 'all-output';
     result.latestRateStatus = 'legacy';
     result.latestShortSample = false;
   }

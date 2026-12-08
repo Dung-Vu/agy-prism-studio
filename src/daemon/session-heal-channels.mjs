@@ -123,12 +123,13 @@ export function planChannelsForHeal(orch, entry, cfg, probe, now) {
         (expectedSig && !isAlwaysOnTrackable && f.scriptSigField && entry[f.scriptSigField] !== expectedSig)
     );
     const missingMount = !isProbeChannelHealthy(spec, probe) || (spec.tracksSkippedNonHost ? !entry[f.mountedField] : false);
+    const sigStale = Boolean((id === 'hostPerf' || id === 'contextGuard') && expectedSig && f.sigField && entry[f.sigField] !== expectedSig);
     const extraNeed = id === 'homeStudio' && Boolean(probe.needsHomeStudioChannel);
     const needsHeal =
       available &&
       !skipped &&
       !isChannelInCooldown(entry, id, now) &&
-      (missingMount || hashMismatch || scriptStale || extraNeed);
+      (missingMount || hashMismatch || scriptStale || sigStale || extraNeed);
     const needsCleanup =
       !available &&
       Boolean(hasProbeChannelResidue(spec, probe) || entry[f.scriptField] || entry[f.mountedField]);
@@ -147,44 +148,82 @@ export function planChannelsForHeal(orch, entry, cfg, probe, now) {
   return { items };
 }
 
-export async function healSecondaryChannels(orch, entry, cfg, probe, plan, { afterCh1Heal, now }) {
-  let healed = afterCh1Heal;
+async function healOneSecondaryItem(orch, entry, cfg, probe, item, { afterCh1Heal, now }) {
+  if (!entry || entry.session?.closed) return false;
+  const { spec } = item;
+  const id = spec.id;
+  const f = spec.fields;
+  let itemHealed = false;
 
-  for (const item of plan.items || []) {
-    const { spec } = item;
-    const id = spec.id;
-    const f = spec.fields;
-
-    // 1) On-demand RPC channel (Ch9 settings)
-    if (spec.injectMode === 'on-demand-rpc') {
-      if (item.needsHeal && !isChannelInCooldown(entry, id, now)) {
-        if (!afterCh1Heal) healed = true;
-        await orch.deliverSettingsChannelToEntry(entry);
-      }
-      continue;
+  // 1) On-demand RPC channel (Ch9 settings)
+  if (spec.injectMode === 'on-demand-rpc') {
+    if (item.needsHeal && !isChannelInCooldown(entry, id, now)) {
+      if (!afterCh1Heal) itemHealed = true;
+      await orch.deliverSettingsChannelToEntry(entry);
     }
+    return itemHealed;
+  }
 
-    // 2) All remaining standard persistent channels (Ch2/3/6/7/8/10/11/12/13/14/15/16/17) table-driven heal and teardown
-    const shouldMount = afterCh1Heal
+  // 2) All remaining standard persistent channels (Ch2/3/6/7/8/10/11/12/13/14/15/16/17/18) table-driven concurrent heal & teardown
+  const docSkip = entry?.channelStates?.[id];
+  const isSkipped = Boolean(
+    item.skipped ||
+      (spec.tracksSkippedNonHost && f.skippedField && entry[f.skippedField]) ||
+      (docSkip?.status === 'skipped' && docSkip.skippedDocGen === (typeof entry.sidebarDocument === 'number' ? entry.sidebarDocument : 0))
+  );
+  const shouldMount = isSkipped
+    ? false
+    : afterCh1Heal
       ? item.enabled && item.hasOnDisk && (spec.tier === 'runtime' || id === 'omni' || id === 'sidebar' || spec.tracksSkippedNonHost || item.needsHeal)
       : item.enabled && item.needsHeal;
 
-    if (shouldMount) {
-      if (isChannelInCooldown(entry, id, now)) continue;
-      if (!afterCh1Heal) healed = true;
-      await orch.healSingleChannelOnEntry(entry, spec, cfg, probe, {
-        afterCh1Heal,
-        hashMismatch: item.hashMismatch,
-        forceEval: Boolean(item.forceEval || (afterCh1Heal && spec.tier === 'runtime')),
-        now,
-      });
-    } else if (!item.enabled && item.needsCleanup) {
-      healed = true;
-      await orch.cleanupChannelOnEntry(entry, spec, { forceSidebarCleanup: id === 'sidebar', timeoutMs: 3500 });
+  if (shouldMount) {
+    if (isChannelInCooldown(entry, id, now)) return false;
+    if (!afterCh1Heal) itemHealed = true;
+    await orch.healSingleChannelOnEntry(entry, spec, cfg, probe, {
+      afterCh1Heal,
+      hashMismatch: item.hashMismatch,
+      forceEval: Boolean(item.forceEval || (afterCh1Heal && spec.tier === 'runtime')),
+      now,
+    });
+  } else if (!item.enabled && item.needsCleanup) {
+    itemHealed = true;
+    await orch.cleanupChannelOnEntry(entry, spec, { forceSidebarCleanup: id === 'sidebar', timeoutMs: 3500 });
+  }
+  return itemHealed;
+}
+
+export async function healSecondaryChannels(orch, entry, cfg, probe, plan, { afterCh1Heal, now }) {
+  let healed = afterCh1Heal;
+  const items = plan.items || [];
+  const isTier2 = (it) =>
+    it.spec.tier === 'core' ||
+    it.spec.id === 'telemetry' ||
+    it.spec.id === 'homeStudio';
+  const tier2 = items.filter(isTier2);
+  const tier3 = items.filter((it) => !isTier2(it) && it.spec.id !== 'settings');
+  const deferredSettings = items.filter((it) => it.spec.id === 'settings');
+  const mergeHealed = (results) => {
+    for (const r of results) {
+      if (r.status === 'fulfilled' && r.value) healed = true;
     }
+  };
+
+  if (tier2.length > 0 && !entry.session?.closed) {
+    mergeHealed(await Promise.allSettled(tier2.map((item) => healOneSecondaryItem(orch, entry, cfg, probe, item, { afterCh1Heal, now }))));
+  }
+  for (let i = 0; i < tier3.length && !entry.session?.closed; i += 4) {
+    mergeHealed(
+      await Promise.allSettled(tier3.slice(i, i + 4).map((item) => healOneSecondaryItem(orch, entry, cfg, probe, item, { afterCh1Heal, now })))
+    );
+  }
+  if (deferredSettings.length > 0 && !entry.session?.closed) {
+    mergeHealed(
+      await Promise.allSettled(deferredSettings.map((item) => healOneSecondaryItem(orch, entry, cfg, probe, item, { afterCh1Heal, now })))
+    );
   }
 
-  if (!afterCh1Heal && probe.needsDashboardSync) {
+  if (!afterCh1Heal && probe.needsDashboardSync && !entry.session?.closed) {
     healed = true;
     await entry.session
       .evaluate(

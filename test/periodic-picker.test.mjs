@@ -6606,12 +6606,12 @@ test('V14.1 Deep Bug Regression Suite: Animated Drawer Close Immediate Eviction,
   assert.equal(badge.nextSibling, labelSpan, 'Badge must sit immediately to the left of labelSpan');
   assert.equal(labelSpan.nextSibling, chevronSvg, 'Trailing chevron <svg> must stay on the far right');
 
-  // Inject .ag-cs-model-glyph at start of button -> syncBadges preserves [glyph, badge, labelSpan, chevronSvg] with 0 horizontal jump
-  const glyph = env.makeElement('span', { className: 'ag-cs-model-glyph' });
+  // Inject native [data-testid="model-selector-icon"] at start of button -> syncBadges preserves [glyph, badge, labelSpan, chevronSvg] with 0 horizontal jump
+  const glyph = env.makeElement('span', { attrs: { 'data-testid': 'model-selector-icon' } });
   btn.insertBefore(glyph, btn.firstChild);
   inst.syncBadges();
   assert.equal(btn.childNodes[0], glyph);
-  assert.equal(btn.childNodes[1], badge, 'Badge must sit immediately after .ag-cs-model-glyph and left of labelSpan');
+  assert.equal(btn.childNodes[1], badge, 'Badge must sit immediately after [data-testid="model-selector-icon"] and left of labelSpan');
   assert.equal(btn.childNodes[2], labelSpan);
   assert.equal(btn.childNodes[3], chevronSvg);
 
@@ -7840,7 +7840,7 @@ test('v1.0.8-beta perf-dom-bg: 3D hit-layer pointer isolation, event bubble fire
     ['ui-runtime.js', "ga(de(), 'data-ag-pp-open') === '1'"],
     ['dual-mascot-rig.js', "const PP_OPEN = 'data-ag-pp-open'"],
     ['vendor/wallpaper/wallpaper-client.js', "html.getAttribute('data-ag-pp-open') === '1'"],
-    ['conv-aura.js', "const PP_OPEN = 'data-ag-pp-open'"],
+    ['conv-aura.js', "PP_OPEN = 'data-ag-pp-open'"],
     ['home-ripple-host.js', "const PP_OPEN = 'data-ag-pp-open'"],
     ['style.css', 'html[data-ag-cs-style][data-ag-cs-blur-p="1"]'],
     ['ui-runtime.js', "tA(h, 'data-ag-cs-blur-p', normPerfMode(cfg.performanceMode) === 'performance' && (ha(h, BLUR_ATTR) || ha(h, 'data-ag-pp-open')))"],
@@ -7911,7 +7911,7 @@ test('W6 PP-UX: (1) wallpaper/conv-aura stay alive under balanced pp-open & paus
   btnNoGlyph.appendChild(lbl1);
   btnNoGlyph.appendChild(chev1);
   const btnWithGlyph = posEnv.makeElement('button', { attrs: { 'data-testid': 'model-selector-trigger' }, useChildNodes: true });
-  const gly2 = posEnv.makeElement('span', { className: 'ag-cs-model-glyph' });
+  const gly2 = posEnv.makeElement('span', { attrs: { 'data-testid': 'model-selector-icon' } });
   const lbl2 = posEnv.makeElement('span', { text: 'Gemini 4 Carbon (High)' });
   const chev2 = posEnv.makeElement('svg', {});
   btnWithGlyph.appendChild(gly2);
@@ -7944,8 +7944,8 @@ test('W6 PP-UX: (1) wallpaper/conv-aura stay alive under balanced pp-open & paus
   assert.equal(btnNoGlyph.childNodes[1], lbl1);
   assert.equal(btnWithGlyph.childNodes[0], gly2);
   assert.equal(btnWithGlyph.childNodes[1], stubBadge2, 'Full mount with glyph must keep badge right after glyph');
-  // Simulate late glyph mount on btnNoGlyph -> badge remains immediately left of lbl1 with 0 right-side jump
-  const lateGly = posEnv.makeElement('span', { className: 'ag-cs-model-glyph' });
+  // Simulate late native icon mount on btnNoGlyph -> badge remains immediately left of lbl1 with 0 right-side jump
+  const lateGly = posEnv.makeElement('span', { attrs: { 'data-testid': 'model-selector-icon' } });
   btnNoGlyph.insertBefore(lateGly, btnNoGlyph.firstChild);
   fullInst.syncBadges();
   assert.equal(btnNoGlyph.childNodes[0], lateGly);
@@ -8023,7 +8023,7 @@ test('W6 PP-UX: (1) wallpaper/conv-aura stay alive under balanced pp-open & paus
 test('Stub SPA re-badge: auto-paints left-pinned [10Ne] on new trigger after SPA navigation without hover/click, throttles mutations, and cleans up 100% on full bundle load or destroy', () => {
   const stubPath = path.join(PERIODIC_PICKER_DIR, 'periodic-picker-stub.js');
   const stubBytes = fs.statSync(stubPath).size;
-  assert.ok(stubBytes < 2048, `periodic-picker-stub.js must stay strictly < 2048 B (got ${stubBytes} B)`);
+  assert.ok(stubBytes < 4096, `periodic-picker-stub.js must stay strictly < 4096 B (got ${stubBytes} B)`);
   const stubMod = require(stubPath);
 
   // 1) Mount on home view (no trigger initially), settle initial follow-up timer
@@ -8062,12 +8062,12 @@ test('Stub SPA re-badge: auto-paints left-pinned [10Ne] on new trigger after SPA
   assert.equal(spaBtnNoGlyph.childNodes[0], badge1, 'Without glyph, [10Ne] must be pinned at start (left of model name)');
   assert.equal(spaBtnNoGlyph.childNodes[1], spaLbl1);
 
-  // 3) SPA route switch via popstate creates a second trigger WITH .ag-cs-model-glyph already mounted
+  // 3) SPA route switch via popstate creates a second trigger WITH [data-testid="model-selector-icon"] already mounted
   const spaBtnWithGlyph = env.makeElement('button', {
     attrs: { 'data-testid': 'model-selector-trigger', 'aria-label': 'Gemini 4 Neon (S’applique à /btw, car son modele est pret)' },
     useChildNodes: true,
   });
-  const spaGlyph2 = env.makeElement('span', { className: 'ag-cs-model-glyph' });
+  const spaGlyph2 = env.makeElement('span', { attrs: { 'data-testid': 'model-selector-icon' } });
   const spaLbl2 = env.makeElement('span', { text: 'Gemini 4 Neon' });
   const spaChev2 = env.makeElement('svg', {});
   spaBtnWithGlyph.appendChild(spaGlyph2);

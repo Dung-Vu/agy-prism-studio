@@ -42,5 +42,9 @@
   "linkTarget": "builtin",
   "sidebarStudio": "off",
   "autoArchiveOnExit": false,
+  "contextGuard": "off",
+  "compactThreshold": "80",
+  "composerDrafts": "off",
+  "hostPerf": "on",
   "pollIntervalMs": 2500
 }

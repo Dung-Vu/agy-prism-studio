@@ -1,7 +1,7 @@
 // Upstream: ATtacK030130/antigrative-dashboard v0.9.1 (MIT License — Copyright (c) 2026 AG Pulse contributors)
 // Integrated for AGY Prism Studio (GPL-3.0-only).
-// The current request's host-reported capacity is the occupancy denominator.
-// Provider specifications are separately sourced references, never overrides.
+// The current request's host-reported capacity is the occupancy denominator;
+// when host metadata omits maxContextTokens, fall back cleanly to verified model reference capacity.
 const count=value=>(typeof value==='number'||typeof value==='string'&&/^\d+$/.test(value))&&Number.isSafeInteger(Number(value))&&Number(value)>=0?Number(value):null;
 const aliases=new Map([
  ['model_placeholder_m318','Gemini 3.8 Flash (High)'],
@@ -11,34 +11,95 @@ const aliases=new Map([
  ['model_placeholder_m26','Claude Opus 4.6 (Thinking)'],
  ['model_openai_gpt_oss_120b_medium','GPT-OSS 120B (Medium)'],
 ]);
-// Placeholder aliases above were checked against the installed host's model
-// catalog on 2026-10-14. Unknown placeholders stay unknown, not a family guess.
+function fmtEffort(raw){
+ if(!raw||raw==='n')return '';
+ const clean=raw.toLowerCase();
+ if(clean==='xhigh')return 'XHigh';
+ if(clean==='extra-high')return 'Extra High';
+ return clean[0].toUpperCase()+clean.slice(1);
+}
+function parseExplicitCapacity(raw){
+ const bracketRe=/\[\s*(\d+(?:\.\d+)?)\s*([km])(?:-context)?\s*\]/i;
+ const ctxSuffixRe=/(?:^|[\s_-])(\d+(?:\.\d+)?)\s*([km])-context(?=$|[\s_(-])/i;
+ const bareCapRe=/(?:^|[\s_-])(?:(100|128|200|256|400|512|1000|1024)(k)|(1|2)(m))(?=$|[\s_(-])/i;
+ const m=bracketRe.exec(raw)||ctxSuffixRe.exec(raw)||bareCapRe.exec(raw);
+ if(!m)return null;
+ const num=Number(m[1]||m[3]);
+ const unit=(m[2]||m[4]||'').toLowerCase();
+ if(!Number.isFinite(num)||num<=0)return null;
+ const tokens=Math.round(num*(unit==='m'?1000000:1000));
+ if(!Number.isSafeInteger(tokens)||tokens<=0)return null;
+ return {tokens,label:tokens.toLocaleString('en-US')};
+}
 function identify(model){
  if(typeof model!=='string')return null;
  let name=model.replace(/[\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]/g,'').trim().slice(0,256);
  if(!name)return null;name=aliases.get(name.toLowerCase())||name;
- const normalized=name.toLowerCase().replace(/(\d)[._-](\d)/g,'$1.$2').replace(/[\s()_]+/g,'-').replace(/-+$/,'');
- let match=normalized.match(/^gemini-3\.8-flash(?:-(n|high|medium|low))?$/);
- if(match)return {key:'gemini-3.8-flash',display:'Gemini 3.8 Flash'+(match[1]&&match[1]!=='n'?` (${match[1][0].toUpperCase()+match[1].slice(1)})`:'')};
- match=normalized.match(/^gemini-4-(neon|carbon|argon|hydrogen)(?:-(xhigh|extra|high|medium|low))?$/);
- if(match){const fam=match[1][0].toUpperCase()+match[1].slice(1);const eff=match[2]?match[2]==='xhigh'?'XHigh':match[2][0].toUpperCase()+match[2].slice(1):'';return {key:`gemini-4-${match[1]}`,display:`Gemini 4 ${fam}`+(eff?` (${eff})`:'')};}
- match=normalized.match(/^(?:gemini-pro-)?orchestrator(?:-(neon|carbon|argon))?$/);
- if(match)return {key:'orchestrator',display:'Orchestrator'+(match[1]?` (${match[1][0].toUpperCase()+match[1].slice(1)})`:'')};
- match=normalized.match(/^claude-(sonnet|opus)-(4\.6|5\.5)(?:-(thinking|high|medium|low))?(?:-\d{8})?$/);
- if(match)return {key:`claude-${match[1]}-${match[2]}`,display:`Claude ${match[1][0].toUpperCase()+match[1].slice(1)} ${match[2]}`+(match[3]?` (${match[3][0].toUpperCase()+match[3].slice(1)})`:'')};
+ const explicit=parseExplicitCapacity(name);
+ const cleaned=name
+  .replace(/\s*\[\s*\d+(?:\.\d+)?\s*[km](?:-context)?\s*\]/ig,'')
+  .replace(/(?:^|[\s_-])\d+(?:\.\d+)?\s*[km]-context(?=$|[\s_(-])/ig,' ')
+  .replace(/(?:^|[\s_-])(?:(?:100|128|200|256|400|512|1000|1024)k|[12]m)(?=$|[\s_(-])/ig,' ')
+  .replace(/\s+/g,' ').trim();
+ const normalized=cleaned.toLowerCase().replace(/(\d)[._-](\d)/g,'$1.$2').replace(/[\s()_]+/g,'-').replace(/-+$/,'');
+ let match=normalized.match(/^gemini-(3(?:\.\d+)?)-(flash-lite|flash|pro|ultra|lite)(?:-(n|xhigh|extra-high|extra|high|medium|low))?$/);
+ if(match){const fam=match[2].split('-').map(w=>w[0].toUpperCase()+w.slice(1)).join(' ');const eff=fmtEffort(match[3]);return {key:`gemini-${match[1]}-${match[2]}`,explicit,display:`Gemini ${match[1]} ${fam}`+(eff?` (${eff})`:'')};}
+ match=normalized.match(/^gemini-(2\.5)-(flash-lite|flash|pro)(?:-(n|xhigh|extra-high|extra|high|medium|low))?$/);
+ if(match){const fam=match[2].split('-').map(w=>w[0].toUpperCase()+w.slice(1)).join(' ');const eff=fmtEffort(match[3]);return {key:`gemini-2.5-${match[2]}`,explicit,display:`Gemini 2.5 ${fam}`+(eff?` (${eff})`:'')};}
+ match=normalized.match(/^gemini-4-(neon|carbon|argon|hydrogen|pro|flash|ultra|lite)(?:-(n|xhigh|extra-high|extra|high|medium|low))?$/);
+ if(match){const fam=match[1][0].toUpperCase()+match[1].slice(1);const eff=fmtEffort(match[2]);return {key:`gemini-4-${match[1]}`,explicit,display:`Gemini 4 ${fam}`+(eff?` (${eff})`:'')};}
+ match=normalized.match(/^gemini-4(?:\.\d+)?(?:-(n|xhigh|extra-high|extra|high|medium|low))?$/);
+ if(match){const eff=fmtEffort(match[1]);return {key:'gemini-4',explicit,display:'Gemini 4'+(eff?` (${eff})`:'')};}
+ match=normalized.match(/^(?:gemini-pro-)?orchestrator(?:-(neon|carbon|argon|hydrogen))?$/);
+ if(match)return {key:'orchestrator',explicit,display:'Orchestrator'+(match[1]?` (${match[1][0].toUpperCase()+match[1].slice(1)})`:'')};
+ match=normalized.match(/^claude-(sonnet|opus|haiku)-(\d+(?:\.\d+)?)(?:-(thinking|extra-high|xhigh|high|medium|low|max))?(?:-\d{8})?$/);
+ if(match){const tier=match[1][0].toUpperCase()+match[1].slice(1);const eff=fmtEffort(match[3]);return {key:`claude-${match[1]}-${match[2]}`,explicit,display:`Claude ${tier} ${match[2]}`+(eff?` (${eff})`:'')};}
  match=normalized.match(/^gpt-oss-120b(?:-(high|medium|low))?$/);
- if(match)return {key:'gpt-oss-120b',display:'GPT-OSS 120B'+(match[1]?` (${match[1][0].toUpperCase()+match[1].slice(1)})`:'')};
- return {key:null,display:name};
+ if(match)return {key:'gpt-oss-120b',explicit,display:'GPT-OSS 120B'+(match[1]?` (${match[1][0].toUpperCase()+match[1].slice(1)})`:'')};
+ match=normalized.match(/^(gpt-(?:4o|4\.1|5(?:\.\d+)?|6(?:\.\d+)?)(?:-(?:codex(?:-mini)?|mini|nano|pro|sol|astra))?|codex-mini|codex|o(?:1|3|4)(?:-mini|-pro)?)(?:-(xhigh|extra-high|high|medium|low))?$/);
+ if(match)return {key:match[1],explicit,display:name};
+ match=normalized.match(/^(minimax-m\d+|deepseek-[a-z0-9.]+)$/);
+ if(match)return {key:match[1],explicit,display:name};
+ return {key:null,explicit,display:name};
 }
 export function formatModelName(model){return identify(model)?.display||null;}
-export function modelContextReference(model){
- const key=identify(model)?.key;
+function familyReference(key){
  if(key==='gemini-3.8-flash')return {tokens:1048576,label:'1,048,576',kind:'provider-input-limit',source:'https://ai.google.dev/gemini-api/docs/models/gemini-3.8-flash',checkedAt:'2026-10-14'};
+ if(/^gemini-(?:4|3(?:\.\d+)?|2\.5)(?:-|$)/.test(key)||key==='orchestrator'){
+  return {tokens:1048576,label:'1,048,576',kind:'provider-input-limit',source:'https://ai.google.dev/gemini-api/docs/long-context',checkedAt:'2026-12-01'};
+ }
  if(key==='gpt-oss-120b')return {tokens:131072,label:'131,072',kind:'provider-context-window',source:'https://developers.openai.com/api/docs/models/gpt-oss-120b',checkedAt:'2026-10-14'};
- if(/^claude-(sonnet|opus)-(4\.6|5\.5)$/.test(key||''))return {tokens:null,label:'1M',kind:'provider-context-window',source:`https://platform.claude.com/docs/en/models/${key.slice(7).replace('.', '-')}/overview`,checkedAt:'2026-10-14'};
- // Claude's inspected pages state "1M"; preserve that label rather than
- // inventing a precise 1,048,576-token limit or applying it to this host.
+ const claudeMatch=key.match(/^claude-(sonnet|opus|haiku)-(\d+(?:\.\d+)?)$/);
+ if(claudeMatch){
+  const ver=Number(claudeMatch[2]);
+  const is1m=(claudeMatch[1]==='sonnet'||claudeMatch[1]==='opus')&&(claudeMatch[2]==='4.6'||ver>=5);
+  return is1m
+   ? {tokens:1000000,label:'1,000,000',kind:'provider-context-window',source:`https://platform.claude.com/docs/en/models/${key.slice(7).replace('.','-')}/overview`,checkedAt:'2026-12-01'}
+   : {tokens:200000,label:'200,000',kind:'provider-context-window',source:'https://platform.claude.com/docs/en/about-claude/models/overview',checkedAt:'2026-12-01'};
+ }
+ if(/^gpt-4\.1(?:-|$)/.test(key))return {tokens:1047576,label:'1,047,576',kind:'provider-context-window',source:'https://platform.openai.com/docs/models',checkedAt:'2026-12-01'};
+ if(/^gpt-4o(?:-|$)/.test(key))return {tokens:128000,label:'128,000',kind:'provider-context-window',source:'https://platform.openai.com/docs/models',checkedAt:'2026-12-01'};
+ if(/^(?:o1|o3|o4|codex-mini)(?:-|$)/.test(key))return {tokens:200000,label:'200,000',kind:'provider-context-window',source:'https://platform.openai.com/docs/models',checkedAt:'2026-12-01'};
+ if(/^(?:gpt-(?:5|6)|codex)(?:\.|-|$)/.test(key))return {tokens:400000,label:'400,000',kind:'provider-context-window',source:'https://platform.openai.com/docs/models',checkedAt:'2026-12-01'};
+ if(/^minimax-m/.test(key))return {tokens:1000000,label:'1,000,000',kind:'provider-context-window',source:'https://platform.minimax.io/docs',checkedAt:'2026-12-01'};
+ if(/^deepseek-/.test(key))return {tokens:128000,label:'128,000',kind:'provider-context-window',source:'https://api-docs.deepseek.com/',checkedAt:'2026-12-01'};
  return null;
+}
+export function modelContextReference(model){
+ const info=identify(model);
+ if(!info)return null;
+ const fam=info.key?familyReference(info.key):null;
+ if(info.explicit){
+  return {
+   tokens:info.explicit.tokens,
+   label:info.explicit.label,
+   kind:fam?.kind||'provider-context-window',
+   source:fam?.source||'model-explicit-tag',
+   checkedAt:fam?.checkedAt||'2026-12-01',
+   capacitySource:'model-explicit',
+  };
+ }
+ return fam?{...fam,capacitySource:'model-reference'}:null;
 }
 export function modelContextCapacity(model){return modelContextReference(model)?.tokens??null;}
 export function modelCompressionLimit(_model){
@@ -51,21 +112,35 @@ const CONTEXT_SOURCES=new Set([
  'Antigravity context window usage',
  'Antigravity post-compaction estimate',
 ]);
-export function contextMetrics(metadata,{model=null,sampledAt=null,compacted=false,estimatedAfterCompaction=false,source=null}={}){
+const CAPACITY_SOURCES=new Set([
+ 'host-reported',
+ 'model-explicit',
+ 'model-reference',
+ 'default-fallback',
+]);
+export function contextMetrics(metadata,{model=null,sampledAt=null,compacted=false,estimatedAfterCompaction=false,source=null,capacitySource=null}={}){
  if(!metadata||typeof metadata!=='object'||Array.isArray(metadata))return null;
  const usedTokens=count(metadata.estimatedTokensUsed),rawMax=count(metadata.maxContextTokens);
  if(usedTokens===null)return null;
- const maxTokens=rawMax>0?rawMax:null,reference=modelContextReference(model);
+ const reference=modelContextReference(model);
+ const refTokens=reference?.tokens>0?reference.tokens:null;
+ const hasHostMax=rawMax!==null&&rawMax>0;
+ const maxTokens=hasHostMax?rawMax:refTokens;
+ const explicitCapSource=typeof capacitySource==='string'&&CAPACITY_SOURCES.has(capacitySource)?capacitySource:null;
+ const resolvedCapacitySource=hasHostMax?(explicitCapSource||'host-reported'):(maxTokens!==null?(reference?.capacitySource||'model-reference'):null);
+ const keepExplicitRef=resolvedCapacitySource==='model-explicit'&&hasHostMax;
+ const providerMaxTokens=keepExplicitRef?rawMax:(reference?.tokens??null);
+ const providerCapacityLabel=keepExplicitRef?rawMax.toLocaleString('en-US'):(reference?.label??null);
  const isCompacted=compacted===true||estimatedAfterCompaction===true;
  const resolvedSource=typeof source==='string'&&CONTEXT_SOURCES.has(source)?source:'Antigravity context window metadata';
  return {
   usedTokens,maxTokens,remainingTokens:maxTokens===null?null:Math.max(0,maxTokens-usedTokens),
   usedFraction:maxTokens===null?null:usedTokens/maxTokens,
   remainingFraction:maxTokens===null?null:Math.max(0,1-usedTokens/maxTokens),
-  capacitySource:maxTokens===null?null:'host-reported',
-  providerMaxTokens:reference?.tokens??null,providerCapacityLabel:reference?.label??null,
-  providerCapacitySource:reference?.source??null,providerCapacityKind:reference?.kind??null,
-  providerCapacityCheckedAt:reference?.checkedAt??null,
+  capacitySource:resolvedCapacitySource,
+  providerMaxTokens,providerCapacityLabel,
+  providerCapacitySource:reference?.source??(keepExplicitRef?'model-explicit-tag':null),providerCapacityKind:reference?.kind??(keepExplicitRef?'provider-context-window':null),
+  providerCapacityCheckedAt:reference?.checkedAt??(keepExplicitRef?'2026-12-01':null),
   compressionLimit:null,compressionFraction:null,compressionSource:null,
   model:formatModelName(model),
   sampledAt:typeof sampledAt==='string'&&Number.isFinite(Date.parse(sampledAt))?new Date(sampledAt).toISOString():null,
@@ -79,8 +154,9 @@ export function safeContext(value){
  // arbitrary source URLs, unsupported limits or additional saved properties.
  const isCompacted=value.compacted===true||value.estimatedAfterCompaction===true;
  const source=typeof value.source==='string'&&CONTEXT_SOURCES.has(value.source)?value.source:null;
+ const capacitySource=typeof value.capacitySource==='string'&&CAPACITY_SOURCES.has(value.capacitySource)?value.capacitySource:null;
  return contextMetrics(
   {estimatedTokensUsed:value.usedTokens,maxContextTokens:value.maxTokens},
-  {model:value.model,sampledAt:value.sampledAt,compacted:isCompacted,estimatedAfterCompaction:isCompacted,source}
+  {model:value.model,sampledAt:value.sampledAt,compacted:isCompacted,estimatedAfterCompaction:isCompacted,source,capacitySource}
  );
 }

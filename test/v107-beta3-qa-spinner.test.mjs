@@ -543,7 +543,7 @@ test('Task 2, 3, 4 & Invariants: Q&A selected contrast (.bg-secondary.border-bor
     css.includes('html[data-ag-cs-style][data-ag-cs-accent="mono"] .ag-cs-settings-brand-mark svg{filter:grayscale(1);}'),
     'Mono accent grayscale rule for .ag-cs-settings-brand-mark svg must be preserved'
   );
-  assert.ok(css.includes('.ag-cs-glyph-orbit') && css.includes('ag-cs-orbit-spin'), 'Active glyph/spinner orbit styles must remain intact');
+  assert.ok(css.includes('ag-cs-orbit-spin') && !css.includes('.ag-cs-glyph-orbit') && !css.includes('.ag-cs-model-glyph'), 'Active spinner orbit stays intact while retired legacy model-glyph CSS is purged');
 
   // ── Verify dead runtime flattenMainStyleSheet is purged and compile-time flattenNestedCss expands Task 2 & Task 3 rules cleanly ──
   assert.equal(ui.includes('function flattenMainStyleSheet'), false, 'Dead runtime flattenMainStyleSheet must be removed from ui-runtime.js');

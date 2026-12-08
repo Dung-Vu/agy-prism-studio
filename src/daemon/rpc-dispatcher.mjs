@@ -10,6 +10,7 @@ import {
   WALLPAPER_BINDING,
   SUGGESTER_BINDING,
   PARTITIONS_BINDING,
+  DRAFTS_BINDING,
   WALLPAPER_MAX_PAYLOAD_BYTES,
   WALLPAPER_ALLOWED_ACTIONS,
   SUGGESTER_MAX_PAYLOAD_BYTES,
@@ -22,6 +23,7 @@ import { readSafeInlineDiff } from './inline-diff-service.mjs';
 import { deliverPeriodicPickerFullToEntry } from './channel-sync-engine.mjs';
 import { buildMetricsBindingReply } from './metrics-delta.mjs';
 import { handleProjectPartitionsBinding } from './project-partitions-rpc.mjs';
+import { handleComposerDraftsBinding } from './composer-drafts-rpc.mjs';
 
 // Unified fire-and-forget callback dispatch: enforces returnByValue:false / awaitPromise:false and trailing ;void 0 to prevent V8 Inspector objectId leaks
 function sendFireAndForgetEval(session, expr, executionContextId = null, timeoutMs = 0, { rethrow = false } = {}) {
@@ -572,6 +574,7 @@ async function handleSuggesterBinding(rpc, entry, payload, executionContextId) {
 
 const PARTITIONS_RPC_HELPERS = Object.freeze({ isTrustedHostContext, resolveTrustedBroadcastContextId, sendFireAndForgetEval });
 const dispatchProjectPartitionsBinding = (rpc, entry, payload, ctxId) => handleProjectPartitionsBinding(rpc, entry, payload, ctxId, PARTITIONS_RPC_HELPERS);
+const dispatchComposerDraftsBinding = (rpc, entry, payload, ctxId) => handleComposerDraftsBinding(rpc, entry, payload, ctxId, PARTITIONS_RPC_HELPERS);
 
 const STATIC_BINDING_TABLE = Object.freeze({
   [REPO_BINDING]: handleRepoBinding,
@@ -583,6 +586,7 @@ const STATIC_BINDING_TABLE = Object.freeze({
   [WALLPAPER_BINDING]: handleWallpaperBinding,
   [SUGGESTER_BINDING]: handleSuggesterBinding,
   [PARTITIONS_BINDING]: dispatchProjectPartitionsBinding,
+  [DRAFTS_BINDING]: dispatchComposerDraftsBinding,
 });
 
 export class RpcDispatcher {
@@ -651,6 +655,9 @@ export class RpcDispatcher {
     }
     if (name === (cdp?.PARTITIONS_BINDING || PARTITIONS_BINDING)) {
       return dispatchProjectPartitionsBinding(this, entry, payload, executionContextId);
+    }
+    if (name === (cdp?.DRAFTS_BINDING || DRAFTS_BINDING)) {
+      return dispatchComposerDraftsBinding(this, entry, payload, executionContextId);
     }
     const handler = STATIC_BINDING_TABLE[name];
     if (typeof handler === 'function') {

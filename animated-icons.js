@@ -86,9 +86,10 @@
   const pt = (c, d, ex = '') => `<path class="ai-part-${c}" d="${d}"${ex}/>`;
   const gp = (c, inner) => `<g class="ai-part-${c}">${inner}</g>`;
 
-  /** 21 lucide-animated & line-md micro-animated SVG icon templates */
+  /** 22 lucide-animated & line-md micro-animated SVG icon templates */
   const TEMPLATES = Object.freeze({
     'panel-left': () => '<rect class="ai-part-frame" x="3" y="4" width="18" height="16" rx="3"/>' + pt('rail', 'M9.2 4v16'),
+    'panel-right': () => '<rect class="ai-part-frame" x="3" y="4" width="18" height="16" rx="3"/>' + pt('rail', 'M14.8 4v16'),
     'sparkles-pen': () =>
       pt('board', 'M11 4H6.5A2.5 2.5 0 0 0 4 6.5v11A2.5 2.5 0 0 0 6.5 20h11a2.5 2.5 0 0 0 2.5-2.5V13') +
       gp('pen', '<path d="M16.4 3.9a1.9 1.9 0 0 1 2.7 2.7L11.5 14.2l-3.4.8.8-3.4 7.5-7.7Z"/>') +
@@ -158,6 +159,13 @@
       states: {
         collapse: [st('.ai-part-rail', '9.2px 12px', tx(-2.2))],
         expand: [st('.ai-part-rail', '9.2px 12px', tf('translateX(-2px)', 'translateX(2.2px)', 'translateX(0px)'))],
+      },
+    },
+    'panel-right': {
+      hover: [st('.ai-part-rail', '14.8px 12px', tx(-1.9))],
+      states: {
+        collapse: [st('.ai-part-rail', '14.8px 12px', tx(2.2))],
+        expand: [st('.ai-part-rail', '14.8px 12px', tf('translateX(2px)', 'translateX(-2.2px)', 'translateX(0px)'))],
       },
     },
     'sparkles-pen': {

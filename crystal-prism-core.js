@@ -12,9 +12,9 @@
 
   const clamp = (v, lo, hi) => M.min(hi, M.max(lo, v));
 
+  const ACCENT_MAP = { mono: 5, monochrome: 5, amber: 4, iris: 3, cobalt: 2, warm: 1, claude: 1, alabaster: 1 };
   function resolveCrystalAccentCode(raw) {
-    const k = String(raw || 'default').trim().toLowerCase();
-    return k === 'mono' || k === 'monochrome' ? 5 : k === 'amber' ? 4 : k === 'iris' ? 3 : k === 'cobalt' ? 2 : k === 'warm' || k === 'claude' || k === 'alabaster' ? 1 : 0;
+    return ACCENT_MAP[String(raw || '').trim().toLowerCase()] || 0;
   }
 
   const FALLBACK_SPECTRA = {
@@ -706,16 +706,30 @@ void main() {
     if (typeof ResizeObserver === 'function') {
       resizeObserver = new ResizeObserver((entries) => {
         for (const entry of entries) {
-          const box = entry.contentRect;
-          cachedW = box.width;
-          cachedH = box.height;
+          if (!entry.target || entry.target === canvas) {
+            const box = entry.contentRect;
+            cachedW = box.width;
+            cachedH = box.height;
+          }
         }
         hasRect = false;
         rectAge = 999; // Recalibrate pointer local coords on next frame after layout shift
       });
+      const obs = new Set([canvas]);
+      const addObs = (el) => { if (el) obs.add(el); };
+      addObs(canvas.parentElement);
       try {
-        resizeObserver.observe(canvas);
+        if (typeof canvas.closest === 'function') {
+          addObs(canvas.closest('[data-tiling-pane]'));
+          addObs(canvas.closest('[data-testid="conversation-view"]'));
+        }
+        if (typeof document !== 'undefined' && typeof document.querySelectorAll === 'function') {
+          document.querySelectorAll('[data-testid="sidebar-split"]>div:first-child,[data-testid="aux-pane-split"],.agy-sheet').forEach(addObs);
+        }
       } catch {}
+      for (const el of obs) {
+        try { resizeObserver.observe(el); } catch {}
+      }
     }
     seedSizeFromRect();
 
@@ -751,7 +765,7 @@ void main() {
           pointer: ul('u_pointer'), proximity: ul('u_proximity'), reduce: ul('u_reduce'),
           glints: ul('u_glints'), glintU: ul('u_glintU'), glintV: ul('u_glintV'),
           wake: ul('u_wake'), accent: ul('u_accent'), ambient: ul('u_ambient'),
-          sp0: ul('u_sp0'), sp1: ul('u_sp1'), sp2: ul('u_sp2'), sp3: ul('u_sp3'),
+          sp: [ul('u_sp0'), ul('u_sp1'), ul('u_sp2'), ul('u_sp3')],
         },
       };
     };
@@ -802,7 +816,7 @@ void main() {
     // Reuse cached rect during pointer events to avoid forced reflow on pointermove
     const syncPointerFromRect = (force = false) => {
       if (pointerClientX < -2000 || pointerClientY < -2000) { pointerLocalX = pointerLocalY = -9999; return; }
-      if (!force && hasRect && rectAge < 0.8) { pointerLocalX = pointerClientX - cachedL; pointerLocalY = pointerClientY - cachedT; return; }
+      if (!force && hasRect && rectAge < 0.35) { pointerLocalX = pointerClientX - cachedL; pointerLocalY = pointerClientY - cachedT; return; }
       rectAge = 0;
       const rect = typeof canvas.getBoundingClientRect === 'function' ? canvas.getBoundingClientRect() : null;
       if (!rect || rect.width < 10) { hasRect = false; pointerLocalX = pointerLocalY = -9999; return; }
@@ -813,26 +827,20 @@ void main() {
 
     const step = (dtSec = 0.016) => {
       const dt = clamp(Number(dtSec) || 0.016, 0.001, 0.08);
-      if (!reduceMotion) {
-        elapsedTime += dt;
-      }
+      if (!reduceMotion) elapsedTime += dt;
 
       // Read rect per frame only when ResizeObserver is absent
       if (!resizeObserver) seedSizeFromRect();
-      if (cachedW < 12 || cachedH < 10) {
-        return false;
-      }
+      if (cachedW < 12 || cachedH < 10) return false;
 
       // Low-freq local coord recalibration when stationary pointer shifts via scroll/reflow
       if (pointerClientX > -2000) {
         rectAge += dt;
-        if (rectAge > 1.5) syncPointerFromRect(true);
+        if (rectAge > 0.35) syncPointerFromRect(true);
       }
 
       const st = getState() || {};
-      if (st.reduceMotion !== undefined) {
-        reduceMotion = Boolean(st.reduceMotion);
-      }
+      if (st.reduceMotion !== undefined) reduceMotion = Boolean(st.reduceMotion);
       const isDark = st.isDark !== false;
       const hideLock = Boolean(st.hideLock);
       const fillRatio = hideLock ? clamp(Number(st.fillRatio ?? 1), 0, 1) : -1;
@@ -919,39 +927,10 @@ void main() {
         !glintMotionOff &&
         ((glintVisible && maxGlintDelta > 0.012 && glintAccumSec >= 0.030) || (!glintVisible && wasGlintActive));
       const wakingNow = wakeT >= 0 && wakeAmp > 0.001;
-      const paramsChanged =
-        !hasDrawnFrame ||
-        canvas.width !== targetW ||
-        canvas.height !== targetH ||
-        cssW !== lastDrawW ||
-        cssH !== lastDrawH ||
-        dpr !== lastDrawDpr ||
-        isDark !== lastDrawDark ||
-        accentCode !== lastDrawAccent ||
-        reduceMotion !== lastDrawReduce ||
-        hideLock !== lastDrawHideLock ||
-        fillChanged ||
-        M.abs(ambientVal - lastDrawAmbient) > 0.002 ||
-        M.abs(prismStrengthVal - lastDrawStrength) > 0.002;
-
-      const needsRender =
-        paramsChanged ||
-        proximityActive ||
-        wasProximityActive ||
-        glintDirty ||
-        liquidDirty ||
-        wakingNow ||
-        wasWaking;
-
-      if (!needsRender) {
-        skippedCount += 1;
-        return false;
-      }
-
-      if (canvas.width !== targetW || canvas.height !== targetH) {
-        canvas.width = targetW;
-        canvas.height = targetH;
-      }
+      const paramsChanged = !hasDrawnFrame || canvas.width !== targetW || canvas.height !== targetH || cssW !== lastDrawW || cssH !== lastDrawH || dpr !== lastDrawDpr || isDark !== lastDrawDark || accentCode !== lastDrawAccent || reduceMotion !== lastDrawReduce || hideLock !== lastDrawHideLock || fillChanged || M.abs(ambientVal - lastDrawAmbient) > 0.002 || M.abs(prismStrengthVal - lastDrawStrength) > 0.002;
+      const needsRender = paramsChanged || proximityActive || wasProximityActive || glintDirty || liquidDirty || wakingNow || wasWaking;
+      if (!needsRender) { skippedCount += 1; return false; }
+      if (canvas.width !== targetW || canvas.height !== targetH) { canvas.width = targetW; canvas.height = targetH; }
 
       if (glState) {
         const { gl, prog, u } = glState;
@@ -979,12 +958,7 @@ void main() {
         gl.uniform1f(u.accent, accentCode);
         gl.uniform1f(u.ambient, ambientVal);
         const spBank = GL_SPECTRA[accentCode] || GL_SPECTRA[0];
-        if (typeof gl.uniform3f === 'function') {
-          gl.uniform3f(u.sp0, spBank[0][0], spBank[0][1], spBank[0][2]);
-          gl.uniform3f(u.sp1, spBank[1][0], spBank[1][1], spBank[1][2]);
-          gl.uniform3f(u.sp2, spBank[2][0], spBank[2][1], spBank[2][2]);
-          gl.uniform3f(u.sp3, spBank[3][0], spBank[3][1], spBank[3][2]);
-        }
+        if (typeof gl.uniform3f === 'function') for (let i = 0; i < 4; i++) gl.uniform3f(u.sp[i], spBank[i][0], spBank[i][1], spBank[i][2]);
         gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
       } else if (ctx2d) {
         ctx2d.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -995,23 +969,11 @@ void main() {
         if (!hideLock) drawLaserEtchedLock(ctx2d, cssW, cssH, isDark, currentProximity);
       }
 
-      hasDrawnFrame = true;
-      lastDrawW = cssW;
-      lastDrawH = cssH;
-      lastDrawDpr = dpr;
-      lastDrawDark = isDark;
-      lastDrawStrength = prismStrengthVal;
-      lastDrawAccent = accentCode;
-      lastDrawAmbient = ambientVal;
-      lastDrawReduce = reduceMotion;
-      lastDrawHideLock = hideLock;
-      lastDrawFillRatio = fillRatio;
-      wasProximityActive = proximityActive;
-      wasGlintActive = glintVisible;
-      wasLiquidFlow = liquidFlowActive;
-      wasWaking = wakingNow;
-      glintAccumSec = 0;
-      liquidAccumSec = 0;
+      hasDrawnFrame = true; lastDrawW = cssW; lastDrawH = cssH; lastDrawDpr = dpr; lastDrawDark = isDark;
+      lastDrawStrength = prismStrengthVal; lastDrawAccent = accentCode; lastDrawAmbient = ambientVal;
+      lastDrawReduce = reduceMotion; lastDrawHideLock = hideLock; lastDrawFillRatio = fillRatio;
+      wasProximityActive = proximityActive; wasGlintActive = glintVisible; wasLiquidFlow = liquidFlowActive;
+      wasWaking = wakingNow; glintAccumSec = 0; liquidAccumSec = 0;
       for (let i = 0; i < 4; i++) lastDrawnGlint[i] = glintBuf[i];
       drawCount += 1;
       return true;
@@ -1026,24 +988,17 @@ void main() {
     };
 
     return {
-      step,
-      isIdle,
+      step, isIdle,
       isMotionHot: () => wakeT >= 0 || fillSettleSec > 0 || currentProximity > 0.001 || targetProximity > 0.001 || wasProximityActive || wasWaking || wasLiquidFlow,
       setReduceMotion(flag) {
         const next = Boolean(flag);
         if (reduceMotion !== next) {
           reduceMotion = next;
-          if (next) {
-            wakeT = -1;
-            currentProximity = 0;
-            targetProximity = 0;
-          }
+          if (next) { wakeT = -1; currentProximity = 0; targetProximity = 0; }
           hasDrawnFrame = false;
         }
       },
-      invalidate() {
-        hasDrawnFrame = false;
-      },
+      invalidate() { hasDrawnFrame = false; },
       setPointerClient(clientX, clientY) {
         pointerClientX = Number.isFinite(clientX) ? clientX : -9999;
         pointerClientY = Number.isFinite(clientY) ? clientY : -9999;
@@ -1051,10 +1006,7 @@ void main() {
         syncPointerFromRect();
       },
       /** Optical wake: ~700ms cool-white L-to-R sweep lighting glints; no-op under reduced-motion */
-      wake() {
-        if (reduceMotion) return;
-        wakeT = 0;
-      },
+      wake() { if (!reduceMotion) wakeT = 0; },
       getDebugState() {
         fillGlintIntensities(elapsedTime, reduceMotion, glintBuf);
         let active = 0;
@@ -1077,12 +1029,7 @@ void main() {
         };
       },
       dispose() {
-        if (resizeObserver) {
-          try {
-            resizeObserver.disconnect();
-          } catch {}
-          resizeObserver = null;
-        }
+        if (resizeObserver) { try { resizeObserver.disconnect(); } catch {} resizeObserver = null; }
         if (typeof canvas.removeEventListener === 'function') {
           canvas.removeEventListener('webglcontextlost', onContextLost);
           canvas.removeEventListener('webglcontextrestored', onContextRestored);
@@ -1090,8 +1037,7 @@ void main() {
         if (glState) {
           const { gl, prog, buf } = glState;
           try {
-            gl.deleteProgram(prog);
-            gl.deleteBuffer(buf);
+            gl.deleteProgram(prog); gl.deleteBuffer(buf);
             const ext = gl.getExtension('WEBGL_lose_context');
             if (ext) ext.loseContext();
           } catch {}

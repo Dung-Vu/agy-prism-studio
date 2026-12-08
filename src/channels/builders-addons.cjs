@@ -97,7 +97,8 @@ function createAddonChannelBuilders({ rootDir, readConfig, readProjectPartitions
     const targetHash = ${hashJson};
     const existingPanel = globalThis.__agPrismSettingsPanel || window.__agPrismSettingsPanel;
     const existingLoc = globalThis.__agCsLocales || window.__agCsLocales;
-    if (existingPanel && existingPanel.__prismCodeHash === targetHash && existingLoc && existingLoc.__isFullLocales) {
+    const existingExt = globalThis.__agPrismSettingsExtBeta4 || window.__agPrismSettingsExtBeta4;
+    if (existingPanel && existingPanel.__prismCodeHash === targetHash && existingLoc && existingLoc.__isFullLocales && typeof existingExt?.isSettingButtonMatch === 'function') {
       try { (window.__agPrism || window.__agClaudeStyle)?.sync?.(); } catch {}
       return { ok: true, reused: true, codeHash: targetHash };
     }
@@ -169,11 +170,11 @@ function createAddonChannelBuilders({ rootDir, readConfig, readProjectPartitions
         const coreSrc = fs
           .readFileSync(corePath, 'utf8')
           .replace(/\r?\n[ \t]*if\s*\(\s*typeof\s+module\s*===\s*['"]object['"]\s*&&\s*module\.exports\s*\)\s*\{\s*module\.exports\s*=\s*api;?\s*\}/, '');
-        parts.push(minifySingleSource(coreSrc, { allowMemberProps: false }));
+        parts.push(minifySingleSource(coreSrc, { allowMemberProps: true }));
         const rigSrc = fs
           .readFileSync(mascotPath, 'utf8')
           .replace(/\|\|\s*\(\s*typeof\s+require\s*===\s*['"]function['"]\s*\?\s*require\(\s*['"]\.\/src\/runtime\/mascot-rig-core\.js['"]\s*\)\s*:\s*null\s*\)/, '');
-        parts.push(minifySingleSource(rigSrc, { allowMemberProps: false }));
+        parts.push(minifySingleSource(rigSrc, { allowMemberProps: true }));
         const minRuntime = parts.join(';\n');
         const codeHash = computeHash(minRuntime);
         return { minRuntime, codeHash };

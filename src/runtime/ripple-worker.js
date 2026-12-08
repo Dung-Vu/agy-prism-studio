@@ -5,7 +5,7 @@
   if (root) root.__agPrismRippleWorker = api;
 })(typeof globalThis !== 'undefined' ? globalThis : typeof window !== 'undefined' ? window : this, function (G) {
   'use strict';
-  const M = Math, F = Object.freeze, PROBE_TIMEOUT_MS = 1500, INIT_TIMEOUT_MS = 800, PROBE_RETRY_DELAY_MS = 2500, IDLE_SLEEP_MS = 1200;
+  const M = Math, F = Object.freeze, PROBE_TIMEOUT_MS = 1500, INIT_TIMEOUT_MS = 800, PROBE_RETRY_DELAY_MS = 2500, IDLE_SLEEP_MS = 1200, MAX_GLOW_BACKING_PIXELS = 460800;
   const mkP = (mode, g, r, c, v, f, ms, m) => F({ mode, glowDprScale: g, rippleMaxDpr: r, crystalMaxDpr: c, vialMaxDpr: v, maxFps: f, minGapMs: ms, msaa: m });
   const PERF_PROFILES = F({
     balanced: mkP('balanced', 0.7, 1.5, 1.5, 1.5, 0, 0, false),
@@ -17,6 +17,14 @@
 
   const isF = (v) => typeof v === 'function';
   const cl = (v, lo, hi) => { const n = Number(v); return Number.isFinite(n) ? M.max(lo, M.min(hi, n)) : lo; };
+  const capGlowDpr = (nw, nh, rawDpr, isConv = true) => {
+    let nd = cl(rawDpr || 1, 0.5, 2);
+    if (isConv && nw > 0 && nh > 0) {
+      const area = nw * nd * nh * nd;
+      if (area > MAX_GLOW_BACKING_PIXELS) nd = M.max(0.5, M.floor(nd * M.sqrt(MAX_GLOW_BACKING_PIXELS / area) * 1000) / 1000);
+    }
+    return nd;
+  };
   const getDoc = (d) => d || (typeof document !== 'undefined' ? document : null);
   const ga = (h, k) => h?.getAttribute?.(k);
   const rawPerf = (d) => { const h = getDoc(d)?.documentElement; return String(h?.dataset?.agCsPerfMode || ga(h, 'data-ag-cs-perf-mode') || '').trim().toLowerCase(); };
@@ -39,7 +47,7 @@
   const PROBE_WORKER_SRC = "'use strict';var p=m=>self.postMessage(m);p({type:'probe-ready'});self.onmessage=e=>{var d=e?.data;if(d?.type!=='probe'||!d.canvas)return p({type:'probe',ok:false,reason:'bad-probe-msg'});p({type:'probe-ack'});try{var g=d.canvas.getContext('webgl2',{alpha:true,premultipliedAlpha:true,antialias:false,depth:false,stencil:false,preserveDrawingBuffer:false}),ok=Boolean(g&&!g.isContextLost?.());g&&g.getExtension('WEBGL_lose_context')?.loseContext();p({type:'probe',ok,reason:ok?'ok':'webgl2-null'})}catch(x){p({type:'probe',ok:false,reason:String(x?.message||x||'probe-err')})}};";
 
   const RENDER_WORKER_SRC = [
-    "'use strict';var mode='glow',cv,gl,P,u={},raf=0,pa=0,dd=0,rd=0,dpr=1,fS=0,lC=0,lD=0,lA=0,iMs=1200,mF=0,fc=0,fr=0,fw=7,fh=15,fz=10,fg='',cT,aT,aC,aX,aK='';",
+    "'use strict';var mode='glow',cv,gl,P,u={},raf=0,pa=0,dd=0,rd=0,fd0=0,dpr=1,fS=0,lC=0,lD=0,lA=0,iMs=1200,mF=0,fc=0,fr=0,fw=7,fh=15,fz=10,fg='',cT,aT,aC,aX,aK='';",
     "var cur={dark:1,intensity:.6,presence:1,reach:.47,prism:0,surge:0,speed:1,spec:0,sem:0,still:1,anim:0,continuous:0,timeSec:12,hu:null};",
     "var nw=()=>typeof performance!=='undefined'&&performance.now?performance.now():Date.now(),sR=()=>{if(raf&&typeof cancelAnimationFrame==='function')cancelAnimationFrame(raf);raf=0},pm=o=>{try{self.postMessage(o)}catch{}};",
     "var frG=()=>{if(gl)try{P&&gl.deleteProgram(P);cT&&gl.deleteTexture(cT);aT&&gl.deleteTexture(aT)}catch{}P=cT=aT=null;u={};aK=''};",
@@ -50,7 +58,7 @@
     "var G3=ps('uBaseA:baseA,uBaseB:baseB,uPrismA:prismA,uPrismB:prismB,uLightA:lightA,uLightB:lightB,uSurgeLead:surgeLead,uChimeLead:chimeLead,uHotAnchor:hotAnchor,uSemA:semA,uSemB:semB'),G1=ps('uDark:dark,uReach:reach,uIntensity:intensity,uPresence:presence,uPrism:prism,uSurge:surge,uSpeed:speed,uSpectrum:spec,uSemantic:sem'),F3=ps('ink:ink,wave:wave,uSpec0:sp0,uSpec1:sp1,uSpec2:sp2,uSpec3:sp3'),F4=ps('aura:aura,optics:optics,uIdleParams:idle,neb0:n0,neb1:n1,neb2:n2,nebOpt:nOpt');",
     "var bAtl=(fn,d)=>{var k=fn+'|'+d;if(k===aK)return;if(!aC){aC=new OffscreenCanvas(1,1);aX=aC.getContext('2d');if(!aX)throw new Error('no-2d')}var w=Math.ceil(fw*d),h=Math.ceil(fh*d);aC.width=w*fg.length;aC.height=h;aX.setTransform(w/fw,0,0,h/fh,0,0);aX.clearRect(0,0,fw*fg.length,fh);aX.font=fz+'px '+fn;aX.textBaseline='middle';aX.textAlign='center';aX.fillStyle='#fff';for(var i=0;i<fg.length;i++)aX.fillText(fg[i],i*fw+fw/2,fh/2);gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,aT);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,aC);gl.uniform2f(u.atlasCell,w,h);u1(u.glyphCount,fg.length);aK=k};",
     "var dr=()=>{gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT);gl.drawArrays(gl.TRIANGLES,0,3)},okG=()=>gl&&P&&cv&&cv.width>0&&cv.height>0&&!gl.isContextLost?.();",
-    "var pG=t=>{if(!okG())return;gl.viewport(0,0,cv.width,cv.height);gl.useProgram(P);gl.uniform2f(u.uRes,cv.width,cv.height);u1(u.uDpr,dpr);u1(u.uTime,t);for(var p of G1)u1(u[p[0]],cur[p[1]]);var h=cur.hu;if(h){u4(u.uPre0,h.pre0);u4(u.uPre1,h.pre1);u4(u.uSpecModes,h.modes);for(var p of G3)u3(u[p[0]],h[p[1]])}dr()};",
+    "var pG=t=>{if(!okG())return;gl.viewport(0,0,cv.width,cv.height);gl.useProgram(P);gl.uniform2f(u.uRes,cv.width,cv.height);u1(u.uDpr,dpr);u1(u.uTime,t);for(var p of G1)u1(u[p[0]],cur[p[1]]);var h=cur.hu;if(h){u4(u.uPre0,h.pre0);u4(u.uPre1,h.pre1);u4(u.uSpecModes,h.modes);for(var p of G3)u3(u[p[0]],h[p[1]])}dr();if(!fd0){fd0=1;pm({type:'first-frame'})}};",
     "var pF=(p,b)=>{if(!okG()||fc<=0||fr<=0)return;gl.useProgram(P);bAtl(p.font,p.dpr);gl.viewport(0,0,cv.width,cv.height);gl.uniform2f(u.size,cv.width,cv.height);gl.uniform2f(u.grid,fc,fr);gl.uniform2f(u.cellPixels,fw*p.dpr,fh*p.dpr);for(var k of F3)u3(u[k[0]],p[k[1]]);for(var k of F4)u4(u[k[0]],p[k[1]]);u1(u.auraLift,p.auraLift);u1(u.auraPhase,p.auraPhase);u1(u.lightMode,p.lightMode);u1(u.nebulaLift,p.nLift);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,cT);if(b)gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,fc,fr,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array(b));dr()};",
     "var tk=ts=>{raf=0;if(dd||pa||!rd||mode!=='glow'||!cur.anim||cur.still)return;var n=typeof ts==='number'?ts:nw();if(!cur.continuous&&iMs>0&&lA>0&&n-lA>=iMs){cur.anim=0;sR();pm({type:'slept'});return}var g=mF>0?1e3/mF:0;if(g>0&&lD>0&&n-lD<g*.88){if(typeof requestAnimationFrame==='function')raf=requestAnimationFrame(tk);return}var dt=lC>0?Math.min(.1,Math.max(0,(n-lC)/1e3)):.016;lC=lD=n;fS+=dt*cur.speed;pG(12+fS);if(typeof requestAnimationFrame==='function')raf=requestAnimationFrame(tk)};",
     "self.onmessage=ev=>{var m=ev?.data;if(!m||dd)return;var tp=m.type;",
@@ -205,6 +213,7 @@
         w.onmessage = (e) => {
           const d = e?.data; if (!d || disposed || failed) return;
           if (d.type === 'ready') { if (tm) { clearTimeout(tm); tm = 0; } ready = true; hk.onReady?.(); }
+          else if (d.type === 'first-frame') hk.onFirstFrame?.();
           else if (d.type === 'slept') hk.onSlept?.();
           else if (d.type === 'buf') hk.onBuf?.(d.cellsBuf);
           else if (d.type === 'contextlost' || d.type === 'error') fail(d.type === 'contextlost' ? 'contextlost' : d.reason || 'worker-error');
@@ -225,13 +234,15 @@
     const fs = ws?.glowFs || core?.HORIZON_FRAGMENT_SHADER || core?.GLOW_FRAG_SHADER, vs = ws?.glowVs || core?.GLOW_VERT_SHADER;
     if (!fs || !vs || !isF(core?.mountBrandHorizonGlow) || !checkProbe(o)) return null;
     const doc = cv.ownerDocument || getDoc(o.doc), iMs = M.max(200, Number(o.idleTimeoutMs) || IDLE_SLEEP_MS);
+    const isConvGlow = o.conv !== undefined ? !!o.conv : /\bag-cs-conv-glow\b/.test(String(cv?.className || ''));
     let paused = false, sleeping = false, pR = null, pD = null, cW = M.max(0, Number(o.width ?? 0)), cH = M.max(0, Number(o.height ?? 0));
-    let dpr = cl(o.dpr || 1, 0.5, 2), pw = cW > 0 ? M.max(1, M.round(cW * dpr)) : 0, ph = cH > 0 ? M.max(1, M.round(cH * dpr)) : 0;
+    let dpr = capGlowDpr(cW, cH, o.dpr, isConvGlow), pw = cW > 0 ? M.max(1, M.round(cW * dpr)) : 0, ph = cH > 0 ? M.max(1, M.round(cH * dpr)) : 0;
     const ext = { mode: 'worker-webgl2' };
     const ch = mkChan(ext, o, {
       onFail: () => { sleeping = paused = true; },
       onSlept: () => { sleeping = true; },
       onReady: () => { if (pR) { ch.post(pR); pR = null; } if (pD && !paused) { ch.post(pD); pD = null; } if (paused) ch.post({ type: 'sleep' }); },
+      onFirstFrame: () => { try { o.onFirstFrame?.(); } catch {} },
     });
     const ok = () => { const s = ch.state(); return s.ready && !s.disposed && !s.failed; };
     const setPaused = (flag) => { const s = ch.state(); if (s.disposed || s.failed) return; if (flag) { if (!paused) { paused = sleeping = true; if (s.ready) ch.post({ type: 'sleep' }); } } else paused = false; };
@@ -239,7 +250,9 @@
       isContextLost: () => { const s = ch.state(); return s.contextLost || s.failed; },
       isSleeping: () => sleeping || paused, getBufferSize: () => ({ width: pw, height: ph, dpr }),
       canDraw: () => { const s = ch.state(); if (isHostPaused(doc)) { setPaused(true); return false; } return !s.disposed && !s.failed && pw > 0 && ph > 0; },
-      resize(nw, nh, nd) {
+      resize(nwIn, nhIn, ndIn) {
+        const nw = M.max(0, Number(nwIn || 0)), nh = M.max(0, Number(nhIn || 0));
+        const nd = capGlowDpr(nw, nh, ndIn ?? dpr, isConvGlow);
         const npw = nw > 0 ? M.max(1, M.round(nw * nd)) : 0, nph = nh > 0 ? M.max(1, M.round(nh * nd)) : 0;
         if (nw === cW && nh === cH && nd === dpr && npw === pw && nph === ph) return false;
         cW = nw; cH = nh; dpr = nd; pw = npw; ph = nph;
@@ -270,7 +283,7 @@
   }
 
   function mountManagedGlow(cfg = {}) {
-    const { getCanvas, swapCanvas, rippleCore, doc, prefer2D, allowWorker = true, onContextLost, onFallbackDone, onUpgradeReady } = cfg;
+    const { getCanvas, swapCanvas, rippleCore, doc, prefer2D, allowWorker = true, onContextLost, onFallbackDone, onUpgradeReady, onFirstFrame } = cfg;
     const cv0 = isF(getCanvas) ? getCanvas() : null, noop = { mode: 'none', resize() {}, clear() {}, draw() {}, drawStaticSnapshot() {}, dispose() {} };
     if (!cv0 || !rippleCore?.mountBrandHorizonGlow) return noop;
     mgDepth += 1;
@@ -279,7 +292,7 @@
         let inSync = true, syncFb = false, syncRet = null;
         const prevN = lastNested; lastNested = null;
         const w = mountGlowWorker(cv0, {
-          rippleCore, doc, width: 0, height: 0, probeTimeoutMs: cfg.probeTimeoutMs, probeRetryDelayMs: cfg.probeRetryDelayMs, initTimeoutMs: cfg.initTimeoutMs, onContextLost,
+          rippleCore, doc, width: 0, height: 0, probeTimeoutMs: cfg.probeTimeoutMs, probeRetryDelayMs: cfg.probeRetryDelayMs, initTimeoutMs: cfg.initTimeoutMs, onContextLost, onFirstFrame,
           onFallback: (r) => { if (inSync && isF(onFallbackDone)) syncFb = true; try { syncRet = onFallbackDone?.(r); } catch {} },
           onProbeReady: (r) => { try { onUpgradeReady?.(r); } catch {} },
         });

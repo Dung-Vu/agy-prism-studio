@@ -156,7 +156,8 @@ test('W7-2: default animations restore smooth GPU linear/ease-in-out (0 low-FPS 
     '.animate-spin',
     '.animate-pulse',
     '.animate-bounce',
-    '[class*="agentStateCaret"]',
+    '[data-agent-state-caret]',
+    '.agentStateCaret',
     '[data-ag-cs-sonar="1"]',
     '[data-ag-overview-running="1"]::after',
     '[data-ag-sp-running="1"]::after',
@@ -192,7 +193,7 @@ test('W7-3: sticky-breaking whole-turn/pre contain-intrinsic-block-size virtuali
   );
 
   const cvLines = cssLines.filter((l) => l.includes('content-visibility:auto'));
-  assert.ok(cvLines.length >= 3, 'style.css must preserve legacy Issue #57 content-visibility:auto rules');
+  assert.ok(cvLines.length >= 2, 'style.css must preserve legacy Issue #57 content-visibility:auto rules for history & changed-files lists');
   for (const line of cvLines) {
     assert.ok(
       line.includes(':not([data-ag-cs-bleed="1"])'),
@@ -206,12 +207,13 @@ test('W7-3: sticky-breaking whole-turn/pre contain-intrinsic-block-size virtuali
   );
   assert.equal(sidebarCvLines.length, 0, 'conversation-row-sidebar must have 0 content-visibility rules');
 
-  // Preserve legacy history & markdown pre contracts
+  // Preserve legacy history & changed-files contracts while keeping autoscroll-viewport free of content-visibility:auto (Issue #264)
   assert.ok(
     rawCss.includes('[data-testid="conversation-row-history"]:not([data-ag-cs-bleed="1"]){content-visibility:auto;contain-intrinsic-size:auto 44px;'),
     'must preserve legacy conversation-row-history content-visibility rule'
   );
-  assert.ok(rawCss.includes('contain-intrinsic-size:auto 26px'), 'must preserve legacy 26px intrinsic size contract');
+  assert.ok(rawCss.includes('contain-intrinsic-size:auto 32px'), 'must preserve changed-files listitem 32px intrinsic size contract');
+  assert.equal(rawCss.includes('contain-intrinsic-size:auto 26px'), false, 'must not apply content-visibility:auto to autoscroll-viewport step rows (Issue #264)');
 });
 
 test('W6-4: style.css hygiene (0 BOM/CRLF/:has/non-ASCII, balanced braces) and tight darkChatActive + Ch1 budgets', () => {

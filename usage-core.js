@@ -182,9 +182,11 @@ Tiêu hao nhanh|Burning fast
   const qKindOf = (s, fb) => (!fb && Q_AR.test(s) ? 'gemini-argon' : Q_CL.test(s) ? 'claude' : Q_GM.test(s) ? 'gemini' : fb && Q_AR.test(s) ? 'gemini-argon' : '');
   const quotaGroupKind = (g) => (!isObj(g) ? 'other' : qKindOf([g.id, g.groupId, g.name, g.label, g.displayName, g.windows?.['5h']?.id || g.fiveHour?.id, g.windows?.weekly?.id || g.weekly?.id].join(' ')) || (g.description && qKindOf(g.description, 1)) || 'other');
   const Q_KIND_LBL = { 'gemini-argon': 'Gemini (Argon)', claude: 'Claude / GPT', gemini: 'Gemini' };
-  const quotaRemaining = (b) => {
+  const quotaRemaining = (b, nowMs = Date.now()) => {
     if (!isObj(b) || b.available === false || b.disabled === true) return null;
-    if (b.expired === true) return 1;
+    const nowV = numOr(nowMs), now = fin(nowV) ? nowV : Date.now(), t = b.resetAt ?? b.resetTime, r0 = numOr(t);
+    const rMs = isN(r0) ? (r0 > 1e11 ? r0 : r0 * 1000) : isS(t) && t.trim() ? (/^\d+(?:\.\d+)?$/.test(t.trim()) ? (+t > 1e11 ? +t : +t * 1000) : Date.parse(t)) : isObj(t) && t.seconds != null ? Number(t.seconds) * 1000 : NaN;
+    if (b.expired === true || (fin(rMs) && rMs <= now)) return 1;
     const r = numOr(b.remaining ?? b.remainingFraction), n = isN(r) ? r : isS(r) && r.trim() ? Number(r) : NaN;
     return fin(n) ? mx(0, mn(1, n)) : null;
   };
@@ -196,7 +198,7 @@ Tiêu hao nhanh|Burning fast
   };
   const shortEta = (ms, l) => { l = resolveLang(l); const v = numOr(ms); return v > 0 && fin(v) ? fmtEtaSec(mx(1, rd(v / 1000)), l) : t8(4, l); };
   const quotaForecast = (bucket, windowKey, nowMs = Date.now()) => {
-    const rem = quotaRemaining(bucket);
+    const rem = quotaRemaining(bucket, nowMs);
     if (rem === null) return null;
     const now = numOr(nowMs), spanMs = windowKey === 'weekly' ? 6048e5 : 18e6, r0 = numOr(bucket?.resetAt ?? bucket?.resetTime);
     const resetMs = isN(r0) ? (r0 > 1e11 ? r0 : r0 * 1000) : (tsToMs(r0) || NaN);
@@ -214,8 +216,8 @@ Tiêu hao nhanh|Burning fast
   const Q_IDX = { exhaust: 5, tight: 6, ok: 7, idle: 8 };
 
   return {
-    HOME_HEAT_WEEKS: 26, HOME_HEAT_RAMP: [8, 28, 52, 76, 100], HOME_HEAT_STEPS: 5, HOME_CHART_DAYS: 30, HOME_MODEL_ROWS: 6, HOME_RANGES, HOME_BOOKS,
-    resolveLang, homeBookTitle: hBkT, homeDayKey: hDayK, homeRangeStart: hRngS, formatHomeCount: fmtHC, formatHomeHour: fmtHH,
+    HOME_CHART_DAYS: 30, HOME_MODEL_ROWS: 6, HOME_RANGES, HOME_BOOKS,
+    resolveLang, homeBookTitle: hBkT, homeDayKey: hDayK, formatHomeCount: fmtHC, formatHomeHour: fmtHH,
     isSubagentSummary: isSub, extractWorkspaceId: extWs, homeHeatGrid: hGrid, quotaGroupKind, quotaRemaining, quotaWindows, shortEta, quotaForecast, durSec, tsSec,
     analyzeTrajectoryForUsage: (t0, s0, cid) => {
       const t = t0?.response?.trajectory || t0?.trajectory || t0 || {}, st = isA(t.steps) ? t.steps : [], gmL = isA(t.generatorMetadata) ? t.generatorMetadata : [], sTm = new Map();
@@ -360,7 +362,7 @@ Tiêu hao nhanh|Burning fast
       if (!list.length) return null;
       if (sid) { const hit = list.find((g) => g.id === sid || g.name === sid); if (hit) return hit; }
       const byK = (k) => list.find((g) => quotaGroupKind(g) === k), ms = (isA(models) ? models.join(' ') : S(models || '')).toLowerCase();
-      return (/argon/.test(ms) ? byK('gemini-argon') || byK('gemini') : /claude|anthropic|sonnet|opus|haiku|gpt|openai|o1|o3|o4/.test(ms) ? byK('claude') : /gemini|carbon|hydrogen|pro|flash/.test(ms) ? byK('gemini') || byK('gemini-argon') : null) || list.find((g) => quotaWindows(g).length > 0) || list[0];
+      return (/argon/.test(ms) ? byK('gemini-argon') || byK('gemini') : /claude|anthropic|sonnet|opus|haiku|gpt|openai|o1|o3|o4/.test(ms) ? byK('claude') : /gemini|carbon|hydrogen|neon|orchestrator|pro|flash/.test(ms) ? byK('gemini') || byK('gemini-argon') : null) || list.find((g) => quotaWindows(g).length > 0) || list[0];
     },
     groupQuotaPace: (group, langOrZh, nowMs = Date.now()) => {
       const l = resolveLang(langOrZh), forecasts = quotaWindows(group).map(([wk, b]) => quotaForecast(b, wk, nowMs)).filter(Boolean), rank = { exhaust: 3, tight: 2, ok: 1, idle: 0 };
@@ -387,24 +389,6 @@ Tiêu hao nhanh|Burning fast
       for (let i = boxes.length - 1; i >= 0; i--) if (!kept[0] || boxes[i].left + widths[boxes[i].index] + gap <= kept[0].left) kept.unshift(boxes[i]);
       return kept;
     },
-    createHomeModelColours: () => {
-      const assigned = new Map();
-      return (ids) => {
-        const out = {};
-        for (const id of [...new Set(ids)].sort()) {
-          if (assigned.has(id)) { out[id] = assigned.get(id); continue; }
-          const used = new Set(assigned.values());
-          let h = 2166136261;
-          for (let i = 0; i < id.length; i++) h = M.imul(h ^ id.charCodeAt(i), 16777619);
-          let c = (h >>> 0) % 10;
-          while (used.size < 10 && used.has(c)) c = (c + 1) % 10;
-          assigned.set(id, c); out[id] = c;
-        }
-        return out;
-      };
-    },
-    fmtK: (n) => { const v = toNum(n); return v >= 1e6 ? (v / 1e6).toFixed(2) + 'M' : v >= 1e3 ? (v / 1e3).toFixed(1) + 'K' : S(rd(v)); },
-    fmtInt: (n) => toNum(n).toLocaleString(),
     fmtPct: (p, d = 1) => toNum(p).toFixed(d) + '%',
     fmtSec: (s) => { const v = toNum(s); return v <= 0 ? '—' : v < 1 ? rd(v * 1000) + 'ms' : v.toFixed(1) + 's'; },
     fmtResetTime: (ts, l, nowS) => { const n0 = numOr(nowS), sec = (isObj(ts) ? tsSec(ts) : toNum(ts)) - (isN(n0) ? n0 : Date.now() / 1000); return sec <= 0 ? t8(4, l) : fmtEtaSec(sec, resolveLang(l)); },

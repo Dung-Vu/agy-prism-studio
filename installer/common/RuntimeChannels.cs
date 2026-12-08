@@ -7,7 +7,7 @@ using System.Threading.Tasks;
 namespace AgyClaudeStyle
 {
     /// <summary>
-    /// Precompiled static runtime channel fallback loader (Ch13-Ch16, Ch18) for native Windows Watcher.
+    /// Precompiled static runtime channel fallback loader (Ch13-Ch16, Ch18, Ch26) for native Windows Watcher.
     /// Reads precompiled expressions from runtime-channels/&lt;id&gt;.js gated by config.json without concatenating JS.
     /// </summary>
     public static class RuntimeChannelFallback
@@ -18,7 +18,8 @@ namespace AgyClaudeStyle
             "effortSlider",
             "workbenchEnhancer",
             "contextMenu",
-            "rippleEngine"
+            "rippleEngine",
+            "hostPerf"
         };
 
         private static bool IsOffValue(object val)
@@ -94,6 +95,11 @@ namespace AgyClaudeStyle
                                     (ambientVal is double && (double)ambientVal == 0.0)));
                 bool ambientOn = !(hasAmbient && IsOffValue(ambientVal)) && !ambientZero;
                 return homeOn || convRippleOn || ambientOn;
+            }
+            if (string.Equals(channelId, "hostPerf", StringComparison.Ordinal))
+            {
+                if (reconciled.TryGetValue("hostPerf", out val)) return !IsOffValue(val);
+                return true;
             }
             return false;
         }

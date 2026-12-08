@@ -54,6 +54,7 @@ namespace AgyClaudeStyle.Installer
             "agy-prism-studio-sidebar.json.lock",
             "agy-prism-studio-wallpaper.json",
             "agy-prism-studio-suggester.json",
+            "agy-prism-studio-drafts.json",
         };
 
         private static readonly int[] RetryBackoffsMs = new int[] { 100, 250, 500 };

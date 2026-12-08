@@ -379,7 +379,7 @@ function createCh1Templates({
     const rowIdx = {};
     const addRow = (name, sel, attrs, globs) => { rowIdx[name] = rows.length + 1; rows.push(`${sel};${attrs};${globs}`); };
     addRow('tel', '', '', '__agPrismCapsuleSkin,__agCsPulseBridgeInst');
-    addRow('eff', '', '', '__agEffortSliderI18n');
+    addRow('eff', '', '', '__agOrchCrystalPanel,__agPrismModelSync,__agEffortSliderI18n');
     if (mask & 8) addRow('sb', '', 'data-ag-prism-mode,data-ag-prism-chat-kind,data-ag-prism-chat-telemetry,data-ag-cs-space,data-ag-cs-space-palette,data-ag-cs-space-accent', '__agPrismSidebar,__agPrismSidebarModals,__agPrismSidebarI18n');
     if (mask & 4) addRow('ms', '#ag-prism-mascot-hop-style,.ag-prism-mascot-hop-layer', 'data-ag-cs-has-crab,data-ag-cs-mascot-drag', '__agDualMascotRig,__agPrismMascotArt,__agPrismMascotHop,__agPrismMascotRigCore');
     if (mask & 2) addRow('hs', '#ag-prism-studio-v101-css,.ag-cs-home-panel-seat,.ag-cs-home-panel', 'data-ag-prism-scope', '__agPrismHomeStudioPanel,__agHomeStudioPanel,__agPrismHomeStorage,__agCsUsageCore');
@@ -393,10 +393,10 @@ function createCh1Templates({
     const iSync = I('sync'), iDest = I('destroy'), iDisp = I('dispose'), iRem = I('remove');
     const iTel = I('Telemetry'), iEff = I('EffortSlider'), iCtx = I('ContextMenu'), iIdf = I('InlineDiff');
     const iOmn = I('Omni'), iOmM = I('OmniServerMeta'), iSb = I('Sidebar'), iSbM = I('SidebarMeta');
-    const iPp = I('ProjectPartitions'), iDb = I('DomBus'), iRm = I('ApplyIgnoreReducedMotion');
+    const iPp = I('ProjectPartitions'), iCg = I('ContextGuard'), iCd = I('ComposerDrafts'), iHp = I('HostPerf'), iHm = I('HostMediaReclaim'), iDb = I('DomBus'), iRm = I('ApplyIgnoreReducedMotion');
     const iSbAttr = I('data-ag-prism-sidebar-studio'), iPfAttr = I('data-ag-cs-perf-mode');
     const iTelK = I('telemetryModule'), iEffK = I('effortSliderModule'), iCtxK = I('contextMenu');
-    const iOmnK = I('omniModule'), iSbK = I('sidebarStudio'), iPpK = I('projectPartitions');
+    const iOmnK = I('omniModule'), iSbK = I('sidebarStudio'), iPpK = I('projectPartitions'), iCgK = I('contextGuard'), iCdK = I('composerDrafts'), iHpK = I('hostPerf');
     const iPfK = I('performanceMode'), iRmK = I('ignoreReducedMotion');
     const iDetTel = I('detachTelemetry'), iSynTel = I('syncTelemetry');
     const iAppPf = I('applyPerformanceMode');
@@ -422,13 +422,13 @@ function createCh1Templates({
       `let c=v=>v=='off'||v===!1,T=g=>{try{g()}catch{}},C=(o,i,...a)=>T(()=>o[m[i]](...a)),r={refreshed:!0,version:V};` +
       `if(d.__pmAuto)C(W[m[${iDomBusG}]]||G[m[${iDomBusG}]],${iResAuto},d,W);` +
       `if(b.refreshConfig(d)===!1)return{...r,skippedStale:!0};` +
-      `let e=b.getState?.()?.cfg||d,h=D[m[${iDocEl}]],E=i=>e[m[i]],${hlDecl}Q=(s,f)=>T(()=>D[m[${iQsa}]]?.(s)?.forEach?.(f)),P=i=>W['__agPrism'+m[i]],S=(i,a)=>C(P(i),${iSync},e,a??null),Y=i=>C(P(i),${iSync},e),Z=i=>C(P(i),${iDest}),F=(s,f)=>s&&s.split(',').forEach(f),A=(i,v)=>h&&h[m[${iSetAttr}]](m[i],v),` +
+      `let e=b.getState?.()?.cfg||d,h=D[m[${iDocEl}]],E=i=>e[m[i]],${hlDecl}Q=(s,f)=>T(()=>D[m[${iQsa}]]?.(s)?.forEach?.(f)),P=i=>W['__agPrism'+m[i]],S=(i,a)=>C(P(i),${iSync},e,a??null),Y=i=>C(P(i),${iSync},e),Z=i=>C(P(i),${iDest}),O=(k,i)=>E(k)=='on'||E(k)===!0?Y(i):Z(i),F=(s,f)=>s&&s.split(',').forEach(f),A=(i,v)=>h&&h[m[${iSetAttr}]](m[i],v),` +
       `R=i=>T(()=>{let[s,a,g]=k[i].split(';');s&&Q(s,x=>C(x,${iRem}));h&&F(a,x=>C(h,${iRemAttr},x));F(g,x=>T(()=>{delete W[x];delete G[x]}))});` +
       `c(E(${iTelK}))?(C(b,${iDetTel}),Z(${iTel}),C(W[m[${iPulseInst}]]||G[m[${iPulseInst}]],${iDest}),R(1)):(Y(${iTel}),C(b,${iSynTel}));` +
       `c(E(${iEffK}))?(Z(${iEff}),R(2)):Y(${iEff});` +
       `c(E(${iCtxK}))&&Z(${iCtx});Y(${iIdf});E(${iOmnK})=='off'?Z(${iOmn}):S(${iOmn},P(${iOmM}));` +
       sb + ms + hs + pp + re +
-      `(E(${iPpK})=='on'||E(${iPpK})===!0?Y(${iPp}):Z(${iPp}));A(${iSbAttr},E(${iSbK})=='on'?'on':'off');` +
+      `O(${iPpK},${iPp});O(${iCgK},${iCg});O(${iCdK},${iCd});c(E(${iHpK}))?(Z(${iHp}),Z(${iHm})):Y(${iHp});A(${iSbAttr},E(${iSbK})=='on'?'on':'off');` +
       `T(()=>{let f=E(${iPfK}),u=P(${iDb});u?.[m[${iAppPf}]]?u[m[${iAppPf}]](f,D,W):f&&A(${iPfAttr},f=='eco'?'performance':f=='auto'?'balanced':f);P(${iRm})?.(!!E(${iRmK}))});` +
       `return r})()`;
 
@@ -597,7 +597,7 @@ function createCh1Templates({
         j('__agPrismTelemetry,__agPrismEffortSlider,__agPrismOmni,__agPrismContextMenu' + (e ? ',' + e : ''), (k) => T(() => W[k]?.destroy?.()));
       };
       const s = () => {
-        m('__agPrism,__agPrismInlineDiff,__agPrismPeriodicStub,__agPrismPeriodicPicker,__agPrismProjectPartitions,__agPrismCssMgr');
+        m('__agPrism,__agPrismInlineDiff,__agPrismPeriodicStub,__agPrismPeriodicPicker,__agPrismProjectPartitions,__agPrismContextGuard,__agPrismComposerDrafts,__agPrismHostPerf,__agPrismHostMediaReclaim,__agPrismCssMgr');
         T(() => {
           const e = D.documentElement;
           j('data-ag-prism-periodic-picker,data-ag-pp-open,data-ag-cs-model-menu', (a) => e?.removeAttribute?.(a));

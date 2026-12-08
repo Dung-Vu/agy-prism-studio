@@ -65,34 +65,55 @@ function buildRuntimeChannelBundleMap(mod, cfg, cacheOpts = null) {
     const f = ch.fields || {};
     const enabled = typeof ch.shouldEnable === 'function' ? Boolean(ch.shouldEnable(cfg)) : false;
     const expr = enabled && typeof ch.build === 'function' ? (cacheOpts ? ch.build(cfg, cacheOpts) : ch.build(cfg)) : '';
-    return { id: ch.id, scriptKey: f.scriptField, mountedKey: f.mountedField, enabled, expr: expr || '', removeExpr: ch.teardown || '' };
+    const mountGlobal = typeof ch.mountGlobal === 'string' ? ch.mountGlobal : '';
+    return { id: ch.id, scriptKey: f.scriptField, mountedKey: f.mountedField, mountGlobal, enabled, expr: expr || '', removeExpr: ch.teardown || '' };
   });
 }
-async function applyRuntimeChannelsOnce(session, mod, cfg, cacheOpts = null) {
+function buildChannelProbeCheck(id, mg) {
+  const c = [];
+  if (mg && /^[A-Za-z_$][\w$]*$/.test(mg)) c.push(`w.${mg}||g.${mg}`);
+  if (id === 'projectPartitions') c.push('d?.getElementById?.("ag-prism-project-partitions-css")||d?.getElementById?.("ag-prism-partitions-css")');
+  else if (id === 'periodicPicker') c.push('w.__agPrismPeriodicStub||g.__agPrismPeriodicStub');
+  return c.length ? `Boolean(${c.join('||')})` : 'true';
+}
+async function evalBatchProbe(session, checks) {
+  if (!checks.length) return null;
+  const b = checks.map(([i, m]) => `${JSON.stringify(String(i))}:${buildChannelProbeCheck(i, m)}`).join(',');
+  const p = await session.evaluate(`(()=>{const w=typeof window!=="undefined"?window:{},g=typeof globalThis!=="undefined"?globalThis:{},d=typeof document!=="undefined"?document:null;return{__probe:true,active:{${b}}};})()`).catch(() => null);
+  return p && p.__probe === true && p.active && typeof p.active === 'object' ? p.active : null;
+}
+async function applyRuntimeChannelsOnce(session, mod, cfg, cacheOpts = null, extraChecks = null) {
+  const disabled = [];
   for (const item of buildRuntimeChannelBundleMap(mod, cfg, cacheOpts)) {
     if (item.expr) await session.evaluate(item.expr).catch(() => {});
-    else if (!item.enabled && item.removeExpr) await session.evaluate(item.removeExpr).catch(() => {});
+    else if (!item.enabled && item.removeExpr) disabled.push(item);
   }
+  const checks = disabled.map((it) => [it.id, it.mountGlobal]);
+  if (Array.isArray(extraChecks)) for (const x of extraChecks) checks.push(x);
+  const active = await evalBatchProbe(session, checks);
+  for (const item of disabled) if (!active || active[item.id] === true) await session.evaluate(item.removeExpr).catch(() => {});
+  return active;
 }
-async function evalRuntimeChannelsOnEntry(entry, items) {
+async function evalRuntimeChannelsOnEntry(entry, items, probe = null) {
   for (const item of items) {
     if (item.expr && item.enabled) {
       const res = await entry.session.evaluate(item.expr).catch(() => null);
       if (res && res.ok) entry[item.mountedKey] = !res.skippedByLiveCfg;
-    } else if (!item.enabled && (entry[item.scriptKey] || entry[item.mountedKey])) {
-      if (item.removeExpr) await entry.session.evaluate(item.removeExpr).catch(() => {});
-      entry[item.mountedKey] = false;
+    } else if (!item.enabled && (entry[item.scriptKey] || entry[item.mountedKey] || (probe && (!probe.ok || probe.active[item.id] === true)))) {
+      const rm = item.removeExpr ? await entry.session.evaluate(item.removeExpr).catch(() => null) : { ok: true };
+      if (rm) entry[item.mountedKey] = false;
     }
   }
 }
 async function syncEntryNewDocScript(entry, prop, source) {
   if (entry[prop]) {
-    await entry.session.send('Page.removeScriptToEvaluateOnNewDocument', { identifier: entry[prop] }).catch(() => {});
-    entry[prop] = null;
+    const rmOk = await entry.session.send('Page.removeScriptToEvaluateOnNewDocument', { identifier: entry[prop] }).then(() => true, () => false);
+    if (!rmOk && !source) return entry[prop];
+    if (rmOk) entry[prop] = null;
   }
   if (!source) return null;
   const add = await entry.session.send('Page.addScriptToEvaluateOnNewDocument', { source }).catch(() => null);
-  entry[prop] = add && add.identifier ? add.identifier : null;
+  if (add && add.identifier) entry[prop] = add.identifier;
   return entry[prop];
 }
 async function syncRuntimeChannelScriptsOnEntry(entry, items) {
@@ -170,7 +191,7 @@ async function syncInlineDiffOnEntry(entry, expr, hash, removeExpr, { skipIfFres
   }
 }
 const isInlineDiffEnabledForConfig = (cfg) => cfg?.inlineDiffModule !== 'off' && cfg?.inlineDiffModule !== false;
-const WATCH = process.argv.includes('--watch'), LOG_FILE = path.join(__dirname, 'watch.log'), BUNDLE_CACHE_PATH = path.join(__dirname, '.bundle-cache.json'), PERIODIC_PICKER_CACHE_OPTS = Object.freeze({ cachePath: BUNDLE_CACHE_PATH });
+const WATCH = process.argv.includes('--watch'), LOG_FILE = path.join(__dirname, 'watch.log'), NO_REPO_CACHE = !!process?.env?.NODE_TEST_CONTEXT || !!fs?.existsSync?.(path.join(__dirname, '.git')), PERIODIC_PICKER_CACHE_OPTS = Object.freeze(NO_REPO_CACHE ? { noDiskCache: true } : { cachePath: path.join(__dirname, '.bundle-cache.json') });
 
 const SECRET_TOKEN_RE =
   /(sk-[A-Za-z0-9_\-]{6,}|AIza[A-Za-z0-9_\-]{12,}|xai-[A-Za-z0-9_\-]{8,}|ghp_[A-Za-z0-9]{12,}|github_pat_[A-Za-z0-9_]{12,}|Bearer\s+[A-Za-z0-9._\-]{8,})/gi;
@@ -1192,6 +1213,7 @@ module.exports = {
   watch,
   updateConfigBatch,
   updateConfigSetting,
+  _applyRuntimeChannelsOnce: applyRuntimeChannelsOnce,
   _createFastConfigRefreshBroadcaster: createFastConfigRefreshBroadcaster,
 };
 

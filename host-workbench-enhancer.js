@@ -229,6 +229,7 @@ function createHostEnhancerController(options = {}) {
   const togA = (e, k, on) => { if (on) setA(e, k, '1'); else clrA(e, k); };
   const clrT = (tid) => { if (tid) { clearTimeout(tid); nonDiffAnimTimers.delete(tid); } return 0; };
   const stats = { postMessageCount: 0, themeSampleCount: 0, foldedCodeBlocks: 0, jumpCount: 0, foldedStepsLastRun: 0, scrollGlideCount: 0, healedScrollFloors: 0 };
+  const _hs = (win?.__agPrismHostStyleIndex || G.__agPrismHostStyleIndex)?.create?.(doc), _sm = (win?.__agPrismSidebarMotion || G.__agPrismSidebarMotion)?.create?.(doc, win, getConfig);
   const getStrings = () => resolveLocalePack(getLang());
   const SIDEBAR_MORE_FB = { sidebarMoreLabel: { vi: "Thêm", en: 'More' }, sidebarLessLabel: { vi: "Thu gọn", en: 'Less' } };
   function getUiText(key, fallback) {
@@ -1458,12 +1459,13 @@ const rawRoots = hasFlags && Array.isArray(flags.dirtyAddedRoots) ? flags.dirtyA
 const activeConv = hasFlags && flags.activeConv && flags.activeConv.isConnected !== false ? flags.activeConv : null;
 const scanScopes = isFull || langChanged ? null : rawRoots.length ? rawRoots : activeConv ? [activeConv] : null;
 if (isFull || flags.c || flags.l || flags.r || flags.s) syncCascadeChange(true);
+try { _hs?.sync?.(); } catch {}
 if (isFull || flags.t || flags.r || flags.l) syncSidecarThemeBridge(false);
-      if (isFull || flags.c || flags.l || flags.b || flags.r || flags.t || langChanged) {
-        syncCodeBlocks(scanScopes, activeConv);
-        syncNavRails();
-        syncAutoScrollFloorGuard();
-      }
+if (isFull || flags.c || flags.l || flags.b || flags.r || flags.t || langChanged) {
+syncCodeBlocks(scanScopes, activeConv);
+syncNavRails();
+syncAutoScrollFloorGuard();
+}
 if (isFull || flags.o || flags.c || flags.l || flags.b || flags.r || flags.t || langChanged) syncSubagentRunningAmbient(Boolean(isFull || flags.o), flags?.o ? null : scanScopes);
 if (isFull || flags.s || flags.r || flags.t || langChanged) syncSidebarOverflowTools();
 if (isFull || flags.o || flags.c || flags.b || flags.r) syncPermissionsMenuState();
@@ -1494,6 +1496,7 @@ refreshOutlineLocaleTexts();
       if (typeof win?.cancelAnimationFrame === 'function') for (const rid of ovSecAnimRafs) try { win.cancelAnimationFrame(rid); } catch {}
       ovSecAnimRafs.clear();
       try { win?.__agPrismInlineDiff?.unbindHooks?.(); } catch {}
+      try { _hs?.destroy?.(); _sm?.destroy?.(); } catch {}
       if (win?.removeEventListener) try { win.removeEventListener('click', onDocClickCapture, true); win.removeEventListener('keydown', onWinKeyDown); } catch {}
       pruneUnsubs(iframeUnsubscribers, true, boundIframes);
       pruneUnsubs(floorUnsubs, true, boundFloorEls);

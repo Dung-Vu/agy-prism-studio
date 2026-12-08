@@ -23,7 +23,7 @@
 
 - **4 giao diện Sáng / Tối**: Obsidian Dark, Warm Charcoal, Daylight Crystal và Warm Alabaster, tự động theo chế độ sáng/tối của Antigravity.
 - **Song ngữ Việt – Anh (`vi + en`)**: Giao diện cài đặt và bảng điều khiển AGY Prism Studio hỗ trợ tiếng Việt (mặc định) và tiếng Anh.
-- **Kiến trúc 15 kênh nạp theo nhu cầu (`Ch2–Ch3`, `Ch6–Ch18`)**: Tính năng tắt tiêu tốn `0 B` (không biên dịch, không nạp, không chiếm RAM), gồm:
+- **Kiến trúc 18 kênh nạp theo nhu cầu (`Ch2–Ch3`, `Ch6–Ch18`, `Ch24–Ch26`)**: Tính năng tắt tiêu tốn `0 B` (không biên dịch, không nạp, không chiếm RAM), gồm:
   - Omni File Viewer & trình duyệt cạnh (`Ch2`)
   - Chat Mode / Sidebar Studio (`Ch3`)
   - Xem Inline Diff trực tiếp trong hội thoại (`Ch6`)
@@ -32,7 +32,8 @@
   - Bảng điều khiển Cài đặt (`Ch9`)
   - Linh vật pixel (`Ch10`) & Gợi ý prompt (`Ch11`)
   - Bảng tổng quan Home Studio (`Ch12`), Ống ngữ cảnh 512K & Quota 5h/tuần (`Ch13`)
-  - Thanh trượt mức suy luận (`Ch14`), Nâng cấp bàn làm việc (`Ch15`), Menu chuột phải `/btw` (`Ch16`), Phân vùng dự án 3 cấp (`Ch17`) và Bộ hiệu ứng Matrix Ripple / Horizon Glow (`Ch18`).
+  - Thanh trượt mức suy luận (`Ch14`), Nâng cấp bàn làm việc & cắt thanh cuộn nổi (`Ch15`), Menu chuột phải `/btw` (`Ch16`), Phân vùng dự án 3 cấp (`Ch17`), Bộ hiệu ứng Matrix Ripple / Horizon Glow (`Ch18`)
+  - Bảo vệ ngữ cảnh & Tự động thu gọn phiên (`Ch24`), Lưu nháp ô nhập cục bộ theo phiên (`Ch25`) và Tăng tốc hiệu năng Host / Giải mã ảnh bất đồng bộ không phá hủy (`Ch26`).
 - **Tối ưu hiệu năng & bảo mật cục bộ**: 0 dependency npm chạy thực tế, không chỉnh sửa `app.asar` hay cơ sở dữ liệu `.db` của Antigravity, HTTP cục bộ chỉ mở trên `127.0.0.1`.
 
 ---
@@ -94,7 +95,7 @@ agy-prism-studio/
 ├── style.css / ui-runtime.js / settings-panel.js / i18n-*.js
 ├── src/                        # Lõi phân lớp: utils / config / cdp / compat / compiler / channels / runtime / platform / security / daemon
 ├── sidecars/daemon/            # Daemon nền (lưu trữ hội thoại, gomemlimit, redact)
-├── vendor/                     # Các mô-đun kênh tính năng nạp theo nhu cầu (15 kênh: Ch2–Ch3, Ch6–Ch18)
+├── vendor/                     # Các mô-đun kênh tính năng nạp theo nhu cầu (18 kênh: Ch2–Ch3, Ch6–Ch18, Ch24–Ch26)
 ├── installer/                  # Mã nguồn trình cài & watcher native cho Windows (C#) và macOS (Swift)
 ├── scripts/                    # Công cụ build, đồng bộ phiên bản, chạy test & đo hiệu năng
 ├── tools/install-plugin.cjs    # Trình cài đặt & đồng bộ plugin bằng Node CLI

@@ -17,6 +17,9 @@ import {
   checkActiveHostIdleState,
   resolveCdpQuitTarget,
   scheduleOfflineArchiveTask,
+  scheduleOfflineArchiveTaskAndAwaitClaim,
+  tryClaimArchiveInFlight,
+  resolveValidatedArchiveBatch,
   handleStorageAction,
 } from './storage-guard-actions.mjs';
 import serviceLocale from '../utils/service-locale.cjs';
@@ -47,14 +50,10 @@ export async function handleRestoreArchiveAction(upd, rawInput = {}, _testOverri
     if (rawInput?.confirm !== true) {
       return { ok: false, action: 'restore-archive', error: 'confirmation_required', batches };
     }
-    const diskActiveLock =
-      typeof arch.inspectActiveArchiveTask === 'function'
-        ? arch.inspectActiveArchiveTask(archiveDir, _testOverrides?.activeLockCheckOpts || _testOverrides || {})
-        : { active: false };
-    if (upd._archiveActionInFlight || diskActiveLock.active || (!_testOverrides && upd._archiveScheduledAt > 0 && Date.now() - upd._archiveScheduledAt < 15000)) {
-      return { ok: false, action: 'restore-archive', code: 'ARCHIVE_IN_PROGRESS', error: getStorageMessage('archiveInProgress', reqLang), batches };
+    const lockClaim = tryClaimArchiveInFlight(upd, arch, archiveDir, reqLang, _testOverrides);
+    if (!lockClaim.claimed) {
+      return { ...lockClaim.errorResult, action: 'restore-archive', batches };
     }
-    upd._archiveActionInFlight = true;
     try {
       const siblingProbe = typeof _testOverrides?.inspectExternalSiblingHosts === 'function'
         ? _testOverrides.inspectExternalSiblingHosts()
@@ -76,35 +75,11 @@ export async function handleRestoreArchiveAction(upd, rawInput = {}, _testOverri
           };
         }
       }
-      if (batches.length === 0) {
-        return { ok: false, action: 'restore-archive', code: 'NO_BATCH', error: getStorageMessage('noArchiveBatch', reqLang), batches: [] };
+      const batchRes = resolveValidatedArchiveBatch(arch, batches, rawInput, { reqLang, requireNonEmpty: true });
+      if (!batchRes.ok) {
+        return { ...batchRes.errorResult, action: 'restore-archive' };
       }
-      const rawBatch =
-        typeof rawInput?.batchName === 'string' && rawInput.batchName.trim()
-          ? rawInput.batchName.trim()
-          : typeof rawInput?.batch === 'string' && rawInput.batch.trim()
-            ? rawInput.batch.trim()
-            : 'latest';
-      let batchName = 'latest';
-      try {
-        batchName = arch.validateBatchSelector(rawBatch);
-      } catch (err) {
-        return {
-          ok: false,
-          action: 'restore-archive',
-          code: 'INVALID_BATCH',
-          error: sanitizeSecretText(err?.message || 'invalid_batch'),
-          batches,
-        };
-      }
-      const matchedBatch =
-        batchName === 'latest'
-          ? batches[0] || null
-          : batches.find((b) => b.batchName === batchName) || null;
-      if (!matchedBatch) {
-        return { ok: false, action: 'restore-archive', code: 'BATCH_NOT_FOUND', error: 'batch_not_found', batches };
-      }
-      const resolvedBatchName = matchedBatch.batchName;
+      const resolvedBatchName = batchRes.batch.batchName;
       const cdp = upd.getCdp();
       let host = null;
       if (typeof _testOverrides?.detectHost === 'function') {
@@ -113,7 +88,7 @@ export async function handleRestoreArchiveAction(upd, rawInput = {}, _testOverri
         try { host = await cdp.detectRunningAntigravityHost(); } catch {}
       }
       const cdpTarget = resolveCdpQuitTarget(upd, _testOverrides);
-      const spawnRes = scheduleOfflineArchiveTask(
+      const spawnRes = await scheduleOfflineArchiveTaskAndAwaitClaim(
         upd,
         arch,
         {
@@ -127,6 +102,7 @@ export async function handleRestoreArchiveAction(upd, rawInput = {}, _testOverri
           exePath: host?.exePath || '',
           gracefulQuit: true,
           relaunch: true,
+          includeBrain: rawInput?.includeBrain !== false,
           batchName: resolvedBatchName,
           settleMs: 4000,
           lang: reqLang,
@@ -267,8 +243,56 @@ export async function resolveStorageGuardLanguage(upd, targetEntry, cfg = null, 
   return normalizeLang(sysLocale, 'en');
 }
 
+export function isStorageGuardDisabled(upd, _testOverrides = null) {
+  if (_testOverrides?.storageGuard !== undefined) {
+    return _testOverrides.storageGuard === 'off' || _testOverrides.storageGuard === false;
+  }
+  if (_testOverrides?.config?.storageGuard !== undefined) {
+    return _testOverrides.config.storageGuard === 'off' || _testOverrides.config.storageGuard === false;
+  }
+  try {
+    const cfg = upd?.getCdp?.()?.readConfig?.();
+    return cfg?.storageGuard === 'off' || cfg?.storageGuard === false;
+  } catch {
+    return false;
+  }
+}
+
+export async function dismissStorageGuardBanners(target) {
+  if (!target) return 0;
+  if (typeof target === 'object' && !Array.isArray(target) && !(target instanceof Map)) {
+    target._storageGuardEpoch = Number(target._storageGuardEpoch || 0) + 1;
+    if (Object.prototype.hasOwnProperty.call(target, '_storageGuardBannerShownAt')) {
+      target._storageGuardBannerShownAt = 0;
+    }
+  }
+  let entries;
+  if (typeof target.getSessions === 'function') entries = [...target.getSessions().values()];
+  else if (target instanceof Map) entries = [...target.values()];
+  else if (typeof target[Symbol.iterator] === 'function') entries = [...target];
+  else return 0;
+  const active = entries.filter((entry) => entry && entry.session && !entry.session.closed);
+  if (active.length === 0) return 0;
+  const { buildStorageGuardDismissExpression } = await import('../../sidecars/daemon/storage-guard-ui.mjs');
+  const dismissExpr = buildStorageGuardDismissExpression();
+  await Promise.allSettled(
+    active.map((entry) => {
+      if (typeof entry.session.evaluate === 'function') {
+        return entry.session.evaluate(dismissExpr).catch(() => {});
+      }
+      if (typeof entry.session.send === 'function') {
+        return entry.session.send('Runtime.evaluate', { expression: dismissExpr, returnByValue: false, awaitPromise: false }, 2000).catch(() => {});
+      }
+      return Promise.resolve();
+    })
+  );
+  return active.length;
+}
+
 export async function checkStorageGuardAndNotify(upd, _testOverrides = null) {
   if (!upd.isRunning() && !_testOverrides) return { shown: false, reason: 'not-running' };
+  if (isStorageGuardDisabled(upd, _testOverrides)) return { shown: false, reason: 'disabled' };
+  const epoch = Number(upd?._storageGuardEpoch || 0);
   const now = Number.isFinite(_testOverrides?.now) ? _testOverrides.now : Date.now();
   const state = readStorageGuardState(upd);
   if (state.snoozeUntilMs > now) {
@@ -293,7 +317,8 @@ export async function checkStorageGuardAndNotify(upd, _testOverrides = null) {
   const arch = await ensureConversationArchive();
   const hasArchivableSubagents = Number(health.archivableSubagentCount || 0) > 0;
   const hasHighLsMemory = Number(health.lsMemoryMb || 0) >= arch.WARN_LS_MEMORY_MB;
-  if (!hasArchivableSubagents && !hasHighLsMemory) {
+  const hasPressureWarning = Number(health.memoryPressureLevel || 0) >= 1;
+  if (!hasArchivableSubagents && !hasHighLsMemory && !hasPressureWarning) {
     return { shown: false, reason: 'nothing-archivable', health };
   }
 
@@ -359,9 +384,15 @@ export async function checkStorageGuardAndNotify(upd, _testOverrides = null) {
     },
   });
 
+  if (isStorageGuardDisabled(upd, _testOverrides) || Number(upd?._storageGuardEpoch || 0) !== epoch) {
+    return { shown: false, reason: 'disabled' };
+  }
   const evalRes = await targetEntry.session
     .send('Runtime.evaluate', { expression: expr, returnByValue: true }, 4000)
     .catch(() => null);
+  if (isStorageGuardDisabled(upd, _testOverrides) || Number(upd?._storageGuardEpoch || 0) !== epoch) {
+    return { shown: false, reason: 'disabled' };
+  }
   const mounted = Boolean(evalRes?.result?.value?.mounted);
   if (mounted) {
     upd._storageGuardBannerShownAt = now;

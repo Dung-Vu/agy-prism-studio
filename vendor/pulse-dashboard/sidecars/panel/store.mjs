@@ -5,7 +5,7 @@ import { BackgroundStatistics } from './background-statistics.mjs';
 import { dirname, join } from 'node:path';
 import { collectionFailure } from './collection-state.mjs';
 import { createHash } from 'node:crypto';
-import { quotaAccountHash, quotaContextKey } from '../../../../src/daemon/quota-guard.mjs';
+import { quotaAccountHash, quotaContextKey, runWithQuotaAccountContext } from '../../../../src/daemon/quota-guard.mjs';
 import { AntigravityClient } from './client.mjs';
 import { quotaMetrics, trajectoryMetrics } from './metrics.mjs';
 import { SessionHistory, usableMetrics, reconcileMetrics, safeMetrics } from './history.mjs';
@@ -182,7 +182,19 @@ export class MetricsStore {
   storageScope(identity = this.identity) { return identity || LOCAL_SCOPE; }
   quota = null;
   quotaAt = 0;
+  quotaDegraded = false;
+  quotaDegradedCount = 0;
+  quotaDegradedRetryAfter = 0;
+  quotaStaleReason = null;
+  lastResetRefreshAttemptAt = 0;
+  quotaFailureCount = 0;
+  quotaRetryAfter = 0;
+  quotaLastError = null;
+  quotaPrimaryFailureCount = 0;
+  quotaPrimaryRetryAfter = 0;
+  quotaPrimaryLastError = null;
   quotaPending = null;
+  summariesPending = null;
   identity = null;
   serverPid = null;
   summaries = [];
@@ -239,12 +251,82 @@ export class MetricsStore {
 
   async refreshQuota(force = false) {
     if (!this.owned()) throw new Error('Backend reconnected, waiting for refresh');
-    if (!force && this.quota && Date.now() - this.quotaAt < 60000) return;
+    const now = Date.now();
+    const parseResetMs = (w) => {
+      const ms = typeof w?.resetAt === 'string' ? Date.parse(w.resetAt) : NaN;
+      return Number.isFinite(ms) ? ms : NaN;
+    };
+    const resetDue =
+      now - (this.lastResetRefreshAttemptAt || 0) >= 60000 &&
+      Array.isArray(this.quota) &&
+      this.quota.some((g) => ['5h', 'weekly'].some((k) => {
+        const w = g?.windows?.[k];
+        if (!w || w.available === false || w.disabled === true) return false;
+        const ms = parseResetMs(w);
+        return Number.isFinite(ms) && ms <= now && this.quotaAt < ms;
+      }));
+    const applyLiveExpiry = (groups) => {
+      if (!Array.isArray(groups)) return groups;
+      let changed = false;
+      const next = groups.map((g) => {
+        if (!g?.windows) return g;
+        let gChanged = false;
+        const nextWin = { ...g.windows };
+        for (const k of ['5h', 'weekly']) {
+          const w = nextWin[k];
+          if (!w || w.available === false || w.disabled === true || w.expired) continue;
+          const ms = parseResetMs(w);
+          if (Number.isFinite(ms) && ms <= now) {
+            nextWin[k] = { ...w, expired: true };
+            gChanged = true;
+          }
+        }
+        if (!gChanged) return g;
+        changed = true;
+        return { ...g, windows: nextWin };
+      });
+      return changed ? next : groups;
+    };
+    if (!force && this.quotaDegraded && now < this.quotaDegradedRetryAfter) {
+      if (this.quota) this.quota = applyLiveExpiry(this.quota);
+      return;
+    }
+    if (!force && now < this.quotaPrimaryRetryAfter) {
+      if (this.quota) {
+        this.quota = applyLiveExpiry(this.quota);
+        return;
+      }
+      if (this.quotaPrimaryLastError) throw this.quotaPrimaryLastError;
+    }
+    if (!force && !resetDue && !this.quotaDegraded && this.quota && now - this.quotaAt < 60000) {
+      this.quota = applyLiveExpiry(this.quota);
+      return;
+    }
+    if (!force && now < this.quotaRetryAfter) {
+      if (this.quota) this.quota = applyLiveExpiry(this.quota);
+      throw (this.quotaLastError || new Error('GetUserStatus temporarily unavailable'));
+    }
     if (this.quotaPending) return this.quotaPending;
+    if (resetDue) this.lastResetRefreshAttemptAt = now;
+    const forceUpstreamQuota = Boolean(force || resetDue || this.quotaDegraded || !this.quotaAt || (now - this.quotaAt >= 60000));
     let epoch = this.epoch;
     this.quotaPending = (async () => {
-      const user = await this.client.call('GetUserStatus');
+      let user;
+      try {
+        user = await this.client.call('GetUserStatus');
+      } catch (err) {
+        if (!this.owned() || epoch !== this.epoch) throw new Error('Backend reconnected, waiting for refresh');
+        this.quotaFailureCount = Math.min((this.quotaFailureCount || 0) + 1, 5);
+        const cooldownMs = Math.min(60000, 5000 * (2 ** (this.quotaFailureCount - 1)));
+        this.quotaRetryAfter = Date.now() + cooldownMs;
+        this.quotaLastError = err;
+        if (this.quota) this.quota = applyLiveExpiry(this.quota);
+        throw err;
+      }
       if (!this.owned() || epoch !== this.epoch) throw new Error('Backend reconnected, waiting for refresh');
+      this.quotaFailureCount = 0;
+      this.quotaRetryAfter = 0;
+      this.quotaLastError = null;
       const identity = quotaAccountHash(user.userStatus?.email);
       if (identity !== this.identity) {
         epoch = ++this.epoch;
@@ -254,9 +336,21 @@ export class MetricsStore {
         this.client.resetTrajectories?.();
         this.quota = null;
         this.quotaAt = 0;
+        this.quotaDegraded = false;
+        this.quotaDegradedCount = 0;
+        this.quotaDegradedRetryAfter = 0;
+        this.quotaStaleReason = null;
+        this.lastResetRefreshAttemptAt = 0;
+        this.quotaFailureCount = 0;
+        this.quotaRetryAfter = 0;
+        this.quotaLastError = null;
+        this.quotaPrimaryFailureCount = 0;
+        this.quotaPrimaryRetryAfter = 0;
+        this.quotaPrimaryLastError = null;
         this.sessions.clear();
         this.summaries = [];
         this.summariesAt = 0;
+        this.summariesPending = null;
         this.clearUsagePersistenceErrors();
       }
       this.identity = identity;
@@ -264,7 +358,11 @@ export class MetricsStore {
       let primaryQuota = null;
       let quotaErr = null;
       try {
-        const response = await this.client.call('RetrieveUserQuotaSummary', force ? { forceRefresh: true } : {});
+        const scopeKey = this.quotaScopeKey || this.client?.server?.scopeKey || 'local';
+        const response = await runWithQuotaAccountContext(
+          { accountHash: identity || null, scopeKey },
+          () => this.client.call('RetrieveUserQuotaSummary', forceUpstreamQuota ? { forceRefresh: true } : {})
+        );
         if (!this.owned() || epoch !== this.epoch || identity !== this.identity) throw new Error('Backend reconnected, waiting for refresh');
         fetchedAt = response?.fetchedAt ?? Date.now();
         primaryQuota = quotaMetrics(response);
@@ -278,66 +376,109 @@ export class MetricsStore {
       if (!hasUsablePool(primaryQuota)) {
         const fallbackQuota = fallbackQuotaFromUserStatus(user);
         if (hasUsablePool(fallbackQuota)) {
+          const ts = Date.now();
           this.quota = fallbackQuota;
-          this.quotaAt = Date.now();
+          this.quotaAt = ts;
+          this.quotaDegraded = true;
+          this.quotaDegradedCount = Math.min((this.quotaDegradedCount || 0) + 1, 5);
+          this.quotaDegradedRetryAfter = ts + Math.min(60000, 5000 * (2 ** (this.quotaDegradedCount - 1)));
+          this.quotaStaleReason = quotaErr ? String(quotaErr.message || quotaErr) : 'quota_fallback';
           return;
         }
-        if (quotaErr) throw quotaErr;
+        const primaryBackoffs = [5000, 15000, 30000, 60000];
+        this.quotaPrimaryFailureCount = Math.min((this.quotaPrimaryFailureCount || 0) + 1, 4);
+        const backoffMs = primaryBackoffs[this.quotaPrimaryFailureCount - 1] ?? 60000;
+        this.quotaPrimaryRetryAfter = Date.now() + backoffMs;
+        this.quotaPrimaryLastError = quotaErr || new Error('empty_quota_groups');
+        if (quotaErr) {
+          if (this.quota) {
+            this.quotaDegraded = true;
+            this.quotaStaleReason = String(quotaErr.message || quotaErr);
+          }
+          throw quotaErr;
+        }
+        if (!hasUsablePool(this.quota)) {
+          this.quota = Array.isArray(primaryQuota) ? primaryQuota : [];
+          this.quotaAt = 0;
+        }
+        this.quotaDegraded = true;
+        this.quotaStaleReason = 'empty_quota_groups';
+        return;
       }
-      this.quota = Array.isArray(primaryQuota) ? primaryQuota : [];
+      this.quotaDegraded = false;
+      this.quotaDegradedCount = 0;
+      this.quotaDegradedRetryAfter = 0;
+      this.quotaStaleReason = null;
+      this.quotaPrimaryFailureCount = 0;
+      this.quotaPrimaryRetryAfter = 0;
+      this.quotaPrimaryLastError = null;
+      this.quota = primaryQuota;
       this.quotaAt = fetchedAt ?? Date.now();
     })().finally(() => { this.quotaPending = null; });
     return this.quotaPending;
   }
 
+  _isRemoteScope() {
+    return /^(?:ssh|remote|wsl|dev-container):/i.test(String(this.quotaScopeKey || this.client?.server?.scopeKey || ''));
+  }
+
   async listConversations(force = false) {
     if (!this.owned()) throw new Error('Backend reconnected, waiting for refresh');
-    if (!force && Date.now() - this.summariesAt < 12000) return this.summaries;
+    const isRemote = this._isRemoteScope();
+    if (!force && Date.now() - this.summariesAt < (isRemote ? 60000 : 12000)) return this.summaries;
+    if (this.summariesPending) return this.summariesPending;
     const scope = this.identity, epoch = this.epoch;
-    const response = await this.client.call('GetAllCascadeTrajectories', { excludeSubtrajectories: false });
-    if (!this.owned() || scope !== this.identity || epoch !== this.epoch) throw new Error('Backend reconnected, waiting for refresh');
-    const toEpochMs = (t) => {
-      if (t === undefined || t === null || t === '') return 0;
-      if (typeof t === 'bigint' || typeof t === 'number') {
-        const n = Number(t);
-        if (!Number.isFinite(n) || n <= 0) return 0;
-        return n > 1e11 ? n : n * 1000;
-      }
-      if (typeof t === 'string') return Date.parse(t) || 0;
-      if (typeof t === 'object' && t.seconds !== undefined) {
-        const s = Number(t.seconds || 0);
-        return Number.isFinite(s) && s > 0 ? s * 1000 : 0;
-      }
-      return 0;
-    };
-    this.summaries = Object.entries(response.trajectorySummaries || {})
-      .map(([id, value]) => {
-        const meta = value?.trajectoryMetadata || {};
-        const subagent = Boolean(meta.parentConversationId) || Number(meta.nestingDepth || 0) > 0;
-        const modMs = toEpochMs(value?.lastModifiedTime);
-        const modIso = typeof value?.lastModifiedTime === 'string'
-          ? value.lastModifiedTime
-          : (modMs > 0 ? new Date(modMs).toISOString() : null);
-        return {
-          id,
-          title: value?.summary || 'Untitled session',
-          modifiedAt: modIso || value?.lastModifiedTime,
-          lastModifiedTime: value?.lastModifiedTime,
-          createdTime: value?.createdTime,
-          status: value?.status,
-          stepCount: value?.stepCount,
-          lastUserInputStepIndex: value?.lastUserInputStepIndex,
-          trajectoryMetadata: meta,
-          subagent,
-          parentConversationId: meta.parentConversationId || null,
-          rootConversationId: meta.rootConversationId || null,
-          workspace: extractWorkspaceName(value),
-          _sortMs: toEpochMs(value?.lastModifiedTime),
-        };
-      })
-      .sort((a, b) => b._sortMs - a._sortMs);
-    this.summariesAt = Date.now();
-    return this.summaries;
+    const p = (async () => {
+      const response = await this.client.call('GetAllCascadeTrajectories', {
+        excludeSubtrajectories: isRemote,
+        ...(isRemote ? { remote: true } : {}),
+      });
+      if (!this.owned() || scope !== this.identity || epoch !== this.epoch) throw new Error('Backend reconnected, waiting for refresh');
+      const toEpochMs = (t) => {
+        if (t === undefined || t === null || t === '') return 0;
+        if (typeof t === 'bigint' || typeof t === 'number') {
+          const n = Number(t);
+          if (!Number.isFinite(n) || n <= 0) return 0;
+          return n > 1e11 ? n : n * 1000;
+        }
+        if (typeof t === 'string') return Date.parse(t) || 0;
+        if (typeof t === 'object' && t.seconds !== undefined) {
+          const s = Number(t.seconds || 0);
+          return Number.isFinite(s) && s > 0 ? s * 1000 : 0;
+        }
+        return 0;
+      };
+      this.summaries = Object.entries(response.trajectorySummaries || {})
+        .map(([id, value]) => {
+          const meta = value?.trajectoryMetadata || {};
+          const subagent = Boolean(meta.parentConversationId) || Number(meta.nestingDepth || 0) > 0;
+          const modMs = toEpochMs(value?.lastModifiedTime);
+          const modIso = typeof value?.lastModifiedTime === 'string'
+            ? value.lastModifiedTime
+            : (modMs > 0 ? new Date(modMs).toISOString() : null);
+          return {
+            id,
+            title: value?.summary || 'Untitled session',
+            modifiedAt: modIso || value?.lastModifiedTime,
+            lastModifiedTime: value?.lastModifiedTime,
+            createdTime: value?.createdTime,
+            status: value?.status,
+            stepCount: value?.stepCount,
+            lastUserInputStepIndex: value?.lastUserInputStepIndex,
+            trajectoryMetadata: meta,
+            subagent,
+            parentConversationId: meta.parentConversationId || null,
+            rootConversationId: meta.rootConversationId || null,
+            workspace: extractWorkspaceName(value),
+            _sortMs: toEpochMs(value?.lastModifiedTime),
+          };
+        })
+        .sort((a, b) => b._sortMs - a._sortMs);
+      this.summariesAt = Date.now();
+      return this.summaries;
+    })();
+    this.summariesPending = p;
+    try { return await p; } finally { if (this.summariesPending === p) this.summariesPending = null; }
   }
 
   async acceptBackground(scope, id, result, { database, revision, isCurrent }) {
@@ -418,7 +559,7 @@ export class MetricsStore {
       entry = this.sessions.get(id);
       if (entry?.pending) return entry.pending;
     }
-    if (!force && !freshContext && entry?.data && Date.now() - entry.updatedAt < 4500) return entry.data;
+    if (!force && !freshContext && entry?.data && ((!this._isRemoteScope() && Date.now() - entry.updatedAt < 4500) || (this._isRemoteScope() && Date.now() - entry.updatedAt < 15000))) return entry.data;
     entry ||= {};
     this.sessions.delete(id);
     this.sessions.set(id, entry);
@@ -529,10 +670,21 @@ export class MetricsStore {
         this.transcripts?.reset();
         this.quota = null;
         this.quotaAt = 0;
+        this.quotaDegraded = false;
+        this.quotaDegradedCount = 0;
+        this.quotaDegradedRetryAfter = 0;
+        this.quotaStaleReason = null;
+        this.quotaFailureCount = 0;
+        this.quotaRetryAfter = 0;
+        this.quotaLastError = null;
+        this.quotaPrimaryFailureCount = 0;
+        this.quotaPrimaryRetryAfter = 0;
+        this.quotaPrimaryLastError = null;
         this.sessions.clear();
         this.identity = null;
         this.summaries = [];
         this.summariesAt = 0;
+        this.summariesPending = null;
         this.serverPid = server.pid;
         this.clearUsagePersistenceErrors();
       }
@@ -574,9 +726,15 @@ export class MetricsStore {
         collection = { ...entry?.collection, ...this.background?.state(conversationId.toLowerCase()), freshness: usableMetrics(speed) ? 'saved' : 'unavailable', lastSuccessAt: entry.lastSuccessAt || null };
       }
     }
+    if (this.quotaDegraded && connection === 'live') {
+      connection = 'degraded';
+    }
+    const stale = Boolean(this.quotaDegraded || connection !== 'live');
     return {
       connection,
       error,
+      stale,
+      ...(this.quotaStaleReason && error == null ? { quotaError: this.quotaStaleReason } : {}),
       sessionError,
       collection,
       serverTime: new Date().toISOString(),
@@ -592,6 +750,16 @@ export class MetricsStore {
 
   dispose() {
     this.disposed = true;
+    this.quotaDegraded = false;
+    this.quotaDegradedCount = 0;
+    this.quotaDegradedRetryAfter = 0;
+    this.quotaStaleReason = null;
+    this.quotaFailureCount = 0;
+    this.quotaRetryAfter = 0;
+    this.quotaLastError = null;
+    this.quotaPrimaryFailureCount = 0;
+    this.quotaPrimaryRetryAfter = 0;
+    this.quotaPrimaryLastError = null;
     this.background?.dispose();
     this.delegated.dispose();
     this.transcripts?.reset();
@@ -599,6 +767,7 @@ export class MetricsStore {
     this.sessions.clear();
     this.summaries = [];
     this.summariesAt = 0;
+    this.summariesPending = null;
     this.epoch++;
   }
 }

@@ -166,6 +166,9 @@ export function isSpecEnabledForConfig(cdpMod, spec, cfg) {
 export function computeSpecCfgSig(spec, cfg, exprHash = '') {
   try {
     if (!spec) return '';
+    if (spec.id === 'contextGuard') {
+      return `${exprHash}:${cfg?.compactThreshold || '80'}`;
+    }
     if (spec.tracksSkippedNonHost) {
       return exprHash;
     }

@@ -378,7 +378,7 @@ test('Wave3 P1-6b & P2-7a: Channel 2~5 share .bundle-cache.json, detect same-len
     assert.equal(hitStats.compileUnifiedRuns, 0);
     assert.equal(hitStats.channelDiskHits, 7);
     assert.equal(hitStats.channelCompileRuns, 0);
-    assert.deepEqual(hitStats.channelHitsByName, { omni: 1, sidebar: 1, inlineDiff: 1, wallpaper: 0, periodicPicker: 1, settings: 1, mascot: 1, suggester: 0, homeStudio: 1, rippleEngine: 0, telemetry: 0, effortSlider: 0, workbenchEnhancer: 0, contextMenu: 0, projectPartitions: 0 });
+    assert.deepEqual(hitStats.channelHitsByName, { omni: 1, sidebar: 1, inlineDiff: 1, wallpaper: 0, periodicPicker: 1, settings: 1, mascot: 1, suggester: 0, homeStudio: 1, rippleEngine: 0, telemetry: 0, effortSlider: 0, workbenchEnhancer: 0, contextMenu: 0, projectPartitions: 0, contextGuard: 0, composerDrafts: 0, hostPerf: 0 });
     assert.ok(hitMs < coldMs, `Expected deferred channel cache hit (${hitMs.toFixed(1)}ms) faster than cold compile (${coldMs.toFixed(1)}ms)`);
 
     // 3) P2-7a: Repeated warm-base-hit config updates defer 676KB exprSha256 until actual flush

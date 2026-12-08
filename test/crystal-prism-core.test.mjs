@@ -327,21 +327,21 @@ test('crystal-prism-core & model-glyph-crystal honor accentTone (mono/cobalt/iri
     });
     const btn = globalThis.document.createElement('button');
     btn.setAttribute('aria-label', 'Antigravity Orchestrator');
-    ctl.syncModelGlyphOnButton(btn);
-    const glyph = btn.querySelector('.ag-cs-model-glyph');
-    assert.equal(glyph.getAttribute('data-mono'), '0');
-    assert.equal(glyph.children[0]?.children?.[0]?.getAttribute?.('fill'), '#669DF6', 'Default Orchestrator spark uses accent fill');
+    const info = ctl.syncModelGlyphOnButton(btn);
+    assert.equal(btn.querySelector('.ag-cs-model-glyph'), null, 'Legacy trigger glyph injection must stay retired');
+    assert.equal(info.brand, 'antigravity');
+    assert.equal(info.tier, 'auto');
+    assert.ok(ctl.buildBrandMarkSvg('antigravity', 13, 'auto', false).includes('fill="#669DF6"'), 'Default Orchestrator spark uses accent fill');
 
     htmlAttrs.set('data-ag-cs-accent', 'mono');
-    ctl.syncModelGlyphOnButton(btn);
-    assert.equal(glyph.getAttribute('data-mono'), '1');
-    assert.equal(glyph.children[0]?.children?.[0]?.getAttribute?.('fill'), 'currentColor', 'mono accent switches Orchestrator spark to monochrome currentColor');
+    assert.ok(ctl.buildBrandMarkSvg('antigravity', 13, 'auto', false).includes('fill="currentColor"'), 'mono accent switches Orchestrator spark to monochrome currentColor');
   } finally {
     globalThis.document = prevDoc;
   }
 });
 
 test('syncModelSelectorPanel mounts Orchestrator crystal bar when composerRestyle is false while keeping row glyphs gated', () => {
+  require('../src/runtime/orch-crystal-panel.js');
   const modelGlyphMod = require('../model-glyph-crystal.js');
   const prevDoc = globalThis.document;
   const htmlAttrs = new Map([
@@ -509,9 +509,9 @@ test('syncModelSelectorPanel mounts Orchestrator crystal bar when composerRestyl
       setAttrIfChanged: (el, k, v) => el.setAttribute(k, v),
     });
 
-    // When composerRestyle is enabled, both row glyph and crystal bar mount
+    // When composerRestyle is enabled, crystal bar mounts while retired panel row glyphs stay absent
     ctl.syncModelSelectorPanel({ isOrchestrator: true, tier: 'high' });
-    assert.ok(orchRow.querySelector('.ag-cs-panel-row-glyph'), 'Row glyph mounts when composerRestyle is true');
+    assert.equal(orchRow.querySelector('.ag-cs-panel-row-glyph'), null, 'Legacy panel row glyph must stay retired in 2.38.0+');
     assert.equal(effortRow.getAttribute('data-ag-orch-p'), '1');
 
     // Disabling composerRestyle clears row glyphs while keeping the Orchestrator crystal bar mounted

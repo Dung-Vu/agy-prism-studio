@@ -600,12 +600,13 @@ test('v107 A2-8: single-pass PrismDaemon.rebuildBundle cold hit parses .bundle-c
     assert.equal(dHit.channelOrchestrator.getChannelExpr('effortSlider'), dCold.channelOrchestrator.getChannelExpr('effortSlider'));
     assert.equal(dHit.channelOrchestrator.getChannelExpr('workbenchEnhancer'), dCold.channelOrchestrator.getChannelExpr('workbenchEnhancer'));
     assert.equal(dHit.channelOrchestrator.getChannelExpr('contextMenu'), dCold.channelOrchestrator.getChannelExpr('contextMenu'));
-    assert.equal(cacheReads, 1, 'rebuildBundle() cold hit across 13 channels must read .bundle-cache.json only once');
-    assert.equal(cacheParses, 1, 'rebuildBundle() cold hit across 13 channels must JSON.parse .bundle-cache.json only once');
+    assert.equal(dHit.channelOrchestrator.getChannelExpr('hostPerf'), dCold.channelOrchestrator.getChannelExpr('hostPerf'));
+    assert.equal(cacheReads, 1, 'rebuildBundle() cold hit across 14 channels must read .bundle-cache.json only once');
+    assert.equal(cacheParses, 1, 'rebuildBundle() cold hit across 14 channels must JSON.parse .bundle-cache.json only once');
 
     const hitStats = dHit._cdp.getBundleCacheStats();
     assert.equal(hitStats.diskHits, 1);
-    assert.equal(hitStats.channelDiskHits, 13);
+    assert.equal(hitStats.channelDiskHits, 14);
     assert.equal(hitStats.channelHitsByName.wallpaper, 1);
     assert.equal(hitStats.channelHitsByName.periodicPicker, 1);
     assert.equal(hitStats.channelHitsByName.mascot, 1);
@@ -616,6 +617,7 @@ test('v107 A2-8: single-pass PrismDaemon.rebuildBundle cold hit parses .bundle-c
     assert.equal(hitStats.channelHitsByName.effortSlider, 1);
     assert.equal(hitStats.channelHitsByName.workbenchEnhancer, 1);
     assert.equal(hitStats.channelHitsByName.contextMenu, 1);
+    assert.equal(hitStats.channelHitsByName.hostPerf, 1);
     assert.equal(hitStats.compileUnifiedRuns, 0);
     assert.equal(hitStats.channelCompileRuns, 0);
 

@@ -1975,9 +1975,19 @@ outColor=clamp(vec4(premulRgb,outAlpha),0.,1.);
     }
     const extRen = opts.externalRenderer || null;
     const ren = pickRen(canvas, opts, () => createBrandHorizonGLRenderer(canvas), () => createBrandHorizon2DRenderer(canvas));
+    const MAX_GLOW_BACKING_PIXELS = 460800;
+    const isConvGlow = opts.conv !== undefined ? !!opts.conv : /\bag-cs-conv-glow\b/.test(String(canvas.className || ''));
     let cssW = M.max(0, Number(opts.width ?? canvas.clientWidth ?? 0)), cssH = M.max(0, Number(opts.height ?? canvas.clientHeight ?? 0));
     const maxDpr = extRen ? 2 : 1.75;
-    let dpr = M.max(0.5, M.min(maxDpr, Number(opts.dpr || 1)));
+    const capGlowDpr = (nw, nh, rawD) => {
+      let nd = M.max(0.5, M.min(maxDpr, Number(rawD || 1)));
+      if (!extRen && isConvGlow && ren?.mode === 'webgl2' && nw > 0 && nh > 0) {
+        const area = nw * nd * nh * nd;
+        if (area > MAX_GLOW_BACKING_PIXELS) nd = M.max(0.5, M.floor(nd * M.sqrt(MAX_GLOW_BACKING_PIXELS / area) * 1000) / 1000);
+      }
+      return nd;
+    };
+    let dpr = capGlowDpr(cssW, cssH, opts.dpr || 1);
     const bAura = {
       reach: clampFinite(opts.reach, DEFAULT_HORIZON_AURA.reach, 0.05, 1),
       prism: clampFinite(opts.prism, DEFAULT_HORIZON_AURA.prism, 0, 1),
@@ -1997,7 +2007,7 @@ outColor=clamp(vec4(premulRgb,outAlpha),0.,1.);
     if (!extRen && canvas.addEventListener) { canvas.addEventListener('webglcontextlost', onCL); canvas.addEventListener('webglcontextrestored', onCR); }
     function syncSize(w, h, ndIn) {
       const nw = M.max(0, M.round(Number(w || 0))), nh = M.max(0, M.round(Number(h || 0)));
-      const nd = M.max(0.5, M.min(maxDpr, Number(ndIn || dpr || 1)));
+      const nd = capGlowDpr(nw, nh, ndIn || dpr || 1);
       if (extRen) {
         if (extRen.resize(nw, nh, nd)) { cssW = nw; cssH = nh; dpr = nd; clrZ = false; stale = true; }
         return;

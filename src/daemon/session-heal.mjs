@@ -122,23 +122,53 @@ export async function verifyAndHealEntryUnlocked(orch, entry, force = false) {
     const plan = planChannelsForHeal(orch, entry, cfg, probe, now);
     const omniPlan = plan.items.find((i) => i.spec.id === 'omni');
     const sidebarPlan = plan.items.find((i) => i.spec.id === 'sidebar');
+    const inlineDiffPlan = plan.items.find((i) => i.spec.id === 'inlineDiff');
     const omniEnabled = Boolean(omniPlan?.enabled);
     const sidebarEnabled = Boolean(sidebarPlan?.enabled);
+    const inlineDiffEnabled = inlineDiffPlan ? Boolean(inlineDiffPlan.enabled) : true;
 
-    const needsCh1Heal =
-      (entry.sidebarHostVerified === false && probe.isHostDom) ||
-      !probe.hasPrism ||
-      !probe.hasRepoBridge ||
-      !probe.hasUsageBridge ||
-      probe.prismAttr !== cdp.PLUGIN_VERSION ||
-      probe.hasLegacyCss ||
-      (orch.codeHash && probe.codeHash && probe.codeHash !== orch.codeHash);
+    const probeCh1Intact = Boolean(
+      probe.hasPrism &&
+        probe.hasRepoBridge &&
+        probe.hasUsageBridge &&
+        probe.prismAttr === cdp.PLUGIN_VERSION &&
+        !probe.hasLegacyCss &&
+        !(orch.codeHash && probe.codeHash && probe.codeHash !== orch.codeHash)
+    );
+    const needsCh1Heal = !probeCh1Intact;
 
     let healed = false;
     let deferredThisPass = false;
+    if (!needsCh1Heal && entry.sidebarHostVerified === false && probe.isHostDom) {
+      reg.markSidebarHostVerified(entry, entry.sidebarDocument, true);
+      recordEntryCh1Outcome(entry, { status: 'ok' }, entry.sidebarDocument);
+    }
     if (needsCh1Heal) {
       transitionEntryState(entry, ENTRY_FSM_STATES.HEALING, 'ch1-heal');
       healed = true;
+      if (omniEnabled) await orch.ensureOmniServer().catch(() => null);
+      if (sidebarEnabled) await orch.ensureSidebarService().catch(() => null);
+      const seenBind = new Set();
+      const bindTask = (name) => {
+        if (!name || seenBind.has(name)) return null;
+        seenBind.add(name);
+        return entry.session.send('Runtime.addBinding', { name }, 2600).catch(() => {});
+      };
+      await Promise.all(
+        [
+          bindTask(cdp.SETTING_BINDING),
+          bindTask(cdp.LEGACY_SETTING_BINDING),
+          bindTask(METRICS_BINDING),
+          bindTask(REPO_BINDING),
+          bindTask(USAGE_BINDING),
+          inlineDiffEnabled ? orch.ensureBinding(entry, 'inlineDiff', 2600, true) : null,
+          omniEnabled ? bindTask(OMNI_BINDING) : null,
+          sidebarEnabled ? orch.ensureBinding(entry, 'sidebar', 2600, true) : null,
+        ].filter(Boolean)
+      );
+      entry._coreBindingsAdded = true;
+      if (omniEnabled) entry.omniBindingAdded = true;
+
       const sidebarDocument = entry.sidebarDocument;
       const healRes = await entry.session.evaluate(orch.injectExpr, false, 4500);
       reg.markSidebarHostVerified(entry, sidebarDocument, healRes?.status === 'ok');
@@ -156,32 +186,6 @@ export async function verifyAndHealEntryUnlocked(orch, entry, force = false) {
       if (ch1Outcome.deferred) {
         deferredThisPass = true;
       } else {
-        if (entry.sidebarHostVerified === true) {
-          if (omniEnabled) await orch.ensureOmniServer().catch(() => null);
-          if (sidebarEnabled) await orch.ensureSidebarService().catch(() => null);
-          const inlineDiffSpec = orch.getRegisteredChannel('inlineDiff');
-          const inlineDiffEnabled = Boolean(inlineDiffSpec && orch.isChannelEnabled(inlineDiffSpec, cfg));
-          const seenBind = new Set();
-          const bindTask = (name) => {
-            if (!name || seenBind.has(name)) return null;
-            seenBind.add(name);
-            return entry.session.send('Runtime.addBinding', { name }, 2600).catch(() => {});
-          };
-          await Promise.all(
-            [
-              bindTask(cdp.SETTING_BINDING),
-              bindTask(cdp.LEGACY_SETTING_BINDING),
-              bindTask(METRICS_BINDING),
-              bindTask(REPO_BINDING),
-              bindTask(USAGE_BINDING),
-              inlineDiffEnabled ? orch.ensureBinding(entry, 'inlineDiff', 2600, true) : null,
-              omniEnabled ? bindTask(OMNI_BINDING) : null,
-              sidebarEnabled ? orch.ensureBinding(entry, 'sidebar', 2600, true) : null,
-            ].filter(Boolean)
-          );
-          entry._coreBindingsAdded = true;
-          if (omniEnabled) entry.omniBindingAdded = true;
-        }
         healed = await healSecondaryChannels(orch, entry, cfg, probe, plan, { afterCh1Heal: true, now });
         orch.log(`[↻] Hot-healed window to AGY Prism Studio v${cdp.PLUGIN_VERSION}: ${orch.redact(entry.title)}`);
       }

@@ -381,13 +381,13 @@ test('mountOrSyncSettingsSection mounts all 27 settings (including omniModule, l
     assert.equal(sec.querySelector('button[data-ag-cs-preset="ultra"]').getAttribute('data-active'), '1');
     assert.equal(sec.querySelector('button[data-ag-cs-preset="focus"]').getAttribute('data-active'), '0');
 
-    // 4. Export JSON serializes all 37 allowlisted settings keys and omits retired thought/update blocks
+    // 4. Export JSON serializes all 41 allowlisted settings keys and omits retired thought/update blocks
     const exportBtn = sec.querySelector('button[data-ag-cs-cfg-action="export"]');
     exportBtn.click();
     await new Promise((r) => setTimeout(r, 25));
     assert.equal(clipboardWrites.length, 1);
     const exportedObj = JSON.parse(clipboardWrites[0]);
-    assert.equal(Object.keys(exportedObj.settings).length, 37);
+    assert.equal(Object.keys(exportedObj.settings).length, 41);
     assert.equal(exportedObj.settings.homeGlow, true);
     assert.equal(exportedObj.settings.darkAura, 'balanced');
     assert.equal(exportedObj.settings.darkAuraStyle, 'prism');
@@ -936,9 +936,9 @@ test('Channel 9 hot-reload destroys stale settings node (clearing thought handle
 test('settings-panel export/import/reset regression for ext-beta4 settings and periodicModelPicker 3-state roundtrip', () => {
   const { buildSanitizedConfigExport, validateImportedConfigJson, getDefaultSettingsPatch } = settingsPanel;
 
-  // 1. getDefaultSettingsPatch includes all 37 keys (ext-beta4 + periodicModelPicker 3-state) with exact defaults
+  // 1. getDefaultSettingsPatch includes all 41 keys (ext-beta4 + periodicModelPicker 3-state) with exact defaults
   const defaults = getDefaultSettingsPatch();
-  assert.equal(Object.keys(defaults).length, 37);
+  assert.equal(Object.keys(defaults).length, 41);
   assert.equal(defaults.telemetryQuotaMode, 'compact');
   assert.equal(defaults.projectPartitions, 'off');
   assert.equal(defaults.performanceMode, 'balanced');

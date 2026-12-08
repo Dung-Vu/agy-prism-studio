@@ -17,6 +17,9 @@ const {
   hasRemoteDebuggingPortSwitch,
   isMainAntigravityProcessSignature,
 } = require('./shortcut-flags.cjs');
+const { isAntigravityCdpVersionInfo } = require('./cdp-port-probe.cjs');
+
+const CDP_PORT_PROBE_SCRIPT = path.join(__dirname, 'cdp-port-probe.cjs');
 
 function isElectronHostBinaryPath(rawPath) {
   const s = String(rawPath || '').trim();
@@ -79,24 +82,6 @@ function readPortFromCustomOrDefaultFile(portFile = null) {
   return normalizeLoopbackPort(readPort()) || null;
 }
 
-function isAntigravityCdpVersionInfo(info, port) {
-  if (!info || typeof info !== 'object') return false;
-  const browserSig = `${String(info.Browser || '')} ${String(info['User-Agent'] || '')}`;
-  if (/\bEdg\//i.test(browserSig) && !/\bAntigravity\b/i.test(browserSig)) {
-    return false;
-  }
-  const wsUrl = typeof info.webSocketDebuggerUrl === 'string' ? info.webSocketDebuggerUrl.trim() : '';
-  if (!wsUrl) return false;
-  try {
-    const parsed = new URL(wsUrl);
-    const hostOk = parsed.hostname === '127.0.0.1' || parsed.hostname === 'localhost' || parsed.hostname === '[::1]';
-    const portNum = parsed.port ? Number(parsed.port) : 80;
-    return parsed.protocol === 'ws:' && hostOk && portNum === port && parsed.pathname.startsWith('/devtools/browser/');
-  } catch {
-    return false;
-  }
-}
-
 async function probeLoopbackCdpVersionAsync(port, opts = {}) {
   const p = normalizeLoopbackPort(port);
   if (!p) return false;
@@ -126,34 +111,15 @@ function probeLoopbackCdpVersionSync(port, opts = {}) {
   if (typeof opts.probeCdpVersionSync === 'function') {
     return Boolean(opts.probeCdpVersionSync(p));
   }
+  if (!fs.existsSync(CDP_PORT_PROBE_SCRIPT)) return false;
   const timeoutMs = Math.max(200, Math.min(4000, Number(opts.timeoutMs) || 1000));
   const runtime = resolveWindowsDetachedNodeRuntime(opts);
+  const execSyncFn = typeof opts.execFileSyncFn === 'function' ? opts.execFileSyncFn : execFileSync;
   const env = { ...process.env };
   if (runtime.useElectronAsNode) env.ELECTRON_RUN_AS_NODE = '1';
   else delete env.ELECTRON_RUN_AS_NODE;
-  const probeCode = [
-    "const http = require('node:http');",
-    `const req = http.get({ host: '127.0.0.1', port: ${p}, path: '/json/version', timeout: ${timeoutMs} }, (res) => {`,
-    "  if (res.statusCode !== 200) { process.exit(1); }",
-    "  let body = '';",
-    "  res.setEncoding('utf8');",
-    "  res.on('data', (c) => { body += c; if (body.length > 65536) process.exit(1); });",
-    "  res.on('end', () => {",
-    "    try {",
-    "      const info = JSON.parse(body);",
-    "      const sig = String(info.Browser || '') + ' ' + String(info['User-Agent'] || '');",
-    "      if (/\\bEdg\\//i.test(sig) && !/\\bAntigravity\\b/i.test(sig)) process.exit(1);",
-    "      const u = new URL(String(info.webSocketDebuggerUrl || ''));",
-    `      const ok = u.protocol === 'ws:' && (u.hostname === '127.0.0.1' || u.hostname === 'localhost' || u.hostname === '[::1]') && Number(u.port || 80) === ${p} && u.pathname.startsWith('/devtools/browser/');`,
-    "      process.exit(ok ? 0 : 1);",
-    "    } catch { process.exit(1); }",
-    "  });",
-    "});",
-    "req.on('timeout', () => { try { req.destroy(); } catch {} process.exit(1); });",
-    "req.on('error', () => process.exit(1));",
-  ].join(' ');
   try {
-    execFileSync(runtime.execPath, ['-e', probeCode], {
+    execSyncFn(runtime.execPath, [CDP_PORT_PROBE_SCRIPT, String(p), String(timeoutMs)], {
       env,
       windowsHide: true,
       timeout: timeoutMs + 1000,
@@ -207,7 +173,26 @@ function readAntigravitySessionStartHintMs(opts = {}) {
   return 0;
 }
 
-const WIN_NON_MAIN_TITLES_RE = /^(?:n\/a|olemainthreadwndname|default ime|msctfime ui)?$/i;
+function decodeWindowsConsoleOutput(buf) {
+  if (typeof buf === 'string') return buf;
+  if (!buf || (typeof buf.byteLength !== 'number' && !Buffer.isBuffer(buf))) return String(buf ?? '');
+  const raw = Buffer.isBuffer(buf) ? buf : Buffer.from(buf);
+  if (raw.length === 0) return '';
+  const utf8 = raw.toString('utf8');
+  if (!utf8.includes('\uFFFD')) return utf8;
+  for (const enc of ['gb18030', 'big5', 'shift_jis', 'euc-kr']) {
+    try {
+      const decoded = new TextDecoder(enc, { fatal: false }).decode(raw);
+      if (!decoded.includes('\uFFFD')) return decoded;
+    } catch {}
+  }
+  try {
+    return new TextDecoder('gb18030', { fatal: false }).decode(raw);
+  } catch {}
+  return utf8;
+}
+
+const WIN_NON_MAIN_TITLES_RE = /^(?:n\/a|\u6682\u7f3a|\u66ab\u7f3a|\u6682\u65e0|\u306a\u3057|\u8a72\u5f53\u306a\u3057|\ud574\ub2f9 \uc5c6\uc74c|nicht zutreffend|non disponible|no disponible|yok|\u043d\/\u0434|olemainthreadwndname|default ime|msctfime ui|gdi\+ window|dwm notification window)?$/i;
 
 function isMeaningfulWindowsHostTitle(rawTitle) {
   const t = String(rawTitle || '').trim();
@@ -461,7 +446,7 @@ function createHostRelaunch({ rootDir = path.resolve(__dirname, '..', '..') } = 
   }
 
   function buildWindowsHostCandidatesFromTasklist(csvText, opts = {}) {
-    const rows = parseWindowsTasklistCsv(csvText);
+    const rows = parseWindowsTasklistCsv(decodeWindowsConsoleOutput(csvText));
     if (rows.length === 0) return [];
     const excluded = collectKnownPrismDaemonPids(opts);
     const matching = rows.filter(
@@ -494,11 +479,12 @@ function createHostRelaunch({ rootDir = path.resolve(__dirname, '..', '..') } = 
     const execSyncFn = typeof opts.execFileSyncFn === 'function' ? opts.execFileSyncFn : execFileSync;
     try {
       if (effectivePlatform === 'win32') {
-        const out = execSyncFn(
+        const rawOut = execSyncFn(
           'tasklist',
           ['/FI', 'IMAGENAME eq Antigravity.exe', '/V', '/FO', 'CSV', '/NH'],
-          { encoding: 'utf8', windowsHide: true, timeout: 6000, stdio: ['ignore', 'pipe', 'ignore'] }
+          { encoding: 'buffer', windowsHide: true, timeout: 6000, stdio: ['ignore', 'pipe', 'ignore'] }
         );
+        const out = decodeWindowsConsoleOutput(rawOut);
         const preliminary = buildWindowsHostCandidatesFromTasklist(out, { ...opts, hasActiveCdp: false });
         if (preliminary.length === 0) return null;
         const activePort = opts.cdpPort !== undefined ? normalizeLoopbackPort(opts.cdpPort) : readPortFromCustomOrDefaultFile(opts.portFile || null);
@@ -531,14 +517,15 @@ function createHostRelaunch({ rootDir = path.resolve(__dirname, '..', '..') } = 
         execFn(
           'tasklist',
           ['/FI', 'IMAGENAME eq Antigravity.exe', '/V', '/FO', 'CSV', '/NH'],
-          { encoding: 'utf8', windowsHide: true, timeout: 6000, maxBuffer: 1024 * 1024 },
-          (err, stdout) => {
+          { encoding: 'buffer', windowsHide: true, timeout: 6000, maxBuffer: 1024 * 1024 },
+          (err, rawStdout) => {
             if (err) {
               resolve(null);
               return;
             }
             void (async () => {
               try {
+                const stdout = decodeWindowsConsoleOutput(rawStdout);
                 const preliminary = buildWindowsHostCandidatesFromTasklist(stdout, { ...opts, hasActiveCdp: false });
                 if (preliminary.length === 0) {
                   resolve(null);

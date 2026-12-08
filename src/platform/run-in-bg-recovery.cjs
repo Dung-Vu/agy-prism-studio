@@ -4,22 +4,28 @@
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
+const { isDarwinSystemRootSymlink } = require('../utils/fs-atomic.cjs');
 
 const PENDING_RESTORE_MARKER_NAME = '.pending-restore-run-in-bg.json';
 const MAX_MARKER_BYTES = 64 * 1024;
 const MAX_APP_STORAGE_BYTES = 8 * 1024 * 1024;
 
-function hasSymlinkInChainSync(targetPath) {
-  const resolved = path.resolve(String(targetPath || ''));
-  const root = path.parse(resolved).root;
-  const rel = path.relative(root, resolved);
-  const parts = rel ? rel.split(path.sep).filter(Boolean) : [];
+function hasSymlinkInChainSync(targetPath, { platform = process.platform, fsImpl = fs } = {}) {
+  const raw = String(targetPath || '');
+  const pathImpl = platform !== 'win32' && process.platform === 'win32' && raw.startsWith('/') ? path.posix : path;
+  const resolved = pathImpl.resolve(raw);
+  const root = pathImpl.parse(resolved).root;
+  const rel = pathImpl.relative(root, resolved);
+  const parts = rel ? rel.split(pathImpl.sep).filter(Boolean) : [];
   let cur = root;
   for (const part of parts) {
-    cur = path.join(cur, part);
+    cur = pathImpl.join(cur, part);
     try {
-      const st = fs.lstatSync(cur);
-      if (st.isSymbolicLink()) return true;
+      const st = fsImpl.lstatSync(cur);
+      if (st.isSymbolicLink()) {
+        if (isDarwinSystemRootSymlink(cur, { platform, fsImpl })) continue;
+        return true;
+      }
     } catch (err) {
       if (err && err.code === 'ENOENT') break;
       return true;
@@ -224,6 +230,7 @@ function recoverPendingForDaemonBoot({ rootDir, defaultRootDir, extraMarkerPath,
 
 module.exports = {
   PENDING_RESTORE_MARKER_NAME,
+  hasSymlinkInChainSync,
   resolvePendingRestoreMarkerPath,
   writePendingRunInBgRestoreMarker,
   clearPendingRunInBgRestoreMarker,

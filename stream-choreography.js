@@ -91,7 +91,7 @@
     const transientTimers = new Set();
 
     // Session-enter bottom-pin window (1400ms covers tool details & wide table expansion)
-    const ENTRY_PIN_MS = 1400, ENTRY_PIN_NEAR_PX = 140;
+    const ENTRY_PIN_MS = 1400;
     let pinVp = null, lastPinVp = null, pinRo = null, pinTimer = 0, pinRaf = 0, pinDeadline = 0, pinDetach = null, pinAborted = false;
 
     const heroState = {
@@ -383,7 +383,7 @@
       const mapped = isF(paneModelMap?.get) ? paneModelMap.get(scope)?.brand : '';
       if (mapped) return mapped;
       const d = docOf();
-      return (scope && scope !== d && (ga(scope, 'data-ag-cs-pane-camp') || (isF(scope.closest) && ga(scope.closest('[data-tiling-pane]'), 'data-ag-cs-pane-camp')) || ga(qs(scope, '[data-testid="model-selector-trigger"] .ag-cs-model-glyph'), 'data-brand'))) || primaryModelInfo?.brand || 'gemini';
+      return (scope && scope !== d && (ga(scope, 'data-ag-cs-pane-camp') || (isF(scope.closest) && ga(scope.closest('[data-tiling-pane]'), 'data-ag-cs-pane-camp')))) || primaryModelInfo?.brand || 'gemini';
     };
 
     const syncThinkingSparks = (primaryModelInfo, paneModelMap = null) => {
@@ -417,7 +417,7 @@
 
     const clearWorkedForAutoUnfoldAttrs = () => { const d = docOf(); raAll(d, A_AU); raAll(d, A_OO); };
 
-    // Batch-expand tool groups with scroll protection: read-then-write, blur focus-scroll, sync+rAF bottom-pin or above-fold delta compensation
+    // Preserve bottom following; native overflow anchoring owns history positions.
     const clickGroupWithScrollSync = (buttons) => {
       if (!buttons?.length) return;
       const d = docOf(), prevActive = d?.activeElement || null, validBtns = [], snaps = new Map();
@@ -429,11 +429,9 @@
         let snap = snaps.get(vp);
         if (!snap) {
           const prevMax = vpMaxScrollTop(vp), prevTop = vp.scrollTop || 0;
-          snap = { prevMax, prevTop, pin: isConvEntryPinActive(vp) || prevMax - prevTop <= ENTRY_PIN_NEAR_PX, vr: rectOf(vp), above: 0, doneDelta: 0 };
+          snap = { top: prevTop, pin: isConvEntryPinActive(vp) || prevMax - prevTop <= 1 };
           snaps.set(vp, snap);
         }
-        const br = rectOf(btn);
-        if (snap.vr?.height > 0 && br && br.top < snap.vr.top + snap.vr.height * 0.45) snap.above++;
       }
       if (!validBtns.length) return;
       for (const btn of validBtns) T(() => btn.click());
@@ -445,18 +443,15 @@
         const writes = [];
         for (const [vp, s] of snaps) {
           if (!isConn(vp)) continue;
-          const nextMax = vpMaxScrollTop(vp), curTop = vp.scrollTop || 0, delta = nextMax - s.prevMax;
-          if (s.pin && !(pinAborted && lastPinVp === vp)) {
-            if (curTop < nextMax - 1) writes.push([vp, nextMax, true, null, 0]);
-            else if (isConvEntryPinActive(vp)) writes.push([vp, null, true, null, 0]);
-          } else if (delta > s.doneDelta && s.above > 0) {
-            writes.push([vp, s.prevTop + delta, false, s, delta]);
-          }
+          if (!s.pin || (pinAborted && lastPinVp === vp)) continue;
+          const curTop = vp.scrollTop || 0;
+          if (M.abs(curTop - s.top) > 1) { snaps.delete(vp); continue; }
+          writes.push([vp, vpMaxScrollTop(vp), s]);
         }
-        for (const [vp, nextTop, extend, snapRef, nextDelta] of writes) {
-          if (nextTop !== null) vp.scrollTop = nextTop;
-          if (snapRef) snapRef.doneDelta = nextDelta;
-          if (extend && isConvEntryPinActive(vp)) armPinQuietClose(260);
+        for (const [vp, nextTop, snap] of writes) {
+          if (nextTop - snap.top > 1) vp.scrollTop = nextTop;
+          snap.top = nextTop;
+          if (isConvEntryPinActive(vp)) armPinQuietClose(260);
         }
       };
       syncScroll();
@@ -558,8 +553,15 @@
       return lastHomeRect;
     };
 
+    const isWpActive = () => {
+      const h = deOf();
+      if (!h || ga(h, 'data-ag-prism-wallpaper-hole') === '1') return false;
+      const lv = ga(h, 'data-ag-wp-live');
+      return ga(h, 'data-ag-prism-wallpaper') === 'on' || lv === '1' || lv === 'dark';
+    };
+
     const triggerHomeLiftoffRippleBurst = () => {
-      if (!qs(docOf(), '.agy-home')) return;
+      if (isWpActive() || !qs(docOf(), '.agy-home')) return;
       const r = sampleHomeComposerRect();
       if (isMotionUltra() && rippleCtl) rippleCtl.triggerLiftoffBurst(r);
     };
@@ -578,15 +580,17 @@
       if (!isMotionUltra() || !formalConv || !d) return;
       const now = nowOf();
       rmAll(d, '.ag-cs-liftoff-veil');
-      const veil = mkOv(d, 'ag-cs-liftoff-veil');
       const r = lastHomeRect;
-      setProp(veil, '--ag-lift-x', r && r.width > 0 ? `${M.round(r.left + r.width / 2)}px` : '50%');
-      setProp(veil, '--ag-lift-y', r && r.height > 0 ? `${M.round(r.top + r.height / 2)}px` : '58%');
-      const ring = d.createElement('div');
-      ring.className = 'ag-cs-liftoff-ring';
-      ac(veil, ring);
-      ac(portalOf(d), veil);
-      scheduleTransient(() => veil.remove(), 540);
+      if (!isWpActive()) {
+        const veil = mkOv(d, 'ag-cs-liftoff-veil');
+        setProp(veil, '--ag-lift-x', r && r.width > 0 ? `${M.round(r.left + r.width / 2)}px` : '50%');
+        setProp(veil, '--ag-lift-y', r && r.height > 0 ? `${M.round(r.top + r.height / 2)}px` : '58%');
+        const ring = d.createElement('div');
+        ring.className = 'ag-cs-liftoff-ring';
+        ac(veil, ring);
+        ac(portalOf(d), veil);
+        scheduleTransient(() => veil.remove(), 540);
+      }
 
       const inputBox = qs(formalConv, S_IB) || qs(d, S_IB);
       if (inputBox && isF(motionEngine?.spring)) {
@@ -782,12 +786,12 @@ states.push([r, run]);
       if (!c) return;
       const [w, dr] = c, seq = ++convSwapSeq, y = dr * -22;
       convDipEl = null; convSwapExitTm = cT(convSwapExitTm); clrAnims();
-      trackA(wa(w, [K1, kf(0, y, 1, .04)], 150, 'cubic-bezier(.4,0,1,1)', 'forwards'));
+      trackA(wa(w, [K1, kf(0, y * 0.6, 1, .92)], 150, 'cubic-bezier(.4,0,1,1)', 'forwards'));
       convSwapExitTm = ST(() => {
         convSwapExitTm = 0;
         if (seq !== convSwapSeq || isDestroyed()) return;
         clrAnims();
-        if (isConn(w)) wa(w, [{ opacity: .04 }, K1], 160, 'ease-out');
+        if (isConn(w)) wa(w, [{ opacity: .92 }, K1], 160, 'ease-out');
       }, 380);
     };
     const triggerSplitTransition = (splitEl, toDual) => {
@@ -852,12 +856,11 @@ states.push([r, run]);
           T(() => motionEngine?.glideIndicator?.(pill, fromRect, cs, { durationMs: 240, stiffness: 390, damping: 32, mass: 0.9 }));
           scheduleTransient(() => pill.remove(), 260);
           if (canGpuMotion()) {
-            const dy = dir === 'down' ? -28 : 28, hs = [];
+            const dy = dir === 'down' ? -28 : 28;
             for (const vp of targets) {
               const p = peOf(vp), w = p && ga(p, 'data-ag-cs-vp-wrap') === '1' ? p : vp;
-              hs.push(trackA(wa(w, [kf(0, dy, 1, 0), K1], 240, SP, 'backwards')));
+              trackA(wa(w, [kf(0, dy, 1, .92), K1], 240, SP, 'backwards'));
             }
-            deferPlay(hs, swapAnims);
           }
         }
         if (isMotionUltra()) {
@@ -959,7 +962,7 @@ states.push([r, run]);
       if (fiberTimer) { transientTimers.delete(fiberTimer); fiberTimer = cT(fiberTimer); }
       sa(card, 'data-ag-cs-fiber-camp', brand === 'antigravity' || brand === 'claude' || brand === 'openai' ? brand : 'gemini');
       fiberTimer = scheduleTransient(() => { fiberTimer = 0; if (isConn(card)) ra(card, 'data-ag-cs-fiber-camp'); }, 480);
-      const glyph = qs(modelBtn, '.ag-cs-model-glyph');
+      const glyph = qs(modelBtn, '[data-testid="model-selector-icon"]');
       if (glyph && isF(motionEngine?.spring)) T(() => motionEngine.spring(glyph, [{ transform: 'scale(0.84) rotate(-8deg)' }, { transform: 'scale(1.12) rotate(3deg)' }, { transform: 'scale(1) rotate(0deg)' }], { stiffness: 420, damping: 22, slot: 'fiber-focus' }));
     };
 

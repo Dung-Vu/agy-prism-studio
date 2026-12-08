@@ -449,23 +449,19 @@ test('Wave 3 P1-1b & P2-1 home-ripple-host: parkRipple reclaims VRAM while keepi
   assert.equal(clock.rafs.size, 1);
 
   // P2-1: Simulate 300Hz VSync arriving 3.3ms later (< minGap=33ms):
-  // Must NOT re-arm rAF immediately; must schedule setTimeout for remaining ~30ms!
+  // Aligns cleanly via native rAF with 0 setTimeout double-hop jitter!
   clock.flushRafs(3.3);
   assert.equal(fieldDraws, 1, 'Throttled frame must skip render');
-  assert.equal(clock.rafs.size, 0, '300Hz throttled frame must NOT spin rAF');
-  assert.equal(clock.timers.size, 1, '300Hz throttled frame must align via setTimeout');
-  const [{ ms: alignMs }] = [...clock.timers.values()];
-  assert.ok(alignMs >= 28 && alignMs <= 32, `Expected aligned timer ~30ms, got ${alignMs}`);
+  assert.equal(clock.rafs.size, 1, '300Hz throttled frame must align via native rAF');
+  assert.equal(clock.timers.size, 0, '300Hz throttled frame must NOT arm setTimeout double-hop timer');
 
-  // When aligned timer expires, it wakes rAF and draws frame 2 cleanly
-  clock.advanceTimers(alignMs);
-  assert.equal(clock.rafs.size, 1);
-  clock.flushRafs(4);
+  // When vsync reaches >=33ms elapsed, draws frame 2 cleanly on native rAF
+  clock.flushRafs(31);
   assert.equal(fieldDraws, 2);
 
-  // Trigger another 300Hz throttled timer, then navigate away from home (parkRipple) -> releases VRAM & cancels timer!
+  // Trigger another 300Hz throttled rAF, then navigate away from home (parkRipple) -> releases VRAM & cancels pending rAF!
   clock.flushRafs(3.3);
-  assert.equal(clock.timers.size, 1);
+  assert.equal(clock.rafs.size, 1);
   const disposesBeforePark = fieldDisposes;
   homeMounted = false;
   ctl.sync();
@@ -476,7 +472,7 @@ test('Wave 3 P1-1b & P2-1 home-ripple-host: parkRipple reclaims VRAM while keepi
   assert.equal(m.glowCanvas.width, 0, 'parkRipple must shrink glowCanvas to 0x0');
   assert.equal(m.glowCanvas.height, 0);
   assert.equal(glowReleases, 1);
-  assert.equal(clock.timers.size, 0, 'parkRipple must clear throttle alignment timer');
+  assert.equal(clock.timers.size, 0, 'parkRipple must leave 0 pending timers');
   assert.equal(clock.rafs.size, 0);
 
   // Navigate back to home -> lossless in-place restore at full 2x DPR without disposing field!
@@ -493,9 +489,10 @@ test('Wave 3 P1-1b & P2-1 home-ripple-host: parkRipple reclaims VRAM while keepi
   assert.equal(fieldDraws, drawsBeforeResume + 1);
   assert.ok(glowDraws >= 2);
 
-  // Ensure unmount also cleans pending throttle timer
+  // Ensure unmount also cleans pending throttle rAF cleanly (with 0 setTimeout timers)
   clock.flushRafs(3.3);
-  assert.equal(clock.timers.size, 1);
+  assert.equal(clock.rafs.size, 1);
+  assert.equal(clock.timers.size, 0);
   ctl.unmount();
   assert.equal(clock.timers.size, 0);
   assert.equal(clock.rafs.size, 0);

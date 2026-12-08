@@ -777,13 +777,17 @@ test('5) prism-rim-canvas: 0-lag scroll/transitionend/animationend & 64ms rect s
     assert.equal(glowDirty.x0, 124);
     assert.equal(glowDirty.y0, 220, 'markDirty() invalidation must apply new rect.top=180 on the exact same frame (localY=220)');
 
-    // 5) Entrance transform transitionend (on child) & animationend (on ancestor wrapper) realign on first frame without moving pointer
+    // 5) P0-3: Descendant transitionend (innerChild) is blocked (0 reflow), while panel self transitionend & ancestor animationend realign on frame 1
     log.radials.length = 0;
+    const rafBeforeChild = env.rafs.length;
+    env.doc.dispatchCapture({ type: 'transitionend', target: innerChild, propertyName: 'transform' });
+    assert.equal(env.rafs.length, rafBeforeChild, 'Child descendant transitionend inside panel must NOT wake rim canvas');
+
     mirrorPanel._rect = { left: 100, top: 80, right: 1000, bottom: 680, width: 900, height: 600 };
-    env.doc.dispatchCapture({ type: 'transitionend', target: innerChild });
+    env.doc.dispatchCapture({ type: 'transitionend', target: mirrorPanel, propertyName: 'transform' });
     env.flushRaf(16);
     const glowTrans = log.radials.find((r) => r.r1 === 210);
-    assert.ok(glowTrans, 'transitionend inside floating panel must schedule immediate realignment');
+    assert.ok(glowTrans, 'Geometric transitionend on panel itself must schedule immediate realignment');
     assert.equal(glowTrans.y0, 320, 'transitionend must realign localY = 400 - 80 = 320 on frame 1');
 
     log.radials.length = 0;

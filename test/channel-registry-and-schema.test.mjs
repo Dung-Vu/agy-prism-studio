@@ -169,7 +169,7 @@ test('CONFIG_SCHEMA is the single source of truth for DEFAULT_CONFIG, VALIDATORS
   assert.equal(wbSpec.cfgSig({ sidebarRestyle: false, sidebarNavFold: false, scrollBottomMotion: 'off', motionLevel: 'off' }), 'off');
 });
 
-test('CHANNEL_REGISTRY contract covers all 15 delayed/on-demand channels with valid metadata and gating', () => {
+test('CHANNEL_REGISTRY contract covers all 18 delayed/on-demand channels with valid metadata and gating', () => {
   const expectedIds = [
     'omni',
     'sidebar',
@@ -186,6 +186,9 @@ test('CHANNEL_REGISTRY contract covers all 15 delayed/on-demand channels with va
     'workbenchEnhancer',
     'contextMenu',
     'projectPartitions',
+    'contextGuard',
+    'composerDrafts',
+    'hostPerf',
   ];
 
   const descriptors = cdp.getChannelDescriptors();
@@ -511,7 +514,7 @@ test('Phase 4D: settings-panel schema aligns with schema.cjs, cdp.js prunes 8 zo
   let bridgeDisposed = false;
   const remWin = { document: remDoc };
   for (const k of auditedGlobals) {
-    remWin[k] = k === '__agPulseRuntimeBridge' ? { dispose() { bridgeDisposed = true; } } : 'active';
+    remWin[k] = k === '__agPulseRuntimeBridge' ? { dispose() { bridgeDisposed = true; } } : k === '__agSessionGuardOwner' ? 'agy-prism-studio' : 'active';
   }
   remWin.window = remWin;
   remWin.globalThis = remWin;
@@ -524,7 +527,7 @@ test('Phase 4D: settings-panel schema aligns with schema.cjs, cdp.js prunes 8 zo
   assert.equal(rootAttrs.get('data-theme'), 'dark', 'REMOVE_EXPRESSION must NEVER delete host documentElement[data-theme]');
 });
 
-test('P1-7 regression: extractTargetCodeHash extracts exact embedded targetHash (not sha256 fallback) across all 15 channels', async () => {
+test('P1-7 regression: extractTargetCodeHash extracts exact embedded targetHash (not sha256 fallback) across all 18 channels', async () => {
   const { extractTargetCodeHash, computeChannelHash } = await import('../src/daemon/channel-coordinator.mjs');
   const allOnCfg = {
     ...cdp.DEFAULT_CONFIG,
@@ -547,8 +550,12 @@ test('P1-7 regression: extractTargetCodeHash extracts exact embedded targetHash 
     sidebarRestyle: true,
     contextMenu: true,
     projectPartitions: 'on',
+    contextGuard: 'on',
+    compactThreshold: '80',
+    composerDrafts: 'on',
+    hostPerf: 'on',
   };
-  assert.equal(cdp.CHANNEL_REGISTRY.length, 15, 'Expected all 15 channels in CHANNEL_REGISTRY');
+  assert.equal(cdp.CHANNEL_REGISTRY.length, 18, 'Expected all 18 channels in CHANNEL_REGISTRY');
   for (const ch of cdp.CHANNEL_REGISTRY) {
     const expr = ch.build(allOnCfg, { noDiskCache: true });
     assert.ok(expr.length > 0, `Channel ${ch.id} must build non-empty expression under allOnCfg`);
@@ -572,10 +579,10 @@ test('P1-7 regression: extractTargetCodeHash extracts exact embedded targetHash 
   assert.equal(extractTargetCodeHash(fullPeriodic3d), m3d[1], 'extractTargetCodeHash must match full 3D periodicPicker targetHash');
 });
 
-test('Native CdpClient.cs & CdpClient.swift align 100% bidirectionally with all 49 keys in src/config/schema.cjs', () => {
+test('Native CdpClient.cs & CdpClient.swift align 100% bidirectionally with all 53 keys in src/config/schema.cjs', () => {
   const schema = cdp.CONFIG_SCHEMA;
   const allSchemaKeys = Object.keys(schema).sort();
-  assert.equal(allSchemaKeys.length, 49, 'CONFIG_SCHEMA expected 49 keys');
+  assert.equal(allSchemaKeys.length, 53, 'CONFIG_SCHEMA expected 53 keys');
 
   const canonicalLangs = [...schema.language.values];
   const autoOnOff = ['auto', 'on', 'off'];
@@ -710,7 +717,7 @@ test('Native CdpClient.cs & CdpClient.swift align 100% bidirectionally with all 
   );
 });
 
-test('settings-panel PRISM_SETTINGS_SCHEMA stays 100% in sync with all 43 user-facing keys in CONFIG_SCHEMA', () => {
+test('settings-panel PRISM_SETTINGS_SCHEMA stays 100% in sync with all 41 user-facing keys in CONFIG_SCHEMA', () => {
   const settingsPanel = require(path.join(ROOT, 'settings-panel.js'));
   const cfgSchema = cdp.CONFIG_SCHEMA;
   const panelSchema = settingsPanel.PRISM_SETTINGS_SCHEMA;

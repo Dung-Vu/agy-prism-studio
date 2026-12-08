@@ -64,6 +64,8 @@ export const {
   SIDEBAR_BINDING,
   WALLPAPER_BINDING,
   SUGGESTER_BINDING,
+  DRAFTS_BINDING,
+  COMPOSER_DRAFTS_BINDING,
   OMNI_BINDING,
   resolveStorageGuardStatePath,
   resolveUsageCachePath,

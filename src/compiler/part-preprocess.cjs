@@ -169,17 +169,151 @@ function stripJsFunctionsByName(src, replacementsByName) {
   return serializeTokens(out);
 }
 
+const UPSTREAM_DEAD_VARS = new Set([
+  'SET_TITLE_I18N',
+  'SET_HEAD_I18N',
+  'SETTINGS_SCHEMA',
+  'SETTINGS_VERSION',
+  '_S_K',
+  '_tr',
+  '_SAN_HOME_RE',
+  'FILL_RADIUS_CSS',
+  'TRACK_HEIGHT',
+  'BASE_SPEEDUP',
+  'MIN_HEIGHT_SLOTS',
+  'CLAUDE_ROWS',
+  'CLAUDE_KNOB_W',
+  'CLAUDE_KNOB_H',
+  'CLAUDE_KNOB_R',
+  'TRACE_CAPACITY',
+  'traceRingBuffer',
+]);
+
+const UPSTREAM_DEAD_CALLS = new Set(['tracePush']);
+
+function stripUpstreamDeadVarsAndCalls(src) {
+  const tokens = tokenizeJs(src);
+  const out = [];
+  const nextSig = (idx) => {
+    for (let j = idx; j < tokens.length; j++) {
+      if (tokens[j].type !== 'ws' && tokens[j].type !== 'nl') return j;
+    }
+    return -1;
+  };
+  const prevSig = (list) => {
+    for (let k = list.length - 1; k >= 0; k--) {
+      if (list[k].type !== 'ws' && list[k].type !== 'nl') return list[k];
+    }
+    return null;
+  };
+  const findMatchingParen = (openIdx) => {
+    let depth = 0;
+    for (let j = openIdx; j < tokens.length; j++) {
+      const t = tokens[j];
+      if (t.type === 'punc' && t.val === '(') depth++;
+      else if (t.type === 'punc' && t.val === ')') {
+        depth--;
+        if (depth === 0) return j;
+      }
+    }
+    return -1;
+  };
+
+  for (let i = 0; i < tokens.length; i++) {
+    const tk = tokens[i];
+    const prev = prevSig(out);
+
+    // 1) Strip non-declaration calls like tracePush(...) with balanced parens across multiline/nested args
+    if (tk.type === 'id' && UPSTREAM_DEAD_CALLS.has(tk.val)) {
+      const isDeclOrMember = prev && (prev.val === 'function' || prev.val === '.' || prev.val === '?.');
+      const parenStart = !isDeclOrMember ? nextSig(i + 1) : -1;
+      if (parenStart >= 0 && tokens[parenStart].type === 'punc' && tokens[parenStart].val === '(') {
+        const parenEnd = findMatchingParen(parenStart);
+        if (parenEnd >= 0) {
+          const after = nextSig(parenEnd + 1);
+          const hasSemi = after >= 0 && tokens[after].type === 'punc' && tokens[after].val === ';';
+          const isStmtStart = !prev || prev.val === ';' || prev.val === '{' || prev.val === '}';
+          const isControlBody = prev && (prev.val === ')' || prev.val === 'else' || prev.val === 'do');
+          if (isStmtStart) {
+            i = hasSemi ? after : parenEnd;
+            continue;
+          }
+          if (isControlBody) {
+            out.push({ type: 'punc', val: ';' });
+            i = hasSemi ? after : parenEnd;
+            continue;
+          }
+          out.push({ type: 'id', val: 'void' }, { type: 'ws', val: ' ' }, { type: 'lit', val: '0' });
+          i = parenEnd;
+          continue;
+        }
+      }
+    }
+
+    // 2) Strip dead var declarations (including nested objects and comma-separated declarators, preserving LEGACY_SETTINGS_KEY)
+    if (tk.type === 'id' && tk.val === 'var' && (!prev || prev.val === ';' || prev.val === '}' || prev.val === '{')) {
+      const decls = [];
+      let bd = 0, pd = 0, brd = 0, semiIdx = -1, curStart = i + 1;
+      for (let j = i + 1; j < tokens.length; j++) {
+        const t = tokens[j];
+        if (t.type === 'lit' && t.val.endsWith('${')) bd++;
+        else if (t.type === 'punc') {
+          if (t.val === '{') bd++;
+          else if (t.val === '}') bd--;
+          else if (t.val === '(') pd++;
+          else if (t.val === ')') pd--;
+          else if (t.val === '[') brd++;
+          else if (t.val === ']') brd--;
+          else if (bd === 0 && pd === 0 && brd === 0) {
+            if (t.val === ',') {
+              decls.push([curStart, j - 1]);
+              curStart = j + 1;
+            } else if (t.val === ';') {
+              decls.push([curStart, j - 1]);
+              semiIdx = j;
+              break;
+            }
+          }
+        }
+      }
+      if (semiIdx >= 0 && decls.length > 0) {
+        const parsed = decls.map(([sIdx, eIdx]) => {
+          const nIdx = nextSig(sIdx);
+          const name = nIdx >= 0 && nIdx <= eIdx && tokens[nIdx].type === 'id' ? tokens[nIdx].val : '';
+          return { sIdx, eIdx, dead: Boolean(name && UPSTREAM_DEAD_VARS.has(name)) };
+        });
+        if (parsed.some((d) => d.dead)) {
+          const kept = parsed.filter((d) => !d.dead);
+          if (kept.length > 0) {
+            out.push({ type: 'id', val: 'var' }, { type: 'ws', val: ' ' });
+            kept.forEach((d, kIdx) => {
+              if (kIdx > 0) out.push({ type: 'punc', val: ',' });
+              for (let k = d.sIdx; k <= d.eIdx; k++) out.push(tokens[k]);
+            });
+            out.push({ type: 'punc', val: ';' });
+          } else if (prev && prev.val !== ';' && prev.val !== '{' && prev.val !== '}') {
+            out.push({ type: 'punc', val: ';' });
+          }
+          i = semiIdx;
+          continue;
+        }
+      }
+    }
+
+    out.push(tk);
+  }
+  return serializeTokens(out);
+}
+
 function stripUnusedUpstreamMenuObserver(src) {
-  const preCleaned = src
-    .replace(/\bvar\s+(?:SET_TITLE_I18N|SET_HEAD_I18N|FILL_RADIUS_CSS|TRACK_HEIGHT|BASE_SPEEDUP|MIN_HEIGHT_SLOTS|CLAUDE_ROWS|CLAUDE_KNOB_[WHR]|TRACE_CAPACITY|traceRingBuffer)\s*=\s*(?:\{[^{}]*\}|[^;\n]+);?/g, '')
-    .replace(/\bvar\s+SETTINGS_SCHEMA\s*=\s*_F\(\[[\s\S]*?(?=\r?\nfunction\s+schemaDefaults\b)/, '')
-    .replace(/,\s*(?:label|hint|labelEn|hintEn)\s*:\s*"[^"]*"/g, '')
-    .replace(/(?<!function\s)\btracePush\([^\n;]*\);?/g, '')
+  const preCleaned = stripUpstreamDeadVarsAndCalls(src)
     .replace(/if\s*\(\s*typeof\s+window\s*!==\s*"undefined"\s*&&[\s\S]*?(?=\nreturn\s*\{)/, '')
     .replace(/(var\s+SLIDER_CSS\s*=\s*)("(?:\\.|[^"\\])*")/, (full, p1, lit) => {
       try {
         const rawCss = JSON.parse(lit);
-        const cleaned = rawCss.replace(/\.ces-set[^{}]*\{[^{}]*\}/g, '');
+        const cleaned = rawCss
+          .replace(/(?<=^|\})[^{}]*\.ces-set[^{}]*\{[^{}]*\}/g, '')
+          .replace(/\.ces-panel-shaking,\s*/g, '');
         return p1 + serializeJsValue(minifyCss(cleaned));
       } catch {
         return full;
@@ -193,7 +327,10 @@ function stripUnusedUpstreamMenuObserver(src) {
     installSettingsUi: 'function installSettingsUi(){return{stop:function(){}};}',
     findInferenceRow: '',
     traceClear: '',
-    tracePush: 'function tracePush(){}',
+    tracePush: '',
+    _getSlI18n: '',
+    _isZhLang: '',
+    _sanTr: '',
     findSeatEffort: 'function findSeatEffort(){return null;}',
     starCountFor: '',
     resetSettings: '',
@@ -496,6 +633,7 @@ module.exports = {
   buildSyncRootFiles,
   minifyEmbeddedGlslTemplates,
   stripJsFunctionsByName,
+  stripUpstreamDeadVarsAndCalls,
   stripUnusedUpstreamMenuObserver,
   preprocessPartToUnits,
   desugarInterpolatedTemplateTokens,

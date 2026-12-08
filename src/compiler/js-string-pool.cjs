@@ -268,13 +268,16 @@ function scanModulePoolCandidates(tokens, allowMemberProps = false) {
   return occurrences;
 }
 
+const OPTIONAL_HOST_GLOBALS = new Set([
+  'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'performance',
+]);
 const SAFE_ALIAS_GLOBALS = new Set([
   'Math', 'Number', 'Boolean', 'String', 'Array', 'Object', 'JSON', 'Promise',
   'Map', 'Set', 'WeakMap', 'RegExp', 'Error', 'Date',
   'Uint8Array', 'Uint16Array', 'Int32Array', 'Float32Array',
   'globalThis', 'parseFloat', 'parseInt', 'isFinite',
   'encodeURIComponent', 'decodeURIComponent',
-  'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'performance',
+  ...OPTIONAL_HOST_GLOBALS,
 ]);
 
 function applyModulePoolReplacements(tokens, selectedEntries, headerBuilder) {
@@ -404,9 +407,13 @@ function applyModulePoolReplacements(tokens, selectedEntries, headerBuilder) {
   for (const [gName, idxs] of globalPositions.entries()) {
     if (poisonedGlobals.has(gName) || idxs.length < 2) continue;
     const alias = nextVar();
-    const save = idxs.length * (gName.length - alias.length) - (alias.length + 1 + gName.length + 1);
+    const rhs = OPTIONAL_HOST_GLOBALS.has(gName)
+      ? `typeof ${gName}<'u'?${gName}:void 0`
+      : gName;
+    const decl = `${alias}=${rhs}`;
+    const save = idxs.length * (gName.length - alias.length) - (decl.length + 1);
     if (save >= 4) {
-      globalAliasDecls.push(`${alias}=${gName}`);
+      globalAliasDecls.push(decl);
       for (const pos of idxs) globalReplaceAt.set(pos, alias);
     }
   }
@@ -466,7 +473,7 @@ function internAndPackModuleStrings(tokens, opts = null) {
     const varNames = activeItems.map((x) => x.varName);
     const joined = activeItems.map((x) => x.strVal).join(SEP);
     const packedExpr = packTextJsExpr(joined, 760);
-    return `{const[${varNames.join(',')}]=${packedExpr}.split(${JSON.stringify(SEP)});${bodyCode}}`;
+    return `{const[${varNames.join(',')}]=${packedExpr}.split("\\x7f");${bodyCode}}`;
   });
 }
 

@@ -1,6 +1,6 @@
 import Foundation
 
-/// Precompiled static runtime channel fallback loader (Ch13-Ch16, Ch18) for native macOS Watcher.
+/// Precompiled static runtime channel fallback loader (Ch13-Ch16, Ch18, Ch26) for native macOS Watcher.
 /// Reads precompiled expressions from runtime-channels/<id>.js gated by config.json without concatenating JS.
 enum RuntimeChannelFallback {
     static let channelIds: [String] = [
@@ -9,6 +9,7 @@ enum RuntimeChannelFallback {
         "workbenchEnhancer",
         "contextMenu",
         "rippleEngine",
+        "hostPerf",
     ]
 
     static let watchedRelPaths: [String] = channelIds.map { "runtime-channels/\($0).js" }
@@ -63,6 +64,9 @@ enum RuntimeChannelFallback {
             let ambientZero = (ambientVal?.intValue == 0) || ambientStr == "0"
             let ambientOn = !isOffValue(ambientVal) && !ambientZero
             return homeOn || convRippleOn || ambientOn
+        case "hostPerf":
+            if let v = reconciled["hostPerf"] { return !isOffValue(v) }
+            return true
         default:
             return false
         }

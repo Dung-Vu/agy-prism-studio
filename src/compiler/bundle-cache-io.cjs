@@ -53,12 +53,12 @@ function listSelfFingerprintFiles(rootDir) {
   return files;
 }
 
-function collectFilesStatTuples(fileSpecs) {
+function collectFilesStatTuples(fileSpecs, statFn = fs.statSync) {
   const out = [];
   for (const item of fileSpecs) {
     if (!item || !item.fullPath) return null;
     try {
-      const st = fs.statSync(item.fullPath);
+      const st = statFn(item.fullPath);
       out.push([item.rel, st.mtimeMs, st.size, st.ctimeMs]);
     } catch {
       if (item.optional) out.push([item.rel, -1, -1, -1]);
@@ -68,7 +68,7 @@ function collectFilesStatTuples(fileSpecs) {
   return out;
 }
 
-function matchesCachedStatTuples(cachedStats, fileSpecs) {
+function matchesCachedStatTuples(cachedStats, fileSpecs, statFn = fs.statSync) {
   if (!isValidSourceStatsArray(cachedStats) || cachedStats.length !== fileSpecs.length) {
     return { ok: false, statSig: '' };
   }
@@ -78,7 +78,7 @@ function matchesCachedStatTuples(cachedStats, fileSpecs) {
     const exp = cachedStats[i];
     if (!item || !item.fullPath || exp[0] !== item.rel) return { ok: false, statSig: '' };
     try {
-      const st = fs.statSync(item.fullPath);
+      const st = statFn(item.fullPath);
       if (st.mtimeMs !== exp[1] || st.size !== exp[2] || st.ctimeMs !== exp[3]) return { ok: false, statSig: '' };
       sigParts.push(`${item.rel}:${st.mtimeMs}:${st.size}`);
     } catch {
@@ -91,7 +91,9 @@ function matchesCachedStatTuples(cachedStats, fileSpecs) {
 
 function createBundleCacheIo({ rootDir, pluginVersion, templates }) {
   let _cdpSelfHashCache = { sig: '', hash: '' };
-  let _selfFilesDirCache = { compilerMtime: -1, channelsMtime: -1, files: null };
+  let _selfFilesDirCache = { compilerMtime: -1, channelsMtime: -1, files: null, pathSet: null };
+  const _selfStatMemo = new Map();
+  let _statEpochDepth = 0;
   let _bundleCacheRootCache = {
     resolved: '',
     sig: '',
@@ -115,11 +117,43 @@ function createBundleCacheIo({ rootDir, pluginVersion, templates }) {
       return _selfFilesDirCache.files;
     }
     const files = listSelfFingerprintFiles(rootDir);
-    _selfFilesDirCache = { compilerMtime: cMtime, channelsMtime: chMtime, files };
+    const pathSet = new Set(files.map((f) => f.fullPath));
+    _selfStatMemo.clear();
+    _selfFilesDirCache = { compilerMtime: cMtime, channelsMtime: chMtime, files, pathSet };
     return files;
   }
 
+  function statFileWithSelfMemo(fullPath, bypassMemo = false) {
+    const isSelf = Boolean(_selfFilesDirCache.pathSet && _selfFilesDirCache.pathSet.has(fullPath));
+    if (!bypassMemo && (_statEpochDepth > 0 || isSelf)) {
+      const hit = _selfStatMemo.get(fullPath);
+      if (hit && (_statEpochDepth > 0 || Date.now() - hit.at <= 200)) {
+        if (hit.err) throw hit.err;
+        return hit.stat;
+      }
+    }
+    try {
+      const stat = fs.statSync(fullPath);
+      if (_statEpochDepth > 0 || isSelf) _selfStatMemo.set(fullPath, { at: Date.now(), stat, err: null });
+      return stat;
+    } catch (err) {
+      if (_statEpochDepth > 0 || isSelf) _selfStatMemo.set(fullPath, { at: Date.now(), stat: null, err });
+      throw err;
+    }
+  }
+
+  function beginStatEpoch() {
+    _statEpochDepth += 1;
+    if (_statEpochDepth === 1) _selfStatMemo.clear();
+  }
+
+  function endStatEpoch() {
+    if (_statEpochDepth > 0) _statEpochDepth -= 1;
+    if (_statEpochDepth === 0) _selfStatMemo.clear();
+  }
+
   function invalidateBundleCacheRootCache(targetPath = null) {
+    _selfStatMemo.clear();
     if (!targetPath) {
       _bundleCacheRootCache = { resolved: '', sig: '', cachedAt: 0, parsed: null };
       _shardRootCache.clear();
@@ -150,7 +184,7 @@ function createBundleCacheIo({ rootDir, pluginVersion, templates }) {
   }
 
   function getBundleSourceStatsMeta(sourceHash) {
-    const stats = collectFilesStatTuples(getBundleSourceFiles());
+    const stats = collectFilesStatTuples(getBundleSourceFiles(), statFileWithSelfMemo);
     if (!stats || !sourceHash || !SHA256_HEX_RE.test(sourceHash)) return null;
     return {
       sourceStats: stats,
@@ -177,7 +211,7 @@ function createBundleCacheIo({ rootDir, pluginVersion, templates }) {
   function getChannelSourceStatsMeta(channelName, fileEntries, extraTag, sourceHash) {
     const specs = getChannelStatFileSpecs(fileEntries);
     if (!specs || !sourceHash || !SHA256_HEX_RE.test(sourceHash)) return null;
-    const stats = collectFilesStatTuples(specs);
+    const stats = collectFilesStatTuples(specs, statFileWithSelfMemo);
     if (!stats) return null;
     const scopeKey = `ch:${channelName}:${extraTag || ''}`;
     return {
@@ -186,17 +220,17 @@ function createBundleCacheIo({ rootDir, pluginVersion, templates }) {
     };
   }
 
-  function verifyBundleFastStatSync(parsed) {
+  function verifyBundleFastStatSync(parsed, bypassMemo = false) {
     if (!parsed || typeof parsed !== 'object') return { ok: false, statSig: '' };
     if (!SHA256_HEX_RE.test(String(parsed.sourceHash || ''))) return { ok: false, statSig: '' };
     if (!SHA256_HEX_RE.test(String(parsed.statsBindingSha256 || ''))) return { ok: false, statSig: '' };
     if (!isValidSourceStatsArray(parsed.sourceStats)) return { ok: false, statSig: '' };
     const expectedBinding = computeSourceStatsBinding(pluginVersion, 'ch1', parsed.sourceHash, parsed.sourceStats);
     if (expectedBinding !== parsed.statsBindingSha256) return { ok: false, statSig: '' };
-    return matchesCachedStatTuples(parsed.sourceStats, getBundleSourceFiles());
+    return matchesCachedStatTuples(parsed.sourceStats, getBundleSourceFiles(), (p) => statFileWithSelfMemo(p, bypassMemo));
   }
 
-  function verifyChannelFastStatSync(channelName, entry, fileEntries, extraTag = '') {
+  function verifyChannelFastStatSync(channelName, entry, fileEntries, extraTag = '', bypassMemo = false) {
     if (!entry || typeof entry !== 'object') return false;
     if (!SHA256_HEX_RE.test(String(entry.sourceHash || ''))) return false;
     if (!SHA256_HEX_RE.test(String(entry.statsBindingSha256 || ''))) return false;
@@ -206,7 +240,7 @@ function createBundleCacheIo({ rootDir, pluginVersion, templates }) {
     if (expectedBinding !== entry.statsBindingSha256) return false;
     const specs = getChannelStatFileSpecs(fileEntries);
     if (!specs) return false;
-    return matchesCachedStatTuples(entry.sourceStats, specs).ok;
+    return matchesCachedStatTuples(entry.sourceStats, specs, (p) => statFileWithSelfMemo(p, bypassMemo)).ok;
   }
 
   // Fast stat fingerprint (single statSync without redundant existsSync)
@@ -214,7 +248,7 @@ function createBundleCacheIo({ rootDir, pluginVersion, templates }) {
     const parts = [];
     for (const item of getBundleSourceFiles()) {
       try {
-        const st = fs.statSync(item.fullPath);
+        const st = statFileWithSelfMemo(item.fullPath);
         parts.push(`${item.rel}:${st.mtimeMs}:${st.size}`);
       } catch {
         parts.push(`${item.rel}:${item.optional ? 'MISSING' : '0:0'}`);
@@ -292,10 +326,11 @@ function createBundleCacheIo({ rootDir, pluginVersion, templates }) {
       const files = getCachedSelfFingerprintFiles();
       const sigParts = [];
       for (const item of files) {
-        if (!fs.existsSync(item.fullPath)) {
+        try {
+          const st = statFileWithSelfMemo(item.fullPath);
+          sigParts.push(`${item.rel}:${st.mtimeMs}:${st.size}:${st.ctimeMs}`);
+        } catch {
           sigParts.push(`${item.rel}:MISSING`);
-        } else {
-          sigParts.push(`${item.rel}:${getFileSig(item.fullPath)}`);
         }
       }
       const sig = sigParts.join(';');
@@ -457,7 +492,7 @@ function createBundleCacheIo({ rootDir, pluginVersion, templates }) {
         let fastStatSig = '';
         let sourceMatched = false;
         if (typeof expectedSourceHashOrFn === 'function') {
-          const fastRes = verifyBundleFastStatSync(parsed);
+          const fastRes = verifyBundleFastStatSync(parsed, attempt > 0);
           if (fastRes.ok) {
             sourceMatched = true;
             usedFastStat = true;
@@ -574,7 +609,7 @@ function createBundleCacheIo({ rootDir, pluginVersion, templates }) {
       if (
         typeof expectedSourceHashOrFn === 'function' &&
         Array.isArray(fileEntries) &&
-        verifyChannelFastStatSync(channelName, ent, fileEntries, extraTag)
+        verifyChannelFastStatSync(channelName, ent, fileEntries, extraTag, attempt > 0)
       ) {
         sourceMatched = true;
         usedFastStat = true;
@@ -725,6 +760,8 @@ function createBundleCacheIo({ rootDir, pluginVersion, templates }) {
 
   return {
     invalidateBundleCacheRootCache,
+    beginStatEpoch,
+    endStatEpoch,
     getBundleSourceFiles,
     getBundleSourceStatsMeta,
     getChannelSourceStatsMeta,

@@ -562,7 +562,7 @@ test('w6-4: prompt-suggester avoids querySelector storms on streaming text/inlin
 test('w6-5: omni, sidebar-studio, and effort-slider keep smooth default animations, perf-scoped win-blur freeze, and performance blur removal', () => {
   const omniSrc = fs.readFileSync(path.join(ROOT, 'vendor', 'omni-viewer', 'omni-client.js'), 'utf8');
   const omniCss = (omniSrc.match(/const OMNI_CSS = \[([\s\S]*?)\]\.join\(''\);/) || [])[1] || '';
-  assert.ok(omniCss.includes('html[data-ag-cs-style]:is([data-ag-cs-win-blur="1"],[data-ag-cs-perf-mode="performance"],[data-ag-cs-motion="off"]) :is(.ag-omni-menu,.ag-prism-omni-menu){backdrop-filter:none!important;-webkit-backdrop-filter:none!important}'), 'OMNI_CSS must strip backdrop-filter on win-blur/performance/motion=off');
+  assert.ok(omniCss.includes('html[data-ag-cs-style]:is([data-ag-cs-perf-mode="performance"],[data-ag-cs-motion="off"]) :is(.ag-omni-menu,.ag-prism-omni-menu){backdrop-filter:none!important;-webkit-backdrop-filter:none!important}'), 'OMNI_CSS must strip backdrop-filter on performance/motion=off while keeping glass on win-blur (8b82959)');
   assert.equal(/:has\(/.test(omniCss), false, 'OMNI_CSS must contain 0 :has(');
   assert.equal(/[^\x00-\x7F]/.test(omniCss), false, 'OMNI_CSS must remain pure ASCII');
 
@@ -591,8 +591,8 @@ test('w6-5: omni, sidebar-studio, and effort-slider keep smooth default animatio
     'animation:ces-sweep 2.4s linear infinite',
     'animation:ces-star-sweep linear infinite',
     "html[data-ag-cs-style][data-ag-cs-perf-mode='performance'] :is(.ces-star,.ces-energy__sweep){animation-timing-function:steps(24)!important}",
-    "html[data-ag-cs-style][data-ag-cs-win-blur='1'] :is(.ces-star,.ces-energy__sweep){animation-play-state:paused!important}",
-    "html[data-ag-cs-style]:is([data-ag-cs-win-blur='1'],[data-ag-cs-perf-mode='performance'],[data-ag-cs-motion='off']) .ces-set{backdrop-filter:none!important;-webkit-backdrop-filter:none!important;background:rgba(24,24,28,.99)}",
+    "html[data-ag-cs-style][data-ag-cs-win-blur='1']:is([data-ag-cs-perf-mode='performance'],[data-ag-cs-perf-mode='eco']) :is(.ces-star,.ces-energy__sweep){animation-play-state:paused!important}",
+    "html[data-ag-cs-style]:is([data-ag-cs-perf-mode='performance'],[data-ag-cs-motion='off']) .ces-set{backdrop-filter:none!important;-webkit-backdrop-filter:none!important;background:rgba(24,24,28,.99)}",
   ]) {
     assert.ok(efCss.includes(needle), `effort-slider SLIDER_CSS missing: ${needle}`);
   }

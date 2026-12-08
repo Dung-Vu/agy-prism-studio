@@ -1,6 +1,7 @@
 // Antigravity host UI resilient selector contract registry (L0 pure-data & read-only evaluator, 0 side effects, 0 deps)
 'use strict';
 
+const CONTRACT_TIERS = Object.freeze({ CRITICAL: 'critical', MAJOR: 'major', OPTIONAL: 'optional' });
 const PROBE_STATUSES = Object.freeze({ OK: 'OK', FALLBACK_ONLY: 'FALLBACK_ONLY', BROKEN_CRITICAL: 'BROKEN_CRITICAL' });
 
 const mkContract = (id, tier, scope, sinceHostVersion, affectedModules, primary, fallback, structural) =>
@@ -27,7 +28,7 @@ const HOST_SELECTOR_CONTRACTS = Object.freeze([
   mkContract(
     'hoverCardPortal', 'optional', 'overlay', '2.34.0',
     ['style.css', 'ui-runtime.js'],
-    ['[data-radix-popper-content-wrapper], [data-testid="hover-card-content"]', 'Radix popper portal or HoverCard content node'],
+    ['[data-hover-card-popup], [data-radix-popper-content-wrapper], [data-testid="hover-card-content"]', 'Base UI HoverCard popup or Radix popper portal content node'],
     ['.agy-overlay[role="tooltip"], .agy-popover', 'Host semantic overlay class'],
     ['body > div[style*="translate"]', 'Top-level translated overlay structural fallback']
   ),
@@ -36,20 +37,20 @@ const HOST_SELECTOR_CONTRACTS = Object.freeze([
     ['ui-runtime.js', 'vendor/periodic-picker/periodic-picker.js', 'vendor/effort-slider/slider-coexist.js'],
     ['[data-testid="model-selector-trigger"]', 'Model selector trigger button stable anchor'],
     ['button[aria-haspopup="listbox"][aria-label*="model" i], .agy-model-trigger', 'Model trigger ARIA/semantic class fallback'],
-    ['[data-testid="composer-footer"] button[aria-expanded]', 'Composer footer expandable button structural fallback']
+    ['.agy-composer-footer button[aria-expanded], [data-testid="composer-footer"] button[aria-expanded]', 'Composer footer expandable button structural fallback']
   ),
   mkContract(
     'modelSelectorPanel', 'optional', 'overlay', '2.33.0',
     ['style.css', 'ui-runtime.js', 'vendor/periodic-picker/periodic-picker.js'],
-    ['[data-testid="model-selector-panel"]', 'Model selector overlay panel stable anchor'],
+    ['[data-testid="model-selector-panel"]', 'Model selector overlay panel stable anchor (v2.38+ Base UI Portal cascading menu)'],
     ['[role="listbox"][aria-label*="model" i], .agy-fastpick', 'Model listbox role or fast-pick semantic class'],
-    ['[data-radix-popper-content-wrapper] [role="menu"]', 'Radix popup menu structural fallback']
+    ['[data-base-ui-portal] [role="menu"], [data-radix-popper-content-wrapper] [role="menu"]', 'Base UI / Radix popup menu structural fallback']
   ),
   mkContract(
     'composerFooter', 'major', 'conversation', '2.33.0',
     ['style.css', 'ui-runtime.js', 'vendor/effort-slider/slider-coexist.js'],
-    ['[data-testid="composer-footer"], [data-testid="agent-input-footer"]', 'Composer footer action bar stable anchor'],
-    ['.agy-composer-footer, [data-testid="agent-input-box"] footer', 'Composer footer semantic class or footer child'],
+    ['.agy-composer-footer, [data-testid="composer-footer"], [data-testid="agent-input-footer"]', 'Composer footer action bar stable anchor (v2.37+ .agy-composer-footer with v2.35/v2.36 testid fallback)'],
+    ['[data-testid="input-box-bottom-toolbar"], [data-testid="agent-input-box"] footer', 'Input box bottom toolbar or footer child semantic fallback'],
     ['[data-testid="agent-input-box"] > div:last-child', 'Input box trailing child container structural fallback']
   ),
   mkContract(
@@ -90,16 +91,16 @@ const HOST_SELECTOR_CONTRACTS = Object.freeze([
   mkContract(
     'stepPlan', 'optional', 'overlay', '2.34.0',
     ['style.css', 'ui-runtime.js'],
-    ['[data-testid="step-plan"], [data-testid="agent-plan-card"]', 'Task plan / thought step card stable anchor'],
+    ['[data-testid="step-plan-chip"], [data-testid="thinking-collapsible-trigger"], [data-testid="tool-group-collapsible"], [data-testid="worked-for-collapsible"], [data-testid="step-plan"], [data-testid="agent-plan-card"]', 'Task plan / thought step & collapsible tool card stable anchor (v2.37+ with v2.35/v2.36 compat)'],
     ['[data-testid*="thought"], [data-testid*="plan-step"]', 'Thought/step fuzzy attribute semantic fallback'],
     ['[data-testid="conversation-view"] details', 'Collapsible details tag structural fallback']
   ),
   mkContract(
     'sideQuestionButton', 'optional', 'overlay', '2.35.0',
     ['context-menu-btw.js', 'ui-runtime.js'],
-    ['[data-testid="side-question-button"], [data-testid="btw-button"]', 'Side question (/btw) native trigger button anchor'],
+    ['[data-testid="side-question-toolbar-button"], [data-testid="side-question-button"], [data-testid="btw-button"]', 'Side question (/btw) native trigger button anchor (v2.38+ shown on demand during active runs/side-questions)'],
     ['button[aria-label*="side question" i], button[aria-label*="/btw" i]', 'Side question ARIA label semantic fallback'],
-    ['[data-testid="composer-footer"] button[title*="btw" i]', 'Footer fuzzy title structural fallback']
+    ['.agy-composer-footer button[title*="btw" i], [data-testid="composer-footer"] button[title*="btw" i]', 'Footer fuzzy title structural fallback']
   ),
   mkContract(
     'mainContentBody', 'critical', 'shell', '2.33.0',
@@ -242,7 +243,7 @@ function buildLiveProbeExpression(contracts = HOST_SELECTOR_CONTRACTS, opts = {}
 })()`;
 }
 
-// Cross-module interaction & sidebar scroll selector contract (@host-compat, shared with ui-runtime / mascot-hop-transition / host-workbench-enhancer)
+// Cross-module interaction, titlebar, aux/subagent & v2.37-v2.39 selector contract (@host-compat)
 const HOST_INTERACTION_SELECTORS = Object.freeze({
   takeoverCard: '[data-testid="interaction-takeover-card"]',
   takeoverFrame: '.agy-takeover-frame',
@@ -250,12 +251,64 @@ const HOST_INTERACTION_SELECTORS = Object.freeze({
   takeoverSurface: '[data-testid="interaction-takeover-card"], .agy-takeover-frame, [data-testid="side-question-panel"]',
   subagentConversation: '[data-testid="subagent-tab-conversation"]',
   sideQuestionTabConversation: '[data-testid="side-question-tab-conversation"]',
+  sideQuestionTabContent: '[data-testid="side-question-tab-content"]',
+  sideQuestionConversation: '[data-testid="side-question-conversation"]',
   scrollToBottomButton: '.agy-scroll-bottom',
   autoscrollOverlayHost: '[data-autoscroll-overlay-host]',
   auxPaneSplit: '[data-testid="aux-pane-split"]',
+  // Antigravity v2.37+ titlebar, main pane, aux/subagent & split pane anchors
+  titleMenuBar: '[data-testid="title-menu-bar"]',
+  titlebarShellCanvas: '.agy-shell>div.shrink-0.flex>[class*="shell-canvas"], .agy-inset-shell>div.shrink-0.flex>[class*="shell-canvas"]',
+  legacyWindowControlsReserve: '[data-testid="legacy-window-controls-reserve"]',
+  mainContentHeader: '[data-main-content-header="true"]',
+  mainContentBody: '[data-main-content-body="true"]',
+  overviewPanelHostGutter: '[data-testid="overview-panel-host-gutter"]',
+  auxPaneLast: '[data-testid="aux-pane-split"]>div:last-child',
+  sidePanelBody: '[data-side-panel-body]',
+  sidePanelStrip: '[data-side-panel-strip]',
+  sidePanelFocusScope: '[data-side-panel-focus-scope="true"]',
+  sidePanelMaximized: '[data-side-panel-maximized]',
+  subagentTabContent: '[data-testid="subagent-tab-content"]',
+  subagentTabSidebar: '[data-testid="subagent-tab-sidebar"]',
+  subagentTabComposer: '[data-testid="subagent-tab-composer"]',
+  subagentSurface: '[data-testid="subagent-tab-content"], [data-testid="subagent-tab-conversation"], [data-testid="subagent-tab-sidebar"], [data-testid="subagent-tab-composer"]',
+  splitPanes: '[data-split-panes]',
+  tilingPane: '[data-split-panes] [data-tiling-pane]',
+  // Base UI portals, sticky sidebar, overlays & permissions anchors
+  baseUiPortal: '[data-base-ui-portal]',
+  hoverCardPopup: '[data-hover-card-popup]',
+  sidebarConversationList: '[data-testid="conversation-list-sidebar"]',
+  sidebarStickySection: '[data-testid="conversation-list-sidebar"] [data-sidebar-section-drop-id][style*="sticky"]',
+  modelOverlay: '.agy-overlay[data-ag-cs-model-overlay="1"]',
+  modelSubmenu: '[data-ag-cs-model-submenu="1"]',
+  modelSelectorTrigger: '[data-testid="model-selector-trigger"]',
+  composerAttachButton: '.agy-composer-footer>div:nth-child(1)>button[aria-haspopup="menu"]',
+  triggerEffortLabel: '[data-ces-part="trigger-effort"]',
+  orchestratorEffortBar: '[data-testid="orchestrator-effort-bar"]',
+  userMessageBubble: '[data-testid="user-message-bubble"], .agy-user-bubble',
+  permissionsSelectorTrigger: '[data-testid="permissions-selector-trigger"]',
+  permissionsMenu: '[data-testid="permissions-menu"]',
+  permissionsPresetOption: '[data-testid^="permissions-preset-option-"]',
+  permissionsGlobalSettingsOption: '[data-testid="permissions-global-settings-option"]',
+  agySheet: '.agy-sheet',
+  browserHoleActive: '[data-browser-hole]:not([data-browser-hole="false"])',
+  statusLoadingSpinner: '[data-testid="status-loading-spinner"], [data-testid="status-task-running"]',
+  inputCancelButton: '[data-testid="input-cancel-button"]',
+  // Antigravity v2.38-v2.39 native model icon, cascading effort rows, custom window controls & holiday snow/frost
+  modelSelectorIcon: '[data-testid="model-selector-icon"]',
+  modelSelectorEffortGroupRow: '[data-testid="model-selector-effort-group-row"]',
+  modelSelectorEffortHeader: '[data-testid="model-selector-effort-header"]',
+  customWindowControls: '[data-testid="custom-window-controls"]',
+  holidaySnowOverlay: '[data-testid="holiday-snow-overlay"]',
+  holidaySnowRidgeHit: '[data-testid="holiday-snow-ridge-hit"]',
+  holidayFrostOverlay: '[data-testid="holiday-frost-overlay"]',
+  holidayFrostDismissButton: '[data-testid="holiday-frost-dismiss-button"]',
+  conversationNavigator: '[data-testid="conversation-navigator"]',
+  voiceLivePill: '[data-testid="voice-live-pill"]',
 });
 
 module.exports = {
+  CONTRACT_TIERS,
   PROBE_STATUSES,
   HOST_SELECTOR_CONTRACTS,
   HOST_INTERACTION_SELECTORS,

@@ -418,11 +418,9 @@ test('inject expression mounts cleanly without model-button or telemetry conflic
     assert.ok(home.querySelector('.ag-cs-ripple-canvas'));
     assert.ok(card.querySelector('.ag-cs-crab'));
     assert.equal(card.getAttribute('data-ag-cs-prism-box'), '1');
-    const glyph = modelBtn.querySelector('.ag-cs-model-glyph');
-    assert.ok(glyph, 'Expected official brand model glyph on model-selector-trigger');
-    assert.equal(modelBtn.firstChild, glyph);
-    assert.equal(glyph.getAttribute('data-brand'), 'gemini');
-    assert.equal(glyph.getAttribute('data-tier'), 'low');
+    assert.equal(modelBtn.querySelector('.ag-cs-model-glyph'), null, 'Legacy .ag-cs-model-glyph must not be injected in 2.38.0+');
+    assert.deepEqual(sandbox.window.__agClaudeStyle.getState().modelInfo?.brand, 'gemini');
+    assert.deepEqual(sandbox.window.__agClaudeStyle.getState().modelInfo?.tier, 'low');
     assert.equal(queuedWrap.getAttribute('data-ag-cs-queued'), '1');
     assert.equal(queuedWrap.style.getPropertyValue('margin-bottom'), '46px');
 
@@ -1469,76 +1467,42 @@ test('v3.5.1 mounts dual mascot stage, brand optical glyphs, Orchestrator crysta
     assert.equal(actorCanvases[0].height, 84);
     assert.equal(sandbox.window.__agClaudeStyle.getState().hasDualRig, true);
 
-    // 2. Official brand glyph on Orchestrator -> antigravity / auto
-    const glyph = modelBtn.querySelector('.ag-cs-model-glyph');
-    assert.ok(glyph);
-    assert.equal(glyph.getAttribute('data-brand'), 'antigravity');
-    assert.equal(glyph.getAttribute('data-tier'), 'auto');
-    const glyphSvg = glyph.querySelector('svg') || glyph.children?.[0];
-    assert.ok(String(glyphSvg?.className || glyphSvg?.getAttribute?.('class') || '').includes('ag-spark-orbit-svg'));
+    // 2. Legacy trigger/panel glyph injection is retired (native 2.38.0 model-selector-icon used), while model parsing stays active
+    assert.equal(modelBtn.querySelector('.ag-cs-model-glyph'), null);
+    assert.equal(sandbox.window.__agClaudeStyle.getState().modelInfo?.brand, 'antigravity');
+    assert.equal(sandbox.window.__agClaudeStyle.getState().modelInfo?.tier, 'auto');
 
-    // 3. Orchestrator effort bar stays locked & model-selector-panel rows mount optical brand glyphs
+    // 3. Orchestrator effort bar stays locked & model-selector-panel rows inject zero legacy .ag-cs-panel-row-glyph
     const orchBar = modelPanel.querySelector('[data-testid="orchestrator-effort-bar"]');
     assert.ok(orchBar);
     assert.equal(modelPanel.getAttribute('data-ag-cs-orch-active'), '1');
     assert.equal(orchBar.getAttribute('data-row-hidden'), 'false');
     assert.equal(cesRow.getAttribute('data-row-hidden'), 'true');
-
-    const hydrogenRowGlyph = hoverHydrogenOpt.querySelector('.ag-cs-panel-row-glyph');
-    const orchRowGlyph = orchOpt.querySelector('.ag-cs-panel-row-glyph');
-    const claudeRowGlyph = claudeMenuItem.querySelector('.ag-cs-panel-row-glyph');
-    assert.ok(hydrogenRowGlyph, 'Expected .ag-cs-panel-row-glyph on Gemini option row');
-    assert.equal(hydrogenRowGlyph.getAttribute('data-brand'), 'gemini');
-    assert.equal(hydrogenRowGlyph.getAttribute('data-tier'), 'xhigh');
-    assert.equal(hydrogenRowGlyph.getAttribute('data-selected'), 'false');
-    assert.ok(orchRowGlyph, 'Expected .ag-cs-panel-row-glyph on Orchestrator option row');
-    assert.equal(orchRowGlyph.getAttribute('data-brand'), 'antigravity');
-    assert.equal(orchRowGlyph.getAttribute('data-tier'), 'auto');
-    assert.equal(orchRowGlyph.getAttribute('data-selected'), 'true');
-    assert.equal(orchRowGlyph.style.getPropertyValue('opacity'), '1');
-    assert.ok(claudeRowGlyph, 'Expected .ag-cs-panel-row-glyph inside live menuitem lead flex container');
-    assert.equal(claudeRowGlyph.getAttribute('data-brand'), 'claude');
-    assert.equal(claudeRowGlyph.getAttribute('data-selected'), 'false');
-    assert.equal(claudeRowGlyph.style.getPropertyValue('opacity'), '0.78');
-    assert.equal(claudeLead.firstChild, claudeRowGlyph);
+    assert.equal(hoverHydrogenOpt.querySelector('.ag-cs-panel-row-glyph'), null);
+    assert.equal(orchOpt.querySelector('.ag-cs-panel-row-glyph'), null);
+    assert.equal(claudeMenuItem.querySelector('.ag-cs-panel-row-glyph'), null);
+    assert.equal(usageMenuItem.querySelector('.ag-cs-panel-row-glyph'), null);
     assert.equal(claudeName.textContent, 'Claude Sonnet 4.6');
     assert.equal(claudeBadge.textContent, 'New');
-    assert.equal(usageMenuItem.querySelector('.ag-cs-panel-row-glyph'), null, 'Non-model menu item must be skipped');
 
-    // Verify live Base UI selection via data-ces-model-selected="true" lights up brand glow & inline opacity: 1
-    orchOpt.setAttribute('data-selected', 'false');
-    claudeMenuItem.setAttribute('data-ces-model-selected', 'true');
-    claudeMenuItem.className = 'agy-overlay-item text-foreground';
-    modelBtn.setAttribute('aria-label', 'Select model, current: Claude Sonnet 4.6');
-    modelSpan.textContent = 'Claude Sonnet 4.6';
-    sandbox.window.__agClaudeStyle.refreshConfig(cdp.DEFAULT_CONFIG);
-    assert.equal(claudeRowGlyph.getAttribute('data-selected'), 'true');
-    assert.equal(claudeRowGlyph.style.getPropertyValue('opacity'), '1');
-    assert.ok(claudeRowGlyph.style.getPropertyValue('filter').includes('drop-shadow'));
-    const claudePath = claudeRowGlyph.querySelector('path') || claudeRowGlyph.children?.[0]?.children?.[0];
-    assert.ok(String(claudePath?.getAttribute?.('style') || '').includes('var(--glyph-color-hi)'));
-    claudeMenuItem.setAttribute('data-ces-model-selected', 'false');
-    claudeMenuItem.className = 'agy-overlay-item text-secondary-foreground hover:text-foreground';
-
-    // Switch committed model to Gemini 4 Hydrogen Extra -> hides crystal bar, restores native effort row, updates glyph to gemini/xhigh
+    // Switching to a normal model releases crystal controls and restores the native effort row.
     orchOpt.setAttribute('data-selected', 'false');
     hoverHydrogenOpt.setAttribute('data-selected', 'true');
     modelBtn.setAttribute('aria-label', 'Select model, current: Gemini 4 Hydrogen Extra');
     modelSpan.textContent = 'Gemini 4 Hydrogen Extra';
     sandbox.window.__agClaudeStyle.refreshConfig(cdp.DEFAULT_CONFIG);
-    assert.equal(glyph.getAttribute('data-brand'), 'gemini');
-    assert.equal(glyph.getAttribute('data-tier'), 'xhigh');
-    assert.equal(hydrogenRowGlyph.getAttribute('data-selected'), 'true');
-    assert.equal(orchRowGlyph.getAttribute('data-selected'), 'false');
+    assert.equal(sandbox.window.__agClaudeStyle.getState().modelInfo?.brand, 'gemini');
+    assert.equal(sandbox.window.__agClaudeStyle.getState().modelInfo?.tier, 'xhigh');
     assert.equal(modelPanel.hasAttribute('data-ag-cs-orch-active'), false);
-    assert.equal(orchBar.getAttribute('data-row-hidden'), 'true');
-    assert.equal(cesRow.getAttribute('data-row-hidden'), 'false');
+    assert.equal(modelPanel.querySelector('[data-testid="orchestrator-effort-bar"]'), null);
+    assert.notEqual(cesRow.getAttribute('data-row-hidden'), 'true');
+    assert.notEqual(cesRow.getAttribute('aria-hidden'), 'true');
 
-    // Disabling composerRestyle cleanly removes panel row glyphs, and re-enabling restores them idempotently
+    // Toggling composerRestyle keeps panel rows free of legacy glyphs
     sandbox.window.__agClaudeStyle.refreshConfig({ ...cdp.DEFAULT_CONFIG, composerRestyle: false });
     assert.equal(modelPanel.querySelectorAll('.ag-cs-panel-row-glyph').length, 0);
     sandbox.window.__agClaudeStyle.refreshConfig(cdp.DEFAULT_CONFIG);
-    assert.equal(modelPanel.querySelectorAll('.ag-cs-panel-row-glyph').length, 3);
+    assert.equal(modelPanel.querySelectorAll('.ag-cs-panel-row-glyph').length, 0);
 
     // 4. Thinking spark mounts on thinking-collapsible-trigger
     const spark = thinkTrig.querySelector('.ag-cs-thinking-spark');

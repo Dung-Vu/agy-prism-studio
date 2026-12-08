@@ -2378,3 +2378,232 @@ test('Wave 1 P1 Storage Guard fallback UI: EXTERNAL_HOST_RUNNING + fallbackPrepa
     if (prevNav) Object.defineProperty(globalThis, 'navigator', prevNav);
   }
 });
+
+test('Wave 1 Tier 1.6: macOS vm_stat RAM probe, brain/<guid>/ co-archival + restore conflict safety, and Darwin /var symlink guard', async () => {
+  const omp = await import('../sidecars/daemon/os-memory-probe.mjs');
+  const brainMod = await import('../sidecars/daemon/brain-archive.mjs');
+
+  // 1) os-memory-probe: parses macOS vm_stat free + inactive + speculative and omits Linux /proc/meminfo
+  const ompSrc = fs.readFileSync(path.join(ROOT, 'sidecars', 'daemon', 'os-memory-probe.mjs'), 'utf8');
+  assert.equal(ompSrc.includes('/proc/meminfo'), false, 'os-memory-probe.mjs must not carry Linux /proc/meminfo branch');
+
+  const sampleVmStat = [
+    'Mach Virtual Memory Statistics: (page size of 16384 bytes)',
+    'Pages free:                               10240.',
+    'Pages active:                             80000.',
+    'Pages inactive:                           20480.',
+    'Pages speculative:                         2048.',
+  ].join('\n');
+  // (10240 + 20480 + 2048) * 16384 / 1048576 = 512.0 MB
+  assert.equal(omp.parseDarwinVmStatAvailableMb(sampleVmStat, 16384), 512);
+  const darwinMem = await omp.getAvailableOsMemoryMbAsync({
+    platform: 'darwin',
+    execFileAsync: async () => sampleVmStat,
+    totalmemFn: () => 16384 * 1048576,
+    freememFn: () => 100 * 1048576,
+  });
+  assert.equal(darwinMem, 512);
+  const winFallbackMem = await omp.getAvailableOsMemoryMbAsync({
+    platform: 'win32',
+    totalmemFn: () => 16384 * 1048576,
+    freememFn: () => 4096 * 1048576,
+  });
+  assert.equal(winFallbackMem, 4096);
+
+  // 2) brain-archive: Darwin /var -> private/var allowed; user symlink blocked
+  const fakeDarwinFs = {
+    lstatSync(p) {
+      if (p === '/var') return { isSymbolicLink: () => true, uid: 0 };
+      if (p === '/var/folders/evil') return { isSymbolicLink: () => true, uid: 501 };
+      return { isSymbolicLink: () => false, uid: 501 };
+    },
+    readlinkSync(p) {
+      return p === '/var' ? 'private/var' : '/tmp/elsewhere';
+    },
+  };
+  assert.doesNotThrow(() => brainMod.assertChainNoSymlinkSync('/var/folders/ok/brain', 'brain', { platform: 'darwin', fsImpl: fakeDarwinFs }));
+  assert.throws(() => brainMod.assertChainNoSymlinkSync('/var/folders/evil/brain', 'brain', { platform: 'darwin', fsImpl: fakeDarwinFs }), /symlink/i);
+
+  // 3) brain-archive co-archival + conflict-safe restore
+  const tmpRoot = makeTempDir('ag-prism-brain-');
+  try {
+    const brainDir = path.join(tmpRoot, 'brain');
+    const batchDir = path.join(tmpRoot, 'archive', 'batch-1');
+    const guidA = '11111111-2222-3333-4444-555555555555';
+    const guidActive = 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee';
+    fs.mkdirSync(path.join(brainDir, guidA, 'artifacts'), { recursive: true });
+    fs.mkdirSync(path.join(brainDir, guidActive), { recursive: true });
+    fs.mkdirSync(batchDir, { recursive: true });
+    fs.writeFileSync(path.join(brainDir, guidA, 'artifacts', 'plan.md'), 'hello brain A\n', 'utf8');
+    fs.writeFileSync(path.join(brainDir, guidActive, 'notes.md'), 'active\n', 'utf8');
+
+    const movedItems = [{ id: guidA }, { id: guidActive }];
+    const coRes = brainMod.archiveBrainForItems({
+      movedItems,
+      brainDir,
+      batchDir,
+      activeAllowlist: [guidActive],
+    });
+    assert.equal(coRes.movedBrainCount, 1);
+    assert.ok(coRes.movedBrainBytes > 0);
+    assert.equal(movedItems[0].brainArchived, true);
+    assert.equal(movedItems[0].brainRelPath, `brain/${guidA}`);
+    assert.equal(fs.existsSync(path.join(brainDir, guidA)), false);
+    assert.equal(fs.existsSync(path.join(batchDir, 'brain', guidA, 'artifacts', 'plan.md')), true);
+    assert.equal(fs.existsSync(path.join(brainDir, guidActive, 'notes.md')), true, 'Allowlisted brain dir must remain untouched');
+
+    // Conflict-safe restore refuses overwrite when destination already exists
+    fs.mkdirSync(path.join(brainDir, guidA), { recursive: true });
+    const conflictRes = brainMod.restoreBrainForItem({ id: guidA, batchDir, brainDir });
+    assert.equal(conflictRes.moved, false);
+    assert.equal(conflictRes.conflict, true);
+
+    // Clean restore moves brain back
+    fs.rmSync(path.join(brainDir, guidA), { recursive: true, force: true });
+    const okRestore = brainMod.restoreBrainForItem({ id: guidA, batchDir, brainDir });
+    assert.equal(okRestore.moved, true);
+    assert.equal(fs.readFileSync(path.join(brainDir, guidA, 'artifacts', 'plan.md'), 'utf8'), 'hello brain A\n');
+  } finally {
+    fs.rmSync(tmpRoot, { recursive: true, force: true });
+  }
+});
+
+test('Wave 1 Tier 1.6: macOS sidecar_sdk exemption, Windows 5-point gate + fast loop guard, watcher handoff claim, and banner epoch dismiss', async () => {
+  const gate = await import('../sidecars/daemon/archive-process-gate.mjs');
+  const brainMod = await import('../sidecars/daemon/brain-archive.mjs');
+  const coord = await import('../src/daemon/storage-guard-coordinator.mjs');
+
+  // 1) macOS sidecar_sdk plugin exemption vs main app / Electron renderer
+  const sidecarCmd = '/Applications/Antigravity.app/Contents/Frameworks/Antigravity Helper.app/Contents/MacOS/Antigravity Helper --import=file:///Applications/Antigravity.app/Contents/Resources/app/node_modules/sidecar_sdk/register_loader.js /Users/demo/.gemini/config/plugins/agy-prism-studio/sidecars/daemon/main.mjs';
+  const mainAppCmd = '/Applications/Antigravity.app/Contents/MacOS/Antigravity --import=file:///Applications/Antigravity.app/Contents/Resources/app/node_modules/sidecar_sdk/register_loader.js --remote-debugging-port=0';
+  const rendererCmd = '/Applications/Antigravity.app/Contents/Frameworks/Antigravity Helper (Renderer).app/Contents/MacOS/Antigravity Helper (Renderer) --type=renderer --import=file:///Applications/Antigravity.app/Contents/Resources/app/node_modules/sidecar_sdk/register_loader.js';
+  assert.equal(gate.isPosixPluginSidecarCommandLine(sidecarCmd), true, 'Plugin sidecar_sdk process must be exempted');
+  assert.equal(gate.isPosixPluginSidecarCommandLine(mainAppCmd), false, 'Main Antigravity.app binary must never be exempted as sidecar');
+  assert.equal(gate.isPosixPluginSidecarCommandLine(rendererCmd), false, 'Electron renderer (--type=renderer) must never be exempted as sidecar');
+
+  const psOut = [
+    `101 ${sidecarCmd}`,
+    `202 /usr/local/bin/node /some/other.js`,
+  ].join('\n');
+  const posixParsed = gate.parsePosixProcessListDetailed(psOut, { selfPid: 9999 });
+  assert.equal(posixParsed.blockers.length, 0, 'Only plugin sidecar running -> zero blockers');
+  assert.equal(posixParsed.ignoredSidecars.length, 1);
+
+  const psOutWithMain = `${psOut}\n303 ${mainAppCmd}`;
+  const posixMainParsed = gate.parsePosixProcessListDetailed(psOutWithMain, { selfPid: 9999 });
+  assert.equal(posixMainParsed.blockers.length, 1, 'Main Antigravity.app process must block archive');
+
+  // 2) Windows 5-point host exit gate allows windowless sidecars once host PID exited + CDP refused + lockfile released
+  const winVerboseCsv = [
+    '"System Idle Process","0","Services","0","8 K","Unknown","N/A","0:00:00","N/A"',
+    '"Antigravity.exe","7001","Console","1","82,000 K","Running","USER","0:00:01","N/A"',
+  ].join('\r\n');
+  const gateOpen = gate.evaluateWindowsHostExitGateSync({
+    exec: () => winVerboseCsv,
+    selfPid: 9999,
+    hostPid: 5000,
+    cdpPort: 9222,
+    cdpAlreadyRefused: true,
+    killFn: (pid) => { if (pid === 5000) { const e = new Error('ESRCH'); e.code = 'ESRCH'; throw e; } },
+    probeLockfileFn: () => ({ released: true, status: 'absent' }),
+  });
+  assert.equal(gateOpen.running, false, 'Windowless sidecar with dead host PID + refused CDP + released lockfile must pass 5-point gate');
+  assert.equal(gateOpen.ignoredSidecars.length, 1);
+
+  // Fast loop guard fails fast when LS is running without calling tasklist /V
+  const fastGuardBusy = gate.evaluateWindowsFastLoopGuardSync({
+    exec: () => '"language_server_windows_x64.exe","4100","Console","1","450,000 K"\r\n',
+    selfPid: 9999,
+    hostPid: 5000,
+    cdpPort: 9222,
+    cdpAlreadyRefused: true,
+    killFn: () => { const e = new Error('ESRCH'); e.code = 'ESRCH'; throw e; },
+    probeLockfileFn: () => ({ released: true, status: 'absent' }),
+  });
+  assert.equal(fastGuardBusy.running, true);
+  assert.equal(fastGuardBusy.blockers[0].imageName, 'language_server_windows_x64.exe');
+
+  // 3) awaitWatcherHandoffClaim: unclaimed timeout cleans pending + returns WATCHER_HANDOFF_UNCLAIMED; claimed returns ok
+  const tmpRoot = makeTempDir('ag-prism-handoff-');
+  try {
+    const archiveDir = path.join(tmpRoot, 'archive');
+    fs.mkdirSync(archiveDir, { recursive: true });
+    const pending1 = path.join(archiveDir, '.archive-task-pending.json');
+    fs.writeFileSync(pending1, JSON.stringify({ id: 'task-unclaimed' }), 'utf8');
+    const unclaimedRes = await brainMod.awaitWatcherHandoffClaim({
+      archiveDir,
+      taskId: 'task-unclaimed',
+      pendingFile: pending1,
+      timeoutMs: 80,
+      pollMs: 20,
+      lang: 'en',
+    });
+    assert.equal(unclaimedRes.claimed, false);
+    assert.equal(unclaimedRes.code, 'WATCHER_HANDOFF_UNCLAIMED');
+    assert.equal(fs.existsSync(pending1), false, 'Unclaimed pending handoff file must be cleaned up');
+
+    const pending2 = path.join(archiveDir, '.archive-task-pending.json');
+    fs.writeFileSync(pending2, JSON.stringify({ id: 'task-claimed' }), 'utf8');
+    const claimedRes = await brainMod.awaitWatcherHandoffClaim({
+      archiveDir,
+      taskId: 'task-claimed',
+      pendingFile: pending2,
+      timeoutMs: 400,
+      pollMs: 20,
+      onPendingWritten: () => {
+        fs.writeFileSync(path.join(archiveDir, '.archive-task-active.json'), JSON.stringify({ id: 'task-claimed', pid: 4242, handoff: false }), 'utf8');
+      },
+    });
+    assert.equal(claimedRes.claimed, true);
+  } finally {
+    fs.rmSync(tmpRoot, { recursive: true, force: true });
+  }
+
+  // 4) dismissStorageGuardBanners increments _storageGuardEpoch and evaluates dismiss expression on active sessions
+  const evalCalls = [];
+  const fakeUpd = {
+    _storageGuardEpoch: 1,
+    _storageGuardBannerShownAt: Date.now(),
+    getSessions: () => new Map([
+      ['s1', { session: { closed: false, evaluate: async (expr) => { evalCalls.push(expr); } } }],
+      ['s2', { session: { closed: true, evaluate: async () => { throw new Error('closed'); } } }],
+    ]),
+  };
+  const dismissedCount = await coord.dismissStorageGuardBanners(fakeUpd);
+  assert.equal(dismissedCount, 1);
+  assert.equal(fakeUpd._storageGuardEpoch, 2);
+  assert.equal(fakeUpd._storageGuardBannerShownAt, 0);
+  assert.equal(evalCalls.length, 1);
+
+  // 5) triggerDetachedExitArchiveSync writes .archive-task-pending.json on Win32 when local watcher is alive
+  const daemon = new PrismDaemon({ silent: true, enableAutoUpdateTimer: false, enableStorageGuardTimer: false, bundleCachePath: false });
+  const tmpExit = makeTempDir('ag-prism-win-exit-');
+  try {
+    const exitConv = path.join(tmpExit, 'conv');
+    const exitArch = path.join(tmpExit, 'arch');
+    fs.mkdirSync(exitConv, { recursive: true });
+    fs.mkdirSync(exitArch, { recursive: true });
+    daemon.updateStorageSubsystem._sawLiveHost = true;
+    const written = [];
+    let spawnCalled = false;
+    const triggered = daemon.updateStorageSubsystem.triggerDetachedExitArchiveSync(arch, false, {
+      platform: 'win32',
+      autoArchiveOnExit: true,
+      watcherAlive: true,
+      convDir: exitConv,
+      archiveDir: exitArch,
+      arch: {
+        ...arch,
+        writePendingArchiveTask: (dir, payload) => { written.push({ dir, payload }); },
+        spawnDetachedArchiveTask: () => { spawnCalled = true; },
+      },
+    });
+    assert.equal(triggered, true);
+    assert.equal(written.length, 1, 'Win32 with live watcher must hand off via writePendingArchiveTask');
+    assert.equal(spawnCalled, false, 'Win32 with live watcher must not call spawnDetachedArchiveTask');
+    assert.equal(written[0].payload.action, 'auto-exit-archive');
+  } finally {
+    await daemon.stop(false);
+    fs.rmSync(tmpExit, { recursive: true, force: true });
+  }
+});

@@ -1421,26 +1421,33 @@ namespace AgyClaudeStyle.Watcher
                     {
                         if (!found && p.Id != selfPid)
                         {
-                            string name = (p.ProcessName ?? "").ToLowerInvariant();
-                            if (name == "antigravity" || name == "agy" || name.StartsWith("language_server", StringComparison.Ordinal))
-                            {
-                                found = true;
-                            }
+                            string n = (p.ProcessName ?? "").ToLowerInvariant();
+                            if (n.StartsWith("language_server", StringComparison.Ordinal) || ((n == "antigravity" || n == "agy") && (p.MainWindowHandle != IntPtr.Zero || !string.IsNullOrEmpty(p.MainWindowTitle)))) found = true;
                         }
                     }
                     catch { }
-                    finally
-                    {
-                        try { p.Dispose(); } catch { }
-                    }
+                    finally { try { p.Dispose(); } catch { } }
                 }
-                return found;
+                if (found) return true;
+                string lp = Path.Combine(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Antigravity"), "lockfile");
+                if (File.Exists(lp)) { if (CdpHelper.IsUnsafeReparsePoint(lp)) return true; try { using (File.Open(lp, FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite)) { } } catch { return true; } }
+                return false;
             }
-            catch
+            catch { return true; }
+        }
+
+        private static void AppendWatcherArchiveTrace(string evt, string detailJson)
+        {
+            try
             {
-                // Fail closed on any process enumeration error; never risk moving files unsafely.
-                return true;
+                string ad = GetConversationsArchiveDir();
+                if (string.IsNullOrEmpty(ad) || CdpHelper.IsUnsafeReparsePoint(ad)) return;
+                if (!Directory.Exists(ad)) Directory.CreateDirectory(ad);
+                string tp = Path.Combine(ad, "archive-trace.log");
+                if (CdpHelper.IsUnsafeReparsePoint(tp)) return;
+                File.AppendAllText(tp, "{\"ts\":\"" + DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ss.fffZ", System.Globalization.CultureInfo.InvariantCulture) + "\",\"pid\":" + Process.GetCurrentProcess().Id + ",\"event\":\"" + evt + "\"" + (string.IsNullOrEmpty(detailJson) ? "" : "," + detailJson) + "}\n", new UTF8Encoding(false));
             }
+            catch { }
         }
 
         private static bool IsExpectedArchiveWorkerProcessName(string processName)
@@ -1454,29 +1461,13 @@ namespace AgyClaudeStyle.Watcher
         private static bool IsProcessIdAlive(int pid)
         {
             if (pid <= 0) return false;
-            try
-            {
-                using (Process p = Process.GetProcessById(pid))
-                {
-                    return !p.HasExited && IsExpectedArchiveWorkerProcessName(p.ProcessName);
-                }
-            }
-            catch
-            {
-                return false;
-            }
+            try { using (Process p = Process.GetProcessById(pid)) { return !p.HasExited && IsExpectedArchiveWorkerProcessName(p.ProcessName); } }
+            catch { return false; }
         }
 
         private static void TryDeleteStaleLockFile(string path)
         {
-            try
-            {
-                if (!string.IsNullOrEmpty(path) && File.Exists(path) && !CdpHelper.IsUnsafeReparsePoint(path))
-                {
-                    File.Delete(path);
-                }
-            }
-            catch { }
+            try { if (!string.IsNullOrEmpty(path) && File.Exists(path) && !CdpHelper.IsUnsafeReparsePoint(path)) File.Delete(path); } catch { }
         }
 
         private static bool TryParseIsoUtc(object rawObj, out DateTime utcTime)
@@ -1485,14 +1476,7 @@ namespace AgyClaudeStyle.Watcher
             string s = rawObj as string;
             if (string.IsNullOrEmpty(s)) return false;
             DateTime parsed;
-            if (!DateTime.TryParse(
-                    s,
-                    System.Globalization.CultureInfo.InvariantCulture,
-                    System.Globalization.DateTimeStyles.RoundtripKind,
-                    out parsed))
-            {
-                return false;
-            }
+            if (!DateTime.TryParse(s, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.RoundtripKind, out parsed)) return false;
             utcTime = parsed.Kind == DateTimeKind.Utc ? parsed : parsed.ToUniversalTime();
             return true;
         }
@@ -1502,16 +1486,8 @@ namespace AgyClaudeStyle.Watcher
             object raw;
             if (obj == null || !obj.TryGetValue(key, out raw) || raw == null) return 0;
             if (raw is int) return (int)raw > 0 ? (int)raw : 0;
-            if (raw is long)
-            {
-                long lv = (long)raw;
-                return lv > 0L && lv <= int.MaxValue ? (int)lv : 0;
-            }
-            if (raw is double)
-            {
-                double dv = (double)raw;
-                return !double.IsNaN(dv) && !double.IsInfinity(dv) && dv > 0.0 && dv <= int.MaxValue ? (int)dv : 0;
-            }
+            if (raw is long) { long lv = (long)raw; return lv > 0L && lv <= int.MaxValue ? (int)lv : 0; }
+            if (raw is double) { double dv = (double)raw; return !double.IsNaN(dv) && !double.IsInfinity(dv) && dv > 0.0 && dv <= int.MaxValue ? (int)dv : 0; }
             return 0;
         }
 
@@ -1527,19 +1503,17 @@ namespace AgyClaudeStyle.Watcher
         {
             try
             {
-                string archiveDir = GetConversationsArchiveDir();
-                if (string.IsNullOrEmpty(archiveDir) || !Directory.Exists(archiveDir)) return false;
-                if (CdpHelper.IsUnsafeReparsePoint(archiveDir)) return true;
-                string pendingPath = Path.Combine(archiveDir, ".archive-task-pending.json");
-                if (!File.Exists(pendingPath)) return false;
-                if (CdpHelper.IsUnsafeReparsePoint(pendingPath)) return true;
-                DateTime tsUtc = File.GetLastWriteTimeUtc(pendingPath);
+                string ad = GetConversationsArchiveDir();
+                if (string.IsNullOrEmpty(ad) || !Directory.Exists(ad)) return false;
+                if (CdpHelper.IsUnsafeReparsePoint(ad)) return true;
+                string pp = Path.Combine(ad, ".archive-task-pending.json");
+                if (!File.Exists(pp)) return false;
+                if (CdpHelper.IsUnsafeReparsePoint(pp)) return true;
+                DateTime tsUtc = File.GetLastWriteTimeUtc(pp);
                 try
                 {
-                    string raw = File.ReadAllText(pendingPath, Encoding.UTF8).TrimStart('\uFEFF').Trim();
-                    Dictionary<string, object> parsed = MiniJson.ParseObject(raw);
-                    object reqObj;
-                    DateTime parsedTs;
+                    Dictionary<string, object> parsed = MiniJson.ParseObject(File.ReadAllText(pp, Encoding.UTF8).TrimStart('\uFEFF').Trim());
+                    object reqObj; DateTime parsedTs;
                     if (parsed != null && parsed.TryGetValue("requestedAt", out reqObj) && TryParseIsoUtc(reqObj, out parsedTs)) tsUtc = parsedTs;
                 }
                 catch { }
@@ -1602,27 +1576,17 @@ namespace AgyClaudeStyle.Watcher
         {
             try
             {
-                string archiveDir = GetConversationsArchiveDir();
-                if (string.IsNullOrEmpty(archiveDir) || !Directory.Exists(archiveDir) || CdpHelper.IsUnsafeReparsePoint(archiveDir)) return;
-                string pendingPath = Path.Combine(archiveDir, ".archive-task-pending.json");
-                if (!File.Exists(pendingPath)) return;
-                if (CdpHelper.IsUnsafeReparsePoint(pendingPath))
-                {
-                    Log(InstallerI18n.Tr("[storage-guard] Từ chối đường dẫn bàn giao lưu trữ chờ xử lý không an toàn (reparse point)", "[storage-guard] Refusing unsafe pending archive handoff path (reparse point)"));
-                    return;
-                }
-                if (!HasPendingArchiveTask()) { try { File.Delete(pendingPath); } catch { } return; }
+                string ad = GetConversationsArchiveDir();
+                if (string.IsNullOrEmpty(ad) || !Directory.Exists(ad) || CdpHelper.IsUnsafeReparsePoint(ad)) return;
+                string pp = Path.Combine(ad, ".archive-task-pending.json");
+                if (!File.Exists(pp)) return;
+                if (CdpHelper.IsUnsafeReparsePoint(pp)) { Log(InstallerI18n.Tr("[storage-guard] Từ chối đường dẫn bàn giao lưu trữ chờ xử lý không an toàn (reparse point)", "[storage-guard] Refusing unsafe pending archive handoff path (reparse point)")); return; }
+                if (!HasPendingArchiveTask()) { try { File.Delete(pp); } catch { } return; }
                 if (Interlocked.CompareExchange(ref _manualArchiveInFlight, 1, 0) != 0) return;
-
-                string claimedPath = Path.Combine(archiveDir, ".archive-task-claimed-" + Guid.NewGuid().ToString("N") + ".json");
-                try
-                {
-                    if (CdpHelper.IsUnsafeReparsePoint(claimedPath)) { Interlocked.Exchange(ref _manualArchiveInFlight, 0); return; }
-                    File.Move(pendingPath, claimedPath);
-                }
+                string cp = Path.Combine(ad, ".archive-task-claimed-" + Guid.NewGuid().ToString("N") + ".json");
+                try { if (CdpHelper.IsUnsafeReparsePoint(cp)) { Interlocked.Exchange(ref _manualArchiveInFlight, 0); return; } File.Move(pp, cp); }
                 catch { Interlocked.Exchange(ref _manualArchiveInFlight, 0); return; }
-
-                Task.Run(() => RunClaimedArchiveTask(claimedPath, exitEvent));
+                Task.Run(() => RunClaimedArchiveTask(cp, exitEvent));
             }
             catch { }
         }
@@ -1632,29 +1596,17 @@ namespace AgyClaudeStyle.Watcher
             try
             {
                 Log(InstallerI18n.Tr("[storage-guard] Watcher đã tiếp nhận tác vụ lưu trữ/khôi phục ngoại tuyến (ngoài Job Object của Host)", "[storage-guard] Watcher claimed offline archive/restore task (outside host Job Object)"));
-                int exitCode;
-                bool timedOut;
-                string errMsg;
+                int exitCode; bool timedOut; string errMsg;
                 if (!TryRunConversationArchiveScript("\"--run-task=" + claimedPath + "\"", 180000, exitEvent, out exitCode, out timedOut, out errMsg))
-                {
                     Log(InstallerI18n.TrFormat("[storage-guard] Tác vụ lưu trữ/khôi phục bàn giao cho Watcher thất bại: {0}", "[storage-guard] Watcher archive/restore handoff failed: {0}", errMsg ?? "unknown"));
-                }
                 else if (timedOut)
-                {
                     Log(InstallerI18n.Tr("[storage-guard] Chờ bàn giao tác vụ lưu trữ/khôi phục cho Watcher quá 180 giây; đã giải phóng khóa", "[storage-guard] Watcher archive/restore handoff wait exceeded 180s; releasing lock"));
-                }
                 else
-                {
                     Log(InstallerI18n.TrFormat("[storage-guard] Watcher đã hoàn tất tác vụ lưu trữ/khôi phục được bàn giao (exitCode={0})", "[storage-guard] Watcher archive/restore handoff finished (exitCode={0})", exitCode));
-                }
             }
             finally
             {
-                try
-                {
-                    if (!string.IsNullOrEmpty(claimedPath) && File.Exists(claimedPath) && !CdpHelper.IsUnsafeReparsePoint(claimedPath)) File.Delete(claimedPath);
-                }
-                catch { }
+                try { if (!string.IsNullOrEmpty(claimedPath) && File.Exists(claimedPath) && !CdpHelper.IsUnsafeReparsePoint(claimedPath)) File.Delete(claimedPath); } catch { }
                 Interlocked.Exchange(ref _manualArchiveInFlight, 0);
             }
         }
@@ -1798,20 +1750,16 @@ namespace AgyClaudeStyle.Watcher
             if (IsAntigravityOrLanguageServerRunning()) return;
             if (HasPendingArchiveTask() || HasActiveArchiveLockOrRecentRestore()) return;
 
-            int exitCode;
-            bool timedOut;
-            string errMsg;
+            int exitCode; bool timedOut; string errMsg;
+            AppendWatcherArchiveTrace("WATCHER_EXIT_FALLBACK_START", "\"mode\":\"subagents\",\"subagentMaxAgeHours\":2");
             if (TryRunConversationArchiveScript("--archive --subagent-hours=2", 60000, exitEvent, out exitCode, out timedOut, out errMsg))
             {
-                if (!timedOut)
-                {
-                    Log(InstallerI18n.TrFormat("[storage-guard] Watcher hoàn tất tự động lưu trữ khi thoát (exitCode={0})", "[storage-guard] Watcher auto-archive on exit finished (exitCode={0})", exitCode));
-                }
+                AppendWatcherArchiveTrace("WATCHER_EXIT_FALLBACK_DONE", "\"exitCode\":" + exitCode + ",\"timedOut\":" + (timedOut ? "true" : "false"));
+                if (!timedOut) Log(InstallerI18n.TrFormat("[storage-guard] Watcher hoàn tất tự động lưu trữ khi thoát (exitCode={0})", "[storage-guard] Watcher auto-archive on exit finished (exitCode={0})", exitCode));
             }
-            else if (!string.IsNullOrEmpty(errMsg) &&
-                     !string.Equals(errMsg, "conversation-archive.mjs not found", StringComparison.Ordinal) &&
-                     !string.Equals(errMsg, "no usable Node/Electron runtime", StringComparison.Ordinal))
+            else if (!string.IsNullOrEmpty(errMsg) && !string.Equals(errMsg, "conversation-archive.mjs not found", StringComparison.Ordinal) && !string.Equals(errMsg, "no usable Node/Electron runtime", StringComparison.Ordinal))
             {
+                AppendWatcherArchiveTrace("WATCHER_EXIT_FALLBACK_ERROR", "\"error\":\"launch-failed\"");
                 Log(InstallerI18n.TrFormat("[storage-guard] Lỗi tự động lưu trữ khi thoát của Watcher: {0}", "[storage-guard] Watcher auto-archive on exit error: {0}", errMsg));
             }
         }

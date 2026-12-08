@@ -16,6 +16,21 @@
   let boundWin = null;
   let savedOpts = null;
   let rzTimer = 0;
+  const CA = 'data-ag-custom-win-controls';
+  const CB = '--ag-prism-winbar-bg';
+  const CF = '--ag-prism-winbar-fg';
+  const applyCustomWinVars = (html, bg, fg) => {
+    const s = html && html.style;
+    if (bg) {
+      html?.setAttribute?.(CA, '1');
+      s?.setProperty?.(CB, bg);
+      s?.setProperty?.(CF, fg);
+    } else {
+      html?.removeAttribute?.(CA);
+      s?.removeProperty?.(CB);
+      s?.removeProperty?.(CF);
+    }
+  };
 
   const onWinFocus = () => {
     if (savedOpts) syncTitleBarOverlay({ ...savedOpts, isDark: undefined });
@@ -127,13 +142,29 @@
     ];
   }
 
-  function detectDarkTheme(doc) {
-    for (const el of [doc?.body, doc?.documentElement]) {
+  function detectDarkTheme(doc, win) {
+    const els = [doc?.body, doc?.documentElement];
+    for (const el of els) {
       const cl = el && el.classList;
       if (!cl || typeof cl.contains !== 'function') continue;
       if (cl.contains('theme-light') || cl.contains('light-theme') || cl.contains('light')) return false;
       if (cl.contains('theme-dark') || cl.contains('dark') || cl.contains('dark-theme')) return true;
     }
+    let cs = '';
+    for (const el of els) {
+      let g = '';
+      try { g = (el && win?.getComputedStyle?.(el)?.getPropertyValue?.('color-scheme')) || ''; } catch {}
+      cs += ' ' + String(el?.style?.colorScheme || el?.style?.getPropertyValue?.('color-scheme') || g).toLowerCase();
+    }
+    if (cs.includes('light') !== cs.includes('dark')) return cs.includes('dark');
+    try {
+      if (typeof win?.matchMedia === 'function') {
+        const q = (s) => win.matchMedia(`(prefers-color-scheme: ${s})`)?.matches;
+        const d = q('dark');
+        if (q('light') === true && d !== true) return false;
+        if (typeof d === 'boolean') return d;
+      }
+    } catch {}
     return true;
   }
 
@@ -141,13 +172,31 @@
     const win = opts.win || (typeof window !== 'undefined' ? window : G);
     const doc = opts.doc || win?.document || (typeof document !== 'undefined' ? document : null);
     const en = win?.electronNative;
-    if (!en || typeof en.setTitleBarOverlay !== 'function' || en.customWindowControls === true) return null;
-
+    const html = doc?.documentElement || null;
     const teardown = opts.teardown === true;
-    const dk = typeof opts.isDark === 'boolean' ? opts.isDark : detectDarkTheme(doc);
+    if (!en) {
+      if (teardown) applyCustomWinVars(html);
+      return null;
+    }
+    const customCtrls =
+      en.customWindowControls === true ||
+      Boolean(doc?.querySelector?.('[data-testid="custom-window-controls"]'));
+    if (!customCtrls && typeof en.setTitleBarOverlay !== 'function') {
+      applyCustomWinVars(html);
+      return null;
+    }
+    if (teardown && customCtrls) {
+      unbindWin();
+      applyCustomWinVars(html);
+      lastOverlay = null;
+      return null;
+    }
+
     const pal = teardown ? 'host' : String(opts.palette || 'obsidian');
     const lp = String(opts.lightPreset || 'crystal');
     const styleId = String(opts.styleId || 'ag-prism-css');
+    const canReadCss = teardown || pal === 'host' || Boolean(doc?.getElementById?.(styleId)?.sheet);
+    const dk = typeof opts.isDark === 'boolean' ? opts.isDark : detectDarkTheme(doc, win);
 
     if (teardown) {
       unbindWin();
@@ -172,8 +221,6 @@
           ? (dk ? ['#131313', '#fafafa'] : ['#ffffff', '#000000'])
           : (dk ? ['#09090b', '#c4c4ce'] : lp === 'alabaster' ? ['#ebe6dc', '#3f3830'] : ['#e8eef6', '#334155']);
 
-    const html = doc?.documentElement || null;
-    const canReadCss = teardown || pal === 'host' || Boolean(doc?.getElementById?.(styleId)?.sheet);
     let cs = null;
     if (html && canReadCss && typeof win?.getComputedStyle === 'function') {
       try {
@@ -191,6 +238,11 @@
     const symbolColor = symRgb ? rgbToHex(symRgb) : fbSym;
 
     lastOverlay = teardown ? null : { color, symbolColor };
+    if (customCtrls) {
+      applyCustomWinVars(html, color, symbolColor);
+      return null;
+    }
+    applyCustomWinVars(html);
     try {
       en.setTitleBarOverlay({ color, symbolColor });
     } catch {}

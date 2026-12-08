@@ -2327,7 +2327,7 @@ test('Sidebar .agy-scroll-bottom z-index/transition/split-width clipping guard a
     'when aux-pane-split clamps right pane width, inner positioned [data-split-sized] must cap max-width:100% to avoid right-edge clipping'
   );
   assert.ok(
-    css.includes(':is([data-testid="conversation-view"],[data-side-panel-body]) div.pointer-events-none[class*="bottom-0"]'),
+    css.includes(':is([data-testid="conversation-view"],[data-side-panel-body]) div.pointer-events-none.bottom-0'),
     'bottom pointer-events-none fade mask in sidebar must stay transparent so it does not dim the button'
   );
 

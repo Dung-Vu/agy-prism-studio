@@ -112,7 +112,8 @@ function createMockCdpServer() {
           expr.includes('__agPrismEffortSlider') ||
           expr.includes('__agPrismHostEnhancer') ||
           expr.includes('__agPrismContextMenu') ||
-          expr.includes('__agPrismRippleEngine'))
+          expr.includes('__agPrismRippleEngine') ||
+          expr.includes('__agPrismHostPerf'))
       ) {
         result = {
           result: {

@@ -50,7 +50,7 @@ test('step-plan checklist card and home-panel align with AGY Prism Studio floati
   assert.ok(baseSection.includes('[data-ag-overview-running="1"]::after,& [data-ag-sp-running="1"]::after,') && baseSection.includes('animation-play-state:paused !important;'), 'win-blur/pp-open must pause running ambient breathing');
   assert.match(baseSection, /html\[data-ag-cs-style\]:not\(#_\) :is\(\.no-transitions,\.no-transitions :is\([a-z0-9,]+\)\)\{transition:none\s*!important;animation:none\s*!important;?\}/, 'must preserve v2.35.1 .no-transitions session-switch freeze with zero universal *');
   assert.match(baseSection, /& \[data-lexical-editor="true"\]\{min-height:40px\s*!important;font-size:14px\s*!important;line-height:22px\s*!important;transition:none\s*!important;?\}/, 'must disable lexical editor 100ms collapse transition');
-  assert.ok(baseSection.includes(':not([data-testid*="home-wallpaper"]):not([class*="home-wallpaper"])'), 'must yield to v2.35.1 native home-wallpaper layer');
+  assert.ok(baseSection.includes(':not([data-testid*="home-wallpaper"]):not(.home-wallpaper):not(.plugin-theme-home-wallpaper)'), 'must yield to v2.35.1 native home-wallpaper layer without [class*=]');
 
   // State transition keyframe, reduced-motion (--_sa:none), and Windows High Contrast fallback
   const kfLine = css.split('\n').find((l) => l.includes('@keyframes ag-sp-in{')) || '';
@@ -351,11 +351,11 @@ test('model-selector trigger uses flexible 100% container cap (Issue #97) and ex
   );
   // 2) Both standard and narrow-pane data-t~="1" collapse rules exclude .ag-pp-mini-keycap so mini badges are never clipped or hidden
   assert.ok(
-    css.includes('& [data-testid="model-selector-trigger"]>span:not(.ag-cs-model-glyph):not(.ag-pp-mini-keycap){'),
+    css.includes('& [data-testid="model-selector-trigger"]>span:not([data-testid="model-selector-icon"]):not(.ag-pp-mini-keycap){'),
     'normal model-selector label span rule must exclude .ag-pp-mini-keycap',
   );
   assert.ok(
-    css.includes('&[data-t~="1"] [data-testid="model-selector-trigger"]>span:not(.ag-cs-model-glyph):not(.ag-pp-mini-keycap),&[data-t~="2"] [data-testid="permissions-selector-trigger"]>span{'),
+    css.includes('&[data-t~="1"] [data-testid="model-selector-trigger"]>span:not([data-testid="model-selector-icon"]):not(.ag-pp-mini-keycap),&[data-t~="2"] [data-testid="permissions-selector-trigger"]>span{'),
     'compact data-t~="1" collapse rule must exclude .ag-pp-mini-keycap',
   );
 });
@@ -763,12 +763,15 @@ test('PR #153 cherry-pick: 2-stage conv-switch GPU motion, split-pane slide, sen
     assert.equal(anims.length, 1, 'New conversation entry should create a single Frame 0 backwards translate3d+opacity WAAPI');
     assert.equal(anims[0].opts.duration, 240);
     assert.equal(anims[0].opts.fill, 'backwards');
-    assert.equal(anims[0].kfs[0].opacity, 0);
+    assert.ok(
+      anims[0].kfs[0].opacity >= 0.9 && anims[0].kfs.every((k) => k.opacity == null || k.opacity >= 0.9),
+      'Issue #264 anti-black-flash: entry keyframes must keep opacity >= 0.90'
+    );
     assert.ok(anims[0].kfs.every((k) => !String(k.transform || '').includes('scale(')), 'Large viewport entry must never use scale()');
-    assert.ok(anims[0].paused && !anims[0].played, 'Entry animation must remain paused until single rAF sync point');
+    assert.equal(anims[0].paused, false, 'Existing viewport entry plays immediately without an extra paused frame');
 
     flushRafFrame();
-    assert.equal(anims[0].played, true, 'Entry animation must play() immediately after single rAF');
+    assert.equal(anims[0].played, false, 'Subsequent rAF must not replay an already running entry animation');
 
     // 2a-2) P0 regression: React reusing viewport back to cid-a, returning to .agy-home, or sw without sidebarSnap must clear all forwards handles
     anims.length = 0;
@@ -783,7 +786,7 @@ test('PR #153 cherry-pick: 2-stage conv-switch GPU motion, split-pane slide, sen
     ctl.syncSidebarSelectionGlide(ctl.measureSidebarSelectionSnapshot());
     assert.equal(exitBackAnim.canceled, true, 'Exit fill:forwards must be canceled after React reuses viewport back to original conversation');
     const entryBackAnim = anims[0];
-    assert.ok(entryBackAnim && entryBackAnim.paused && !entryBackAnim.played);
+    assert.ok(entryBackAnim && !entryBackAnim.paused);
     // Simulate returning to .agy-home before rAF fires: cancels both exit and unplayed entry, and later rAF must not revive it
     ctl.syncHeroRouteChoreography({ inHome: true, formalConv: null, checkCaustics: false });
     assert.equal(entryBackAnim.canceled, true, 'Returning to .agy-home must immediately cancel() lingering swap handles');
@@ -950,9 +953,9 @@ test('composer horizontal inset and narrow footer 28px rail alignment contracts'
       modelTrigNarrow.includes('padding:0 4px!important;') &&
       modelTrigNarrow.includes('justify-content:center!important;') &&
       modelTrigNarrow.includes('&>svg:last-of-type{display:none!important}') &&
-      modelTrigNarrow.includes('&>span:not(.ag-cs-model-glyph):not(.ag-pp-mini-keycap){display:none!important;margin:0!important}') &&
+      modelTrigNarrow.includes('&>span:not([data-testid="model-selector-icon"]):not(.ag-pp-mini-keycap){display:none!important;margin:0!important}') &&
       modelTrigNarrow.includes('&>.ag-pp-mini-keycap{margin-right:0!important}') &&
-      css.includes('&>svg{flex-shrink:0!important}'),
+      css.includes('&>svg,&>[data-testid="model-selector-icon"]{flex-shrink:0!important}'),
     'narrow data-t~="2" model trigger must keep SVG icons unshrunk, hide trailing chevron/text span, clear keycap right margin, and center icon symmetrically'
   );
 });

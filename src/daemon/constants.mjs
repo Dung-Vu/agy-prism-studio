@@ -31,6 +31,8 @@ export const SIDEBAR_BINDING = '__agPrismSidebarCall';
 export const WALLPAPER_BINDING = '__agPrismWallpaperCall';
 export const SUGGESTER_BINDING = '__agPrismSuggestCall';
 export const PARTITIONS_BINDING = '__agPrismPartitionsCall';
+export const DRAFTS_BINDING = defaultCdp.DRAFTS_BINDING || '__agPrismComposerDraftsRpc';
+export const COMPOSER_DRAFTS_BINDING = DRAFTS_BINDING;
 export const PARTITIONS_MAX_PAYLOAD_BYTES = 65536;
 
 export const WALLPAPER_MAX_PAYLOAD_BYTES = 131072;

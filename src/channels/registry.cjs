@@ -1,4 +1,4 @@
-// Declarative multi-channel microkernel registry (SSOT for all deferred channels Ch2-Ch3, Ch6-Ch18: CHANNEL_REGISTRY, cache formats, probes, manifests, budgets)
+// Declarative multi-channel microkernel registry (SSOT for all deferred channels Ch2-Ch3, Ch6-Ch18, Ch24-Ch26: CHANNEL_REGISTRY, cache formats, probes, manifests, budgets)
 'use strict';
 
 const { reconcileConfigAliases } = require('../config/schema.cjs');
@@ -126,7 +126,7 @@ function defineSpec(cfg) {
   });
 }
 
-// Static metadata manifest (SSOT for all deferred on-demand channels Ch2-Ch3, Ch6-Ch18)
+// Static metadata manifest (SSOT for all deferred on-demand channels Ch2-Ch3, Ch6-Ch18, Ch24-Ch26)
 const CHANNEL_STATIC_SPECS = Object.freeze([
   defineSpec({
     id: 'omni', cacheFormat: 'minCode', channelNumber: 2, order: 20, tier: 'core', topLevelPack: true,
@@ -226,7 +226,7 @@ const CHANNEL_STATIC_SPECS = Object.freeze([
   defineSpec({
     id: 'settings', channelNumber: 9, order: 90, tier: 'addon', injectMode: 'on-demand-rpc', precompileOnBoot: false,
     label: 'Settings Panel & Full Locales',
-    configKeys: ['language', 'performanceMode', 'ignoreReducedMotion', 'telemetryQuotaMode', 'homeGlow', 'projectPartitions'],
+    configKeys: ['language', 'performanceMode', 'ignoreReducedMotion', 'telemetryQuotaMode', 'homeGlow', 'projectPartitions', 'contextGuard', 'compactThreshold', 'composerDrafts', 'hostPerf'],
     files: [
       'i18n-locales.js', 'assets/brand-mark-svg.js', 'src/runtime/i18n-ext-beta4.js',
       'settings-panel.js', 'src/runtime/settings-ext-beta4.js',
@@ -234,10 +234,10 @@ const CHANNEL_STATIC_SPECS = Object.freeze([
     mountGlobal: '__agPrismSettingsPanel', probeKey: 'hasSettingsPanel',
     probeExtraKeys: ['needsSettingsChannel'], budgetBytes: 200 * 1024,
     probeLines: [
-      'hasSettingsPanel: Boolean((window.__agPrismSettingsPanel || globalThis.__agPrismSettingsPanel) && window.__agCsLocales && window.__agCsLocales.__isFullLocales)',
+      "hasSettingsPanel: Boolean((window.__agPrismSettingsPanel || globalThis.__agPrismSettingsPanel) && window.__agCsLocales && window.__agCsLocales.__isFullLocales && typeof (window.__agPrismSettingsExtBeta4 || globalThis.__agPrismSettingsExtBeta4)?.isSettingButtonMatch === 'function')",
       "hasSettingsDialog: Boolean(document.querySelector('[role=\"dialog\"]') || document.getElementById('ag-cs-settings-sec'))",
       "settingsCodeHash: String((window.__agPrismSettingsPanel || globalThis.__agPrismSettingsPanel)?.__prismCodeHash || '')",
-      "needsSettingsChannel: Boolean((document.querySelector('[role=\"dialog\"]') || document.getElementById('ag-cs-settings-sec')) && (!window.__agPrismSettingsPanel || !(window.__agCsLocales && window.__agCsLocales.__isFullLocales)))",
+      "needsSettingsChannel: Boolean((document.querySelector('[role=\"dialog\"]') || document.getElementById('ag-cs-settings-sec')) && (!window.__agPrismSettingsPanel || !(window.__agCsLocales && window.__agCsLocales.__isFullLocales) || typeof (window.__agPrismSettingsExtBeta4 || globalThis.__agPrismSettingsExtBeta4)?.isSettingButtonMatch !== 'function'))",
     ],
     fieldOverrides: {
       scriptField: '', mountedField: 'settingsChannelDelivered', sigField: '', scriptSigField: '',
@@ -332,7 +332,7 @@ const CHANNEL_STATIC_SPECS = Object.freeze([
     files: ['vial-core.js', 'vendor/pulse-dashboard/capsule-skin.js', 'pulse-vial-bridge.js', 'vendor/pulse-dashboard/inline-fallback.js'],
     mountGlobal: '__agPrismTelemetry', respectSkippedByLiveCfg: true, budgetBytes: 128 * 1024,
     probeLines: [
-      'hasTelemetry: Boolean((window.__agPrismTelemetry || globalThis.__agPrismTelemetry) && (window.__agVialCore || globalThis.__agVialCore) && (window.__agCsPulseVialBridge || globalThis.__agCsPulseVialBridge))',
+      'hasTelemetry: Boolean((window.__agPrismTelemetry || globalThis.__agPrismTelemetry) && (window.__agVialCore || globalThis.__agVialCore) && (window.__agPrismCapsuleSkin || globalThis.__agPrismCapsuleSkin) && (window.__agCsPulseVialBridge || globalThis.__agCsPulseVialBridge))',
       "telemetryCodeHash: String((window.__agPrismTelemetry || globalThis.__agPrismTelemetry)?.__prismCodeHash || '')",
     ],
     defaultShouldEnable: (cfg) => cfg?.telemetryModule !== 'off' && cfg?.telemetryModule !== false,
@@ -346,8 +346,14 @@ const CHANNEL_STATIC_SPECS = Object.freeze([
   defineSpec({
     id: 'effortSlider', channelNumber: 14, order: 140, tier: 'runtime', staticRuntimePack: true,
     label: 'Reasoning Effort Slider', configKeys: ['effortSliderModule', 'effortMemory', 'language'],
-    files: ['crystal-prism-core.js', 'vendor/effort-slider/effort-i18n.js', 'vendor/effort-slider/upstream-client.js', 'vendor/effort-slider/slider-coexist.js'],
-    mountGlobal: '__agPrismEffortSlider', respectSkippedByLiveCfg: true, budgetBytes: 128 * 1024,
+    files: [
+      'crystal-prism-core.js',
+      'src/runtime/orch-crystal-panel.js',
+      'vendor/effort-slider/model-sync-helper.js',
+      'vendor/effort-slider/upstream-client.js',
+      'vendor/effort-slider/slider-coexist.js',
+    ],
+    mountGlobal: '__agPrismEffortSlider', respectSkippedByLiveCfg: true, budgetBytes: 144 * 1024,
     probeLines: [
       'hasEffortSlider: Boolean(window.__agPrismEffortSlider || globalThis.__agPrismEffortSlider)',
       "effortSliderCodeHash: String((window.__agPrismEffortSlider || globalThis.__agPrismEffortSlider)?.__prismCodeHash || '')",
@@ -368,8 +374,14 @@ const CHANNEL_STATIC_SPECS = Object.freeze([
     id: 'workbenchEnhancer', channelNumber: 15, order: 150, tier: 'runtime', staticRuntimePack: true,
     label: 'Workbench Deep-Surface Enhancer',
     configKeys: ['sidebarNavFold', 'scrollBottomMotion', 'sidebarRestyle', 'motionLevel', 'language'],
-    files: ['host-workbench-enhancer.js'], mountGlobal: '__agPrismHostEnhancer',
-    respectSkippedByLiveCfg: true, budgetBytes: 56 * 1024,
+    files: [
+      'vendor/workbench/overlay-scrollbar-clip.js',
+      'src/runtime/host-style-index.js',
+      'src/runtime/sidebar-motion.js',
+      'host-workbench-enhancer.js',
+    ],
+    mountGlobal: '__agPrismHostEnhancer',
+    respectSkippedByLiveCfg: true, budgetBytes: 72 * 1024,
     probeLines: [
       'hasWorkbenchEnhancer: Boolean(window.__agPrismHostEnhancer || globalThis.__agPrismHostEnhancer)',
       "workbenchEnhancerCodeHash: String((window.__agPrismHostEnhancer || globalThis.__agPrismHostEnhancer)?.__prismCodeHash || '')",
@@ -425,6 +437,68 @@ const CHANNEL_STATIC_SPECS = Object.freeze([
     },
     defaultShouldEnable: (cfg) => cfg?.projectPartitions === 'on' || cfg?.projectPartitions === true,
     cfgSig: (cfg) => (cfg?.projectPartitions === 'on' || cfg?.projectPartitions === true ? 'on' : 'off'),
+  }),
+  defineSpec({
+    id: 'contextGuard', channelNumber: 24, order: 240, tier: 'addon', topLevelPack: true,
+    label: 'Context Guard & Auto-Compact',
+    configKeys: ['contextGuard', 'compactThreshold', 'language', 'motionLevel', 'performanceMode'],
+    files: [
+      'vendor/context-guard/context-guard-i18n.js',
+      'vendor/context-guard/context-guard-shield.js',
+      'vendor/context-guard/context-guard-client.js',
+    ],
+    mountGlobal: '__agPrismContextGuard', respectSkippedByLiveCfg: true, tracksSkippedNonHost: true, budgetBytes: 64 * 1024,
+    probeLines: [
+      "hasContextGuard: Boolean((window.__agPrismContextGuard || globalThis.__agPrismContextGuard) && !(window.__agPrismContextGuard || globalThis.__agPrismContextGuard).getDebugState?.()?.destroyed && (window.__agPrismContextGuard || globalThis.__agPrismContextGuard).getStatus?.()?.status !== 'destroyed')",
+      "contextGuardCodeHash: String((window.__agPrismContextGuard || globalThis.__agPrismContextGuard)?.__prismCodeHash || '')",
+    ],
+    fieldOverrides: {
+      skippedField: 'contextGuardSkipped',
+      cdpShouldFn: 'shouldEnableContextGuard',
+      cdpBuildFn: 'buildContextGuardChannelExpression',
+      cdpRemoveConst: 'CONTEXT_GUARD_REMOVE_EXPRESSION',
+    },
+    defaultShouldEnable: (cfg) => cfg?.contextGuard === 'on' || cfg?.contextGuard === true,
+    cfgSig: (cfg) => (cfg?.contextGuard === 'on' || cfg?.contextGuard === true ? `on:${String(cfg?.compactThreshold || '80')}:${resolveChannelLocaleSig(cfg)}` : 'off'),
+  }),
+  defineSpec({
+    id: 'composerDrafts', channelNumber: 25, order: 250, tier: 'addon', topLevelPack: true,
+    label: 'Composer Draft Persistence',
+    configKeys: ['composerDrafts', 'language'],
+    files: ['vendor/composer-drafts/composer-drafts-dom.js', 'vendor/composer-drafts/composer-drafts-client.js'],
+    mountGlobal: '__agPrismComposerDrafts', bindingConst: 'DRAFTS_BINDING',
+    respectSkippedByLiveCfg: true, tracksSkippedNonHost: true, budgetBytes: 32 * 1024,
+    probeLines: [
+      "hasComposerDrafts: Boolean((window.__agPrismComposerDrafts || globalThis.__agPrismComposerDrafts) && !(window.__agPrismComposerDrafts || globalThis.__agPrismComposerDrafts).getDebugState?.()?.destroyed && (window.__agPrismComposerDrafts || globalThis.__agPrismComposerDrafts).getStatus?.()?.status !== 'destroyed')",
+      "composerDraftsCodeHash: String((window.__agPrismComposerDrafts || globalThis.__agPrismComposerDrafts)?.__prismCodeHash || '')",
+    ],
+    fieldOverrides: {
+      skippedField: 'composerDraftsSkipped',
+      bindingAddedField: 'composerDraftsBindingAdded',
+      cdpShouldFn: 'shouldEnableComposerDrafts',
+      cdpBuildFn: 'buildComposerDraftsChannelExpression',
+      cdpRemoveConst: 'COMPOSER_DRAFTS_REMOVE_EXPRESSION',
+    },
+    defaultShouldEnable: (cfg) => cfg?.composerDrafts === 'on' || cfg?.composerDrafts === true,
+    cfgSig: (cfg) => (cfg?.composerDrafts === 'on' || cfg?.composerDrafts === true ? 'on' : 'off'),
+  }),
+  defineSpec({
+    id: 'hostPerf', channelNumber: 26, order: 260, tier: 'runtime', staticRuntimePack: true,
+    label: 'Host Performance Accelerator & Media Guardian',
+    configKeys: ['hostPerf', 'motionLevel', 'performanceMode'],
+    files: ['src/runtime/host-perf-accelerator.js', 'src/runtime/host-media-reclaim.js'],
+    mountGlobal: '__agPrismHostPerf', respectSkippedByLiveCfg: true, budgetBytes: 32 * 1024,
+    probeLines: [
+      "hasHostPerf: Boolean((window.__agPrismHostPerf || globalThis.__agPrismHostPerf) && !(window.__agPrismHostPerf || globalThis.__agPrismHostPerf).getDebugState?.()?.destroyed && (window.__agPrismHostPerf || globalThis.__agPrismHostPerf).getStatus?.()?.status !== 'destroyed')",
+      "hostPerfCodeHash: String((window.__agPrismHostPerf || globalThis.__agPrismHostPerf)?.__prismCodeHash || '')",
+    ],
+    fieldOverrides: {
+      cdpShouldFn: 'shouldEnableHostPerf',
+      cdpBuildFn: 'buildHostPerfChannelExpression',
+      cdpRemoveConst: 'HOST_PERF_REMOVE_EXPRESSION',
+    },
+    defaultShouldEnable: (cfg) => cfg?.hostPerf !== 'off' && cfg?.hostPerf !== false,
+    cfgSig: (cfg) => (cfg?.hostPerf === 'off' || cfg?.hostPerf === false ? 'off' : 'on'),
   }),
 ]);
 
@@ -531,6 +605,9 @@ function createChannelRegistry({ builders, readConfig }) {
     bindEntry('workbenchEnhancer', builders.shouldEnableWorkbenchEnhancer, builders.buildWorkbenchEnhancerChannelExpression),
     bindEntry('contextMenu', builders.shouldEnableContextMenu, builders.buildContextMenuChannelExpression),
     bindEntry('projectPartitions', builders.shouldEnableProjectPartitions, builders.buildProjectPartitionsExpression),
+    bindEntry('contextGuard', builders.shouldEnableContextGuard, builders.buildContextGuardChannelExpression),
+    bindEntry('composerDrafts', builders.shouldEnableComposerDrafts, builders.buildComposerDraftsChannelExpression),
+    bindEntry('hostPerf', builders.shouldEnableHostPerf, builders.buildHostPerfChannelExpression),
   ]);
 
   const registryById = new Map(CHANNEL_REGISTRY.map((ch) => [ch.id, ch]));
