@@ -83,7 +83,7 @@ const isElementLike = (n) => !!(n && (n.nodeType === 1 || (n.nodeType === undefi
 const safeParseJsonObj = (raw) => { if (!raw || typeof raw !== 'string') return null; try { const p = JSON.parse(raw); return p && typeof p === 'object' && !isA(p) ? p : null; } catch { return null; } };
 
 const BOOL_ALIAS_PAIRS = [['homeRipple', 'ripple'], ['composerRestyle', 'composer'], ['sidebarRestyle', 'sidebar']];
-const ONOFF_STR_KEYS = 'telemetryModule|effortSliderModule|effortMemory|omniModule|sidebarStudio|autoUpdate|sidebarNavFold|projectPartitions'.split('|');
+const ONOFF_STR_KEYS = 'telemetryModule|effortSliderModule|effortMemory|omniModule|sidebarStudio|sidebarNavFold|projectPartitions'.split('|');
 const BF_KEYS = 'sidebarCompact|codeLigatures|autoArchiveOnExit|ignoreReducedMotion'.split('|'), BT_KEYS = ['homeGlow', 'smoothCaret', 'contextMenu'];
 const PICK_SETS = new Map();
 const pickOf = (v, s, d) => { let set = PICK_SETS.get(s); if (!set) PICK_SETS.set(s, set = new Set(s.split('|'))); return set.has(v) ? v : d; };
@@ -102,8 +102,7 @@ for (const [k, s, d] of [
 ['palette', 'host|obsidian|warm', 'obsidian'], ['motionLevel', 'off|subtle|standard|ultra', 'ultra'],
 ['targetFps', '60|120|180|native', '180'], ['telemetryModule', 'on|off', 'auto'],
 ['effortSliderModule', 'on|off', 'auto'], ['accentTone', 'follow|cobalt|iris|amber|mono', 'follow'],
-['cornerStyle', 'sharp|balanced|soft', 'balanced'], ['chatFont', 'default|system-sans|noto-sans|inter|custom', 'default'],
-['codeFont', 'default|jetbrains|cascadia|sfmono|custom', 'default'], ['ambientIntensity', '0|35|70|100', '100'],
+['cornerStyle', 'sharp|balanced|soft', 'balanced'], ['ambientIntensity', '0|35|70|100', '100'],
 ['darkAura', 'subtle|balanced|vivid', 'balanced'],
 ]) out[k] = pickOf(out[k], s, d);
 for (const [bKey, sKey] of BOOL_ALIAS_PAIRS) { const v = out[bKey] !== undefined ? out[bKey] : out[sKey], on = v === undefined ? true : v !== false && v !== 'off'; out[bKey] = on; out[sKey] = on ? 'on' : 'off'; }
@@ -112,12 +111,11 @@ out.placeholderStyle = out.promptStyle = (out.placeholderStyle ?? out.promptStyl
 out.mascot = out.mascot === 'off' || out.mascot === false ? 'off' : /^(minis|quad(-minis)?|r:[ckdw0-4,+m]+)$/.test(out.mascot) ? out.mascot : 'crab';
 out.convRipple = normConvRipple(out.convRipple);
 for (const k of BF_KEYS) out[k] = out[k] === true || out[k] === 'on';
-for (const k of ['sidebarNavFold', 'projectPartitions', 'sidebarStudio', 'autoUpdate']) out[k] = out[k] === 'on' || out[k] === true ? 'on' : 'off';
+for (const k of ['sidebarNavFold', 'projectPartitions', 'sidebarStudio']) out[k] = out[k] === 'on' || out[k] === true ? 'on' : 'off';
 for (const k of BT_KEYS) out[k] = out[k] === undefined ? true : out[k] !== false && out[k] !== 'off';
-for (const k of ['chatFontCustom', 'codeFontCustom']) out[k] = typeof out[k] === 'string' ? out[k].replace(/[\0\r\n]/g, '').slice(0, 160) : '';
 for (const k of ['omniModule', 'effortMemory']) out[k] = out[k] === 'off' || out[k] === false ? 'off' : 'on';
 out.periodicModelPicker = normPeriodicPicker(out.periodicModelPicker);
-for (const [k, a, b] of [['lightPreset','alabaster','crystal'],['darkAuraStyle','neon','prism'],['scrollBottomMotion','instant','smooth'],['linkTarget','external','builtin'],['updateChannel','beta','stable'],['telemetryQuotaMode','both','compact']]) out[k] = out[k] === a ? a : b;
+for (const [k, a, b] of [['lightPreset','alabaster','crystal'],['darkAuraStyle','neon','prism'],['scrollBottomMotion','instant','smooth'],['linkTarget','external','builtin'],['telemetryQuotaMode','both','compact']]) out[k] = out[k] === a ? a : b;
 const rawLang = (out.language && out.language !== 'auto' ? String(out.language).trim() : '') || (out.lang && out.lang !== 'auto' ? String(out.lang).trim() : '');
 if (rawLang) out.language = out.lang = rawLang;
 return out;
@@ -223,7 +221,7 @@ const routeConfigDirtyFlags = (prevCfg, nextCfg, patch) => {
 dirtyFlags.g = true;
 for (const [fs, ks] of [
 ['tcr', 'performanceMode'],
-['t', 'palette|lightPreset|accentTone|ambientIntensity|darkAura|darkAuraStyle|cornerStyle|chatFont|chatFontCustom|codeFont|codeFontCustom|codeLigatures'],
+['t', 'palette|lightPreset|accentTone|ambientIntensity|darkAura|darkAuraStyle|cornerStyle|codeLigatures'],
 ['c', 'accentTone|composerRestyle|placeholderStyle|mascot|smoothCaret|telemetryModule|motionLevel|ignoreReducedMotion|language'],
 ['r', 'homeLayout|homeRipple|homeGlow|convRipple|motionLevel|ignoreReducedMotion|language'],
 ['s', 'sidebarRestyle|sidebarCompact|sidebarNavFold'],
@@ -290,7 +288,7 @@ return capGap > userGap ? capGap : userGap;
 const aoMode = (k) => pickOf(cfg[k], 'on|off', 'auto'), onOffMode = (k) => (cfg[k] === 'off' || cfg[k] === false ? 'off' : 'on');
 const getTelemetryMode = () => aoMode('telemetryModule');
 const getAccentTone = () => pickOf(cfg.accentTone, 'cobalt|iris|amber|mono', 'follow'), getCornerStyle = () => pickOf(cfg.cornerStyle, 'sharp|soft', 'balanced');
-const getCodeFont = () => pickOf(cfg.codeFont, 'jetbrains|cascadia|sfmono|custom', 'default'), isCodeLigaturesEnabled = () => cfg.codeLigatures === true || cfg.codeLigatures === 'on';
+const isCodeLigaturesEnabled = () => cfg.codeLigatures === true || cfg.codeLigatures === 'on';
 const getAmbientIntensitySetting = () => pickOf(String(cfg.ambientIntensity ?? '100'), '0|35|70|100', '100'), getAmbientFloat = () => Number(getAmbientIntensitySetting()) / 100;
 const getLinkTarget = () => (cfg.linkTarget === 'external' ? 'external' : 'builtin');
 
@@ -703,13 +701,13 @@ const html = de();
 if (!html) return;
 const pal = getEffectivePalette(), lp = getLightPreset(), lang = getLang(), mLv = getMotionLevel(), pm = normPerfMode(cfg.performanceMode);
 const tf = getTargetFps(), tel = getTelemetryMode(), eff = aoMode('effortSliderModule'), dk = isDarkTheme();
-const acc = getAccentTone(), cn = getCornerStyle(), cf = getCodeFont(), lig = isCodeLigaturesEnabled() ? '1' : '0', amb = getAmbientIntensitySetting();
+const acc = getAccentTone(), cn = getCornerStyle(), lig = isCodeLigaturesEnabled() ? '1' : '0', amb = getAmbientIntensitySetting();
 runGuardedMut(() => {
 const csA = {
 style: '1', theme: dk ? 'dark' : 'light', palette: pal, 'light-preset': lp, motion: mLv,
 'perf-mode': pm, 'target-fps': tf, telemetry: tel, 'telemetry-quota': cfg.telemetryQuotaMode, 'effort-slider': eff,
 accent: acc, corners: cn,
-'scroll-bottom': cfg.scrollBottomMotion, 'code-font': cf, ligatures: lig,
+'scroll-bottom': cfg.scrollBottomMotion, ligatures: lig,
 ambient: String(Number(amb) / 100), 'dark-aura': cfg.darkAura, 'dark-aura-style': cfg.darkAuraStyle, home: cfg.homeLayout,
 composer: cfg.composer, 'logo-ink': cfg.logoInk === 'foreground' ? 'foreground' : 'accent',
 sidebar: cfg.sidebar, 'sidebar-compact': cfg.sidebarCompact ? 'on' : 'off', 'sb-fold': cfg.sidebarNavFold, lang,
@@ -723,7 +721,6 @@ getDomBus()?.applyPerformanceMode?.(cfg.performanceMode, D, W);
 const igRm = !!cfg.ignoreReducedMotion, igFn = W.__agPrismApplyIgnoreReducedMotion;
 if (isFn(igFn)) igFn(igRm, D, W);
 else tA(html, 'data-ag-cs-ignore-rm', igRm);
-safe(() => wMod('__agPrismFontCustomizer')?.applyCustomFonts?.(cfg, D));
 safe(() => wMod('__agPrismCssMgr')?.sync?.(cfg));
 syncAbsorbedModules(forceAbsorbed);
 syncCaretListeners(isCaretOn());
@@ -740,7 +737,7 @@ if (lang !== lastAppliedLang) { const p = lastAppliedLang; lastAppliedLang = lan
 const tKey = getThemeKey();
 if (tKey !== lastThemeKey) { lastThemeKey = tKey; refreshOptics(); safe(() => hostEnhancerCtl.onThemeChange?.()); syncTitleBarOv(false); }
 else if (forceAbsorbed) syncTitleBarOv(false);
-const mtKey = `${lang}|${cfg.chatFont}|${cfg.chatFontCustom}|${cf}|${cfg.codeFontCustom}|${lig}|${cn}|${+isCompOn()}|${pm}`;
+const mtKey = `${lang}|${lig}|${cn}|${+isCompOn()}|${pm}`;
 if (mtKey !== lastMetricsKey) { const h = lastMetricsKey !== ''; lastMetricsKey = mtKey; if (h) { invRim(); smoothCaretCtl.bumpMetricsEpoch(); smoothCaretCtl.queue(false, true, true); } }
 });
 }
@@ -2390,13 +2387,13 @@ qaE(D, '[data-ag-row-stagger]', (e) => { ra(e, 'data-ag-row-stagger'); rp(e, '--
 qaE(D, '.agy-overlay,.agy-fastpick,[data-testid="context-menu-popup"],[data-testid="context-menu-submenu-popup"],[data-ag-cs-overview-shell]', (e) => { rp(e, '--ag-origin-x'); rp(e, '--ag-origin-y'); });
 for (const s of 'placeholder|orch-active|model-overlay|aux-dual|overview-shell|prism-mirror|prism-reflect|settings-dlg|settings-nav|nav-active|prism-highlight|conv-seat|conv-ripple-host|vp-wrap|swapping|vp-live|home-sheet|row-running|menu-open|auto-unfolded|outer-open|caustic|fiber-camp|pane-camp|sonar|stage-glide|liftoff-bubble|thought-streaming|spark-streaming|prism-cv|code-folded|bg-cmd-wrap|input-layer|hdr-open|rich-pre|glide-item|crab-anchor|bleed|rz'.split('|')) raAll('data-ag-cs-' + s);
 for (const a of 'data-has-sep,data-pv-warn,data-ag-sp-running,data-ag-no-thead'.split(',')) raAll(a);
-safe(() => { getDomBus()?.dispose?.(D, W); getMascotHop()?.dispose?.(D); for (const k of ['__agPrismFontCustomizer', '__agPrismReducedMotionGuard', '__agPrismSettingsExtBeta4']) wMod(k)?.dispose?.(D); });
+safe(() => { getDomBus()?.dispose?.(D, W); getMascotHop()?.dispose?.(D); for (const k of ['__agPrismReducedMotionGuard', '__agPrismSettingsExtBeta4']) wMod(k)?.dispose?.(D); });
 const pfx = (p, s) => s.split(',').map((x) => p + x).join(',');
 rmAll(pfx('#ag-prism-', 'overlay-portal,mascot-hop-style,periodic-picker-css,periodic-picker-root,custom-fonts-style,local-fonts-list,settings-ext-beta4-css,settings-v101-css,studio-v101-css,omni-css,sidebar-studio-css,motion-off-css,periodic-stub-css,project-partitions-css,part-hide-css,wallpaper-root,wallpaper-css,suggester-css') + ',[data-ag-prism-partitions="1"],.ag-prism-mascot-hop-layer,.ag-pp-hold-ring,.ag-pp-mini-keycap,.ag-omni-dock,.ag-omni-menu,.ag-prism-omni-menu,.ag-prism-omni-pane,[data-ag-prism-omni-owned="1"],' + pfx('.ag-cs-', 'ctx-menu,ctx-toast,sb-more-wrap,code-fold-btn,nav-outline-popover,prism-nav-btn,panel-row-glyph,orbital-backdrop,home-panel,home-panel-seat,liftoff-veil,sidebar-glide-pill,pill-glide,conv-aura-host,conv-glow,prism-rim-cv,model-glyph,thinking-spark,perf-backdrop') + ',[data-testid="orchestrator-effort-bar"],.ag-v2-habitat-prop,#' + SETTINGS_SEC_ID);
 const html = de();
 if (html) {
 ra(html, 'data-ag-perf-busy');
-for (const s of 'style|theme|palette|light-preset|motion|ignore-rm|perf-mode|stream-active|target-fps|telemetry|telemetry-quota|effort-slider|home|composer|logo-ink|sidebar|sidebar-compact|sidebar-collapsed|sb-fold|has-crab|model-menu|takeover-open|lang|accent|corners|chat-font|code-font|ligatures|ambient|dark-aura|dark-aura-style|win-blur|blur-p|scroll-bottom|resizing|mascot-drag|conv-ripple'.split('|')) ra(html, 'data-ag-cs-' + s);
+for (const s of 'style|theme|palette|light-preset|motion|ignore-rm|perf-mode|stream-active|target-fps|telemetry|telemetry-quota|effort-slider|home|composer|logo-ink|sidebar|sidebar-compact|sidebar-collapsed|sb-fold|has-crab|model-menu|takeover-open|lang|accent|corners|ligatures|ambient|dark-aura|dark-aura-style|win-blur|blur-p|scroll-bottom|resizing|mascot-drag|conv-ripple'.split('|')) ra(html, 'data-ag-cs-' + s);
 for (const s of '|omni|link-target|sidebar-studio|sidebar-host-sync|project-partitions'.split('|')) ra(html, s ? 'data-ag-prism-' + s : 'data-ag-prism');
 rp(html, '--ag-spring-sidebar-ease'); rp(html, '--ag-spring-sidebar-dur');
 }

@@ -226,7 +226,7 @@ const CHANNEL_STATIC_SPECS = Object.freeze([
   defineSpec({
     id: 'settings', channelNumber: 9, order: 90, tier: 'addon', injectMode: 'on-demand-rpc', precompileOnBoot: false,
     label: 'Settings Panel & Full Locales',
-    configKeys: ['language', 'performanceMode', 'ignoreReducedMotion', 'chatFont', 'chatFontCustom', 'codeFont', 'codeFontCustom', 'telemetryQuotaMode', 'homeGlow', 'projectPartitions'],
+    configKeys: ['language', 'performanceMode', 'ignoreReducedMotion', 'telemetryQuotaMode', 'homeGlow', 'projectPartitions'],
     files: [
       'i18n-locales.js', 'assets/brand-mark-svg.js', 'src/runtime/i18n-ext-beta4.js',
       'settings-panel.js', 'src/runtime/settings-ext-beta4.js',

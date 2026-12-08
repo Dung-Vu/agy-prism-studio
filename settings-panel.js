@@ -33,7 +33,7 @@
     const S = 'html[data-ag-cs-style] #ag-cs-settings-sec';
     const L1 = 'html[data-ag-cs-style][data-ag-cs-theme="light"] #ag-cs-settings-sec';
     const L2 = 'html[data-ag-cs-style]>body:is(.theme-light,.light-theme,.light) #ag-cs-settings-sec';
-    const RB = `${S} :is(.ag-cs-repo-sync-btn,button[data-ag-cs-repo-sync])`;
+    const RB = `${S} .ag-cs-repo-sync-btn`;
     return [
       `${S} .divide-y{overflow:hidden;}`,
       `${S} .py-2{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 16px;padding:12px 15px;}`,
@@ -75,13 +75,12 @@
       `${S} .ag-cs-tone-dot[data-tone="mono"]{background:#94A3B8;color:#94A3B8;box-shadow:none;}`,
       `${S} :is(.ag-cs-about-repo-row,.ag-cs-thought-bar){display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 12px;}`,
       `${S} .ag-cs-about-repo-info{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;min-width:0;font-size:12px;color:var(--secondary-foreground);}`,
-      `${S} .ag-cs-update-link-slot{display:inline-flex;align-items:center;}`,
       `${RB}[data-tone="secondary"]{border-color:var(--ag-cs-border-2);background:var(--ag-cs-pill-bg);color:var(--secondary-foreground);}`,
       `${RB}[data-tone="secondary"]:hover:not(:disabled){background:var(--ag-cs-hover-wash);border-color:color-mix(in srgb,var(--primary) 38%,var(--ag-cs-border-2));color:var(--foreground);}`,
       `${RB}[data-tone="amber"]{border-color:color-mix(in srgb,var(--warning,#F59E0B) 44%,var(--ag-cs-border-2));background:color-mix(in srgb,var(--warning,#F59E0B) 16%,var(--ag-cs-pill-bg));color:#FDE68A;font-weight:600;}`,
       `${RB}[data-tone="amber"]:hover:not(:disabled){background:color-mix(in srgb,var(--warning,#F59E0B) 24%,var(--ag-cs-pill-bg));border-color:color-mix(in srgb,var(--warning,#F59E0B) 62%,var(--ag-cs-border-2));}`,
       `${RB}[data-active="1"]{border-color:color-mix(in srgb,var(--primary) 48%,var(--ag-cs-border-2));background:color-mix(in srgb,var(--primary) 18%,var(--ag-cs-pill-bg));color:var(--foreground);font-weight:600;}`,
-      `${L1} :is(.ag-cs-repo-sync-btn,button[data-ag-cs-repo-sync])[data-tone="amber"],${L2} :is(.ag-cs-repo-sync-btn,button[data-ag-cs-repo-sync])[data-tone="amber"]{color:#92400E;}`,
+      `${L1} .ag-cs-repo-sync-btn[data-tone="amber"],${L2} .ag-cs-repo-sync-btn[data-tone="amber"]{color:#92400E;}`,
       `${S} .ag-cs-about-box a[href]{display:inline-flex;align-items:center;justify-content:space-between;gap:6px;box-sizing:border-box;min-width:0;padding:5px 9px;border-radius:var(--ag-cs-r-md);border:1px solid var(--ag-cs-border-1);background:var(--ag-cs-pill-bg);color:var(--link) !important;font-size:11.5px;line-height:16px;font-weight:500;text-decoration:none !important;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;transition:var(--_t2);}`,
       `${S} .ag-cs-about-box a[href]:hover{background:var(--ag-cs-hover-wash);border-color:color-mix(in srgb,var(--primary) 38%,var(--ag-cs-border-2));color:var(--foreground) !important;}`,
       `${S} .ag-cs-about-box details{border-top:1px solid var(--ag-cs-border-1);padding-top:8px;}`,
@@ -132,7 +131,6 @@
   const S_AUTO = O.freeze(mkSp(['auto', 'on', 'off']));
   const S_T = O.freeze(mkSp([true, false]));
   const S_F = O.freeze(mkSp([true, false], false));
-  const S_STR = O.freeze({ type: 'string', default: '', maxLength: 160 });
 
   const PRISM_SETTINGS_SCHEMA = O.freeze({
     palette: mkSp(['obsidian', 'host', 'warm'], null, { claude: 'warm' }),
@@ -157,10 +155,6 @@
     smoothCaret: S_T,
     scrollBottomMotion: mkSp(['smooth', 'instant']),
     contextMenu: S_T,
-    chatFont: mkSp(['default', 'system-sans', 'noto-sans', 'inter', 'custom']),
-    chatFontCustom: S_STR,
-    codeFont: mkSp(['default', 'jetbrains', 'cascadia', 'sfmono', 'custom']),
-    codeFontCustom: S_STR,
     codeLigatures: S_F,
     mascot: mkSp(['crab', 'minis', 'quad', 'quad-minis', 'off'], null, { dual: 'crab' }),
     sidebarRestyle: S_T,
@@ -175,8 +169,6 @@
     omniModule: S_ON,
     linkTarget: mkSp(['builtin', 'external']),
     sidebarStudio: S_OFF,
-    autoUpdate: S_OFF,
-    updateChannel: mkSp(['stable', 'beta']),
     autoArchiveOnExit: S_F,
   });
 
@@ -559,7 +551,6 @@
 
   const invokePrismRepoAction = (action, ver, extra) => {
     const act = [
-      'pull',
       'storage-health',
       'storage-detail',
       'prepare-archive',
@@ -572,13 +563,11 @@
       'gomemlimit-set',
       'gomemlimit-clear',
       'uninstall',
-      'update-status',
-      'check-update',
-      'apply-update',
       'request-mascot-stage',
     ].includes(action)
       ? action
-      : 'status';
+      : '';
+    if (!act) return Promise.resolve({ ok: false, action: String(action || ''), error: 'unsupported_action' });
     const vObj = isObj(ver);
     const ext = vObj ? { ...ver, ...(isObj(extra) ? extra : null) } : isObj(extra) ? extra : null;
     try {
@@ -590,7 +579,7 @@
     } catch (err) {
       return Promise.resolve({ ok: false, action: act, error: String(err?.message || err) });
     }
-    return Promise.resolve({ ok: false, offline: true, action: act, noRemote: true, hasRemote: false, branch: 'local', shortHash: vObj ? ver.version : ver });
+    return Promise.resolve({ ok: false, offline: true, action: act });
   };
 
   const readStore = (k) => {
@@ -996,10 +985,7 @@
       sa(brandMark, 'aria-hidden', 'true');
       mountSvgMarkup(doc, brandMark, renderAgyPrismBrandSvg(20));
       const brandTitle = ui.sectionTitle && /AGY Prism Studio/i.test(ui.sectionTitle) ? ui.sectionTitle : 'AGY Prism Studio';
-      const updBadge = mkEl('span', 'ag-cs-update-badge', '');
-      sa(updBadge, 'data-ag-cs-update-badge', '1');
-      setVis(updBadge, false);
-      ap(foldLeft, brandMark, mkEl('h3', '', brandTitle), mkEl('span', 'ag-cs-settings-ver', `v${version}`), updBadge);
+      ap(foldLeft, brandMark, mkEl('h3', '', brandTitle), mkEl('span', 'ag-cs-settings-ver', `v${version}`));
 
       const chevron = mkEl('span', 'ag-cs-settings-fold-chevron');
       sa(chevron, 'data-ag-cs-chevron');
@@ -1014,9 +1000,7 @@
       ap(sec, foldHead, foldBody);
 
       let foldBodyBuilt = false;
-      let cachedUpdStatus = null;
-      let applyUpdateViewRef = null;
-      let probeRepoRef = null;
+      let probeMaintenanceRef = null;
       let wpSlot = null;
       let sgSlot = null;
 
@@ -1030,18 +1014,6 @@
         if (!sgSlot || !f) return;
         setVis(sgSlot, true);
         f(sgSlot, { lang: l || getLang(), getLang, runGuardedMut, btnClass: BTN });
-      };
-
-      const syncFoldBadgeOnly = (st) => {
-        if (!updBadge[K_IC] || !st || st.offline || st.timeout) return;
-        runGuardedMut(() => {
-          if (st.hasUpdate && !st.applied && !st.hotReloaded && !st.hotReloadExpected) {
-            updBadge[K_TC] = `v${st.latestVersion || ''}`;
-            setVis(updBadge, true);
-          } else {
-            setVis(updBadge, false);
-          }
-        });
       };
 
       const ensureFoldBodyBuilt = () => {
@@ -1091,7 +1063,6 @@
             RS('smoothCaret', onOff),
             RS('scrollBottomMotion', [['smooth', U('optScrollBottomSmooth', 'Glide')], ['instant', U('optScrollBottomInstant', 'Instant')]], 'ScrollBottom'),
             R('contextMenu', 'rowContextMenuTitle', 'rowContextMenuDesc', onOff),
-            RS('codeFont', [['default', U('optFontDefault')], ['jetbrains', 'JetBrains Mono'], ['cascadia', 'Cascadia Code'], ['sfmono', U('optFontSfmono', 'SF Mono')]]),
             RS('codeLigatures', onOff),
             RS('mascot', [
               ['crab', U('optMascotCrab', 'Dual')],
@@ -1109,8 +1080,6 @@
             RS('omniModule', onOffStr, 'Omni'),
             RS('linkTarget', [['builtin', U('optLinkBuiltin')], ['external', U('optLinkExternal')]]),
             RS('sidebarStudio', onOffStr),
-            RS('autoUpdate', onOffStr),
-            RS('updateChannel', [['stable', U('optChannelStable', 'Stable')], ['beta', U('optChannelBeta', 'Beta')]]),
             R('darkAuraStyle', 'setDarkAuraStyleLabel', 'setDarkAuraStyleDesc', [
               ['prism', U('optDarkAuraPrism', 'Polar Silk')],
               ['neon', U('optDarkAuraNeon', 'Abyssal Glow')],
@@ -1124,7 +1093,7 @@
 
           const groups = [
             { id: 'appearance', title: U('grpAppearance'), keys: ['palette', 'lightPreset', 'darkAuraStyle', 'accentTone', 'cornerStyle', 'ambientIntensity', 'darkAura', 'motionLevel', 'targetFps', 'homeLayout', 'homeRipple', 'convRipple', 'logoInk', 'language'] },
-            { id: 'interaction', title: U('grpInteraction'), keys: ['composerRestyle', 'placeholderStyle', 'smoothCaret', 'scrollBottomMotion', 'contextMenu', 'codeFont', 'codeLigatures', 'mascot', 'sidebarRestyle', 'sidebarCompact', 'sidebarNavFold'] },
+            { id: 'interaction', title: U('grpInteraction'), keys: ['composerRestyle', 'placeholderStyle', 'smoothCaret', 'scrollBottomMotion', 'contextMenu', 'codeLigatures', 'mascot', 'sidebarRestyle', 'sidebarCompact', 'sidebarNavFold'] },
             { id: 'modules', title: U('groupModules'), keys: ['telemetryModule', 'effortSliderModule', 'effortMemory', 'periodicModelPicker', 'omniModule', 'linkTarget'] },
             { id: 'beta', title: U('grpBeta'), keys: ['sidebarStudio'] },
           ];
@@ -1200,9 +1169,6 @@
                   }
                 }
                 saveSetting(r.key, val);
-                if (r.key === 'updateChannel' && applyUpdateViewRef) {
-                  void invokePrismRepoAction('update-status', { version, channel: val }).then((st) => st && applyUpdateViewRef(st)).catch(() => {});
-                }
                 const lNow = getLang();
                 syncRootState(sec, lNow, uiText(lNow));
                 if (needGlide) runSettingsGroupGlide(group, prevBtn, b, prevRect, nextRect);
@@ -1377,160 +1343,18 @@
             c[K_TC] = txt;
           };
 
-          const repoChip = mkChip(U('aboutRepoSyncTitle', 'Git'), 'data-ag-cs-repo-status');
-          const repoInfo = ap(mkEl('div', 'ag-cs-about-repo-info'), mkEl('span', 'font-medium text-foreground', `AGY Prism Studio v${version}`), repoChip);
-          const syncBtn = mkB('ag-cs-repo-sync-btn', U('aboutRepoSyncBtn', 'Sync'), 'data-ag-cs-repo-sync');
-          sa(syncBtn, 'data-tone', 'secondary');
+          const aboutHeaderRow = ap(
+            mkEl('div', 'ag-cs-about-repo-row'),
+            ap(mkEl('div', 'ag-cs-about-repo-info'), mkEl('span', 'font-medium text-foreground', `AGY Prism Studio v${version}`))
+          );
+          ap(aboutBox, aboutHeaderRow);
 
-          let repoProbedOnce = false;
-          let repoSyncBusy = false;
-          const applyRepoStatusView = (res, isPull) => {
-            if (!repoChip[K_IC]) return;
-            runGuardedMut(() => {
-              const branch = res?.branch || 'local';
-              const hash = res?.shortHash || (res?.commit ? String(res.commit).slice(0, 7) : '');
-              const ref = hash && hash !== branch ? `${branch} @ ${hash}` : branch;
-              const hasRemote = !!(res && !res.noRemote && res.hasRemote !== false && res.remoteUrl);
-              if (!hasRemote) setChip(repoChip, 'warn', `${ref} · ${U('aboutRepoNoRemote', 'Local')}`);
-              else if (isPull && res?.updated) setChip(repoChip, 'updated', `${ref} · ${U('aboutRepoUpdated', 'Updated')}`);
-              else if (res?.ok === false && res?.error) setChip(repoChip, 'error', `${ref} · ${res.error}`);
-              else setChip(repoChip, 'ok', `${ref} · ${U('aboutRepoUpToDate', 'OK')}`);
-            });
-          };
-          const probeRepoStatusSilently = () => {
-            if (repoProbedOnce || repoSyncBusy) return;
-            repoProbedOnce = true;
-            void invokePrismRepoAction('status', version).then((st) => st && applyRepoStatusView(st, false));
+          let maintenanceProbedOnce = false;
+          probeMaintenanceRef = () => {
+            if (maintenanceProbedOnce) return;
+            maintenanceProbedOnce = true;
             probeStorageSilently();
           };
-          probeRepoRef = probeRepoStatusSilently;
-          onClk(syncBtn, () => {
-            if (repoSyncBusy) return;
-            repoSyncBusy = true;
-            repoProbedOnce = true;
-            runGuardedMut(() => {
-              syncBtn.disabled = true;
-              setChip(repoChip, 'idle', U('aboutRepoChecking', '...'));
-            });
-            void invokePrismRepoAction('status', version)
-              .then((st) => {
-                if (!(st && !st.noRemote && st.hasRemote !== false && st.remoteUrl)) {
-                  applyRepoStatusView(st || { noRemote: true, branch: 'local' }, false);
-                  return null;
-                }
-                return invokePrismRepoAction('pull', version).then((p) => {
-                  applyRepoStatusView({ ...st, ...p }, true);
-                  return p;
-                });
-              })
-              .finally(() => {
-                repoSyncBusy = false;
-                runGuardedMut(() => { if (syncBtn[K_IC]) syncBtn.disabled = false; });
-              });
-          });
-          ap(aboutBox, ap(mkEl('div', 'ag-cs-about-repo-row'), repoInfo, syncBtn));
-
-          const updRow = mkEl('div', 'ag-cs-about-repo-row');
-          sa(updRow, 'data-ag-cs-update-row', '1');
-          const updChip = mkChip(fmtTpl(U('updUpToDate', 'v{0}'), [version]), 'data-ag-cs-update-status');
-          const updLinkSlot = mkEl('span', 'ag-cs-update-link-slot');
-          const checkUpdBtn = mkB('ag-cs-repo-sync-btn', U('updCheckBtn', 'Check Update'), 'data-ag-cs-update-check');
-          const applyUpdBtn = mkB('ag-cs-repo-sync-btn', U('updApplyBtn', 'Update Now'), 'data-ag-cs-update-apply');
-          setVis(applyUpdBtn, false);
-          ap(aboutBox, ap(updRow, ap(mkEl('div', 'ag-cs-about-repo-info'), updChip, updLinkSlot), ap(mkEl('div', 'ag-cs-thought-btn-group'), checkUpdBtn, applyUpdBtn)));
-
-          const isMacHost = (() => {
-            try {
-              const nav = doc.defaultView?.navigator || getWin()?.navigator || (typeof navigator !== 'undefined' ? navigator : null);
-              return /mac/i.test(String(nav?.platform || nav?.userAgentData?.platform || nav?.userAgent || ''));
-            } catch {
-              return false;
-            }
-          })();
-          const updNote = mkEl('p', 'ag-cs-thought-hint ag-cs-update-note', U('updHotNote'));
-          sa(updNote, 'data-ag-cs-update-note', '1');
-          const updCfgCard = mkEl('div', CARD_CLS);
-          if (!isMacHost) ap(updCfgCard, buildRow(rowDefs.autoUpdate));
-          ap(updCfgCard, buildRow(rowDefs.updateChannel));
-          ap(aboutBox, updNote, updCfgCard);
-
-          let updBusy = false;
-          const isSafeGhUrl = (u) => typeof u === 'string' && /^https:\/\/github\.com\/Dung-Vu\/agy-prism-studio(?:\/|$)/i.test(u.trim());
-          const applyUpdateView = (st) => {
-            if (!updChip[K_IC] || !st || st.offline || st.timeout) return;
-            const u = uiText(getLang()) || ui;
-            runGuardedMut(() => {
-              updLinkSlot[K_TC] = '';
-              if (st.applied || st.hotReloaded || st.hotReloadExpected) {
-                setVis(updBadge, false);
-                setVis(applyUpdBtn, false);
-                setChip(updChip, 'updated', u.updHotDone || 'Updated');
-                return;
-              }
-              if (st.hasUpdate) {
-                const tv = st.latestVersion || '';
-                updBadge[K_TC] = `v${tv}`;
-                setVis(updBadge, true);
-                sa(updChip, 'data-status', 'warn');
-                if (st.manualRequired) {
-                  updChip[K_TC] = fmtTpl(u.updManualHint || 'v{0}', [tv]);
-                  setVis(applyUpdBtn, false);
-                  const href = isSafeGhUrl(st.downloadUrl) ? st.downloadUrl : isSafeGhUrl(st.releaseUrl) ? st.releaseUrl : '';
-                  if (href) {
-                    const a = mkEl('a', '', `v${tv} ↗`);
-                    sa(a, 'href', href);
-                    sa(a, 'target', '_blank');
-                    sa(a, 'rel', 'noopener noreferrer');
-                    sa(a, 'data-ag-cs-update-link', '1');
-                    ap(updLinkSlot, a);
-                  }
-                } else {
-                  updChip[K_TC] = fmtTpl(u.updAvailTpl || 'v{0}', [tv]);
-                  setVis(applyUpdBtn, true);
-                }
-                return;
-              }
-              setVis(updBadge, false);
-              setVis(applyUpdBtn, false);
-              if (st.ok === false && st.error) setChip(updChip, 'error', st.error);
-              else setChip(updChip, 'ok', fmtTpl(u.updUpToDate || 'v{0}', [st.currentVersion || version]));
-            });
-          };
-          applyUpdateViewRef = applyUpdateView;
-          onClk(checkUpdBtn, () => {
-            if (updBusy) return;
-            updBusy = true;
-            runGuardedMut(() => {
-              checkUpdBtn.disabled = true;
-              setChip(updChip, 'idle', U('aboutRepoChecking', '...'));
-            });
-            void invokePrismRepoAction('check-update', version, { force: true, manual: true })
-              .then((st) => st && applyUpdateView(st))
-              .catch((e) => applyUpdateView({ ok: false, error: String(e?.message || e) }))
-              .finally(() => {
-                updBusy = false;
-                runGuardedMut(() => { if (checkUpdBtn[K_IC]) checkUpdBtn.disabled = false; });
-              });
-          });
-          onClk(applyUpdBtn, () => {
-            if (updBusy) return;
-            updBusy = true;
-            runGuardedMut(() => {
-              applyUpdBtn.disabled = true;
-              checkUpdBtn.disabled = true;
-              setChip(updChip, 'idle', (uiText(getLang()) || ui).updUpdating || '...');
-            });
-            void invokePrismRepoAction('apply-update', version, { confirm: true })
-              .then((st) => st && applyUpdateView(st))
-              .catch((e) => applyUpdateView({ ok: false, error: String(e?.message || e) }))
-              .finally(() => {
-                updBusy = false;
-                runGuardedMut(() => {
-                  if (applyUpdBtn[K_IC]) applyUpdBtn.disabled = false;
-                  if (checkUpdBtn[K_IC]) checkUpdBtn.disabled = false;
-                });
-              });
-          });
 
           const wbInitUi = getStorageWbUi(lang);
           const storageChip = mkChip(U('storageHealthIdle', 'DB'), 'data-ag-cs-storage-status');
@@ -2116,7 +1940,6 @@
           sec.__lastSyncSig = '';
           const lNow = getLang();
           syncRootState(sec, lNow, uiText(lNow));
-          if (cachedUpdStatus) applyUpdateView(cachedUpdStatus);
         });
       };
 
@@ -2138,7 +1961,7 @@
           sa(foldBody, 'aria-hidden', !nextOpen);
           foldBody[K_CL]?.[clOp]?.('is-open');
         });
-        if (nextOpen && probeRepoRef) probeRepoRef();
+        if (nextOpen && probeMaintenanceRef) probeMaintenanceRef();
       };
       const highlightAndFocusSec = () => {
         try { sec.scrollIntoView?.({ behavior: 'smooth', block: 'start' }); } catch { try { sec.scrollIntoView?.(); } catch {} }
@@ -2160,7 +1983,7 @@
       ap(anchor.parentElement, sec);
       if (initOpen || ctx.lazyFold === false || !hasMainCss) {
         ensureFoldBodyBuilt();
-        if (probeRepoRef) probeRepoRef();
+        if (probeMaintenanceRef) probeMaintenanceRef();
         if (hasFreshIntent) {
           if (wRef) wRef.__agPrismOpenSettingsIntent = 0;
           writeStore(STORAGE_SETTINGS_OPEN_KEY, '1');
@@ -2170,14 +1993,6 @@
       } else {
         syncRootState(sec, lang, ui);
       }
-      void invokePrismRepoAction('update-status', version)
-        .then((st) => {
-          if (!st) return;
-          cachedUpdStatus = st;
-          if (applyUpdateViewRef) applyUpdateViewRef(st);
-          else syncFoldBadgeOnly(st);
-        })
-        .catch(() => {});
     });
   };
 

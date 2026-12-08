@@ -273,14 +273,14 @@ test('security-daemon 3: conversation-archive POSIX helper scripts tighten permi
 });
 
 test('security-daemon 4: verifyAndHealEntry serializes via _runEntryExclusive to prevent concurrent CDP race', async () => {
-  const daemon = Object.create(PrismDaemon.prototype);
-  daemon.codeHash = 'hash-v1';
-  daemon.injectExpr = '/* inject */';
-  daemon.omniExpr = '';
-  daemon.sidebarExpr = '';
-  daemon.browserSession = null;
-  daemon.sessions = new Map();
-  daemon.cdp = {
+  const daemon = new PrismDaemon({ silent: true, enableAutoUpdateTimer: false, enableStorageGuardTimer: false, bundleCachePath: false });
+  daemon.channelOrchestrator.codeHash = 'hash-v1';
+  daemon.channelOrchestrator.injectExpr = '/* inject */';
+  daemon.channelOrchestrator.setChannelExpr('omni', '');
+  daemon.channelOrchestrator.setChannelExpr('sidebar', '');
+  daemon.sessionRegistry.browserSession = null;
+  daemon.sessionRegistry.sessions = new Map();
+  daemon._cdp = {
     PLUGIN_VERSION: '1.0.6',
     SETTING_BINDING: '__agPrismSet',
     readConfig: () => ({ sidebarStudio: 'off' }),
@@ -397,15 +397,16 @@ test('security-daemon 5: _handleStorageAction refreshes on NaN updatedAt and pro
       'utf8'
     );
 
-    const daemon = Object.create(PrismDaemon.prototype);
-    daemon.rootDir = tmpRoot;
-    daemon._storageHealthCache = null;
-    daemon._storageHealthAt = 0;
-    daemon._telemetryInFlight = 0;
-    daemon._lastTelemetryActivityAt = 0;
-    daemon._lazyStore = null;
-    daemon._lazyUsage = null;
-    daemon._backendSummariesCache = null;
+    const daemon = new PrismDaemon({ silent: true, enableAutoUpdateTimer: false, enableStorageGuardTimer: false, bundleCachePath: false });
+    daemon.updateStorageSubsystem.setRootDir(tmpRoot);
+    daemon.telemetrySubsystem.setRootDir(tmpRoot);
+    daemon.updateStorageSubsystem._storageHealthCache = null;
+    daemon.updateStorageSubsystem._storageHealthAt = 0;
+    daemon.telemetrySubsystem._telemetryInFlight = 0;
+    daemon.telemetrySubsystem._lastTelemetryActivityAt = 0;
+    daemon.telemetrySubsystem._lazyStore = null;
+    daemon.telemetrySubsystem._lazyUsage = null;
+    daemon.telemetrySubsystem._backendSummariesCache = null;
 
     let lsCalls = 0;
     let disposedCount = 0;
@@ -420,7 +421,7 @@ test('security-daemon 5: _handleStorageAction refreshes on NaN updatedAt and pro
       async call(method) {
         assert.equal(method, 'GetAllCascadeTrajectories');
         lsCalls += 1;
-        inFlightObserved = daemon._telemetryInFlight;
+        inFlightObserved = daemon.telemetrySubsystem._telemetryInFlight;
         // Simulate concurrent tick() trying to release idle client while RPC is in flight
         releaseDuringFlightSoft = daemon._releaseIdleTelemetry(false);
         releaseDuringFlightForce = daemon._releaseIdleTelemetry(true);
@@ -436,7 +437,7 @@ test('security-daemon 5: _handleStorageAction refreshes on NaN updatedAt and pro
         };
       },
     };
-    daemon._lazyLsClient = fakeClient;
+    daemon.telemetrySubsystem._lazyLsClient = fakeClient;
     daemon.ensureLsClient = async () => fakeClient;
 
     const res = await daemon._handleStorageAction('storage-health', { convDir, archiveDir });
@@ -446,8 +447,8 @@ test('security-daemon 5: _handleStorageAction refreshes on NaN updatedAt and pro
     assert.equal(releaseDuringFlightSoft, false, '_releaseIdleTelemetry(false) must be blocked while RPC is in flight');
     assert.equal(releaseDuringFlightForce, false, '_releaseIdleTelemetry(true) must also be blocked while RPC is in flight');
     assert.equal(disposedCount, 0, 'Active client must never be disposed while RPC is in flight');
-    assert.equal(daemon._telemetryInFlight, 0, '_telemetryInFlight must return to 0 after RPC finishes');
-    assert.ok(daemon._lastTelemetryActivityAt > 0, '_lastTelemetryActivityAt must update after RPC finishes');
+    assert.equal(daemon.telemetrySubsystem._telemetryInFlight, 0, '_telemetryInFlight must return to 0 after RPC finishes');
+    assert.ok(daemon.telemetrySubsystem._lastTelemetryActivityAt > 0, '_lastTelemetryActivityAt must update after RPC finishes');
 
     // Verify persisted index updatedAt was refreshed to a valid timestamp
     const refreshed = JSON.parse(fs.readFileSync(indexPath, 'utf8'));
@@ -455,7 +456,7 @@ test('security-daemon 5: _handleStorageAction refreshes on NaN updatedAt and pro
     assert.equal(refreshed.count, 1);
 
     // Verify finally still resets _telemetryInFlight when RPC throws
-    daemon._storageHealthCache = null;
+    daemon.updateStorageSubsystem._storageHealthCache = null;
     daemon.ensureLsClient = async () => {
       throw new Error('simulated ls disconnect');
     };
@@ -466,7 +467,7 @@ test('security-daemon 5: _handleStorageAction refreshes on NaN updatedAt and pro
     );
     const errFallbackRes = await daemon._handleStorageAction('storage-health', { convDir, archiveDir });
     assert.equal(errFallbackRes.ok, true);
-    assert.equal(daemon._telemetryInFlight, 0, 'finally must reset _telemetryInFlight to 0 on RPC error');
+    assert.equal(daemon.telemetrySubsystem._telemetryInFlight, 0, 'finally must reset _telemetryInFlight to 0 on RPC error');
   } finally {
     fs.rmSync(tmpRoot, { recursive: true, force: true });
   }
@@ -559,7 +560,7 @@ test('security-daemon 7: SIDEBAR_BINDING has zero exposure in disabled state and
       pollIntervalMs: 5000,
       silent: true,
     });
-    assert.equal(daemon.cdp.DEFAULT_CONFIG.sidebarStudio, 'off', 'DEFAULT_CONFIG.sidebarStudio must stay off');
+    assert.equal(daemon._cdp.DEFAULT_CONFIG.sidebarStudio, 'off', 'DEFAULT_CONFIG.sidebarStudio must stay off');
 
     const evListeners = new Map();
     const timeline = [];
@@ -600,7 +601,7 @@ test('security-daemon 7: SIDEBAR_BINDING has zero exposure in disabled state and
             ready: true,
             isHostDom: true,
             href: 'vscode-file://vscode-app/workbench.html',
-            prismAttr: daemon.cdp.PLUGIN_VERSION,
+            prismAttr: daemon._cdp.PLUGIN_VERSION,
             hasPrism: true,
             hasRepoBridge: true,
             hasUsageBridge: true,
@@ -611,7 +612,7 @@ test('security-daemon 7: SIDEBAR_BINDING has zero exposure in disabled state and
             hasSidebarBridge: false,
             hasSidebar: false,
             sidebarMode: 'off',
-            codeHash: daemon.codeHash,
+            codeHash: daemon.channelOrchestrator.codeHash,
             hasLegacyCss: false,
             needsDashboardSync: false,
           };
@@ -623,8 +624,8 @@ test('security-daemon 7: SIDEBAR_BINDING has zero exposure in disabled state and
       },
     };
 
-    const origConnect = daemon.cdp.CdpSession.connect;
-    daemon.cdp.CdpSession.connect = async () => fakeSession;
+    const origConnect = daemon._cdp.CdpSession.connect;
+    daemon._cdp.CdpSession.connect = async () => fakeSession;
     daemon.ensureOmniServer = async () => null;
     daemon.ensureSidebarService = async () => ({
       handleRpc: async () => ({ ok: true }),
@@ -639,7 +640,7 @@ test('security-daemon 7: SIDEBAR_BINDING has zero exposure in disabled state and
       url: 'vscode-file://vscode-app/workbench.html',
       webSocketDebuggerUrl: 'ws://127.0.0.1:19998/devtools/page/T_SB_ZERO',
     });
-    daemon.cdp.CdpSession.connect = origConnect;
+    daemon._cdp.CdpSession.connect = origConnect;
 
     assert.equal(entry.sidebarBindingAdded, false, 'When off, attachTarget must not set sidebarBindingAdded');
     assert.equal(
@@ -807,7 +808,7 @@ test('security-daemon 9: omniModule="off" lazy-start skips ensureOmniServer & om
     daemon.start({ claimPid: false, watchFiles: true });
     assert.equal(watchCalls.length, 1);
     assert.equal(watchCalls[0].recursive, false, 'Default production watchFiles must NOT watch rootDir recursively');
-    assert.equal(daemon.omniExpr, '', 'rebuildBundle must skip omniExpr when omniModule==="off"');
+    assert.equal(daemon.channelOrchestrator.getChannelExpr('omni'), '', 'rebuildBundle must skip omniExpr when omniModule==="off"');
 
     // Verify AG_PRISM_DEV_WATCH=1 enables recursive source watching for dev mode
     await daemon.stop(false);
@@ -856,7 +857,7 @@ test('security-daemon 9: omniModule="off" lazy-start skips ensureOmniServer & om
             ready: true,
             isHostDom: true,
             href: 'vscode-file://vscode-app/workbench.html',
-            prismAttr: daemon.cdp.PLUGIN_VERSION,
+            prismAttr: daemon._cdp.PLUGIN_VERSION,
             hasPrism: true,
             hasRepoBridge: true,
             hasUsageBridge: true,
@@ -868,7 +869,7 @@ test('security-daemon 9: omniModule="off" lazy-start skips ensureOmniServer & om
             hasSidebar: false,
             sidebarMode: 'off',
             hasInlineDiff: true,
-            codeHash: daemon.codeHash,
+            codeHash: daemon.channelOrchestrator.codeHash,
             hasLegacyCss: false,
             needsDashboardSync: false,
           };
@@ -878,18 +879,18 @@ test('security-daemon 9: omniModule="off" lazy-start skips ensureOmniServer & om
       close() { this.closed = true; },
     };
 
-    const origConnect = daemon.cdp.CdpSession.connect;
-    daemon.cdp.CdpSession.connect = async () => fakeSession;
+    const origConnect = daemon._cdp.CdpSession.connect;
+    daemon._cdp.CdpSession.connect = async () => fakeSession;
     const entry = await daemon.attachTarget({
       id: 'T_OMNI_OFF',
       title: 'Antigravity',
       url: 'vscode-file://vscode-app/workbench.html',
       webSocketDebuggerUrl: 'ws://127.0.0.1:19997/devtools/page/T_OMNI_OFF',
     });
-    daemon.cdp.CdpSession.connect = origConnect;
+    daemon._cdp.CdpSession.connect = origConnect;
 
     assert.equal(omniStartCount, 0, 'attachTarget must NOT start OmniServer when omniModule==="off"');
-    assert.equal(daemon.omniServer, null);
+    assert.equal(daemon.channelOrchestrator.services.omniServer, null);
     assert.equal(addedOmniBindings.length, 0, 'attachTarget must skip OMNI_BINDING when omniModule==="off"');
     assert.equal(evaluatedOmni.length, 0, 'attachTarget must NOT inject omniExpr when omniModule==="off"');
 
@@ -902,10 +903,10 @@ test('security-daemon 9: omniModule="off" lazy-start skips ensureOmniServer & om
     );
 
     // 3) Verify 45s exponential backoff ceiling when browserSession is live & healthyStreak >= 5
-    daemon.browserSession = { closed: false };
+    daemon.sessionRegistry.browserSession = { closed: false };
     entry.healthyStreak = 5;
     entry.verifyDirty = false;
-    entry.lastVerifiedCodeHash = daemon.codeHash;
+    entry.lastVerifiedCodeHash = daemon.channelOrchestrator.codeHash;
     entry.lastVerifyAt = Date.now() - 30000;
     const skippedProbe = await daemon.verifyAndHealEntry(entry, false);
     assert.equal(skippedProbe.skipped, true, 'Healthy entry at 30s must skip probe under 45s backoff ceiling');
@@ -917,17 +918,17 @@ test('security-daemon 9: omniModule="off" lazy-start skips ensureOmniServer & om
     daemon.updateConfigSetting('omniModule', 'on');
     await daemon.broadcastConfigRefresh();
     assert.equal(omniStartCount, 1, 'Toggling omniModule->"on" must lazily start OmniServer');
-    assert.equal(Boolean(daemon.omniServer?.running), true);
+    assert.equal(Boolean(daemon.channelOrchestrator.services.omniServer?.running), true);
     assert.ok(addedOmniBindings.length >= 1, 'Toggling omniModule->"on" must bind OMNI_BINDING');
     assert.ok(evaluatedOmni.length >= 1, 'Toggling omniModule->"on" must evaluate omniExpr');
 
     daemon.updateConfigSetting('omniModule', 'off');
     await daemon.broadcastConfigRefresh();
-    assert.equal(daemon.omniServer, null, 'Toggling omniModule->"off" must stop & release OmniServer');
+    assert.equal(daemon.channelOrchestrator.services.omniServer, null, 'Toggling omniModule->"off" must stop & release OmniServer');
 
     // 5) fetchUsageRollupBatch with gmOffset===0 in renderer-proxy mode passes force: false to reuse trajectory cache
     let capturedForce = null;
-    daemon._lazyLsClient = {
+    daemon.telemetrySubsystem._lazyLsClient = {
       server: { mode: 'renderer-proxy' },
       call: async () => ({ results: [] }),
       trajectory: async (_id, opts) => {
@@ -1037,7 +1038,7 @@ test('security-daemon 10: self-heals missing mainFrameId after initial Page.getF
             ready: true,
             isHostDom: true,
             href: 'vscode-file://vscode-app/workbench.html',
-            prismAttr: daemon.cdp.PLUGIN_VERSION,
+            prismAttr: daemon._cdp.PLUGIN_VERSION,
             hasPrism: true,
             hasRepoBridge: true,
             hasUsageBridge: true,
@@ -1049,7 +1050,7 @@ test('security-daemon 10: self-heals missing mainFrameId after initial Page.getF
             hasSidebar: false,
             sidebarMode: 'off',
             hasInlineDiff: true,
-            codeHash: daemon.codeHash,
+            codeHash: daemon.channelOrchestrator.codeHash,
             hasLegacyCss: false,
             needsDashboardSync: false,
           };
@@ -1061,15 +1062,15 @@ test('security-daemon 10: self-heals missing mainFrameId after initial Page.getF
       },
     };
 
-    const origConnect = daemon.cdp.CdpSession.connect;
-    daemon.cdp.CdpSession.connect = async () => fakeSession;
+    const origConnect = daemon._cdp.CdpSession.connect;
+    daemon._cdp.CdpSession.connect = async () => fakeSession;
     const entry = await daemon.attachTarget({
       id: 'T_FT_TIMEOUT',
       title: 'Antigravity',
       url: 'vscode-file://vscode-app/workbench.html',
       webSocketDebuggerUrl: 'ws://127.0.0.1:19996/devtools/page/T_FT_TIMEOUT',
     });
-    daemon.cdp.CdpSession.connect = origConnect;
+    daemon._cdp.CdpSession.connect = origConnect;
 
     // 1) attachTarget retries once on initial Page.getFrameTree timeout (2 attempts total), leaving mainFrameId null
     assert.equal(getFrameTreeCalls, 2, 'attachTarget must retry Page.getFrameTree once on initial timeout');
@@ -1077,12 +1078,12 @@ test('security-daemon 10: self-heals missing mainFrameId after initial Page.getF
 
     // 2) Non-default isolated world context is rejected immediately without even triggering Page.getFrameTree RPC
     await daemon.handleBindingCall(entry, {
-      name: daemon.cdp.SETTING_BINDING,
-      payload: JSON.stringify({ key: 'updateChannel', value: 'beta' }),
+      name: daemon._cdp.SETTING_BINDING,
+      payload: JSON.stringify({ key: 'darkAuraStyle', value: 'neon' }),
       executionContextId: 3,
     });
     assert.equal(getFrameTreeCalls, 2, 'Isolated world binding call must not trigger Page.getFrameTree RPC');
-    assert.equal(daemon.cdp.readConfig().updateChannel, 'stable');
+    assert.equal(daemon._cdp.readConfig().darkAuraStyle, 'prism');
 
     // 3) FrameTree recovers: concurrent sub-iframe + main-frame binding calls coalesce into 1 Page.getFrameTree RPC;
     //    sub-iframe stays 100% fail-closed while main-frame REPO_BINDING & SETTING_BINDING succeed immediately!
@@ -1090,8 +1091,8 @@ test('security-daemon 10: self-heals missing mainFrameId after initial Page.getF
     shouldFailFrameTree = false;
     await Promise.all([
       daemon.handleBindingCall(entry, {
-        name: daemon.cdp.SETTING_BINDING,
-        payload: JSON.stringify({ key: 'updateChannel', value: 'beta' }),
+        name: daemon._cdp.SETTING_BINDING,
+        payload: JSON.stringify({ key: 'darkAuraStyle', value: 'neon' }),
         executionContextId: 2,
       }),
       daemon.handleBindingCall(entry, {
@@ -1105,7 +1106,7 @@ test('security-daemon 10: self-heals missing mainFrameId after initial Page.getF
         executionContextId: 1,
       }),
       daemon.handleBindingCall(entry, {
-        name: daemon.cdp.SETTING_BINDING,
+        name: daemon._cdp.SETTING_BINDING,
         payload: JSON.stringify({ key: 'telemetryModule', value: 'off' }),
         executionContextId: 1,
       }),
@@ -1117,7 +1118,7 @@ test('security-daemon 10: self-heals missing mainFrameId after initial Page.getF
     assert.equal(entry.sidebarHostContextId, 1, '_ensureMainFrameId must backfill sidebarHostContextId when host was already verified');
 
     // Sub-iframe calls must be 100% dropped (fail-closed)
-    assert.equal(daemon.cdp.readConfig().updateChannel, 'stable', 'Sub-iframe SETTING_BINDING must remain 100% blocked');
+    assert.equal(daemon._cdp.readConfig().darkAuraStyle, 'prism', 'Sub-iframe SETTING_BINDING must remain 100% blocked');
     assert.equal(
       evalResponses.some((r) => r.contextId === 2 || r.expression.includes('999')),
       false,
@@ -1125,7 +1126,7 @@ test('security-daemon 10: self-heals missing mainFrameId after initial Page.getF
     );
 
     // Main-frame calls must succeed after self-healing mainFrameId
-    assert.equal(daemon.cdp.readConfig().telemetryModule, 'off', 'Main-frame SETTING_BINDING must succeed after mainFrameId self-heal');
+    assert.equal(daemon._cdp.readConfig().telemetryModule, 'off', 'Main-frame SETTING_BINDING must succeed after mainFrameId self-heal');
     assert.equal(
       evalResponses.some((r) => r.contextId === 1 && r.expression.includes('__agPrismRepoBridge.resolve(101,')),
       true,
@@ -1134,10 +1135,10 @@ test('security-daemon 10: self-heals missing mainFrameId after initial Page.getF
 
     // 4) _verifyAndHealEntryUnlocked resyncs Runtime contexts via Runtime.disable -> Runtime.enable if main default context is missing
     entry.contextFrames.delete(1);
-    daemon.browserSession = { closed: false };
+    daemon.sessionRegistry.browserSession = { closed: false };
     entry.healthyStreak = 5;
     entry.verifyDirty = false;
-    entry.lastVerifiedCodeHash = daemon.codeHash;
+    entry.lastVerifiedCodeHash = daemon.channelOrchestrator.codeHash;
     entry.lastVerifyAt = Date.now() - 1000;
     runtimeMethods.length = 0;
 
@@ -1156,8 +1157,8 @@ test('security-daemon 10: self-heals missing mainFrameId after initial Page.getF
       executionContextId: 1,
     });
     await daemon.handleBindingCall(entry, {
-      name: daemon.cdp.SETTING_BINDING,
-      payload: JSON.stringify({ key: 'updateChannel', value: 'beta' }),
+      name: daemon._cdp.SETTING_BINDING,
+      payload: JSON.stringify({ key: 'darkAuraStyle', value: 'neon' }),
       executionContextId: 2,
     });
     assert.equal(
@@ -1165,7 +1166,7 @@ test('security-daemon 10: self-heals missing mainFrameId after initial Page.getF
       true,
       'Main-frame REPO_BINDING must work after Runtime context resync'
     );
-    assert.equal(daemon.cdp.readConfig().updateChannel, 'stable', 'Sub-iframe must remain 100% blocked after Runtime context resync');
+    assert.equal(daemon._cdp.readConfig().darkAuraStyle, 'prism', 'Sub-iframe must remain 100% blocked after Runtime context resync');
   } finally {
     if (daemon) await daemon.stop(false).catch(() => {});
     fs.rmSync(workDir, { recursive: true, force: true });
@@ -1304,19 +1305,19 @@ test('security-daemon 11 (#229 P1-2, P1-4, P2-4): WALLPAPER_BINDING forbids inli
       silent: true,
       wallpaperService: mockWallpaperSvc,
     });
-    daemon.running = true;
+    daemon.daemonLoop.running = true;
 
     // 1) P1-2: _buildWallpaperExprForConfig must never inline initialWallpaperConfig / Bearer Token / mediaPath into NewDocument expression
     const capturedOpts = [];
-    const origBuildWp = daemon.cdp.buildWallpaperExpression;
-    daemon.cdp = {
-      ...daemon.cdp,
+    const origBuildWp = daemon._cdp.buildWallpaperExpression;
+    daemon._cdp = {
+      ...daemon._cdp,
       buildWallpaperExpression(cfg, opts) {
         capturedOpts.push(opts);
         return origBuildWp(cfg, opts);
       },
     };
-    const wpEnabledCfg = { ...daemon.cdp.DEFAULT_CONFIG, wallpaperModule: 'on' };
+    const wpEnabledCfg = { ...daemon._cdp.DEFAULT_CONFIG, wallpaperModule: 'on' };
     const expr1 = daemon._buildWallpaperExprForConfig(wpEnabledCfg);
     assert.ok(expr1 && expr1.length > 0, 'buildWallpaperExpression must still return valid script');
     assert.equal(expr1.includes(secretToken), false, 'NewDocument wallpaperExpr must NOT inline mediaUrl Bearer Token');
@@ -1344,8 +1345,8 @@ test('security-daemon 11 (#229 P1-2, P1-4, P2-4): WALLPAPER_BINDING forbids inli
       'ws://127.0.0.1:49991/h1': sHost1,
       'ws://127.0.0.1:49991/h2': sHost2,
     };
-    daemon.cdp = {
-      ...daemon.cdp,
+    daemon._cdp = {
+      ...daemon._cdp,
       listPages: async () => [
         { id: 'H1', type: 'page', title: 'Antigravity 1', url: 'vscode-file://vscode-app/workbench.html', webSocketDebuggerUrl: 'ws://127.0.0.1:49991/h1' },
       ],
@@ -1361,7 +1362,7 @@ test('security-daemon 11 (#229 P1-2, P1-4, P2-4): WALLPAPER_BINDING forbids inli
     assert.equal(entry2.sidebarHostContextId, 22);
 
     // Inject 4 unverified/navigating/stale-generation sessions and confirm broadcast skips all of them
-    daemon.sessions.set('ws://127.0.0.1:49991/undef', {
+    daemon.sessionRegistry.sessions.set('ws://127.0.0.1:49991/undef', {
       wsUrl: 'ws://127.0.0.1:49991/undef',
       session: sUndef,
       sidebarHostVerified: undefined,
@@ -1372,7 +1373,7 @@ test('security-daemon 11 (#229 P1-2, P1-4, P2-4): WALLPAPER_BINDING forbids inli
       sidebarVerifiedDocument: 0,
       wallpaperSkipped: false,
     });
-    daemon.sessions.set('ws://127.0.0.1:49991/false', {
+    daemon.sessionRegistry.sessions.set('ws://127.0.0.1:49991/false', {
       wsUrl: 'ws://127.0.0.1:49991/false',
       session: sFalse,
       sidebarHostVerified: false,
@@ -1383,7 +1384,7 @@ test('security-daemon 11 (#229 P1-2, P1-4, P2-4): WALLPAPER_BINDING forbids inli
       sidebarVerifiedDocument: 0,
       wallpaperSkipped: false,
     });
-    daemon.sessions.set('ws://127.0.0.1:49991/noctx', {
+    daemon.sessionRegistry.sessions.set('ws://127.0.0.1:49991/noctx', {
       wsUrl: 'ws://127.0.0.1:49991/noctx',
       session: sNoCtx,
       sidebarHostVerified: true,
@@ -1394,7 +1395,7 @@ test('security-daemon 11 (#229 P1-2, P1-4, P2-4): WALLPAPER_BINDING forbids inli
       sidebarVerifiedDocument: 0,
       wallpaperSkipped: false,
     });
-    daemon.sessions.set('ws://127.0.0.1:49991/staledoc', {
+    daemon.sessionRegistry.sessions.set('ws://127.0.0.1:49991/staledoc', {
       wsUrl: 'ws://127.0.0.1:49991/staledoc',
       session: sStaleDoc,
       sidebarHostVerified: true,
@@ -1432,10 +1433,10 @@ test('security-daemon 11 (#229 P1-2, P1-4, P2-4): WALLPAPER_BINDING forbids inli
     }
 
     // Remove placeholder sessions while keeping entry1 / entry2 for lifecycle teardown checks
-    daemon.sessions.delete('ws://127.0.0.1:49991/undef');
-    daemon.sessions.delete('ws://127.0.0.1:49991/false');
-    daemon.sessions.delete('ws://127.0.0.1:49991/noctx');
-    daemon.sessions.delete('ws://127.0.0.1:49991/staledoc');
+    daemon.sessionRegistry.sessions.delete('ws://127.0.0.1:49991/undef');
+    daemon.sessionRegistry.sessions.delete('ws://127.0.0.1:49991/false');
+    daemon.sessionRegistry.sessions.delete('ws://127.0.0.1:49991/noctx');
+    daemon.sessionRegistry.sessions.delete('ws://127.0.0.1:49991/staledoc');
 
     // 3) P1-4: tick() detach path must invoke _removeWallpaperBinding(entry2)
     sHost2.setHostDom(false);
@@ -1504,56 +1505,15 @@ test('security-daemon 11 (#229 P1-2, P1-4, P2-4): WALLPAPER_BINDING forbids inli
   }
 });
 
-test('Privacy hardline: autoUpdate="off" performs 0 background git fetch / GitHub API calls across timers, update-status & updateChannel switch while preserving manual check-update', async () => {
-  const workDir = makeTempDir('prism-autoupdate-privacy-');
+test('Privacy hardline: daemon stays 100% offline with zero update timers and rejects retired Git/auto-update RPCs', async () => {
+  const workDir = makeTempDir('prism-offline-privacy-');
   const pluginDir = path.join(workDir, 'plugin');
   fs.mkdirSync(pluginDir, { recursive: true });
-  let cfg = { autoUpdate: 'off', updateChannel: 'stable', omniModule: 'off' };
   fs.writeFileSync(
     path.join(pluginDir, 'cdp.js'),
-    "module.exports={PLUGIN_VERSION:'1.0.8',DEFAULT_CONFIG:{autoUpdate:'off',updateChannel:'stable',omniModule:'off'},readConfig:()=>({...global.__prismPrivacyCfg}),validateConfigEntry:()=>true,buildInjectExpression:()=>'(()=>{})()',buildConfigRefreshExpression:()=>'(()=>({refreshed:true}))()'};\n",
+    "module.exports={PLUGIN_VERSION:'1.0.9-beta.2',DEFAULT_CONFIG:{omniModule:'off'},readConfig:()=>({omniModule:'off'}),validateConfigEntry:()=>true,buildInjectExpression:()=>'(()=>{})()',buildConfigRefreshExpression:()=>'(()=>({refreshed:true}))()'};\n",
     'utf8'
   );
-  global.__prismPrivacyCfg = cfg;
-
-  let gitFetchCalls = 0;
-  let releaseApiCalls = 0;
-  let activeChannel = 'stable';
-  const mockUpdateSvc = {
-    channel: 'stable',
-    currentVersion: '1.0.8',
-    applying: false,
-    setChannel(ch) {
-      const next = ch === 'beta' ? 'beta' : 'stable';
-      const changed = next !== activeChannel;
-      activeChannel = next;
-      this.channel = next;
-      return changed;
-    },
-    getStatus() {
-      return {
-        ok: true,
-        channel: activeChannel,
-        currentVersion: '1.0.8',
-        latestVersion: '1.0.8',
-        hasUpdate: false,
-        checkedAt: null,
-        lastError: null,
-      };
-    },
-    async checkForUpdates({ channel }) {
-      releaseApiCalls += 1;
-      return {
-        ok: true,
-        channel: channel || activeChannel,
-        currentVersion: '1.0.8',
-        latestVersion: '1.0.9',
-        hasUpdate: true,
-        checkedAt: Date.now(),
-        lastError: null,
-      };
-    },
-  };
 
   let daemon = null;
   try {
@@ -1561,66 +1521,22 @@ test('Privacy hardline: autoUpdate="off" performs 0 background git fetch / GitHu
       rootDir: pluginDir,
       bundleCachePath: false,
       silent: true,
-      enableAutoUpdateTimer: true,
       enableStorageGuardTimer: false,
-      watchFiles: false,
       pollIntervalMs: 60000,
-      updateCheckInitialDelayMs: 15,
-      updateCheckIntervalMs: 25,
-      _testUpdateService: mockUpdateSvc,
     });
     daemon.tick = async () => {};
-    daemon._inspectGitRepoState = async ({ fetchRemote = false } = {}) => {
-      if (fetchRemote) gitFetchCalls += 1;
-      return {
-        isGitRepo: false,
-        hasRemote: false,
-        noRemote: true,
-        behind: 0,
-        branch: 'standalone',
-        commit: '1.0.8',
-        blockedUnc: false,
-      };
-    };
-
-    // 1) Starting daemon with default autoUpdate='off' must fire 0 timer network checks
     daemon.start();
-    await new Promise((r) => setTimeout(r, 85));
-    assert.equal(gitFetchCalls, 0, 'Startup 45s & 6h timers must NOT run git fetch when autoUpdate=off');
-    assert.equal(releaseApiCalls, 0, 'Startup 45s & 6h timers must NOT call GitHub API when autoUpdate=off');
 
-    // 2) Passive update-status probe on settings mount must fire 0 network checks when autoUpdate=off
-    const stOff = await daemon.executeRepoAction({ action: 'update-status' });
-    assert.equal(stOff.ok, true);
-    assert.equal(stOff.autoUpdate, 'off');
-    assert.equal(stOff.checking, false);
-    await new Promise((r) => setTimeout(r, 25));
-    assert.equal(gitFetchCalls, 0, 'Passive update-status must NOT trigger git fetch when autoUpdate=off');
-    assert.equal(releaseApiCalls, 0, 'Passive update-status must NOT trigger GitHub API when autoUpdate=off');
+    assert.equal(daemon.updateStorageSubsystem.updateService, undefined, 'Daemon must not instantiate online UpdateService');
+    assert.equal(daemon.updateStorageSubsystem._updateInitialTimer, undefined, 'Daemon must not schedule startup update check timers');
+    assert.equal(daemon.updateStorageSubsystem._updateIntervalTimer, undefined, 'Daemon must not schedule periodic update check timers');
 
-    // 3) Switching updateChannel during broadcastConfigRefresh must fire 0 background checks when autoUpdate=off
-    global.__prismPrivacyCfg = { ...global.__prismPrivacyCfg, updateChannel: 'beta' };
-    await daemon.broadcastConfigRefresh();
-    await new Promise((r) => setTimeout(r, 25));
-    assert.equal(gitFetchCalls, 0, 'updateChannel broadcast switch must NOT trigger git fetch when autoUpdate=off');
-    assert.equal(releaseApiCalls, 0, 'updateChannel broadcast switch must NOT trigger GitHub API when autoUpdate=off');
-
-    // 4) Manual user-triggered check-update MUST still work normally even when autoUpdate=off
-    const manualRes = await daemon.executeRepoAction({ action: 'check-update', manual: true, force: true });
-    assert.equal(manualRes.ok, true);
-    assert.equal(manualRes.action, 'check-update');
-    assert.equal(manualRes.hasUpdate, true);
-    assert.equal(manualRes.latestVersion, '1.0.9');
-    assert.equal(gitFetchCalls, 1, 'Manual check-update must run git fetch once');
-    assert.equal(releaseApiCalls, 1, 'Manual check-update must call updateService.checkForUpdates once');
-
-    // 5) Enabling autoUpdate='on' allows scheduled periodic timer (min 1000ms) to resume background checks
-    global.__prismPrivacyCfg = { ...global.__prismPrivacyCfg, autoUpdate: 'on' };
-    await new Promise((r) => setTimeout(r, 1120));
-    assert.ok(gitFetchCalls >= 2, 'Scheduled timer must resume once autoUpdate=on');
-    assert.ok(releaseApiCalls >= 2, 'Scheduled timer must query updates once autoUpdate=on');
+    for (const action of ['status', 'pull', 'update-status', 'check-update', 'apply-update']) {
+      const res = await daemon.executeRepoAction({ action });
+      assert.equal(res.ok, false, `Retired action "${action}" must be rejected`);
+      assert.equal(res.error, 'unsupported_action');
+    }
   } finally {
-    delete global.__prismPrivacyCfg;
     if (daemon) await daemon.stop(false).catch(() => {});
     fs.rmSync(workDir, { recursive: true, force: true });
   }
@@ -1818,8 +1734,8 @@ test('security-daemon 26: daemon.log and watch.log enforce 0o600 permissions and
 
     const logFile = path.join(workDir, 'daemon.log');
     const daemon = new PrismDaemon({ rootDir: ROOT_DIR, logFile, silent: false });
-    daemon.silent = false;
-    daemon.logFile = logFile;
+    daemon.logger.silent = false;
+    daemon.logger.logFile = logFile;
     const realHome = os.homedir();
     daemon.log(`Opened ${path.join(realHome, 'secret-project', 'file.txt')} token=sk-abc123456789`);
     const written = fs.readFileSync(logFile, 'utf8');
@@ -1924,7 +1840,7 @@ test('Renderer quota cooldown follows the account and canonical scope across win
   assert.deepEqual(sends.slice(3), [true, undefined]);
 });
 
-test('Audit #3, #4 & #21 regressions: inject.js Ch6 off + sidebarHostVerified/mascot-stage guards, handleUsageBinding telemetry-off gate & daemon.projectPartitionsExpr', async () => {
+test('Audit #3, #4 & #21 regressions: inject.js Ch6 off + sidebarHostVerified/mascot-stage guards, handleUsageBinding telemetry-off gate & channelOrchestrator projectPartitions', async () => {
   // #3 & #4 static contract checks on inject.js
   const injectSrc = fs.readFileSync(path.join(ROOT_DIR, 'inject.js'), 'utf8');
   assert.ok(
@@ -1953,9 +1869,9 @@ test('Audit #3, #4 & #21 regressions: inject.js Ch6 off + sidebarHostVerified/ma
     silent: true,
   });
   try {
-    // #21: daemon.projectPartitionsExpr compat getter/setter delegates to channelOrchestrator
-    daemon.projectPartitionsExpr = '(() => ({ ok: true, ch: "partitions" }))()';
-    assert.equal(daemon.projectPartitionsExpr, '(() => ({ ok: true, ch: "partitions" }))()');
+    // #21: daemon.channelOrchestrator.getChannelExpr('projectPartitions') compat getter/setter delegates to channelOrchestrator
+    daemon.channelOrchestrator.setChannelExpr('projectPartitions', '(() => ({ ok: true, ch: "partitions" }))()');
+    assert.equal(daemon.channelOrchestrator.getChannelExpr('projectPartitions'), '(() => ({ ok: true, ch: "partitions" }))()');
     assert.equal(daemon.channelOrchestrator.getChannelExpr('projectPartitions'), '(() => ({ ok: true, ch: "partitions" }))()');
 
     let stageDelivered = 0;

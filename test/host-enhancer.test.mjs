@@ -797,9 +797,6 @@ test('style.css covers all 6 Wave-2 config hooks, eliminates double borders & en
     'data-ag-cs-corners="sharp"',
     'data-ag-cs-corners="balanced"',
     'data-ag-cs-corners="soft"',
-    'data-ag-cs-code-font="jetbrains"',
-    'data-ag-cs-code-font="cascadia"',
-    'data-ag-cs-code-font="sfmono"',
     'data-ag-cs-ligatures="1"',
     'data-ag-cs-ambient="0"',
     'data-ag-cs-ambient="0.35"',
@@ -954,13 +951,7 @@ test('style.css covers all 6 Wave-2 config hooks, eliminates double borders & en
   assert.equal(enhancerSrc.includes('innerHTML'), false, 'host-workbench-enhancer.js must have 0 innerHTML');
   assert.equal(enhancerSrc.includes('setPrefValue'), false, 'host-workbench-enhancer.js must have 0 setPrefValue');
   assert.equal(enhancerSrc.includes('syncPermissionsOpticalDeck'), false, 'Obsolete syncPermissionsOpticalDeck must be removed');
-
-  const jbLine = css.split('\n').find((l) => l.includes('[data-ag-cs-code-font="jetbrains"]')) || '';
-  assert.equal(
-    jbLine.includes('Google Sans Code'),
-    false,
-    'jetbrains stack must fallback to Cascadia/Fira/Consolas rather than identical Google Sans Code'
-  );
+  assert.equal(css.includes('data-ag-cs-code-font'), false, 'Retired data-ag-cs-code-font rules must be absent from style.css');
 });
 
 // ── Test 6: #153 8-Language Live Refresh + yue->zh-CN Migration, Warm-Light Sidecar Parity, Mid-History Turn Math & Group-Card Yield ─

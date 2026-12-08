@@ -35,18 +35,12 @@
   "contextMenu": true,
   "accentTone": "follow",
   "cornerStyle": "balanced",
-  "chatFont": "default",
-  "chatFontCustom": "",
-  "codeFont": "default",
-  "codeFontCustom": "",
   "codeLigatures": false,
   "ambientIntensity": "100",
   "darkAura": "balanced",
   "omniModule": "on",
   "linkTarget": "builtin",
   "sidebarStudio": "off",
-  "autoUpdate": "off",
-  "updateChannel": "stable",
   "autoArchiveOnExit": false,
   "pollIntervalMs": 2500
 }

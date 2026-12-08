@@ -216,7 +216,7 @@ test('Daemon RPC fast-path: >4 KiB payloads wrap with JSON.parse, <=4 KiB stay l
       },
     };
     const bigMetrics = { connection: 'live', speed: { note: 'm'.repeat(6000) }, groups: [] };
-    daemon._customMetricsProvider = async () => bigMetrics;
+    daemon.telemetrySubsystem._customMetricsProvider = async () => bigMetrics;
     await daemon.handleBindingCall(bindingEntry, {
       name: '__agPrismMetricsCall',
       payload: JSON.stringify({ id: 9, input: {} }),
@@ -318,7 +318,7 @@ test('Async atomic write & usage disk cache: symlink guard, 0o600 mode, epoch pr
       assert.equal(JSON.parse(fs.readFileSync(usageCachePath, 'utf8')).scopes.local[CID_A].stepCount, 99, 'Aborted stale async flush must never overwrite newer sync write');
       assert.equal(fs.readdirSync(tmpDir).filter((f) => f.endsWith('.tmp')).length, 0, 'Aborted async flush must clean up temp file');
 
-      // Queued dirty write mid-flight drains cleanly even when daemon.running === false
+      // Queued dirty write mid-flight drains cleanly even when daemon.daemonLoop.running === false
       let releasePause2 = null;
       let reachedPause2 = null;
       const pausedTwice = new Promise((r) => { reachedPause2 = r; });
@@ -350,8 +350,8 @@ test('Async atomic write & usage disk cache: symlink guard, 0o600 mode, epoch pr
       assert.equal(daemon._flushUsageDiskCacheAsync(), firstFlush);
       releasePause2();
       await firstFlush;
-      while (daemon._usageCacheFlushPromise) await daemon._usageCacheFlushPromise;
-      assert.equal(daemon._usageCacheDirty, false);
+      while (daemon.telemetrySubsystem._usageCacheFlushPromise) await daemon.telemetrySubsystem._usageCacheFlushPromise;
+      assert.equal(daemon.telemetrySubsystem._usageCacheDirty, false);
       assert.equal(JSON.parse(fs.readFileSync(usageCachePath, 'utf8')).scopes.local[CID_A].stepCount, 202);
     } finally {
       fs.promises.chmod = origChmod;
@@ -402,7 +402,7 @@ test('SPA ?tab= route debounce, 0-existsSync steady-state backoff, scoped trajec
       contextFrames: new Map([[1, { frameId: 'F1', isDefault: true, type: 'default', docGen: 0 }]]),
       session: { closed: false },
     };
-    daemon.sessions.set(entry.wsUrl, entry);
+    daemon.sessionRegistry.sessions.set(entry.wsUrl, entry);
 
     const tabRes = daemon._handleBrowserTargetEvent({
       targetInfo: {
@@ -453,18 +453,18 @@ test('SPA ?tab= route debounce, 0-existsSync steady-state backoff, scoped trajec
 
     // 3) Steady-state backoff skip in _verifyAndHealEntryUnlocked performs 0 fs.existsSync
     daemon.rebuildBundle();
-    const cfgNow = daemon.cdp?.readConfig?.() || {};
+    const cfgNow = daemon._cdp?.readConfig?.() || {};
     const healthyEntry = {
       wsUrl: 'ws://127.0.0.1:9999/page/h2',
       mainFrameId: 'F1',
       contextFrames: new Map([[1, { frameId: 'F1', isDefault: true, type: 'default', docGen: 0 }]]),
       verifyDirty: false,
-      lastVerifiedCodeHash: daemon.codeHash,
+      lastVerifiedCodeHash: daemon.channelOrchestrator.codeHash,
       lastVerifyAt: Date.now(),
       healthyStreak: 4,
       session: { closed: false },
     };
-    for (const ch of daemon.cdp.CHANNEL_REGISTRY) {
+    for (const ch of daemon._cdp.CHANNEL_REGISTRY) {
       const f = ch.fields || {};
       const expr = daemon.channelOrchestrator.getChannelExpr(ch.id);
       const enabled = ch.tracksSkippedNonHost ? Boolean(expr) : daemon.channelOrchestrator.isChannelEnabled(ch, cfgNow);
@@ -659,8 +659,8 @@ test('Redteam P2-3 & P2-4: releaseIdleTelemetry/flushUsageDiskCache flushGen TOC
       };
 
       let disposed = false;
-      daemon._lazyStore = { dispose() { disposed = true; }, background: { active: false } };
-      daemon._lastTelemetryActivityAt = Date.now() - 300000;
+      daemon.telemetrySubsystem._lazyStore = { dispose() { disposed = true; }, background: { active: false } };
+      daemon.telemetrySubsystem._lastTelemetryActivityAt = Date.now() - 300000;
       daemon._putUsageDiskCache(
         CID_A,
         7,
@@ -670,7 +670,7 @@ test('Redteam P2-3 & P2-4: releaseIdleTelemetry/flushUsageDiskCache flushGen TOC
       );
       const stalePromise = daemon._flushUsageDiskCacheAsync();
       await paused;
-      const genDuringAsync = daemon._usageCacheFlushGen;
+      const genDuringAsync = daemon.telemetrySubsystem._usageCacheFlushGen;
       assert.ok(genDuringAsync >= 1, 'flushGen must advance when async flush starts');
 
       // Non-force idle release must NOT tear down cache while async flush is in flight
@@ -687,8 +687,8 @@ test('Redteam P2-3 & P2-4: releaseIdleTelemetry/flushUsageDiskCache flushGen TOC
       );
       assert.equal(daemon._releaseIdleTelemetry(true), true, 'Force idle release must succeed and preempt stale async flush');
       assert.equal(disposed, true);
-      assert.ok(daemon._usageCacheFlushGen > genDuringAsync, 'Force release must increment flushGen');
-      assert.equal(daemon._usageCacheFlushPromise, null, 'Preempted stale async flush must be detached immediately');
+      assert.ok(daemon.telemetrySubsystem._usageCacheFlushGen > genDuringAsync, 'Force release must increment flushGen');
+      assert.equal(daemon.telemetrySubsystem._usageCacheFlushPromise, null, 'Preempted stale async flush must be detached immediately');
       assert.equal(JSON.parse(fs.readFileSync(usageCachePath, 'utf8')).scopes.local[CID_A].stepCount, 88);
 
       // Resume stale async flush: must abort before rename and leave newer sync snapshot + zero temp files
@@ -720,11 +720,11 @@ test('Redteam P2-3 & P2-4: releaseIdleTelemetry/flushUsageDiskCache flushGen TOC
       );
       const stalePromise2 = daemon._flushUsageDiskCacheAsync();
       await paused2;
-      const genBeforeNullFlush = daemon._usageCacheFlushGen;
-      daemon._usageDiskCache = null;
+      const genBeforeNullFlush = daemon.telemetrySubsystem._usageCacheFlushGen;
+      daemon.telemetrySubsystem._usageDiskCache = null;
       daemon._flushUsageDiskCache();
-      assert.ok(daemon._usageCacheFlushGen > genBeforeNullFlush, 'flushUsageDiskCache must bump flushGen even when _usageDiskCache is null');
-      assert.equal(daemon._usageCacheFlushPromise, null);
+      assert.ok(daemon.telemetrySubsystem._usageCacheFlushGen > genBeforeNullFlush, 'flushUsageDiskCache must bump flushGen even when _usageDiskCache is null');
+      assert.equal(daemon.telemetrySubsystem._usageCacheFlushPromise, null);
       releasePause2();
       await stalePromise2;
       assert.equal(JSON.parse(fs.readFileSync(usageCachePath, 'utf8')).scopes.local[CID_A].stepCount, 88, 'Aborted async write after null-cache sync flush must not overwrite disk');

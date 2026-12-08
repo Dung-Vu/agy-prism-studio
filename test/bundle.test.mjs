@@ -483,7 +483,7 @@ test('inject expression mounts cleanly without model-button or telemetry conflic
       ['appearance', 'interaction', 'modules', 'beta', 'about']
     );
 
-    // Verify About section: Git status/sync button, streamlined without static Credits/GPL clutter, plus Google disclaimer
+    // Verify About section: streamlined without Git sync, auto-update, or static Credits/GPL clutter, plus Google disclaimer
     const aboutBox = settingsSec.querySelector('.ag-cs-about-box');
     assert.ok(aboutBox, 'Expected .ag-cs-about-box inside About group');
     assert.equal(aboutBox.querySelector('.ag-cs-about-credits'), null, 'Static upstream credits block must stay removed');
@@ -491,7 +491,8 @@ test('inject expression mounts cleanly without model-button or telemetry conflic
     assert.ok(
       aboutBox.querySelector('.ag-cs-about-disclaimer')?.textContent?.includes('Google LLC')
     );
-    assert.ok(aboutBox.querySelector('button[data-ag-cs-repo-sync]'), 'Expected Git sync button in About box');
+    assert.equal(aboutBox.querySelector('button[data-ag-cs-repo-sync]'), null, 'Retired Git sync button must stay removed');
+    assert.equal(aboutBox.querySelector('[data-ag-cs-update-row]'), null, 'Retired update row must stay removed');
 
     const settingKeys = new Set(
       appearancePanel
@@ -499,7 +500,7 @@ test('inject expression mounts cleanly without model-button or telemetry conflic
         .map((b) => b.getAttribute('data-ag-cs-key'))
         .filter(Boolean)
     );
-    assert.equal(settingKeys.size, 34);
+    assert.equal(settingKeys.size, 31);
     assert.ok(settingKeys.has('darkAura'), 'Expected darkAura setting key in Appearance panel');
     assert.ok(settingKeys.has('darkAuraStyle'), 'Expected darkAuraStyle setting key in Appearance panel');
     for (const expectedKey of [
@@ -525,12 +526,9 @@ test('inject expression mounts cleanly without model-button or telemetry conflic
       'sidebarNavFold',
       'telemetryModule',
       'sidebarStudio',
-      'autoUpdate',
-      'updateChannel',
       'effortSliderModule',
       'accentTone',
       'cornerStyle',
-      'codeFont',
       'codeLigatures',
       'ambientIntensity',
     ]) {
@@ -604,7 +602,7 @@ test('inject expression mounts cleanly without model-button or telemetry conflic
     assert.equal(sandbox.window.__agPrism.getState().hasHostEnhancer, true);
     assert.equal(html.getAttribute('data-ag-cs-accent'), 'follow');
     assert.equal(html.getAttribute('data-ag-cs-corners'), 'balanced');
-    assert.equal(html.getAttribute('data-ag-cs-code-font'), 'default');
+    assert.equal(html.hasAttribute('data-ag-cs-code-font'), false);
     assert.equal(html.getAttribute('data-ag-cs-ligatures'), '0');
     assert.equal(html.getAttribute('data-ag-cs-ambient'), '1');
 
@@ -612,13 +610,12 @@ test('inject expression mounts cleanly without model-button or telemetry conflic
     sandbox.window.__agPrism.saveSettingsBatch({
       accentTone: 'iris',
       cornerStyle: 'soft',
-      codeFont: 'jetbrains',
       codeLigatures: true,
       ambientIntensity: '70',
     });
     assert.equal(html.getAttribute('data-ag-cs-accent'), 'iris');
     assert.equal(html.getAttribute('data-ag-cs-corners'), 'soft');
-    assert.equal(html.getAttribute('data-ag-cs-code-font'), 'jetbrains');
+    assert.equal(html.hasAttribute('data-ag-cs-code-font'), false);
     assert.equal(html.getAttribute('data-ag-cs-ligatures'), '1');
     assert.equal(html.getAttribute('data-ag-cs-ambient'), '0.7');
     const batchCall = bindingCalls.slice(beforeBatchLen).find((c) => c.action === 'patch-batch');
@@ -2945,25 +2942,19 @@ test('Prism v1.0 regression guard: legacy storage migration, living/0fps idle au
     sandbox.window.__agPrism.refreshConfig({ ...cdp.DEFAULT_CONFIG, lightPreset: 'crystal', motionLevel: 'ultra' });
     assert.equal(sandbox.window.__agPrism.getState().convAuraSleeping, false);
 
-    // Also test About Git Repo Sync button with mocked __agPrismRepoBridge (no-remote & remote pull)
+    // Verify streamlined About box omits retired Git/update controls and keeps Storage Guard probe on fold open
+    let maintCalls = [];
+    sandbox.window.__agPrismRepoBridge = (req) => {
+      maintCalls.push(req.action);
+      return Promise.resolve({ ok: true, action: req.action });
+    };
     vm.runInNewContext(cdp.buildSettingsChannelExpression(), sandbox);
     appPanel.querySelector('[data-ag-cs-fold-toggle]')?.dispatch('click');
-    const repoSyncBtn = appPanel.querySelector('button[data-ag-cs-repo-sync]');
-    const repoChip = appPanel.querySelector('[data-ag-cs-repo-status]');
-    assert.ok(repoSyncBtn && repoChip, 'Expected Git sync button & status chip');
-    let repoCalls = [];
-    sandbox.window.__agPrismRepoBridge = (req) => {
-      repoCalls.push(req.action);
-      if (req.action === 'status') {
-        return Promise.resolve({ ok: true, branch: 'main', shortHash: 'abc1234', hasRemote: true, remoteUrl: 'https://github.com/example/agy-prism-studio.git' });
-      }
-      return Promise.resolve({ ok: true, updated: true, branch: 'main', shortHash: 'def5678' });
-    };
-    repoSyncBtn.dispatch('click');
     await new Promise((r) => setTimeout(r, 30));
-    assert.deepEqual(repoCalls, ['status', 'pull']);
-    assert.equal(repoChip.getAttribute('data-status'), 'updated');
-    assert.ok(repoChip.textContent.includes('def5678'));
+    assert.equal(appPanel.querySelector('button[data-ag-cs-repo-sync]'), null);
+    assert.equal(appPanel.querySelector('[data-ag-cs-repo-status]'), null);
+    assert.equal(appPanel.querySelector('[data-ag-cs-update-row]'), null);
+    assert.ok(maintCalls.includes('storage-health'), 'Expected storage-health probe on settings fold open');
 
     // ── Check ①: Enter streaming state, verify start/running aura optics & incremental button hydration ──
     thinkTrig.textContent = 'Thinking...';
@@ -3279,9 +3270,9 @@ test('v1.0.1 compiler safety fixes, unified shared string pool (< 690 KiB CI bud
   {
     const { PrismDaemon } = await import('../sidecars/daemon/main.mjs');
     const daemon = new PrismDaemon({ overridePort: 14470, enabledCheck: () => true, silent: true });
-    daemon.running = true;
+    daemon.daemonLoop.running = true;
     daemon.isCurrentOwner = () => true;
-    daemon.cdp = {
+    daemon._cdp = {
       ...cdp,
       listPages: async () => [], // Simulate transient moment where target dropped out of static listPages
     };
@@ -3304,7 +3295,7 @@ test('v1.0.1 compiler safety fixes, unified shared string pool (< 690 KiB CI bud
           hasOmniServerMeta: true,
           hasOmni: true,
           omniMode: 'off',
-          codeHash: daemon.codeHash || '',
+          codeHash: daemon.channelOrchestrator.codeHash || '',
           hasLegacyCss: false,
           needsDashboardSync: false,
         };
@@ -3313,7 +3304,7 @@ test('v1.0.1 compiler safety fixes, unified shared string pool (< 690 KiB CI bud
         this.closed = true;
       },
     };
-    daemon.sessions.set('ws://127.0.0.1:14470/live-workbench', {
+    daemon.sessionRegistry.sessions.set('ws://127.0.0.1:14470/live-workbench', {
       wsUrl: 'ws://127.0.0.1:14470/live-workbench',
       pageId: 'live-1',
       url: 'https://127.0.0.1:14472/c/parent',
@@ -3324,12 +3315,12 @@ test('v1.0.1 compiler safety fixes, unified shared string pool (< 690 KiB CI bud
     });
     await daemon.tick();
     assert.equal(removeFired, false, 'Daemon must NEVER send REMOVE_EXPRESSION while live in-page workbench DOM is present');
-    assert.equal(daemon.sessions.has('ws://127.0.0.1:14470/live-workbench'), true);
+    assert.equal(daemon.sessionRegistry.sessions.has('ws://127.0.0.1:14470/live-workbench'), true);
 
     hostDomPresent = false;
     await daemon.tick();
     assert.equal(removeFired, true, 'Once non-host page lacks workbench DOM, daemon cleanly detaches with REMOVE_EXPRESSION');
-    assert.equal(daemon.sessions.has('ws://127.0.0.1:14470/live-workbench'), false);
+    assert.equal(daemon.sessionRegistry.sessions.has('ws://127.0.0.1:14470/live-workbench'), false);
   }
   const reconciledLegacy = cdp.reconcileConfigAliases({ ripple: 'off', convRipple: 'on', homeMode: 'classic', lang: 'en', sidebar: 'off' });
   assert.equal(reconciledLegacy.homeRipple, false);

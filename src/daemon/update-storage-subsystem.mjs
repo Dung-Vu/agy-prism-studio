@@ -1,24 +1,12 @@
-// AGY Prism Studio update & storage guard subsystem (update checks, Git hot-sync, storage toast, quit-and-archive, GoMemLimit, addons, and uninstall)
+// AGY Prism Studio storage guard & maintenance subsystem (disk ESM drift self-restart, storage toast, quit-and-archive, GoMemLimit, and uninstall)
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { isAutomatedTestRuntime } from './pid-lock.mjs';
 import { CHANNEL_STATIC_SPECS } from './channel-coordinator.mjs';
-import { UpdateService } from '../../sidecars/daemon/update-service.mjs';
-import { PKG_VERSION, resolveStorageGuardStatePath } from './constants.mjs';
-import {
-  resolveGitRepoDir,
-  getAutoUpdateSetting,
-  inspectGitRepoState,
-  executeGitPullHotReload,
-  getUpdateChannelSetting,
-  syncUpdateServiceChannel,
-  extractExplicitUpdateChannel,
-  buildCombinedUpdateStatus,
-  runUpdateCheck,
-  executeRepoAction,
-} from './repo-update-coordinator.mjs';
+import { PKG_VERSION, isBlockedUncPath, resolveStorageGuardStatePath } from './constants.mjs';
+import { assertNotSymlinkSync } from './fs-atomic.mjs';
 import {
   getAutoArchiveOnExitSetting,
   readStorageGuardState,
@@ -35,7 +23,6 @@ import {
   handleRestoreArchiveAction,
   handleStorageSnoozeAction,
   handleGoMemLimitAction,
-  handleAddonsAction,
   resolveStorageGuardLanguage,
   checkStorageGuardAndNotify,
   maybeRunAutoArchiveOnExit,
@@ -166,13 +153,7 @@ export class UpdateStorageSubsystem {
     gitRepoDir = null,
     overridePort = null,
     portFile = null,
-    _testUpdateService = null,
-    _testAddonRegistry = null,
     _testRestartHooks = null,
-    addonsDir = null,
-    updateCheckInitialDelayMs = 45000,
-    updateCheckIntervalMs = 6 * 60 * 60 * 1000,
-    enableAutoUpdateTimer = true,
     storageGuardStatePath = null,
     storageGuardInitialDelayMs = 35000,
     storageGuardIntervalMs = 300000,
@@ -183,7 +164,6 @@ export class UpdateStorageSubsystem {
     sessionRegistry = null,
     channelOrchestrator = null,
     telemetry = null,
-    getInspectGitRepoHook = null,
     invokeRebuildBundle = null,
     invokeApplyToEntry = null,
     invokeBroadcastConfigRefresh = null,
@@ -200,7 +180,6 @@ export class UpdateStorageSubsystem {
     this.sessionRegistry = sessionRegistry;
     this.channelOrchestrator = channelOrchestrator;
     this.telemetry = telemetry;
-    this._getInspectGitRepoHook = getInspectGitRepoHook;
     this._invokeRebuildBundle = invokeRebuildBundle;
     this._invokeApplyToEntry = invokeApplyToEntry;
     this._invokeBroadcastConfigRefresh = invokeBroadcastConfigRefresh;
@@ -227,16 +206,6 @@ export class UpdateStorageSubsystem {
     this._archiveScheduledAt = 0;
     this._isUninstalling = false;
 
-    this._enableAutoUpdateTimer = enableAutoUpdateTimer !== false;
-    const initDelayNum = Number(updateCheckInitialDelayMs);
-    this._updateCheckInitialDelayMs = Number.isFinite(initDelayNum) ? Math.max(0, initDelayNum) : 45000;
-    const intervalNum = Number(updateCheckIntervalMs);
-    this._updateCheckIntervalMs = Number.isFinite(intervalNum) ? Math.max(1000, intervalNum) : 6 * 60 * 60 * 1000;
-    this._updateInitialTimer = null;
-    this._updateIntervalTimer = null;
-    this._lastUpdateState = null;
-    this._updateCheckInFlight = null;
-    this._updateCheckInFlightChannel = null;
     this._testRestartHooks = _testRestartHooks;
     this._restartScheduled = false;
     this._restartTimer = null;
@@ -245,38 +214,11 @@ export class UpdateStorageSubsystem {
     this._lastDriftCheckAt = 0;
     this._suppressAutoDriftRestart = false;
 
-    const initialUpdateChannel = getUpdateChannelSetting(this);
     const cdp = this.getCdp();
     this._bootPluginVersion = String(cdp?.PLUGIN_VERSION || readDiskPackageVersion(this.rootDir) || PKG_VERSION || '');
     this._bootChannelIdsSig = computeChannelRegistryIdsSig(cdp);
     this._bootCoreEsmSig = computeCoreEsmSignature(this.rootDir);
-    this.updateService =
-      _testUpdateService ||
-      new UpdateService({
-        currentVersion: cdp?.PLUGIN_VERSION || PKG_VERSION,
-        channel: initialUpdateChannel,
-      });
-    if (_testUpdateService && typeof _testUpdateService.setChannel === 'function') {
-      try {
-        _testUpdateService.setChannel(initialUpdateChannel);
-      } catch {}
-    }
-    this._addonsDir = addonsDir || null;
-    this._addonRegistry = _testAddonRegistry || null;
     this._driftAsyncInFlight = false;
-  }
-
-  get addonRegistry() { return this._addonRegistry; }
-  set addonRegistry(v) { this._addonRegistry = v; }
-
-  async ensureAddonRegistry() {
-    if (this._addonRegistry) return this._addonRegistry;
-    const { AddonRegistry } = await import('../../sidecars/daemon/addon-registry.mjs');
-    this._addonRegistry = new AddonRegistry({
-      rootDir: this.rootDir,
-      ...(this._addonsDir ? { addonsDir: this._addonsDir } : {}),
-    });
-    return this._addonRegistry;
   }
 
   getCdp() { return this._getCdp(); }
@@ -556,22 +498,87 @@ export class UpdateStorageSubsystem {
     return { scheduled: true, reason, delayMs: waitMs };
   }
 
-  resolveGitRepoDir() { return resolveGitRepoDir(this); }
-  getAutoUpdateSetting() { return getAutoUpdateSetting(this); }
-  async inspectGitRepoState(opts = {}) {
-    if (typeof this._getInspectGitRepoHook === 'function') {
-      const hook = this._getInspectGitRepoHook();
-      if (typeof hook === 'function') return hook(opts);
+  resolveGitRepoDir() {
+    const candidates = [];
+    if (this.gitRepoDir) candidates.push(this.gitRepoDir);
+    candidates.push(this.rootDir);
+
+    const repoMetaPath = path.join(this.rootDir, 'repo-meta.json');
+    if (fs.existsSync(repoMetaPath)) {
+      try {
+        const metaStat = assertNotSymlinkSync(repoMetaPath, 'repo-meta.json');
+        if (metaStat && metaStat.isFile()) {
+          const meta = JSON.parse(fs.readFileSync(repoMetaPath, 'utf8'));
+          const rawSrc = typeof meta?.sourceRepoDir === 'string' ? meta.sourceRepoDir.trim() : '';
+          if (rawSrc && !rawSrc.includes('\0') && !isBlockedUncPath(rawSrc)) {
+            const src = path.resolve(rawSrc);
+            if (!isBlockedUncPath(src)) {
+              candidates.push(src);
+              candidates.push(path.join(path.dirname(src), 'agy-prism-studio'));
+            }
+          }
+        }
+      } catch {}
     }
-    return inspectGitRepoState(this, opts);
+
+    for (const cand of candidates) {
+      try {
+        if (!cand || typeof cand !== 'string' || cand.includes('\0') || isBlockedUncPath(cand)) continue;
+        const candStat = fs.lstatSync(cand);
+        if (candStat.isSymbolicLink() || !candStat.isDirectory()) continue;
+        const gitEntry = path.join(cand, '.git');
+        if (fs.existsSync(gitEntry)) {
+          const gitStat = fs.lstatSync(gitEntry);
+          if (!gitStat.isSymbolicLink()) return cand;
+        }
+      } catch {}
+    }
+    return null;
   }
-  executeGitPullHotReload(gitState, actionName = 'pull') { return executeGitPullHotReload(this, gitState, actionName); }
-  getUpdateChannelSetting(cfgOverride = null) { return getUpdateChannelSetting(this, cfgOverride); }
-  syncUpdateServiceChannel(cfgOverride = null) { return syncUpdateServiceChannel(this, cfgOverride); }
-  extractExplicitUpdateChannel(rawInput) { return extractExplicitUpdateChannel(rawInput); }
-  buildCombinedUpdateStatus(opts = {}) { return buildCombinedUpdateStatus(this, opts); }
-  runUpdateCheck(opts = {}) { return runUpdateCheck(this, opts); }
-  executeRepoAction(rawInput = {}, secondArg = undefined) { return executeRepoAction(this, rawInput, secondArg); }
+
+  async executeRepoAction(rawInput = {}, secondArg = undefined) {
+    if (typeof rawInput === 'string') {
+      const extra =
+        secondArg && typeof secondArg === 'object' && !Array.isArray(secondArg)
+          ? secondArg
+          : typeof secondArg === 'string'
+            ? { version: secondArg }
+            : {};
+      rawInput = { ...extra, action: rawInput };
+    }
+    const action = typeof rawInput?.action === 'string' ? rawInput.action : '';
+    if (
+      action === 'storage-health' ||
+      action === 'storage-detail' ||
+      action === 'prepare-archive' ||
+      action === 'prepare-restore' ||
+      action === 'archive-and-restart'
+    ) {
+      return this.handleStorageAction(action, rawInput?._testOverrides || null, rawInput);
+    }
+    if (action === 'restore-archive') {
+      return this.handleRestoreArchiveAction(rawInput, rawInput?._testOverrides || null);
+    }
+    if (action === 'storage-snooze') {
+      return this.handleStorageSnoozeAction(rawInput);
+    }
+    if (action === 'storage-auto-exit') {
+      const enabled = rawInput?.autoArchiveOnExit === true || rawInput?.value === true || rawInput?.value === 'on';
+      const updated = this.updateConfigSetting('autoArchiveOnExit', enabled);
+      if (updated) {
+        this.invalidateStorageHealthCache();
+        await this.invokeBroadcastConfigRefresh().catch(() => {});
+      }
+      return { ok: Boolean(updated), action: 'storage-auto-exit', autoArchiveOnExit: enabled };
+    }
+    if (action === 'gomemlimit-status' || action === 'gomemlimit-set' || action === 'gomemlimit-clear') {
+      return this.handleGoMemLimitAction(action, rawInput);
+    }
+    if (action === 'uninstall') {
+      return this.handleUninstallAction(rawInput);
+    }
+    return { ok: false, action, error: 'unsupported_action' };
+  }
 
   getAutoArchiveOnExitSetting() { return getAutoArchiveOnExitSetting(this); }
   readStorageGuardState() { return readStorageGuardState(this); }
@@ -595,7 +602,6 @@ export class UpdateStorageSubsystem {
   }
   handleStorageSnoozeAction(rawInput = {}) { return handleStorageSnoozeAction(this, rawInput); }
   handleGoMemLimitAction(action, rawInput = {}) { return handleGoMemLimitAction(action, rawInput); }
-  handleAddonsAction(action, rawInput = {}) { return handleAddonsAction(this, action, rawInput); }
   resolveStorageGuardLanguage(targetEntry, cfg = null, _testOverrides = null) {
     return resolveStorageGuardLanguage(this, targetEntry, cfg, _testOverrides);
   }
@@ -655,23 +661,6 @@ export class UpdateStorageSubsystem {
   }
 
   startTimers() {
-    if (this._enableAutoUpdateTimer) {
-      this._updateInitialTimer = setTimeout(() => {
-        this._updateInitialTimer = null;
-        if (this.isRunning() && this.getAutoUpdateSetting() === 'on') {
-          void this.runUpdateCheck({ force: false, manual: false, allowAutoApply: true }).catch(() => {});
-        }
-      }, this._updateCheckInitialDelayMs);
-      this._updateInitialTimer?.unref?.();
-
-      this._updateIntervalTimer = setInterval(() => {
-        if (this.isRunning() && this.getAutoUpdateSetting() === 'on') {
-          void this.runUpdateCheck({ force: false, manual: false, allowAutoApply: true }).catch(() => {});
-        }
-      }, this._updateCheckIntervalMs);
-      this._updateIntervalTimer?.unref?.();
-    }
-
     if (this._enableStorageGuardTimer) {
       this._storageGuardInitialTimer = setTimeout(() => {
         this._storageGuardInitialTimer = null;
@@ -698,14 +687,6 @@ export class UpdateStorageSubsystem {
     if (this._storageGuardIntervalTimer) {
       clearInterval(this._storageGuardIntervalTimer);
       this._storageGuardIntervalTimer = null;
-    }
-    if (this._updateInitialTimer) {
-      clearTimeout(this._updateInitialTimer);
-      this._updateInitialTimer = null;
-    }
-    if (this._updateIntervalTimer) {
-      clearInterval(this._updateIntervalTimer);
-      this._updateIntervalTimer = null;
     }
     if (this._restartTimer) {
       clearTimeout(this._restartTimer);

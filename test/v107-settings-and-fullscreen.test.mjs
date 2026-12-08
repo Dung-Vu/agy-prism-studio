@@ -627,7 +627,7 @@ test('2-2A homeRipple=false decouples from convAura (stays active while ambient>
   ctx.api.destroy();
 });
 
-test('#6 updateChannel sends { version, channel } immediately without 40ms race & #8a dims all parent-child setting pairs', async () => {
+test('#8a dims all parent-child setting pairs cleanly and omits retired update controls', async () => {
   const settingsPanel = require(path.join(ROOT, 'settings-panel.js'));
   const i18nCore = require(path.join(ROOT, 'i18n-core.js'));
   const i18nLocales = require(path.join(ROOT, 'i18n-locales.js'));
@@ -698,7 +698,6 @@ test('#6 updateChannel sends { version, channel } immediately without 40ms race 
     placeholderStyle: 'studio',
     smoothCaret: true,
     contextMenu: true,
-    codeFont: 'default',
     codeLigatures: false,
     mascot: 'crab',
     sidebarRestyle: true,
@@ -708,8 +707,6 @@ test('#6 updateChannel sends { version, channel } immediately without 40ms race 
     omniModule: 'on',
     linkTarget: 'builtin',
     sidebarStudio: 'off',
-    autoUpdate: 'off',
-    updateChannel: 'stable',
   };
 
   const mountOrSync = () => {
@@ -739,17 +736,11 @@ test('#6 updateChannel sends { version, channel } immediately without 40ms race 
     const btnOf = (k, v) =>
       sec.querySelectorAll(`button[data-ag-cs-key="${k}"]`).find((b) => b.getAttribute('data-ag-cs-val') === JSON.stringify(v));
 
-    // #6: clicking updateChannel=beta immediately invokes update-status with { version: '1.0.6', channel: 'beta' } (0ms delay!)
-    const callsBefore = repoCalls.length;
-    btnOf('updateChannel', 'beta').click();
-    assert.equal(repoCalls.length, callsBefore + 1, 'updateChannel click must invoke update-status synchronously without 40ms setTimeout');
-    assert.equal(repoCalls[repoCalls.length - 1].action, 'update-status');
-    assert.equal(repoCalls[repoCalls.length - 1].channel, 'beta');
-    assert.equal(repoCalls[repoCalls.length - 1].version, '1.0.6');
-    await Promise.resolve();
-    await Promise.resolve();
-    const badge = sec.querySelector('[data-ag-cs-update-badge]');
-    assert.equal(badge.hidden, false, 'Beta update response must immediately light up update badge');
+    // Retired update controls stay absent (offline-only daemon)
+    assert.equal(rowOf('updateChannel'), null);
+    assert.equal(rowOf('autoUpdate'), null);
+    assert.equal(sec.querySelector('[data-ag-cs-update-badge]'), null);
+    assert.equal(repoCalls.some((c) => c.action === 'update-status'), false);
 
     // #8a: composerRestyle=false -> placeholderStyle dims
     btnOf('composerRestyle', false).click();
@@ -992,8 +983,8 @@ test('Phase 4 settings UX: macOS hides Auto Update, static UPSTREAM_CREDITS remo
   };
 
   const macRes = await runMount('MacIntel');
-  assert.equal(macRes.hasAutoUpdate, false, 'macOS must hide Auto Update hot-reload toggle');
-  assert.equal(macRes.hasUpdateChannel, true, 'macOS must keep Update Channel selector');
+  assert.equal(macRes.hasAutoUpdate, false, 'retired autoUpdate row must stay absent on macOS');
+  assert.equal(macRes.hasUpdateChannel, false, 'retired updateChannel row must stay absent on macOS');
   assert.equal(macRes.hasHostLocalization, false, 'retired hostLocalization row must not mount');
   assert.deepEqual(macRes.langVals, ['vi', 'en'], 'language selector must expose bilingual [vi, en] options');
   assert.ok(macRes.repoCalls.some((c) => c.action === 'request-mascot-stage'), 'opening Mascot Stage must request decoupled WebGL2 bundle');
@@ -1001,5 +992,6 @@ test('Phase 4 settings UX: macOS hides Auto Update, static UPSTREAM_CREDITS remo
   assert.equal(macRes.stageBackend, 'webgl2');
 
   const winRes = await runMount('Win32');
-  assert.equal(winRes.hasAutoUpdate, true, 'Windows must display Auto Update toggle');
+  assert.equal(winRes.hasAutoUpdate, false, 'retired autoUpdate row must stay absent on Windows');
+  assert.equal(winRes.hasUpdateChannel, false, 'retired updateChannel row must stay absent on Windows');
 });

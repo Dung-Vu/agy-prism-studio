@@ -347,7 +347,7 @@ test('Battle 2: vi + en language contract, zero yue in UI/VALIDATORS, and legacy
 test('Battle 2 CI Guard: 100% vi + en parity in i18n-locales.js and 0 CJK leakage', () => {
   assert.deepEqual(i18nLocales.LANG_IDS, SUPPORTED_LOCALES);
   const keys = Object.keys(i18nLocales.UI_TABLE);
-  assert.ok(keys.length >= 270, `Expected >=270 UI_TABLE keys, got ${keys.length}`);
+  assert.ok(keys.length >= 250, `Expected >=250 UI_TABLE keys, got ${keys.length}`);
 
   for (const key of keys) {
     const row = i18nLocales.UI_TABLE[key];
@@ -576,7 +576,7 @@ test('PR #50 Integration: _resolveStorageGuardLanguage honors Windows UI Display
     cdp._setWindowsUiLocaleReaderForTest(() => 'en-US');
 
     const daemon = new PrismDaemon({ rootDir: ROOT, silent: true, enableStorageGuardTimer: false, enableAutoUpdateTimer: false });
-    daemon.cdp = cdp;
+    daemon._cdp = cdp;
     const langEn = await daemon._resolveStorageGuardLanguage(null, { language: 'auto' });
     assert.equal(langEn, 'en', '_resolveStorageGuardLanguage must prefer Windows UI language en-US over Intl vi-VN');
 

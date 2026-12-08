@@ -227,7 +227,7 @@ test('R2 Task 2: Ch8 periodicPicker <2KB stub prewarms/intercepts, upgrades via 
     },
   };
   const daemon = new PrismDaemon({ rootDir: ROOT, bundleCachePath: false, silent: true, enableAutoUpdateTimer: false, enableStorageGuardTimer: false });
-  daemon.periodicPickerExpr = stubExpr;
+  daemon.channelOrchestrator.setChannelExpr('periodicPicker', stubExpr);
   await daemon.handleBindingCall(fakeEntry, {
     name: cdp.SETTING_BINDING,
     payload: JSON.stringify({ action: 'request-periodic-picker', reason: 'pointerdown' }),

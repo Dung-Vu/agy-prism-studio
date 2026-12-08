@@ -81,6 +81,12 @@ const DEFAULT_OBSOLETE_PATHS = Object.freeze([
   'vendor/thought-translator/thought-settings-ui.js',
   'vendor/thought-translator/tool-step-verbs.js',
   'vendor/thought-translator/translator-service.mjs',
+  // Retired Add-on Store registry, daemon compat mixin, custom font overrides, and auto-updater
+  'sidecars/daemon/addon-registry.mjs',
+  'sidecars/daemon/update-service.mjs',
+  'src/daemon/daemon-compat-props.mjs',
+  'src/daemon/repo-update-coordinator.mjs',
+  'src/runtime/font-customizer.js',
 ]);
 const ATOMIC_UPGRADE_RETRY_BACKOFFS_MS = Object.freeze([100, 250, 500]);
 

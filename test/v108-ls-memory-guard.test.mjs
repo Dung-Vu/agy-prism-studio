@@ -258,7 +258,7 @@ test('Defense 1A: fixes v2.34+ stepCount=0 disk cache miss, ignores .db-shm mtim
     daemon._flushUsageDiskCache();
 
     let trajRpcCalls = [];
-    daemon._lazyLsClient = {
+    daemon.telemetrySubsystem._lazyLsClient = {
       server: { port: 0, csrf: '', pid: 1, mode: 'renderer-proxy' },
       call: async (method) => {
         if (method === 'GetAllCascadeTrajectories') return { trajectorySummaries: {}, _scopeHint: 'local' };
@@ -360,7 +360,7 @@ test('Defense 1B & PR #41 (Issue #40): preserves persisted token usage after con
     daemon._flushUsageDiskCache();
 
     let rpcTrajCalls = 0;
-    daemon._lazyLsClient = {
+    daemon.telemetrySubsystem._lazyLsClient = {
       server: { port: 0, csrf: '', pid: 1, mode: 'renderer-proxy' },
       call: async (method) => {
         if (method === 'GetAllCascadeTrajectories') {
@@ -837,7 +837,7 @@ test('Defense 2B: default-off autoArchiveOnExit, fail-closed offline sequence (g
       },
     });
     let spawnedTask = null;
-    daemon._autoArchiveExitRan = false;
+    daemon.updateStorageSubsystem._autoArchiveExitRan = false;
     const okScheduled = await daemon.executeRepoAction({
       action: 'archive-and-restart',
       confirm: true,
@@ -852,7 +852,7 @@ test('Defense 2B: default-off autoArchiveOnExit, fail-closed offline sequence (g
     assert.equal(okScheduled.ok, true);
     assert.equal(okScheduled.scheduled, true);
     assert.equal(okScheduled.snapshottedUsageCount, 1, 'archive-and-restart must snapshot uncached subagent tokens before archiving');
-    assert.equal(daemon._autoArchiveExitRan, true, 'scheduled archive-and-restart must prevent duplicate auto-exit-archive race');
+    assert.equal(daemon.updateStorageSubsystem._autoArchiveExitRan, true, 'scheduled archive-and-restart must prevent duplicate auto-exit-archive race');
     assert.equal(spawnedTask.payload.gracefulQuit, true);
     assert.equal(spawnedTask.payload.relaunch, true);
     assert.equal(spawnedTask.payload.subagentMaxAgeHours, 2);
@@ -861,7 +861,7 @@ test('Defense 2B: default-off autoArchiveOnExit, fail-closed offline sequence (g
     const archivedAfterSnap = arch.archiveConversations({ convDir, archiveDir, mode: 'subagents', subagentMaxAgeHours: 2, checkRunning: () => false });
     assert.equal(archivedAfterSnap.ok, true);
     assert.equal(archivedAfterSnap.movedCount, 1);
-    daemon._usageDiskCache = null; // Force cold reload from persisted cacheFile on disk
+    daemon.telemetrySubsystem._usageDiskCache = null; // Force cold reload from persisted cacheFile on disk
     daemon._discoverLocalAppConversations = () => [];
     const postArchiveList = await daemon.fetchUsageRollupBatch([], { action: 'list-summaries', scopeKey: 'local', force: true });
     const preservedSnap = postArchiveList.records.find((r) => r.id === subId);
@@ -879,7 +879,7 @@ test('Defense 2B: default-off autoArchiveOnExit, fail-closed offline sequence (g
     assert.equal(restoreBusy.ok, false);
     assert.equal(restoreBusy.code, 'HOST_BUSY');
 
-    daemon._autoArchiveExitRan = false;
+    daemon.updateStorageSubsystem._autoArchiveExitRan = false;
     const restoreScheduled = await daemon.executeRepoAction({
       action: 'restore-archive',
       confirm: true,
@@ -893,7 +893,7 @@ test('Defense 2B: default-off autoArchiveOnExit, fail-closed offline sequence (g
     });
     assert.equal(restoreScheduled.ok, true);
     assert.equal(restoreScheduled.scheduled, true);
-    assert.equal(daemon._autoArchiveExitRan, true, 'scheduled restore-archive must suppress auto-exit-archive from re-archiving restored batch');
+    assert.equal(daemon.updateStorageSubsystem._autoArchiveExitRan, true, 'scheduled restore-archive must suppress auto-exit-archive from re-archiving restored batch');
 
     // 7) Gentle threshold banner respects busy state (both daemon-side and in-page DOM), snooze 24h, and renders safe DOM with secondary confirmation
     const evalHistory = [];
@@ -915,7 +915,7 @@ test('Defense 2B: default-off autoArchiveOnExit, fail-closed offline sequence (g
         },
       },
     };
-    daemon.sessions.set('ws://local-1', mockLocalEntry);
+    daemon.sessionRegistry.sessions.set('ws://local-1', mockLocalEntry);
 
     const busyNotify = await daemon._checkStorageGuardAndNotify({
       convDir,
@@ -1336,12 +1336,12 @@ test('Adversarial review regressions: stop/auto-exit Map.size flush, v2.34 searc
       enableAutoUpdateTimer: false,
       silent: true,
     });
-    if (!daemon._discoveredSubagentsByScope) daemon._discoveredSubagentsByScope = new Map();
+    if (!daemon.telemetrySubsystem._discoveredSubagentsByScope) daemon.telemetrySubsystem._discoveredSubagentsByScope = new Map();
     const localSubMap = new Map([
       [discOnlySubId, { parentId: mainRefId }],
       [activeWalSubId, { parentId: mainRefId }],
     ]);
-    daemon._discoveredSubagentsByScope.set('local', localSubMap);
+    daemon.telemetrySubsystem._discoveredSubagentsByScope.set('local', localSubMap);
 
     const autoRes = await daemon._maybeRunAutoArchiveOnExit({
       forceSawHost: true,
@@ -1392,7 +1392,7 @@ test('Adversarial review regressions: stop/auto-exit Map.size flush, v2.34 searc
       { dbMtimeSec: dbSec, dbSize: 8192 }
     );
     daemon._flushUsageDiskCache();
-    daemon._lazyLsClient = {
+    daemon.telemetrySubsystem._lazyLsClient = {
       server: { port: 0, csrf: '', pid: 1, mode: 'renderer-proxy' },
       call: async (method) => {
         if (method === 'GetAllCascadeTrajectories') {
@@ -1753,7 +1753,7 @@ test('Follow-up 1: language="auto" resolves live target page data-ag-cs-lang (an
       silent: true,
     });
     daemon.ensureLsClient = async () => ({ call: async () => ({ trajectorySummaries: {} }) });
-    daemon.cdp = { ...daemon.cdp, readConfig: () => ({ ...cdp.DEFAULT_CONFIG, language: 'auto', lang: 'auto' }) };
+    daemon._cdp = { ...daemon._cdp, readConfig: () => ({ ...cdp.DEFAULT_CONFIG, language: 'auto', lang: 'auto' }) };
 
     // Case A: language='auto' + Vietnamese host page (data-ag-cs-lang="vi") -> Vietnamese banner copy
     let lastBannerExpr = '';
@@ -1772,7 +1772,7 @@ test('Follow-up 1: language="auto" resolves live target page data-ag-cs-lang (an
         evaluate: async () => ({ dismissed: true }),
       },
     };
-    daemon.sessions.set('ws://local-vi', viPageEntry);
+    daemon.sessionRegistry.sessions.set('ws://local-vi', viPageEntry);
 
     const viRes = await daemon._checkStorageGuardAndNotify({
       convDir,
@@ -1793,7 +1793,7 @@ test('Follow-up 1: language="auto" resolves live target page data-ag-cs-lang (an
 
     // Case B: language='auto' + retired Japanese host page (data-ag-cs-lang="ja") -> English fallback banner copy
     lastBannerExpr = '';
-    daemon.sessions.set('ws://local-vi', {
+    daemon.sessionRegistry.sessions.set('ws://local-vi', {
       ...viPageEntry,
       session: {
         closed: false,
@@ -1819,7 +1819,7 @@ test('Follow-up 1: language="auto" resolves live target page data-ag-cs-lang (an
 
     // Case C: language='auto' + blank page lang attribute -> falls back to systemLocale ('vi-VN' -> 'vi'), NOT hardcoded English
     lastBannerExpr = '';
-    daemon.sessions.set('ws://local-vi', {
+    daemon.sessionRegistry.sessions.set('ws://local-vi', {
       ...viPageEntry,
       session: {
         closed: false,
@@ -1878,7 +1878,7 @@ test('Follow-up 2: daemon lazily imports conversation-archive.mjs on cold boot, 
       enableAutoUpdateTimer: false,
       silent: true,
     });
-    daemon._sawLiveHost = true;
+    daemon.updateStorageSubsystem._sawLiveHost = true;
     daemon._rememberVisibleMainIds([mainId]);
     daemon._rememberDiscoveredSubagentList([{ id: subId, parentId: mainId }], 'local');
 
@@ -1912,8 +1912,8 @@ test('Follow-up 2: daemon lazily imports conversation-archive.mjs on cold boot, 
       ['never-saw-host', { clean: false, saw: false, uninst: false, enabled: true }],
     ]) {
       const d = new PrismDaemon({ rootDir: ROOT, enableStorageGuardTimer: false, enableAutoUpdateTimer: false, silent: true });
-      d._sawLiveHost = opts.saw;
-      d._isUninstalling = opts.uninst;
+      d.updateStorageSubsystem._sawLiveHost = opts.saw;
+      d.updateStorageSubsystem._isUninstalling = opts.uninst;
       let called = false;
       await d.stop(opts.clean, {
         convDir,
@@ -2098,7 +2098,7 @@ test('Follow-up 3 & 4: Channel 1 stays strictly < 550,000 B across vi + en + aut
       enableAutoUpdateTimer: false,
       silent: true,
     });
-    daemon._lazyStore = {
+    daemon.telemetrySubsystem._lazyStore = {
       sessions: new Map([
         [sidebarMainId, { data: { delegatedConversations: [storeDelegatedId, chapterMainId] } }],
       ]),
@@ -2127,9 +2127,9 @@ test('Follow-up 3 & 4: Channel 1 stays strictly < 550,000 B across vi + en + aut
 
     // Second pass inside 30-min cooldown: a brand-new Swarm worker appears in MetricsStore.sessions.delegatedConversations
     // -> must be incrementally flushed with ZERO extra LS RPC calls!
-    daemon._storageHealthCache = null;
-    daemon._storageHealthAt = 0;
-    daemon._lazyStore.sessions.set(sidebarMainId, {
+    daemon.updateStorageSubsystem._storageHealthCache = null;
+    daemon.updateStorageSubsystem._storageHealthAt = 0;
+    daemon.telemetrySubsystem._lazyStore.sessions.set(sidebarMainId, {
       data: { delegatedConversations: [storeDelegatedId, laterDelegatedId] },
     });
     const secondHealth = await daemon._handleStorageAction('storage-health', { convDir, archiveDir, lsMemoryMb: 512, now: now + 60000 }, { force: false });
@@ -2171,7 +2171,7 @@ test('Adversarial follow-up fixes: langProbe auto/html[lang] precedence, collaps
       silent: true,
     });
     daemon.ensureLsClient = async () => ({ call: async () => ({ trajectorySummaries: {} }) });
-    daemon.cdp = { ...daemon.cdp, readConfig: () => ({ ...cdp.DEFAULT_CONFIG, language: 'auto', lang: 'auto' }) };
+    daemon._cdp = { ...daemon._cdp, readConfig: () => ({ ...cdp.DEFAULT_CONFIG, language: 'auto', lang: 'auto' }) };
 
     for (const [label, domAttr, htmlLang, navLang, expectedLang] of [
       ['data-ag-cs-lang=auto falls through to navigator.language', 'auto', 'en', 'vi-VN', 'vi'],
@@ -2180,8 +2180,8 @@ test('Adversarial follow-up fixes: langProbe auto/html[lang] precedence, collaps
       ['retired locale falls back to en', 'auto', 'en', 'zh-CN', 'en'],
     ]) {
       let lastBannerExpr = '';
-      daemon._storageGuardBannerShownAt = 0;
-      daemon.sessions.set('ws://local-probe', {
+      daemon.updateStorageSubsystem._storageGuardBannerShownAt = 0;
+      daemon.sessionRegistry.sessions.set('ws://local-probe', {
         url: 'vscode-file://vscode-app/workbench.html',
         title: 'Antigravity',
         session: {
@@ -2287,8 +2287,8 @@ test('Adversarial follow-up fixes: langProbe auto/html[lang] precedence, collaps
         return { trajectorySummaries: {} };
       },
     });
-    coolDaemon._lastStorageIndexRefreshAt = now; // simulate inside 30-min cooldown
-    coolDaemon.sessions.set('ws://local-cool', {
+    coolDaemon.updateStorageSubsystem._lastStorageIndexRefreshAt = now; // simulate inside 30-min cooldown
+    coolDaemon.sessionRegistry.sessions.set('ws://local-cool', {
       url: 'vscode-file://vscode-app/workbench.html',
       title: 'Antigravity',
       session: {
@@ -2312,9 +2312,9 @@ test('Adversarial follow-up fixes: langProbe auto/html[lang] precedence, collaps
     // 3) Bug #4: Manual restore/archive schedule suppresses conflicting auto-exit-archive even if tick sees active sessions;
     //    superseded / --once stop({ skipAutoArchive: true }) must NEVER spawn auto-exit-archive
     const raceDaemon = new PrismDaemon({ rootDir: ROOT, enableStorageGuardTimer: false, enableAutoUpdateTimer: false, silent: true });
-    raceDaemon._sawLiveHost = true;
-    raceDaemon._autoArchiveExitRan = false;
-    raceDaemon._archiveScheduledAt = Date.now();
+    raceDaemon.updateStorageSubsystem._sawLiveHost = true;
+    raceDaemon.updateStorageSubsystem._autoArchiveExitRan = false;
+    raceDaemon.updateStorageSubsystem._archiveScheduledAt = Date.now();
     const skippedAuto = await raceDaemon._maybeRunAutoArchiveOnExit({ autoArchiveOnExit: true, convDir, archiveDir, settleMs: 0, recheckGapMs: 0, checkRunning: () => false });
     assert.equal(skippedAuto.ran, false);
     assert.equal(skippedAuto.reason, 'manual-archive-scheduled');
@@ -2328,7 +2328,7 @@ test('Adversarial follow-up fixes: langProbe auto/html[lang] precedence, collaps
     assert.equal(stopSpawnedCount, 0, 'stop() must NOT spawn auto-exit-archive while manual archive/restore was just scheduled');
 
     const onceDaemon = new PrismDaemon({ rootDir: ROOT, enableStorageGuardTimer: false, enableAutoUpdateTimer: false, silent: true });
-    onceDaemon._sawLiveHost = true;
+    onceDaemon.updateStorageSubsystem._sawLiveHost = true;
     await onceDaemon.stop(false, {
       convDir,
       archiveDir,
@@ -3320,7 +3320,7 @@ test('checkStorageGuardAndNotify suppresses banner when 0 archivable subagents a
   });
   try {
     let bannerEvalCount = 0;
-    daemon.sessions.set('ws://local-sg-test', {
+    daemon.sessionRegistry.sessions.set('ws://local-sg-test', {
       scopeKey: 'local',
       session: {
         closed: false,

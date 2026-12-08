@@ -220,7 +220,7 @@ test('Redteam P0-3 & P1-5: INLINE_DIFF_BINDING requires sidebarHostVerified, rem
             ready: true,
             isHostDom: !modeSkippedNonHost,
             href: modeSkippedNonHost ? 'http://127.0.0.1:43123/viewer' : 'vscode-file://vscode-app/workbench.html',
-            prismAttr: daemon.cdp.PLUGIN_VERSION,
+            prismAttr: daemon._cdp.PLUGIN_VERSION,
             hasPrism: !modeSkippedNonHost,
             hasRepoBridge: !modeSkippedNonHost,
             hasThoughtBridge: !modeSkippedNonHost,
@@ -234,7 +234,7 @@ test('Redteam P0-3 & P1-5: INLINE_DIFF_BINDING requires sidebarHostVerified, rem
             sidebarMode: 'off',
             hasHostI18n: false,
             hasInlineDiff: false,
-            codeHash: daemon.codeHash,
+            codeHash: daemon.channelOrchestrator.codeHash,
             hasLegacyCss: false,
             needsDashboardSync: false,
           };
@@ -251,15 +251,15 @@ test('Redteam P0-3 & P1-5: INLINE_DIFF_BINDING requires sidebarHostVerified, rem
       },
     };
 
-    const origConnect = daemon.cdp.CdpSession.connect;
-    daemon.cdp.CdpSession.connect = async () => fakeSession;
+    const origConnect = daemon._cdp.CdpSession.connect;
+    daemon._cdp.CdpSession.connect = async () => fakeSession;
     const entry = await daemon.attachTarget({
       id: 'T_RT_GATE',
       title: 'Antigravity',
       url: 'vscode-file://vscode-app/workbench.html',
       webSocketDebuggerUrl: 'ws://127.0.0.1:19993/devtools/page/T_RT_GATE',
     });
-    daemon.cdp.CdpSession.connect = origConnect;
+    daemon._cdp.CdpSession.connect = origConnect;
 
     // 1) When sidebarHostVerified is false, INLINE_DIFF_BINDING must be rejected fail-closed
     entry.sidebarHostVerified = false;

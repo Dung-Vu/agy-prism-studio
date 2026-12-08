@@ -642,9 +642,9 @@ test('Blind spot 3 (sidecars/daemon/main.mjs): immediately resets 45-minute shor
         },
       },
     });
-    daemon.running = true;
-    daemon.cdp = {
-      ...daemon.cdp,
+    daemon.daemonLoop.running = true;
+    daemon._cdp = {
+      ...daemon._cdp,
       listPages: async () => currentPages,
       CdpSession: {
         connect: async (wsUrl) => {
@@ -659,7 +659,7 @@ test('Blind spot 3 (sidecars/daemon/main.mjs): immediately resets 45-minute shor
     await daemon.tick();
     daemon._maybeSyncShortcuts(true, { hasActivePort: true });
     assert.equal(syncCalls, 1);
-    assert.equal(daemon._shortcutAllClean, true);
+    assert.equal(daemon.relaunchGuard._shortcutAllClean, true);
 
     // Regular ticks within the 45-minute backoff window do not trigger sync
     await daemon.tick();
@@ -677,8 +677,8 @@ test('Blind spot 3 (sidecars/daemon/main.mjs): immediately resets 45-minute shor
     // 3. All windows disconnect and reconnect -> immediately resets backoff and triggers sync
     for (const s of fakeSessions.values()) s.close();
     fakeSessions.clear();
-    assert.equal(daemon.sessions.size, 0);
-    assert.equal(daemon._disconnectedAllSessions, true);
+    assert.equal(daemon.sessionRegistry.sessions.size, 0);
+    assert.equal(daemon.sessionRegistry._disconnectedAllSessions, true);
     currentPages = [
       { id: 'P3', type: 'page', title: 'Antigravity', url: 'https://127.0.0.1:9999/', webSocketDebuggerUrl: 'ws://127.0.0.1:41002/p3' },
     ];
@@ -686,11 +686,11 @@ test('Blind spot 3 (sidecars/daemon/main.mjs): immediately resets 45-minute shor
     assert.equal(syncCalls, 3, 'Reconnecting after all windows disconnected must reset 45m backoff and resync');
 
     // 4. Active session count rises 0 -> >0 (without _disconnectedAllSessions set) -> immediately resets and syncs
-    daemon.sessions.clear();
-    daemon._disconnectedAllSessions = false;
-    daemon._prevAttachedCount = 0;
-    daemon._shortcutAllClean = true;
-    daemon._lastShortcutCheckAt = Date.now();
+    daemon.sessionRegistry.sessions.clear();
+    daemon.sessionRegistry._disconnectedAllSessions = false;
+    daemon.sessionRegistry._prevAttachedCount = 0;
+    daemon.relaunchGuard._shortcutAllClean = true;
+    daemon.relaunchGuard._lastShortcutCheckAt = Date.now();
     currentPages = [
       { id: 'P4', type: 'page', title: 'Antigravity', url: 'https://127.0.0.1:9999/', webSocketDebuggerUrl: 'ws://127.0.0.1:41002/p4' },
     ];
@@ -772,7 +772,7 @@ test('Task 2: Daemon integrates Channel 7 wallpaper (mainFrame gate / non-host r
     silent: true,
     wallpaperService: mockWallpaperSvc,
   });
-  daemon.running = true;
+  daemon.daemonLoop.running = true;
 
   try {
     // Confirm cdp.js exports and constants alignment
@@ -793,9 +793,9 @@ test('Task 2: Daemon integrates Channel 7 wallpaper (mainFrame gate / non-host r
       'ws://host/2': hostSession2,
       'ws://other/1': nonHostSession,
     };
-    const origReadConfig = daemon.cdp.readConfig.bind(daemon.cdp);
-    daemon.cdp = {
-      ...daemon.cdp,
+    const origReadConfig = daemon._cdp.readConfig.bind(daemon._cdp);
+    daemon._cdp = {
+      ...daemon._cdp,
       readConfig: () => ({ ...origReadConfig(), wallpaperModule: 'on' }),
       CdpSession: {
         connect: async (wsUrl) => sessionQueue[wsUrl],

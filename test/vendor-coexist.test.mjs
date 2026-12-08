@@ -332,12 +332,6 @@ test('i18n-locales.js covers vi + en cleanly with AGY Prism Studio brand, fold h
     'setEffortSliderDesc',
     'optAutoCoexist',
     'aboutGroupTitle',
-    'aboutRepoSyncTitle',
-    'aboutRepoSyncBtn',
-    'aboutRepoChecking',
-    'aboutRepoUpToDate',
-    'aboutRepoUpdated',
-    'aboutRepoNoRemote',
     'aboutDisclaimer',
   ];
 
@@ -969,7 +963,7 @@ test('PrismDaemon & install-plugin.cjs: agy-prism-studio target, legacy antigrav
       },
     });
     daemon.claimOwnership();
-    daemon.running = true;
+    daemon.daemonLoop.running = true;
     const tickRes = await daemon.tick();
     assert.equal(tickRes.attached, 1);
     assert.equal(touchedLaunchpad, false);
@@ -978,37 +972,15 @@ test('PrismDaemon & install-plugin.cjs: agy-prism-studio target, legacy antigrav
     assert.ok(cdpCalls.some((c) => c.method === 'Runtime.addBinding' && c.params?.name === METRICS_BINDING));
     assert.ok(cdpCalls.some((c) => c.method === 'Runtime.addBinding' && c.params?.name === REPO_BINDING));
     assert.ok(cdpCalls.some((c) => c.method === 'Runtime.addBinding' && c.params?.name === OMNI_BINDING));
-    assert.equal(Boolean(daemon.omniServer && daemon.omniServer.running), true, 'PrismDaemon must auto-start OmniServer on 127.0.0.1');
-    const omniPortBeforeStop = daemon.omniServer.port;
+    assert.equal(Boolean(daemon.channelOrchestrator.services.omniServer && daemon.channelOrchestrator.services.omniServer.running), true, 'PrismDaemon must auto-start OmniServer on 127.0.0.1');
+    const omniPortBeforeStop = daemon.channelOrchestrator.services.omniServer.port;
     assert.ok(omniPortBeforeStop > 0);
 
-    // Test 1: Git status without remote -> noRemote: true
-    const noRemoteStatus = await daemon.executeRepoAction({ action: 'status' });
-    assert.equal(noRemoteStatus.ok, true);
-    assert.equal(noRemoteStatus.isGitRepo, true);
-    assert.equal(noRemoteStatus.noRemote, true);
-    assert.equal(noRemoteStatus.branch, branchName);
-    assert.ok(noRemoteStatus.commit.length >= 6);
-
-    // Test 2: Link remote, push an upstream commit from another clone, test status & pull --ff-only over CDP binding!
-    execFileSync('git', ['-C', localGitRepo, 'remote', 'add', 'origin', remoteGitDir], { stdio: 'ignore' });
-    execFileSync('git', ['-C', localGitRepo, 'push', '-u', 'origin', branchName], { stdio: 'ignore' });
-
-    const pusherClone = path.join(workDir, 'pusher-clone');
-    execFileSync('git', ['clone', remoteGitDir, pusherClone], { stdio: 'ignore' });
-    execFileSync('git', ['-C', pusherClone, 'config', 'user.email', 'bot@agy-prism-studio.local'], { stdio: 'ignore' });
-    execFileSync('git', ['-C', pusherClone, 'config', 'user.name', 'Upstream Bot'], { stdio: 'ignore' });
-    fs.writeFileSync(path.join(pusherClone, 'README.md'), '# v1.1 upstream update\n', 'utf8');
-    execFileSync('git', ['-C', pusherClone, 'add', 'README.md'], { stdio: 'ignore' });
-    execFileSync('git', ['-C', pusherClone, 'commit', '-m', 'feat: upstream update'], { stdio: 'ignore' });
-    const upstreamHash = execFileSync('git', ['-C', pusherClone, 'rev-parse', '--short', 'HEAD'], { encoding: 'utf8' }).trim();
-    execFileSync('git', ['-C', pusherClone, 'push', 'origin', branchName], { stdio: 'ignore' });
-
-    const remoteStatus = await daemon.executeRepoAction({ action: 'status' });
-    assert.equal(remoteStatus.hasRemote, true);
-    assert.equal(remoteStatus.behind, 1);
-    assert.equal(remoteStatus.hasUpdates, true);
-    assert.equal(remoteStatus.upToDate, false);
+    // Retired Git status/pull RPCs fail closed while resolveGitRepoDir still locates linked repo for uninstall script discovery
+    assert.equal(daemon.resolveGitRepoDir(), localGitRepo);
+    const retiredStatus = await daemon.executeRepoAction({ action: 'status' });
+    assert.equal(retiredStatus.ok, false);
+    assert.equal(retiredStatus.error, 'unsupported_action');
 
     const waitUntil = async (predicate, timeoutMs = 8000, intervalMs = 25) => {
       const deadline = Date.now() + timeoutMs;
@@ -1020,7 +992,6 @@ test('PrismDaemon & install-plugin.cjs: agy-prism-studio target, legacy antigrav
       return predicate();
     };
 
-    const beforeDocScripts = cdpCalls.filter((c) => c.method === 'Page.addScriptToEvaluateOnNewDocument').length;
     lastRepoResolveExpr = null;
     sendWs(wsServerConn, {
       method: 'Runtime.bindingCalled',
@@ -1032,12 +1003,7 @@ test('PrismDaemon & install-plugin.cjs: agy-prism-studio target, legacy antigrav
 
     await waitUntil(() => Boolean(lastRepoResolveExpr), 9000, 30);
     assert.ok(lastRepoResolveExpr, 'Expected __agPrismRepoBridge.resolve callback via CDP');
-    assert.ok(lastRepoResolveExpr.includes(upstreamHash));
-    assert.ok(lastRepoResolveExpr.includes('"updated":true'));
-    assert.ok(lastRepoResolveExpr.includes('"hotReloaded":true'));
-
-    const afterDocScripts = cdpCalls.filter((c) => c.method === 'Page.addScriptToEvaluateOnNewDocument').length;
-    assert.ok(afterDocScripts > beforeDocScripts, 'Pulling new commits must immediately hot-push updated bundle to CDP windows');
+    assert.ok(lastRepoResolveExpr.includes('"error":"unsupported_action"'));
 
     // Trigger batch setting update (`patch-batch`) over SETTING_BINDING -> writes config.json once & fast-refreshes
     sendWs(wsServerConn, {
@@ -1102,7 +1068,7 @@ test('PrismDaemon & install-plugin.cjs: agy-prism-studio target, legacy antigrav
     assert.ok(lastOmniResolveExpr.includes('"line":1'));
 
     await daemon.stop(false);
-    assert.equal(daemon.omniServer, null, 'PrismDaemon.stop() must tear down OmniServer cleanly');
+    assert.equal(daemon.channelOrchestrator.services.omniServer, null, 'PrismDaemon.stop() must tear down OmniServer cleanly');
     daemon = null;
 
     const uninst = await installPluginTool.uninstallPlugin({ targetDir: targetPluginDir, noCdp: true });
@@ -1364,7 +1330,7 @@ test('PrismDaemon HS-1 & SEC-2: 68 rapid-fire setting updates, multi-window cros
   const waitBroadcastDrain = async (daemonInst) => {
     for (let w = 0; w < 60; w++) {
       await new Promise((r) => setTimeout(r, 25));
-      if (!daemonInst._broadcastRunning && !daemonInst._broadcastPending) break;
+      if (!daemonInst.channelOrchestrator._broadcastRunning && !daemonInst.channelOrchestrator._broadcastPending) break;
     }
     await new Promise((r) => setTimeout(r, 40));
   };
@@ -1389,7 +1355,7 @@ test('PrismDaemon HS-1 & SEC-2: 68 rapid-fire setting updates, multi-window cros
       },
     });
     daemon.claimOwnership();
-    daemon.running = true;
+    daemon.daemonLoop.running = true;
     const tickRes = await daemon.tick();
     assert.equal(tickRes.attached, 2, 'Expected both Window A and Window B attached');
     const stA = pageState.get('page-a');
@@ -1510,7 +1476,7 @@ test('PrismDaemon HS-1 & SEC-2: 68 rapid-fire setting updates, multi-window cros
 
     // Emit DOM ready so SessionRegistry healOnNav re-verifies the reloaded document's host context (ctx 10)
     sendWs(sockA, { method: 'Page.domContentLoadedEventFired', params: {} });
-    const entryA = [...daemon.sessions.values()].find((e) => e.pageId === 'page-a');
+    const entryA = [...daemon.sessionRegistry.sessions.values()].find((e) => e.pageId === 'page-a');
     for (let w = 0; w < 80; w++) {
       if (entryA?.sidebarHostVerified === true && entryA.sidebarHostContextId === 10 && entryA.verifyDirty === false) break;
       await new Promise((r) => setTimeout(r, 25));
@@ -1696,14 +1662,14 @@ test('PrismDaemon ignores wcvBrowser non-host loopback pages after skipped-non-h
       overridePort: port,
       silent: true,
     });
-    daemon.running = true;
+    daemon.daemonLoop.running = true;
 
     await daemon.tick();
     assert.equal(touchedOmniViewer, false, '/viewer gateway page must be blocked before CDP connect');
     assert.equal(connectCount, 1, 'First tick probes ambiguous wcvBrowser page once');
     assert.equal(omniEvalCount, 0, 'Omni second-channel expression must NEVER evaluate on skipped-non-host page');
-    assert.equal(daemon.sessions.size, 0, 'Daemon must immediately detach skipped-non-host page');
-    assert.equal(daemon.ignoredTargets.has('WCV_GUEST_TAB_1'), true);
+    assert.equal(daemon.sessionRegistry.sessions.size, 0, 'Daemon must immediately detach skipped-non-host page');
+    assert.equal(daemon.sessionRegistry.ignoredTargets.has('WCV_GUEST_TAB_1'), true);
 
     // Subsequent ticks (including SPA hash change on same pathname) must skip reconnect completely
     currentGuestUrl = 'http://127.0.0.1:5173/app#pricing';
@@ -1718,7 +1684,7 @@ test('PrismDaemon ignores wcvBrowser non-host loopback pages after skipped-non-h
 
     // A2 regression guard: ensureMetricsCollector skips slow _lazyUsage.snapshot() unless includeUsage === true
     let usageSnapshotCalls = 0;
-    daemon._lazyStore = {
+    daemon.telemetrySubsystem._lazyStore = {
       setCdpPort() {},
       snapshot: async ({ conversationId }) => ({
         connection: 'live',
@@ -1726,7 +1692,7 @@ test('PrismDaemon ignores wcvBrowser non-host loopback pages after skipped-non-h
         groups: [{ id: 'gemini-pro', name: 'Gemini Pro' }],
       }),
     };
-    daemon._lazyUsage = {
+    daemon.telemetrySubsystem._lazyUsage = {
       sync() {},
       snapshot: async () => {
         usageSnapshotCalls += 1;
@@ -1833,14 +1799,14 @@ test('PrismDaemon security hardening: fail-closed iframe/context revocation, dis
         this.closed = true;
       },
     };
-    const origConnect = daemon.cdp.CdpSession.connect;
+    const origConnect = daemon._cdp.CdpSession.connect;
     let sidebarEnsureCalls = 0;
     daemon.ensureOmniServer = async () => null;
     daemon.ensureSidebarService = async () => {
       sidebarEnsureCalls += 1;
       return { handleRpc: async (req) => ({ ok: true, echoed: req.action }) };
     };
-    daemon.cdp.CdpSession.connect = async () => fakeSession;
+    daemon._cdp.CdpSession.connect = async () => fakeSession;
     const evalHistory = [];
     const addScriptHistory = [];
     const origSend = fakeSession.send.bind(fakeSession);
@@ -1859,7 +1825,7 @@ test('PrismDaemon security hardening: fail-closed iframe/context revocation, dis
       url: 'vscode-file://vscode-app/workbench.html',
       webSocketDebuggerUrl: 'ws://127.0.0.1:19999/devtools/page/T_SEC',
     });
-    daemon.cdp.CdpSession.connect = origConnect;
+    daemon._cdp.CdpSession.connect = origConnect;
 
     // 2A. Disabled attachTarget spawns 0 backend service & skips full sidebar-client.js payload
     assert.equal(sidebarEnsureCalls, 0, 'Disabled state attachTarget must NOT launch ensureSidebarService()');
@@ -2027,15 +1993,15 @@ test('PrismDaemon security hardening: fail-closed iframe/context revocation, dis
     // 3B. stop() clears reloadTimer & managed timers with no exit leak
     let timerFiredAfterStop = false;
     daemon.start({ claimPid: false, watchFiles: true });
-    daemon._reloadTimer = setTimeout(() => { timerFiredAfterStop = true; }, 40);
-    daemon._discoverTimer = setTimeout(() => { timerFiredAfterStop = true; }, 40);
+    daemon.daemonLoop._reloadTimer = setTimeout(() => { timerFiredAfterStop = true; }, 40);
+    daemon.sessionRegistry._discoverTimer = setTimeout(() => { timerFiredAfterStop = true; }, 40);
     const managedT = setTimeout(() => { timerFiredAfterStop = true; }, 40);
-    daemon._managedTimers.add(managedT);
+    daemon.sessionRegistry._managedTimers.add(managedT);
     await daemon.stop(false);
-    assert.equal(daemon.timer, null, 'stop() must clear poll interval');
-    assert.equal(daemon._reloadTimer, null, 'stop() must clear reloadTimer');
-    assert.equal(daemon._discoverTimer, null, 'stop() must clear discoverTimer');
-    assert.equal(daemon._managedTimers.size, 0, 'stop() must clear all managed timers');
+    assert.equal(daemon.daemonLoop.timer, null, 'stop() must clear poll interval');
+    assert.equal(daemon.daemonLoop._reloadTimer, null, 'stop() must clear reloadTimer');
+    assert.equal(daemon.sessionRegistry._discoverTimer, null, 'stop() must clear discoverTimer');
+    assert.equal(daemon.sessionRegistry._managedTimers.size, 0, 'stop() must clear all managed timers');
     await new Promise((r) => setTimeout(r, 80));
     assert.equal(timerFiredAfterStop, false, 'No cleared timer may fire after daemon.stop()');
 
@@ -2108,19 +2074,19 @@ test('PrismDaemon security hardening: fail-closed iframe/context revocation, dis
     assert.ok(childPid > 0 && childPid !== process.pid);
 
     const pidDaemon = new PrismDaemon({ rootDir: targetPluginDir, overridePort: 19999, silent: true });
-    fs.writeFileSync(pidDaemon.pidFile, JSON.stringify({ pid: childPid, token: 'other', startedAt: Date.now() }), 'utf8');
+    fs.writeFileSync(pidDaemon.pidLock.pidFile, JSON.stringify({ pid: childPid, token: 'other', startedAt: Date.now() }), 'utf8');
 
     const killedPids = [];
     const mockKill = (p) => killedPids.push(p);
 
     // Missing isExpectedDaemonProcess verifier -> fail-closed, never kill blindly
-    const origIsExpected = pidDaemon.cdp.isExpectedDaemonProcess;
-    pidDaemon.cdp = { ...pidDaemon.cdp, isExpectedDaemonProcess: undefined };
+    const origIsExpected = pidDaemon._cdp.isExpectedDaemonProcess;
+    pidDaemon._cdp = { ...pidDaemon._cdp, isExpectedDaemonProcess: undefined };
     assert.equal(pidDaemon.stopExistingDaemon({ killProcess: mockKill }), false, 'Missing verifier must fail closed and NOT kill PID');
     assert.deepEqual(killedPids, []);
 
     // Standard verifier facing unrelated node child -> command-line check refuses kill
-    pidDaemon.cdp = { ...pidDaemon.cdp, isExpectedDaemonProcess: origIsExpected };
+    pidDaemon._cdp = { ...pidDaemon._cdp, isExpectedDaemonProcess: origIsExpected };
     assert.equal(
       pidDaemon.stopExistingDaemon({
         inspectCommandLine: () => 'node -e "setTimeout(() => {}, 30000)"',
@@ -2148,7 +2114,7 @@ test('PrismDaemon security hardening: fail-closed iframe/context revocation, dis
     assert.deepEqual(killedPids, [childPid]);
 
     killedPids.length = 0;
-    pidDaemon.cdp = { ...pidDaemon.cdp, isExpectedDaemonProcess: (p) => p === childPid };
+    pidDaemon._cdp = { ...pidDaemon._cdp, isExpectedDaemonProcess: (p) => p === childPid };
     assert.equal(pidDaemon.stopExistingDaemon({ killProcess: mockKill }), true);
     assert.deepEqual(killedPids, [childPid]);
   } finally {

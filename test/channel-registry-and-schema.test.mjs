@@ -572,10 +572,10 @@ test('P1-7 regression: extractTargetCodeHash extracts exact embedded targetHash 
   assert.equal(extractTargetCodeHash(fullPeriodic3d), m3d[1], 'extractTargetCodeHash must match full 3D periodicPicker targetHash');
 });
 
-test('Native CdpClient.cs & CdpClient.swift align 100% bidirectionally with all 55 keys in src/config/schema.cjs', () => {
+test('Native CdpClient.cs & CdpClient.swift align 100% bidirectionally with all 49 keys in src/config/schema.cjs', () => {
   const schema = cdp.CONFIG_SCHEMA;
   const allSchemaKeys = Object.keys(schema).sort();
-  assert.equal(allSchemaKeys.length, 55, 'CONFIG_SCHEMA expected 55 keys');
+  assert.equal(allSchemaKeys.length, 49, 'CONFIG_SCHEMA expected 49 keys');
 
   const canonicalLangs = [...schema.language.values];
   const autoOnOff = ['auto', 'on', 'off'];
@@ -589,7 +589,7 @@ test('Native CdpClient.cs & CdpClient.swift align 100% bidirectionally with all 
   };
 
   const verifyNativeSchema = (label, src, patterns) => {
-    // 1) All 55 schema keys must be explicitly present in native source
+    // 1) All 51 schema keys must be explicitly present in native source
     for (const k of allSchemaKeys) {
       assert.ok(src.includes(`"${k}"`), `${label} missing explicit schema key "${k}"`);
     }
@@ -598,7 +598,7 @@ test('Native CdpClient.cs & CdpClient.swift align 100% bidirectionally with all 
     const enumBlock = src.match(patterns.enumBlock);
     assert.ok(enumBlock, `${label} missing declarative enum schema table`);
     const enumRows = [...enumBlock[1].matchAll(patterns.enumRow)];
-    assert.ok(enumRows.length >= 35, `${label} expected >= 35 enum schema entries, got ${enumRows.length}`);
+    assert.ok(enumRows.length >= 33, `${label} expected >= 33 enum schema entries, got ${enumRows.length}`);
 
     const defaults = {};
     const validators = {};
@@ -623,7 +623,7 @@ test('Native CdpClient.cs & CdpClient.swift align 100% bidirectionally with all 
     assert.match(src, patterns.pollDefault, `${label} must set default pollIntervalMs = 2500`);
     defaults.pollIntervalMs = 2500;
 
-    // Bidirectional 1:1 parity for all 52 non-optional keys & defaults and all 51 validators
+    // Bidirectional 1:1 parity for all 48 non-optional keys & defaults and all 47 validators
     assert.deepEqual(Object.keys(defaults).sort(), Object.keys(cdp.DEFAULT_CONFIG).sort(), `${label} default keys must match DEFAULT_CONFIG 1:1`);
     assert.deepEqual(defaults, cdp.DEFAULT_CONFIG, `${label} default values must match DEFAULT_CONFIG 100%`);
     assert.deepEqual(Object.keys(validators).sort(), Object.keys(cdp.VALIDATORS).sort(), `${label} validator keys must match VALIDATORS 1:1`);
@@ -652,7 +652,7 @@ test('Native CdpClient.cs & CdpClient.swift align 100% bidirectionally with all 
     enumRow: /\{\s*"([^"]+)",\s*"([^"]*)",\s*"([^"]+)"\s*\}/g,
     boolTrue: /BoolSchemaDefaultTrueKeys\s*=\s*new\s+string\[\]\s*\{([^}]+)\}/,
     boolFalse: /BoolSchemaDefaultFalseKeys\s*=\s*new\s+string\[\]\s*\{([^}]+)\}/,
-    strKeys: /StringSchemaKeys\s*=\s*new\s+string\[\]\s*\{([^}]+)\}/,
+    strKeys: /StringSchemaKeys\s*=\s*new\s+string\[\]\s*\{([^}]*)\}/,
     pollDefault: /d\["pollIntervalMs"\]\s*=\s*2500L;/,
     strictOn: /StrictOnBoolKeys\s*=\s*new\s+string\[\]\s*\{([^}]+)\}/,
     notOff: /NotOffBoolKeys\s*=\s*new\s+string\[\]\s*\{([^}]+)\}/,
@@ -661,7 +661,6 @@ test('Native CdpClient.cs & CdpClient.swift align 100% bidirectionally with all 
       'iv >= 500L && iv <= 60000L',
       'key == "autoPromptCdpRelaunch" || key == "autoRelaunchOnBareLaunch"',
       'NormalizeMascotConfigValue',
-      'SanitizeCustomFont',
       '"eco"',
     ],
   });
@@ -672,7 +671,7 @@ test('Native CdpClient.cs & CdpClient.swift align 100% bidirectionally with all 
     enumRow: /\(\s*"([^"]+)",\s*"([^"]*)",\s*"([^"]+)"\s*\)/g,
     boolTrue: /boolSchemaDefaultTrueKeys\s*=\s*\[([^\]]+)\]/,
     boolFalse: /boolSchemaDefaultFalseKeys\s*=\s*\[([^\]]+)\]/,
-    strKeys: /stringSchemaKeys\s*=\s*\[([^\]]+)\]/,
+    strKeys: /stringSchemaKeys(?:\s*:\s*\[String\])?\s*=\s*\[([^\]]*)\]/,
     pollDefault: /d\["pollIntervalMs"\]\s*=\s*\.int\(2500\)/,
     strictOn: /strictOnBoolKeys\s*=\s*\[([^\]]+)\]/,
     notOff: /notOffBoolKeys\s*=\s*\[([^\]]+)\]/,
@@ -681,7 +680,6 @@ test('Native CdpClient.cs & CdpClient.swift align 100% bidirectionally with all 
       'iv >= 500 && iv <= 60000',
       'key == "autoPromptCdpRelaunch" || key == "autoRelaunchOnBareLaunch"',
       'normalizeMascotConfigValue',
-      'sanitizeCustomFont',
       '"eco"',
     ],
   });

@@ -102,9 +102,7 @@ test('av-hygiene 1: main.mjs, src/daemon/*.mjs & track-3 daemon modules have zer
 
   const track3OtherFiles = [
     ['sidecars/daemon/redact.mjs', redactSrc],
-    ['sidecars/daemon/addon-registry.mjs', fs.readFileSync(path.join(ROOT_DIR, 'sidecars/daemon/addon-registry.mjs'), 'utf8')],
     ['sidecars/daemon/storage-guard-ui.mjs', fs.readFileSync(path.join(ROOT_DIR, 'sidecars/daemon/storage-guard-ui.mjs'), 'utf8')],
-    ['sidecars/daemon/update-service.mjs', fs.readFileSync(path.join(ROOT_DIR, 'sidecars/daemon/update-service.mjs'), 'utf8')],
   ];
   const runtimeTriggerRes = [
     ['-Encoded' + 'Command', new RegExp('-Encoded' + 'Command\\b', 'i')],
@@ -250,18 +248,18 @@ test('av-hygiene 3: tasklist CSV parser, Windows image probe, .daemon.pid token 
 
     dummyChild = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 30000)'], { stdio: 'ignore' });
     daemon = new PrismDaemon({ rootDir: ROOT_DIR, bundleCachePath: false, silent: true, enableAutoUpdateTimer: false });
-    daemon.pidFile = path.join(tmpDir, '.daemon.pid');
-    daemon.cdp = {
-      ...daemon.cdp,
+    daemon.pidLock.pidFile = path.join(tmpDir, '.daemon.pid');
+    daemon._cdp = {
+      ...daemon._cdp,
       inspectProcessSync: undefined,
       isExpectedDaemonProcess: () => true,
     };
-    daemon._loadedCdpVerifier = daemon.cdp.isExpectedDaemonProcess;
+    daemon.pidLock._loadedCdpVerifier = daemon._cdp.isExpectedDaemonProcess;
 
     if (process.platform === 'win32') {
       const killed = [];
       fs.writeFileSync(
-        daemon.pidFile,
+        daemon.pidLock.pidFile,
         JSON.stringify({ pid: dummyChild.pid, token: 'prev-daemon-tok', startedAt: Date.now() }),
         'utf8'
       );

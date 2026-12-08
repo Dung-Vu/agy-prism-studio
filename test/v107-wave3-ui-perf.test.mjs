@@ -1467,7 +1467,7 @@ test('Wave 3 pulse inline-fallback P2-5: seatObs merges duplicate isConv() and f
 });
 
 // ── 8. ui-runtime autoUpdate normalization & boolean compatibility ───────────
-test('P1 ui-runtime autoUpdate normalization (default off, boolean true/false -> on/off, wire binding alignment)', () => {
+test('P1 ui-runtime sidebarStudio normalization (default off, boolean true/false -> on/off, wire binding alignment)', () => {
   const cdp = require(path.join(ROOT, 'cdp.js'));
   const uiMainFactory = require(path.join(ROOT, 'ui-runtime.js'));
   const i18nCore = require(path.join(ROOT, 'i18n-core.js'));
@@ -1526,30 +1526,30 @@ test('P1 ui-runtime autoUpdate normalization (default off, boolean true/false ->
   sb.window = sb;
   sb.globalThis = sb;
 
-  const initCfg = { ...cdp.DEFAULT_CONFIG, autoUpdate: true };
+  const initCfg = { ...cdp.DEFAULT_CONFIG, sidebarStudio: true };
   vm.runInNewContext(`(${uiMainFactory.toString()})(${JSON.stringify(initCfg)})`, sb);
   const api = sb.window.__agPrism;
 
   // Initial boolean true normalizes to 'on'
-  assert.equal(api.getState().cfg.autoUpdate, 'on');
+  assert.equal(api.getState().cfg.sidebarStudio, 'on');
 
   // refreshConfig with invalid value falls back to default 'off'
-  api.refreshConfig({ autoUpdate: 'bogus-value' });
-  assert.equal(api.getState().cfg.autoUpdate, 'off');
+  api.refreshConfig({ sidebarStudio: 'bogus-value' });
+  assert.equal(api.getState().cfg.sidebarStudio, 'off');
 
   // saveSettingsBatch with boolean true/false normalizes and emits 'on'/'off' to host wire binding
   wiredPayloads.length = 0;
-  api.saveSettingsBatch({ autoUpdate: true });
-  assert.equal(api.getState().cfg.autoUpdate, 'on');
-  assert.equal(wiredPayloads[wiredPayloads.length - 1]?.entries?.autoUpdate, 'on');
+  api.saveSettingsBatch({ sidebarStudio: true });
+  assert.equal(api.getState().cfg.sidebarStudio, 'on');
+  assert.equal(wiredPayloads[wiredPayloads.length - 1]?.entries?.sidebarStudio, 'on');
 
-  api.saveSettingsBatch({ autoUpdate: false });
-  assert.equal(api.getState().cfg.autoUpdate, 'off');
-  assert.equal(wiredPayloads[wiredPayloads.length - 1]?.entries?.autoUpdate, 'off');
+  api.saveSettingsBatch({ sidebarStudio: false });
+  assert.equal(api.getState().cfg.sidebarStudio, 'off');
+  assert.equal(wiredPayloads[wiredPayloads.length - 1]?.entries?.sidebarStudio, 'off');
 
   // Default omitted config also resolves to 'off'
-  api.refreshConfig({ autoUpdate: undefined });
-  assert.equal(api.getState().cfg.autoUpdate, 'off');
+  api.refreshConfig({ sidebarStudio: undefined });
+  assert.equal(api.getState().cfg.sidebarStudio, 'off');
 
   api.destroy();
 });

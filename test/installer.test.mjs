@@ -422,19 +422,16 @@ test('installer manifest validators match inject.js, cdp.js, and config.example.
   assert.equal(exampleCfg.telemetryModule, 'auto');
   assert.equal(exampleCfg.effortSliderModule, 'auto');
 
-  // Wave 2: 6 new settings + host-workbench-enhancer.js registration parity
+  // Wave 2: settings + host-workbench-enhancer.js registration parity
   assert.deepEqual(VALIDATORS.accentTone, ['follow', 'cobalt', 'iris', 'amber', 'mono']);
   assert.deepEqual(VALIDATORS.cornerStyle, ['sharp', 'balanced', 'soft']);
-  assert.deepEqual(VALIDATORS.codeFont, ['default', 'jetbrains', 'cascadia', 'sfmono', 'custom']);
-  assert.equal(VALIDATORS.codeFontCustom, 'string');
-  assert.deepEqual(VALIDATORS.chatFont, ['default', 'system-sans', 'noto-sans', 'inter', 'custom']);
-  assert.equal(VALIDATORS.chatFontCustom, 'string');
+  assert.equal(VALIDATORS.codeFont, undefined);
+  assert.equal(VALIDATORS.chatFont, undefined);
   assert.equal(VALIDATORS.ignoreReducedMotion, 'boolean');
   assert.equal(VALIDATORS.codeLigatures, 'boolean');
   assert.deepEqual(VALIDATORS.ambientIntensity, ['0', '35', '70', '100']);
   assert.equal(exampleCfg.accentTone, 'follow');
   assert.equal(exampleCfg.cornerStyle, 'balanced');
-  assert.equal(exampleCfg.codeFont, 'default');
   assert.equal(exampleCfg.codeLigatures, false);
   assert.equal(exampleCfg.ambientIntensity, '100');
   assert.ok(cdp.DEFERRED_ROOT_MODULES.includes('host-workbench-enhancer.js'));
@@ -1338,7 +1335,7 @@ test('Windows C# CdpClient ReconcileConfigAliases (#5) & BuildConfigRefreshExpre
   const cdpCs = fs.readFileSync(path.join(ROOT_DIR, 'installer', 'common', 'CdpClient.cs'), 'utf8');
 
   // Static contract parity
-  for (const key of ['telemetryModule', 'effortSliderModule', 'omniModule', 'sidebarStudio', 'autoUpdate']) {
+  for (const key of ['telemetryModule', 'effortSliderModule', 'omniModule', 'sidebarStudio']) {
     assert.ok(cdpCs.includes(`"${key}"`), `C# ReconcileConfigAliases must handle boolean->on/off for ${key}`);
   }
   assert.ok(cdpCs.includes('"claude"') && cdpCs.includes('"warm"'), 'C# ReconcileConfigAliases maps palette claude->warm');
@@ -2531,8 +2528,6 @@ test(
           effortMemory: false,
           periodicModelPicker: true,
           mascot: 'r:c1,k1+m',
-          chatFontCustom: 'Inter\r\nBad\0Name',
-          codeFontCustom: 12345,
           telemetryQuotaMode: null,
           targetFps: '999',
           pollIntervalMs: 'not-a-number',
@@ -2648,8 +2643,6 @@ test(
       assert.equal(res.readBefore.effortMemory, 'off');
       assert.equal(res.readBefore.periodicModelPicker, 'standard');
       assert.equal(res.readBefore.mascot, 'minis');
-      assert.equal(res.readBefore.chatFontCustom, 'InterBadName');
-      assert.equal(res.readBefore.codeFontCustom, '');
       assert.equal(res.readBefore.telemetryQuotaMode, 'compact');
       assert.equal(res.readBefore.targetFps, '180');
       assert.equal(res.readBefore.pollIntervalMs, 2500);

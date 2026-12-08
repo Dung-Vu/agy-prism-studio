@@ -5376,17 +5376,17 @@ test('V13.1 Review Hardening: Daemon hash-level hot-heal upgrade, AUX-06 anti-sm
   const addedScripts = [];
   const removedScripts = [];
   let scriptSeq = 1;
-  const mockDaemon = Object.create(PrismDaemon.prototype);
-  mockDaemon.rootDir = ROOT_DIR;
-  mockDaemon.codeHash = 'main-hash-1';
-  mockDaemon.periodicPickerExpr = '(() => { const targetHash = "newHash99"; return { ok: true }; })()';
-  mockDaemon.periodicPickerCodeHash = 'newHash99';
-  mockDaemon._periodicPickerHashSource = mockDaemon.periodicPickerExpr;
-  mockDaemon.cdp = {
+  const mockDaemon = new PrismDaemon({ rootDir: ROOT_DIR, silent: true, enableAutoUpdateTimer: false, enableStorageGuardTimer: false, bundleCachePath: false });
+  const mockPpExpr = '(() => { const targetHash = "newHash99"; return { ok: true }; })()';
+  mockDaemon.channelOrchestrator.codeHash = 'main-hash-1';
+  mockDaemon.channelOrchestrator.setChannelExpr('periodicPicker', mockPpExpr);
+  mockDaemon.channelOrchestrator.setChannelHash('periodicPicker', 'newHash99');
+  mockDaemon.channelOrchestrator.setChannelHashSource('periodicPicker', mockPpExpr);
+  mockDaemon._cdp = {
     PLUGIN_VERSION: cdp.PLUGIN_VERSION,
     readConfig: () => ({ ...cdp.DEFAULT_CONFIG, periodicModelPicker: 'on', omniModule: 'off', sidebarStudio: 'off', hostLocalization: 'off', thoughtTranslate: 'off', inlineDiff: 'off', wallpaper: 'off' }),
     shouldEnablePeriodicPicker: () => true,
-    buildPeriodicPickerExpression: () => mockDaemon.periodicPickerExpr,
+    buildPeriodicPickerExpression: () => mockDaemon.channelOrchestrator.getChannelExpr('periodicPicker'),
     SETTING_BINDING: cdp.SETTING_BINDING,
   };
   mockDaemon._isOmniEnabled = () => false;
@@ -5402,7 +5402,7 @@ test('V13.1 Review Hardening: Daemon hash-level hot-heal upgrade, AUX-06 anti-sm
   mockDaemon._ensureMainFrameId = async () => 'frame-main';
   mockDaemon.ensureOmniServer = async () => null;
   mockDaemon.ensureSidebarService = async () => null;
-  mockDaemon.sessions = new Map();
+  mockDaemon.sessionRegistry.sessions = new Map();
 
   const mockEntry = {
     title: 'Test Window',

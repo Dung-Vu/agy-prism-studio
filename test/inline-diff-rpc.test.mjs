@@ -435,15 +435,15 @@ test('inline-diff-rpc 4: PrismDaemon registers INLINE_DIFF_BINDING regardless of
       },
     };
 
-    const origConnect = daemon.cdp.CdpSession.connect;
-    daemon.cdp.CdpSession.connect = async () => fakeSession;
+    const origConnect = daemon._cdp.CdpSession.connect;
+    daemon._cdp.CdpSession.connect = async () => fakeSession;
     const entry = await daemon.attachTarget({
       id: 'T_INLINE_DIFF',
       title: 'Antigravity',
       url: 'vscode-file://vscode-app/workbench.html',
       webSocketDebuggerUrl: 'ws://127.0.0.1:19991/devtools/page/T_INLINE_DIFF',
     });
-    daemon.cdp.CdpSession.connect = origConnect;
+    daemon._cdp.CdpSession.connect = origConnect;
 
     // 1) Registered in attachTarget even when omniModule === 'off'
     assert.equal(INLINE_DIFF_BINDING, '__agPrismInlineDiffCall');

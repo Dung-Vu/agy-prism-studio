@@ -328,7 +328,6 @@ test('v1.0.1 i18n keys cover all 8 languages for scene presets, 6 new config key
     'subTabAbout',
     'setAccentToneTitle',
     'setCornerStyleTitle',
-    'setCodeFontTitle',
     'setCodeLigaturesTitle',
     'setAmbientIntensityTitle',
     'cfgExportBtn',
@@ -355,10 +354,6 @@ test('v1.0.1 i18n keys cover all 8 languages for scene presets, 6 new config key
     'omniZoomDiagram',
     'omniViewWorkbench',
     'omniViewRaw',
-    'setUpdateChannelTitle',
-    'setUpdateChannelDesc',
-    'optChannelStable',
-    'optChannelBeta',
     'setScrollBottomTitle',
     'setScrollBottomDesc',
     'optScrollBottomSmooth',
@@ -396,10 +391,10 @@ test('v1.0.1 i18n keys cover all 8 languages for scene presets, 6 new config key
 });
 
 test('settings-panel schema, scene presets, strict apiKey-stripping JSON export, and allowlist-validated JSON import', () => {
-  // Verify all 43 global config keys match exact contract
+  // Verify all 37 global config keys match exact contract
   const { PRISM_SETTINGS_SCHEMA, SCENE_PRESETS, buildSanitizedConfigExport, validateImportedConfigJson, getDefaultSettingsPatch } =
     settingsPanel;
-  assert.equal(Object.keys(PRISM_SETTINGS_SCHEMA).length, 43);
+  assert.equal(Object.keys(PRISM_SETTINGS_SCHEMA).length, 37);
   assert.deepEqual(PRISM_SETTINGS_SCHEMA.homeRipple.allowed, [true, false]);
   assert.equal(PRISM_SETTINGS_SCHEMA.homeRipple.default, true);
   assert.deepEqual(PRISM_SETTINGS_SCHEMA.homeGlow.allowed, [true, false]);
@@ -431,10 +426,10 @@ test('settings-panel schema, scene presets, strict apiKey-stripping JSON export,
   assert.equal(PRISM_SETTINGS_SCHEMA.thoughtTranslate, undefined);
   assert.equal(PRISM_SETTINGS_SCHEMA.thoughtTrigger, undefined);
   assert.equal(PRISM_SETTINGS_SCHEMA.thoughtView, undefined);
-  assert.deepEqual(PRISM_SETTINGS_SCHEMA.chatFont.allowed, ['default', 'system-sans', 'noto-sans', 'inter', 'custom']);
+  assert.equal(PRISM_SETTINGS_SCHEMA.chatFont, undefined);
+  assert.equal(PRISM_SETTINGS_SCHEMA.codeFont, undefined);
   assert.deepEqual(PRISM_SETTINGS_SCHEMA.accentTone.allowed, ['follow', 'cobalt', 'iris', 'amber', 'mono']);
   assert.deepEqual(PRISM_SETTINGS_SCHEMA.cornerStyle.allowed, ['sharp', 'balanced', 'soft']);
-  assert.deepEqual(PRISM_SETTINGS_SCHEMA.codeFont.allowed, ['default', 'jetbrains', 'cascadia', 'sfmono', 'custom']);
   assert.deepEqual(PRISM_SETTINGS_SCHEMA.codeLigatures.allowed, [true, false]);
   assert.deepEqual(PRISM_SETTINGS_SCHEMA.ambientIntensity.allowed, ['0', '35', '70', '100']);
   assert.deepEqual(PRISM_SETTINGS_SCHEMA.omniModule.allowed, ['on', 'off']);
@@ -443,10 +438,8 @@ test('settings-panel schema, scene presets, strict apiKey-stripping JSON export,
   assert.equal(PRISM_SETTINGS_SCHEMA.linkTarget.default, 'builtin');
   assert.deepEqual(PRISM_SETTINGS_SCHEMA.sidebarStudio.allowed, ['on', 'off']);
   assert.equal(PRISM_SETTINGS_SCHEMA.sidebarStudio.default, 'off');
-  assert.deepEqual(PRISM_SETTINGS_SCHEMA.autoUpdate.allowed, ['on', 'off']);
-  assert.equal(PRISM_SETTINGS_SCHEMA.autoUpdate.default, 'off');
-  assert.deepEqual(PRISM_SETTINGS_SCHEMA.updateChannel.allowed, ['stable', 'beta']);
-  assert.equal(PRISM_SETTINGS_SCHEMA.updateChannel.default, 'stable');
+  assert.equal(PRISM_SETTINGS_SCHEMA.autoUpdate, undefined);
+  assert.equal(PRISM_SETTINGS_SCHEMA.updateChannel, undefined);
   assert.ok(SCENE_PRESETS.ultra && SCENE_PRESETS.focus && SCENE_PRESETS.eco);
 
   // Export MUST strip apiKey, secret fields, and embedded sk-... tokens
@@ -504,7 +497,7 @@ test('settings-panel schema, scene presets, strict apiKey-stripping JSON export,
   assert.equal(validateImportedConfigJson('not-json').ok, false);
   assert.equal(validateImportedConfigJson('{"unknownOnly": 1}').ok, false);
   const defaultPatch = getDefaultSettingsPatch();
-  assert.equal(Object.keys(defaultPatch).length, 43);
+  assert.equal(Object.keys(defaultPatch).length, 37);
   assert.equal(defaultPatch.homeRipple, true);
   assert.equal(defaultPatch.homeGlow, true);
   assert.equal(defaultPatch.convRipple, 'off');
@@ -565,13 +558,13 @@ test('UX-1 / OP-5 / UX-4 / UX-9 regressions: sanitized config export omits retir
   const thoughtOnlyImport = validateImportedConfigJson(JSON.stringify({ thought: { stylePreset: 'technical' } }));
   assert.equal(thoughtOnlyImport.ok, false, 'Retired thought-only payload without valid settings must be rejected');
 
-  // 3. 8-language lightPreset context hints, optFontSfmono, and swarmSplitSub
+  // 3. 8-language lightPreset context hints and swarmSplitSub
   for (const lang of ['zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'es', 'fr', 'de']) {
     const ui = i18nLocales.getUiStrings(lang);
     assert.ok(ui.lightPresetHintDark && ui.lightPresetHintDark.length > 4);
     assert.ok(ui.lightPresetHintWarm && ui.lightPresetHintWarm.length > 4);
     assert.ok(ui.lightPresetHintHost && ui.lightPresetHintHost.length > 4);
-    assert.equal(ui.optFontSfmono, 'SF Mono / Consolas');
+    assert.equal(ui.optFontSfmono, undefined);
     assert.equal(typeof ui.swarmSplitSub, 'function');
     const splitStr = ui.swarmSplitSub(62, 38);
     assert.ok(/\b62\s*%/.test(splitStr) && /\b38\s*%/.test(splitStr), `Unexpected swarmSplitSub(${lang}): ${splitStr}`);

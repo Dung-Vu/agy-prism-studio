@@ -498,10 +498,10 @@ test('v107 A2-7: default buildInjectExpression never pollutes repo, and PrismDae
     const d2 = new PrismDaemon({ rootDir: installedDir, silent: true, enableAutoUpdateTimer: false });
     const secondExpr = d2.rebuildBundle();
     assert.equal(secondExpr, firstExpr, 'Restarted daemon must receive byte-identical injectExpr from disk cache');
-    assert.equal(d2.cdp.getBundleCacheStats().diskHits, 1);
-    assert.equal(d2.cdp.getBundleCacheStats().compileUnifiedRuns, 0);
-    assert.equal(d2.cdp.getBundleCacheStats().mangledUnitRuns, 0);
-    assert.equal(d2.codeHash, d1.codeHash);
+    assert.equal(d2._cdp.getBundleCacheStats().diskHits, 1);
+    assert.equal(d2._cdp.getBundleCacheStats().compileUnifiedRuns, 0);
+    assert.equal(d2._cdp.getBundleCacheStats().mangledUnitRuns, 0);
+    assert.equal(d2.channelOrchestrator.codeHash, d1.channelOrchestrator.codeHash);
 
     assert.equal(fs.existsSync(repoCachePath), false, 'Repo must still have zero .bundle-cache.json residue');
   } finally {
@@ -543,17 +543,17 @@ test('v107 A2-8: single-pass PrismDaemon.rebuildBundle cold hit parses .bundle-c
     });
     const coldInjectExpr = dCold.rebuildBundle();
     assert.equal(fs.existsSync(cachePath), true);
-    assert.ok(dCold.omniExpr.length > 0);
-    assert.ok(dCold.sidebarExpr.length > 0);
-    assert.ok(dCold.inlineDiffExpr.length > 0);
-    assert.ok(dCold.wallpaperExpr.length > 0);
-    assert.ok(dCold.periodicPickerExpr.length > 0);
-    assert.ok(dCold.mascotExpr.length > 0);
-    assert.ok(dCold.homeStudioExpr.length > 0);
-    assert.ok(dCold.telemetryExpr.length > 0);
-    assert.ok(dCold.effortSliderExpr.length > 0);
-    assert.ok(dCold.workbenchEnhancerExpr.length > 0);
-    assert.ok(dCold.contextMenuExpr.length > 0);
+    assert.ok(dCold.channelOrchestrator.getChannelExpr('omni').length > 0);
+    assert.ok(dCold.channelOrchestrator.getChannelExpr('sidebar').length > 0);
+    assert.ok(dCold.channelOrchestrator.getChannelExpr('inlineDiff').length > 0);
+    assert.ok(dCold.channelOrchestrator.getChannelExpr('wallpaper').length > 0);
+    assert.ok(dCold.channelOrchestrator.getChannelExpr('periodicPicker').length > 0);
+    assert.ok(dCold.channelOrchestrator.getChannelExpr('mascot').length > 0);
+    assert.ok(dCold.channelOrchestrator.getChannelExpr('homeStudio').length > 0);
+    assert.ok(dCold.channelOrchestrator.getChannelExpr('telemetry').length > 0);
+    assert.ok(dCold.channelOrchestrator.getChannelExpr('effortSlider').length > 0);
+    assert.ok(dCold.channelOrchestrator.getChannelExpr('workbenchEnhancer').length > 0);
+    assert.ok(dCold.channelOrchestrator.getChannelExpr('contextMenu').length > 0);
 
     // 2) Simulate cold daemon restart: all 12 enabled sub-channels hit disk cache with ONLY 1 readFileSync + 1 JSON.parse
     delete require.cache[require.resolve(snap.cdpPath)];
@@ -588,22 +588,22 @@ test('v107 A2-8: single-pass PrismDaemon.rebuildBundle cold hit parses .bundle-c
     }
 
     assert.equal(hitInjectExpr, coldInjectExpr);
-    assert.equal(dHit.omniExpr, dCold.omniExpr);
-    assert.equal(dHit.sidebarExpr, dCold.sidebarExpr);
-    assert.equal(dHit.inlineDiffExpr, dCold.inlineDiffExpr);
-    assert.equal(dHit.wallpaperExpr, dCold.wallpaperExpr);
-    assert.equal(dHit.periodicPickerExpr, dCold.periodicPickerExpr);
-    assert.equal(dHit.mascotExpr, dCold.mascotExpr);
-    assert.equal(dHit.homeStudioExpr, dCold.homeStudioExpr);
-    assert.equal(dHit.rippleEngineExpr, dCold.rippleEngineExpr);
-    assert.equal(dHit.telemetryExpr, dCold.telemetryExpr);
-    assert.equal(dHit.effortSliderExpr, dCold.effortSliderExpr);
-    assert.equal(dHit.workbenchEnhancerExpr, dCold.workbenchEnhancerExpr);
-    assert.equal(dHit.contextMenuExpr, dCold.contextMenuExpr);
+    assert.equal(dHit.channelOrchestrator.getChannelExpr('omni'), dCold.channelOrchestrator.getChannelExpr('omni'));
+    assert.equal(dHit.channelOrchestrator.getChannelExpr('sidebar'), dCold.channelOrchestrator.getChannelExpr('sidebar'));
+    assert.equal(dHit.channelOrchestrator.getChannelExpr('inlineDiff'), dCold.channelOrchestrator.getChannelExpr('inlineDiff'));
+    assert.equal(dHit.channelOrchestrator.getChannelExpr('wallpaper'), dCold.channelOrchestrator.getChannelExpr('wallpaper'));
+    assert.equal(dHit.channelOrchestrator.getChannelExpr('periodicPicker'), dCold.channelOrchestrator.getChannelExpr('periodicPicker'));
+    assert.equal(dHit.channelOrchestrator.getChannelExpr('mascot'), dCold.channelOrchestrator.getChannelExpr('mascot'));
+    assert.equal(dHit.channelOrchestrator.getChannelExpr('homeStudio'), dCold.channelOrchestrator.getChannelExpr('homeStudio'));
+    assert.equal(dHit.channelOrchestrator.getChannelExpr('rippleEngine'), dCold.channelOrchestrator.getChannelExpr('rippleEngine'));
+    assert.equal(dHit.channelOrchestrator.getChannelExpr('telemetry'), dCold.channelOrchestrator.getChannelExpr('telemetry'));
+    assert.equal(dHit.channelOrchestrator.getChannelExpr('effortSlider'), dCold.channelOrchestrator.getChannelExpr('effortSlider'));
+    assert.equal(dHit.channelOrchestrator.getChannelExpr('workbenchEnhancer'), dCold.channelOrchestrator.getChannelExpr('workbenchEnhancer'));
+    assert.equal(dHit.channelOrchestrator.getChannelExpr('contextMenu'), dCold.channelOrchestrator.getChannelExpr('contextMenu'));
     assert.equal(cacheReads, 1, 'rebuildBundle() cold hit across 13 channels must read .bundle-cache.json only once');
     assert.equal(cacheParses, 1, 'rebuildBundle() cold hit across 13 channels must JSON.parse .bundle-cache.json only once');
 
-    const hitStats = dHit.cdp.getBundleCacheStats();
+    const hitStats = dHit._cdp.getBundleCacheStats();
     assert.equal(hitStats.diskHits, 1);
     assert.equal(hitStats.channelDiskHits, 13);
     assert.equal(hitStats.channelHitsByName.wallpaper, 1);
@@ -628,17 +628,17 @@ test('v107 A2-8: single-pass PrismDaemon.rebuildBundle cold hit parses .bundle-c
     fs.writeFileSync(cachePath, tamperedRaw, 'utf8');
     fs.utimesSync(cachePath, stBefore.atime, stBefore.mtime);
 
-    const prevMisses = dHit.cdp.getBundleCacheStats().diskMisses;
-    const prevWrites = dHit.cdp.getBundleCacheStats().diskWrites;
-    const recoveredExpr = dHit.cdp.buildInjectExpression(dHit.cdp.readConfig(), { cachePath });
+    const prevMisses = dHit._cdp.getBundleCacheStats().diskMisses;
+    const prevWrites = dHit._cdp.getBundleCacheStats().diskWrites;
+    const recoveredExpr = dHit._cdp.buildInjectExpression(dHit._cdp.readConfig(), { cachePath });
     assert.equal(recoveredExpr, coldInjectExpr, 'Same-length same-mtime tampered cache must fail open to valid bundle');
-    const afterTamperStats = dHit.cdp.getBundleCacheStats();
+    const afterTamperStats = dHit._cdp.getBundleCacheStats();
     assert.equal(afterTamperStats.diskMisses, prevMisses + 1, 'Tampered cache must register a miss instead of reusing stale root cache');
     assert.equal(afterTamperStats.diskWrites, prevWrites + 1, 'Tampered cache must self-heal on disk');
 
     // 4) Deleting cache file clears root cache immediately and triggers clean rebuild
     fs.unlinkSync(cachePath);
-    const afterUnlink = dHit.cdp.buildInjectExpression(dHit.cdp.readConfig(), { cachePath });
+    const afterUnlink = dHit._cdp.buildInjectExpression(dHit._cdp.readConfig(), { cachePath });
     assert.equal(afterUnlink, coldInjectExpr);
     assert.equal(fs.existsSync(cachePath), true);
   } finally {

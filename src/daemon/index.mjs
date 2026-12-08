@@ -73,14 +73,21 @@ import {
 } from './rpc-dispatcher.mjs';
 import { ensureConversationArchive } from './storage-guard-actions.mjs';
 import { DaemonLoop } from './daemon-loop.mjs';
-import { PrismDaemonCompatBase } from './daemon-compat-props.mjs';
 
 const require = createRequire(import.meta.url);
 
-export class PrismDaemon extends PrismDaemonCompatBase {
+export class PrismDaemon {
   constructor(opts = {}) {
-    super();
     this._initSubsystems(opts);
+  }
+
+  _s() {
+    if (!this._subsystemsReady) this._initSubsystems({});
+    return this;
+  }
+
+  _ensureSubsystems() {
+    this._s();
   }
 
   _initSubsystems(opts = {}) {
@@ -106,13 +113,7 @@ export class PrismDaemon extends PrismDaemonCompatBase {
       shortcutCheckIntervalMs = 300000,
       shortcutBackoffIntervalMs = 45 * 60 * 1000,
       listPagesFallbackIntervalMs = 60000,
-      _testUpdateService = null,
-      _testAddonRegistry = null,
       _testRestartHooks = null,
-      addonsDir = null,
-      updateCheckInitialDelayMs = 45000,
-      updateCheckIntervalMs = 6 * 60 * 60 * 1000,
-      enableAutoUpdateTimer = true,
       storageGuardStatePath = null,
       storageGuardInitialDelayMs = 35000,
       storageGuardIntervalMs = 300000,
@@ -203,7 +204,6 @@ export class PrismDaemon extends PrismDaemonCompatBase {
           void ensureConversationArchive().catch(() => {});
         }
       },
-      onConfigRefreshed: (cfg) => this.updateStorageSubsystem.syncUpdateServiceChannel(cfg),
       onCdpReloaded: (freshCdp) => this.updateStorageSubsystem?.handleCdpReloaded?.(freshCdp),
       getMethodOverride: getOwnMethod,
       invokeRebuildBundle: (o) => this.rebuildBundle(o),
@@ -217,13 +217,7 @@ export class PrismDaemon extends PrismDaemonCompatBase {
       gitRepoDir: this._gitRepoDir,
       overridePort,
       portFile,
-      _testUpdateService,
-      _testAddonRegistry,
       _testRestartHooks,
-      addonsDir,
-      updateCheckInitialDelayMs,
-      updateCheckIntervalMs,
-      enableAutoUpdateTimer,
       storageGuardStatePath,
       storageGuardInitialDelayMs,
       storageGuardIntervalMs,
@@ -234,12 +228,11 @@ export class PrismDaemon extends PrismDaemonCompatBase {
       sessionRegistry: this.sessionRegistry,
       channelOrchestrator: this.channelOrchestrator,
       telemetry: this.telemetrySubsystem,
-      getInspectGitRepoHook: () => getOwnMethod('_inspectGitRepoState'),
       invokeRebuildBundle: (o) => this.rebuildBundle(o),
       invokeApplyToEntry: (e) => this.applyToEntry(e),
       invokeBroadcastConfigRefresh: () => this.broadcastConfigRefresh(),
       invokeStop: (c, o) => this.stop(c, o),
-      getCdpPort: () => this.browserPort || this.overridePort || 0,
+      getCdpPort: () => this.sessionRegistry.browserPort || this._overridePort || 0,
     });
 
     this.relaunchGuard = new RelaunchGuard({
@@ -372,8 +365,6 @@ export class PrismDaemon extends PrismDaemonCompatBase {
   fetchUsageRollupBatch(items, opts) { return this._s().telemetrySubsystem.fetchUsageRollupBatch(items, opts); }
 
   resolveGitRepoDir() { return this._s().updateStorageSubsystem.resolveGitRepoDir(); }
-  _inspectGitRepoState(o) { return this._s().updateStorageSubsystem.inspectGitRepoState(o); }
-  runUpdateCheck(o) { return this._s().updateStorageSubsystem.runUpdateCheck(o); }
   executeRepoAction(r, s) { return this._s().updateStorageSubsystem.executeRepoAction(r, s); }
   scheduleDaemonRestart(o) { return this._s().updateStorageSubsystem.scheduleDaemonRestart(o); }
   checkCoreRuntimeDrift(o) { return this._s().updateStorageSubsystem.checkDiskCoreDriftAndRestart(o); }
@@ -438,7 +429,7 @@ export function runDaemonCli(argv = process.argv) {
   });
 
   if (cli.once) {
-    daemon.running = true;
+    daemon.daemonLoop.running = true;
     daemon.rebuildBundle();
     daemon
       .tick()

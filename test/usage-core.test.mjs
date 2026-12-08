@@ -1219,7 +1219,7 @@ test('PR #22: usage rollup disk cache uses ~/.gemini/config, enforces non-symlin
     const daemon1 = new PrismDaemon({ rootDir: repoRoot, usageCachePath: explicitPath, silent: true });
     daemon1._discoverLocalAppConversations = () => [];
     let rpcTrajCalls1 = 0;
-    daemon1._lazyLsClient = {
+    daemon1.telemetrySubsystem._lazyLsClient = {
       server: { port: 0, mode: 'renderer-proxy' },
       call: async (method) => {
         if (method === 'GetAllCascadeTrajectories') return { trajectorySummaries: fakeSummaries };
@@ -1253,7 +1253,7 @@ test('PR #22: usage rollup disk cache uses ~/.gemini/config, enforces non-symlin
     const daemon2 = new PrismDaemon({ rootDir: repoRoot, usageCachePath: explicitPath, silent: true });
     daemon2._discoverLocalAppConversations = () => [];
     let rpcTrajCalls2 = 0;
-    daemon2._lazyLsClient = {
+    daemon2.telemetrySubsystem._lazyLsClient = {
       server: { port: 0, mode: 'renderer-proxy' },
       call: async (method) => {
         if (method === 'GetAllCascadeTrajectories') return { trajectorySummaries: fakeSummaries };
@@ -1292,7 +1292,7 @@ test('PR #22: usage rollup disk cache uses ~/.gemini/config, enforces non-symlin
     }), 'utf8');
     const daemonV1 = new PrismDaemon({ rootDir: repoRoot, usageCachePath: v1Path, silent: true });
     daemonV1._discoverLocalAppConversations = () => [];
-    daemonV1._lazyLsClient = {
+    daemonV1.telemetrySubsystem._lazyLsClient = {
       server: { port: 12347, mode: 'http' },
       call: async (method) => {
         if (method === 'GetAllCascadeTrajectories') {
@@ -1712,11 +1712,11 @@ test('Todo 3: Daemon isolates Local vs Remote-SSH targeted RPC, summary cache bu
 
     const makeRendererProxyDaemon = () => {
       const d = new PrismDaemon({ rootDir: repoRoot, usageCachePath: cacheFile, silent: true });
-      d.sessions.set(localEntry.wsUrl, localEntry);
-      d.sessions.set(sshEntry.wsUrl, sshEntry);
-      d.sessions.set(hiddenSshEntry.wsUrl, hiddenSshEntry);
+      d.sessionRegistry.sessions.set(localEntry.wsUrl, localEntry);
+      d.sessionRegistry.sessions.set(sshEntry.wsUrl, sshEntry);
+      d.sessionRegistry.sessions.set(hiddenSshEntry.wsUrl, hiddenSshEntry);
       // Simulate v2.34+ renderer-proxy LS client (routes via AsyncLocalStorage -> _invokeRendererLsRpc)
-      d._lazyLsClient = {
+      d.telemetrySubsystem._lazyLsClient = {
         server: { port: 0, csrf: '', pid: 0, mode: 'renderer-proxy' },
         call: (method, body = {}) => d._invokeRendererLsRpc(method, body),
         trajectory: (cascadeId) => d._invokeRendererLsRpc('GetCascadeTrajectory', { cascadeId }),
@@ -2076,13 +2076,13 @@ test('Redteam #192 [P0-1 & P2-4]: unverified SSH window bypasses local HTTP LS, 
     );
 
     const daemon = new PrismDaemon({ rootDir: repoRoot, usageCachePath: cacheFile, silent: true });
-    daemon.sessions.set(localEntry.wsUrl, localEntry);
-    daemon.sessions.set(hiddenSshEntry.wsUrl, hiddenSshEntry);
+    daemon.sessionRegistry.sessions.set(localEntry.wsUrl, localEntry);
+    daemon.sessionRegistry.sessions.set(hiddenSshEntry.wsUrl, hiddenSshEntry);
     daemon._discoverLocalAppConversations = async () => {
       localDiskScanCalls += 1;
       return { conversations: [{ id: '44444444-4444-4444-8444-444444444488', mtimeMs: dSec * 1000 }] };
     };
-    daemon._lazyLsClient = {
+    daemon.telemetrySubsystem._lazyLsClient = {
       server: { port: 51234, csrf: 'local-csrf', mode: 'http' },
       call: async () => {
         localHttpLsCalls += 1;
@@ -2207,26 +2207,26 @@ test('Redteam #192 [P0-1 & P2-4]: unverified SSH window bypasses local HTTP LS, 
         return { ok: false, error: 'unavail' };
       }
     );
-    sshOnlyDaemon.sessions.set(onlySshEntry.wsUrl, onlySshEntry);
+    sshOnlyDaemon.sessionRegistry.sessions.set(onlySshEntry.wsUrl, onlySshEntry);
     await sshOnlyDaemon.ensureMetricsCollector();
     try {
       await assert.rejects(
-        () => sshOnlyDaemon._lazyStore.client.rendererRpc('Probe', {}),
+        () => sshOnlyDaemon.telemetrySubsystem._lazyStore.client.rendererRpc('Probe', {}),
         /Đang chờ kết nối cửa sổ chính Antigravity|Waiting for Antigravity main window connection/,
         'MetricsStore local-pinned rendererRpc must reject when only SSH window is open'
       );
       assert.equal(explicitSshScrapes, 0, 'MetricsStore must make 0 RPCs to SSH window');
 
       // Even if a title-less hidden SSH window is the only session, local-pinned GetAllCascadeTrajectories must reject remote summaries
-      sshOnlyDaemon.sessions.set(hiddenOnlySshEntry.wsUrl, hiddenOnlySshEntry);
+      sshOnlyDaemon.sessionRegistry.sessions.set(hiddenOnlySshEntry.wsUrl, hiddenOnlySshEntry);
       await assert.rejects(
-        () => sshOnlyDaemon._lazyStore.client.rendererRpc('GetAllCascadeTrajectories', {}),
+        () => sshOnlyDaemon.telemetrySubsystem._lazyStore.client.rendererRpc('GetAllCascadeTrajectories', {}),
         /renderer_scope_mismatch/,
         'Local-pinned MetricsStore must reject remote summaries from an unlabelled SSH window'
       );
       assert.equal(hiddenOnlySshEntry.detectedScopeKey, 'ssh:stealth');
     } finally {
-      sshOnlyDaemon._lazyStore?.dispose?.();
+      sshOnlyDaemon.telemetrySubsystem._lazyStore?.dispose?.();
     }
 
     // 4) [P2-4] _flushUsageDiskCache >4MB deadlock guard evicts oldest scope's single oversized record instead of dropping flush
@@ -3321,7 +3321,7 @@ test('Deleted conversations preserve historical token usage across daemon list-s
     // Cold daemon where only liveId remains in GetAllCascadeTrajectories (deletedId was deleted by user)
     const daemon2 = new PrismDaemon({ rootDir: repoRoot, usageCachePath: cachePath, silent: true });
     daemon2._discoverLocalAppConversations = () => [];
-    daemon2._lazyLsClient = {
+    daemon2.telemetrySubsystem._lazyLsClient = {
       server: { port: 12349, mode: 'http' },
       call: async (method) => {
         if (method === 'GetAllCascadeTrajectories') {
@@ -3759,7 +3759,7 @@ test('Self-referential rootConversationId on main conversations is never misclas
   const repoRoot = path.resolve(require('node:url').fileURLToPath(import.meta.url), '..', '..');
   const daemon = new PrismDaemon({ rootDir: repoRoot, usageCachePath: cacheFile, silent: true });
   daemon._discoverLocalAppConversations = () => [];
-  daemon._lazyLsClient = {
+  daemon.telemetrySubsystem._lazyLsClient = {
     server: { port: 12349, mode: 'http' },
     call: async (method) => {
       if (method === 'GetAllCascadeTrajectories') {
@@ -3927,7 +3927,7 @@ test('Boundary: legacy poisoned { cascadeId: X, subagent: true, parentId: "", ro
   const repoRoot = path.resolve(require('node:url').fileURLToPath(import.meta.url), '..', '..');
   const daemon = new PrismDaemon({ rootDir: repoRoot, usageCachePath: cacheFile, silent: true });
   daemon._discoverLocalAppConversations = () => [];
-  daemon._lazyLsClient = {
+  daemon.telemetrySubsystem._lazyLsClient = {
     server: { port: 12350, mode: 'http' },
     call: async (method) => {
       if (method === 'GetAllCascadeTrajectories') {

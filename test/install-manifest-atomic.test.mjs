@@ -788,6 +788,11 @@ test('DEFAULT_OBSOLETE_PATHS covers retired dead files safely and copyDirRecursi
     'vendor/wallpaper/wallpaper-procedural.js',
     'tools/patch-asar.cjs',
     'src/channels/inject-runtime-channels.cjs',
+    'sidecars/daemon/addon-registry.mjs',
+    'sidecars/daemon/update-service.mjs',
+    'src/daemon/daemon-compat-props.mjs',
+    'src/daemon/repo-update-coordinator.mjs',
+    'src/runtime/font-customizer.js',
   ];
 
   for (const rel of expectedRetired) {
@@ -1130,7 +1135,6 @@ test('P0 #1: Node macOS lossless launcher recognizes, upgrades, and removes lega
 test('P1 #2/#3/#5: installPlugin migrates legacy obsidian-prism plugin/data/registry, and runtime helpers migrate & honor telemetry env vars', async () => {
   const { migrateLegacyFileIfMissing, migrateLegacyDirIfMissing } = await import('../src/daemon/constants.mjs');
   const { resolveTelemetryDataDir } = await import('../src/daemon/telemetry-cache.mjs');
-  const { AddonRegistry } = await import('../sidecars/daemon/addon-registry.mjs');
 
   const tmpDir = mkTmp('prism-p1-migrate-');
   const prevTel = process.env.AG_PRISM_TELEMETRY_DIR;
@@ -1235,18 +1239,6 @@ test('P1 #2/#3/#5: installPlugin migrates legacy obsidian-prism plugin/data/regi
     delete process.env.AGY_PRISM_STUDIO_TELEMETRY_DIR;
     const telObj3 = {};
     assert.notEqual(resolveTelemetryDataDir(telObj3), path.resolve(path.join(tmpDir, 'evil-unowned')));
-
-    // AddonRegistry default-dir constructor migrates legacy sidecar_data/obsidian-prism/addons
-    const fakeHome = path.join(tmpDir, 'fake-home');
-    const fakeLegAddon = path.join(fakeHome, '.gemini', 'antigravity', 'sidecar_data', 'obsidian-prism', 'addons', 'demo-addon');
-    fs.mkdirSync(fakeLegAddon, { recursive: true });
-    fs.writeFileSync(path.join(fakeLegAddon, 'manifest.json'), '{"id":"demo-addon","version":"1.0.0","files":[]}', 'utf8');
-    const reg = new AddonRegistry({ homeDir: fakeHome, env: {} });
-    assert.equal(
-      fs.existsSync(path.join(reg.addonsDir, 'demo-addon', 'manifest.json')),
-      true,
-      'AddonRegistry must migrate legacy obsidian-prism/addons when target is missing'
-    );
   } finally {
     if (prevTel === undefined) delete process.env.AG_PRISM_TELEMETRY_DIR;
     else process.env.AG_PRISM_TELEMETRY_DIR = prevTel;

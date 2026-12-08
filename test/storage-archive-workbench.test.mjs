@@ -546,7 +546,7 @@ test('PrismDaemon: storage-detail, confirmed >14d prepare-archive, multi-batch r
       enableAutoUpdateTimer: false,
       silent: true,
     });
-    daemon._lazyStore = { client: { reader: { summaries } } };
+    daemon.telemetrySubsystem._lazyStore = { client: { reader: { summaries } } };
     daemon.ensureLsClient = async () => ({ call: async () => ({ trajectorySummaries: summaries }) });
 
     // 1) storage-detail returns topConsumers (redacted), walMb, batches, localized detailText, and does NOT clobber storage-health cache
@@ -558,7 +558,7 @@ test('PrismDaemon: storage-detail, confirmed >14d prepare-archive, multi-batch r
     assert.equal(detail.topConsumers[0].title.includes('ghp_123456'), false);
     assert.ok(detail.detailText.includes(batch1.batchName) && detail.detailText.includes(batch2.batchName));
     assert.equal(CJK_RE.test(detail.detailText), false, 'German detailText must have 0 CJK leakage');
-    assert.equal(daemon._storageHealthCache, null, 'storage-detail must not clobber storage-health cache');
+    assert.equal(daemon.updateStorageSubsystem._storageHealthCache, null, 'storage-detail must not clobber storage-health cache');
 
     // 2) prepare-archive(old-main) REQUIRES confirm:true and writes isolated archive-old-main.* without clobbering default script
     const defaultPrep = await daemon._handleStorageAction('prepare-archive', { convDir, archiveDir, skipUsageSnapshot: true, now }, { lang: 'en' });
@@ -1232,8 +1232,8 @@ test('Windows tray graceful quit via loopback CDP Browser.close, Antigravity tar
     assert.equal(schedRes.ok, true);
     assert.equal(daemonPayload.cdpPort, 17530);
 
-    // Verify _resolveCdpQuitTarget uses live verified this.browserPort (not undefined this.cdpPort) when running normally
-    daemon.browserPort = 27530;
+    // Verify _resolveCdpQuitTarget uses live verified sessionRegistry.browserPort (not undefined cdpPort) when running normally
+    daemon.sessionRegistry.browserPort = 27530;
     const resolvedTarget = daemon._resolveCdpQuitTarget(null);
     assert.equal(resolvedTarget.cdpPort, 27530);
     await daemon.stop(false, { skipAutoArchive: true });

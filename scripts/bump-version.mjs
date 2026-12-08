@@ -92,7 +92,7 @@ export function checkChangelogHygiene(changelogText, expectedVersion) {
 
 /**
  * Declarative registry of all static version anchors synchronized from package.json#version.
- * Node modules (cdp.js, tools/install-plugin.cjs, update-service.mjs, omni-server.mjs)
+ * Node modules (cdp.js, tools/install-plugin.cjs, omni-server.mjs)
  * read package.json dynamically at runtime; their fallback defaults and compiled C#/Swift/browser anchors live here.
  */
 function buildAnchorSpecs(parsed) {
@@ -215,13 +215,6 @@ function buildAnchorSpecs(parsed) {
       rel: 'src/daemon/constants.mjs',
       label: 'constants.mjs PKG_VERSION fallback',
       pattern: /(PKG_VERSION\s*=\s*\(\(\)\s*=>\s*\{[\s\S]*?return ')([^']+)(';)/,
-      expected: version,
-      replace: (_, pre, _cur, post) => `${pre}${version}${post}`,
-    },
-    {
-      rel: 'sidecars/daemon/update-service.mjs',
-      label: 'update-service.mjs readPackageVersion fallback',
-      pattern: /(function readPackageVersion\(fallback\s*=\s*')([^']+)('\))/,
       expected: version,
       replace: (_, pre, _cur, post) => `${pre}${version}${post}`,
     },

@@ -393,13 +393,13 @@ function createCh1Templates({
     const iSync = I('sync'), iDest = I('destroy'), iDisp = I('dispose'), iRem = I('remove');
     const iTel = I('Telemetry'), iEff = I('EffortSlider'), iCtx = I('ContextMenu'), iIdf = I('InlineDiff');
     const iOmn = I('Omni'), iOmM = I('OmniServerMeta'), iSb = I('Sidebar'), iSbM = I('SidebarMeta');
-    const iPp = I('ProjectPartitions'), iDb = I('DomBus'), iRm = I('ApplyIgnoreReducedMotion'), iFc = I('FontCustomizer');
+    const iPp = I('ProjectPartitions'), iDb = I('DomBus'), iRm = I('ApplyIgnoreReducedMotion');
     const iSbAttr = I('data-ag-prism-sidebar-studio'), iPfAttr = I('data-ag-cs-perf-mode');
     const iTelK = I('telemetryModule'), iEffK = I('effortSliderModule'), iCtxK = I('contextMenu');
     const iOmnK = I('omniModule'), iSbK = I('sidebarStudio'), iPpK = I('projectPartitions');
     const iPfK = I('performanceMode'), iRmK = I('ignoreReducedMotion');
     const iDetTel = I('detachTelemetry'), iSynTel = I('syncTelemetry');
-    const iAppPf = I('applyPerformanceMode'), iAppFc = I('applyCustomFonts');
+    const iAppPf = I('applyPerformanceMode');
     const iRemAttr = I('removeAttribute'), iSetAttr = I('setAttribute');
     const iPulseInst = I('__agCsPulseBridgeInst'), iDomBusG = I('__agDomBus'), iResAuto = I('resolveAutoBootPerfMode');
     const iQsa = I('querySelectorAll'), iDocEl = I('documentElement');
@@ -429,7 +429,7 @@ function createCh1Templates({
       `c(E(${iCtxK}))&&Z(${iCtx});Y(${iIdf});E(${iOmnK})=='off'?Z(${iOmn}):S(${iOmn},P(${iOmM}));` +
       sb + ms + hs + pp + re +
       `(E(${iPpK})=='on'||E(${iPpK})===!0?Y(${iPp}):Z(${iPp}));A(${iSbAttr},E(${iSbK})=='on'?'on':'off');` +
-      `T(()=>{let f=E(${iPfK}),u=P(${iDb});u?.[m[${iAppPf}]]?u[m[${iAppPf}]](f,D,W):f&&A(${iPfAttr},f=='eco'?'performance':f=='auto'?'balanced':f);P(${iRm})?.(!!E(${iRmK}));C(P(${iFc}),${iAppFc},e,D)});` +
+      `T(()=>{let f=E(${iPfK}),u=P(${iDb});u?.[m[${iAppPf}]]?u[m[${iAppPf}]](f,D,W):f&&A(${iPfAttr},f=='eco'?'performance':f=='auto'?'balanced':f);P(${iRm})?.(!!E(${iRmK}))});` +
       `return r})()`;
 
     const plan = { rows, tailTpl };

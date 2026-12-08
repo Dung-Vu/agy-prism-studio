@@ -842,31 +842,30 @@ test('perf guard 17: pulse-dashboard keep-alive agent & includeMessages:false, b
   }, 'discard fast-path must still reject invalid unicode escapes');
 
   // 3) PrismDaemon skips compiling 284KB sidebar-client.js when sidebarStudio is off and releases idle telemetry
-  const daemon = Object.create(PrismDaemon.prototype);
-  daemon.rootDir = ROOT;
+  const daemon = new PrismDaemon({ rootDir: ROOT, silent: true, enableAutoUpdateTimer: false, enableStorageGuardTimer: false, bundleCachePath: false });
   daemon._readCdpFileSig = () => null;
   let sidebarBuildCalls = 0;
-  daemon.cdp = {
+  daemon._cdp = {
     readConfig: () => ({ sidebarStudio: 'off', telemetryModule: 'off' }),
     buildInjectExpression: () => 'main',
     buildSidebarStudioExpression: () => { sidebarBuildCalls++; return 'sb'; },
   };
   daemon.rebuildBundle();
   assert.equal(sidebarBuildCalls, 0, 'rebuildBundle must skip compiling sidebar-client.js when sidebarStudio is off');
-  assert.equal(daemon.sidebarExpr, '');
+  assert.equal(daemon.channelOrchestrator.getChannelExpr('sidebar'), '');
 
   let disposedCount = 0;
-  daemon._lazyStore = { dispose() { disposedCount++; }, client: { dispose() { disposedCount++; } } };
-  daemon._lazyUsage = { dispose() { disposedCount++; } };
-  daemon._lazyLsClient = daemon._lazyStore.client;
-  daemon._backendSummariesCache = { list: [], byId: new Map() };
-  daemon._lastTelemetryActivityAt = Date.now() - 200000;
+  daemon.telemetrySubsystem._lazyStore = { dispose() { disposedCount++; }, client: { dispose() { disposedCount++; } } };
+  daemon.telemetrySubsystem._lazyUsage = { dispose() { disposedCount++; } };
+  daemon.telemetrySubsystem._lazyLsClient = daemon.telemetrySubsystem._lazyStore.client;
+  daemon.telemetrySubsystem._backendSummariesCache = { list: [], byId: new Map() };
+  daemon.telemetrySubsystem._lastTelemetryActivityAt = Date.now() - 200000;
   assert.equal(daemon._releaseIdleTelemetry(false), true, 'idle telemetry must release after 120s inactivity');
   assert.equal(disposedCount, 2, 'idle release must dispose usage & store once without double-disposing shared client');
-  assert.equal(daemon._lazyStore, null);
-  assert.equal(daemon._lazyUsage, null);
-  assert.equal(daemon._lazyLsClient, null);
-  assert.equal(daemon._backendSummariesCache, null);
+  assert.equal(daemon.telemetrySubsystem._lazyStore, null);
+  assert.equal(daemon.telemetrySubsystem._lazyUsage, null);
+  assert.equal(daemon.telemetrySubsystem._lazyLsClient, null);
+  assert.equal(daemon.telemetrySubsystem._backendSummariesCache, null);
 });
 
 test('perf guard 18: live-host-adapter bounds lastKnownById to <=2000 and sidebar-client parses host timestamps deterministically & skips no-op list rebuilds', async () => {

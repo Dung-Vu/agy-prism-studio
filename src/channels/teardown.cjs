@@ -103,7 +103,6 @@ const REMOVE_EXPRESSION = `(() => {
   }
   delete globalThis.__agCsCleanups;
   try { (window.__agPrismDomBus || window.__agDomBus || globalThis.__agPrismDomBus || globalThis.__agDomBus)?.dispose?.(document, window); } catch (e) {}
-  try { (window.__agPrismFontCustomizer || globalThis.__agPrismFontCustomizer)?.dispose?.(document); } catch (e) {}
   try { (window.__agPrismReducedMotionGuard || globalThis.__agPrismReducedMotionGuard)?.dispose?.(document); } catch (e) {}
   try { (window.__agPrismSettingsExtBeta4 || globalThis.__agPrismSettingsExtBeta4)?.dispose?.(document); } catch (e) {}
   try { (window.__agPrism || window.__agClaudeStyle)?.detachRippleEngine?.(); } catch (e) {}
@@ -292,7 +291,7 @@ const REMOVE_EXPRESSION = `(() => {
   delete globalThis.__agCsRippleCore;
   delete globalThis.__agCsUsageCore;
   delete globalThis.__agCsI18nCore;
-  for (const k of ['__agPrismDomBus', '__agDomBus', '__agPrismPerfCaps', '__agPrismReducedMotion', '__agPrismApplyIgnoreReducedMotion', '__agPrismReducedMotionGuard', '__agPrismFontCustomizer', '__agPrismI18nExtBeta4', '__agPrismSettingsExtBeta4', '__agPrismRippleWorker']) {
+  for (const k of ['__agPrismDomBus', '__agDomBus', '__agPrismPerfCaps', '__agPrismReducedMotion', '__agPrismApplyIgnoreReducedMotion', '__agPrismReducedMotionGuard', '__agPrismI18nExtBeta4', '__agPrismSettingsExtBeta4', '__agPrismRippleWorker']) {
     try { delete window[k]; } catch {}
     try { delete globalThis[k]; } catch {}
   }
@@ -335,8 +334,6 @@ const REMOVE_EXPRESSION = `(() => {
       'data-ag-cs-perf-backdrop',
       'data-ag-cs-accent',
       'data-ag-cs-corners',
-      'data-ag-cs-chat-font',
-      'data-ag-cs-code-font',
       'data-ag-cs-ligatures',
       'data-ag-cs-ambient',
       'data-ag-cs-dark-aura',

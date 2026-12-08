@@ -171,7 +171,7 @@ async function handleRepoBinding(rpc, entry, payload, executionContextId) {
   let parsed;
   try { parsed = JSON.parse(payload); } catch { return; }
   const reqId = parsed && Number.isSafeInteger(parsed.id) ? parsed.id : null;
-  const action = parsed?.action || parsed?.type || parsed?.input?.action || parsed?.payload?.action || 'status';
+  const action = parsed?.action || parsed?.type || parsed?.input?.action || parsed?.payload?.action || '';
   const inputPayload = parsed?.input && typeof parsed.input === 'object' && !Array.isArray(parsed.input)
     ? { ...parsed.input }
     : parsed?.payload && typeof parsed.payload === 'object' && !Array.isArray(parsed.payload) ? { ...parsed.payload } : {};
@@ -181,9 +181,9 @@ async function handleRepoBinding(rpc, entry, payload, executionContextId) {
   delete inputPayload.archiveDir;
 
   const passthroughKeys = [
-    'confirm', 'purgeData', 'force', 'manual', 'channel', 'updateChannel', 'version',
+    'confirm', 'purgeData', 'force', 'version',
     'value', 'batchName', 'batch', 'lang', 'mode', 'oldMain', 'hours', 'listOnly',
-    'autoArchiveOnExit', 'addonId', 'manifestUrl', 'expectedManifestSha256',
+    'autoArchiveOnExit',
   ];
   for (const k of passthroughKeys) {
     if (inputPayload[k] === undefined && parsed?.[k] !== undefined) inputPayload[k] = parsed[k];

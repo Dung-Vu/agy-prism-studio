@@ -314,14 +314,14 @@ test('mountOrSyncSettingsSection mounts all 27 settings (including omniModule, l
     let sec = doc.getElementById(settingsPanel.SETTINGS_SEC_ID);
     assert.ok(sec, 'Settings section must mount into Appearance dialog');
 
-    // 1. Verify all 33 setting rows mount cleanly, external zh-plugin no-translate markers are stamped, and updateChannel mounts in About
+    // 1. Verify all 31 setting rows mount cleanly and external zh-plugin no-translate markers are stamped
     assert.equal(sec.getAttribute('translate'), 'no');
     assert.equal(sec.getAttribute('data-no-translate'), 'true');
     assert.equal(sec.getAttribute('data-ag-localization-skip'), 'true');
     assert.equal(sec.getAttribute('data-agy-no-translate'), 'true');
     assert.equal(sec.getAttribute('data-antigravity-zh-skip'), '1');
     const allRows = sec.querySelectorAll('[data-ag-cs-row]');
-    assert.equal(allRows.length, 34, 'Must render all 34 setting rows');
+    assert.equal(allRows.length, 31, 'Must render all 31 setting rows');
     const interactionGrp = sec.querySelector('[data-ag-cs-group="interaction"]');
     const interactionRowKeys = interactionGrp.querySelectorAll('[data-ag-cs-row]').map((r) => r.getAttribute('data-ag-cs-row'));
     assert.ok(interactionRowKeys.includes('sidebarNavFold'), 'interaction group must include sidebarNavFold');
@@ -368,13 +368,8 @@ test('mountOrSyncSettingsSection mounts all 27 settings (including omniModule, l
     sbFoldOffBtn.click();
     assert.equal(state.sidebarNavFold, 'off');
 
-    const chBetaBtn = findSegBtn('updateChannel', 'beta');
-    const chStableBtn = findSegBtn('updateChannel', 'stable');
-    assert.ok(chBetaBtn && chStableBtn, 'updateChannel stable/beta buttons must mount in About group');
-    chBetaBtn.click();
-    assert.equal(state.updateChannel, 'beta');
-    chStableBtn.click();
-    assert.equal(state.updateChannel, 'stable');
+    assert.equal(findSegBtn('updateChannel', 'beta'), undefined, 'Retired updateChannel must not mount');
+    assert.equal(findSegBtn('autoUpdate', 'on'), undefined, 'Retired autoUpdate must not mount');
 
     // 3. Scene presets: focus enables sidebarCompact=true; switching to ultra resets sidebarCompact=false & highlights ultra pill
     sec.querySelector('button[data-ag-cs-preset="focus"]').click();
@@ -386,13 +381,13 @@ test('mountOrSyncSettingsSection mounts all 27 settings (including omniModule, l
     assert.equal(sec.querySelector('button[data-ag-cs-preset="ultra"]').getAttribute('data-active'), '1');
     assert.equal(sec.querySelector('button[data-ag-cs-preset="focus"]').getAttribute('data-active'), '0');
 
-    // 4. Export JSON serializes all 43 allowlisted settings keys and omits retired thought block
+    // 4. Export JSON serializes all 37 allowlisted settings keys and omits retired thought/update blocks
     const exportBtn = sec.querySelector('button[data-ag-cs-cfg-action="export"]');
     exportBtn.click();
     await new Promise((r) => setTimeout(r, 25));
     assert.equal(clipboardWrites.length, 1);
     const exportedObj = JSON.parse(clipboardWrites[0]);
-    assert.equal(Object.keys(exportedObj.settings).length, 43);
+    assert.equal(Object.keys(exportedObj.settings).length, 37);
     assert.equal(exportedObj.settings.homeGlow, true);
     assert.equal(exportedObj.settings.darkAura, 'balanced');
     assert.equal(exportedObj.settings.darkAuraStyle, 'prism');
@@ -402,7 +397,8 @@ test('mountOrSyncSettingsSection mounts all 27 settings (including omniModule, l
     assert.equal(exportedObj.settings.periodicModelPicker, 'standard');
     assert.equal(exportedObj.settings.sidebarNavFold, 'off');
     assert.equal(exportedObj.settings.scrollBottomMotion, 'smooth');
-    assert.equal(exportedObj.settings.updateChannel, 'stable');
+    assert.equal(exportedObj.settings.updateChannel, undefined);
+    assert.equal(exportedObj.settings.autoUpdate, undefined);
     assert.equal(exportedObj.settings.hostLocalization, undefined);
     assert.equal(exportedObj.settings.omniModule, 'on');
     assert.equal(exportedObj.settings.linkTarget, 'external');
@@ -648,14 +644,14 @@ test('settings-panel lazy foldBody deferral on collapsed mount, memoized syncRoo
     assert.equal(foldBody.children.length, 0);
     assert.equal(matchCalls, 0);
 
-    // First click on foldHead lazily constructs all 34 rows and 5 groups
+    // First click on foldHead lazily constructs all 31 rows and 5 groups
     foldHead.click();
     assert.equal(sec.getAttribute('data-open'), '1');
     assert.equal(sec.getAttribute('data-body-built'), '1');
-    assert.equal(sec.querySelectorAll('[data-ag-cs-row]').length, 34);
+    assert.equal(sec.querySelectorAll('[data-ag-cs-row]').length, 31);
     assert.equal(sec.querySelectorAll('.ag-cs-settings-group').length, 5);
-    assert.equal(sec.querySelector('button[data-ag-cs-repo-sync]')?.getAttribute('data-tone'), 'secondary');
-    assert.equal(sec.querySelector('button[data-ag-cs-update-check]')?.getAttribute('data-tone'), null);
+    assert.equal(sec.querySelector('button[data-ag-cs-repo-sync]'), null);
+    assert.equal(sec.querySelector('button[data-ag-cs-update-check]'), null);
     assert.equal(sec.querySelector('button[data-ag-cs-archive-restart]')?.getAttribute('data-tone'), 'amber');
     assert.equal(sec.querySelector('button[data-ag-cs-storage-restore]')?.getAttribute('data-tone'), 'secondary');
     assert.equal(sec.querySelector('button[data-ag-cs-storage-archive]')?.getAttribute('data-tone'), 'secondary');
@@ -793,7 +789,7 @@ test('Channel 9 hot-reload destroys stale settings node (clearing thought handle
     enableAutoUpdateTimer: false,
     silent: true,
   });
-  daemon.cdp = {
+  daemon._cdp = {
     ...cdp,
     PLUGIN_VERSION: cdp.PLUGIN_VERSION,
     readConfig: () => ({
@@ -809,8 +805,8 @@ test('Channel 9 hot-reload destroys stale settings node (clearing thought handle
       wallpaperModule: 'on',
     }),
   };
-  daemon.codeHash = 'ch1-same-hash';
-  daemon.injectExpr = '(() => ({ status: "ok" }))()';
+  daemon.channelOrchestrator.codeHash = 'ch1-same-hash';
+  daemon.channelOrchestrator.injectExpr = '(() => ({ status: "ok" }))()';
 
   const makeEntry = (probeResult, extra = {}) => {
     const events = [];
@@ -886,9 +882,10 @@ test('Channel 9 hot-reload destroys stale settings node (clearing thought handle
   assert.equal(nonSettingsDialog.events.filter((e) => e === 'ch9-deliver').length, 0);
 
   // Case E & F: Stale wallpaperCodeHash + stale settingsCodeHash -> replaces wallpaperScriptId, evaluates wallpaperExpr BEFORE Channel 9, and stops spinning once hash matches
-  daemon.wallpaperExpr = '(() => { const targetHash = "wp-hash-new"; window.__agPrismWallpaper = { __prismCodeHash: targetHash }; return { ok: true }; })()';
-  daemon._wallpaperHashSource = daemon.wallpaperExpr;
-  daemon.wallpaperCodeHash = 'wp-hash-new';
+  const wpExprNew = '(() => { const targetHash = "wp-hash-new"; window.__agPrismWallpaper = { __prismCodeHash: targetHash }; return { ok: true }; })()';
+  daemon.channelOrchestrator.setChannelExpr('wallpaper', wpExprNew);
+  daemon.channelOrchestrator.setChannelHashSource('wallpaper', wpExprNew);
+  daemon.channelOrchestrator.setChannelHash('wallpaper', 'wp-hash-new');
   const wpHeal = makeEntry(
     {
       ...baseProbe,
@@ -939,30 +936,24 @@ test('Channel 9 hot-reload destroys stale settings node (clearing thought handle
 test('settings-panel export/import/reset regression for ext-beta4 settings and periodicModelPicker 3-state roundtrip', () => {
   const { buildSanitizedConfigExport, validateImportedConfigJson, getDefaultSettingsPatch } = settingsPanel;
 
-  // 1. getDefaultSettingsPatch includes all 43 keys (ext-beta4 + periodicModelPicker 3-state) with exact defaults
+  // 1. getDefaultSettingsPatch includes all 37 keys (ext-beta4 + periodicModelPicker 3-state) with exact defaults
   const defaults = getDefaultSettingsPatch();
-  assert.equal(Object.keys(defaults).length, 43);
+  assert.equal(Object.keys(defaults).length, 37);
   assert.equal(defaults.telemetryQuotaMode, 'compact');
   assert.equal(defaults.projectPartitions, 'off');
   assert.equal(defaults.performanceMode, 'balanced');
   assert.equal(defaults.ignoreReducedMotion, false);
-  assert.equal(defaults.chatFont, 'default');
-  assert.equal(defaults.chatFontCustom, '');
-  assert.equal(defaults.codeFont, 'default');
-  assert.equal(defaults.codeFontCustom, '');
+  assert.equal(defaults.chatFont, undefined);
+  assert.equal(defaults.codeFont, undefined);
   assert.equal(defaults.periodicModelPicker, 'standard');
 
-  // 2. buildSanitizedConfigExport preserves valid values, maps legacy values, coerces booleans, and sanitizes custom font strings
+  // 2. buildSanitizedConfigExport preserves valid values, maps legacy values, and coerces booleans
   const exportedValid = buildSanitizedConfigExport(
     {
       telemetryQuotaMode: 'both',
       projectPartitions: 'on',
       performanceMode: 'quality',
       ignoreReducedMotion: true,
-      chatFont: 'noto-sans',
-      chatFontCustom: 'Inter, Noto Sans',
-      codeFont: 'custom',
-      codeFontCustom: 'JetBrains Mono, Fira Code',
       periodicModelPicker: 'keyboard3d',
     },
     null,
@@ -972,10 +963,6 @@ test('settings-panel export/import/reset regression for ext-beta4 settings and p
   assert.equal(exportedValid.settings.projectPartitions, 'on');
   assert.equal(exportedValid.settings.performanceMode, 'quality');
   assert.equal(exportedValid.settings.ignoreReducedMotion, true);
-  assert.equal(exportedValid.settings.chatFont, 'noto-sans');
-  assert.equal(exportedValid.settings.chatFontCustom, 'Inter, Noto Sans');
-  assert.equal(exportedValid.settings.codeFont, 'custom');
-  assert.equal(exportedValid.settings.codeFontCustom, 'JetBrains Mono, Fira Code');
   assert.equal(exportedValid.settings.periodicModelPicker, 'keyboard3d');
 
   // Roundtrip export -> import preserves all 3 periodicModelPicker states + all ext-beta4 keys
@@ -994,17 +981,12 @@ test('settings-panel export/import/reset regression for ext-beta4 settings and p
     assert.equal(imp.settings.performanceMode, 'performance');
   }
 
-  const overlongFont = 'A'.repeat(180);
   const exportedNormalized = buildSanitizedConfigExport(
     {
       telemetryQuotaMode: 'invalid-quota',
       projectPartitions: true,
       performanceMode: 'eco',
       ignoreReducedMotion: 'on',
-      chatFont: 'custom',
-      chatFontCustom: `Inter\0\r\n,${overlongFont}`,
-      codeFont: 'custom',
-      codeFontCustom: `Fira\0Code\r\n${overlongFont}`,
       periodicModelPicker: '3d',
     },
     null,
@@ -1014,14 +996,6 @@ test('settings-panel export/import/reset regression for ext-beta4 settings and p
   assert.equal(exportedNormalized.settings.projectPartitions, 'on');
   assert.equal(exportedNormalized.settings.performanceMode, 'performance');
   assert.equal(exportedNormalized.settings.ignoreReducedMotion, true);
-  assert.equal(exportedNormalized.settings.chatFont, 'custom');
-  assert.equal(exportedNormalized.settings.chatFontCustom.length, 160);
-  assert.equal(/[\0\r\n]/.test(exportedNormalized.settings.chatFontCustom), false);
-  assert.equal(exportedNormalized.settings.chatFontCustom, `Inter,${'A'.repeat(154)}`);
-  assert.equal(exportedNormalized.settings.codeFont, 'custom');
-  assert.equal(exportedNormalized.settings.codeFontCustom.length, 160);
-  assert.equal(/[\0\r\n]/.test(exportedNormalized.settings.codeFontCustom), false);
-  assert.equal(exportedNormalized.settings.codeFontCustom, `FiraCode${'A'.repeat(152)}`);
   assert.equal(exportedNormalized.settings.periodicModelPicker, 'keyboard3d');
 
   const exportedAutoFalse = buildSanitizedConfigExport(
@@ -1029,8 +1003,6 @@ test('settings-panel export/import/reset regression for ext-beta4 settings and p
       projectPartitions: false,
       performanceMode: 'auto',
       ignoreReducedMotion: 'off',
-      chatFontCustom: 12345,
-      codeFontCustom: null,
       periodicModelPicker: false,
     },
     null,
@@ -1039,11 +1011,9 @@ test('settings-panel export/import/reset regression for ext-beta4 settings and p
   assert.equal(exportedAutoFalse.settings.projectPartitions, 'off');
   assert.equal(exportedAutoFalse.settings.performanceMode, 'balanced');
   assert.equal(exportedAutoFalse.settings.ignoreReducedMotion, false);
-  assert.equal(exportedAutoFalse.settings.chatFontCustom, '');
-  assert.equal(exportedAutoFalse.settings.codeFontCustom, '');
   assert.equal(exportedAutoFalse.settings.periodicModelPicker, 'off');
 
-  // 3. validateImportedConfigJson handles valid values, legacy mappings, coercions, control-char stripping, 160-char clamp, and invalid rejections
+  // 3. validateImportedConfigJson handles valid values, legacy mappings, coercions, and invalid rejections
   const importedValid = validateImportedConfigJson(
     JSON.stringify({
       settings: {
@@ -1051,10 +1021,6 @@ test('settings-panel export/import/reset regression for ext-beta4 settings and p
         projectPartitions: 'on',
         performanceMode: 'performance',
         ignoreReducedMotion: true,
-        chatFont: 'custom',
-        chatFontCustom: 'LXGW WenKai, Inter',
-        codeFont: 'custom',
-        codeFontCustom: 'Cascadia Code, monospace',
         periodicModelPicker: 'keyboard3d',
       },
     })
@@ -1065,10 +1031,6 @@ test('settings-panel export/import/reset regression for ext-beta4 settings and p
     projectPartitions: 'on',
     performanceMode: 'performance',
     ignoreReducedMotion: true,
-    chatFont: 'custom',
-    chatFontCustom: 'LXGW WenKai, Inter',
-    codeFont: 'custom',
-    codeFontCustom: 'Cascadia Code, monospace',
     periodicModelPicker: 'keyboard3d',
   });
 
@@ -1078,10 +1040,6 @@ test('settings-panel export/import/reset regression for ext-beta4 settings and p
         projectPartitions: true,
         performanceMode: 'auto',
         ignoreReducedMotion: 'on',
-        chatFont: 'noto-sans',
-        chatFontCustom: `Noto\0Sans\r\n${'B'.repeat(170)}`,
-        codeFont: 'custom',
-        codeFontCustom: `JetBrains\nMono\r\0${'C'.repeat(170)}`,
         periodicModelPicker: true,
       },
     })
@@ -1090,12 +1048,6 @@ test('settings-panel export/import/reset regression for ext-beta4 settings and p
   assert.equal(importedCoerced.settings.projectPartitions, 'on');
   assert.equal(importedCoerced.settings.performanceMode, 'balanced');
   assert.equal(importedCoerced.settings.ignoreReducedMotion, true);
-  assert.equal(importedCoerced.settings.chatFont, 'noto-sans');
-  assert.equal(importedCoerced.settings.chatFontCustom.length, 160);
-  assert.equal(importedCoerced.settings.chatFontCustom, `NotoSans${'B'.repeat(152)}`);
-  assert.equal(importedCoerced.settings.codeFont, 'custom');
-  assert.equal(importedCoerced.settings.codeFontCustom.length, 160);
-  assert.equal(importedCoerced.settings.codeFontCustom, `JetBrainsMono${'C'.repeat(147)}`);
   assert.equal(importedCoerced.settings.periodicModelPicker, 'standard');
 
   // Verify all periodicModelPicker legacy aliases (on / 2d / 3d / 3D / lowpower / true / false)
@@ -1368,8 +1320,9 @@ test('Wave 3 Streamlined About tab DOM: updated title in vi & en, 0 external cre
       assert.equal(aboutBox.querySelector('.ag-cs-about-credits'), null, `[${lang}] Legacy .ag-cs-about-credits must stay removed`);
       assert.equal(aboutBox.querySelector('details.ag-cs-about-license'), null, `[${lang}] Legacy license accordion must stay removed`);
 
-      // Core About operational controls remain intact
-      assert.ok(aboutBox.querySelector('button[data-ag-cs-repo-sync]'), `[${lang}] Repo Sync button must remain present`);
+      // Core About maintenance controls remain intact while retired Git/update controls stay absent
+      assert.equal(aboutBox.querySelector('button[data-ag-cs-repo-sync]'), null, `[${lang}] Retired Repo Sync button must stay absent`);
+      assert.equal(aboutBox.querySelector('[data-ag-cs-update-row]'), null, `[${lang}] Retired update row must stay absent`);
       assert.ok(aboutBox.querySelector('details[data-ag-cs-storage-wb="1"]'), `[${lang}] Storage workbench drawer must remain present`);
       const disclaimer = aboutBox.querySelector('.ag-cs-about-disclaimer');
       assert.ok(disclaimer && disclaimer.textContent.includes('AGY Prism Studio'), `[${lang}] Independent project disclaimer must render`);

@@ -1669,9 +1669,9 @@ test('unrecognized host delivery outcomes never commit a conversation to Chat', 
 
 test('healthy daemon Sidebar RPC preserves transport IDs and passes a single v2 envelope', async () => {
   const { PrismDaemon } = await import('../sidecars/daemon/main.mjs');
-  const daemon = Object.create(PrismDaemon.prototype);
+  const daemon = new PrismDaemon({ rootDir: ROOT_DIR, silent: true, enableAutoUpdateTimer: false, enableStorageGuardTimer: false, bundleCachePath: false });
   const calls = [];
-  daemon.cdp = { readConfig: () => ({ sidebarStudio: 'on' }) };
+  daemon._cdp = { readConfig: () => ({ sidebarStudio: 'on' }) };
   daemon.ensureSidebarService = async () => ({ handleRpc: async (request) => { calls.push(request); return { ok: true }; } });
   const responses = [];
   const entry = {
@@ -1706,18 +1706,17 @@ test('a transient ready catalog omission does not change permanent Chat ownershi
 
 test('daemon mounts safe v2 Sidebar client and still refuses any legacy client containing global permission writers', async () => {
   const { PrismDaemon } = await import('../sidecars/daemon/main.mjs');
-  const daemon = Object.create(PrismDaemon.prototype);
-  daemon.rootDir = ROOT_DIR;
+  const daemon = new PrismDaemon({ rootDir: ROOT_DIR, silent: true, enableAutoUpdateTimer: false, enableStorageGuardTimer: false, bundleCachePath: false });
   daemon._readCdpFileSig = () => null;
-  daemon.cdp = {
+  daemon._cdp = {
     buildInjectExpression: () => 'main',
     buildSidebarStudioExpression: (meta, client) => ({ meta, client }),
   };
   daemon.rebuildBundle();
   // Real repo v2 sidebar-client.js passes safety guard (client === undefined means load default v2 client)
   assert.equal(daemon._hasSafeV2SidebarClientFile(), true);
-  assert.equal(daemon.sidebarExpr.client, undefined);
-  assert.equal(daemon.sidebarExpr.meta.serviceReady, false);
+  assert.equal(daemon.channelOrchestrator.getChannelExpr('sidebar').client, undefined);
+  assert.equal(daemon.channelOrchestrator.getChannelExpr('sidebar').meta.serviceReady, false);
 
   // Daemon must hard-reject client files lacking v2 marker or calling legacy setPrefValues( (fall back to bridge-only client: '')
   const legacyDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-prism-legacy-sb-'));
@@ -1729,15 +1728,15 @@ test('daemon mounts safe v2 Sidebar client and still refuses any legacy client c
       'const SIDEBAR_STUDIO_CLIENT_V2 = "2.0.0"; host.setPrefValues({ global: 1 });',
       'utf8'
     );
-    daemon.rootDir = legacyDir;
+    daemon.channelOrchestrator.setRootDir(legacyDir);
     daemon.rebuildBundle();
     assert.equal(daemon._hasSafeV2SidebarClientFile(), false);
-    assert.equal(daemon.sidebarExpr.client, '');
+    assert.equal(daemon.channelOrchestrator.getChannelExpr('sidebar').client, '');
 
     fs.writeFileSync(path.join(sbDir, 'sidebar-client.js'), '// legacy v1 without marker', 'utf8');
     daemon.rebuildBundle();
     assert.equal(daemon._hasSafeV2SidebarClientFile(), false);
-    assert.equal(daemon.sidebarExpr.client, '');
+    assert.equal(daemon.channelOrchestrator.getChannelExpr('sidebar').client, '');
   } finally {
     fs.rmSync(legacyDir, { recursive: true, force: true });
   }
@@ -1745,16 +1744,16 @@ test('daemon mounts safe v2 Sidebar client and still refuses any legacy client c
 
 test('Sidebar daemon stop waits for initialization and disposes its service once', async () => {
   const { PrismDaemon } = await import('../sidecars/daemon/main.mjs');
-  const daemon = Object.create(PrismDaemon.prototype);
+  const daemon = new PrismDaemon({ rootDir: ROOT_DIR, silent: true, enableAutoUpdateTimer: false, enableStorageGuardTimer: false, bundleCachePath: false });
   daemon.detachAll = async () => {};
   daemon.releaseOwnership = () => {};
   let finish;
   let disposed = 0;
-  daemon._sidebarServicePromise = new Promise((resolve) => { finish = resolve; });
+  daemon.channelOrchestrator.services._sidebarServicePromise = new Promise((resolve) => { finish = resolve; });
   const stopped = daemon.stop();
   await new Promise(setImmediate);
-  daemon.sidebarService = { dispose: async () => { disposed++; } };
-  finish(daemon.sidebarService);
+  daemon.channelOrchestrator.services.sidebarService = { dispose: async () => { disposed++; } };
+  finish(daemon.channelOrchestrator.services.sidebarService);
   await stopped;
   assert.equal(disposed, 1);
   assert.equal(await daemon.ensureSidebarService(), null);
@@ -4328,7 +4327,10 @@ test('Wave 2+3 macOS parity: SidebarStudioService pickFolder passes AG_PRISM_PIC
   const calls = [];
   try {
     const svc = new SidebarStudioService({
-      dataDir: tmpDir,
+      configDir: tmpDir,
+      statePath: path.join(tmpDir, 'sidebar.json'),
+      sparkRoot: path.join(tmpDir, 'spark'),
+      knowledgeRoot: path.join(tmpDir, 'knowledge'),
       platform: 'darwin',
       execFile: async (bin, args, opts) => {
         calls.push({ bin, args, opts });

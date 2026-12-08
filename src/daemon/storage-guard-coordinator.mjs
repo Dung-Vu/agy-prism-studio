@@ -1,4 +1,4 @@
-// AGY Prism Studio storage guard coordinator (restore, archive, GoMemLimit, addons & uninstall, Tier 1)
+// AGY Prism Studio storage guard coordinator (restore, archive, GoMemLimit & uninstall, Tier 1)
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -24,7 +24,6 @@ import storageMessages from '../utils/service-messages-storage.cjs';
 
 const { resolveServiceLocale } = serviceLocale;
 const { getStorageMessage } = storageMessages;
-const isAddonsLabEnabled = (env = process.env) => Boolean(env && env.AGY_PRISM_STUDIO_ADDONS_LAB === '1');
 
 const require = createRequire(import.meta.url);
 
@@ -190,43 +189,6 @@ export async function handleGoMemLimitAction(action, rawInput = {}) {
   }
   const res = await getGoMemLimitStatus(testOpts);
   return { ...res, action: 'gomemlimit-status' };
-}
-
-export async function handleAddonsAction(upd, action, rawInput = {}) {
-  const envOverride = rawInput?._testOverrides?.env || process.env;
-  if (!isAddonsLabEnabled(envOverride)) {
-    return { ok: false, action, error: 'addons_lab_disabled' };
-  }
-  const registry = rawInput?._testOverrides?.addonRegistry || (await upd.ensureAddonRegistry?.()) || upd.addonRegistry;
-  if (!registry) {
-    return { ok: false, action, error: 'addon_registry_unavailable' };
-  }
-  if (action === 'addons-list') {
-    const res = registry.listAddons();
-    return { ...res, action, labEnabled: true };
-  }
-  if (action === 'addons-status') {
-    const targetId = rawInput?.id || rawInput?.addonId || '';
-    if (typeof targetId === 'string' && targetId.trim()) {
-      const res = registry.getAddonStatus(targetId.trim());
-      return { ...res, action, labEnabled: true };
-    }
-    const res = registry.listAddons();
-    return { ...res, action, labEnabled: true };
-  }
-  if (action === 'addons-install') {
-    const res = await registry.install({
-      manifestUrl: rawInput?.manifestUrl,
-      expectedManifestSha256: rawInput?.expectedManifestSha256 ?? null,
-      id: rawInput?.id || rawInput?.addonId || null,
-    });
-    return { ...res, action, labEnabled: true };
-  }
-  if (action === 'addons-remove') {
-    const res = registry.remove(rawInput?.id || rawInput?.addonId);
-    return { ...res, action, labEnabled: true };
-  }
-  return { ok: false, action, error: 'unknown_addons_action' };
 }
 
 export async function resolveStorageGuardLanguage(upd, targetEntry, cfg = null, _testOverrides = null) {

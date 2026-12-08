@@ -1468,8 +1468,8 @@ test('P0 cross-window profiles sync across SUGGESTER_BINDING (save-config & test
 
     const winA = makeMockEntry('winA', 101, 'frame-A');
     const winB = makeMockEntry('winB', 202, 'frame-B');
-    daemon.sessions.set(winA.entry.wsUrl, winA.entry);
-    daemon.sessions.set(winB.entry.wsUrl, winB.entry);
+    daemon.sessionRegistry.sessions.set(winA.entry.wsUrl, winA.entry);
+    daemon.sessionRegistry.sessions.set(winB.entry.wsUrl, winB.entry);
 
     // 1) SUGGESTER_BINDING save-config -> syncs applyConfig + reloadProfiles across all windows
     await daemon.handleBindingCall(winA.entry, {

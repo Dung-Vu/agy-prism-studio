@@ -21,6 +21,7 @@ import {
   extractSignificantTargetUrl,
   evaluateTargetInfoChange,
 } from '../sidecars/daemon/main.mjs';
+import { computeCoreEsmSignature } from '../src/daemon/update-storage-subsystem.mjs';
 import {
   SessionRegistry,
   ChannelOrchestrator,
@@ -114,40 +115,40 @@ function makeMinimalDaemon({
   injectExpr = '/* CH1_INJECT_546KB */',
   codeHash = 'hash-ch1',
 } = {}) {
-  const daemon = Object.create(PrismDaemon.prototype);
-  daemon.rootDir = rootDir;
-  daemon.running = true;
-  daemon.silent = true;
-  daemon.codeHash = codeHash;
-  daemon.injectExpr = injectExpr;
-  daemon.omniExpr = '';
-  daemon.sidebarExpr = '';
-  daemon.inlineDiffExpr = '';
-  daemon.wallpaperExpr = '';
-  daemon.suggesterExpr = '';
-  daemon.periodicPickerExpr = '';
-  daemon.mascotExpr = '';
-  daemon.homeStudioExpr = '';
-  daemon.rippleEngineExpr = '';
-  daemon.settingsExpr = '';
-  daemon.telemetryExpr = '';
-  daemon.effortSliderExpr = '';
-  daemon.workbenchEnhancerExpr = '';
-  daemon.contextMenuExpr = '';
-  daemon.sessions = new Map();
-  daemon.ignoredTargets = new Map();
-  daemon._configSeq = 0;
-  daemon._broadcastRunning = false;
-  daemon._broadcastPending = false;
-  daemon._broadcastWaiters = [];
-  daemon._configConvergenceDirty = false;
-  daemon._configFingerprintTracker = new ConfigFingerprintTracker();
-  daemon._reentrantTickStreak = 0;
-  daemon._lastTickFinishedAt = 0;
-  daemon._discoverTimer = null;
-  daemon._discoverTimerTargetAt = 0;
-  daemon._managedTimers = new Set();
-  daemon._cdpFileSig = daemon._readCdpFileSig();
+  const daemon = new PrismDaemon({
+    rootDir: ROOT_DIR,
+    silent: true,
+    enableAutoUpdateTimer: false,
+    enableStorageGuardTimer: false,
+    bundleCachePath: false,
+  });
+  if (rootDir !== ROOT_DIR) {
+    daemon._rootDir = rootDir;
+    daemon.channelOrchestrator.setRootDir(rootDir);
+    daemon.telemetrySubsystem.setRootDir(rootDir);
+    daemon.updateStorageSubsystem.setRootDir(rootDir);
+    daemon.relaunchGuard.setRootDir(rootDir);
+  }
+  daemon.daemonLoop.running = true;
+  daemon.channelOrchestrator.codeHash = codeHash;
+  daemon.channelOrchestrator.injectExpr = injectExpr;
+  for (const ch of cdp.CHANNEL_REGISTRY) {
+    daemon.channelOrchestrator.setChannelExpr(ch.id, '');
+  }
+  daemon.sessionRegistry.sessions = new Map();
+  daemon.sessionRegistry.ignoredTargets = new Map();
+  daemon.channelOrchestrator._configSeq = 0;
+  daemon.channelOrchestrator._broadcastRunning = false;
+  daemon.channelOrchestrator._broadcastPending = false;
+  daemon.channelOrchestrator._broadcastWaiters = [];
+  daemon.channelOrchestrator._configConvergenceDirty = false;
+  daemon.channelOrchestrator._configFingerprintTracker = new ConfigFingerprintTracker();
+  daemon.sessionRegistry._reentrantTickStreak = 0;
+  daemon.sessionRegistry._lastTickFinishedAt = 0;
+  daemon.sessionRegistry._discoverTimer = null;
+  daemon.sessionRegistry._discoverTimerTargetAt = 0;
+  daemon.sessionRegistry._managedTimers = new Set();
+  daemon.channelOrchestrator._cdpFileSig = daemon._readCdpFileSig();
   const effectiveCfg = cfg || {
     ...cdp.DEFAULT_CONFIG,
     omniModule: 'off',
@@ -163,7 +164,7 @@ function makeMinimalDaemon({
     workbenchEnhancer: 'off',
     contextMenu: false,
   };
-  daemon.cdp = {
+  daemon._cdp = {
     PLUGIN_VERSION: cdp.PLUGIN_VERSION,
     SETTING_BINDING: cdp.SETTING_BINDING,
     CHANNEL_REGISTRY: cdp.CHANNEL_REGISTRY,
@@ -184,7 +185,7 @@ function makeMinimalDaemon({
     shouldEnableEffortSlider: () => false,
     shouldEnableWorkbenchEnhancer: () => false,
     shouldEnableContextMenu: () => false,
-    buildConfigRefreshExpression: () => `/* CFG_SYNC ${JSON.stringify(daemon.cdp.readConfig())} */`,
+    buildConfigRefreshExpression: () => `/* CFG_SYNC ${JSON.stringify(daemon._cdp.readConfig())} */`,
   };
   daemon.rebuildBundle = () => {};
   daemon._hasInlineDiffClientFile = () => false;
@@ -206,7 +207,7 @@ test('FSM 1: Per-Window Entry FSM caps deferred AWAITING_DOM retries <= 3, halts
 
   const { entry } = makeMockEntry({
     evalHandler: async (expr) => {
-      if (expr === daemon.injectExpr) {
+      if (expr === daemon.channelOrchestrator.injectExpr) {
         ch1InjectCount += 1;
         return ch1Reply;
       }
@@ -281,14 +282,14 @@ test('FSM 2: Per-Channel circuit breaker trips to cooldown after 3 consecutive f
       homeLayout: 'default',
     },
   });
-  daemon.cdp.shouldEnableMascot = () => true;
+  daemon._cdp.shouldEnableMascot = () => true;
   daemon._hasMascotFile = () => true;
-  daemon.mascotExpr = '/* MASCOT_FAIL_EXPR */';
+  daemon.channelOrchestrator.setChannelExpr('mascot', '/* MASCOT_FAIL_EXPR */');
 
   let mascotEvalCount = 0;
   const { entry } = makeMockEntry({
     evalHandler: async (expr) => {
-      if (expr === daemon.mascotExpr) {
+      if (expr === daemon.channelOrchestrator.getChannelExpr('mascot')) {
         mascotEvalCount += 1;
         return { ok: false };
       }
@@ -302,7 +303,7 @@ test('FSM 2: Per-Channel circuit breaker trips to cooldown after 3 consecutive f
         hasRepoBridge: true,
         hasUsageBridge: true,
         hasMascot: false,
-        codeHash: daemon.codeHash,
+        codeHash: daemon.channelOrchestrator.codeHash,
       };
     },
   });
@@ -368,8 +369,8 @@ test('FSM 3: SHA-256 config fingerprint suppresses delayed self-write echoes (10
     fs.writeFileSync(cfgPath, JSON.stringify(initial, null, 2) + '\n', 'utf8');
 
     const daemon = makeMinimalDaemon({ rootDir: tmpDir, cfg: initial });
-    daemon.cdp.CONFIG_PATH = cfgPath;
-    daemon.cdp.readConfig = () => JSON.parse(fs.readFileSync(cfgPath, 'utf8'));
+    daemon._cdp.CONFIG_PATH = cfgPath;
+    daemon._cdp.readConfig = () => JSON.parse(fs.readFileSync(cfgPath, 'utf8'));
     let broadcastCalls = 0;
     daemon.broadcastConfigRefresh = async () => {
       broadcastCalls += 1;
@@ -380,7 +381,7 @@ test('FSM 3: SHA-256 config fingerprint suppresses delayed self-write echoes (10
     // 1) Internal updateConfigBatch writes disk config
     const ok = daemon.updateConfigBatch({ language: 'vi' });
     assert.equal(ok, true);
-    const seqAfterSelfWrite = daemon._configSeq;
+    const seqAfterSelfWrite = daemon.channelOrchestrator._configSeq;
 
     // 2) Simulate AV/slow-disk fs.watch echo arriving after 100ms and 3000ms (even with reordered keys of identical semantics)
     const diskObj = JSON.parse(fs.readFileSync(cfgPath, 'utf8'));
@@ -396,7 +397,7 @@ test('FSM 3: SHA-256 config fingerprint suppresses delayed self-write echoes (10
     const echo3000 = await daemon._handleWatchedConfigChange(cfgPath);
     assert.equal(echo3000.applied, false);
     assert.equal(broadcastCalls, 0, 'Self-write echo must never trigger broadcastConfigRefresh');
-    assert.equal(daemon._configSeq, seqAfterSelfWrite);
+    assert.equal(daemon.channelOrchestrator._configSeq, seqAfterSelfWrite);
 
     // 3) External edit arriving 0-50ms later: old 650ms wall-clock window would drop it; SHA-256 fingerprint reacts immediately
     const externalCfg = { ...diskObj, language: 'en' };
@@ -405,7 +406,7 @@ test('FSM 3: SHA-256 config fingerprint suppresses delayed self-write echoes (10
     const extRes = await daemon._handleWatchedConfigChange(cfgPath);
     assert.equal(extRes.applied, true);
     assert.equal(broadcastCalls, 1, 'Immediate external config write must NEVER be silently dropped');
-    assert.equal(daemon._configSeq, seqAfterSelfWrite + 1);
+    assert.equal(daemon.channelOrchestrator._configSeq, seqAfterSelfWrite + 1);
 
     // 4) Pure tracker normalization consistency check
     const tracker = new ConfigFingerprintTracker({ b: 2, a: 1 });
@@ -431,7 +432,7 @@ test('FSM 4: Target.targetInfoChanged ignores high-frequency hash/title jitter (
   });
   entry.healthyStreak = 5;
   entry.verifyDirty = false;
-  daemon.sessions.set(entry.wsUrl, entry);
+  daemon.sessionRegistry.sessions.set(entry.wsUrl, entry);
 
   // 30 consecutive pure #hash and title churn events: 0 dirty marks, 0 backoff resets, 0 immediate ticks
   for (let i = 0; i < 30; i += 1) {
@@ -495,7 +496,7 @@ test('FSM 4: Target.targetInfoChanged ignores high-frequency hash/title jitter (
 
   // Verify re-entrant tick exponential backoff coalescing prevents 40ms spin loops
   daemon.scheduleImmediateTick = PrismDaemon.prototype.scheduleImmediateTick;
-  daemon._lastTickFinishedAt = Date.now();
+  daemon.sessionRegistry._lastTickFinishedAt = Date.now();
   const d1 = daemon._computeCoalescedTickDelay(45);
   const d2 = daemon._computeCoalescedTickDelay(45);
   const d3 = daemon._computeCoalescedTickDelay(45);
@@ -518,8 +519,8 @@ test('FSM 5: broadcastConfigRefresh converges all windows cleanly without half-t
     homeLayout: 'default',
   };
   const daemon = makeMinimalDaemon({ cfg: liveCfg });
-  daemon.cdp.readConfig = () => ({ ...liveCfg });
-  daemon._configSeq = 1;
+  daemon._cdp.readConfig = () => ({ ...liveCfg });
+  daemon.channelOrchestrator._configSeq = 1;
 
   const seenLangsA = [];
   const seenLangsB = [];
@@ -552,8 +553,8 @@ test('FSM 5: broadcastConfigRefresh converges all windows cleanly without half-t
   });
   entryA.sidebarHostVerified = true;
   entryB.sidebarHostVerified = true;
-  daemon.sessions.set(entryA.wsUrl, entryA);
-  daemon.sessions.set(entryB.wsUrl, entryB);
+  daemon.sessionRegistry.sessions.set(entryA.wsUrl, entryA);
+  daemon.sessionRegistry.sessions.set(entryB.wsUrl, entryB);
 
   // Start broadcast round 1 (language='vi', seq=1), paused mid-flight on entryA
   const p1 = daemon.broadcastConfigRefresh();
@@ -563,7 +564,7 @@ test('FSM 5: broadcastConfigRefresh converges all windows cleanly without half-t
 
   // While round 1 is still in flight, switch language='en' (seq=2) and concurrently request round 2
   liveCfg = { ...liveCfg, language: 'en' };
-  daemon._configSeq = 2;
+  daemon.channelOrchestrator._configSeq = 2;
   const p2 = daemon.broadcastConfigRefresh();
 
   // Release entryA and wait for both rounds to converge
@@ -655,23 +656,13 @@ test('Security & Facade: isTrustedHostContext enforces fail-closed host boundari
   }
 });
 
-test('Hot-reload P0: _readCdpTreeSig detects src/**/*.cjs edits, clears src require.cache on reload, exports cdp.CONFIG_PATH, and widens needsHardReload', () => {
+test('Hot-reload P0: _readCdpTreeSig detects src/**/*.cjs edits, clears src require.cache on reload, and exports cdp.CONFIG_PATH', () => {
   // 1) cdp.CONFIG_PATH must be exported and match cdp.CONFIG_FILE
   assert.equal(typeof cdp.CONFIG_PATH, 'string');
   assert.ok(cdp.CONFIG_PATH.length > 0, 'cdp.CONFIG_PATH must be non-empty');
   assert.equal(cdp.CONFIG_PATH, cdp.CONFIG_FILE, 'cdp.CONFIG_PATH must match cdp.CONFIG_FILE');
 
-  // 2) repo-update-coordinator needsHardReload must match any file under src/
-  const repoUpdateSrc = fs.readFileSync(
-    path.join(ROOT_DIR, 'src', 'daemon', 'repo-update-coordinator.mjs'),
-    'utf8'
-  );
-  assert.ok(
-    repoUpdateSrc.includes('/^(?:sidecars\\/|src\\/|installer\\/|cdp\\.js$)/'),
-    'needsHardReload regex must cover entire src/ tree'
-  );
-
-  // 3) Isolated directory test: mutating src/utils/fs-safe.cjs changes _readCdpTreeSig and forces fresh CJS require
+  // 2) Isolated directory test: mutating src/utils/fs-safe.cjs changes _readCdpTreeSig and forces fresh CJS require
   const tmpDir = makeTempDir('prism-hotreload-tree-');
   try {
     fs.copyFileSync(path.join(ROOT_DIR, 'cdp.js'), path.join(tmpDir, 'cdp.js'));
@@ -693,8 +684,8 @@ test('Hot-reload P0: _readCdpTreeSig detects src/**/*.cjs edits, clears src requ
       bundleCachePath: false,
     });
     daemon.rebuildBundle();
-    const sigBefore = daemon._cdpFileSig;
-    const cdpRefBefore = daemon.cdp;
+    const sigBefore = daemon.channelOrchestrator._cdpFileSig;
+    const cdpRefBefore = daemon._cdp;
     const targetModPath = path.join(tmpDir, 'src', 'config', 'schema.cjs');
     const resolvedBefore = require.resolve(targetModPath);
     const modExportsBefore = require.cache[resolvedBefore]?.exports;
@@ -712,7 +703,7 @@ test('Hot-reload P0: _readCdpTreeSig detects src/**/*.cjs edits, clears src requ
     assert.notEqual(sigAfter, sigBefore, '_readCdpTreeSig must change when src/**/*.cjs is edited');
 
     daemon.rebuildBundle();
-    assert.notEqual(daemon.cdp, cdpRefBefore, 'rebuildBundle must reload cdp.js when src/**/*.cjs changes');
+    assert.notEqual(daemon._cdp, cdpRefBefore, 'rebuildBundle must reload cdp.js when src/**/*.cjs changes');
     const modExportsAfter = require.cache[resolvedBefore]?.exports;
     assert.ok(modExportsAfter, 'src/config/schema.cjs must be reloaded into require.cache');
     assert.notEqual(
@@ -742,11 +733,11 @@ test('Phase 4B True Microkernel: PrismDaemon composes 4 isolated subsystems (0 p
   assert.ok(daemon.rpcDispatcher instanceof RpcDispatcher, 'daemon.rpcDispatcher must be RpcDispatcher');
   assert.ok(daemon.daemonLoop instanceof DaemonLoop, 'daemon.daemonLoop must be DaemonLoop');
 
-  // 2) Encapsulated state ownership: each subsystem holds its own domain state without sharing a God Object prototype mixin
-  assert.equal(daemon.sessions, daemon.sessionRegistry.sessions);
-  assert.equal(daemon.updateService, daemon.updateStorageSubsystem.updateService);
-  assert.equal(daemon.addonRegistry, daemon.updateStorageSubsystem.addonRegistry);
-  assert.equal(daemon._quotaForceRefreshGuard, daemon.telemetrySubsystem._quotaForceRefreshGuard);
+  // 2) Encapsulated state ownership: each subsystem holds its own domain state without sharing a God Object prototype mixin or compat base
+  assert.ok(daemon.sessionRegistry.sessions instanceof Map);
+  assert.equal(daemon.updateStorageSubsystem.updateService, undefined);
+  assert.ok(daemon.updateStorageSubsystem._storageGuardStateFile);
+  assert.ok(daemon.telemetrySubsystem._quotaForceRefreshGuard);
   assert.equal(daemon.channelOrchestrator._channelStore.size, cdp.CHANNEL_REGISTRY.length);
   for (const ch of cdp.CHANNEL_REGISTRY) {
     assert.ok(
@@ -759,9 +750,9 @@ test('Phase 4B True Microkernel: PrismDaemon composes 4 isolated subsystems (0 p
   // 3) Table-driven channel expression slot isolation via ChannelOrchestrator
   const probeSample = '(() => { const targetHash = "p4bHash77"; return { ok: true }; })()';
   daemon.channelOrchestrator.setChannelExpr('periodicPicker', probeSample);
-  assert.equal(daemon.periodicPickerExpr, probeSample);
+  assert.equal(daemon.channelOrchestrator.getChannelExpr('periodicPicker'), probeSample);
   assert.equal(daemon.channelOrchestrator.getChannelExprHash('periodicPicker'), 'p4bHash77');
-  assert.equal(daemon.periodicPickerCodeHash, 'p4bHash77');
+  assert.equal(daemon.channelOrchestrator.getChannelHash('periodicPicker'), 'p4bHash77');
 
   // 4) Independent instances do not share mutable subsystem instances
   const daemon2 = new PrismDaemon({
@@ -775,7 +766,7 @@ test('Phase 4B True Microkernel: PrismDaemon composes 4 isolated subsystems (0 p
   assert.notEqual(daemon.channelOrchestrator, daemon2.channelOrchestrator);
   assert.notEqual(daemon.telemetrySubsystem, daemon2.telemetrySubsystem);
   assert.notEqual(daemon.updateStorageSubsystem, daemon2.updateStorageSubsystem);
-  assert.equal(daemon2.periodicPickerExpr, '');
+  assert.equal(daemon2.channelOrchestrator.getChannelExpr('periodicPicker'), '');
 });
 
 test('Phase 4D: all 15 channel builders wrap execution in structured try/catch error boundaries without throwing into host', () => {
@@ -1040,7 +1031,7 @@ test('Session heal: probe timeout backs off without closing live session until 3
   let injectCount = 0;
   const { entry } = makeMockEntry({
     evalHandler: async (expr) => {
-      if (expr === daemon.injectExpr) {
+      if (expr === daemon.channelOrchestrator.injectExpr) {
         injectCount += 1;
         return { status: 'ok' };
       }
@@ -1054,7 +1045,7 @@ test('Session heal: probe timeout backs off without closing live session until 3
         hasPrism: true,
         hasRepoBridge: true,
         hasUsageBridge: true,
-        codeHash: daemon.codeHash,
+        codeHash: daemon.channelOrchestrator.codeHash,
       };
     },
   });
@@ -1192,4 +1183,140 @@ test('Phase 4 Waves 1.3 & 1.4: request-mascot-stage RPC delivers WebGL2 mascot s
   // Compile-time :is() expansion: Ch1 wrapper has zero runtime :is() expansion loop
   const ch1Tpl = fs.readFileSync(path.join(ROOT_DIR, 'src', 'compiler', 'ch1-templates.cjs'), 'utf8');
   assert.equal(ch1Tpl.includes("includes(':is(')"), false, 'ch1-templates.cjs must not ship runtime :is() parser');
+});
+
+test('Disk upgrade daemon auto-restart: channel-set drift, external disk ESM drift, spawn failure, --once & unsafe entrypoint bounds', async () => {
+  const workDir = makeTempDir('prism-disk-drift-');
+  const pluginDir = path.join(workDir, 'plugin');
+  fs.mkdirSync(path.join(pluginDir, 'sidecars', 'daemon'), { recursive: true });
+  fs.mkdirSync(path.join(pluginDir, 'src', 'daemon'), { recursive: true });
+  fs.writeFileSync(path.join(pluginDir, 'sidecars', 'daemon', 'main.mjs'), '// stub entry\n', 'utf8');
+  fs.writeFileSync(path.join(pluginDir, 'src', 'daemon', 'loop.mjs'), 'export const rev = 1;\n', 'utf8');
+  fs.writeFileSync(path.join(pluginDir, 'package.json'), JSON.stringify({ name: 'agy-prism-studio', version: '1.0.9-beta.2' }) + '\n', 'utf8');
+
+  const writeCdpStub = (ver, channelIds) => {
+    const reg = channelIds.map((id) => ({ id, channel: id, label: id, isEnabled: () => false, build: () => '' }));
+    fs.writeFileSync(
+      path.join(pluginDir, 'cdp.js'),
+      `module.exports = {
+        PLUGIN_VERSION: ${JSON.stringify(ver)},
+        CONFIG_FILE: ${JSON.stringify(path.join(pluginDir, 'config.json'))},
+        CONFIG_PATH: ${JSON.stringify(path.join(pluginDir, 'config.json'))},
+        DEFAULT_CONFIG: {},
+        CHANNEL_REGISTRY: ${JSON.stringify(reg)}.map((c) => ({ ...c, isEnabled: () => false, build: () => '' })),
+        readConfig: () => ({}),
+        validateConfigEntry: () => true,
+        buildInjectExpression: () => '(()=>{})()',
+        buildConfigRefreshExpression: () => '(()=>({refreshed:true}))()',
+      };\n`,
+      'utf8'
+    );
+  };
+  writeCdpStub('1.0.9-beta.2', ['main', 'homeStudio', 'telemetry']);
+
+  try {
+    // 1) CHANNEL_REGISTRY channel-set drift via rebuildBundle -> handleCdpReloaded auto-triggers restart
+    const chEvents = [];
+    const chDone = new Promise((resolve) => {
+      const daemonCh = new PrismDaemon({
+        rootDir: pluginDir,
+        silent: true,
+        enableStorageGuardTimer: false,
+        _testRestartHooks: {
+          allowInTest: true,
+          delayMs: 5,
+          argv: [process.execPath, path.join(pluginDir, 'sidecars', 'daemon', 'main.mjs')],
+          execArgv: [],
+          stop: async () => { chEvents.push('stop'); },
+          spawn: () => { chEvents.push('spawn'); return { on() {}, unref() {} }; },
+          exit: (c) => { chEvents.push(`exit:${c}`); resolve(); },
+        },
+      });
+      writeCdpStub('1.0.9-beta.2', ['main', 'homeStudio', 'telemetry', 'extraChannel']);
+      daemonCh.rebuildBundle({ forceReloadCdp: true });
+    });
+    await chDone;
+    assert.deepEqual(chEvents, ['stop', 'spawn', 'exit:0']);
+
+    // 2) External disk ESM overwrite -> restart after computeCoreEsmSignature changes & stabilizes
+    const sigBefore = computeCoreEsmSignature(pluginDir);
+    assert.equal(sigBefore.length, 24);
+    const driftEvents = [];
+    const driftDone = new Promise((resolve) => {
+      const daemonDrift = new PrismDaemon({
+        rootDir: pluginDir,
+        silent: true,
+        enableStorageGuardTimer: false,
+        _testRestartHooks: {
+          allowInTest: true,
+          delayMs: 5,
+          driftConfirmMs: 20,
+          argv: [process.execPath, path.join(pluginDir, 'sidecars', 'daemon', 'main.mjs')],
+          execArgv: [],
+          stop: async () => { driftEvents.push('stop'); },
+          spawn: () => { driftEvents.push('spawn'); return { on() {}, unref() {} }; },
+          exit: (c) => { driftEvents.push(`exit:${c}`); resolve(); },
+        },
+      });
+      fs.writeFileSync(path.join(pluginDir, 'src', 'daemon', 'loop.mjs'), 'export const rev = 999;\n', 'utf8');
+      assert.notEqual(computeCoreEsmSignature(pluginDir), sigBefore);
+      const chk = daemonDrift.checkCoreRuntimeDrift({ force: true });
+      assert.equal(chk.drifted, true);
+      assert.equal(chk.reason, 'core-esm-drift');
+      assert.equal(chk.confirming, true);
+    });
+    await driftDone;
+    assert.deepEqual(driftEvents, ['stop', 'spawn', 'exit:0']);
+
+    // 3) Spawn failure calls exit(1); --once and outside-root entrypoints are skipped safely
+    let errExitCode = null;
+    const errDone = new Promise((resolve) => {
+      const daemonErr = new PrismDaemon({
+        rootDir: pluginDir,
+        silent: true,
+        enableStorageGuardTimer: false,
+        _testRestartHooks: {
+          allowInTest: true,
+          delayMs: 5,
+          argv: [process.execPath, path.join(pluginDir, 'sidecars', 'daemon', 'main.mjs')],
+          execArgv: [],
+          stop: async () => {},
+          spawn: () => { throw new Error('EACCES'); },
+          exit: (c) => { errExitCode = c; resolve(); },
+        },
+      });
+      daemonErr.scheduleDaemonRestart({ reason: 'spawn-fail-test' });
+    });
+    await errDone;
+    assert.equal(errExitCode, 1);
+
+    const daemonOnce = new PrismDaemon({
+      rootDir: pluginDir,
+      silent: true,
+      enableStorageGuardTimer: false,
+      _testRestartHooks: {
+        allowInTest: true,
+        argv: [process.execPath, path.join(pluginDir, 'sidecars', 'daemon', 'main.mjs'), '--once'],
+      },
+    });
+    assert.equal(daemonOnce.scheduleDaemonRestart({ reason: 'once-test' }).skipped, 'once_mode');
+
+    const outsideEntry = path.join(workDir, 'evil-entry.mjs');
+    fs.writeFileSync(outsideEntry, '// outside\n', 'utf8');
+    const daemonUnsafe = new PrismDaemon({
+      rootDir: pluginDir,
+      silent: true,
+      enableStorageGuardTimer: false,
+      _testRestartHooks: {
+        allowInTest: true,
+        argv: [process.execPath, outsideEntry],
+      },
+    });
+    assert.equal(daemonUnsafe.scheduleDaemonRestart({ reason: 'outside-test' }).skipped, 'unsafe_entrypoint');
+
+    const subSrc = fs.readFileSync(path.join(ROOT_DIR, 'src', 'daemon', 'update-storage-subsystem.mjs'), 'utf8');
+    assert.equal(/taskkill|Stop-Process|SIGKILL/i.test(subSrc), false);
+  } finally {
+    fs.rmSync(workDir, { recursive: true, force: true });
+  }
 });

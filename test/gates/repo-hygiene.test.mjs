@@ -111,7 +111,7 @@ function listTrackedRootFiles() {
   }
 }
 
-test('Phase 1 directory hygiene: core docs live in root/docs/, Windows bat scripts in scripts/win/, and root stays within allowlist', () => {
+test('Phase 1 directory hygiene: core docs live in root/docs/, legacy bat scripts stay removed, and root stays within allowlist', () => {
   // 1) Canonical files exist at their expected destinations
   for (const rel of [
     'AGENTS.md',
@@ -119,9 +119,6 @@ test('Phase 1 directory hygiene: core docs live in root/docs/, Windows bat scrip
     'CHANGELOG.md',
     'LICENSE',
     'docs/host-compat/matrix.md',
-    'scripts/win/inject.bat',
-    'scripts/win/watch.bat',
-    'scripts/win/remove.bat',
     'scripts/run-tests.mjs',
     'scripts/bump-version.mjs',
     'test/helpers/mini-dom.mjs',
@@ -154,13 +151,17 @@ test('Phase 1 directory hygiene: core docs live in root/docs/, Windows bat scrip
     `Unexpected root file(s) outside allowlist (place docs in docs/, governance in .github/, scripts in scripts/): ${unexpected.join(', ')}`
   );
 
-  // 4) Windows helper .bat scripts resolve repo root two levels up from scripts/win/
-  const injectBat = fs.readFileSync(path.join(ROOT, 'scripts', 'win', 'inject.bat'), 'utf8');
-  const watchBat = fs.readFileSync(path.join(ROOT, 'scripts', 'win', 'watch.bat'), 'utf8');
-  const removeBat = fs.readFileSync(path.join(ROOT, 'scripts', 'win', 'remove.bat'), 'utf8');
-  assert.ok(injectBat.includes('..\\..\\inject.js'), 'scripts/win/inject.bat must resolve ../../inject.js');
-  assert.ok(watchBat.includes('..\\..\\inject.js'), 'scripts/win/watch.bat must resolve ../../inject.js');
-  assert.ok(removeBat.includes('..\\..\\remove.js'), 'scripts/win/remove.bat must resolve ../../remove.js');
+  // 4) Removed legacy Windows .bat scripts, addon-registry, compat mixin, font-customizer, and updater must stay absent
+  for (const retired of [
+    'scripts/win',
+    'sidecars/daemon/addon-registry.mjs',
+    'sidecars/daemon/update-service.mjs',
+    'src/daemon/daemon-compat-props.mjs',
+    'src/daemon/repo-update-coordinator.mjs',
+    'src/runtime/font-customizer.js',
+  ]) {
+    assert.equal(fs.existsSync(path.join(ROOT, retired)), false, `Retired artifact must stay absent: ${retired}`);
+  }
 });
 
 test('Phase 1 documentation relative links and image assets resolve to real files on disk', () => {

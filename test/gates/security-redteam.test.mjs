@@ -124,7 +124,7 @@ test('Law 7b: Host SQLite database physical isolation (never open state.vscdb or
   assert.deepEqual(violations, [], `Host database isolation violations:\n${violations.join('\n')}`);
 });
 
-test('Law 7c: Repo-wide AV redline gate (including vendor/, src/, installer/ and scripts/win/) locked to strict 0 debt', () => {
+test('Law 7c: Repo-wide AV redline gate (including vendor/, src/ and installer/) locked to strict 0 debt', () => {
   // Permanently locked to 0 across the entire repository (Phase 1A zero-AV clearance).
   const RULES = [
     {

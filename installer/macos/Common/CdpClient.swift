@@ -578,16 +578,14 @@ enum CdpHelper {
         ("mascot", "crab", "crab,minis,quad,quad-minis,dual,off"), ("logoInk", "accent", "accent,foreground"),
         ("sidebar", "on", "O"), ("sidebarNavFold", "off", "off,on"), ("projectPartitions", "off", "O"),
         ("scrollBottomMotion", "smooth", "smooth,instant"), ("accentTone", "follow", "follow,cobalt,iris,amber,mono"),
-        ("cornerStyle", "balanced", "sharp,balanced,soft"), ("chatFont", "default", "default,system-sans,noto-sans,inter,custom"),
-        ("codeFont", "default", "default,jetbrains,cascadia,sfmono,custom"), ("ambientIntensity", "100", "0,35,70,100"),
+        ("cornerStyle", "balanced", "sharp,balanced,soft"), ("ambientIntensity", "100", "0,35,70,100"),
         ("darkAura", "balanced", "subtle,balanced,vivid"),
         ("omniModule", "on", "O"), ("linkTarget", "builtin", "builtin,external"),
         ("sidebarStudio", "off", "O"),
-        ("autoUpdate", "off", "O"), ("updateChannel", "stable", "stable,beta"),
     ]
     private static let boolSchemaDefaultTrueKeys = ["homeRipple", "homeGlow", "composerRestyle", "sidebarRestyle", "smoothCaret", "contextMenu"]
     private static let boolSchemaDefaultFalseKeys = ["ignoreReducedMotion", "sidebarCompact", "codeLigatures", "autoArchiveOnExit"]
-    private static let stringSchemaKeys = ["chatFontCustom", "codeFontCustom"]
+    private static let stringSchemaKeys: [String] = []
 
     private static func expandEnumSpec(_ spec: String) -> JsonValue {
         let items: [String]
@@ -673,20 +671,6 @@ enum CdpHelper {
         }
     }
 
-    private static func sanitizeCustomFont(_ value: JsonValue) -> String {
-        guard let raw = value.stringValue else { return "" }
-        var out = ""
-        var u16 = 0
-        for sc in raw.unicodeScalars {
-            if sc == "\0" || sc == "\r" || sc == "\n" { continue }
-            let cost = sc.utf16.count
-            if u16 + cost > 160 { break }
-            out.unicodeScalars.append(sc)
-            u16 += cost
-        }
-        return out
-    }
-
     private static func toBoolOnOff(_ val: JsonValue?) -> Bool {
         guard let v = val else { return true }
         if case .bool(let b) = v { return b }
@@ -740,7 +724,7 @@ enum CdpHelper {
         }
         for k in strictOnBoolKeys { if let v = out[k], (v.boolValue != nil || v.stringValue != nil) { out[k] = .bool(toStrictOnBool(v)) } }
         for k in notOffBoolKeys { if let v = out[k], (v.boolValue != nil || v.stringValue != nil) { out[k] = .bool(toBoolOnOff(v)) } }
-        for k in ["telemetryModule", "effortSliderModule", "effortMemory", "omniModule", "sidebarStudio", "autoUpdate", "sidebarNavFold", "projectPartitions", "inlineDiffModule", "wallpaperModule", "suggesterModule"] {
+        for k in ["telemetryModule", "effortSliderModule", "effortMemory", "omniModule", "sidebarStudio", "sidebarNavFold", "projectPartitions", "inlineDiffModule", "wallpaperModule", "suggesterModule"] {
             if let v = out[k], case .bool(let b) = v { out[k] = .string(b ? "on" : "off") }
         }
         if out["palette"]?.stringValue == "claude" { out["palette"] = .string("warm") }
@@ -753,8 +737,6 @@ enum CdpHelper {
         } else if let ms = out["mascot"]?.stringValue, let normMascot = normalizeMascotConfigValue(ms) {
             out["mascot"] = .string(normMascot)
         }
-        if let cf = out["chatFontCustom"] { out["chatFontCustom"] = .string(sanitizeCustomFont(cf)) }
-        if let kf = out["codeFontCustom"] { out["codeFontCustom"] = .string(sanitizeCustomFont(kf)) }
         if let pv = out["pollIntervalMs"], let iv = extractSchemaInteger(pv) { out["pollIntervalMs"] = .int(iv) }
         return out
     }
@@ -1965,7 +1947,7 @@ enum CdpHelper {
             "if(off(e?.periodicModelPicker))T(()=>{P('PeriodicStub')?.destroy?.();P('PeriodicPicker')?.destroy?.();ra('data-ag-prism-periodic-picker,data-ag-pp-open,data-ag-pp-holding');rm('#ag-prism-periodic-stub-css,#ag-prism-periodic-picker-css,#ag-prism-periodic-picker-root,.ag-pp-hold-ring,.ag-pp-mini-keycap');dw('PeriodicStub,PeriodicStubFactory,PeriodicPicker,PeriodicPickerFactory,Keyboard3D,PeriodicKeyboard3D,OledScreen,GrainAssets','__agPrism');dw('PendingOpen,FullLoaded,StubHash,AudioFx,ModelCatalog,HostBridge,OrchLiveBadge,MockHost,BentoUi,PbrGrainAssets,OledScreen,Keyboard3D,Keyboard3DMath,Keyboard3DChassis,Keyboard3DTextures,PickerDeck,2dStyle,2dView,2dPicker','__agPeriodic');dw('__prismPickerMode');});\n" +
             "T(()=>P('ProjectPartitions')?.[e?.projectPartitions==='on'||e?.projectPartitions===true?'sync':'destroy']?.(e));\n" +
             "if(de){de.setAttribute('data-ag-prism-sidebar-studio',e&&e.sidebarStudio==='on'?'on':'off');}\n" +
-            "T(()=>{const pm=e&&e.performanceMode,bus=P('DomBus')||w.__agDomBus||G.__agDomBus;if(bus?.applyPerformanceMode)bus.applyPerformanceMode(pm,D,w);else if(de&&pm)de.setAttribute('data-ag-cs-perf-mode',pm==='eco'?'performance':pm==='auto'?'balanced':pm);P('ApplyIgnoreReducedMotion')?.(!!e?.ignoreReducedMotion);P('FontCustomizer')?.applyCustomFonts?.(e,D);});\n" +
+            "T(()=>{const pm=e&&e.performanceMode,bus=P('DomBus')||w.__agDomBus||G.__agDomBus;if(bus?.applyPerformanceMode)bus.applyPerformanceMode(pm,D,w);else if(de&&pm)de.setAttribute('data-ag-cs-perf-mode',pm==='eco'?'performance':pm==='auto'?'balanced':pm);P('ApplyIgnoreReducedMotion')?.(!!e?.ignoreReducedMotion);});\n" +
             "return{ok:true,refreshed:true,state:liveState};})()")
         return sb
     }

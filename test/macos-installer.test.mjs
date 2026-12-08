@@ -403,7 +403,7 @@ test('macOS Swift installer & LaunchAgent contracts enforce KeepAlive <true/>, n
   const reconcileMatch = cdpSwift.match(/static func reconcileConfigAliases\([\s\S]*?\n    \}/);
   assert.ok(reconcileMatch, 'macOS CdpClient must define reconcileConfigAliases');
   const reconcileBlock = reconcileMatch[0];
-  for (const key of ['telemetryModule', 'effortSliderModule', 'omniModule', 'sidebarStudio', 'autoUpdate']) {
+  for (const key of ['telemetryModule', 'effortSliderModule', 'omniModule', 'sidebarStudio']) {
     assert.ok(reconcileBlock.includes(`"${key}"`), `Swift reconcileConfigAliases must normalize boolean ${key} -> on/off`);
   }
   assert.ok(reconcileBlock.includes('out["palette"]?.stringValue == "claude"') && reconcileBlock.includes('.string("warm")'));

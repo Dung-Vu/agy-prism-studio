@@ -2291,7 +2291,7 @@ test('PR #17 Home Studio Quotas: fallback resilience, telemetry-off veto, no dou
           },
           dispose() {},
         };
-        daemon._lazyStore = new MetricsStore(fakeClient, { dataDir: tmpDataDir });
+        daemon.telemetrySubsystem._lazyStore = new MetricsStore(fakeClient, { dataDir: tmpDataDir });
         const collector = await daemon.ensureMetricsCollector();
 
         // selectLatest: false + quotaRefresh: true skips GetAllCascadeTrajectories and sends forceRefresh:true
@@ -2309,7 +2309,7 @@ test('PR #17 Home Studio Quotas: fallback resilience, telemetry-off veto, no dou
           rpcCalls.some(([m]) => m === 'GetAllCascadeTrajectories'),
           'Default ensureMetricsCollector call must preserve selectLatest:true'
         );
-        daemon._lazyStore.dispose();
+        daemon.telemetrySubsystem._lazyStore.dispose();
       } finally {
         fs.rmSync(tmpDataDir, { recursive: true, force: true });
       }

@@ -90,7 +90,6 @@ const LEGACY_SIZE_RATCHET = Object.freeze({
   'installer/watcher/Program.cs': { maxLines: 1843, maxBytes: 99905 },
   'ripple-core.js': { maxLines: 2540, maxBytes: 110141 },
   'settings-panel.js': { maxLines: 3709, maxBytes: 187138 },
-  'sidecars/daemon/addon-registry.mjs': { maxLines: 1247, maxBytes: 44160 },
   'sidecars/daemon/conversation-archive.mjs': { maxLines: 3618, maxBytes: 139431 },
   'stream-choreography.js': { maxLines: 1775, maxBytes: 67500 },
   'style.css': { maxLines: 860, maxBytes: 209554 },

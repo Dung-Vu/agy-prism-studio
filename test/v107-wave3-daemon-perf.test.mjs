@@ -14,11 +14,6 @@ import {
   discoverActivePort,
   isPluginEnabledInHostConfig,
 } from '../sidecars/daemon/main.mjs';
-import {
-  UpdateService,
-  LATEST_RELEASE_API,
-  RELEASES_LIST_API,
-} from '../sidecars/daemon/update-service.mjs';
 import { discoverLocalConversations } from '../vendor/pulse-dashboard/sidecars/panel/local-conversations.mjs';
 import {
   scanConversationStorage,
@@ -114,7 +109,7 @@ test('Wave3 P1-4b: readConfig mtimeMs:size cache, shallow-copy isolation, writeC
 
     // PrismDaemon.updateConfigBatch also invalidates cdp config cache immediately
     const daemon = new PrismDaemon({ rootDir: snap.pluginDir, silent: true, enableAutoUpdateTimer: false });
-    daemon.cdp = cdp;
+    daemon._cdp = cdp;
     assert.equal(daemon.updateConfigBatch({ palette: 'warm' }), true);
     const c5 = cdp.readConfig();
     assert.equal(c5.palette, 'warm', 'updateConfigBatch must invalidate cdp readConfig cache');
@@ -156,9 +151,9 @@ test('Wave3 P1-4a: _hasSafeV2SidebarClientFile skips disk when sidebarStudio=off
     };
 
     let readConfigCalls = 0;
-    const origReadConfig = daemon.cdp.readConfig;
-    daemon.cdp = {
-      ...daemon.cdp,
+    const origReadConfig = daemon._cdp.readConfig;
+    daemon._cdp = {
+      ...daemon._cdp,
       readConfig() {
         readConfigCalls += 1;
         return origReadConfig();
@@ -193,7 +188,7 @@ test('Wave3 P1-4a: _hasSafeV2SidebarClientFile skips disk when sidebarStudio=off
       lastVerifyAt: 0,
       healthyStreak: 0,
       verifyDirty: true,
-      lastVerifiedCodeHash: daemon.codeHash,
+      lastVerifiedCodeHash: daemon.channelOrchestrator.codeHash,
       session: {
         closed: false,
         async send() { return {}; },
@@ -202,7 +197,7 @@ test('Wave3 P1-4a: _hasSafeV2SidebarClientFile skips disk when sidebarStudio=off
             ready: true,
             isHostDom: true,
             href: 'vscode-file://vscode-app/workbench.html',
-            prismAttr: daemon.cdp.PLUGIN_VERSION,
+            prismAttr: daemon._cdp.PLUGIN_VERSION,
             hasPrism: true,
             hasRepoBridge: true,
             hasThoughtBridge: true,
@@ -217,7 +212,7 @@ test('Wave3 P1-4a: _hasSafeV2SidebarClientFile skips disk when sidebarStudio=off
             hasHostI18n: true,
             hasThought: false,
             hasThoughtSettingsUi: false,
-            codeHash: daemon.codeHash,
+            codeHash: daemon.channelOrchestrator.codeHash,
             hasLegacyCss: false,
             needsDashboardSync: false,
           };
@@ -530,8 +525,8 @@ test('Wave3 P1-5, P1-6c & P2-5: file caches, logBytes counter, tick() /json/list
 
     let pidReads = 0;
     let logStats = 0;
-    const pidResolved = path.resolve(daemon.pidFile);
-    const logResolved = path.resolve(daemon.logFile);
+    const pidResolved = path.resolve(daemon.pidLock.pidFile);
+    const logResolved = path.resolve(daemon.logger.logFile);
     fs.readFileSync = function spyOwnerRead(p, ...rest) {
       if (typeof p === 'string' && path.resolve(p) === pidResolved) pidReads += 1;
       return origReadFileSync.call(this, p, ...rest);
@@ -548,7 +543,7 @@ test('Wave3 P1-5, P1-6c & P2-5: file caches, logBytes counter, tick() /json/list
       assert.equal(pidReads, 1, 'isCurrentOwner must cache by mtimeMs:size');
 
       // Overwrite pidFile with another token -> immediately detects supersede
-      fs.writeFileSync(daemon.pidFile, JSON.stringify({ pid: 999999, token: 'other-daemon-token-xxxx' }), 'utf8');
+      fs.writeFileSync(daemon.pidLock.pidFile, JSON.stringify({ pid: 999999, token: 'other-daemon-token-xxxx' }), 'utf8');
       assert.equal(daemon.isCurrentOwner(), false);
       assert.equal(pidReads, 2);
 
@@ -557,13 +552,13 @@ test('Wave3 P1-5, P1-6c & P2-5: file caches, logBytes counter, tick() /json/list
       daemon.log('line-2');
       daemon.log('line-3');
       assert.equal(logStats, 1, 'log() must only statSync once on initialization');
-      assert.ok(daemon._logBytes > 0);
+      assert.ok(daemon.logger._logBytes > 0);
 
-      daemon._logBytes = 513 * 1024;
+      daemon.logger._logBytes = 513 * 1024;
       daemon.log('after-rotate');
       assert.equal(logStats, 1, 'log() rotation must not invoke statSync');
-      assert.ok(daemon._logBytes < 1024, 'logBytes must reset after truncation rotation');
-      assert.ok(origReadFileSync(daemon.logFile, 'utf8').includes('after-rotate'));
+      assert.ok(daemon.logger._logBytes < 1024, 'logBytes must reset after truncation rotation');
+      assert.ok(origReadFileSync(daemon.logger.logFile, 'utf8').includes('after-rotate'));
     } finally {
       fs.readFileSync = origReadFileSync;
       fs.statSync = origStatSync;
@@ -571,7 +566,7 @@ test('Wave3 P1-5, P1-6c & P2-5: file caches, logBytes counter, tick() /json/list
 
     // 3) P1-5b: Persistent tick() throttles /json/list when browserSession is subscribed, but manual tick (timer==null) always polls
     daemon.claimOwnership();
-    daemon.running = true;
+    daemon.daemonLoop.running = true;
     let listPagesCalls = 0;
     const mockPageUrl = 'ws://127.0.0.1:19222/page/main';
     const mockSession = {
@@ -580,7 +575,7 @@ test('Wave3 P1-5, P1-6c & P2-5: file caches, logBytes counter, tick() /json/list
       async evaluate() { return { ready: true, isHostDom: true }; },
       close() { this.closed = true; },
     };
-    daemon.sessions.set(mockPageUrl, {
+    daemon.sessionRegistry.sessions.set(mockPageUrl, {
       wsUrl: mockPageUrl,
       pageId: 'p1',
       url: 'vscode-file://vscode-app/workbench.html',
@@ -589,17 +584,17 @@ test('Wave3 P1-5, P1-6c & P2-5: file caches, logBytes counter, tick() /json/list
       lastVerifyAt: Date.now(),
       healthyStreak: 3,
       verifyDirty: false,
-      lastVerifiedCodeHash: daemon.codeHash || 'h',
+      lastVerifiedCodeHash: daemon.channelOrchestrator.codeHash || 'h',
       contextFrames: new Map([[1, { frameId: 'F1', isDefault: true, type: 'default' }]]),
       mainFrameId: 'F1',
       thoughtScriptId: null,
       thoughtMounted: false,
       _opChain: Promise.resolve(),
     });
-    daemon.codeHash = 'h';
-    daemon.injectExpr = 'void 0';
-    daemon.cdp = {
-      ...daemon.cdp,
+    daemon.channelOrchestrator.codeHash = 'h';
+    daemon.channelOrchestrator.injectExpr = 'void 0';
+    daemon._cdp = {
+      ...daemon._cdp,
       async listPages() {
         listPagesCalls += 1;
         return [
@@ -613,56 +608,56 @@ test('Wave3 P1-5, P1-6c & P2-5: file caches, logBytes counter, tick() /json/list
         ];
       },
     };
-    daemon.browserSession = { closed: false, close() { this.closed = true; } };
-    daemon.browserPort = 19222;
-    daemon._browserDiscoverySubscribed = true;
+    daemon.sessionRegistry.browserSession = { closed: false, close() { this.closed = true; } };
+    daemon.sessionRegistry.browserPort = 19222;
+    daemon.sessionRegistry._browserDiscoverySubscribed = true;
 
     // Manual tick (timer == null): ALWAYS polls listPages
-    daemon.timer = null;
+    daemon.daemonLoop.timer = null;
     await daemon.tick();
     await daemon.tick();
     assert.equal(listPagesCalls, 2, 'Manual tick() with timer==null must always call listPages');
 
     // Persistent mode (timer != null): throttles /json/list within fallback window
-    daemon.timer = setInterval(() => {}, 60000);
-    daemon.timer.unref?.();
+    daemon.daemonLoop.timer = setInterval(() => {}, 60000);
+    daemon.daemonLoop.timer.unref?.();
     const skippedRes = await daemon.tick();
     assert.equal(skippedRes.skippedListPoll, true);
     assert.equal(listPagesCalls, 2, 'Persistent idle tick() must skip /json/list HTTP poll when Target push is active');
 
     // Target event push forces immediate /json/list on next tick
-    daemon._forceListPagesNextTick = true;
+    daemon.sessionRegistry._forceListPagesNextTick = true;
     await daemon.tick();
     assert.equal(listPagesCalls, 3, 'Target push must trigger immediate listPages on next tick');
 
     // Expired fallback window triggers /json/list again
-    daemon._lastListPagesAt = Date.now() - 15000;
+    daemon.sessionRegistry._lastListPagesAt = Date.now() - 15000;
     await daemon.tick();
     assert.equal(listPagesCalls, 4, 'Expired fallback interval must poll listPages');
 
     // 4) P1-6c: Shortcut sync backs off to 45 min when all alreadySet + active CDP port, and resets when port disappears
     let syncCount = 0;
-    daemon._relaunchHooks = {
+    daemon.relaunchGuard._relaunchHooks = {
       syncShortcuts: () => {
         syncCount += 1;
         return { supported: true, scanned: 2, matched: 2, patched: [], alreadySet: ['a.lnk', 'b.lnk'], skipped: [] };
       },
     };
-    daemon._lastShortcutCheckAt = 0;
-    daemon._shortcutAllClean = false;
-    daemon._hasActiveCdpPort = true;
+    daemon.relaunchGuard._lastShortcutCheckAt = 0;
+    daemon.relaunchGuard._shortcutAllClean = false;
+    daemon.relaunchGuard._hasActiveCdpPort = true;
 
     daemon._maybeSyncShortcuts(false);
     assert.equal(syncCount, 1);
-    assert.equal(daemon._shortcutAllClean, true);
+    assert.equal(daemon.relaunchGuard._shortcutAllClean, true);
 
     // Simulate 10 minutes elapsed (> 1s base interval, < 45m backoff) while CDP port is active -> stays backed off
-    daemon._lastShortcutCheckAt = Date.now() - 10 * 60 * 1000;
+    daemon.relaunchGuard._lastShortcutCheckAt = Date.now() - 10 * 60 * 1000;
     daemon._maybeSyncShortcuts(false);
     assert.equal(syncCount, 1, 'Clean shortcuts + active CDP port must back off for 30~60 minutes');
 
     // Simulate active CDP port lost -> immediately resumes normal interval
-    daemon._hasActiveCdpPort = false;
+    daemon.relaunchGuard._hasActiveCdpPort = false;
     daemon._maybeSyncShortcuts(false);
     assert.equal(syncCount, 2, 'Losing active CDP port must restore normal shortcut check interval');
 
@@ -682,7 +677,7 @@ test('Wave3 P1-5, P1-6c & P2-5: file caches, logBytes counter, tick() /json/list
       enableAutoUpdateTimer: false,
     });
     fs.writeFileSync(
-      pidDaemon.pidFile,
+      pidDaemon.pidLock.pidFile,
       JSON.stringify({ pid: dummyChild.pid, token: 'prev', startedAt: Date.now() }),
       'utf8'
     );
@@ -857,18 +852,15 @@ test('Audit P0-1, P1-4c & P1-5b: inject.js equal-length config write invalidates
       .filter((n) => n.startsWith('.config.json.') && n.endsWith('.tmp'));
     assert.deepEqual(strayConfigTmps, [], 'Atomic writeConfig must leave zero temporary config files');
 
-    // 2) P1-5b: reconcileConfigAliases aligns boolean autoUpdate & module toggles to 'on'/'off'
-    assert.equal(cdp.reconcileConfigAliases({ autoUpdate: true }).autoUpdate, 'on');
-    assert.equal(cdp.reconcileConfigAliases({ autoUpdate: false }).autoUpdate, 'off');
-    assert.equal(cdp.reconcileConfigAliases({ autoUpdate: 'on' }).autoUpdate, 'on');
-    assert.equal(cdp.reconcileConfigAliases({ autoUpdate: 'off' }).autoUpdate, 'off');
+    // 2) P1-5b: reconcileConfigAliases aligns boolean module toggles to 'on'/'off'
     assert.equal(cdp.reconcileConfigAliases({ omniModule: false }).omniModule, 'off');
     assert.equal(cdp.reconcileConfigAliases({ sidebarStudio: true }).sidebarStudio, 'on');
+    assert.equal(cdp.reconcileConfigAliases({ sidebarStudio: false }).sidebarStudio, 'off');
     assert.equal(cdp.reconcileConfigAliases({ telemetryModule: true }).telemetryModule, 'on');
     assert.equal(cdp.reconcileConfigAliases({ effortSliderModule: false }).effortSliderModule, 'off');
 
-    cdp.writeConfig({ ...cdp.DEFAULT_CONFIG, autoUpdate: true });
-    assert.equal(cdp.readConfig().autoUpdate, 'on');
+    cdp.writeConfig({ ...cdp.DEFAULT_CONFIG, sidebarStudio: true });
+    assert.equal(cdp.readConfig().sidebarStudio, 'on');
 
     // 3) P1-4c: REMOVE_EXPRESSION removes root drag/resize attrs, element attrs, and --ag-row-i / --ag-origin-* inline styles
     const makeEl = (tag, attrs = {}, styles = {}) => {
@@ -960,7 +952,7 @@ test('Audit P0-1, P1-4c & P1-5b: inject.js equal-length config write invalidates
   }
 });
 
-test('SetFix #5/#6/#7b/#7d: legacy alias normalization, thoughtView off removal, update-status channel race elimination, and inject.js disabled-module zero-eval', async () => {
+test('SetFix #5/#7b/#7d: legacy alias normalization, retired update RPC rejection, and inject.js disabled-module zero-eval', async () => {
   const snap = await createIsolatedPlugin('prism-setfix-backend-');
   const injectPath = path.join(snap.pluginDir, 'inject.js');
   try {
@@ -983,162 +975,17 @@ test('SetFix #5/#6/#7b/#7d: legacy alias normalization, thoughtView off removal,
     assert.equal(diskJson.palette, 'warm');
     assert.equal(diskJson.mascot, 'crab');
 
-    // 2) #6: update-status { version, channel } eliminates 40ms config-write race, supports legacy string version, timeout fallback & concurrent channel isolation
-    cdp.writeConfig({ ...cdp.DEFAULT_CONFIG, updateChannel: 'stable', autoUpdate: 'off' });
-    let fetchDelayByChannel = { stable: 5, beta: 5 };
-    const fetchLog = [];
-    const mockFetch = async (url) => {
-      const ch = url === RELEASES_LIST_API ? 'beta' : 'stable';
-      fetchLog.push(ch);
-      const delay = fetchDelayByChannel[ch] || 0;
-      if (delay > 0) await new Promise((r) => setTimeout(r, delay));
-      if (url === LATEST_RELEASE_API) {
-        return {
-          ok: true,
-          status: 200,
-          json: async () => ({
-            tag_name: 'v1.0.6',
-            draft: false,
-            prerelease: false,
-            html_url: 'https://github.com/Dung-Vu/agy-prism-studio/releases/tag/v1.0.6',
-            assets: [],
-          }),
-        };
-      }
-      if (url === RELEASES_LIST_API) {
-        return {
-          ok: true,
-          status: 200,
-          json: async () => [
-            {
-              tag_name: 'v1.0.7-beta.1',
-              draft: false,
-              prerelease: true,
-              html_url: 'https://github.com/Dung-Vu/agy-prism-studio/releases/tag/v1.0.7-beta.1',
-              assets: [],
-            },
-          ],
-        };
-      }
-      return { ok: false, status: 404, json: async () => ({}) };
-    };
-
-    const updSvc = new UpdateService({
-      platform: 'win32',
-      currentVersion: '1.0.6',
-      channel: 'stable',
-      fetchFn: mockFetch,
-    });
+    // 2) Retired update/git sync RPCs fail closed with unsupported_action
     const daemon = new PrismDaemon({
       rootDir: snap.pluginDir,
       silent: true,
-      enableAutoUpdateTimer: false,
-      _testUpdateService: updSvc,
+      enableStorageGuardTimer: false,
     });
-    // Isolate from host git repository so update-status exercises release channel logic offline without git fetch
-    daemon._inspectGitRepoState = async () => ({
-      isGitRepo: false,
-      repoDir: null,
-      repoPath: 'plugin',
-      branch: 'standalone',
-      commit: '1.0.6',
-      dirty: false,
-      remoteName: '',
-      remoteUrl: '',
-      hasRemote: false,
-      noRemote: true,
-      ahead: 0,
-      behind: 0,
-      netGitCfg: [],
-      blockedUnc: false,
-    });
-
-    // Warm stable cache first
-    const stableCheck = await daemon.executeRepoAction({ action: 'check-update' });
-    assert.equal(stableCheck.channel, 'stable');
-    assert.equal(stableCheck.hasUpdate, false);
-
-    // Simulate 40ms race: config.json is STILL 'stable' on disk, but UI invokes update-status with { version, channel: 'beta' }
-    assert.equal(cdp.readConfig().updateChannel, 'stable');
-    const raceBeta = await daemon.executeRepoAction({
-      action: 'update-status',
-      version: '1.0.6',
-      channel: 'beta',
-    });
-    assert.equal(raceBeta.ok, true);
-    assert.equal(raceBeta.channel, 'beta', 'Explicit channel must immediately override stale config.json');
-    assert.equal(raceBeta.updateChannel, 'beta');
-    assert.equal(raceBeta.hasUpdate, true);
-    assert.equal(raceBeta.latestVersion, '1.0.7-beta.1');
-    assert.equal(raceBeta.isPrerelease, true);
-    assert.equal(raceBeta.checking, false);
-    assert.equal(updSvc.channel, 'beta');
-
-    // Compatibility with 2-arg object form, nested version object form, and legacy string version form
-    const twoArgStable = await daemon.executeRepoAction('update-status', { version: '1.0.6', channel: 'stable' });
-    assert.equal(twoArgStable.channel, 'stable');
-    assert.equal(twoArgStable.hasUpdate, false);
-
-    const nestedObjBeta = await daemon.executeRepoAction({
-      action: 'update-status',
-      version: { version: '1.0.6', channel: 'beta' },
-    });
-    assert.equal(nestedObjBeta.channel, 'beta');
-    assert.equal(nestedObjBeta.latestVersion, '1.0.7-beta.1');
-
-    const legacyStrStatus = await daemon.executeRepoAction('update-status', '1.0.6');
-    assert.equal(legacyStrStatus.ok, true);
-    assert.equal(legacyStrStatus.channel, 'stable', 'Legacy string version falls back to config.json channel');
-
-    // REPO_BINDING forwards top-level & input channel/version cleanly
-    const bindingReplies = [];
-    const fakeRepoEntry = {
-      session: {
-        send: async (method, params) => {
-          if (method === 'Runtime.evaluate') bindingReplies.push(params.expression);
-        },
-      },
-      mainFrameId: 'f-main',
-      sidebarHostVerified: true,
-      contextFrames: new Map([[1, { isDefault: true, type: 'default', frameId: 'f-main' }]]),
-    };
-    await daemon.handleBindingCall(fakeRepoEntry, {
-      name: '__agPrismRepoCall',
-      payload: JSON.stringify({ id: 91, action: 'update-status', version: '1.0.6', channel: 'beta' }),
-      executionContextId: 1,
-    });
-    assert.equal(bindingReplies.length, 1);
-    assert.ok(bindingReplies[0].includes('"channel":"beta"'));
-    assert.ok(bindingReplies[0].includes('"latestVersion":"1.0.7-beta.1"'));
-
-    // Short timeout fallback prevents blocking UI while still returning target channel + checking=true
-    fetchDelayByChannel = { stable: 220, beta: 180 };
-    const t0 = Date.now();
-    const timedOutStable = await daemon.executeRepoAction({
-      action: 'update-status',
-      version: '1.0.6',
-      channel: 'stable',
-      waitTimeoutMs: 35,
-    });
-    const elapsedMs = Date.now() - t0;
-    assert.ok(elapsedMs < 150, `Timeout fallback must return promptly without blocking UI (took ${elapsedMs}ms)`);
-    assert.equal(timedOutStable.channel, 'stable');
-    assert.equal(timedOutStable.updateChannel, 'stable');
-    assert.equal(timedOutStable.checking, true);
-
-    // Concurrent switch back to beta while slow stable check is still in flight must NOT reuse stable promise or let slow stable overwrite beta cache
-    fetchDelayByChannel = { stable: 220, beta: 15 };
-    const fastBetaDuringSlowStable = await daemon.executeRepoAction({
-      action: 'update-status',
-      version: '1.0.6',
-      channel: 'beta',
-      waitTimeoutMs: 1000,
-    });
-    assert.equal(fastBetaDuringSlowStable.channel, 'beta');
-    assert.equal(fastBetaDuringSlowStable.latestVersion, '1.0.7-beta.1');
-    assert.equal(fastBetaDuringSlowStable.checking, false);
-    await new Promise((r) => setTimeout(r, 260));
-    assert.equal(daemon._lastUpdateState?.channel, 'beta', 'Late slow stable check must never overwrite newer beta state');
+    for (const retiredAct of ['status', 'pull', 'update-status', 'check-update', 'apply-update']) {
+      const res = await daemon.executeRepoAction({ action: retiredAct });
+      assert.equal(res.ok, false, `Retired action "${retiredAct}" must fail closed`);
+      assert.equal(res.error, 'unsupported_action');
+    }
 
     // 4) #7d: inject.js broadcastFastConfigRefresh does ZERO omni/sidebar compilation or evaluation when disabled
     delete require.cache[require.resolve(injectPath)];

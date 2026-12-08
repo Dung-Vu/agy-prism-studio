@@ -93,7 +93,7 @@ agy-prism-studio/
 ├── cdp.js / inject.js / remove.js
 ├── style.css / ui-runtime.js / settings-panel.js / i18n-*.js
 ├── src/                        # Lõi phân lớp: utils / config / cdp / compat / compiler / channels / runtime / platform / security / daemon
-├── sidecars/daemon/            # Daemon nền (cập nhật, lưu trữ hội thoại, gomemlimit, addon)
+├── sidecars/daemon/            # Daemon nền (lưu trữ hội thoại, gomemlimit, redact)
 ├── vendor/                     # Các mô-đun kênh tính năng nạp theo nhu cầu (15 kênh: Ch2–Ch3, Ch6–Ch18)
 ├── installer/                  # Mã nguồn trình cài & watcher native cho Windows (C#) và macOS (Swift)
 ├── scripts/                    # Công cụ build, đồng bộ phiên bản, chạy test & đo hiệu năng
