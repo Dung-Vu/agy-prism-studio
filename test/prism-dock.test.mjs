@@ -11,6 +11,7 @@ const ROOT = path.resolve(import.meta.dirname, '..');
 const cdp = require(path.join(ROOT, 'cdp.js'));
 const { extractTargetCodeHash } = await import(path.join(ROOT, 'src', 'daemon', 'channel-coordinator.mjs'));
 const { executePrismDockAction, handlePrismDockBinding } = await import(path.join(ROOT, 'src', 'daemon', 'prism-dock-rpc.mjs'));
+const { RpcDispatcher } = await import(path.join(ROOT, 'src', 'daemon', 'rpc-dispatcher.mjs'));
 const { createAiProfileStore } = await import(path.join(ROOT, 'vendor', 'prompt-suggester', 'ai-profile-store.mjs'));
 
 const CJK_RE = /[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\uac00-\ud7af]/;
@@ -443,4 +444,84 @@ test('Prism Dock wallpaper hydration extracts nested config.mediaUrl and pushes 
   const wpTabSrc = fs.readFileSync(path.join(ROOT, 'vendor', 'prism-dock', 'dock-tab-wallpaper.js'), 'utf8');
   assert.ok(wpTabSrc.includes('cl.applyConfig(src)'), 'dock-tab-wallpaper must sync config into live __agPrismWallpaper client');
   assert.ok(wpTabSrc.includes('previewVisualVars'), 'dock-tab-wallpaper sliders must drive live previewVisualVars');
+});
+
+test('RpcDispatcher __agPrismSetting binding resolves __agPrismSettingResolve to prevent 15s Prism Dock rpc_timeout', async () => {
+  let cfg = { ...cdp.DEFAULT_CONFIG };
+  let broadcastCount = 0;
+  const evalExprs = [];
+  const fakeEntry = {
+    mainFrameId: 'frame-main',
+    hasFrameTree: true,
+    sidebarHostVerified: true,
+    sidebarDocument: 1,
+    sidebarVerifiedDocument: 1,
+    sidebarHostContextId: 9,
+    contextFrames: new Map([[9, { frameId: 'frame-main', isDefault: true, type: 'default', docGen: 1 }]]),
+    pendingAckEpoch: 0,
+    session: {
+      closed: false,
+      send: async (method, params) => {
+        if (method === 'Runtime.evaluate') evalExprs.push(String(params?.expression || ''));
+        return { result: { value: true } };
+      },
+    },
+  };
+  let failNext = false;
+  const rpc = new RpcDispatcher({
+    getCdp: () => ({ SETTING_BINDING: '__agPrismSetting', readConfig: () => ({ ...cfg }) }),
+    channelOrchestrator: {
+      updateConfigBatchWithResult: (patch) => {
+        if (failNext) return { ok: false, config: { ...cfg }, error: 'config_write_failed' };
+        cfg = { ...cfg, ...patch };
+        return { ok: true, config: { ...cfg } };
+      },
+    },
+    invokeBroadcastConfigRefresh: async () => { broadcastCount += 1; },
+  });
+
+  // 1) Single-key setting call with id resolves immediately
+  await rpc.handleBindingCall(fakeEntry, {
+    name: '__agPrismSetting',
+    payload: JSON.stringify({ id: 11, clientEpoch: 3, key: 'prismDockPinned', value: true }),
+    executionContextId: 9,
+  });
+  assert.equal(cfg.prismDockPinned, true);
+  assert.equal(fakeEntry.pendingAckEpoch, 3);
+  assert.equal(broadcastCount, 1);
+  assert.equal(evalExprs.length, 1);
+  assert.ok(evalExprs[0].startsWith('window.__agPrismSettingResolve?.(11,'));
+  assert.ok(evalExprs[0].includes('"ok":true'));
+
+  // 2) Batch patch call with id resolves immediately
+  await rpc.handleBindingCall(fakeEntry, {
+    name: '__agPrismSetting',
+    payload: JSON.stringify({ id: 12, clientEpoch: 4, action: 'patch-batch', entries: { palette: 'warm' } }),
+    executionContextId: 9,
+  });
+  assert.equal(cfg.palette, 'warm');
+  assert.equal(fakeEntry.pendingAckEpoch, 4);
+  assert.equal(evalExprs.length, 2);
+  assert.ok(evalExprs[1].startsWith('window.__agPrismSettingResolve?.(12,'));
+
+  // 3) Failed write still resolves immediately with ok:false instead of hanging 15s
+  failNext = true;
+  await rpc.handleBindingCall(fakeEntry, {
+    name: '__agPrismSetting',
+    payload: JSON.stringify({ id: 13, clientEpoch: 5, key: 'palette', value: 'host' }),
+    executionContextId: 9,
+  });
+  assert.equal(evalExprs.length, 3);
+  assert.ok(evalExprs[2].startsWith('window.__agPrismSettingResolve?.(13,'));
+  assert.ok(evalExprs[2].includes('"ok":false'));
+
+  // 4) Legacy fire-and-forget call without id skips __agPrismSettingResolve
+  failNext = false;
+  await rpc.handleBindingCall(fakeEntry, {
+    name: '__agPrismSetting',
+    payload: JSON.stringify({ key: 'palette', value: 'obsidian' }),
+    executionContextId: 9,
+  });
+  assert.equal(cfg.palette, 'obsidian');
+  assert.equal(evalExprs.length, 3);
 });

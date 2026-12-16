@@ -137,9 +137,22 @@ function makeHostGuard(entry, ctxId) {
 
 async function handleSettingBinding(rpc, entry, payload, executionContextId) {
   if (typeof payload !== 'string' || payload.length > 8192) return;
+  let parsed;
+  try { parsed = JSON.parse(payload); } catch { return; }
+  if (!parsed || typeof parsed !== 'object') return;
+  const checkCtx = makeHostGuard(entry, executionContextId);
+  const reqId = Number.isSafeInteger(parsed.id) && parsed.id >= 0 ? parsed.id : null;
+  const reply = async (res) => {
+    if (reqId !== null && checkCtx() && !entry?.session?.closed) {
+      await sendFireAndForgetEval(
+        entry.session,
+        `window.__agPrismSettingResolve?.(${reqId | 0},${formatJsonArgForEval(res)})`,
+        executionContextId
+      );
+    }
+    return res;
+  };
   try {
-    const parsed = JSON.parse(payload);
-    if (!parsed || typeof parsed !== 'object') return;
     if (parsed.action === 'request-settings-panel') {
       await rpc.channelOrchestrator.deliverSettingsChannelToEntry(entry, executionContextId);
       return;
@@ -156,17 +169,30 @@ async function handleSettingBinding(rpc, entry, payload, executionContextId) {
       await rpc.channelOrchestrator.deliverMascotStageToEntry(entry, executionContextId);
       return;
     }
-    const updated =
-      parsed.action === 'patch-batch' && parsed.entries && typeof parsed.entries === 'object'
-        ? rpc.channelOrchestrator.updateConfigBatch(parsed.entries)
-        : rpc.channelOrchestrator.updateConfigSetting(parsed.key, parsed.value);
-    if (updated) {
-      if (entry && Number.isSafeInteger(parsed.clientEpoch) && parsed.clientEpoch > 0) {
-        entry.pendingAckEpoch = parsed.clientEpoch;
-      }
-      await rpc.invokeBroadcastConfigRefresh();
+    const orch = rpc.channelOrchestrator;
+    const isBatch = parsed.action === 'patch-batch' && parsed.entries && typeof parsed.entries === 'object';
+    const patch = isBatch ? parsed.entries : { [parsed.key]: parsed.value };
+    let res;
+    if (typeof orch.updateConfigBatchWithResult === 'function') {
+      res = orch.updateConfigBatchWithResult(patch);
+    } else {
+      const ok = Boolean(
+        isBatch && typeof orch.updateConfigBatch === 'function'
+          ? orch.updateConfigBatch(parsed.entries)
+          : orch.updateConfigSetting(parsed.key, parsed.value)
+      );
+      res = { ok, config: rpc.getCdp?.()?.readConfig?.() || null, ...(ok ? {} : { error: 'config_write_failed' }) };
     }
-  } catch {}
+    if (res?.ok) {
+      if (entry && Number.isSafeInteger(parsed.clientEpoch) && parsed.clientEpoch > 0) {
+        entry.pendingAckEpoch = Math.max(Number(entry.pendingAckEpoch || 0), parsed.clientEpoch);
+      }
+      try { await rpc.invokeBroadcastConfigRefresh(); } catch {}
+    }
+    return await reply(res || { ok: false, config: rpc.getCdp?.()?.readConfig?.() || null, error: 'config_write_failed' });
+  } catch {
+    return await reply({ ok: false, config: rpc.getCdp?.()?.readConfig?.() || null, error: 'config_write_failed' });
+  }
 }
 
 async function handleRepoBinding(rpc, entry, payload, executionContextId) {
