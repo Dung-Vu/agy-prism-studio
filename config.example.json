@@ -10,6 +10,7 @@
   "targetFps": "180",
   "telemetryModule": "auto",
   "telemetryQuotaMode": "compact",
+  "telemetryPassiveQuotaOnly": false,
   "telemetryMetrics": "",
   "telemetrySpeedCard": false,
   "telemetryCardOrder": "",
@@ -50,5 +51,7 @@
   "composerDrafts": "off",
   "hostPerf": "on",
   "inlineDiffModule": "on",
+  "prismDockPinned": false,
+  "hiddenDockTabs": "",
   "pollIntervalMs": 2500
 }

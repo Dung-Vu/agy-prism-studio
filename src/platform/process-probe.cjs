@@ -105,10 +105,10 @@ function matchesExpectedDaemonSignature(imageName, commandLine = '', opts = null
   if (/(?:antigravity|electron|agy)(?:\.exe|\b)/.test(img)) {
     if (!cmd) return false;
     const hasPrismOwner = /(?:agy-prism-studio|obsidian-prism|antigravity-prism|agy-claude-style)/.test(cmd);
-    const hasDaemonEntry = /(?:sidecars\/daemon\/main\.mjs|\/daemon\/main\.mjs|\/watch\.js)\b/.test(cmd);
+    const hasDaemonEntry = /(?:sidecars\/daemon\/(?:boot|main)\.mjs|\/daemon\/(?:boot|main)\.mjs|\/watch\.js)\b/.test(cmd);
     if (hasPrismOwner && hasDaemonEntry) return true;
-    // When the host launches the sidecar with plugin subdir as cwd, cmdline is `Antigravity --import=.../sidecar_sdk/register_loader.js main.mjs`
-    if (matchedLockPid && /sidecar_sdk\/register_loader\.js\b/.test(cmd) && /(?:^|\s|\/)main\.mjs(?:\s|"|'|$)/.test(cmd)) {
+    // When the host launches the sidecar with plugin subdir as cwd, cmdline is `Antigravity --import=.../sidecar_sdk/register_loader.js boot.mjs` (or main.mjs)
+    if (matchedLockPid && /sidecar_sdk\/register_loader\.js\b/.test(cmd) && /(?:^|\s|\/)(?:boot|main)\.mjs(?:\s|"|'|$)/.test(cmd)) {
       return true;
     }
     return false;

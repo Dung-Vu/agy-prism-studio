@@ -257,7 +257,7 @@ test('AGY Prism Studio brand compliance, GPL-3.0 LICENSE, plugin.json, and sidec
 
   const sidecarJson = JSON.parse(fs.readFileSync(path.join(ROOT_DIR, 'sidecars', 'daemon', 'sidecar.json'), 'utf8'));
   assert.equal(sidecarJson.command, 'node');
-  assert.deepEqual(sidecarJson.args, ['main.mjs']);
+  assert.deepEqual(sidecarJson.args, ['../daemon/main.mjs']);
   assert.equal(sidecarJson.restart_policy, 'always');
   assert.equal(sidecarJson.display_name, 'AGY Prism Studio Daemon');
   assert.equal(sidecarJson.has_web_ui, false);
@@ -309,50 +309,39 @@ test('AGY Prism Studio brand compliance, GPL-3.0 LICENSE, plugin.json, and sidec
   }
 });
 
-test('i18n-locales.js covers vi + en cleanly with AGY Prism Studio brand, fold hints, coexistence & About keys', () => {
+test('i18n-locales.js & Prism Dock packs cover vi + en cleanly with AGY Prism Studio brand, coexistence & About keys', () => {
   const langs = ['vi', 'en'];
   const CJK_RE = /[\u3400-\u9FFF\uF900-\uFAFF]/;
-  const requiredKeys = [
-    'sectionTitle',
-    'foldExpandHint',
-    'foldCollapseHint',
+  const requiredRuntimeKeys = [
     'optWarm',
-    'setLightPresetTitle',
-    'setLightPresetDesc',
     'optLightCrystal',
     'optLightAlabaster',
-    'groupModules',
-    'grpBeta',
-    'subTabBeta',
-    'setSidebarStudioTitle',
-    'setSidebarStudioDesc',
-    'setTelemetryTitle',
-    'setTelemetryDesc',
-    'setEffortSliderTitle',
-    'setEffortSliderDesc',
-    'optAutoCoexist',
-    'aboutGroupTitle',
-    'aboutDisclaimer',
+    'optHost',
+    'studioPlaceholder',
+    'tabOverview',
+    'tabModels',
   ];
 
   for (const lang of langs) {
     const ui = locales.getUiStrings(lang);
-    for (const k of requiredKeys) {
+    for (const k of requiredRuntimeKeys) {
       assert.ok(typeof ui[k] === 'string' && ui[k].length > 0, `Missing ${k} for ${lang}`);
       assert.equal(CJK_RE.test(ui[k]), false, `Leaked CJK in ${lang}.${k}: ${ui[k]}`);
     }
-    assert.ok(/B[eê]ta/i.test(ui.setSidebarStudioTitle), `Chat module title must mark Beta for ${lang}`);
   }
   const vi = locales.getUiStrings('vi');
-  assert.equal(vi.sectionTitle, 'AGY Prism Studio');
   assert.equal(vi.optWarm, 'Alabaster Warm');
-  assert.equal(vi.setLightPresetTitle, 'Preset bề mặt sáng');
   assert.equal(vi.optLightCrystal, 'Daylight Crystal');
   assert.equal(vi.optLightAlabaster, 'Warm Alabaster');
-  assert.equal(vi.groupModules, 'Mô-đun tiện ích');
-  assert.equal(vi.grpBeta, 'Tính năng Beta');
-  assert.equal(vi.optAutoCoexist, 'Tự động');
-  assert.ok(vi.aboutDisclaimer.includes('Google LLC'));
+
+  const dockVi = require('../vendor/prism-dock/dock-i18n-vi.js').packs.vi;
+  const dockEn = require('../vendor/prism-dock/dock-i18n-en.js').packs.en;
+  for (const [lang, dict] of [['vi', dockVi], ['en', dockEn]]) {
+    for (const k of ['appLightPreset', 'wsSidebarStudio', 'wsTelCardOrder', 'modDescPeriodic']) {
+      assert.ok(typeof dict[k] === 'string' && dict[k].length > 0, `Missing dock ${k} for ${lang}`);
+      assert.equal(CJK_RE.test(dict[k]), false, `Leaked CJK in dock ${lang}.${k}: ${dict[k]}`);
+    }
+  }
 });
 
 test('vendor/pulse-dashboard/inline-fallback.js politely yields to external Pulse plugin and mounts 8+ native IDs when standalone', async () => {
@@ -2504,31 +2493,37 @@ test('Battle 5: pulse-dashboard metrics.mjs BigInt/cadence drift guards & store.
 
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'prism-quota-fb-'));
   try {
-    let quotaMode = 'empty';
+    const calledMethods = [];
     const mockClient = {
       async call(method) {
+        calledMethods.push(method);
         if (method === 'GetUserStatus') return userStatusPayload;
-        if (method === 'RetrieveUserQuotaSummary') {
-          if (quotaMode === 'empty') return { groups: [], buckets: [] };
-          throw new Error('RetrieveUserQuotaSummary_deprecated');
-        }
-        return {};
+        throw new Error(`unexpected_rpc_${method}`);
       },
     };
     const store = new MetricsStore(mockClient, { dataDir: tmpDir, transcripts: null });
     await store.refreshQuota(true);
-    assert.equal(store.quota.length, 2, 'Empty RetrieveUserQuotaSummary must fall back to GetUserStatus quotaInfo');
+    assert.equal(store.quota.length, 2, 'refreshQuota must resolve pools directly from GetUserStatus quotaInfo');
     assert.equal(store.quota.find((g) => g.id === 'claude').windows['5h'].remaining, 0.42);
+    assert.equal(calledMethods.includes('RetrieveUserQuotaSummary'), false, 'Risk #0: refreshQuota must never call removed RetrieveUserQuotaSummary RPC');
 
-    quotaMode = 'throw';
-    await store.refreshQuota(true);
-    assert.equal(store.quota.length, 2, 'Throwing RetrieveUserQuotaSummary must fall back to GetUserStatus quotaInfo');
-
-    // When both RetrieveUserQuotaSummary throws AND GetUserStatus has no quotaInfo, propagate the error
-    const errStore = new MetricsStore({
+    // When GetUserStatus succeeds with no quotaInfo, mark quotaDegraded cleanly without calling removed RPCs
+    const emptyStore = new MetricsStore({
       async call(method) {
         if (method === 'GetUserStatus') return { userStatus: { email: 'none@example.com' } };
-        throw new Error('rpc_down');
+        throw new Error(`unexpected_rpc_${method}`);
+      },
+    }, { dataDir: tmpDir, transcripts: null });
+    await emptyStore.refreshQuota(true);
+    assert.equal(emptyStore.quotaDegraded, true);
+    assert.equal(emptyStore.quotaStaleReason, 'empty_quota_groups');
+    assert.deepEqual(emptyStore.quota, []);
+
+    // When GetUserStatus itself fails, propagate the error
+    const errStore = new MetricsStore({
+      async call(method) {
+        if (method === 'GetUserStatus') throw new Error('rpc_down');
+        throw new Error(`unexpected_rpc_${method}`);
       },
     }, { dataDir: tmpDir, transcripts: null });
     await assert.rejects(() => errStore.refreshQuota(true), /rpc_down/);
@@ -2616,7 +2611,8 @@ test('Issue #81: inline-fallback TIER_CSS uses --pt-c instead of --c so external
   assert.ok(skinSrc.includes('--pt-c:var(--pv-tint,var(--pulse-ring,#3186ff))'), 'TIER_CSS must declare isolated --pt-c');
   assert.ok(skinSrc.includes('color-mix(in srgb,var(--pt-c) '), 'TIER_CSS tier-5 highlight must reference var(--pt-c)');
 
-  // Runtime check: external #ag-pulse-status-bar receives style[data-pt="1"] without --c collision
+  // Runtime check: external #ag-pulse-status-bar stays untouched in auto mode (0 shadowRoot mutation / 0 --c collision),
+  // while Prism's own #ag-prism-pulse-bar mounts SHADOW_CSS with isolated --pt-c and zero --c declarations.
   const telemetryMod = require(fbPath);
   const env = createLightweightDom();
   const extBar = env.doc.createElement('div');
@@ -2638,12 +2634,20 @@ test('Issue #81: inline-fallback TIER_CSS uses --pt-c instead of --c so external
 
   const ctl = telemetryMod.createTelemetryController({ window: env.win, document: env.doc });
   try {
-    ctl.sync({ telemetryModule: 'auto' });
-    const ptStyle = extStyles.find((s) => s.getAttribute('data-pt') === '1');
-    assert.ok(ptStyle, 'external bar shadowRoot must receive style[data-pt="1"]');
-    assert.equal(/--c\s*:/.test(ptStyle.textContent), false, 'injected style[data-pt="1"] must not define --c:');
-    assert.ok(ptStyle.textContent.includes('--pt-c:'), 'injected style[data-pt="1"] must define --pt-c:');
-    assert.ok(ptStyle.textContent.includes('var(--pt-c)'), 'injected style[data-pt="1"] must reference var(--pt-c)');
+    const stAuto = ctl.sync({ telemetryModule: 'auto' });
+    assert.equal(stAuto.yieldedToExternal, true, 'auto mode must yield non-destructively to external #ag-pulse-status-bar');
+    assert.equal(extStyles.length, 1, 'external #ag-pulse-status-bar shadowRoot must remain completely untouched');
+    assert.equal(extStyles.find((s) => s.getAttribute('data-pt') === '1'), undefined, 'Prism must never inject style[data-pt="1"] into external #ag-pulse-status-bar');
+
+    const stOn = ctl.sync({ telemetryModule: 'on' });
+    assert.equal(stOn.mountedFallback, true, 'explicit on mode must mount dedicated #ag-prism-pulse-bar');
+    const prismBar = env.doc.getElementById('ag-prism-pulse-bar');
+    assert.ok(prismBar && prismBar.shadowRoot, '#ag-prism-pulse-bar must mount its own ShadowRoot');
+    const ownStyle = prismBar.shadowRoot.querySelector('style');
+    assert.ok(ownStyle, '#ag-prism-pulse-bar shadowRoot must include SHADOW_CSS style');
+    assert.equal(/--c\s*:/.test(ownStyle.textContent), false, 'mounted SHADOW_CSS must not define --c:');
+    assert.ok(ownStyle.textContent.includes('--pt-c:'), 'mounted SHADOW_CSS must define --pt-c:');
+    assert.ok(ownStyle.textContent.includes('var(--pt-c)'), 'mounted SHADOW_CSS must reference var(--pt-c)');
   } finally {
     ctl.destroy();
   }

@@ -291,10 +291,10 @@ test('vi + en i18n-ext-beta4 completeness: 0 CJK leakage in vi/en, 0 yue, 0 forb
   assert.equal(i18nExt.normalizeLocale('tr-TR'), 'en');
 });
 
-test('Settings panel beta.4 extension mounts ignoreReducedMotion cleanly without retired font controls and switches language live', async () => {
+test('Settings beta.4 extension & Prism Dock mount ignoreReducedMotion cleanly without retired font controls and switch language live', async () => {
   const { doc } = createSettingsMiniDom();
   const state = {
-    ...settingsPanel.getDefaultSettingsPatch(),
+    ...cdp.DEFAULT_CONFIG,
     language: 'vi',
     ignoreReducedMotion: false,
   };
@@ -319,35 +319,30 @@ test('Settings panel beta.4 extension mounts ignoreReducedMotion cleanly without
   globalThis.__agPrismApplyIgnoreReducedMotion = fakeWin.__agPrismApplyIgnoreReducedMotion;
 
   try {
-    const syncPanel = () => {
-      settingsPanel.mountOrSyncSettingsSection({
-        version: cdp.PLUGIN_VERSION,
-        lazyFold: false,
-        getLang: () => state.language,
-        uiText: (l) => i18nLocales.getUiStrings(l),
-        isZh: () => state.language === 'zh-CN' || state.language === 'zh-TW',
-        i18nCore,
-        formatSettingsSummary: () => 'summary',
-        resolveSettingRowActiveValue: (k) => state[k],
-        isSettingButtonMatch: (k, valJson, cur) => JSON.stringify(cur) === valJson,
-        saveSetting: (k, v) => {
-          state[k] = v;
-          savedCalls.push([k, v]);
-        },
-        saveSettingsBatch: (patch) => {
-          Object.assign(state, patch);
-          savedCalls.push(['batch', { ...patch }]);
-        },
-        getThoughtTranslateMode: () => 'off',
-        handledGroupClicks: new WeakSet(),
-        runSettingsGroupGlide: () => {},
-        runGuardedMut: (fn) => fn(),
-      });
-    };
+    // Prepare lightweight host section with motion group anchor for settingsExt.sync()
+    const sec = doc.createElement('section');
+    sec.id = 'ag-cs-settings-sec';
+    sec.setAttribute('data-body-built', '1');
+    const motionGrp = doc.createElement('div');
+    motionGrp.setAttribute('data-ag-cs-group', 'motion');
+    const motionRow = doc.createElement('div');
+    motionRow.setAttribute('data-ag-cs-row', 'motionLevel');
+    motionGrp.appendChild(motionRow);
+    sec.appendChild(motionGrp);
+    doc.body.appendChild(sec);
 
-    syncPanel();
-    const sec = doc.getElementById('ag-cs-settings-sec');
-    assert.ok(sec, 'Settings section must mount');
+    const runExtSync = () => settingsExt.sync(sec, {
+      doc,
+      win: fakeWin,
+      lang: state.language,
+      ui: i18nLocales.getUiStrings(state.language),
+      effVal: (k) => state[k],
+      saveSetting: (k, v) => { state[k] = v; savedCalls.push([k, v]); },
+      saveSettingsBatch: (patch) => { Object.assign(state, patch); savedCalls.push(['batch', { ...patch }]); },
+      runGuardedMut: (fn) => fn(),
+    });
+
+    runExtSync();
 
     // 1) ignoreReducedMotion row exists and toggles live + persists
     const rmRow = sec.querySelector('[data-ag-cs-row="ignoreReducedMotion"]');
@@ -358,22 +353,16 @@ test('Settings panel beta.4 extension mounts ignoreReducedMotion cleanly without
     assert.equal(state.ignoreReducedMotion, true);
     assert.equal(doc.documentElement.getAttribute('data-ag-cs-ignore-rm'), '1');
 
-    // 2) Retired chatFont & codeFont controls must stay absent
+    // 2) Retired chatFont & codeFont controls must stay absent in both settingsExt & Prism Dock
     assert.equal(sec.querySelector('[data-ag-cs-row="chatFont"]'), null, 'Retired chatFont row must not mount');
     assert.equal(sec.querySelector('[data-ag-cs-row="codeFont"]'), null, 'Retired codeFont row must not mount');
+    const dockAppSrc = fs.readFileSync(path.join(ROOT, 'vendor', 'prism-dock', 'dock-tab-appearance.js'), 'utf8');
+    assert.ok(dockAppSrc.includes('ignoreReducedMotion'), 'Prism Dock appearance tab must expose ignoreReducedMotion');
+    assert.equal(/\b(?:chatFont|codeFont|uiFont|terminalFont)\b/.test(dockAppSrc), false, 'Prism Dock appearance tab must omit retired font controls');
 
     // 3) Live in-place language switch updates extension labels cleanly (without remounting DOM)
     state.language = 'en';
-    settingsExt.sync(sec, {
-      doc,
-      win: fakeWin,
-      lang: 'en',
-      ui: i18nLocales.getUiStrings('en'),
-      effVal: (k) => state[k],
-      saveSetting: (k, v) => { state[k] = v; savedCalls.push([k, v]); },
-      saveSettingsBatch: (patch) => { Object.assign(state, patch); savedCalls.push(['batch', { ...patch }]); },
-      runGuardedMut: (fn) => fn(),
-    });
+    runExtSync();
     assert.equal(
       sec.querySelector('[data-ag-cs-row="ignoreReducedMotion"]').querySelector('[data-k="t"]').textContent,
       'Ignore System Reduced Motion'
@@ -394,8 +383,10 @@ test('Ch1 / Ch9 / configRefresh budgets, live incremental refresh, full teardown
   assert.ok(ch1AutoBytes < 310000, `Ch1 auto (${ch1AutoBytes} B) must stay < 310,000 B`);
   const ch9Expr = cdp.buildSettingsChannelExpression(null, { noDiskCache: true });
   const ch9Bytes = Buffer.byteLength(ch9Expr, 'utf8');
-  assert.ok(ch9Bytes < 204800, `Ch9 settings (${ch9Bytes} B) must stay < 204,800 B`);
-  assert.ok(ch9Expr.includes('__agPrismI18nExtBeta4') && ch9Expr.includes('__agPrismSettingsExtBeta4'));
+  assert.ok(ch9Bytes <= 8192, `Ch9 lean settings bridge (${ch9Bytes} B) must stay <= 8,192 B`);
+  assert.ok(ch9Expr.includes('__agPrismSettingsPanel') && ch9Expr.includes('ag-prism-settings-bridge-css'));
+  const ch20Expr = cdp.buildPrismDockExpression(cdp.DEFAULT_CONFIG, { noDiskCache: true });
+  assert.ok(ch20Expr.includes('ignoreReducedMotion'), 'Ch20 Prism Dock must carry ignoreReducedMotion control');
 
   const refreshExpr = cdp.buildConfigRefreshExpression({
     ignoreReducedMotion: true,

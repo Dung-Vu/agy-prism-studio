@@ -56,6 +56,7 @@ function createManifest() {
     suggesterBinding: cdp.SUGGESTER_BINDING,
     partitionsBinding: cdp.PARTITIONS_BINDING,
     draftsBinding: cdp.DRAFTS_BINDING,
+    prismDockBinding: cdp.PRISM_DOCK_BINDING,
     parts: [...cdp.RUNTIME_PARTS],
     defaultConfig: cdp.DEFAULT_CONFIG,
     validators: VALIDATORS,

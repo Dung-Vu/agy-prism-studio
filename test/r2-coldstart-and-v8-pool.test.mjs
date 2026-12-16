@@ -267,9 +267,18 @@ test('R2 Task 2: Ch8 periodicPicker <4KB stub prewarms/intercepts, upgrades via 
 });
 
 test('R2 Task 3: compile cache hook, sharded .bundle-cache/ + legacy cleanup, fast stat hit (<15ms), and 1-byte same-mtime tamper fallback', async () => {
+  const bootSrc = fs.readFileSync(path.join(ROOT, 'sidecars', 'daemon', 'boot.mjs'), 'utf8');
   const mainSrc = fs.readFileSync(path.join(ROOT, 'sidecars', 'daemon', 'main.mjs'), 'utf8');
-  assert.ok(mainSrc.includes('module.enableCompileCache'), 'sidecars/daemon/main.mjs must enable Node 24 compile cache');
-  assert.ok(mainSrc.includes('compile-cache'), 'Compile cache must live under sidecar_data/agy-prism-studio/compile-cache');
+  const guardSrc = fs.readFileSync(path.join(ROOT, 'src', 'daemon', 'compile-cache-guard.mjs'), 'utf8');
+  const sidecarJson = JSON.parse(fs.readFileSync(path.join(ROOT, 'sidecars', 'daemon', 'sidecar.json'), 'utf8'));
+  assert.deepEqual(sidecarJson.args, ['../daemon/main.mjs'], 'sidecar.json must pass ../daemon/main.mjs so legacy Watchers yield');
+  assert.ok(bootSrc.includes('tryEnableEarlyDaemonCompileCache'), 'sidecars/daemon/boot.mjs must invoke early compile cache');
+  assert.ok(
+    mainSrc.indexOf('tryEnableEarlyDaemonCompileCache') < mainSrc.indexOf("import('../../src/daemon/index.mjs')"),
+    'sidecars/daemon/main.mjs must enable early compile cache before dynamically importing src/daemon/index.mjs'
+  );
+  assert.ok(guardSrc.includes('module.enableCompileCache'), 'compile-cache-guard.mjs must enable Node 24 compile cache');
+  assert.ok(guardSrc.includes('compile-cache'), 'Compile cache must live under sidecar_data/agy-prism-studio/compile-cache');
 
   const tmpRoot = mkTmp('prism-r2-shard-cache-');
   const pluginDir = path.join(tmpRoot, 'plugin');
@@ -820,6 +829,270 @@ test('Wave P3-D: compile-cache governance gates short-lived CLI/tests, prunes ol
       /scheduleCompileCacheMaintenance\(\{[\s\S]*?allowedBaseDir:\s*ccAllowedBase/,
       'daemon-loop.mjs must pass explicit allowedBaseDir into scheduleCompileCacheMaintenance'
     );
+  } finally {
+    fs.rmSync(tmpBase, { recursive: true, force: true });
+  }
+});
+
+test('PR #409 Wave 4-C: boot.mjs early compile-cache ordering, delayed flushCompileCache, UNC + dual entrypoint checks, ch1Only cold-start & broadcast empty-expr guard', async () => {
+  const {
+    isDaemonEntryArgv,
+    tryEnableEarlyDaemonCompileCache,
+  } = await import('../src/daemon/compile-cache-guard.mjs');
+  const { syncBundleForConfigRefresh } = await import('../src/daemon/channel-refresh-fastpath.mjs');
+  const { runBroadcastConfigRefresh } = await import('../src/daemon/channel-sync-engine.mjs');
+  const { isPrismDaemonCommandLine } = await import('../src/daemon/pid-lock.mjs');
+  const mainMod = await import('../sidecars/daemon/main.mjs');
+  const { isMainAntigravityProcessSignature } = require(path.join(ROOT, 'src', 'platform', 'shortcut-flags.cjs'));
+  const { matchesExpectedDaemonSignature } = require(path.join(ROOT, 'src', 'platform', 'process-probe.cjs'));
+
+  // 1) boot.mjs structure & early compile-cache before dynamic import('./main.mjs')
+  const bootPath = path.join(ROOT, 'sidecars', 'daemon', 'boot.mjs');
+  const bootSrc = fs.readFileSync(bootPath, 'utf8');
+  assert.equal(typeof mainMod.runDaemonCli, 'function', 'main.mjs must export runDaemonCli');
+  assert.equal(/^\s*import\s+[^\n]*['"]\.\/main\.mjs['"]/m.test(bootSrc), false, 'boot.mjs must NOT statically import ./main.mjs at top');
+  assert.equal(/^\s*import\s+[^\n]*index\.mjs['"]/m.test(bootSrc), false, 'boot.mjs must NOT statically import src/daemon/index.mjs at top');
+  assert.ok(
+    bootSrc.indexOf('tryEnableEarlyDaemonCompileCache') < bootSrc.indexOf("import('./main.mjs')"),
+    'boot.mjs must enable early compile-cache before dynamically importing ./main.mjs'
+  );
+  assert.equal(/\beval\s*\(|new\s+Function\b/.test(bootSrc), false, 'boot.mjs must contain 0 eval/new Function patterns');
+
+  // 2) isDaemonEntryArgv recognizes UNC \\?\UNC\, \\?\, symlinks, and both boot.mjs & main.mjs
+  const realMain = path.join(ROOT, 'sidecars', 'daemon', 'main.mjs');
+  assert.equal(isDaemonEntryArgv(bootPath), true, 'must recognize sidecars/daemon/boot.mjs');
+  assert.equal(isDaemonEntryArgv(realMain), true, 'must recognize sidecars/daemon/main.mjs');
+  assert.equal(isDaemonEntryArgv('\\\\?\\UNC\\fileserver\\share\\plugins\\agy-prism-studio\\sidecars\\daemon\\boot.mjs'), true);
+  assert.equal(isDaemonEntryArgv('\\\\?\\UNC\\fileserver\\share\\plugins\\agy-prism-studio\\sidecars\\daemon\\main.mjs'), true);
+  assert.equal(isDaemonEntryArgv('\\\\?\\C:\\plugins\\agy-prism-studio\\daemon\\boot.mjs'), true);
+  assert.equal(isDaemonEntryArgv('\\\\?\\C:\\plugins\\agy-prism-studio\\daemon\\main.mjs'), true);
+  assert.equal(isDaemonEntryArgv(path.join(ROOT, 'inject.js')), false, 'must reject non-daemon scripts');
+
+  const tmpBase = mkTmp('prism-w4c-');
+  try {
+    const linkBoot = path.join(tmpBase, 'prism-boot-link.mjs');
+    try {
+      fs.symlinkSync(bootPath, linkBoot);
+      assert.equal(isDaemonEntryArgv(linkBoot), true, 'must resolve symlink pointing to daemon boot.mjs');
+    } catch {}
+
+    // 3) tryEnableEarlyDaemonCompileCache gates & delayed flushCompileCache()
+    let enableCalls = 0;
+    let flushCalls = 0;
+    const enableFn = (d) => { enableCalls += 1; return { status: 1, directory: d }; };
+    const flushFn = () => { flushCalls += 1; };
+
+    assert.equal(tryEnableEarlyDaemonCompileCache({ argv: ['node', bootPath, '--once'], execArgv: [], env: {}, homeDir: tmpBase, enableFn, flushFn }), null);
+    assert.equal(tryEnableEarlyDaemonCompileCache({ argv: ['node', bootPath], execArgv: [], env: { NODE_TEST_CONTEXT: 'child' }, homeDir: tmpBase, enableFn, flushFn }), null);
+    assert.equal(tryEnableEarlyDaemonCompileCache({ argv: ['node', path.join(ROOT, 'inject.js')], execArgv: [], env: {}, homeDir: tmpBase, enableFn, flushFn }), null);
+    assert.equal(enableCalls, 0);
+
+    const handle = tryEnableEarlyDaemonCompileCache({
+      argv: ['node', bootPath],
+      execArgv: [],
+      env: {},
+      homeDir: tmpBase,
+      flushDelayMs: 25,
+      enableFn,
+      flushFn,
+    });
+    assert.ok(handle && handle.enabled === true);
+    assert.equal(enableCalls, 1);
+    await new Promise((r) => setTimeout(r, 70));
+    assert.equal(flushCalls, 1, 'delayed flushCompileCache must fire so Windows JobObject exit retains bytecode');
+
+    const handle2 = tryEnableEarlyDaemonCompileCache({
+      argv: ['node', bootPath],
+      execArgv: [],
+      env: {},
+      homeDir: tmpBase,
+      flushDelayMs: 60,
+      enableFn,
+      flushFn,
+    });
+    handle2.cancelFlush();
+    await new Promise((r) => setTimeout(r, 90));
+    assert.equal(flushCalls, 1, 'cancelFlush() must cancel pending compile-cache flush timer');
+
+    // 4) Dual boot.mjs + main.mjs + ../daemon/main.mjs process/shortcut detection & restart fallback
+    assert.equal(isMainAntigravityProcessSignature('Antigravity.exe', 'Antigravity.exe /plugins/agy-prism-studio/sidecars/daemon/boot.mjs'), false);
+    assert.equal(isMainAntigravityProcessSignature('Antigravity.exe', 'Antigravity.exe /plugins/agy-prism-studio/daemon/boot.mjs'), false);
+    assert.equal(isMainAntigravityProcessSignature('Antigravity.exe', 'Antigravity.exe /plugins/agy-prism-studio/sidecars/daemon/main.mjs'), false);
+    assert.equal(matchesExpectedDaemonSignature('Antigravity.exe', 'Antigravity.exe /plugins/agy-prism-studio/sidecars/daemon/boot.mjs'), true);
+    assert.equal(matchesExpectedDaemonSignature('Antigravity.exe', 'Antigravity.exe /plugins/agy-prism-studio/sidecars/daemon/main.mjs'), true);
+    assert.equal(matchesExpectedDaemonSignature('Antigravity.exe', 'Antigravity.exe --import=/x/sidecar_sdk/register_loader.js boot.mjs', { matchedLockPid: true }), true);
+    assert.equal(isPrismDaemonCommandLine('Antigravity --import=file:///lib/sidecar_sdk/register_loader.js ../daemon/main.mjs'), true);
+    assert.equal(isPrismDaemonCommandLine('Antigravity --import=file:///lib/sidecar_sdk/register_loader.js boot.mjs'), true);
+
+    const fallbackRootWithBoot = path.join(tmpBase, 'root-with-boot');
+    fs.mkdirSync(path.join(fallbackRootWithBoot, 'sidecars', 'daemon'), { recursive: true });
+    fs.writeFileSync(path.join(fallbackRootWithBoot, 'cdp.js'), `module.exports = require(${JSON.stringify(path.join(ROOT, 'cdp.js'))});\n`, 'utf8');
+    fs.writeFileSync(path.join(fallbackRootWithBoot, 'sidecars', 'daemon', 'boot.mjs'), '// boot\n', 'utf8');
+    fs.writeFileSync(path.join(fallbackRootWithBoot, 'sidecars', 'daemon', 'main.mjs'), '// main\n', 'utf8');
+    let spawnedArgsBoot = null;
+    const dBootFallback = new PrismDaemon({
+      rootDir: fallbackRootWithBoot,
+      bundleCachePath: false,
+      silent: true,
+      enableStorageGuardTimer: false,
+      _testRestartHooks: {
+        allowInTest: true,
+        delayMs: 5,
+        argv: [process.execPath],
+        execArgv: [],
+        stop: async () => {},
+        spawn: (_cmd, args) => { spawnedArgsBoot = args; return { on() {}, unref() {} }; },
+        exit: () => {},
+      },
+    });
+    dBootFallback.scheduleDaemonRestart({ reason: 'test-boot-fallback' });
+    await new Promise((r) => setTimeout(r, 30));
+    assert.ok(spawnedArgsBoot && spawnedArgsBoot[0].endsWith(path.join('sidecars', 'daemon', 'boot.mjs')), 'restart fallback must prefer boot.mjs when present');
+    await dBootFallback.stop(false, { skipAutoArchive: true });
+
+    const fallbackRootMainOnly = path.join(tmpBase, 'root-main-only');
+    fs.mkdirSync(path.join(fallbackRootMainOnly, 'sidecars', 'daemon'), { recursive: true });
+    fs.writeFileSync(path.join(fallbackRootMainOnly, 'cdp.js'), `module.exports = require(${JSON.stringify(path.join(ROOT, 'cdp.js'))});\n`, 'utf8');
+    fs.writeFileSync(path.join(fallbackRootMainOnly, 'sidecars', 'daemon', 'main.mjs'), '// main\n', 'utf8');
+    let spawnedArgsMain = null;
+    const dMainFallback = new PrismDaemon({
+      rootDir: fallbackRootMainOnly,
+      bundleCachePath: false,
+      silent: true,
+      enableStorageGuardTimer: false,
+      _testRestartHooks: {
+        allowInTest: true,
+        delayMs: 5,
+        argv: [process.execPath],
+        execArgv: [],
+        stop: async () => {},
+        spawn: (_cmd, args) => { spawnedArgsMain = args; return { on() {}, unref() {} }; },
+        exit: () => {},
+      },
+    });
+    dMainFallback.scheduleDaemonRestart({ reason: 'test-main-fallback' });
+    await new Promise((r) => setTimeout(r, 30));
+    assert.ok(spawnedArgsMain && spawnedArgsMain[0].endsWith(path.join('sidecars', 'daemon', 'main.mjs')), 'restart fallback must fall back to main.mjs when boot.mjs is absent');
+    await dMainFallback.stop(false, { skipAutoArchive: true });
+
+    // 5) ch1Only boot path + live hot-reload NEVER uses ch1Only + syncBundleForConfigRefresh & broadcast empty-expr protection
+    const daemon = new PrismDaemon({
+      rootDir: ROOT,
+      bundleCachePath: false,
+      silent: true,
+      enableStorageGuardTimer: false,
+    });
+    const expr = daemon.rebuildBundle({ ch1Only: true });
+    assert.ok(typeof expr === 'string' && expr.length > 100000, 'ch1Only must still produce Ch1 injectExpr');
+    assert.equal(daemon.channelOrchestrator.getChannelExpr('mascot'), '', 'ch1Only must defer mascot');
+    assert.equal(daemon.channelOrchestrator.getChannelExpr('telemetry'), '', 'ch1Only must defer telemetry');
+    await daemon.stop(false, { skipAutoArchive: true });
+
+    const loopSrc = fs.readFileSync(path.join(ROOT, 'src', 'daemon', 'daemon-loop.mjs'), 'utf8');
+    assert.match(loopSrc, /cancelEarlyCompileCacheFlush\(\)/, 'DaemonLoop.stop() must cancel early compile-cache flush');
+    const hotReloadMatch = loopSrc.match(/if \(!isCodeChange\) \{[\s\S]*?return;\s*\}\s*([^\n]+)/);
+    assert.ok(hotReloadMatch && hotReloadMatch[1].includes('_rebuildBundle()') && !hotReloadMatch[1].includes('ch1Only'), 'fsw code hot-reload must NEVER pass ch1Only: true');
+
+    // syncBundleForConfigRefresh with changedKeys.size === 0 builds missing enabled persistent specs (skipping omni only when !omniServer)
+    const fpExprs = new Map();
+    const fpBuilt = [];
+    const fpSpecs = [
+      { id: 'sidebar', configKeys: ['sidebarStudio'], fields: {} },
+      { id: 'omni', configKeys: ['omniModule'], fields: {} },
+      { id: 'telemetry', configKeys: ['telemetryModule'], fields: {} },
+    ];
+    const fpOrch = {
+      injectExpr: 'CH1_OK',
+      _cdpFileSig: 'sig-1',
+      _lastBroadcastCfg: { sidebarStudio: 'on', omniModule: 'on', telemetryModule: 'on' },
+      services: { omniServer: null },
+      readCdpFileSig: () => 'sig-1',
+      getChannelCacheOpts: () => ({ deferCacheWrite: true }),
+      scheduleBundleCacheFlush: () => {},
+      isRunning: () => true,
+      getChannelExpr: (id) => fpExprs.get(id) || '',
+      buildChannelExpr: (spec) => {
+        fpBuilt.push(spec.id);
+        const val = `${spec.id.toUpperCase()}_EXPR`;
+        fpExprs.set(spec.id, val);
+        return val;
+      },
+      getCdp: () => ({
+        readConfig: () => ({ sidebarStudio: 'on', omniModule: 'on', telemetryModule: 'on' }),
+        buildInjectExpression: () => { throw new Error('must not rebuild injectExpr when changedKeys.size === 0'); },
+      }),
+    };
+    const fpRes = syncBundleForConfigRefresh(fpOrch, fpOrch._lastBroadcastCfg, fpSpecs, () => true);
+    assert.equal(fpRes.changedKeys.size, 0);
+    assert.deepEqual(fpBuilt, ['sidebar', 'telemetry'], 'changedKeys.size===0 must build missing enabled specs while skipping omni when !omniServer');
+
+    // runBroadcastConfigRefresh builds enabled sidebar if missing and NEVER wipes omni newDoc script when omniServer is null
+    const removedDocIds = [];
+    const evaledExprs = [];
+    const bEntry = {
+      omniScriptId: 'existing-omni-doc',
+      omniMounted: true,
+      lastOmniExpr: 'OLD_OMNI',
+      sidebarScriptId: null,
+      channelStates: {},
+      session: {
+        closed: false,
+        async evaluate(e) { evaledExprs.push(String(e)); return { ok: true, refreshed: true }; },
+        async send(m, p) {
+          if (m === 'Page.removeScriptToEvaluateOnNewDocument') removedDocIds.push(p?.identifier);
+          if (m === 'Page.addScriptToEvaluateOnNewDocument') return { identifier: 'new-doc-id' };
+          return {};
+        },
+      },
+    };
+    const bExprs = new Map();
+    const bCfg = { ...cdp.DEFAULT_CONFIG, omniModule: 'on', sidebarStudio: 'on' };
+    const bOrch = {
+      _broadcastPending: false,
+      _broadcastRunning: false,
+      _broadcastWaiters: [],
+      _configSeq: 1,
+      _cdpFileSig: 'sig-1',
+      _lastBroadcastCfg: { ...bCfg },
+      injectExpr: 'CH1_EXPR',
+      codeHash: 'ch1-h',
+      readCdpFileSig: () => 'sig-1',
+      getChannelCacheOpts: () => ({ deferCacheWrite: true }),
+      scheduleBundleCacheFlush: () => {},
+      isRunning: () => true,
+      ensureOmniServer: async () => null,
+      ensureSidebarService: async () => null,
+      invokeRebuildBundle: () => {},
+      getCdp: () => ({
+        readConfig: () => ({ ...bCfg }),
+        buildInjectExpression: () => 'CH1_EXPR',
+        buildConfigRefreshExpression: () => 'FAST_REFRESH',
+      }),
+      services: { omniServer: null, stopOmniServer: async () => {} },
+      sessionRegistry: { sessions: new Map([['w1', bEntry]]), runExclusive: async (_e, fn) => fn() },
+      getRegisteredChannel: (id) => cdp.findChannel(id),
+      isChannelEnabled: (spec) => spec.id === 'omni' || spec.id === 'sidebar',
+      hasChannelFile: () => true,
+      getChannelExpr: (id) => bExprs.get(id) || '',
+      setChannelExpr: (id, v) => { bExprs.set(id, v); },
+      buildChannelExpr: (spec) => {
+        if (spec.id === 'omni') return '';
+        const val = `${spec.id.toUpperCase()}_BUILT`;
+        bExprs.set(spec.id, val);
+        return val;
+      },
+      getChannelExprHash: (spec, e) => (e ? `${spec.id}-h` : ''),
+      getChannelCfgSig: (spec, _c, e) => (e ? `${spec.id}-sig` : ''),
+    };
+    await runBroadcastConfigRefresh(bOrch);
+    assert.equal(removedDocIds.includes('existing-omni-doc'), false, 'runBroadcastConfigRefresh must NEVER wipe existing omni newDoc script when omni is enabled but uncompiled');
+    assert.equal(evaledExprs.includes('SIDEBAR_BUILT'), true, 'enabled missing sidebar must be built and evaluated');
+
+    // Packaging includes sidecars/daemon/boot.mjs and sidecars/daemon/archive-win-tasklist.mjs in native-plugin & manifest
+    const nativeEntries = collectNativePluginEntries();
+    const nativeNames = new Set(nativeEntries.map((e) => e.name));
+    assert.equal(nativeNames.has('native-plugin/sidecars/daemon/boot.mjs'), true, 'native-plugin must package sidecars/daemon/boot.mjs');
+    assert.equal(nativeNames.has('native-plugin/sidecars/daemon/archive-win-tasklist.mjs'), true, 'native-plugin must package sidecars/daemon/archive-win-tasklist.mjs');
   } finally {
     fs.rmSync(tmpBase, { recursive: true, force: true });
   }

@@ -9,7 +9,7 @@
   const MODEL_DD_STYLE_ID = 'ag-prism-model-dd-css';
   const SUGGESTER_HTML_ATTR = 'data-ag-prism-suggester';
   const GHOST_ACTIVE_ATTR = 'data-ag-prism-ghost-active';
-  const LEGACY_TRIGGER_SEL = '[data-testid="prism-suggest-trigger"], .ag-prism-suggest-btn';
+  const LEGACY_TRIGGER_SEL = '[data-testid="prism-suggest-trigger"], .ag-prism-suggest-btn, [data-testid="prism-followup-cards"]';
   const OVERLAY_TESTID = 'prism-ghost-overlay';
   const ACCEPT_BTN_TESTID = 'prism-ghost-accept-btn';
   const BINDING_NAME = '__agPrismSuggestCall';
@@ -24,7 +24,7 @@
   const RUNNING_SEL =
     '[data-testid="input-cancel-button"], [data-testid="stop-button"], [data-testid="cancel-button"], [data-testid="agent-loading"]';
 
-  // Overlay & blocking panel selectors (exclude picker, model menu, omni menu, context menu, sidebar popovers, dialogs, settings)
+  // Overlay & blocking panel selectors
   const BLOCKING_UI_SEL = [
     '[data-testid="interaction-takeover-card"]',
     '[data-testid="slash-command-menu"]',
@@ -33,6 +33,7 @@
     '#ag-prism-periodic-picker-root',
     'html[data-ag-cs-model-menu]',
     '[data-testid="model-selector-panel"]',
+    '[data-testid="ag-prism-dock-host"][data-open="1"]',
     '.ag-omni-menu',
     '.ag-cs-ctx-menu',
     '.ag-prism-sidebar-modal',
@@ -43,6 +44,7 @@
   const BLOCKING_CONTAINER_SEL = [
     '#ag-prism-periodic-picker-root',
     '[data-testid="model-selector-panel"]',
+    '[data-testid="ag-prism-dock-host"][data-open="1"]',
     '.ag-omni-menu',
     '.ag-cs-ctx-menu',
     '.ag-prism-sidebar-modal',

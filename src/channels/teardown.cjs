@@ -117,6 +117,10 @@ const REMOVE_EXPRESSION = `(() => {
   delete globalThis.__agCsCleanups;
   try { (window.__agPrismDomBus || window.__agDomBus || globalThis.__agPrismDomBus || globalThis.__agDomBus)?.dispose?.(document, window); } catch (e) {}
   try { (window.__agPrismReducedMotionGuard || globalThis.__agPrismReducedMotionGuard)?.dispose?.(document); } catch (e) {}
+  try { (window.__agPrismDock || globalThis.__agPrismDock)?.destroy?.(); } catch (e) {}
+  try { (window.__agPrismDockBridge || globalThis.__agPrismDockBridge)?.dispose?.(); } catch (e) {}
+  try { (window.__agPrismContextMenuTurnBar || globalThis.__agPrismContextMenuTurnBar)?.destroy?.(); } catch (e) {}
+  try { (window.__agPrismSettingsPanel || globalThis.__agPrismSettingsPanel)?.destroy?.(document); } catch (e) {}
   try { (window.__agPrismSettingsExtBeta4 || globalThis.__agPrismSettingsExtBeta4)?.dispose?.(document); } catch (e) {}
   try { (window.__agPrism || window.__agClaudeStyle)?.detachRippleEngine?.(); } catch (e) {}
   try { (window.__agPrismRippleWorker || globalThis.__agPrismRippleWorker)?.disposeAll?.(); } catch (e) {}
@@ -240,7 +244,7 @@ const REMOVE_EXPRESSION = `(() => {
   delete globalThis.__agPrismSwarmI18n;
   delete globalThis.__agPrismSwarmI18nFactory;
   try { delete window.__agOctopathStageWebGL; delete globalThis.__agOctopathStageWebGL; delete window.__agOctopathTavernAtlas; delete globalThis.__agOctopathTavernAtlas; } catch {}
-  for (const k of ['__agPrismGuard', '__agCsChanUi', '__agPrismRippleEngine', '__agPrismRippleWorker', '__agCsRippleCore', '__agPrismHomeRippleHost', '__agPrismHomeExpand', '__agCsPulseCardLayout', '__agCsTelemetrySpeedCard', '__agPrismMascotFallbackArt', '__agPrismMascotCastingStage']) {
+  for (const k of ['__agPrismGuard', '__agCsChanUi', '__agPrismRippleEngine', '__agPrismRippleWorker', '__agCsRippleCore', '__agPrismHomeRippleHost', '__agPrismHomeExpand', '__agCsPulseCardLayout', '__agCsTelemetrySpeedCard', '__agPrismMascotFallbackArt', '__agPrismMascotCastingStage', '__agSettingsReady', '__agOpenSettings', '__agToggleSettings', '__agPrismOmniArtifactPolish', '__agPrismOmniUrlPath', '__agPrismOmniAuxOverlay', '__agPrismAnnotationBasket', '__agPrismAnnotationBasketFactory', '__agPrismInlineDiffI18n', '__agPrismInlineDiffCss', '__agPrismInlineDiffSyntax', '__agPrismInlineDiffRenderer', '__agPrismContextMenuBtw', '__agPrismContextMenuTurnBar', '__agPrismContextMenuZones', '__agPrismContextMenuActions', '__agPrismContextMenuShareCard', '__agPrismContextMenuShare', '__agPrismContextMenuStyles', '__agPrismContextMenuCss', '__agPrismContextMenuStyleId', '__agPrismContextMenuIcons', '__agPrismContextMenuInferIcon', '__agPrismContextMenuI18n', '__agPrismDock', '__agPrismDockHostTrigger', '__agPrismDockBridges', '__agPrismDockStore', '__agPrismDockUiKit', '__agPrismDockSpecimen', '__agPrismDockI18n', '__agPrismDockModules', '__agPrismDockReopenState', '__agPrismDockCssText', '__agPrismDockCodeHash', '__agPrismDockMountGen', '__agPrismDockBridge', '__agPrismDockResolve', '__agStarTavernPanel', '__agStarTavernStage', '__agStarTavernStageHash']) {
     try { delete window[k]; } catch {}
     try { delete globalThis[k]; } catch {}
   }
@@ -321,6 +325,8 @@ const REMOVE_EXPRESSION = `(() => {
       'data-ag-cs-ignore-rm',
       'data-ag-cs-perf-mode',
       'data-ag-perf-busy',
+      'data-ag-dock-sheet-yield',
+      'data-ag-dock-right-slot-yield',
       'data-ag-cs-stream-active',
       'data-ag-cs-target-fps',
       'data-ag-cs-telemetry',
@@ -381,6 +387,7 @@ const REMOVE_EXPRESSION = `(() => {
       'data-ag-host-perf',
       'data-ag-hp-streaming',
       'data-ag-hp-blur',
+      'data-ag-hp-hidden',
     ].forEach((attr) => root.removeAttribute(attr));
     // Note: Intentionally do NOT remove documentElement[data-theme] — Prism only reads it for host light/dark detection and never writes it to <html>.
     if (root.getAttribute('data-ag-cjk') === '1') root.removeAttribute('data-ag-cjk');
@@ -589,10 +596,18 @@ const REMOVE_EXPRESSION = `(() => {
     s.removeAttribute('data-ag-turbo-dedup');
   });
   document.querySelectorAll('img[data-ag-turbo-img]').forEach((img) => img.removeAttribute('data-ag-turbo-img'));
+  try { document.documentElement?.style?.removeProperty?.('--ag-dock-user-width'); } catch (e) {}
+  try {
+    document.querySelectorAll?.('[data-ag-artifact-fm-target="1"]')?.forEach?.((el) => {
+      el.hidden = false;
+      el.removeAttribute?.('data-ag-artifact-fm-target');
+    });
+    document.querySelectorAll?.('[data-ag-artifact-polished]')?.forEach?.((el) => el.removeAttribute?.('data-ag-artifact-polished'));
+  } catch (e) {}
   const nodes = document.querySelectorAll(
     '#' + ${JSON.stringify(STYLE_ID)} +
     ', #' + ${JSON.stringify(LEGACY_STYLE_ID)} +
-    ', #ag-prism-host-alert-css, #ag-prism-mascot-hop-style, .ag-prism-mascot-hop-layer, #ag-prism-custom-fonts-style, #ag-prism-settings-ext-beta4-css, #ag-prism-local-fonts-list, #ag-prism-settings-v101-css, #ag-prism-studio-v101-css, #ag-prism-omni-css, #ag-prism-sidebar-studio-css, #ag-prism-periodic-stub-css, #ag-prism-periodic-picker-css, #ag-prism-periodic-picker-root, .ag-pp-hold-ring, .ag-pp-mini-keycap, #ag-prism-project-partitions-css, #ag-prism-part-hide-css, .ag-prism-partitions-root, .ag-prism-part-add-btn, .ag-prism-part-menu-item, .ag-prism-part-menu-sep, .ag-prism-part-popup, .ag-prism-part-dialog-backdrop, #ag-prism-context-guard-cd-css, [data-ag-prism-cg-owned="1"], [data-testid="ag-prism-context-guard-countdown"], #ag-prism-host-perf-css, #ag-prism-sidebar-motion-css, #ag-prism-inline-diff-css, #ag-prism-wallpaper-root, #ag-prism-wallpaper-css, #ag-prism-suggester-css, #ag-prism-model-dd-css, [data-testid="prism-suggest-trigger"], [data-testid="prism-ghost-overlay"], #ag-prism-storage-guard, #ag-prism-storage-guard-css, #ag-cs-settings-sec, .ag-prism-thought-overlay, [data-testid="prism-thought-ai-config"], [data-testid="prism-thought-general-config"], .ag-omni-dock, .ag-omni-menu, .ag-prism-omni-menu, .ag-prism-omni-pane, #ag-prism-aux-portal, [data-ag-prism-omni-owned="1"], [data-ag-prism-sidebar-owned="1"], .ag-prism-sidebar-studio, .ag-prism-sidebar-rail, .ag-prism-sidebar-popover, .ag-prism-sidebar-modal, .ag-cs-home-panel, .ag-cs-home-panel-seat, .ag-cs-ripple-layer, .ag-cs-ripple-host, .ag-cs-conv-aura-host, .ag-cs-crab, .ag-cs-dual-stage, .ag-cs-crab-stage, .ag-cs-mascot-stage, .ag-cs-mascot, .ag-v2-mascot-stage, .ag-v2-habitat-prop, .ag-cs-crystal-bar, [data-testid="orchestrator-effort-bar"], .ag-cs-prism-rim-cv, .ag-cs-code-fold-btn, .ag-cs-nav-outline-popover, .ag-cs-nav-outline-trigger, .ag-cs-smooth-caret, .ag-cs-perf-backdrop, .ag-cs-ctx-menu, .ag-cs-ctx-toast'
+    ', #ag-prism-host-alert-css, #ag-prism-mascot-hop-style, .ag-prism-mascot-hop-layer, #ag-prism-custom-fonts-style, #ag-prism-settings-bridge-css, #ag-prism-settings-ext-beta4-css, #ag-prism-local-fonts-list, #ag-prism-settings-v101-css, #ag-prism-studio-v101-css, #ag-prism-omni-css, #ag-prism-artifact-polish-css, #ag-prism-sidebar-studio-css, #ag-prism-periodic-stub-css, #ag-prism-periodic-picker-css, #ag-prism-periodic-picker-root, .ag-pp-hold-ring, .ag-pp-mini-keycap, #ag-prism-project-partitions-css, #ag-prism-part-hide-css, .ag-prism-partitions-root, .ag-prism-part-add-btn, .ag-prism-part-menu-item, .ag-prism-part-menu-sep, .ag-prism-part-popup, .ag-prism-part-dialog-backdrop, #ag-prism-context-guard-cd-css, [data-ag-prism-cg-owned="1"], [data-testid="ag-prism-context-guard-countdown"], #ag-prism-host-perf-css, #ag-prism-sidebar-motion-css, #ag-prism-scroll-guard-css, .ag-af-new-out-dot, #ag-prism-inline-diff-css, #ag-prism-annotation-basket-css, .ag-ab-dock, .ag-ab-toast, #ag-prism-wallpaper-root, #ag-prism-wallpaper-css, #ag-prism-suggester-css, #ag-prism-model-dd-css, [data-testid="prism-suggest-trigger"], [data-testid="prism-ghost-overlay"], [data-testid="prism-followup-cards"], #ag-prism-storage-guard, #ag-prism-storage-guard-css, #ag-cs-settings-sec, #ag-prism-dock-trigger-css, [data-testid="ag-prism-dock-host"], [data-testid="ag-prism-dock-trigger"], .ag-prism-thought-overlay, [data-testid="prism-thought-ai-config"], [data-testid="prism-thought-general-config"], .ag-omni-dock, .ag-omni-menu, .ag-prism-omni-menu, .ag-prism-omni-pane, #ag-prism-aux-portal, [data-ag-prism-omni-owned="1"], [data-ag-prism-artifact-polish="1"], [data-ag-artifact-owned="1"], [data-ag-prism-sidebar-owned="1"], .ag-prism-sidebar-studio, .ag-prism-sidebar-rail, .ag-prism-sidebar-popover, .ag-prism-sidebar-modal, .ag-cs-home-panel, .ag-cs-home-panel-seat, .ag-cs-ripple-layer, .ag-cs-ripple-host, .ag-cs-conv-aura-host, .ag-cs-crab, .ag-cs-dual-stage, .ag-cs-crab-stage, .ag-cs-mascot-stage, .ag-cs-mascot, .ag-v2-mascot-stage, .ag-v2-habitat-prop, .ag-cs-crystal-bar, [data-testid="orchestrator-effort-bar"], .ag-cs-prism-rim-cv, .ag-cs-code-fold-btn, .ag-cs-nav-outline-popover, .ag-cs-nav-outline-trigger, .ag-cs-smooth-caret, .ag-cs-perf-backdrop, #ag-prism-ctx-menu-css, #ag-prism-share-card-css, .ag-cs-ctx-menu, .ag-cs-ctx-submenu, .ag-cs-ctx-toast, .ag-prism-share-backdrop, [data-ag-prism-ctx-menu="1"], [data-ag-prism-turn-btn], [data-ag-prism-turn-bar="1"], .ag-prism-turn-bar-menu'
   );
   nodes.forEach((n) => n.remove());
   try { (window.__agPrismTitleBarOverlay || globalThis.__agPrismTitleBarOverlay)?.dispose?.(document, window); } catch (e) {}

@@ -402,12 +402,11 @@ function createCh1Templates({
     const iAppPf = I('applyPerformanceMode');
     const iRemAttr = I('removeAttribute'), iSetAttr = I('setAttribute');
     const iPulseInst = I('__agCsPulseBridgeInst'), iDomBusG = I('__agDomBus'), iResAuto = I('resolveAutoBootPerfMode');
-    const iQsa = I('querySelectorAll'), iDocEl = I('documentElement');
     const iHomeLay = mask & 18 ? I('homeLayout') : -1;
     const hlDecl = (mask & 18) === 18 ? `L=E(${iHomeLay}),` : '';
     const hlRef = (mask & 18) === 18 ? 'L' : `E(${iHomeLay})`;
 
-    const sb = mask & 8 ? `let u=()=>S(${iSb},P(${iSbM}));E(${iSbK})!='on'?(u(),Z(${iSb}),R(${rowIdx.sb})):u();` : `S(${iSb},P(${iSbM}));`;
+    const sb = mask & 8 ? `S(${iSb},P(${iSbM}));E(${iSbK})!='on'&&(Z(${iSb}),R(${rowIdx.sb}));` : `S(${iSb},P(${iSbM}));`;
     const ms = mask & 4 ? `if(c(e.mascot)){C(M(${I('__agDualMascotRig')}),${iDisp});C(P(${I('MascotHop')}),${iDisp});C(b,${iSync});Q(k[${msStageIdx}],x=>{C(x[m[${I('__agMascotApi')}]],${iDisp});C(x,${iRem})});Q('['+m[${I('data-ag-cs-crab-anchor')}]+']',x=>C(x,${iRemAttr},m[${I('data-ag-cs-crab-anchor')}]));R(${rowIdx.ms})}` : '';
     const hs = mask & 2 ? `if(${hlRef}&&${hlRef}!='studio'){C(b,${I('detachHomeStudio')});R(${rowIdx.hs})}` : '';
     const pp = mask & 1 ? `if(N(${I('periodicModelPicker')})){Z(${I('PeriodicStub')});Z(${I('PeriodicPicker')});R(${rowIdx.pp})}` : '';
@@ -418,11 +417,11 @@ function createCh1Templates({
 
     const tailTpl =
       `,m=k[${dictRowIdx}].split(','),d={...JSON.parse(k[0]),__AG_REF_PAL__"codeHash":__AG_REF_HASH__,__fromFile:__AG_REF_FF__},V=__AG_REF_VER__,W=window,D=document,G=globalThis,b=W.__agPrism||W.__agClaudeStyle;` +
-      `if(!(b&&b.version===V&&b.codeHash===d.codeHash&&typeof b.refreshConfig=='function'))return{refreshed:!1};` +
+      `if(!(b?.version===V&&b.codeHash===d.codeHash&&typeof b.refreshConfig=='function'))return{refreshed:!1};` +
       `let c=v=>v=='off'||v===!1,T=g=>{try{g()}catch{}},C=(o,i,...a)=>T(()=>o[m[i]](...a)),M=i=>W[m[i]]||G[m[i]],r={refreshed:!0,version:V};` +
-      `if(d.__pmAuto)C(M(${iDomBusG}),${iResAuto},d,W);` +
+      `d.__pmAuto&&C(M(${iDomBusG}),${iResAuto},d,W);` +
       `if(b.refreshConfig(d)===!1)return{...r,skippedStale:!0};` +
-      `let e=b.getState?.()?.cfg||d,h=D[m[${iDocEl}]],E=i=>e[m[i]],N=i=>c(E(i)),${hlDecl}Q=(s,f)=>T(()=>D[m[${iQsa}]]?.(s)?.forEach?.(f)),P=i=>W['__agPrism'+m[i]],S=(i,a)=>C(P(i),${iSync},e,a??null),Y=i=>C(P(i),${iSync},e),Z=i=>C(P(i),${iDest}),O=(k,i)=>E(k)=='on'||E(k)===!0?Y(i):Z(i),F=(s,f)=>s&&s.split(',').forEach(f),A=(i,v)=>h&&h[m[${iSetAttr}]](m[i],v),` +
+      `let e=b.getState?.()?.cfg||d,h=D.documentElement,E=i=>e[m[i]],N=i=>c(E(i)),${hlDecl}Q=(s,f)=>T(()=>D.querySelectorAll?.(s)?.forEach?.(f)),P=i=>W['__agPrism'+m[i]],S=(i,a)=>C(P(i),${iSync},e,a??null),Y=i=>C(P(i),${iSync},e),Z=i=>C(P(i),${iDest}),O=(k,i)=>E(k)=='on'||E(k)===!0?Y(i):Z(i),F=(s,f)=>s&&s.split(',').forEach(f),A=(i,v)=>C(h,${iSetAttr},m[i],v),` +
       `R=i=>T(()=>{let[s,a,g]=k[i].split(';');s&&Q(s,x=>C(x,${iRem}));h&&F(a,x=>C(h,${iRemAttr},x));F(g,x=>T(()=>{delete W[x];delete G[x]}))});` +
       `N(${iTelK})?(C(b,${iDetTel}),Z(${iTel}),C(M(${iPulseInst}),${iDest}),R(1)):(Y(${iTel}),C(b,${iSynTel}));` +
       `N(${iEffK})?(Z(${iEff}),R(2)):Y(${iEff});` +

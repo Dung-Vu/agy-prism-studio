@@ -62,6 +62,7 @@ import {
   parsePosixPsRss,
   getLanguageServerMemoryStatsAsync,
   getAgyFamilyMemoryStatsAsync,
+  getCombinedMemoryStatsAsync,
 } from './archive-process-gate.mjs';
 import { sampleStorageSettleSnapshot, checkDesktopHostAbsentAfterFailure } from './archive-storage-probe.mjs';
 import {
@@ -103,6 +104,7 @@ export {
   parsePosixPsRss,
   getLanguageServerMemoryStatsAsync,
   getAgyFamilyMemoryStatsAsync,
+  getCombinedMemoryStatsAsync,
   getDefaultBrainDir,
   scanBrainStorageSync,
   scanBrainStorageAsync,
@@ -672,6 +674,12 @@ function buildStorageScanReport({
 
   const subagentMinAgeMs = safeSubagentMaxAgeHours * 3600000;
   const mainMinAgeMs = safeMainMaxAgeDays * 86400000;
+  const activeProtectedParentIds = new Set();
+  for (const it of mainItems) {
+    if (it.running || it.excluded || (it.protectedMain && now - it.mtimeMs < subagentMinAgeMs)) {
+      activeProtectedParentIds.add(it.id);
+    }
+  }
 
   const archivableSubagents = [], archivableOldMain = [];
   let subagentBytes = 0, mainBytes = 0, unknownBytes = 0;
@@ -680,7 +688,10 @@ function buildStorageScanReport({
   for (const it of items) {
     if (it.kind === 'subagent') {
       subagentCount++; subagentBytes += it.bytes;
-      if (!it.excluded && !it.running && now - it.mtimeMs >= subagentMinAgeMs) archivableSubagents.push(it);
+      const parentId = String(it.parentId || '').trim().toLowerCase();
+      if (!it.excluded && !it.running && (!parentId || !activeProtectedParentIds.has(parentId)) && now - it.mtimeMs >= subagentMinAgeMs) {
+        archivableSubagents.push(it);
+      }
     } else if (it.kind === 'main') {
       mainCount++; mainBytes += it.bytes;
       if (!it.excluded && !it.running && !protectedMainIds.has(it.id) && now - it.mtimeMs >= mainMinAgeMs) archivableOldMain.push(it);
@@ -2156,6 +2167,7 @@ export async function executeCli(argv = process.argv.slice(2), deps = {}) {
   const archiveDir = deps.archiveDir || getDefaultArchiveDir();
   const defaultWinGateCheck = () => evaluateWindowsHostExitGateSync().running;
   defaultWinGateCheck.__allowLoopThrottle = true;
+  defaultWinGateCheck.__loopIntervalMs = 3000;
   const checkRunning = typeof deps.isRunning === 'function' ? deps.isRunning : process.platform === 'win32' ? defaultWinGateCheck : isLanguageServerRunning;
   const waitExitFn = typeof deps.waitExit === 'function' ? deps.waitExit : (ms) => waitForLanguageServerExit(ms, cliLang);
   const logOut = typeof deps.log === 'function' ? deps.log : console.log;

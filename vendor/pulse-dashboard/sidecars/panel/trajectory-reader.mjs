@@ -114,16 +114,23 @@ export class TrajectoryReader {
    if(failure&&now<(failure.mark===null&&!force?failure.retryAt:failure.at+10000))throw failure.error;
    attempted=true;
    const knownSub=includeSubtrajectories===undefined&&!this.includeSubtrajectories&&this.subOnlyIds?.has(id);
-   let summary;
+   let summary, summaryMissing = false;
    try {
     summary=await this.summary(id,provided,force,freshContext,knownSub?true:includeSubtrajectories);
    } catch (err) {
-    if(!provided&&includeSubtrajectories===undefined&&!this.includeSubtrajectories&&!knownSub&&err?.message==='No statistics available for this session yet'&&current()){
-     const nosubB=this.summaryBuckets.get(this._summaryBucketKey(false));
-     if(nosubB?.rawKeys?.has(id))throw err;
-     summary=await this.summary(id,null,force,freshContext,true);
-     if(!this.subOnlyIds)this.subOnlyIds=new Set();
-     if(!nosubB?.rawKeys?.has(id))this.subOnlyIds.add(id);
+    if(!provided&&err?.message==='No statistics available for this session yet'&&current()){
+     if(includeSubtrajectories===undefined&&!this.includeSubtrajectories&&!knownSub){
+      const nosubB=this.summaryBuckets.get(this._summaryBucketKey(false));
+      if(nosubB?.rawKeys?.has(id))throw err;
+      try {
+       summary=await this.summary(id,null,force,freshContext,true);
+       if(!this.subOnlyIds)this.subOnlyIds=new Set();
+       if(!nosubB?.rawKeys?.has(id))this.subOnlyIds.add(id);
+      } catch (retryErr) {
+       if(retryErr?.message==='No statistics available for this session yet'&&current()){summary={};summaryMissing=true;}
+       else throw retryErr;
+      }
+     } else {summary={};summaryMissing=true;}
     } else throw err;
    }
    assertCurrent();
@@ -211,6 +218,7 @@ export class TrajectoryReader {
    // A growing host may return newer metadata than the step-count snapshot.
    // Do not cache or persist a mixed/incomplete revision.
    if(generators.some(g=>(g.stepIndices||[]).some(i=>Number.isInteger(i)&&i>=steps.length)))throw new Error('Session is still updating, wait for next refresh');
+   if(summaryMissing&&!steps.length&&!generators.length)throw new Error('No statistics available for this session yet');
    const value={trajectory:{cascadeId:id,steps,generatorMetadata:generators},numTotalSteps:steps.length,numTotalGeneratorMetadata:generators.length,status:summary.status};
    assertCurrent();this.cachedBytes-=entry.bytes;entry.bytes=bytes;this.cachedBytes+=bytes;
    entry.data=value;entry.summary=summary;entry.mark=mark;entry.stepSizes=nextStepSizes;entry.genSizes=nextGenSizes;entry.verifiedAt=this.client.now();this.entries.delete(id);this.entries.set(id,entry);

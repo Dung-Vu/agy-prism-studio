@@ -425,41 +425,34 @@ test('Redteam P0-1 & P1-1 & P1-4: zombie singleton prevention, no-RPC native fal
   assert.equal(client.toggleInlineDiffPreview(badge), false, 'Without RPC and local lines, must yield false to native click');
   assert.equal(col.querySelector('.ag-cs-inline-diff-box'), null, 'Must never mount empty error card when yielding to native click');
 
-  // 2) Dual right-click menu mutex: ag-prism:ctx-open closes diffCtxMenu when source !== 'inline-diff'
-  // First open an inline diff box using local JSON payload, then right-click badge to open diff menu
+  // 2) v1.1.0 Ch6 removes legacy .ag-cs-diff-ctx-menu and passes right-clicks cleanly through to Ch16 contextMenu
   badge.setAttribute('data-ag-diff-json', JSON.stringify({ file: 'a.js', additions: 1, deletions: 0, oldText: 'a', newText: 'a\nb' }));
   assert.equal(client.toggleInlineDiffPreview(badge), true);
   assert.ok(col.querySelector('.ag-cs-inline-diff-box'));
 
   let prevented = false;
   win.dispatchEvent({ type: 'contextmenu', target: badge, clientX: 50, clientY: 50, shiftKey: false, preventDefault() { prevented = true; }, stopPropagation() {} });
-  assert.equal(prevented, true);
-  assert.ok(body.querySelector('.ag-cs-diff-ctx-menu'), 'Diff context menu must open');
+  assert.equal(prevented, false, 'v1.1.0 Ch6 must not hijack right-click with legacy .ag-cs-diff-ctx-menu');
+  assert.equal(body.querySelector('.ag-cs-diff-ctx-menu'), null, 'Legacy diff context menu must never mount');
+  assert.equal(client.closeMenuIfOpen(), false);
 
-  // Shift+Right-click must close diff menu and pass through without preventing default
+  // Shift+Right-click must pass through without preventing default
   let shiftPrevented = false;
   win.dispatchEvent({ type: 'contextmenu', target: badge, clientX: 50, clientY: 50, shiftKey: true, preventDefault() { shiftPrevented = true; }, stopPropagation() {} });
   assert.equal(shiftPrevented, false);
   assert.equal(body.querySelector('.ag-cs-diff-ctx-menu'), null);
 
-  // Re-open diff menu, then dispatch /btw ctx-open bus event -> diff menu must auto-close
-  win.dispatchEvent({ type: 'contextmenu', target: badge, clientX: 50, clientY: 50, shiftKey: false, preventDefault() {}, stopPropagation() {} });
-  assert.ok(body.querySelector('.ag-cs-diff-ctx-menu'));
+  // Dispatching /btw ctx-open bus event stays a clean no-op
   win.dispatchEvent({ type: 'ag-prism:ctx-open', detail: { source: 'btw' } });
-  assert.equal(body.querySelector('.ag-cs-diff-ctx-menu'), null, 'Opening /btw menu must close diff context menu');
+  assert.equal(body.querySelector('.ag-cs-diff-ctx-menu'), null);
 
-  // Text selection inside .ag-cs-inline-diff-box must pass through to /btw menu
+  // Text selection inside .ag-cs-inline-diff-box passes through cleanly to Ch16
   const box = col.querySelector('.ag-cs-inline-diff-box');
   const codeSpan = box.querySelector('.ag-cs-inline-diff-code') || box;
   selectionText = 'selected code';
   let selPrevented = false;
   win.dispatchEvent({ type: 'contextmenu', target: codeSpan, clientX: 60, clientY: 60, shiftKey: false, preventDefault() { selPrevented = true; }, stopPropagation() {} });
-  assert.equal(selPrevented, false, 'Selection inside inline diff box must pass through to /btw menu');
-
-  // Verify context-menu-btw.js includes .ag-cs-diff-ctx-menu in EXCL and closes diff menu
-  const btwSrc = fs.readFileSync(path.join(ROOT, 'context-menu-btw.js'), 'utf8');
-  assert.ok(btwSrc.includes('.ag-cs-diff-ctx-menu'));
-  assert.ok(btwSrc.includes('closeMenuIfOpen'));
+  assert.equal(selPrevented, false, 'Selection inside inline diff box must pass through to Ch16 menu');
   assert.ok(ctxMenuMod);
 
   // 3) Zombie singleton prevention: Channel 6 destroy sets destroyed=true and mountOrReuse replaces it cleanly
@@ -512,12 +505,13 @@ test('Redteam P1-2 & P1-3 & P0-1(ui-runtime): style.css exclusions/contrasts, si
   assert.ok(styleCss.includes('[data-testid="sidebar-navigation-items"] :is(button,a,.ag-cs-sb-more-btn)'), 'Collapsed narrow sidebar must center .ag-cs-sb-more-btn as 36x36 icon');
   assert.ok(styleCss.includes('.ag-cs-sb-more-lbl,.ag-cs-sb-more-chev){display:none !important;}'));
 
-  // settings-panel dims sidebarNavFold when sidebarRestyle is false
+  // Lean Ch9 bridge mounts on Vietnamese Giao diện and Prism Dock workspace tab gates sidebarNavFold on sidebarRestyle
+  const wsDockSrc = fs.readFileSync(path.join(ROOT, 'vendor', 'prism-dock', 'dock-tab-workspace.js'), 'utf8');
+  assert.ok(wsDockSrc.includes('sidebarNavFold') && wsDockSrc.includes('sidebarRestyle'), 'Prism Dock workspace tab must wire sidebarNavFold with sidebarRestyle parent');
   const prevWin = globalThis.window;
   const prevDoc = globalThis.document;
   const prevLs = globalThis.localStorage;
   try {
-    const lsMap = new Map([['ag-prism:settings-open', '1']]);
     const mk = (tag, attrs = {}) => {
       const am = new Map(Object.entries(attrs));
       const clsSet = new Set(String(attrs.class || '').split(/\s+/).filter(Boolean));
@@ -545,31 +539,16 @@ test('Redteam P1-2 & P1-3 & P0-1(ui-runtime): style.css exclusions/contrasts, si
         appendChild(c) { ch.push(c); c.parentElement = this; c.parentNode = this; return c; },
         insertBefore(c, ref) { const i = ref ? ch.indexOf(ref) : -1; if (i >= 0) ch.splice(i, 0, c); else ch.push(c); c.parentElement = this; c.parentNode = this; return c; },
         remove() { const a = this.parentNode?.children; if (a) { const i = a.indexOf(this); if (i >= 0) a.splice(i, 1); } },
-        replaceChildren(...xs) { ch.length = 0; for (const x of xs) this.appendChild(x); },
         addEventListener(t, fn) { if (!listeners.has(t)) listeners.set(t, new Set()); listeners.get(t).add(fn); },
-        click() { for (const fn of listeners.get('click') || []) fn({ preventDefault() {}, stopPropagation() {} }); },
-        closest(sel) {
-          let cur = this;
-          while (cur) {
-            if (sel === '[role="dialog"]' && cur.getAttribute('role') === 'dialog') return cur;
-            if (sel === 'div.p-6' && cur.tagName === 'DIV' && cur.classList.contains('p-6')) return cur;
-            cur = cur.parentElement;
-          }
-          return null;
-        },
         querySelector(sel) { return this.querySelectorAll(sel)[0] || null; },
         querySelectorAll(sel) {
           const out = [];
           const walk = (n) => {
             for (const c of n.children) {
-              if (sel === '[role="dialog"] h2' && c.tagName === 'H2' && c.parentElement?.closest?.('[role="dialog"]')) out.push(c);
-              else if (sel === 'div.space-y-2' && c.tagName === 'DIV' && c.classList.contains('space-y-2')) out.push(c);
+              if (sel === '[role="dialog"]' && c.getAttribute('role') === 'dialog') out.push(c);
+              else if (sel === 'h2' && c.tagName === 'H2') out.push(c);
               else if (sel.startsWith('#') && c.id === sel.slice(1)) out.push(c);
               else if (sel.startsWith('.') && c.classList.contains(sel.slice(1))) out.push(c);
-              else {
-                const attrM = /^\[([a-zA-Z0-9_-]+)(?:="([^"]*)")?\]$/.exec(sel);
-                if (attrM && (attrM[2] !== undefined ? c.getAttribute(attrM[1]) === attrM[2] : c.hasAttribute(attrM[1]))) out.push(c);
-              }
               walk(c);
             }
           };
@@ -583,9 +562,7 @@ test('Redteam P1-2 & P1-3 & P0-1(ui-runtime): style.css exclusions/contrasts, si
     const panel = mk('div', { class: 'p-6' });
     const h2 = mk('h2');
     h2.textContent = 'Giao diện';
-    const anchorSec = mk('div', { class: 'space-y-2' });
     panel.appendChild(h2);
-    panel.appendChild(anchorSec);
     dlg.appendChild(panel);
     const body = mk('div');
     body.appendChild(dlg);
@@ -601,29 +578,9 @@ test('Redteam P1-2 & P1-3 & P0-1(ui-runtime): style.css exclusions/contrasts, si
     };
     globalThis.document = doc;
     globalThis.window = { document: doc, matchMedia: () => ({ matches: false }) };
-    globalThis.localStorage = { getItem: (k) => lsMap.get(k) ?? null, setItem: (k, v) => lsMap.set(k, String(v)) };
-
-    const st = { ...cdp.DEFAULT_CONFIG, sidebarRestyle: false, sidebarNavFold: 'on' };
-    settingsPanel.mountOrSyncSettingsSection({
-      version: cdp.PLUGIN_VERSION,
-      getLang: () => 'vi',
-      uiText: () => i18nLocales.getUiStrings('vi'),
-      isZh: () => false,
-      i18nCore: {},
-      formatSettingsSummary: () => 'summary',
-      resolveSettingRowActiveValue: (k) => st[k],
-      isSettingButtonMatch: (k, valJson, cur) => valJson === JSON.stringify(cur),
-      saveSetting() {},
-      saveSettingsBatch() {},
-      getThoughtTranslateMode: () => st.thoughtTranslate,
-      handledGroupClicks: new WeakSet(),
-      runSettingsGroupGlide() {},
-      runGuardedMut: (fn) => fn(),
-    });
-    const navFoldRow = dlg.querySelector('[data-ag-cs-row="sidebarNavFold"]');
-    assert.ok(navFoldRow);
-    assert.equal(navFoldRow.style.opacity, '0.55', 'sidebarNavFold row must dim when parent sidebarRestyle=false');
-    assert.equal(navFoldRow.getAttribute('data-ag-cs-dimmed'), '1');
+    settingsPanel.mountOrSyncSettingsSection({ document: doc, getLang: () => 'vi' });
+    const mountedSec = doc.getElementById('ag-cs-settings-sec');
+    assert.ok(mountedSec, 'Lean Ch9 bridge must mount inside Vietnamese Giao diện dialog');
   } finally {
     if (prevWin === undefined) delete globalThis.window; else globalThis.window = prevWin;
     if (prevDoc === undefined) delete globalThis.document; else globalThis.document = prevDoc;

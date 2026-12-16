@@ -336,8 +336,8 @@ function createWorkbenchMockDom({ fetchImpl, onImageLoad, onCanvasCreate } = {})
 function extractInlineWorkbenchScript(html) {
   const openTag = '<script>';
   const closeTag = '</script>';
-  const start = html.lastIndexOf(openTag);
-  const end = start >= 0 ? html.indexOf(closeTag, start + openTag.length) : -1;
+  const start = html.indexOf(openTag);
+  const end = start >= 0 ? html.lastIndexOf(closeTag) : -1;
   assert.ok(start >= 0 && end > start, 'renderWorkbenchHtml must emit an inline <script> block');
   const scriptBody = html.slice(start + openTag.length, end);
   assert.ok(scriptBody.length > 0, 'renderWorkbenchHtml must emit a non-empty inline <script> block');

@@ -1464,36 +1464,56 @@ namespace AgyClaudeStyle.Installer
             return "\"" + value + "\"";
         }
 
-        public static void CreateStartupShortcut(string installDir, string pluginDir)
+        public static void RemoveLegacyStartupShortcut(string installDir, Action<string> log)
         {
-            string lnkPath = GetStartupShortcutPath();
-            string startupDir = Path.GetDirectoryName(lnkPath);
-            if (!string.IsNullOrEmpty(startupDir) && !Directory.Exists(startupDir))
+            try
             {
-                Directory.CreateDirectory(startupDir);
-            }
-            if (File.Exists(lnkPath) && !IsReparsePoint(lnkPath))
-            {
+                string lnkPath = GetStartupShortcutPath();
+                if (!File.Exists(lnkPath) || IsReparsePoint(lnkPath)) return;
+                bool isDefaultInstall = string.IsNullOrEmpty(installDir) || string.Equals(
+                    NormalizeDirPath(installDir),
+                    NormalizeDirPath(GetDefaultInstallDir()),
+                    StringComparison.OrdinalIgnoreCase
+                );
+                string lnkWork = ReadShortcutWorkingDir(lnkPath);
+                if (!isDefaultInstall && (string.IsNullOrEmpty(lnkWork) ||
+                    !string.Equals(NormalizeDirPath(lnkWork), NormalizeDirPath(installDir), StringComparison.OrdinalIgnoreCase)))
+                {
+                    return;
+                }
                 CdpHelper.ClearReadOnlyAndHiddenAttributes(lnkPath);
+                File.Delete(lnkPath);
+                if (log != null)
+                {
+                    log(InstallerI18n.Tr(
+                        "Đã dọn dẹp lối tắt khởi động cũ AGY-Prism-Studio.lnk",
+                        "Removed legacy startup shortcut AGY-Prism-Studio.lnk"
+                    ));
+                }
             }
-            string targetExe = Path.Combine(installDir, WatcherExeName);
-            string shortcutArgs = "--watch";
-            if (!string.IsNullOrEmpty(pluginDir))
+            catch { }
+        }
+
+        public static bool IsWatcherRunningInDir(string dir)
+        {
+            if (string.IsNullOrEmpty(dir) || !Directory.Exists(dir)) return false;
+            string pidFile = Path.Combine(dir, ".watch.pid");
+            if (File.Exists(pidFile) && !IsReparsePoint(pidFile))
             {
-                shortcutArgs += " --plugin-dir " + QuotePathArgumentStrict(pluginDir, "--plugin-dir");
+                try
+                {
+                    int pid;
+                    if (int.TryParse(File.ReadAllText(pidFile, Encoding.UTF8).Trim(), out pid) && pid > 0)
+                    {
+                        using (Process p = Process.GetProcessById(pid))
+                        {
+                            if (!p.HasExited && CdpHelper.IsExpectedPrismDaemonProcess(p, dir)) return true;
+                        }
+                    }
+                }
+                catch { }
             }
-            string explicitLang = InstallerI18n.ExplicitLang;
-            if (!string.IsNullOrEmpty(explicitLang))
-            {
-                shortcutArgs += " --lang " + explicitLang;
-            }
-            WindowsLnkCodec.SaveNewShortcut(
-                lnkPath,
-                targetExe,
-                shortcutArgs,
-                NormalizeDirPath(installDir),
-                "AGY Prism Studio (agy-prism-studio) watcher"
-            );
+            return false;
         }
 
         public static void RegisterUninstallEntry(string installDir, string version)
@@ -2193,25 +2213,12 @@ namespace AgyClaudeStyle.Installer
                 }
 
                 currentStep = "register-autostart";
-                currentStepLabel = InstallerI18n.Tr("Cấu hình tự khởi động & mục gỡ cài đặt", "Configure autostart & uninstall entry");
+                currentStepLabel = InstallerI18n.Tr("Dọn dẹp tự khởi động cũ & cấu hình mục gỡ cài đặt", "Clean legacy startup & configure uninstall entry");
                 currentTargetPath = GetStartupShortcutPath();
+                RemoveLegacyStartupShortcut(installDir, (m) => report(72, m));
                 if (!opts.NoAutostart)
                 {
-                    report(72, InstallerI18n.Tr("Đang cấu hình lối tắt khởi động Windows & mục gỡ cài đặt...", "Configuring Windows startup shortcut & uninstall entry..."));
-                    try
-                    {
-                        CreateStartupShortcut(installDir, pluginDir);
-                    }
-                    catch (Exception startupEx)
-                    {
-                        string warn = InstallerI18n.TrFormat(
-                            "[!] Tạo lối tắt khởi động bị chặn (không nghiêm trọng, plugin đã triển khai): {0}",
-                            "[!] Startup shortcut creation blocked (non-fatal, plugin deployed): {0}",
-                            startupEx.Message
-                        );
-                        result.Warnings.Add(warn);
-                        report(73, warn);
-                    }
+                    report(73, InstallerI18n.Tr("Đang cấu hình mục gỡ cài đặt Windows (không tạo lối tắt khởi động)...", "Configuring Windows uninstall entry (no startup shortcut)..."));
                     try
                     {
                         RegisterUninstallEntry(installDir, manifest.Version);
@@ -2229,7 +2236,7 @@ namespace AgyClaudeStyle.Installer
                 }
                 else
                 {
-                    report(72, InstallerI18n.Tr("Đã bỏ qua đăng ký tự khởi động theo tùy chọn CLI", "Skipped autostart registration per CLI option"));
+                    report(73, InstallerI18n.Tr("Đã bỏ qua đăng ký mục gỡ cài đặt theo tùy chọn CLI", "Skipped uninstall registry registration per CLI option"));
                 }
 
                 currentStep = "start-native-daemon";
@@ -2241,109 +2248,14 @@ namespace AgyClaudeStyle.Installer
                     result.NativeDaemonStarted = CdpHelper.EnsureNativeDaemonRunning(pluginDir, opts.CdpPort, ag.ExePath, (m) => report(80, m));
                 }
 
-                currentStep = "start-watcher";
-                currentStepLabel = InstallerI18n.Tr("Khởi chạy Watcher nền", "Start background watcher");
-                report(82, InstallerI18n.Tr("Đang khởi chạy Watcher nền chạy ẩn...", "Starting silent background watcher..."));
-                string watcherExe = Path.Combine(installDir, WatcherExeName);
-                currentTargetPath = watcherExe;
-                string watcherArgs = "--watch --dir " + QuotePathArgumentStrict(installDir, "--dir");
-                if (!string.IsNullOrEmpty(pluginDir))
-                {
-                    watcherArgs += " --plugin-dir " + QuotePathArgumentStrict(pluginDir, "--plugin-dir");
-                }
-                if (opts.NoNativeDaemon)
-                {
-                    watcherArgs += " --no-native-daemon";
-                }
-                if (opts.NoRelaunchPrompt)
-                {
-                    watcherArgs += " --no-relaunch-prompt";
-                }
-                if (opts.CdpPort.HasValue && opts.CdpPort.Value > 0)
-                {
-                    watcherArgs += " --cdp-port " + opts.CdpPort.Value;
-                }
-                string explicitWatcherLang = InstallerI18n.ExplicitLang;
-                if (!string.IsNullOrEmpty(explicitWatcherLang))
-                {
-                    watcherArgs += " --lang " + explicitWatcherLang;
-                }
+                currentStep = "stop-watcher-resident";
+                currentStepLabel = InstallerI18n.Tr("Đảm bảo không chạy Watcher thường trú", "Ensure zero resident watcher");
+                currentTargetPath = Path.Combine(installDir, WatcherExeName);
                 string watcherPidFile = Path.Combine(installDir, ".watch.pid");
                 CdpHelper.WriteWatcherStateFile(pluginDir, watcherPidFile, installDir);
-
-                Exception watcherStartErr = null;
-                int[] startBackoffs = new int[] { 150, 300, 500 };
-                bool watcherStarted = false;
-                for (int wTry = 0; wTry <= startBackoffs.Length; wTry++)
-                {
-                    try
-                    {
-                        int watcherPid;
-                        int win32Err;
-                        if (DetachedProcessLauncher.Start(watcherExe, watcherArgs, installDir, null, out watcherPid, out win32Err))
-                        {
-                            watcherStarted = true;
-                            break;
-                        }
-                        watcherStartErr = new System.ComponentModel.Win32Exception(win32Err);
-                    }
-                    catch (Exception wEx)
-                    {
-                        watcherStartErr = wEx;
-                    }
-                    if (wTry < startBackoffs.Length) Thread.Sleep(startBackoffs[wTry]);
-                }
-                if (watcherStarted)
-                {
-                    for (int pidWait = 0; pidWait < 20; pidWait++)
-                    {
-                        try
-                        {
-                            if (File.Exists(watcherPidFile) && !CdpHelper.IsUnsafeReparsePoint(watcherPidFile))
-                            {
-                                int parsedPid;
-                                if (int.TryParse(File.ReadAllText(watcherPidFile, Encoding.UTF8).Trim(), out parsedPid) && parsedPid > 0)
-                                {
-                                    using (Process wp = Process.GetProcessById(parsedPid))
-                                    {
-                                        if (!wp.HasExited) break;
-                                    }
-                                }
-                            }
-                        }
-                        catch { }
-                        Thread.Sleep(100);
-                    }
-                    CdpHelper.WriteWatcherStateFile(pluginDir, watcherPidFile, installDir);
-                }
-                if (!watcherStarted)
-                {
-                    if (result.NativeDaemonStarted)
-                    {
-                        string warn = InstallerI18n.TrFormat(
-                            "[!] Watcher độc lập agy-prism-studio-watcher.exe không thể khởi chạy (có thể bị phần mềm diệt virus chặn, nhưng daemon nền cục bộ đang chạy): {0}",
-                            "[!] Standalone watcher agy-prism-studio-watcher.exe failed to start (possibly blocked by antivirus, but local background daemon is running): {0}",
-                            watcherStartErr != null ? watcherStartErr.Message : InstallerI18n.Tr("Không rõ nguyên nhân", "Unknown reason")
-                        );
-                        result.Warnings.Add(warn);
-                        report(84, warn);
-                    }
-                    else if (watcherStartErr != null)
-                    {
-                        throw new InstallerStepException(
-                            "start-watcher",
-                            InstallerI18n.Tr("Khởi chạy Watcher nền", "Start background watcher"),
-                            watcherExe,
-                            BuildFailureHint(watcherStartErr, "start-watcher"),
-                            InstallerI18n.TrFormat(
-                                "Không thể khởi chạy Watcher nền agy-prism-studio-watcher.exe: {0}",
-                                "Failed to start background watcher agy-prism-studio-watcher.exe: {0}",
-                                watcherStartErr.Message
-                            ),
-                            watcherStartErr
-                        );
-                    }
-                }
+                report(84, InstallerI18n.Tr(
+                    "Đã chuyển sang chế độ công cụ chạy theo yêu cầu (0 lối tắt khởi động / 0 Watcher nền thường trú).",
+                    "Using on-demand one-shot helper mode (no startup shortcut, no resident watcher)."));
 
                 currentStep = "verify-cdp";
                 currentStepLabel = InstallerI18n.Tr("Kiểm tra trạng thái nạp trực tiếp Antigravity", "Verify live Antigravity injection");
@@ -2351,29 +2263,19 @@ namespace AgyClaudeStyle.Installer
                 report(90, InstallerI18n.Tr("Đang kiểm tra trạng thái nạp trực tiếp Antigravity Desktop...", "Checking live Antigravity Desktop injection status..."));
                 int? port = CdpHelper.ReadPort(opts.CdpPort);
                 bool cdpReachable = false;
-                string watchLogPath = Path.Combine(installDir, "watch.log");
                 if (port.HasValue)
                 {
+                    bool checkLoop = result.NativeDaemonStarted || (!string.IsNullOrEmpty(pluginDir) && CdpHelper.IsNativeDaemonAlive(pluginDir));
+                    int maxAttempts = checkLoop ? 15 : 1;
                     List<CdpPageInfo> pages = null;
-                    for (int attempt = 0; attempt < 15; attempt++)
+                    for (int attempt = 0; attempt < maxAttempts; attempt++)
                     {
                         try
                         {
                             pages = CdpHelper.ListPagesAsync(port.Value).GetAwaiter().GetResult();
                             cdpReachable = true;
-                            string logContent = "";
-                            if (File.Exists(watchLogPath))
-                            {
-                                using (FileStream fs = new FileStream(watchLogPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
-                                using (StreamReader sr = new StreamReader(fs, Encoding.UTF8))
-                                {
-                                    logContent = sr.ReadToEnd();
-                                }
-                            }
-                            bool watcherInjected = logContent.IndexOf("[✓] Đã nạp agy-prism-studio:", StringComparison.Ordinal) >= 0 ||
-                                                   logContent.IndexOf("[✓] Injected agy-prism-studio:", StringComparison.Ordinal) >= 0 ||
-                                                   (!string.IsNullOrEmpty(pluginDir) && CdpHelper.IsNativeDaemonAlive(pluginDir));
-                            if (pages != null && pages.Count > 0 && watcherInjected)
+                            bool daemonAlive = !string.IsNullOrEmpty(pluginDir) && CdpHelper.IsNativeDaemonAlive(pluginDir);
+                            if (pages != null && pages.Count > 0 && daemonAlive)
                             {
                                 bool allReady = true;
                                 List<string> titles = new List<string>();
@@ -2407,7 +2309,7 @@ namespace AgyClaudeStyle.Installer
                                 }
                             }
                         }
-                        Thread.Sleep(350);
+                        if (attempt + 1 < maxAttempts) Thread.Sleep(350);
                     }
                 }
                 result.CdpPort = cdpReachable ? port : null;
@@ -2421,8 +2323,8 @@ namespace AgyClaudeStyle.Installer
                         result.InjectedPages.Count
                     );
                     result.Detail = InstallerI18n.Tr(
-                        "Plugin cục bộ, Watcher dự phòng & tự khởi động đã được cấu hình. Cửa sổ mới và bản cập nhật Antigravity sau này sẽ tự áp dụng.",
-                        "Local plugin, standby watcher & autostart are configured. New windows and future Antigravity updates will auto-apply.");
+                        "Đã triển khai plugin cục bộ và công cụ hỗ trợ theo yêu cầu (không lối tắt khởi động, không Watcher thường trú).",
+                        "Local plugin and on-demand helper are deployed with no startup shortcut or resident watcher.");
                     for (int i = 0; i < result.InjectedPages.Count; i++)
                     {
                         report(98, InstallerI18n.TrFormat(
@@ -2435,11 +2337,11 @@ namespace AgyClaudeStyle.Installer
                 else if (cdpReachable && port.HasValue)
                 {
                     result.Headline = InstallerI18n.Tr(
-                        "Đã cài & bật Watcher! Đang chờ cửa sổ",
-                        "Installed & watcher started! Waiting for window");
+                        "Đã cài đặt plugin cục bộ! Đang chờ cửa sổ Antigravity",
+                        "Installed! Waiting for Antigravity window");
                     result.Detail = InstallerI18n.TrFormat(
-                        "Plugin cục bộ & Watcher đang chạy. Đã phát hiện cổng gỡ lỗi {0}; quá trình kích hoạt sẽ tự hoàn tất khi có cửa sổ sẵn sàng.",
-                        "Local plugin & watcher are running. Detected debug port {0}; activation will complete automatically once a window is ready.",
+                        "Đã triển khai plugin cục bộ và công cụ theo yêu cầu (không Watcher thường trú). Đã phát hiện cổng gỡ lỗi {0}; sẽ tự kích hoạt khi cửa sổ sẵn sàng.",
+                        "Local plugin & on-demand helper deployed (no resident watcher). Detected debug port {0}; activation will complete automatically once a window is ready.",
                         port.Value
                     );
                 }
@@ -2468,21 +2370,21 @@ namespace AgyClaudeStyle.Installer
                     else
                     {
                         result.Headline = InstallerI18n.Tr(
-                            "Đã cài đặt! Plugin cục bộ & Watcher đã sẵn sàng",
-                            "Installed! Local plugin & watcher are ready");
+                            "Đã cài đặt! Plugin cục bộ & công cụ hỗ trợ đã sẵn sàng",
+                            "Installed! Local plugin & helper are ready");
                         if (result.PatchedShortcuts == 0 && alreadySetShortcuts == 0 && skippedShortcuts > 0)
                         {
                             result.Detail = InstallerI18n.TrFormat(
-                                "Plugin lõi & Watcher sẵn sàng, nhưng {0} lối tắt hệ thống cần quyền Quản trị cho --remote-debugging-port=0. Chạy với quyền Quản trị hoặc tự thêm cờ.",
-                                "Core plugin & watcher are ready, but {0} system shortcut(s) need Administrator rights for --remote-debugging-port=0. Run as Administrator or add the flag manually.",
+                                "Plugin lõi đã sẵn sàng (không tự khởi động, không Watcher thường trú), nhưng {0} lối tắt hệ thống cần quyền Quản trị cho --remote-debugging-port=0. Chạy với quyền Quản trị hoặc tự thêm cờ.",
+                                "Core plugin is ready (no startup shortcut or resident watcher), but {0} system shortcut(s) need Administrator rights for --remote-debugging-port=0. Run as Administrator or add the flag manually.",
                                 skippedShortcuts
                             );
                         }
                         else
                         {
                             result.Detail = InstallerI18n.Tr(
-                                "Antigravity Desktop hiện chưa chạy. Lối tắt và Watcher nền đã sẵn sàng, sẽ tự áp dụng ngay khi mở ứng dụng.",
-                                "Antigravity Desktop is not currently running. Shortcuts and background watcher are ready and will take effect as soon as you launch it.");
+                                "Antigravity Desktop hiện chưa chạy. Plugin cục bộ và lối tắt đã sẵn sàng (không tự khởi động, không Watcher thường trú), sẽ tự kích hoạt khi mở ứng dụng.",
+                                "Antigravity Desktop is not running. Local plugin & shortcuts are ready (no startup shortcut or resident watcher) and activate on launch.");
                         }
                     }
                 }
@@ -2623,12 +2525,13 @@ namespace AgyClaudeStyle.Installer
             try
             {
                 string lnk = GetStartupShortcutPath();
-                if (File.Exists(lnk))
+                if (File.Exists(lnk) && !IsReparsePoint(lnk))
                 {
                     string lnkWork = ReadShortcutWorkingDir(lnk);
                     if (isDefaultInstall || (!string.IsNullOrEmpty(lnkWork) &&
                         string.Equals(NormalizeDirPath(lnkWork), NormalizeDirPath(installDir), StringComparison.OrdinalIgnoreCase)))
                     {
+                        CdpHelper.ClearReadOnlyAndHiddenAttributes(lnk);
                         File.Delete(lnk);
                     }
                 }
@@ -3269,8 +3172,8 @@ namespace AgyClaudeStyle.Installer
                         "Install AGY Prism Studio?");
                     _statusHeadline.ForeColor = Color.FromArgb(28, 25, 23);
                     _statusDetail.Text = InstallerI18n.Tr(
-                        "Triển khai plugin cục bộ, Watcher dự phòng & tự khởi động mà không sửa tệp Antigravity. Nhấp 'Cài đặt ngay' để tiếp tục.",
-                        "Deploys the local plugin, standby watcher & autostart without modifying Antigravity binaries. Click 'Install Now' to proceed.");
+                        "Triển khai plugin cục bộ và công cụ hỗ trợ theo yêu cầu (không tự khởi động, không Watcher thường trú, không sửa tệp Antigravity). Nhấp 'Cài đặt ngay' để tiếp tục.",
+                        "Deploys the local plugin & on-demand helper (no startup shortcut or resident watcher) without modifying Antigravity binaries. Click 'Install Now' to proceed.");
                     _installBtn.Text = InstallerI18n.Tr("Cài đặt ngay", "Install Now");
                 }
 
@@ -3345,8 +3248,8 @@ namespace AgyClaudeStyle.Installer
                 "Installing & configuring Antigravity Desktop...");
             _statusHeadline.ForeColor = Color.FromArgb(28, 25, 23);
             _statusDetail.Text = InstallerI18n.Tr(
-                "Đang triển khai plugin cục bộ và Watcher nền dự phòng, vui lòng chờ...",
-                "Deploying local plugin and standby background watcher, please wait...");
+                "Đang triển khai plugin cục bộ và công cụ hỗ trợ theo yêu cầu, vui lòng chờ...",
+                "Deploying local plugin and on-demand helper, please wait...");
             _progressBar.Value = 5;
             SetButtonsEnabled(false);
             try
@@ -3602,6 +3505,8 @@ namespace AgyClaudeStyle.Installer
                 st["nativePluginInstalled"] = !string.IsNullOrEmpty(pluginDir) && File.Exists(Path.Combine(pluginDir, "plugin.json"));
                 st["nativeDaemonAlive"] = !string.IsNullOrEmpty(pluginDir) && CdpHelper.IsNativeDaemonAlive(pluginDir);
                 st["watcherAlive"] = InstallerCore.IsWatcherAliveInDir(dir);
+                st["watcherResident"] = InstallerCore.IsWatcherRunningInDir(dir);
+                st["watcherMode"] = "on-demand";
                 st["startupShortcut"] = File.Exists(InstallerCore.GetStartupShortcutPath());
                 st["antigravityExe"] = ag.ExePath;
                 st["antigravityVersion"] = ag.Version;

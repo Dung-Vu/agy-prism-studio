@@ -1469,3 +1469,24 @@ test('Wave 1 P0.2 & P0.3 macOS contracts: explicitOverridePort never pins epheme
   assert.ok(manifestSwift.includes('sidecar_data/agy-prism-studio/thought-translator'), 'purgeLegacyAndCompileCache must purge legacy thought-translator/');
   assert.ok(setupSwift.includes('resolvePurgeDataFiles('), 'macOS Setup uninstall must resolve purgeDataFiles via InstallManifestHelper');
 });
+
+test('#433 macOS Watcher single-sovereignty lock: shouldSuppressNativeDaemonRespawn yields when sidecars/daemon/sidecar.json exists (non-symlink) and typechecks cleanly', () => {
+  const watcherSwift = fs.readFileSync(path.join(ROOT_DIR, 'installer/macos/Watcher/main.swift'), 'utf8');
+  assert.ok(watcherSwift.includes('private func hasSidecarManifest(pluginDir: String) -> Bool'), 'main.swift must define hasSidecarManifest');
+  assert.ok(watcherSwift.includes('CdpHelper.isSymbolicLinkOrUnsafePath'), 'hasSidecarManifest must reject symlinks / unsafe paths');
+  assert.ok(watcherSwift.includes('shouldSuppressNativeDaemonRespawn(pluginDir: pluginDir, manualInFlight: isManualInFlight)'), 'main poll loop must pass pluginDir to shouldSuppressNativeDaemonRespawn');
+  assert.ok(watcherSwift.includes('hasSidecarManifest(pluginDir: pluginDir) || manualInFlight'), 'shouldSuppressNativeDaemonRespawn must suppress when sidecar.json exists');
+
+  if (process.platform === 'darwin') {
+    const commonFiles = fs.readdirSync(path.join(ROOT_DIR, 'installer/macos/Common'))
+      .filter((f) => f.endsWith('.swift'))
+      .map((f) => path.join(ROOT_DIR, 'installer/macos/Common', f));
+    const watcherFiles = fs.readdirSync(path.join(ROOT_DIR, 'installer/macos/Watcher'))
+      .filter((f) => f.endsWith('.swift'))
+      .map((f) => path.join(ROOT_DIR, 'installer/macos/Watcher', f));
+    const tc = spawnSync('swiftc', ['-typecheck', ...commonFiles, ...watcherFiles], { encoding: 'utf8' });
+    if (tc.error?.code !== 'ENOENT') {
+      assert.equal(tc.status, 0, `swiftc -typecheck failed:\n${tc.stderr || tc.stdout}`);
+    }
+  }
+});

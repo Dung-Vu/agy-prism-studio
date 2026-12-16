@@ -579,10 +579,14 @@ test('v107 A2-8: single-pass PrismDaemon.rebuildBundle cold hit parses .bundle-c
       }
       return origJsonParse.call(this, text, ...rest);
     };
+    const origDateNow = Date.now;
+    const frozenNow = origDateNow();
+    Date.now = () => frozenNow;
     let hitInjectExpr;
     try {
       hitInjectExpr = dHit.rebuildBundle();
     } finally {
+      Date.now = origDateNow;
       fs.readFileSync = origReadFileSync;
       JSON.parse = origJsonParse;
     }
@@ -600,13 +604,14 @@ test('v107 A2-8: single-pass PrismDaemon.rebuildBundle cold hit parses .bundle-c
     assert.equal(dHit.channelOrchestrator.getChannelExpr('effortSlider'), dCold.channelOrchestrator.getChannelExpr('effortSlider'));
     assert.equal(dHit.channelOrchestrator.getChannelExpr('workbenchEnhancer'), dCold.channelOrchestrator.getChannelExpr('workbenchEnhancer'));
     assert.equal(dHit.channelOrchestrator.getChannelExpr('contextMenu'), dCold.channelOrchestrator.getChannelExpr('contextMenu'));
+    assert.equal(dHit.channelOrchestrator.getChannelExpr('prismDock'), dCold.channelOrchestrator.getChannelExpr('prismDock'));
     assert.equal(dHit.channelOrchestrator.getChannelExpr('hostPerf'), dCold.channelOrchestrator.getChannelExpr('hostPerf'));
-    assert.equal(cacheReads, 1, 'rebuildBundle() cold hit across 14 channels must read .bundle-cache.json only once');
-    assert.equal(cacheParses, 1, 'rebuildBundle() cold hit across 14 channels must JSON.parse .bundle-cache.json only once');
+    assert.equal(cacheReads, 1, 'rebuildBundle() cold hit across 15 channels must read .bundle-cache.json only once');
+    assert.equal(cacheParses, 1, 'rebuildBundle() cold hit across 15 channels must JSON.parse .bundle-cache.json only once');
 
     const hitStats = dHit._cdp.getBundleCacheStats();
     assert.equal(hitStats.diskHits, 1);
-    assert.equal(hitStats.channelDiskHits, 14);
+    assert.equal(hitStats.channelDiskHits, 15);
     assert.equal(hitStats.channelHitsByName.wallpaper, 1);
     assert.equal(hitStats.channelHitsByName.periodicPicker, 1);
     assert.equal(hitStats.channelHitsByName.mascot, 1);
@@ -617,6 +622,7 @@ test('v107 A2-8: single-pass PrismDaemon.rebuildBundle cold hit parses .bundle-c
     assert.equal(hitStats.channelHitsByName.effortSlider, 1);
     assert.equal(hitStats.channelHitsByName.workbenchEnhancer, 1);
     assert.equal(hitStats.channelHitsByName.contextMenu, 1);
+    assert.equal(hitStats.channelHitsByName.prismDock, 1);
     assert.equal(hitStats.channelHitsByName.hostPerf, 1);
     assert.equal(hitStats.compileUnifiedRuns, 0);
     assert.equal(hitStats.channelCompileRuns, 0);
@@ -650,4 +656,33 @@ test('v107 A2-8: single-pass PrismDaemon.rebuildBundle cold hit parses .bundle-c
     JSON.parse = origJsonParse;
     snap.cleanup();
   }
+});
+
+test('Bundle-cache TTL (2000ms) & Issue #444 run-tests.mjs Stage 2 serial isolation (Windows & macOS)', async () => {
+  const { BUNDLE_CACHE_ROOT_MEM_TTL_MS } = require(path.join(ROOT, 'src', 'compiler', 'cache-validate.cjs'));
+  assert.equal(BUNDLE_CACHE_ROOT_MEM_TTL_MS, 2000, 'BUNDLE_CACHE_ROOT_MEM_TTL_MS must be 2000ms to avoid CI timer flakes');
+
+  const { buildTestPlan, resolveStage1Concurrency, SLOW_INTEGRATION_TESTS, TIMING_SENSITIVE_TESTS } = await import('../scripts/run-tests.mjs');
+  assert.equal(resolveStage1Concurrency({ platform: 'darwin', arch: 'x64', cpus: 8 }), 2);
+  assert.equal(resolveStage1Concurrency({ platform: 'darwin', arch: 'arm64', cpus: 8 }), 4);
+  assert.equal(resolveStage1Concurrency({ platform: 'win32', arch: 'x64', cpus: 4 }), 4);
+
+  const ciPlan = buildTestPlan(['--no-gates'], { platform: 'darwin', arch: 'arm64', cpus: 4 });
+  assert.equal(ciPlan.stage1Files.some((f) => f.includes('gates')), false);
+  for (const name of [...SLOW_INTEGRATION_TESTS, ...TIMING_SENSITIVE_TESTS]) {
+    assert.equal(ciPlan.stage1Files.some((f) => path.basename(f) === name), false, `${name} must not run in parallel Stage 1`);
+    assert.equal(ciPlan.stage2Files.some((f) => path.basename(f) === name), true, `${name} must run in serial Stage 2`);
+  }
+
+  const fastPlan = buildTestPlan(['--fast'], { platform: 'win32', arch: 'x64', cpus: 4 });
+  for (const name of SLOW_INTEGRATION_TESTS) {
+    assert.equal(fastPlan.stage2Files.some((f) => path.basename(f) === name), false, `--fast must skip ${name}`);
+  }
+  for (const name of TIMING_SENSITIVE_TESTS) {
+    assert.equal(fastPlan.stage2Files.some((f) => path.basename(f) === name), true, `--fast must isolate ${name} in Stage 2`);
+  }
+
+  const gatesPlan = buildTestPlan(['--gates']);
+  assert.equal(gatesPlan.stage2Files.length, 0);
+  assert.ok(gatesPlan.stage1Files.length >= 7);
 });

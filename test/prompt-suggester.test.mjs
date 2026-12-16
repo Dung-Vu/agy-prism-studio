@@ -13,12 +13,15 @@ import {
   curateChatModelList,
   detectConversationLang,
   parseSingleSuggestion,
+  parseSuggestions,
   sanitizeConversationTurns,
   sanitizeSuggesterConfig,
+  shouldSilenceByAssistantTail,
 } from '../vendor/prompt-suggester/suggester-service.mjs';
 import {
   AiProfileStore,
   createAiProfileStore,
+  applyProviderCompatHeaders,
   buildNoThinkingParams,
   isKeylessAllowedEndpoint,
   redactSecrets,
@@ -167,6 +170,10 @@ function createFakeSuggesterDom(opts = {}) {
         if (attrPrefixAndEq) {
           const v = this.getAttribute(attrPrefixAndEq[1]) || '';
           return v.startsWith(attrPrefixAndEq[2]) && this.getAttribute(attrPrefixAndEq[3]) === attrPrefixAndEq[4];
+        }
+        const attrEqAndEq = /^\[([^=\]]+)="([^"]*)"\]\[([^=\]]+)="([^"]*)"\]$/.exec(s);
+        if (attrEqAndEq) {
+          return this.getAttribute(attrEqAndEq[1]) === attrEqAndEq[2] && this.getAttribute(attrEqAndEq[3]) === attrEqAndEq[4];
         }
         const compoundCls = /^\.([\w-]+)\s+\.([\w-]+)$/.exec(s);
         if (compoundCls) {
@@ -497,11 +504,16 @@ test('Channel 1 stays strictly < 550,000 B and Channel 11 suggester sources obey
   new vm.Script(ch11);
   new vm.Script(cdp.SUGGESTER_REMOVE_EXPRESSION);
 
-  for (const rel of [
+  const sgFiles = [
     'vendor/prompt-suggester/suggester-client.js',
-    'vendor/prompt-suggester/suggester-settings-ui.js',
     'vendor/prompt-suggester/suggester-service.mjs',
-  ]) {
+    'vendor/prompt-suggester/suggester-llm-adapter.mjs',
+    'vendor/prompt-suggester/ai-profile-store.mjs',
+  ];
+  if (fs.existsSync(path.join(ROOT_DIR, 'vendor/prompt-suggester/suggester-settings-ui.js'))) {
+    sgFiles.push('vendor/prompt-suggester/suggester-settings-ui.js');
+  }
+  for (const rel of sgFiles) {
     const src = fs.readFileSync(path.join(ROOT_DIR, rel), 'utf8');
     const codeOnly = src.replace(/\/\/.*$/gm, '');
     assert.equal(/\binnerHTML\b/.test(codeOnly), false, `${rel} must not use innerHTML`);
@@ -525,14 +537,12 @@ test('Channel 1 stays strictly < 550,000 B and Channel 11 suggester sources obey
   const daemonActions = Array.from(allowMatch[1].matchAll(/'([^']+)'/g), (m) => m[1]).sort();
   assert.deepEqual(daemonActions, Array.from(ALLOWED_SUGGESTER_ACTIONS).sort());
 
-  // Verify settings-panel.js mounts prism-suggester-slot in the Beta group and Channel 9 includes the __prismMountSg fallback
+  // Verify settings-panel.js is lightweight Prism Dock bridge and Channel 11 builder no longer bundles retired suggester-settings-ui.js
   const panelSrc = fs.readFileSync(path.join(ROOT_DIR, 'settings-panel.js'), 'utf8');
-  assert.ok(
-    /if\s*\(grp\.id\s*===\s*'beta'\)\s*\{\s*sgSlot\s*=/.test(panelSrc),
-    'prism-suggester-slot must be mounted inside the Beta settings group'
-  );
-  const ch9 = cdp.buildSettingsChannelExpression();
-  assert.ok(ch9.includes('__prismMountSg'), 'Channel 9 buildSettingsChannelExpression must call __prismMountSg fallback');
+  assert.ok(Buffer.byteLength(panelSrc, 'utf8') <= 8192, 'settings-panel.js must remain lightweight Prism Dock bridge');
+  const ch11Src = fs.readFileSync(path.join(ROOT_DIR, 'src', 'channels', 'builders-addons.cjs'), 'utf8');
+  assert.equal(ch11Src.includes('suggester-settings-ui.js'), false, 'Channel 11 builder must no longer bundle suggester-settings-ui.js');
+  assert.equal(fs.existsSync(path.join(ROOT_DIR, 'vendor', 'prompt-suggester', 'suggester-settings-ui.js')), false, 'Deprecated suggester-settings-ui.js must be removed');
 });
 
 test('Fail-Closed: sanitizeSuggesterConfig({}) and empty/corrupt disk config strictly default to enabled: false', async () => {
@@ -756,7 +766,9 @@ test('PromptSuggesterService shares profiles bidirectionally while keeping indep
 
     assert.equal(lastBody.model, 'gemini-3-flash-preview');
     assert.equal(lastBody.reasoning_effort, 'low');
-    assert.ok(lastBody.messages.length >= 3);
+    assert.equal(lastBody.messages.length, 2);
+    assert.ok(lastBody.messages[1].content.includes('<conversation_transcript>'));
+    assert.deepEqual(res1.suggestions, [res1.suggestion]);
 
     const sentUserContent = JSON.stringify(lastBody.messages);
     assert.equal(sentUserContent.includes('AIzaSySecretTestKey1234567890'), false);
@@ -842,25 +854,18 @@ test('ParseSingleSuggestion & detectConversationLang support vi + en cleanly wit
   );
 });
 
-test('Auto-only Ghost UI: zero ✨ button, fires strictly ONCE after reply completion, and zero double-insertion on Tab', async () => {
-  const dom = createFakeSuggesterDom({ lang: 'zh-CN' });
-  const { fakeDoc, fakeWin, convView, lexicalEl, footer, sgSlot } = dom;
+test('Auto-only Ghost UI: zero sparkle/3-card clutter, fires strictly ONCE after reply completion, and zero double-insertion on Tab', async () => {
+  const dom = createFakeSuggesterDom({ lang: 'vi' });
+  const { fakeDoc, fakeWin, convView, lexicalEl, footer } = dom;
 
-  // Seed legacy sparkle button to verify automatic cleanup on startup
+  // Seed legacy sparkle button and stale 3-card container to verify automatic cleanup on startup
   const legacySparkle = fakeDoc.createElement('button');
   legacySparkle.setAttribute('data-testid', 'prism-suggest-trigger');
   footer.appendChild(legacySparkle);
+  const legacyCards = fakeDoc.createElement('div');
+  legacyCards.setAttribute('data-testid', 'prism-followup-cards');
+  convView.appendChild(legacyCards);
 
-  const waitForCondition = async (pred, timeoutMs = 2500, stepMs = 15) => {
-    const deadline = Date.now() + timeoutMs;
-    while (Date.now() < deadline) {
-      if (pred()) return true;
-      await new Promise((r) => setTimeout(r, stepMs));
-    }
-    return pred();
-  };
-
-  let initConfigResolved = false;
   let suggestRpcCount = 0;
   const EXPECTED = 'Thử nghiệm 4060 cục bộ đã chạy xong, giúp tôi xem kết quả xem hướng này có đáng tiếp tục không?';
   const storedCfg = { enabled: true, ttlMinutes: 15 };
@@ -873,12 +878,12 @@ test('Auto-only Ghost UI: zero ✨ button, fires strictly ONCE after reply compl
           config: storedCfg,
           backend: { aiReady: true, profileName: 'Gemini AI Studio', model: 'gemini-3-flash-preview' },
         });
-        initConfigResolved = true;
       } else if (msg.action === 'suggest') {
         suggestRpcCount += 1;
         fakeWin.__agPrismSuggesterResolve(msg.id, {
           ok: true,
           engine: 'ai',
+          suggestions: [EXPECTED],
           suggestion: EXPECTED,
         });
       } else {
@@ -890,16 +895,11 @@ test('Auto-only Ghost UI: zero ✨ button, fires strictly ONCE after reply compl
   const ctx = vm.createContext(fakeWin);
   const evalRes = vm.runInContext(cdp.buildSuggesterExpression(), ctx);
   assert.equal(evalRes.ok, true);
-  await waitForCondition(() => initConfigResolved && Boolean(fakeDoc.querySelector('[data-testid="prism-suggester-card"]')), 2500);
+  await new Promise((r) => setTimeout(r, 25));
 
-  // 1) Zero sparkle button + complete settings card mount
+  // 1) Zero sparkle button & zero stale follow-up cards
   assert.equal(fakeDoc.querySelector('[data-testid="prism-suggest-trigger"]'), null);
-  assert.equal(sgSlot.hidden, false, 'Settings slot must be unhidden when UI mounts');
-  assert.equal(sgSlot.style.display, '', 'Settings slot display:none must be cleared');
-  assert.ok(fakeDoc.querySelector('[data-testid="prism-suggester-card"]'), 'Settings card must be mounted');
-  assert.ok(fakeDoc.querySelector('[data-testid="prism-sg-enable-off"]'), 'Off button must be mounted');
-  assert.ok(fakeDoc.querySelector('[data-testid="prism-sg-ai-config"]'), 'Standard Thought-style AI config box must be mounted');
-  assert.ok(fakeDoc.querySelector('[data-testid="prism-sg-fetch-models-btn"]'), 'Fetch models button must be mounted');
+  assert.equal(fakeDoc.querySelector('[data-testid="prism-followup-cards"]'), null);
   assert.equal(suggestRpcCount, 0, 'Must NOT fire on static history load');
 
   // 2) Simulate main conversation running -> completed state transition
@@ -915,7 +915,7 @@ test('Auto-only Ghost UI: zero ✨ button, fires strictly ONCE after reply compl
   cancelBtn.remove();
   fakeWin.__agPrismSuggester.checkAgentStateTransition();
 
-  await waitForCondition(() => suggestRpcCount >= 1 && Boolean(fakeDoc.querySelector('[data-testid="prism-ghost-overlay"]')), 2500);
+  await new Promise((r) => setTimeout(r, 820));
   assert.equal(suggestRpcCount, 1, 'Must fire suggest RPC once after turn completion');
 
   fakeWin.__agPrismSuggester.checkAgentStateTransition();
@@ -923,8 +923,9 @@ test('Auto-only Ghost UI: zero ✨ button, fires strictly ONCE after reply compl
   assert.equal(suggestRpcCount, 1, 'Must NEVER fire twice for the same completed reply');
 
   const overlay = fakeDoc.querySelector('[data-testid="prism-ghost-overlay"]');
-  assert.ok(overlay);
-  assert.equal(overlay.textContent, `${EXPECTED}\u21e5 Tab`, 'Overlay must only contain suggestion + ⇥ Tab');
+  assert.ok(overlay, 'Ghost overlay must mount inside composer after completion');
+  assert.equal(overlay.textContent, `${EXPECTED}\u21e5 Tab`, 'Overlay must only contain single suggestion + Tab badge');
+  assert.equal(fakeDoc.querySelector('[data-testid="prism-followup-cards"]'), null, 'Must never render 3 follow-up cards');
 
   // 2b) Switch to idle historical conversation cascade-b -> hides immediately without RPC
   convView.setAttribute('data-cascade-id', 'cascade-b');
@@ -943,7 +944,7 @@ test('Auto-only Ghost UI: zero ✨ button, fires strictly ONCE after reply compl
   await new Promise((r) => setTimeout(r, 820));
   assert.equal(suggestRpcCount, 1);
 
-  // 2d) /btw side question finishes -> must never trigger main composer suggestion
+  // 2d) /btw side question finishes -> must never trigger main composer ghost
   const sidePanel = fakeDoc.createElement('div');
   sidePanel.setAttribute('data-testid', 'side-question-panel');
   const sideCancel = fakeDoc.createElement('button');
@@ -956,25 +957,25 @@ test('Auto-only Ghost UI: zero ✨ button, fires strictly ONCE after reply compl
   await new Promise((r) => setTimeout(r, 820));
   assert.equal(suggestRpcCount, 1);
 
-  // 2e) Switch back to cascade-a -> restores in-memory suggestion immediately with 0 extra RPC
+  // 2e) Switch back to cascade-a -> restores in-memory ghost immediately with 0 extra RPC
   convView.setAttribute('data-cascade-id', 'cascade-a');
   fakeWin.__agPrismSuggester.checkAgentStateTransition();
   assert.equal(suggestRpcCount, 1);
   assert.ok(fakeDoc.querySelector('[data-testid="prism-ghost-overlay"]'));
 
-  // 3) Press Tab while focused in main composer -> single Lexical insertion, 0 duplicates
+  // 3) Tab in main composer accepts ghost via single Lexical insertion (zero double-insertion)
   lexicalEl.focus();
   const tabEv = new fakeWin.Event('keydown', { bubbles: true });
   tabEv.key = 'Tab';
   lexicalEl.dispatchEvent(tabEv);
   await new Promise((r) => setTimeout(r, 15));
-
+  assert.equal(tabEv.defaultPrevented, true, 'Tab on focused empty composer must accept ghost suggestion');
   assert.equal(dom.getCounts().lexicalDispatchCount, 1, 'Must dispatch Lexical insertion command exactly once');
   assert.equal(dom.getCounts().execCommandCount, 0, 'Must NOT also call execCommand when Lexical handled insertion');
-  assert.equal(dom.getCounts().insertedBuffer, EXPECTED, 'Inserted text must NOT be duplicated');
+  assert.equal(dom.getCounts().insertedBuffer, EXPECTED);
   assert.equal(fakeDoc.querySelector('[data-testid="prism-ghost-overlay"]'), null);
 
-  // 3b) Clearing unsent draft restores ghost suggestion immediately
+  // 3b) Clearing composer restores ghost; typing hides; clearing restores; Escape dismisses for turn
   dom.advanceNow(200);
   dom.resetInserted();
   lexicalEl.dispatchEvent(new fakeWin.Event('input', { bubbles: true }));
@@ -982,7 +983,6 @@ test('Auto-only Ghost UI: zero ✨ button, fires strictly ONCE after reply compl
   assert.equal(suggestRpcCount, 1);
   assert.ok(fakeDoc.querySelector('[data-testid="prism-ghost-overlay"]'));
 
-  // Custom typing hides -> clearing restores -> Escape dismisses for current turn
   lexicalEl.__lexicalTextContent = 'Tôi tự gõ vài chữ trước';
   lexicalEl.textContent = 'Tôi tự gõ vài chữ trước';
   lexicalEl.dispatchEvent(new fakeWin.Event('input', { bubbles: true }));
@@ -1147,7 +1147,7 @@ test('Zero-overhead disabled state: enabled: false starts 0 MutationObserver & 0
   fakeWin.__agPrismSuggester.destroy();
 });
 
-test('Shortcut safety: Tab does NOT hijack when html[data-ag-pp-open="1"] or focus is on an external button', async () => {
+test('Shortcut safety: Tab does NOT hijack when Periodic Picker, model menu, Prism Dock, or external button is active', async () => {
   const dom = createFakeSuggesterDom({ lang: 'en' });
   const { fakeDoc, fakeWin, convView, lexicalEl, footer } = dom;
   const SUGGESTION = 'Run the full test suite next.';
@@ -1173,7 +1173,6 @@ test('Shortcut safety: Tab does NOT hijack when html[data-ag-pp-open="1"] or foc
   vm.runInContext(cdp.buildSuggesterExpression(), ctx);
   await new Promise((r) => setTimeout(r, 20));
 
-  // Trigger one ghost suggestion display
   const cancelBtn = fakeDoc.createElement('button');
   cancelBtn.setAttribute('data-testid', 'input-cancel-button');
   footer.appendChild(cancelBtn);
@@ -1188,27 +1187,39 @@ test('Shortcut safety: Tab does NOT hijack when html[data-ag-pp-open="1"] or foc
   await new Promise((r) => setTimeout(r, 820));
   assert.ok(fakeDoc.querySelector('[data-testid="prism-ghost-overlay"]'), 'Ghost overlay must be active');
 
-  // Scenario 1: Periodic Picker 3D panel open (html[data-ag-pp-open="1"]) -> Tab must not hijack
+  // 1) Periodic Picker open -> Tab must not hijack
   fakeDoc.documentElement.setAttribute('data-ag-pp-open', '1');
   lexicalEl.focus();
   const tabPp = new fakeWin.Event('keydown', { bubbles: true });
   tabPp.key = 'Tab';
   lexicalEl.dispatchEvent(tabPp);
   await new Promise((r) => setTimeout(r, 15));
-  assert.equal(tabPp.defaultPrevented, false, 'Tab must NOT be prevented when Periodic Picker is open');
-  assert.equal(dom.getCounts().lexicalDispatchCount, 0, 'Must NOT insert suggestion while Periodic Picker is open');
+  assert.equal(tabPp.defaultPrevented, false);
+  assert.equal(dom.getCounts().lexicalDispatchCount, 0);
   fakeDoc.documentElement.removeAttribute('data-ag-pp-open');
 
-  // Scenario 2: Model menu open (html[data-ag-cs-model-menu="1"]) -> Tab must not hijack
+  // 2) Model menu open -> Tab must not hijack
   fakeDoc.documentElement.setAttribute('data-ag-cs-model-menu', '1');
   const tabMenu = new fakeWin.Event('keydown', { bubbles: true });
   tabMenu.key = 'Tab';
   lexicalEl.dispatchEvent(tabMenu);
-  assert.equal(tabMenu.defaultPrevented, false, 'Tab must NOT be prevented when model menu is open');
+  assert.equal(tabMenu.defaultPrevented, false);
   assert.equal(dom.getCounts().lexicalDispatchCount, 0);
   fakeDoc.documentElement.removeAttribute('data-ag-cs-model-menu');
 
-  // Scenario 3: Focus on an external button -> Tab must not hijack
+  // 3) Prism Dock open -> Tab must not hijack
+  const dockHost = fakeDoc.createElement('div');
+  dockHost.setAttribute('data-testid', 'ag-prism-dock-host');
+  dockHost.setAttribute('data-open', '1');
+  fakeDoc.body.appendChild(dockHost);
+  const tabDock = new fakeWin.Event('keydown', { bubbles: true });
+  tabDock.key = 'Tab';
+  lexicalEl.dispatchEvent(tabDock);
+  assert.equal(tabDock.defaultPrevented, false, 'Tab must NOT hijack while Prism Dock is open');
+  assert.equal(dom.getCounts().lexicalDispatchCount, 0);
+  dockHost.remove();
+
+  // 4) Focus on external button -> Tab must not hijack
   const extBtn = fakeDoc.createElement('button');
   extBtn.id = 'external-toolbar-btn';
   extBtn.textContent = 'External';
@@ -1218,10 +1229,10 @@ test('Shortcut safety: Tab does NOT hijack when html[data-ag-pp-open="1"] or foc
   tabExt.key = 'Tab';
   extBtn.dispatchEvent(tabExt);
   await new Promise((r) => setTimeout(r, 15));
-  assert.equal(tabExt.defaultPrevented, false, 'Tab must NOT hijack focus navigation on external buttons');
-  assert.equal(dom.getCounts().lexicalDispatchCount, 0, 'Must NOT insert suggestion when external button is focused');
+  assert.equal(tabExt.defaultPrevented, false);
+  assert.equal(dom.getCounts().lexicalDispatchCount, 0);
 
-  // Scenario 4: Focus returns to main composer with no blocking overlay -> Tab accepts suggestion
+  // 5) Focus returns to empty main composer -> Tab accepts ghost suggestion
   lexicalEl.focus();
   const tabOk = new fakeWin.Event('keydown', { bubbles: true });
   tabOk.key = 'Tab';
@@ -1234,9 +1245,9 @@ test('Shortcut safety: Tab does NOT hijack when html[data-ag-pp-open="1"] or foc
   fakeWin.__agPrismSuggester.destroy();
 });
 
-test('Zero style leak: #ag-prism-model-dd-css is completely removed by UI destroy(), SUGGESTER_REMOVE_EXPRESSION, and REMOVE_EXPRESSION', async () => {
+test('Zero style leak: #ag-prism-suggester-css and [data-testid="prism-followup-cards"] are completely removed by destroy(), SUGGESTER_REMOVE_EXPRESSION, and REMOVE_EXPRESSION', async () => {
   const dom = createFakeSuggesterDom({ lang: 'en' });
-  const { fakeDoc, fakeWin, sgSlot } = dom;
+  const { fakeDoc, fakeWin } = dom;
 
   fakeWin.__agPrismSuggestCall = (rawPayload) => {
     const msg = JSON.parse(rawPayload);
@@ -1253,91 +1264,51 @@ test('Zero style leak: #ag-prism-model-dd-css is completely removed by UI destro
   const ctx = vm.createContext(fakeWin);
   vm.runInContext(cdp.buildSuggesterExpression(), ctx);
   await new Promise((r) => setTimeout(r, 20));
-  assert.ok(fakeDoc.getElementById('ag-prism-model-dd-css'), 'Model dropdown CSS must be injected on settings mount');
   assert.ok(fakeDoc.getElementById('ag-prism-suggester-css'), 'Runtime CSS must be injected when enabled');
 
-  // 1) Settings UI handle.destroy() completely removes #ag-prism-model-dd-css
-  assert.ok(sgSlot.__agPrismSgUiHandle, 'Expected mounted UI handle on slot');
-  sgSlot.__agPrismSgUiHandle.destroy();
-  assert.equal(fakeDoc.getElementById('ag-prism-model-dd-css'), null, 'Settings UI destroy() must remove #ag-prism-model-dd-css');
+  // 1) destroy() completely removes #ag-prism-suggester-css
+  assert.ok(fakeWin.__agPrismSuggester, 'Expected __agPrismSuggester instance');
+  fakeWin.__agPrismSuggester.destroy();
+  assert.equal(fakeDoc.getElementById('ag-prism-suggester-css'), null, 'destroy() must remove #ag-prism-suggester-css');
 
-  // 2) After remount, SUGGESTER_REMOVE_EXPRESSION removes both #ag-prism-model-dd-css and #ag-prism-suggester-css
-  fakeWin.__prismMountSuggesterUi(sgSlot, { lang: 'en' });
-  assert.ok(fakeDoc.getElementById('ag-prism-model-dd-css'));
-  vm.runInContext(cdp.SUGGESTER_REMOVE_EXPRESSION, ctx);
-  assert.equal(fakeDoc.getElementById('ag-prism-model-dd-css'), null, 'SUGGESTER_REMOVE_EXPRESSION must remove #ag-prism-model-dd-css');
-  assert.equal(fakeDoc.getElementById('ag-prism-suggester-css'), null, 'SUGGESTER_REMOVE_EXPRESSION must remove #ag-prism-suggester-css');
-  assert.equal(fakeWin.__agPrismSuggester, undefined);
-  assert.equal(fakeWin.__agPrismSuggesterSettingsUi, undefined);
-
-  // 3) After remount, full REMOVE_EXPRESSION removes #ag-prism-model-dd-css, #ag-prism-suggester-css, and attributes
+  // 2) After remount with stale followup cards, SUGGESTER_REMOVE_EXPRESSION removes CSS & cards cleanly
   vm.runInContext(cdp.buildSuggesterExpression(), ctx);
   await new Promise((r) => setTimeout(r, 20));
-  assert.ok(fakeDoc.getElementById('ag-prism-model-dd-css'));
+  const staleCards = fakeDoc.createElement('div');
+  staleCards.setAttribute('data-testid', 'prism-followup-cards');
+  fakeDoc.body.appendChild(staleCards);
+  assert.ok(fakeDoc.getElementById('ag-prism-suggester-css'));
+  vm.runInContext(cdp.SUGGESTER_REMOVE_EXPRESSION, ctx);
+  assert.equal(fakeDoc.getElementById('ag-prism-suggester-css'), null, 'SUGGESTER_REMOVE_EXPRESSION must remove #ag-prism-suggester-css');
+  assert.equal(fakeDoc.querySelector('[data-testid="prism-followup-cards"]'), null, 'SUGGESTER_REMOVE_EXPRESSION must remove prism-followup-cards');
+  assert.equal(fakeWin.__agPrismSuggester, undefined);
+  assert.equal(fakeWin.__agPrismSuggesterFactory, undefined);
+
+  // 3) After remount, full REMOVE_EXPRESSION removes #ag-prism-suggester-css, prism-followup-cards, and globals
+  vm.runInContext(cdp.buildSuggesterExpression(), ctx);
+  await new Promise((r) => setTimeout(r, 20));
+  const staleCards2 = fakeDoc.createElement('div');
+  staleCards2.setAttribute('data-testid', 'prism-followup-cards');
+  fakeDoc.body.appendChild(staleCards2);
   assert.ok(fakeDoc.getElementById('ag-prism-suggester-css'));
   vm.runInContext(cdp.REMOVE_EXPRESSION, ctx);
-  assert.equal(fakeDoc.getElementById('ag-prism-model-dd-css'), null, 'REMOVE_EXPRESSION must remove #ag-prism-model-dd-css');
   assert.equal(fakeDoc.getElementById('ag-prism-suggester-css'), null, 'REMOVE_EXPRESSION must remove #ag-prism-suggester-css');
+  assert.equal(fakeDoc.querySelector('[data-testid="prism-followup-cards"]'), null, 'REMOVE_EXPRESSION must remove prism-followup-cards');
   assert.equal(fakeWin.__agPrismSuggester, undefined);
-  assert.equal(fakeWin.__prismMountSuggesterUi, undefined);
 });
 
 test('2-language alignment (vi + en, no yue, 0 CJK leak) and .bundle-cache.json channels.suggester disk cache hit', async () => {
-  // Part A: vi + en dictionary & normalization checks
-  const dom = createFakeSuggesterDom({ lang: 'en', withComposer: false });
-  const { fakeDoc, fakeWin, sgSlot } = dom;
-  fakeWin.__agPrismSuggestCall = (rawPayload) => {
-    const msg = JSON.parse(rawPayload);
-    setTimeout(() => {
-      fakeWin.__agPrismSuggesterResolve(msg.id, {
-        ok: true,
-        config: { enabled: false, ttlMinutes: 15 },
-        backend: { aiReady: false, profileName: '', model: '' },
-        profiles: [],
-      });
-    }, 5);
-  };
-  const ctx = vm.createContext(fakeWin);
-  vm.runInContext(cdp.buildSuggesterExpression(), ctx);
-  await new Promise((r) => setTimeout(r, 20));
-
-  const uiApi = fakeWin.__agPrismSuggesterSettingsUi;
-  assert.ok(uiApi, 'Expected __agPrismSuggesterSettingsUi');
-  assert.equal(uiApi.normalizeLang('vi-VN'), 'vi', 'vi-VN must normalize to vi');
-  assert.equal(uiApi.normalizeLang('en-US'), 'en', 'en-US must normalize to en');
-  assert.equal(uiApi.normalizeLang('yue'), '', 'Retired yue normalizes to empty string');
-  assert.equal(uiApi.normalizeLang('zh-CN'), '', 'Retired zh-CN normalizes to empty string');
-  assert.equal(uiApi.normalizeLang('xx-ZZ'), '', 'Unknown lang normalizes to empty string');
-  fakeDoc.documentElement.setAttribute('data-ag-cs-lang', 'xx-ZZ');
-  assert.equal(uiApi.resolveLang(fakeDoc, {}), 'en', 'Unknown language must fall back to en');
-
-  // Verify both vi and en render non-empty cards with strictly 0 CJK leakage
+  // Static audit: client dictionary omits yue & covers strictly vi + en with 0 CJK
   const ALL_2_LANGS = ['vi', 'en'];
-  for (const lang of ALL_2_LANGS) {
-    sgSlot.__agPrismSgUiHandle.updateLang(lang);
-    const cardText = sgSlot.textContent;
-    assert.ok(cardText.length > 20, `Rendered card for ${lang} must be non-empty`);
-    assert.equal(
-      CJK_RE.test(cardText),
-      false,
-      `Language ${lang} must have 0 CJK leakage, got snippet: ${cardText.slice(0, 120)}`
-    );
-  }
-
-  // Static audit: both frontend dictionaries omit yue & cover vi + en with 0 CJK
-  const uiSrc = fs.readFileSync(path.join(ROOT_DIR, 'vendor', 'prompt-suggester', 'suggester-settings-ui.js'), 'utf8');
   const clientSrc = fs.readFileSync(path.join(ROOT_DIR, 'vendor', 'prompt-suggester', 'suggester-client.js'), 'utf8');
-  assert.equal(/^\s*['"]?yue['"]?\s*:/m.test(uiSrc), false, 'suggester-settings-ui.js must not declare yue locale key');
   assert.equal(/^\s*['"]?yue['"]?\s*:/m.test(clientSrc), false, 'suggester-client.js must not declare yue locale key');
   const ariaMatch = clientSrc.match(/const ARIA_LABELS = \{([\s\S]*?)\};/);
   assert.ok(ariaMatch, 'Expected ARIA_LABELS in suggester-client.js');
   for (const l of ALL_2_LANGS) {
-    assert.ok(ariaMatch[1].includes(l), `ARIA_LABELS must cover ${l}`);
     const m = new RegExp(`['"]?${l}['"]?\\s*:\\s*\\{[^}]*accept\\s*:\\s*(['"])([^'"]+)\\1`).exec(ariaMatch[1]);
     assert.ok(m, `Expected ARIA_LABELS.${l}.accept`);
     assert.equal(CJK_RE.test(m[2]), false, `ARIA_LABELS.${l} must have 0 CJK`);
   }
-  fakeWin.__agPrismSuggester.destroy();
 
   // Part B: .bundle-cache.json channels.suggester disk cache write and cold reload hit
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'prism-sg-cache-'));
@@ -1675,9 +1646,9 @@ test('AiProfileStore standalone: SSRF protection, secret redaction, legacy read-
   }
 });
 
-test('UX regression: reusing mounted Suggester card on settings sync updates language without calling refreshState() or wiping unsaved form drafts', async () => {
+test('Ch11 idempotent reuse: re-evaluating buildSuggesterExpression preserves existing instance by codeHash without remounting', async () => {
   const dom = createFakeSuggesterDom({ lang: 'en', withComposer: false });
-  const { fakeDoc, fakeWin, sgSlot } = dom;
+  const { fakeWin } = dom;
   let getConfigCalls = 0;
 
   fakeWin.__agPrismSuggestCall = (rawPayload) => {
@@ -1686,56 +1657,28 @@ test('UX regression: reusing mounted Suggester card on settings sync updates lan
     setTimeout(() => {
       fakeWin.__agPrismSuggesterResolve(msg.id, {
         ok: true,
-        config: { enabled: true, ttlMinutes: 15, activeProfileId: 'default' },
+        config: { enabled: true, ttlMinutes: 15 },
         backend: { aiReady: false, profileName: 'Default', model: 'gpt-4o-mini' },
-        profiles: [
-          {
-            id: 'default',
-            name: 'Default',
-            baseUrl: 'https://api.openai.com/v1',
-            model: 'gpt-4o-mini',
-            hasApiKey: false,
-            maskedKey: '',
-          },
-        ],
       });
     }, 5);
   };
 
   const ctx = vm.createContext(fakeWin);
-  vm.runInContext(cdp.buildSuggesterExpression(), ctx);
+  const expr = cdp.buildSuggesterExpression();
+  const res1 = vm.runInContext(expr, ctx);
+  assert.equal(res1.ok, true);
   await new Promise((r) => setTimeout(r, 25));
 
-  const firstHandle = sgSlot.__agPrismSgUiHandle;
-  assert.ok(firstHandle, 'Expected mounted Suggester handle');
-  const callsBeforeSync = getConfigCalls;
-  assert.ok(callsBeforeSync >= 1, 'Initial mount should fetch config at least once');
+  const firstInst = fakeWin.__agPrismSuggester;
+  assert.ok(firstInst, 'Expected mounted __agPrismSuggester instance');
+  const callsAfterMount = getConfigCalls;
 
-  const urlInput = sgSlot.querySelector('[data-testid="prism-sg-base-url"]');
-  const modelInput = sgSlot.querySelector('[data-testid="prism-sg-model-input"]');
-  const keyInput = sgSlot.querySelector('[data-testid="prism-sg-api-key"]');
-  assert.ok(urlInput && modelInput && keyInput, 'Expected baseUrl, model, and apiKey form inputs');
-
-  // Simulate user typing unsaved values into all three fields
-  urlInput.value = 'https://custom.proxy.local/v1';
-  urlInput.dispatchEvent(new fakeWin.Event('input'));
-  modelInput.value = 'gemini-2.5-flash-draft';
-  modelInput.dispatchEvent(new fakeWin.Event('input'));
-  keyInput.value = 'sk-unsaved-draft-key-999999';
-  keyInput.dispatchEvent(new fakeWin.Event('input'));
-
-  // Simulate repeated settings-panel sync calling mountSuggesterUi on existing slot (same lang & switched lang)
-  const reusedSameLang = fakeWin.__prismMountSuggesterUi(sgSlot, { lang: 'en' });
-  const reusedVi = fakeWin.__prismMountSuggesterUi(sgSlot, { lang: 'vi' });
-  await new Promise((r) => setTimeout(r, 25));
-
-  assert.equal(reusedSameLang, firstHandle);
-  assert.equal(reusedVi, firstHandle);
-  assert.equal(getConfigCalls, callsBeforeSync, 'Reusing existingHandle must NEVER re-trigger refreshState()/get-config');
-  assert.equal(urlInput.value, 'https://custom.proxy.local/v1', 'Unsaved Base URL must be preserved');
-  assert.equal(modelInput.value, 'gemini-2.5-flash-draft', 'Unsaved Model must be preserved');
-  assert.equal(keyInput.value, 'sk-unsaved-draft-key-999999', 'Unsaved API Key draft must be preserved');
-  assert.equal(firstHandle.root.getAttribute('data-ag-cs-lang'), 'vi', 'Language update must still apply cleanly');
+  const res2 = vm.runInContext(expr, ctx);
+  assert.equal(res2.ok, true);
+  assert.equal(res2.reused, true, 'Second eval with identical codeHash must reuse existing instance');
+  assert.equal(res2.codeHash, res1.codeHash, 'Reused codeHash must match');
+  assert.equal(fakeWin.__agPrismSuggester, firstInst, 'Instance reference must remain identical');
+  assert.ok(getConfigCalls >= callsAfterMount, 'Reuse sync may refresh config without remounting');
 
   fakeWin.__agPrismSuggester.destroy();
 });
@@ -1776,7 +1719,7 @@ test('Wave 1 P0.1 / P1 #10-#12 regressions: origin-change apiKey clear, allowIns
 
     const store = createAiProfileStore({ configPath: aiConfigPath, fetchImpl: mockFetch });
     const svc = new PromptSuggesterService({
-      configPath: sgConfigPath,
+      configFile: sgConfigPath,
       aiProfileStore: store,
       fetchImpl: mockFetch,
     });
@@ -1932,65 +1875,19 @@ test('Wave 1 P0.1 / P1 #10-#12 regressions: origin-change apiKey clear, allowIns
   }
 });
 
-test('Wave 2+3 UX: Suggester settings UI renders Ollama & LM Studio one-click presets and populates local keyless endpoints', async () => {
-  const dom = createFakeSuggesterDom({ lang: 'en' });
-  const { fakeDoc, fakeWin } = dom;
-  let loaded = false;
-  fakeWin.__agPrismSuggestCall = (rawPayload) => {
-    const msg = JSON.parse(rawPayload);
-    setTimeout(() => {
-      if (msg.action === 'get-config') {
-        fakeWin.__agPrismSuggesterResolve(msg.id, {
-          ok: true,
-          config: { enabled: true, ttlMinutes: 15, activeProfileId: 'p1' },
-          profiles: [
-            {
-              id: 'p1',
-              name: 'Default',
-              baseUrl: 'https://api.openai.com/v1',
-              model: 'gpt-4o-mini',
-              hasApiKey: true,
-              maskedKey: 'sk-***1234',
-            },
-          ],
-          cacheCount: 0,
-        });
-        loaded = true;
-      } else {
-        fakeWin.__agPrismSuggesterResolve(msg.id, { ok: true });
-      }
-    }, 5);
-  };
-
-  const ctx = vm.createContext(fakeWin);
-  const evalRes = vm.runInContext(cdp.buildSuggesterExpression(), ctx);
-  assert.equal(evalRes.ok, true);
-  const deadline = Date.now() + 2500;
-  while (!loaded && Date.now() < deadline) {
-    await new Promise((r) => setTimeout(r, 15));
-  }
-  assert.equal(loaded, true, 'Initial get-config must resolve');
-
-  const ollamaBtn = fakeDoc.querySelector('[data-testid="prism-sg-preset-ollama"]');
-  const lmStudioBtn = fakeDoc.querySelector('[data-testid="prism-sg-preset-lmstudio"]');
-  const urlInput = fakeDoc.querySelector('[data-testid="prism-sg-base-url"]');
-  const modelInput = fakeDoc.querySelector('[data-testid="prism-sg-model-input"]');
-  const keyInput = fakeDoc.querySelector('[data-testid="prism-sg-api-key"]');
-
-  assert.ok(ollamaBtn, 'Ollama preset button must render');
-  assert.ok(lmStudioBtn, 'LM Studio preset button must render');
-  assert.ok(urlInput && modelInput && keyInput, 'URL, model, and key inputs must render');
-
-  // Click Ollama preset -> sets local Ollama baseUrl + default qwen2.5-coder:7b model + clears key draft
-  ollamaBtn.dispatchEvent({ type: 'click', stopPropagation() {}, preventDefault() {} });
-  assert.equal(urlInput.value, 'http://127.0.0.1:11434/v1');
-  assert.equal(modelInput.value, 'qwen2.5-coder:7b');
-  assert.equal(keyInput.value, '');
-
-  // Click LM Studio preset -> switches baseUrl to 1234 while preserving custom model name
-  lmStudioBtn.dispatchEvent({ type: 'click', stopPropagation() {}, preventDefault() {} });
-  assert.equal(urlInput.value, 'http://127.0.0.1:1234/v1');
-  assert.equal(modelInput.value, 'qwen2.5-coder:7b');
+test('Ch11 adapter helpers: parseSuggestions, parseSingleSuggestion & shouldSilenceByAssistantTail', () => {
+  assert.deepEqual(
+    parseSuggestions('1. Run unit tests now\n- Verify dark theme contrast\n3) Check bundle sizes\n4. Extra ignored'),
+    ['Run unit tests now', 'Verify dark theme contrast', 'Check bundle sizes']
+  );
+  assert.deepEqual(parseSuggestions('NOTHING'), []);
+  assert.equal(parseSingleSuggestion('1. Chạy lại bộ test ngay'), 'Chạy lại bộ test ngay');
+  assert.equal(parseSingleSuggestion('NOTHING'), '');
+  assert.equal(shouldSilenceByAssistantTail('Done.'), true);
+  assert.equal(shouldSilenceByAssistantTail('Done updating auth. Would you like me to run the unit tests?'), true);
+  assert.equal(shouldSilenceByAssistantTail('Bạn muốn tôi chạy lại kiểm thử hay dừng ở đây?'), true);
+  assert.equal(shouldSilenceByAssistantTail('Vui lòng dán toàn bộ stack trace từ console để tôi kiểm tra.'), true);
+  assert.equal(shouldSilenceByAssistantTail('Đã vá lỗi parser và bổ sung unit test cho trường hợp rỗng.'), false);
 });
 
 test('Wave 1 Tier 1.9: Suggester enforces cache ttlMinutes expiration, preserves custom baseUrl without forced /v1 (with 404 /v1/models fallback), and normalizes trailing DNS dot', async () => {
@@ -2090,3 +1987,29 @@ test('Wave 1 Tier 1.9: Suggester enforces cache ttlMinutes expiration, preserves
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });
+
+test('PR #440 applyProviderCompatHeaders attaches stable x-opencode-session strictly for opencode.ai / *.opencode.ai', () => {
+  const h1 = applyProviderCompatHeaders({ Accept: 'application/json' }, 'https://opencode.ai/zen/v1');
+  const h2 = applyProviderCompatHeaders({ Accept: 'application/json' }, 'https://api.opencode.ai/v1');
+  assert.match(h1['x-opencode-session'] || '', /^ses_[0-9a-f]{26}$/);
+  assert.equal(h1['x-opencode-session'], h2['x-opencode-session'], 'Session header must remain stable per process');
+
+  // Preserve explicit caller-supplied header (case-insensitive)
+  const hCustom = applyProviderCompatHeaders({ 'X-Opencode-Session': 'ses_custom123' }, 'https://opencode.ai/zen/v1');
+  assert.equal(hCustom['X-Opencode-Session'], 'ses_custom123');
+  assert.equal(hCustom['x-opencode-session'], undefined);
+
+  // Must NEVER attach to unrelated or lookalike hosts
+  for (const url of [
+    'https://api.openai.com/v1',
+    'https://evil-opencode.ai/v1',
+    'https://opencode.ai.evil.com/v1',
+    'http://127.0.0.1:11434/v1',
+    'not-a-valid-url',
+  ]) {
+    const out = applyProviderCompatHeaders({ Accept: 'application/json' }, url);
+    assert.equal(out['x-opencode-session'], undefined, `Must not attach x-opencode-session for ${url}`);
+  }
+});
+
+

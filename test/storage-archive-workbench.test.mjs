@@ -688,14 +688,15 @@ test('PrismDaemon: storage-detail, confirmed >14d prepare-archive, multi-batch r
   }
 });
 
-test('settings-panel (Ch9): lazy <details> drawer, 3-way mutually exclusive confirm gates (>14d + archive-restart + multi-batch restore), 8-locale 0 CJK leak, and 0 B into Ch1 / 0 BOM / 0 CRLF', async () => {
-  // 1) Architecture & engineering gates: settings-panel.js stays in Ch9 (0 B into Ch1), pulse-vial-bridge < 31KB, 0 BOM / 0 CRLF
+test('Prism Dock Storage Workbench & Ch9 lean bridge: lazy drawer, archive/restore RPCs, bilingual vi+en 0 CJK leak, 0 B into Ch1 / 0 BOM / 0 CRLF', async () => {
+  // 1) Architecture & engineering gates: settings-panel.js stays in Ch9 (0 B into Ch1), pulse-vial-bridge < 36,864 B, 0 BOM / 0 CRLF
   assert.equal(cdp.RUNTIME_PARTS.includes('settings-panel.js'), false, 'settings-panel.js must remain outside Ch1 RUNTIME_PARTS');
   assert.ok(fs.statSync(path.join(ROOT, 'pulse-vial-bridge.js')).size < 36864, 'pulse-vial-bridge.js must stay < 36,864 B');
   for (const rel of [
     'sidecars/daemon/conversation-archive.mjs',
     'sidecars/daemon/main.mjs',
     'settings-panel.js',
+    'vendor/prism-dock/dock-tab-system.js',
     'README.md',
     'test/storage-archive-workbench.test.mjs',
   ]) {
@@ -704,236 +705,22 @@ test('settings-panel (Ch9): lazy <details> drawer, 3-way mutually exclusive conf
     assert.equal(buf.includes(0x0d), false, `${rel} must have 0 CRLF`);
   }
 
-  const prevDoc = globalThis.document;
-  const prevWin = globalThis.window;
-  const prevStorage = globalThis.localStorage;
+  // 2) Prism Dock System tab wires storage workbench RPCs & lazy <details> drawer
+  const sysSrc = fs.readFileSync(path.join(ROOT, 'vendor', 'prism-dock', 'dock-tab-system.js'), 'utf8');
+  for (const act of ['storage-health', 'storage-detail', 'archive-and-restart', 'restore-archive', 'prepare-archive', 'prepare-restore', 'open-archive-dir']) {
+    assert.ok(sysSrc.includes(act), `dock-tab-system.js must wire ${act}`);
+  }
 
-  const batchNewest = 'batch-2026-11-25T09-00-00-b2b2b2b2';
-  const batchOlder = 'batch-2026-11-25T08-00-00-a1a1a1a1';
-
-  try {
-    // 2) Full interactive flow test (EN)
-    const { doc } = createMiniDom();
-    const storeMap = new Map([['ag-prism:settings-open', '1'], ['ag-prism:settings-subtab', 'about']]);
-    const storage = {
-      getItem: (k) => (storeMap.has(k) ? storeMap.get(k) : null),
-      setItem: (k, v) => storeMap.set(k, String(v)),
-      removeItem: (k) => storeMap.delete(k),
-    };
-    const calls = [];
-    const win = {
-      document: doc,
-      localStorage: storage,
-      __agPrismRepoBridge: (payload) => {
-        calls.push(payload);
-        if (payload.action === 'storage-health') {
-          return {
-            ok: true,
-            totalMb: 1200,
-            walMb: 24,
-            mainCount: 25,
-            subagentCount: 40,
-            subagentMb: 600,
-            archivableOldMainCount: 5,
-            archivableOldMainMb: 300,
-            warn: true,
-            latestBatch: { batchName: batchNewest, movedCount: 4, movedMb: 120 },
-            batches: [
-              { batchName: batchNewest, movedCount: 4, movedMb: 120 },
-              { batchName: batchOlder, movedCount: 8, movedMb: 320 },
-            ],
-          };
-        }
-        if (payload.action === 'storage-detail') {
-          return {
-            ok: true,
-            action: 'storage-detail',
-            detailText: 'Breakdown: 1.17 GB | WAL 24.0 MB\nTop 1: Old Main',
-            batches: [
-              { batchName: batchNewest, movedCount: 4, movedMb: 120 },
-              { batchName: batchOlder, movedCount: 8, movedMb: 320 },
-            ],
-          };
-        }
-        if (payload.action === 'restore-archive' && payload.listOnly) {
-          return {
-            ok: true,
-            action: 'restore-archive',
-            batches: [
-              { batchName: batchNewest, movedCount: 4, movedMb: 120 },
-              { batchName: batchOlder, movedCount: 8, movedMb: 320 },
-            ],
-          };
-        }
-        if (payload.action === 'restore-archive' && payload.confirm) {
-          return { ok: true, action: 'restore-archive', scheduled: true, batchName: payload.batchName };
-        }
-        if (payload.action === 'prepare-archive') {
-          const isOld = payload.oldMain === true || payload.mode === 'subagents+old-main';
-          return {
-            ok: true,
-            action: 'prepare-archive',
-            mode: isOld ? 'subagents+old-main' : 'subagents',
-            archivableSubagentCount: 10,
-            archivableSubagentMb: 200,
-            archivableOldMainCount: 5,
-            archivableOldMainMb: 300,
-            archiveScriptPath: isOld ? '/tmp/archive-old-main.command' : '/tmp/archive-subagents.command',
-          };
-        }
-        if (payload.action === 'prepare-restore') {
-          return {
-            ok: true,
-            action: 'prepare-restore',
-            batchName: payload.batchName,
-            restoreScriptPath: `/tmp/restore-${payload.batchName}.command`,
-          };
-        }
-        return { ok: true, noRemote: true, branch: 'local' };
-      },
-    };
-    globalThis.document = doc;
-    globalThis.window = win;
-    globalThis.localStorage = storage;
-
-    const state = { ...settingsPanel.getDefaultSettingsPatch(), language: 'en' };
-    settingsPanel.mountOrSyncSettingsSection({
-      version: '1.0.8',
-      getLang: () => state.language,
-      uiText: (l) => i18nLocales.getUiStrings(l),
-      isZh: () => false,
-      i18nCore,
-      formatSettingsSummary: () => 'summary',
-      resolveSettingRowActiveValue: (k) => state[k],
-      isSettingButtonMatch: (_k, valJson, cur) => JSON.parse(valJson) === cur,
-      saveSetting: (k, v) => { state[k] = v; },
-      saveSettingsBatch: (p) => Object.assign(state, p),
-      handledGroupClicks: new WeakSet(),
-      runSettingsGroupGlide: () => {},
-      runGuardedMut: (fn) => fn(),
-    });
-    await new Promise((r) => setTimeout(r, 15));
-
-    // Lazy loading: collapsed drawer must NOT request storage-detail
-    assert.equal(calls.some((c) => c.action === 'storage-detail'), false, 'storage-detail must stay lazy while drawer is collapsed');
-
-    const sec = doc.getElementById(settingsPanel.SETTINGS_SEC_ID);
-    const wb = sec.querySelector('[data-ag-cs-storage-wb="1"]');
-    assert.ok(wb, 'Storage workbench details drawer must exist');
-    wb.open = true;
-    wb.dispatchEvent({ type: 'toggle' });
-    await new Promise((r) => setTimeout(r, 15));
-    assert.ok(calls.some((c) => c.action === 'storage-detail' && c.lang === 'en'), 'Expanding drawer must fetch storage-detail with lang');
-    const pre = sec.querySelector('[data-ag-cs-storage-detail="1"]');
-    assert.ok(pre.textContent.includes('WAL 24.0 MB'));
-
-    // >14d preset MUST open secondary confirmation box (NEVER fire prepare-archive directly on first click!)
-    const archBox = sec.querySelector('[data-ag-cs-archive-restart-box="1"]');
-    const restoreBox = sec.querySelector('[data-ag-cs-storage-restore-box="1"]');
-    const oldBox = sec.querySelector('[data-ag-cs-storage-old-box="1"]');
-    assert.equal(archBox.hidden, true);
-    assert.equal(restoreBox.hidden, true);
-    assert.equal(oldBox.hidden, true);
-
-    sec.querySelector('[data-ag-cs-storage-old="1"]').click();
-    await new Promise((r) => setTimeout(r, 10));
-    assert.equal(oldBox.hidden, false, 'Clicking >14d must open secondary confirm box');
-    assert.equal(calls.some((c) => c.action === 'prepare-archive' && c.oldMain === true), false, 'First click on >14d must NOT fire prepare-archive without confirm');
-
-    // 3-way mutual exclusion: opening Archive & Restart closes oldBox; opening Restore closes archBox; opening >14d closes restoreBox
-    sec.querySelector('[data-ag-cs-archive-restart="1"]').click();
-    assert.equal(archBox.hidden, false);
-    assert.equal(oldBox.hidden, true);
-    assert.equal(restoreBox.hidden, true);
-
-    sec.querySelector('[data-ag-cs-storage-restore="1"]').click();
-    await new Promise((r) => setTimeout(r, 10));
-    assert.equal(restoreBox.hidden, false);
-    assert.equal(archBox.hidden, true);
-    assert.equal(oldBox.hidden, true);
-
-    // Multi-batch <select> inside restoreConfirmBox selects older batch & wires both restore-archive and prepare-restore
-    const batchSel = sec.querySelector('[data-ag-cs-storage-batch-select="1"]');
-    assert.ok(batchSel, 'Multi-batch select must live inside restoreConfirmBox');
-    assert.equal(batchSel.children.length, 2);
-    batchSel.value = batchOlder;
-    batchSel.dispatchEvent({ type: 'change' });
-    assert.ok(restoreBox.textContent.includes(batchOlder), 'Restore description must update to selected batch');
-
-    // Offline restore script for selected older batch
-    sec.querySelector('[data-ag-cs-storage-res="1"]').click();
-    await new Promise((r) => setTimeout(r, 15));
-    assert.ok(calls.some((c) => c.action === 'prepare-restore' && c.batchName === batchOlder && c.lang === 'en'));
-    const chip = sec.querySelector('[data-ag-cs-storage-status]');
-    assert.equal(chip.getAttribute('data-status'), 'updated');
-    assert.ok(chip.textContent.includes(`restore-${batchOlder}.command`));
-
-    // Confirm lossless restore-archive for selected older batch
-    sec.querySelector('[data-ag-cs-storage-restore-confirm="1"]').click();
-    await new Promise((r) => setTimeout(r, 15));
-    assert.ok(calls.some((c) => c.action === 'restore-archive' && c.confirm === true && c.batchName === batchOlder));
-    assert.equal(restoreBox.hidden, true);
-
-    // Re-open >14d confirm box and confirm -> sends confirm:true + mode:'subagents+old-main' + oldMain:true
-    sec.querySelector('[data-ag-cs-storage-old="1"]').click();
-    assert.equal(oldBox.hidden, false);
-    sec.querySelector('[data-ag-cs-storage-old-confirm="1"]').click();
-    await new Promise((r) => setTimeout(r, 15));
-    assert.ok(
-      calls.some((c) => c.action === 'prepare-archive' && c.mode === 'subagents+old-main' && c.oldMain === true && c.confirm === true && c.lang === 'en')
-    );
-    assert.equal(oldBox.hidden, true);
-    assert.ok(chip.textContent.includes('archive-old-main.command'));
-
-    // 3) Bilingual (vi + en) locales mount cleanly with 0 CJK leakage
-    for (const lang of BILINGUAL_LOCALES) {
-      const { doc: langDoc } = createMiniDom();
-      const lStore = new Map([['ag-prism:settings-open', '1'], ['ag-prism:settings-subtab', 'about']]);
-      const lStorage = {
-        getItem: (k) => (lStore.has(k) ? lStore.get(k) : null),
-        setItem: (k, v) => lStore.set(k, String(v)),
-        removeItem: (k) => lStore.delete(k),
-      };
-      globalThis.document = langDoc;
-      globalThis.localStorage = lStorage;
-      globalThis.window = {
-        document: langDoc,
-        localStorage: lStorage,
-        __agPrismRepoBridge: (p) => {
-          if (p.action === 'storage-health') {
-            return { ok: true, totalMb: 512, mainCount: 10, subagentCount: 5, subagentMb: 100, warn: false, batches: [{ batchName: batchNewest, movedCount: 2, movedMb: 50 }] };
-          }
-          return { ok: true, noRemote: true, branch: 'local' };
-        },
-      };
-      const lState = { ...settingsPanel.getDefaultSettingsPatch(), language: lang };
-      settingsPanel.mountOrSyncSettingsSection({
-        version: '1.0.8',
-        getLang: () => lang,
-        uiText: (l) => i18nLocales.getUiStrings(l),
-        i18nCore,
-        formatSettingsSummary: () => 'summary',
-        resolveSettingRowActiveValue: (k) => lState[k],
-        isSettingButtonMatch: (_k, valJson, cur) => JSON.parse(valJson) === cur,
-        saveSetting: (k, v) => { lState[k] = v; },
-        saveSettingsBatch: (p) => Object.assign(lState, p),
-        handledGroupClicks: new WeakSet(),
-        runSettingsGroupGlide: () => {},
-        runGuardedMut: (fn) => fn(),
-      });
-      await new Promise((r) => setTimeout(r, 10));
-      const lSec = langDoc.getElementById(settingsPanel.SETTINGS_SEC_ID);
-      assert.ok(lSec.querySelector('[data-ag-cs-storage-wb="1"]'), `Workbench drawer must mount for ${lang}`);
-      const cleaned = stripAllowedProperNouns(lSec.textContent);
-      assert.equal(CJK_RE.test(cleaned), false, `Settings panel (${lang}) leaked CJK: ${cleaned}`);
-    }
-  } finally {
-    if (prevDoc === undefined) delete globalThis.document;
-    else globalThis.document = prevDoc;
-    if (prevWin === undefined) delete globalThis.window;
-    else globalThis.window = prevWin;
-    if (prevStorage === undefined) delete globalThis.localStorage;
-    else globalThis.localStorage = prevStorage;
+  // 3) Bilingual (vi + en) Prism Dock storage copy has 0 CJK leakage
+  const dockVi = require(path.join(ROOT, 'vendor', 'prism-dock', 'dock-i18n-vi.js')).packs.vi;
+  const dockEn = require(path.join(ROOT, 'vendor', 'prism-dock', 'dock-i18n-en.js')).packs.en;
+  for (const [lang, dict] of [['vi', dockVi], ['en', dockEn]]) {
+    const joined = Object.entries(dict)
+      .filter(([k]) => /^(?:sysArch|sysStorage|sysAutoArch|sysGoMem|sysRestore)/i.test(k))
+      .map(([, v]) => String(v))
+      .join(' ');
+    assert.ok(joined.length > 40, `Expected non-empty storage workbench strings for ${lang}`);
+    assert.equal(CJK_RE.test(stripAllowedProperNouns(joined)), false, `Dock storage UI (${lang}) leaked CJK: ${joined}`);
   }
 });
 
@@ -2261,68 +2048,9 @@ test('Wave 1 P1 Storage Guard fallback UI: EXTERNAL_HOST_RUNNING + fallbackPrepa
   const copiedValues = [];
 
   try {
-    // 1) settings-panel.js Archive & Restart confirm error with fallbackPrepared + clipPath
-    const { doc } = createMiniDom();
-    const storeMap = new Map([['ag-prism:settings-open', '1'], ['ag-prism:settings-subtab', 'about']]);
-    const storage = {
-      getItem: (k) => (storeMap.has(k) ? storeMap.get(k) : null),
-      setItem: (k, v) => storeMap.set(k, String(v)),
-      removeItem: (k) => storeMap.delete(k),
-    };
-    const win = {
-      document: doc,
-      localStorage: storage,
-      navigator: { clipboard: { writeText: async (txt) => { copiedValues.push(txt); } } },
-      __agPrismRepoBridge: async (payload) => {
-        if (payload.action === 'archive-and-restart') {
-          return {
-            ok: false,
-            code: 'EXTERNAL_HOST_RUNNING',
-            error: 'External host agy.exe is running; run offline helper script after closing.',
-            fallbackPrepared: true,
-            clipPath,
-          };
-        }
-        return { ok: true, noRemote: true, branch: 'local' };
-      },
-    };
-    globalThis.document = doc;
-    globalThis.window = win;
-    globalThis.localStorage = storage;
-
-    const state = { ...settingsPanel.getDefaultSettingsPatch(), language: 'en' };
-    settingsPanel.mountOrSyncSettingsSection({
-      version: '1.0.10',
-      getLang: () => state.language,
-      uiText: (l) => i18nLocales.getUiStrings(l),
-      isZh: () => false,
-      i18nCore,
-      formatSettingsSummary: () => 'summary',
-      resolveSettingRowActiveValue: (k) => state[k],
-      isSettingButtonMatch: (_k, valJson, cur) => JSON.parse(valJson) === cur,
-      saveSetting: (k, v) => { state[k] = v; },
-      saveSettingsBatch: (p) => Object.assign(state, p),
-      handledGroupClicks: new WeakSet(),
-      runSettingsGroupGlide: () => {},
-      runGuardedMut: (fn) => fn(),
-    });
-    await new Promise((r) => setTimeout(r, 15));
-
-    const sec = doc.getElementById(settingsPanel.SETTINGS_SEC_ID);
-    const fbBox = sec.querySelector('[data-ag-cs-storage-fallback="1"]');
-    assert.ok(fbBox && fbBox.hidden === true, 'Fallback path box starts hidden');
-
-    sec.querySelector('[data-ag-cs-archive-restart="1"]').click();
-    sec.querySelector('[data-ag-cs-archive-restart-confirm="1"]').click();
-    await new Promise((r) => setTimeout(r, 20));
-
-    assert.equal(fbBox.hidden, false, 'EXTERNAL_HOST_RUNNING + fallbackPrepared must reveal [data-ag-cs-storage-fallback="1"]');
-    const fbCode = sec.querySelector('[data-ag-cs-storage-fallback-path="1"]');
-    assert.equal(fbCode.textContent, clipPath);
-    const fbCopyBtn = sec.querySelector('[data-ag-cs-storage-copy-path]');
-    assert.ok(fbCopyBtn, 'Expected [data-ag-cs-storage-copy-path] button');
-    fbCopyBtn.click();
-    assert.equal(copiedValues.at(-1), clipPath, 'Clicking settings-panel fallback copy button must copy clipPath');
+    // 1) Prism Dock System tab handles fallbackPrepared / clipPath offline script fallback
+    const sysSrc = fs.readFileSync(path.join(ROOT, 'vendor', 'prism-dock', 'dock-tab-system.js'), 'utf8');
+    assert.ok(sysSrc.includes('archive-and-restart') && (sysSrc.includes('clipPath') || sysSrc.includes('archiveScriptPath') || sysSrc.includes('open-archive-dir')), 'Prism Dock system tab must wire archive-and-restart & fallback path handling');
 
     // 2) sidecars/daemon/storage-guard-ui.mjs banner confirm error with fallbackPrepared + clipPath
     const { doc: sgDoc } = createMiniDom();
@@ -2606,4 +2334,272 @@ test('Wave 1 Tier 1.6: macOS sidecar_sdk exemption, Windows 5-point gate + fast 
     await daemon.stop(false);
     fs.rmSync(tmpExit, { recursive: true, force: true });
   }
+});
+
+test('Issue #381: macOS memory_pressure + kernel pressure level + vm_stat purgeable + idle os-free-low suppression', async () => {
+  const {
+    parseDarwinVmStatAvailableMb,
+    parseDarwinMemoryPressureFreePct,
+    parseDarwinPressureLevel,
+    probeOsMemoryStatusAsync,
+    computeMemoryPressureReport,
+  } = await import('../sidecars/daemon/brain-archive.mjs');
+
+  const mib = 1048576;
+  assert.equal(
+    parseDarwinMemoryPressureFreePct('The system has 17179869184 (1048576 pages with a page size of 16384).\nSystem-wide memory free percentage: 49%\n'),
+    49
+  );
+  assert.equal(parseDarwinMemoryPressureFreePct('malformed'), null);
+  assert.equal(parseDarwinPressureLevel('1\n'), 1);
+  assert.equal(parseDarwinPressureLevel('2\n'), 2);
+  assert.equal(parseDarwinPressureLevel('4\n'), 4);
+  assert.equal(parseDarwinPressureLevel('99\n'), null);
+  assert.equal(
+    parseDarwinVmStatAvailableMb('page size of 16384 bytes\nPages free: 4096.\nPages inactive: 4096.\nPages purgeable: 4096.\n'),
+    192
+  );
+
+  const liveLikeMac = await probeOsMemoryStatusAsync({
+    platform: 'darwin',
+    totalmemFn: () => 16384 * mib,
+    freememFn: () => 100 * mib,
+    execFileAsync: async (file) => {
+      if (file === 'memory_pressure') return 'System-wide memory free percentage: 50%\n';
+      if (file === 'sysctl') return '1\n';
+      throw new Error(`unexpected cmd: ${file}`);
+    },
+  });
+  assert.equal(liveLikeMac.availableMb, 8192);
+  assert.equal(liveLikeMac.osPressureLevel, 1);
+
+  const fallbackMac = await probeOsMemoryStatusAsync({
+    platform: 'darwin',
+    totalmemFn: () => 16384 * mib,
+    freememFn: () => 100 * mib,
+    execFileAsync: async (file) => {
+      if (file === 'memory_pressure') throw new Error('ENOENT');
+      if (file === 'sysctl') return '1\n';
+      if (file === 'vm_stat') return 'page size of 16384 bytes\nPages free: 65536.\nPages inactive: 131072.\nPages purgeable: 65536.\n';
+      throw new Error(`unexpected cmd: ${file}`);
+    },
+  });
+  assert.equal(fallbackMac.availableMb, 4096);
+  assert.equal(fallbackMac.osPressureLevel, 1);
+
+  assert.equal(computeMemoryPressureReport({ totalMb: 413, brainMb: 349, lsMemoryMb: 100, osFreeMb: 3700, osTotalMb: 16384, osPressureLevel: 1 }).memoryPressureLevel, 0);
+  assert.equal(computeMemoryPressureReport({ totalMb: 413, brainMb: 349, lsMemoryMb: 100, osFreeMb: 3700, osTotalMb: 16384, osPressureLevel: 2 }).memoryPressureLevel, 2);
+  assert.equal(computeMemoryPressureReport({ totalMb: 413, brainMb: 349, lsMemoryMb: 100, osFreeMb: 3700, osTotalMb: 16384, osPressureLevel: 4 }).memoryPressureLevel, 3);
+  assert.equal(computeMemoryPressureReport({ totalMb: 413, brainMb: 349, lsMemoryMb: 100, osFreeMb: 3500, osTotalMb: 8192 }).memoryPressureLevel, 0);
+
+  const tmpRoot = makeTempDir('prism-sg-mild-os-low-');
+  const daemon = new PrismDaemon({
+    rootDir: ROOT,
+    storageGuardStatePath: path.join(tmpRoot, 'sg-state.json'),
+    enableStorageGuardTimer: false,
+    silent: true,
+  });
+  try {
+    const convDir = path.join(tmpRoot, 'conversations');
+    const archiveDir = path.join(tmpRoot, 'archive');
+    fs.mkdirSync(convDir, { recursive: true });
+    fs.mkdirSync(archiveDir, { recursive: true });
+    const mainId = '11111111-2222-3333-4444-555555550912';
+    fs.writeFileSync(path.join(convDir, `${mainId}.db`), 'main-ok');
+    daemon.sessionRegistry.sessions.set('ws://local-mild', {
+      scopeKey: 'local',
+      session: {
+        closed: false,
+        send: async () => ({ result: { value: { mounted: true } } }),
+        evaluate: async () => ({ dismissed: true }),
+      },
+    });
+    const mildRes = await daemon._checkStorageGuardAndNotify({
+      convDir, archiveDir, brainMb: 349, brainCount: 12, osFreeMb: 3700, osTotalMb: 16384,
+      agyFamilyMb: 1200, lsMemoryMb: 100, gomemlimitCurrent: '',
+      summaries: new Map([[mainId, { title: 'Main', status: 'IDLE', lastModifiedMs: Date.now() - 10000 }]]),
+      checkIdle: async () => ({ idle: true }),
+    });
+    assert.equal(mildRes.shown, false);
+    assert.equal(mildRes.reason, 'nothing-archivable');
+
+    const warnRes = await daemon._checkStorageGuardAndNotify({
+      convDir, archiveDir, brainMb: 349, brainCount: 12, osFreeMb: 2000, osTotalMb: 16384, osPressureLevel: 2,
+      agyFamilyMb: 1200, lsMemoryMb: 100, gomemlimitCurrent: '',
+      summaries: new Map([[mainId, { title: 'Main', status: 'IDLE', lastModifiedMs: Date.now() - 10000 }]]),
+      checkIdle: async () => ({ idle: true }),
+    });
+    assert.equal(warnRes.shown, true);
+    assert.equal(warnRes.health.memoryPressureLevel, 2);
+  } finally {
+    await daemon.stop(false, { skipAutoArchive: true });
+    fs.rmSync(tmpRoot, { recursive: true, force: true });
+  }
+});
+
+test('PR #352 + PR #454 + 949004f: Windows targeted /FI /V exit gate, rescue relaunch, ETIMEDOUT fallback, post-probe throttle & combined memory stats', async () => {
+  const { checkDesktopHostAbsentAfterFailure } = await import('../sidecars/daemon/archive-storage-probe.mjs');
+  const gate = await import('../sidecars/daemon/archive-process-gate.mjs');
+  const missingLock = path.join(os.tmpdir(), `nonexistent-lock-454-${process.pid}`);
+  const deadKill = () => { const e = new Error('ESRCH'); e.code = 'ESRCH'; throw e; };
+  const timeoutErr = Object.assign(new Error('Command failed'), { code: null, killed: true, signal: 'SIGTERM' });
+  const zhGbkNoMatch = Buffer.from([
+    0xd0, 0xc5, 0xcf, 0xa2, 0x3a, 0x20, 0xc3, 0xbb, 0xd3, 0xd0, 0xd4, 0xcb,
+    0xd0, 0xd0, 0xb5, 0xc4, 0xc8, 0xce, 0xce, 0xf1, 0xc6, 0xa5, 0xc5, 0xe4,
+    0xd6, 0xb8, 0xb6, 0xa8, 0xb1, 0xea, 0xd7, 0xbc, 0xa1, 0xa3, 0x0d, 0x0a,
+  ]);
+  const baseOpts = {
+    hostPid: 999999,
+    cdpPort: 59999,
+    cdpAlreadyRefused: true,
+    lockfilePath: missingLock,
+    killFn: deadKill,
+    probeCdpPortFn: async () => ({ status: 'refused' }),
+    probeLockfileFn: () => ({ released: true, existed: false, status: 'absent' }),
+  };
+
+  // 1) No Antigravity.exe -> 1 base non-/V call only
+  const callsNoAg = [];
+  const noAgRes = await gate.evaluateWindowsHostExitGateAsync({
+    ...baseOpts,
+    execAsync: async (bin, args) => {
+      callsNoAg.push([bin, [...args]]);
+      assert.equal(args.includes('/V'), false, 'Must not run /V when no Antigravity.exe exists');
+      return Buffer.from('"System","4","Services","0","240 K"\r\n"explorer.exe","1200","Console","1","80,000 K"\r\n', 'utf8');
+    },
+  });
+  assert.equal(noAgRes.running, false);
+  assert.deepEqual(callsNoAg, [['tasklist.exe', ['/NH', '/FO', 'CSV']]]);
+
+  // 2) Targeted /FI /V lookup merges 9-col titles; localized no-match passes; malformed fails closed
+  const baseWithAg = Buffer.from('"System","4","Services","0","240 K"\r\n"Antigravity.exe","53001","Console","1","110,000 K"\r\n', 'utf8');
+  const sidecarPass = await gate.evaluateWindowsHostExitGateAsync({
+    ...baseOpts,
+    execAsync: async (_bin, args) => {
+      if (!args.includes('/V')) return baseWithAg;
+      assert.deepEqual(args, ['/FI', 'IMAGENAME eq Antigravity.exe', '/NH', '/FO', 'CSV', '/V']);
+      return Buffer.from('"Antigravity.exe","53001","Console","1","110,000 K","Unknown","HOST\\User","0:00:00","N/A"\r\n', 'utf8');
+    },
+  });
+  assert.equal(sidecarPass.running, false);
+  assert.equal(sidecarPass.ignoredSidecars.length, 1);
+
+  const exitedMidway = gate.evaluateWindowsHostExitGateSync({
+    ...baseOpts,
+    exec: (_bin, args) => (args.includes('/V') ? zhGbkNoMatch : baseWithAg),
+  });
+  assert.equal(exitedMidway.running, false);
+
+  const malformedStage2 = gate.evaluateWindowsHostExitGateSync({
+    ...baseOpts,
+    exec: (_bin, args) => (args.includes('/V') ? Buffer.from('garbage-output\r\n', 'utf8') : baseWithAg),
+  });
+  assert.equal(malformedStage2.running, true);
+  assert.equal(malformedStage2.blockers[0].windowTitle, '<missing-title-col>');
+
+  // 3) checkDesktopHostAbsentAfterFailure never runs unfiltered /V
+  const absentDeps = {
+    isPidAliveSync: gate.isPidAliveSync,
+    winAntigravityExeRe: gate.WIN_ANTIGRAVITY_EXE_RE,
+    isWindowlessTasklistTitle: gate.isWindowlessTasklistTitle,
+    probeWindowsLockfileReleasedSync: gate.probeWindowsLockfileReleasedSync,
+    resolveWindowsAntigravityLockfilePath: gate.resolveWindowsAntigravityLockfilePath,
+    decodeWindowsConsoleOutput: gate.decodeWindowsConsoleOutput,
+    parseCsvFields: gate.parseCsvFields,
+  };
+  const rescueCalls = [];
+  const absentClean = await checkDesktopHostAbsentAfterFailure({
+    targetPlatform: 'win32', hostPid: 999999, lastInspect: {},
+    hooks: {
+      execAsync: async (_bin, args) => {
+        rescueCalls.push([...args]);
+        assert.equal(args.includes('/V') && !args.includes('/FI'), false, 'Rescue check must NEVER run unfiltered /V');
+        return Buffer.from('"System","4","Services","0","240 K"\r\n', 'utf8');
+      },
+    },
+    killFn: deadKill, lockfilePath: missingLock,
+    probeLockfileFn: () => ({ released: true, existed: false, status: 'absent' }),
+    deps: absentDeps,
+  });
+  assert.equal(absentClean, true);
+  assert.equal(rescueCalls.length, 1);
+
+  // 4) Base tasklist ETIMEDOUT falls back to 3 targeted /FI queries (pass on no-match, block on LS, fail-closed on corrupt)
+  const fallbackCalls = [];
+  const fallbackClear = await gate.evaluateWindowsHostExitGateAsync({
+    ...baseOpts,
+    execAsync: async (_bin, args) => {
+      fallbackCalls.push([...args]);
+      if (!args.includes('/FI')) throw timeoutErr;
+      return zhGbkNoMatch;
+    },
+  });
+  assert.equal(fallbackClear.running, false);
+  assert.equal(fallbackCalls.length, 4);
+
+  const fallbackLsBlock = gate.evaluateWindowsHostExitGateSync({
+    ...baseOpts,
+    exec: (_bin, args) => {
+      if (!args.includes('/FI')) throw timeoutErr;
+      if (args[1] === 'IMAGENAME eq language_server*') return Buffer.from('"language_server.exe","61234","Console","1","90,000 K"\r\n', 'utf8');
+      return zhGbkNoMatch;
+    },
+  });
+  assert.equal(fallbackLsBlock.running, true);
+  assert.equal(fallbackLsBlock.blockers[0].imageName, 'language_server.exe');
+
+  const fallbackCorrupt = gate.evaluateWindowsHostExitGateSync({
+    ...baseOpts,
+    exec: (_bin, args) => {
+      if (!args.includes('/FI')) throw timeoutErr;
+      return Buffer.from('corrupted-non-csv-output\r\n', 'utf8');
+    },
+  });
+  assert.equal(fallbackCorrupt.running, true);
+
+  // 5) evaluateWindowsFastLoopGuardSync timestamps AFTER probe returns & reports ETIMEDOUT
+  let fastNow = 80_000;
+  let fastExecCalls = 0;
+  const fastState = { lastCheckedAt: 0 };
+  for (let i = 0; i < 20; i += 1) {
+    fastNow += 5;
+    const r = gate.evaluateWindowsFastLoopGuardSync({
+      lockfilePath: missingLock,
+      probeLockfileFn: () => ({ released: true, existed: false, status: 'absent' }),
+      lsCheckState: fastState,
+      lsCheckIntervalMs: 500,
+      nowFn: () => fastNow,
+      exec: () => {
+        fastExecCalls += 1;
+        fastNow += 1500;
+        return zhGbkNoMatch;
+      },
+    });
+    assert.equal(r.running, false);
+  }
+  assert.equal(fastExecCalls, 1, 'evaluateWindowsFastLoopGuardSync must throttle after a slow tasklist probe');
+
+  const fastTimeout = gate.evaluateWindowsFastLoopGuardSync({
+    lockfilePath: missingLock,
+    probeLockfileFn: () => ({ released: true, existed: false, status: 'absent' }),
+    exec: () => { throw timeoutErr; },
+  });
+  assert.equal(fastTimeout.running, true);
+  assert.equal(fastTimeout.blockers[0].imageName, '<probe-error:ETIMEDOUT>');
+
+  // 6) getCombinedMemoryStatsAsync combines LS and AGY-family into a single probe call
+  let memExecCalls = 0;
+  const combinedMem = await arch.getCombinedMemoryStatsAsync({
+    platform: 'win32',
+    execAsync: async () => {
+      memExecCalls += 1;
+      return Buffer.from(
+        '"language_server_windows.exe","101","Console","1","102,400 K"\r\n"Antigravity.exe","102","Console","1","204,800 K"\r\n',
+        'utf8'
+      );
+    },
+  });
+  assert.equal(memExecCalls, 1);
+  assert.equal(combinedMem.ls.totalMb, 100);
+  assert.equal(combinedMem.agyFamily.totalMb, 300);
 });

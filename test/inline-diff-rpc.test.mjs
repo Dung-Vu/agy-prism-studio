@@ -122,7 +122,7 @@ test('inline-diff-rpc 1: reads modified git diff, staged (--cached) diff, untrac
       { kind: 'add', ln: '2', sign: '+', text: 'export const y = 2;' },
     ]);
 
-    // 4) Clean committed file -> snapshot (all ctx); non-git normal file -> rejected outside_git_repo; non-git sensitive file -> blocked_sensitive
+    // 4) Clean committed file -> snapshot (all ctx); non-git normal file -> safe bounded snapshot; non-git sensitive file -> blocked_sensitive
     const cleanRes = await readSafeInlineDiff(cleanFile);
     assert.equal(cleanRes.ok, true);
     assert.equal(cleanRes.mode, 'snapshot');
@@ -133,9 +133,18 @@ test('inline-diff-rpc 1: reads modified git diff, staged (--cached) diff, untrac
     const outsideFile = path.join(outsideDir, 'notes.txt');
     fs.writeFileSync(outsideFile, 'hello\nworld\n', 'utf8');
     const outsideRes = await readSafeInlineDiff(outsideFile);
-    assert.equal(outsideRes.ok, false);
-    assert.equal(outsideRes.reason, 'outside_git_repo');
-    assert.equal(outsideRes.error, 'outside_git_repo');
+    assert.equal(outsideRes.ok, true);
+    assert.equal(outsideRes.mode, 'snapshot');
+    assert.equal(outsideRes.fileName, 'notes.txt');
+    assert.equal(outsideRes.additions, 0);
+    assert.equal(outsideRes.deletions, 0);
+    assert.equal(outsideRes.truncated, false);
+    assert.equal(outsideRes.isNewFile, false);
+    assert.deepEqual(outsideRes.stats, { added: 0, removed: 0 });
+    assert.deepEqual(outsideRes.lines, [
+      { kind: 'ctx', ln: '1', sign: ' ', text: 'hello' },
+      { kind: 'ctx', ln: '2', sign: ' ', text: 'world' },
+    ]);
 
     const outsideSecret = path.join(outsideDir, '.env');
     fs.writeFileSync(outsideSecret, 'SECRET_KEY=1\n', 'utf8');
@@ -650,5 +659,70 @@ test('inline-diff-rpc 6 (P1-8): hardens git subprocess against GPG/hooks/textcon
     } finally {
       fs.rmSync(repoDir, { recursive: true, force: true });
     }
+  }
+});
+
+test('inline-diff-rpc 7 (v1.1.0): structuredLines/stats/isNewFile, computeLineLcsDiff, parseUnifiedDiffStructured, and checkInlineDiffPath privacy hard-gate', async () => {
+  const {
+    checkInlineDiffPath,
+    computeLineLcsDiff,
+    parseUnifiedDiffStructured,
+  } = await import('../src/daemon/inline-diff-service.mjs');
+
+  // 1) Line-level LCS and structured unified diff parsing
+  const lcs = computeLineLcsDiff('a\nb\nc\n', 'a\nb2\nc\nd\n');
+  assert.deepEqual(lcs.stats, { added: 2, removed: 1 });
+  assert.equal(lcs.isNewFile, false);
+  assert.deepEqual(lcs.structuredLines.find((l) => l.type === 'del'), { type: 'del', oldLine: 2, newLine: null, text: 'b' });
+  const adds = lcs.structuredLines.filter((l) => l.type === 'add');
+  assert.deepEqual(adds[0], { type: 'add', oldLine: null, newLine: 2, text: 'b2' });
+  assert.deepEqual(adds[1], { type: 'add', oldLine: null, newLine: 4, text: 'd' });
+
+  const allAdd = computeLineLcsDiff('', 'x\ny\n');
+  assert.deepEqual(allAdd.stats, { added: 2, removed: 0 });
+  assert.equal(allAdd.isNewFile, true);
+
+  const uni = parseUnifiedDiffStructured('--- /dev/null\n+++ b/new.js\n@@ -0,0 +1,2 @@\n+const a = 1;\n+const b = 2;\n');
+  assert.equal(uni.isNewFile, true);
+  assert.deepEqual(uni.stats, { added: 2, removed: 0 });
+  assert.deepEqual(uni.structuredLines[1], { type: 'add', oldLine: null, newLine: 1, text: 'const a = 1;' });
+
+  // 2) checkInlineDiffPath privacy hard-gate (allows safe workspace file, blocks sensitive/traversal/UNC/symlinks)
+  const dir = makeTempDir('ag-prism-idiff-chk-');
+  try {
+    const safeFile = path.join(dir, 'src', 'index.js');
+    fs.mkdirSync(path.dirname(safeFile), { recursive: true });
+    fs.writeFileSync(safeFile, 'console.log(1);\n', 'utf8');
+
+    assert.deepEqual(checkInlineDiffPath({ uri: pathToFileURL(safeFile).href, workspaceRoot: dir }), {
+      ok: true,
+      allowed: true,
+      sensitive: false,
+    });
+    const envCheck = checkInlineDiffPath({ path: '.env', workspaceRoot: dir });
+    assert.equal(envCheck.ok, true);
+    assert.equal(envCheck.allowed, false);
+    assert.equal(envCheck.sensitive, true);
+
+    const sshCheck = checkInlineDiffPath({ uri: pathToFileURL(path.join(dir, '.ssh', 'id_rsa')).href });
+    assert.equal(sshCheck.allowed, false);
+    assert.equal(sshCheck.sensitive, true);
+
+    assert.equal(checkInlineDiffPath({ path: '../secret.txt', workspaceRoot: dir }).allowed, false);
+    assert.equal(checkInlineDiffPath({ uri: '\\\\evil\\share\\a.js' }).allowed, false);
+
+    // Symlink to sensitive file blocked
+    const envFile = path.join(dir, '.env');
+    const symFile = path.join(dir, 'harmless.txt');
+    fs.writeFileSync(envFile, 'SECRET=1\n', 'utf8');
+    let linked = false;
+    try { fs.symlinkSync(envFile, symFile, 'file'); linked = true; } catch {}
+    if (linked) {
+      const symRes = checkInlineDiffPath({ uri: pathToFileURL(symFile).href });
+      assert.equal(symRes.allowed, false);
+      assert.equal(symRes.sensitive, true);
+    }
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
   }
 });

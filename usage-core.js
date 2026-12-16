@@ -116,7 +116,7 @@ losttime|1647000|In Search of Lost Time`.split('\n').map((row) => {
     return s > 0 ? s * 1000 + fl(toNum(ts.nanos) / 1e6) : 0;
   };
   const cleanM = (val) => {
-    const d = S(val?.modelDisplayName || val?.responseModel || val?.modelName || '').trim();
+    const d = S(val?.responseModelFull || val?.responseModel || val?.modelDisplayName || val?.selectedModel || val?.modelName || '').trim();
     if (d) return d;
     const m = val?.model, ms = isS(m) ? m.trim() : '';
     return ms ? (/^\d+$/.test(ms) ? 'Model #' + ms : ms) : m ? 'Model #' + m : 'unknown';
@@ -174,14 +174,15 @@ Quỹ Quota|Quota Pool
 Sắp cạn sớm|Depleting early
 Tiêu hao nhanh|Burning fast
 Ổn định|On track
-Đang chờ|Standby`.split('\n').map((s) => s.split('|'));
+Đang chờ|Standby
+Lượng token tính phí tương đương ~{c}× cuốn {t}.|Your billable token usage equals ~{c}× {t}.`.split('\n').map((s) => s.split('|'));
   const t8 = (i, l) => pick8(L8_T[i], l);
 
-  // ── v0.9.1 Quota Pools, Argon Weekly Allowance & Linear Depletion Forecast ──
-  const Q_AR = /argon|wtu/i, Q_CL = /claude|anthropic|gpt|openai/i, Q_GM = /gemini|google/i;
-  const qKindOf = (s, fb) => (!fb && Q_AR.test(s) ? 'gemini-argon' : Q_CL.test(s) ? 'claude' : Q_GM.test(s) ? 'gemini' : fb && Q_AR.test(s) ? 'gemini-argon' : '');
-  const quotaGroupKind = (g) => (!isObj(g) ? 'other' : qKindOf([g.id, g.groupId, g.name, g.label, g.displayName, g.windows?.['5h']?.id || g.fiveHour?.id, g.windows?.weekly?.id || g.weekly?.id].join(' ')) || (g.description && qKindOf(g.description, 1)) || 'other');
-  const Q_KIND_LBL = { 'gemini-argon': 'Gemini (Argon)', claude: 'Claude / GPT', gemini: 'Gemini' };
+  // ── Unified Quota Pools (Gemini + Claude / GPT) & Linear Depletion Forecast ──
+  const Q_CL = /claude|anthropic|gpt|openai/i, Q_GM = /gemini|google|neon|carbon|hydrogen|argon|orchestrator|wtu/i;
+  const qKindOf = (s) => (Q_CL.test(s) ? 'claude' : Q_GM.test(s) ? 'gemini' : '');
+  const quotaGroupKind = (g) => (!isObj(g) ? 'other' : qKindOf([g.id, g.groupId, g.name, g.label, g.displayName, g.windows?.['5h']?.id || g.fiveHour?.id, g.windows?.weekly?.id || g.weekly?.id].join(' ')) || (g.description && qKindOf(g.description)) || 'other');
+  const Q_KIND_LBL = { claude: 'Claude / GPT', gemini: 'Gemini' };
   const quotaRemaining = (b, nowMs = Date.now()) => {
     if (!isObj(b) || b.available === false || b.disabled === true) return null;
     const nowV = numOr(nowMs), now = fin(nowV) ? nowV : Date.now(), t = b.resetAt ?? b.resetTime, r0 = numOr(t);
@@ -214,6 +215,27 @@ Tiêu hao nhanh|Burning fast
   const durSec = (d) => (!d ? 0 : isObj(d) ? toNum(d.seconds) + toNum(d.nanos) / 1e9 : toNum(d));
   const tsSec = (ts) => (!ts ? 0 : isS(ts) ? (fin(Date.parse(ts)) ? Date.parse(ts) / 1000 : toNum(ts)) : durSec(ts));
   const Q_IDX = { exhaust: 5, tight: 6, ok: 7, idle: 8 };
+  const ROLLUP_ALIAS = { model_placeholder_m318: 'Gemini 3.8 Flash (High)', model_placeholder_m319: 'Gemini 3.8 Flash (Medium)', model_placeholder_m320: 'Gemini 3.8 Flash (Low)', model_placeholder_m35: 'Claude Sonnet 4.6 (Thinking)', model_placeholder_m26: 'Claude Opus 4.6 (Thinking)', model_openai_gpt_oss_120b_medium: 'GPT-OSS 120B (Medium)' };
+  const capW = (w) => (w ? w[0].toUpperCase() + w.slice(1).toLowerCase() : '');
+  const fmtEff = (e) => (!e || e === 'n' || e === 'tiered' ? '' : e === 'xhigh' ? 'XHigh' : e === 'extra-high' ? 'Extra High' : capW(e));
+  const normRollupModel = (raw) => {
+    if (!isS(raw) || !raw) return S(raw || 'Unknown');
+    const t = raw.trim();
+    if (!t) return 'Unknown';
+    const al = ROLLUP_ALIAS[t.toLowerCase()];
+    if (al) return al;
+    const cl = t.replace(/\s*\[\s*\d+(?:\.\d+)?\s*[km](?:-context)?\s*\]/ig, '').trim();
+    const n = cl.toLowerCase().replace(/^model[-_]+(?!placeholder)/, '').replace(/(\d)[._-](\d)/g, '$1.$2').replace(/[\s()_]+/g, '-').replace(/-+$/, '');
+    let m = n.match(/^gemini-(3(?:\.\d+)?|2\.5)-(flash-lite|flash|pro|ultra|lite)(?:-(n|xhigh|extra-high|extra|high|medium|low|thinking|tiered))?$/);
+    if (m) { const f = m[2].split('-').map(capW).join(' '), e = fmtEff(m[3]); return `Gemini ${m[1]} ${f}${e ? ` (${e})` : ''}`; }
+    m = n.match(/^gemini-4-(neon|carbon|argon|hydrogen|pro|flash|ultra|lite)(?:-(n|xhigh|extra-high|extra|high|medium|low|thinking|tiered))?$/);
+    if (m) { const e = fmtEff(m[2]); return `Gemini 4 ${capW(m[1])}${e ? ` (${e})` : ''}`; }
+    m = n.match(/^gemini-4(?:\.\d+)?(?:-(n|xhigh|extra-high|extra|high|medium|low|thinking|tiered))?$/);
+    if (m) { const e = fmtEff(m[1]); return `Gemini 4${e ? ` (${e})` : ''}`; }
+    m = n.match(/^claude-(sonnet|opus|haiku)-(\d+(?:\.\d+)?)(?:-(thinking|extra-high|xhigh|high|medium|low|max))?(?:-\d{8})?$/);
+    if (m) { const e = fmtEff(m[3]); return `Claude ${capW(m[1])} ${m[2]}${e ? ` (${e})` : ''}`; }
+    return t;
+  };
 
   return {
     HOME_CHART_DAYS: 30, HOME_MODEL_ROWS: 6, HOME_RANGES, HOME_BOOKS,
@@ -278,6 +300,15 @@ Tiêu hao nhanh|Burning fast
     aggregateUsageRollup: (recs, rId, bPk, zh, nowD, opts = {}) => {
       const list = isA(recs) ? recs : [], rObj = HOME_RANGES.find((r) => r.id === rId) || HOME_RANGES[0], st0 = hRngS(rObj.days, nowD);
       const inR = (d) => st0 === null || d >= st0, wsF = isS(opts?.workspace) && opts.workspace && opts.workspace !== 'all' ? opts.workspace : '', incA = opts?.includeArchived !== false;
+      const metricMode = opts?.metricMode === 'billable' ? 'billable' : 'all';
+      const pickTok = (o) => {
+        if (!o) return 0;
+        const tot = toNum(o.total);
+        if (metricMode !== 'billable') return tot;
+        return o.input != null || o.output != null || o.cacheWrite != null
+          ? mx(0, toNum(o.input) + toNum(o.cacheWrite) + toNum(o.output))
+          : mx(0, tot - toNum(o.cacheRead));
+      };
       const byId = new Map();
       for (const r of list) if (r?.cascadeId) byId.set(r.cascadeId, r);
       const walk = (rec, fn) => { for (let c = rec, h = 0; c && h < 5; h++) { const v = fn(c); if (v) return v; if (!c.parentId || eqId(c.parentId, c.cascadeId)) break; c = byId.get(c.parentId); } return ''; };
@@ -304,13 +335,18 @@ Tiêu hao nhanh|Burning fast
         for (const dk of dKs) {
           const day = rec.days[dk];
           if (!day) continue;
-          const dT = toNum(day.total), dC = toNum(day.calls), okR = inR(dk);
-          if (wsE && okR) { wsE.tokens += dT; if (!isS0 && (dT > 0 || dC > 0)) isC ? (!hitW && (wsE.c += cN, hitW = true)) : wsE.s.add(rid); }
+          const rawDT = toNum(day.total), dT = pickTok(day), dC = toNum(day.calls), okR = inR(dk);
+          if (wsE && okR) { wsE.tokens += dT; if (!isS0 && (rawDT > 0 || dC > 0)) isC ? (!hitW && (wsE.c += cN, hitW = true)) : wsE.s.add(rid); }
           if (!okW) continue;
           dTot[dk] = (dTot[dk] || 0) + dT;
-          if (day.models) { const dm = dMod[dk] ||= {}; for (const mId in day.models) dm[mId] = (dm[mId] || 0) + toNum(day.models[mId].total); }
+          if (day.models) {
+            for (const mId in day.models) {
+              const mt = pickTok(day.models[mId]);
+              if (metricMode !== 'billable' || mt > 0) { const dm = dMod[dk] ||= {}, nm = normRollupModel(mId); dm[nm] = (dm[nm] || 0) + mt; }
+            }
+          }
           if (!okR) continue;
-          if (dT > 0 || dC > 0) { if (dk !== '1970-01-01') actD.add(dk); if (!hitS) { hitS = true; if (isS0) bump(3); else { bump(0); if (!isA0) bump(1); } } }
+          if (rawDT > 0 || dC > 0) { if (dk !== '1970-01-01') actD.add(dk); if (!hitS) { hitS = true; if (isS0) bump(3); else { bump(0); if (!isA0) bump(1); } } }
           totT += dT;
           if (isS0) subT += dT; else mT += dT;
           totC += dC;
@@ -319,11 +355,11 @@ Tiêu hao nhanh|Burning fast
           totCR += dCR;
           addHrs(hrs, day.hours);
           for (const mId in day.models || {}) {
-            const md = day.models[mId], en = mTot[mId] ||= { id: mId, ...mkMod(), tokens: 0, subagentTokens: 0, s: new Set(), c: 0 }, mt = toNum(md.total);
+            const md = day.models[mId], nm = normRollupModel(mId), en = mTot[nm] ||= { id: nm, ...mkMod(), tokens: 0, subagentTokens: 0, s: new Set(), c: 0 }, mt = pickTok(md);
             for (const k of M_KEYS) if (k !== 'total') en[k] += toNum(md[k]);
             en.tokens += mt;
             if (isS0) en.subagentTokens += mt;
-            else if (cMod) { if (!cMod.has(mId)) { cMod.add(mId); en.c += cN; } }
+            else if (cMod) { if (!cMod.has(nm)) { cMod.add(nm); en.c += cN; } }
             else en.s.add(rid);
           }
         }
@@ -339,10 +375,11 @@ Tiêu hao nhanh|Burning fast
         const pk = isN(bPk) && fin(bPk) ? mx(0, mn(0.999999, bPk)) : 0.07;
         let idx = mn(HOME_BOOKS.length - 1, fl(pk * HOME_BOOKS.length));
         while (idx >= 0 && totT < HOME_BOOKS[idx].tokens) idx -= 1;
-        if (idx >= 0) { const b = HOME_BOOKS[idx], l = resolveLang(zh); funBook = t8(0, l).replace('{c}', fmtHC(mx(1, rd(totT / b.tokens)))).replace('{t}', hBkT(b, l)); }
+        if (idx >= 0) { const b = HOME_BOOKS[idx], l = resolveLang(zh); funBook = t8(metricMode === 'billable' ? 9 : 0, l).replace('{c}', fmtHC(mx(1, rd(totT / b.tokens)))).replace('{t}', hBkT(b, l)); }
       }
       const cSt = hRngS(rObj.days > 0 && rObj.days < 30 ? rObj.days : 30, nowD);
       return {
+        metricMode,
         sessions: sets[0].size + cc[0], activeSessions: sets[1].size + cc[1], archivedSessions: sets[2].size + cc[2], hasArchived: hasA, subagentSessions: sets[3].size + cc[3],
         calls: totC, tokens: totT, mainTokens: mT, subagentTokens: subT, totalInput: totIn, cacheReadTokens: totCR,
         cacheHitRate: totIn > 0 ? totCR / totIn : null, activeDays: actD.size,
@@ -362,7 +399,7 @@ Tiêu hao nhanh|Burning fast
       if (!list.length) return null;
       if (sid) { const hit = list.find((g) => g.id === sid || g.name === sid); if (hit) return hit; }
       const byK = (k) => list.find((g) => quotaGroupKind(g) === k), ms = (isA(models) ? models.join(' ') : S(models || '')).toLowerCase();
-      return (/argon/.test(ms) ? byK('gemini-argon') || byK('gemini') : /claude|anthropic|sonnet|opus|haiku|gpt|openai|o1|o3|o4/.test(ms) ? byK('claude') : /gemini|carbon|hydrogen|neon|orchestrator|pro|flash/.test(ms) ? byK('gemini') || byK('gemini-argon') : null) || list.find((g) => quotaWindows(g).length > 0) || list[0];
+      return (/claude|anthropic|sonnet|opus|haiku|gpt|openai|o1|o3|o4/.test(ms) ? byK('claude') : /gemini|carbon|hydrogen|neon|argon|orchestrator|pro|flash/.test(ms) ? byK('gemini') : null) || list.find((g) => quotaWindows(g).length > 0) || list[0];
     },
     groupQuotaPace: (group, langOrZh, nowMs = Date.now()) => {
       const l = resolveLang(langOrZh), forecasts = quotaWindows(group).map(([wk, b]) => quotaForecast(b, wk, nowMs)).filter(Boolean), rank = { exhaust: 3, tight: 2, ok: 1, idle: 0 };

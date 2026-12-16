@@ -289,27 +289,33 @@ function makeMiniDoc() {
   return doc;
 }
 
-// -- P0-2: settings-panel.js STORAGE_WB_UI vi + en completeness --
-test('P0-2: settings-panel.js STORAGE_WB_UI supports vi + en with 0 CJK', () => {
-  const src = fs.readFileSync(path.join(ROOT, 'settings-panel.js'), 'utf8');
-  const m = src.match(/const STORAGE_WB_UI = O\.freeze\(\{[\s\S]*?\n  \}\);\s*\n\s*const getStorageWbUi = [\s\S]*?\n  \};/);
-  assert.ok(m, 'STORAGE_WB_UI and getStorageWbUi must exist in settings-panel.js');
-  const ctx = { O: Object };
-  vm.runInNewContext(`${m[0]}\nthis.STORAGE_WB_UI = STORAGE_WB_UI; this.getStorageWbUi = getStorageWbUi;`, ctx);
-  const ui = ctx.STORAGE_WB_UI;
-  assert.equal(Object.prototype.hasOwnProperty.call(ui, 'yue'), false, 'no standalone yue in STORAGE_WB_UI');
-  const baseKeys = Object.keys(ui.en).sort();
-  assert.ok(baseKeys.length >= 10);
+// -- P0-2: Prism Dock storage/archive & Ch9 bridge vi + en completeness --
+test('P0-2: Prism Dock storage/archive i18n and Ch9 settings bridge support vi + en with 0 CJK', () => {
+  const bridgeSrc = fs.readFileSync(path.join(ROOT, 'settings-panel.js'), 'utf8');
+  assert.equal(CJK_RE.test(bridgeSrc), false, 'settings-panel.js must contain 0 CJK');
+  assert.ok(bridgeSrc.includes('L10N') && bridgeSrc.includes('vi:') && bridgeSrc.includes('en:'), 'settings-panel.js must carry bilingual vi + en bridge copy');
+
+  const enBox = { globalThis: null };
+  enBox.globalThis = enBox;
+  vm.runInNewContext(fs.readFileSync(path.join(ROOT, 'vendor', 'prism-dock', 'dock-i18n-en.js'), 'utf8'), enBox);
+  const viBox = { globalThis: null };
+  viBox.globalThis = viBox;
+  vm.runInNewContext(fs.readFileSync(path.join(ROOT, 'vendor', 'prism-dock', 'dock-i18n-vi.js'), 'utf8'), viBox);
+
+  const packs = { en: enBox.__agPrismDockI18n.packs.en, vi: viBox.__agPrismDockI18n.packs.vi };
+  assert.equal(Object.prototype.hasOwnProperty.call(packs, 'yue'), false, 'no standalone yue in dock i18n packs');
+  const storageKeys = Object.keys(packs.en).filter((k) => /arch|storage|backup|snap|reset/i.test(k)).sort();
+  assert.ok(storageKeys.length >= 15, `Expected >= 15 storage/archive/backup dock i18n keys, got ${storageKeys.length}`);
   for (const lang of LOCALES_2) {
-    assert.ok(ui[lang], `STORAGE_WB_UI missing ${lang}`);
-    assert.deepEqual(Object.keys(ui[lang]).sort(), baseKeys, `STORAGE_WB_UI keys mismatch for ${lang}`);
-    const dumped = JSON.stringify(ui[lang]);
-    assert.equal(BANNED_RE.test(dumped), false, `banned word in STORAGE_WB_UI.${lang}`);
-    assert.equal(CJK_RE.test(dumped), false, `CJK leak in STORAGE_WB_UI.${lang}: ${dumped}`);
-    assert.strictEqual(ctx.getStorageWbUi(lang), ui[lang], `getStorageWbUi(${lang}) must resolve to ui[${lang}]`);
+    for (const k of storageKeys) {
+      const val = packs[lang][k];
+      assert.ok(typeof val === 'string' && val.trim().length > 0, `Missing dock i18n key ${k} for ${lang}`);
+      assert.equal(BANNED_RE.test(val), false, `banned word in dock-i18n-${lang}.${k}`);
+      assert.equal(CJK_RE.test(val), false, `CJK leak in dock-i18n-${lang}.${k}: ${val}`);
+    }
   }
-  assert.notEqual(ui.vi.summary, ui.en.summary, 'vi STORAGE_WB_UI.summary must be localized Vietnamese');
-  assert.ok(ui.vi.summary.includes('lưu trữ'), 'vi STORAGE_WB_UI.summary should be Vietnamese');
+  const viJoined = storageKeys.map((k) => packs.vi[k]).join(' ').toLowerCase();
+  assert.ok(viJoined.includes('lưu trữ') || viJoined.includes('sao lưu'), 'vi storage/archive dock copy should be localized Vietnamese');
 });
 
 // -- P0-3: usage-core.js vi + en full coverage and Ch12 within budget --

@@ -254,7 +254,7 @@ final class WatcherApp {
         var attaching: Set<String> = []
         var lastDirStamp: [String: String] = [:]
 
-        // Lazy-load fallback scripts only when native daemon is confirmed offline and watcher takes over.
+        // Lazy-load fallback scripts when native daemon is offline.
         let ensureFallbackScriptsLoaded: () -> Void = {
             stateLock.lock()
             if fallbackScriptsLoaded { stateLock.unlock(); return }
@@ -669,15 +669,15 @@ final class WatcherApp {
                         livePages = probed
                     }
                 }
-                if !noNativeDaemon && !pluginDir.isEmpty && !self.shouldSuppressNativeDaemonRespawn(manualInFlight: isManualInFlight) {
+                if !noNativeDaemon && !pluginDir.isEmpty && !self.shouldSuppressNativeDaemonRespawn(pluginDir: pluginDir, manualInFlight: isManualInFlight) {
                     if livePort != nil,
                        Date().timeIntervalSince(lastDaemonSpawnAttempt) >= 6.0 {
                         lastDaemonSpawnAttempt = Date()
-                        // Pass only explicit CLI overridePort (nil in dynamic port mode), never ephemeral livePort.
+                        // Pass only CLI overridePort, never ephemeral port.
                         if CdpHelper.ensureNativeDaemonRunning(pluginDir: pluginDir, explicitOverridePort: overridePort, log: { msg in
                             self.log("[+] \(msg)")
                         }) {
-                            // 1.5s backoff window for native daemon to take over lock and prevent double injection.
+                            // Wait up to 1.5s for native daemon lock.
                             for _ in 0..<10 where !isExiting() {
                                 if CdpHelper.isNativeDaemonAlive(pluginDir: pluginDir) { break }
                                 _ = exitSem.wait(timeout: .now() + .milliseconds(150))
@@ -715,7 +715,7 @@ final class WatcherApp {
                     "[+] Native Sidecar Daemon went offline; Watcher taking over live injection"))
             }
 
-            // DispatchSource watches dir changes; fall back to polling only if dirSources are unavailable.
+            // Fallback scan when dirSources are unavailable.
             if dirSources.isEmpty && fallbackScriptsLoaded {
                 reloadQueue.sync { performReload(nil) }
             }
@@ -942,7 +942,7 @@ final class WatcherApp {
             }
             return parsedRows == 0
         } catch {
-            // Fail closed on process query errors; never risk moving files unsafely.
+            // Fail closed on process query error.
             return true
         }
     }
@@ -989,8 +989,16 @@ final class WatcherApp {
         return ageSec >= -15.0 && ageSec < 120.0
     }
 
-    private func shouldSuppressNativeDaemonRespawn(manualInFlight: Bool) -> Bool {
-        return manualInFlight || hasPendingArchiveTask() || hasActiveArchiveLockOrRecentRestore()
+    private func hasSidecarManifest(pluginDir: String) -> Bool {
+        guard !pluginDir.isEmpty else { return false }
+        let s = (pluginDir as NSString).appendingPathComponent("sidecars"), d = (s as NSString).appendingPathComponent("daemon"), f = (d as NSString).appendingPathComponent("sidecar.json")
+        guard ![s, d, f].contains(where: CdpHelper.isSymbolicLinkOrUnsafePath) else { return false }
+        var isDir: ObjCBool = false
+        return FileManager.default.fileExists(atPath: f, isDirectory: &isDir) && !isDir.boolValue
+    }
+
+    private func shouldSuppressNativeDaemonRespawn(pluginDir: String, manualInFlight: Bool) -> Bool {
+        hasSidecarManifest(pluginDir: pluginDir) || manualInFlight || hasPendingArchiveTask() || hasActiveArchiveLockOrRecentRestore()
     }
 
     private func tryClaimPendingArchiveTask() -> String? {
@@ -1160,7 +1168,7 @@ final class WatcherApp {
     }
 
     private func stateObjMatchesCurrentHost(_ obj: [String: JsonValue], pid: Int32, startTimeMs: Int64, hostVersion: String) -> Bool {
-        // Auto-reset across host upgrades so a prior "Later" choice never silences a newer host version.
+        // Reset stale "Later" on upgrade.
         let savedVersion = (obj["hostVersion"]?.stringValue ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         if !hostVersion.isEmpty && !savedVersion.isEmpty && savedVersion != hostVersion {
             return false
@@ -1259,7 +1267,7 @@ final class WatcherApp {
                 matched = true
                 rememberPromptedInMemory(pid: bare.pid, startTimeMs: bare.startTimeMs, hostVersion: hostVersion)
             } else {
-                // Auto-reset stale skip record on new PID or host version to avoid silencing future prompts.
+                // Reset stale skip on new PID/version.
                 try? fm.removeItem(atPath: statePath)
                 if !resetLogged {
                     resetLogged = true
@@ -1275,7 +1283,7 @@ final class WatcherApp {
 
     private func recordPromptedForHostWithVersion(bare: BareHostAppInfo, hostVersion: String, decision: String) {
         guard bare.pid > 0 else { return }
-        // Record in memory Set first to avoid repeated 2s prompts on disk error
+        // Cache in-memory to avoid repeat prompts.
         rememberPromptedInMemory(pid: bare.pid, startTimeMs: bare.startTimeMs, hostVersion: hostVersion)
         let hostKey = makePromptHostKey(pid: bare.pid, startTimeMs: bare.startTimeMs, hostVersion: hostVersion)
         let nowMs = Int64(Date().timeIntervalSince1970 * 1000.0)
@@ -1297,7 +1305,7 @@ final class WatcherApp {
             do {
                 try fm.createDirectory(atPath: dir, withIntermediateDirectories: true, attributes: nil)
                 try payload.write(toFile: tmpPath, atomically: true, encoding: .utf8)
-                // Remove stale target/symlink before atomic moveItem
+                // Remove stale path before moveItem
                 removePathIncludingDanglingSymlink(statePath)
                 try? fm.removeItem(atPath: statePath)
                 #if canImport(Darwin)

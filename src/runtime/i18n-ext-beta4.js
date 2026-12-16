@@ -97,16 +97,16 @@
       "Context Guard & Auto-Compact",
     ],
     setContextGuardDesc: [
-      "Theo dõi dung lượng ngữ cảnh, giữ vị trí cuộn khi hội thoại dài và hiển thị đếm ngược 8 giây (có thể hủy hoặc hoãn 2 phút) trước khi tự động thu gọn phiên.",
-      "Monitors context usage, shields scroll position in long threads, and shows an interruptible 8s countdown (Cancel or Snooze 2m) before auto-compacting.",
+      "Theo dõi dung lượng ngữ cảnh và tự động gửi /compact ngầm ở nền khi vượt ngưỡng mà không làm gián đoạn nội dung đang soạn hay cướp tiêu điểm.",
+      "Monitors context usage and silently runs /compact in the background past the threshold without stealing focus or altering unsent drafts.",
     ],
     setCompactThresholdTitle: [
       "Ngưỡng tự động thu gọn",
       "Auto-Compact Threshold",
     ],
     setCompactThresholdDesc: [
-      "Mức sử dụng ngữ cảnh để kích hoạt đếm ngược tự động thu gọn khi Bảo vệ ngữ cảnh đang bật; chọn Tắt để chỉ giữ tính năng bảo vệ cuộn và thẻ ngữ cảnh.",
-      "Context usage threshold that triggers the auto-compact countdown while Context Guard is enabled; choose Off to keep scroll-shield and context card only.",
+      "Mức sử dụng ngữ cảnh để tự động nén ngầm khi Bảo vệ ngữ cảnh đang bật; chọn Tắt để chỉ dùng nút Nén ngay trong thẻ ngữ cảnh.",
+      "Context usage threshold for silent auto-compact while Context Guard is enabled; choose Off to keep manual Compact now in the context card only.",
     ],
     optCompactOff: [
       "Tắt",
@@ -135,6 +135,14 @@
     setTelemetrySpeedCardDesc: [
       "Mở thẻ tốc độ riêng (TTFT, tốc độ mới nhất, cửa sổ 5 bước, tốc độ phiên và tỷ lệ cache) khi nhấp vào chip tốc độ ở thanh đáy.",
       "Opens a dedicated speed card (TTFT, latest rate, 5-step window, session TPS, and cache hit) when clicking the speed chip in the footer bar.",
+    ],
+    setTelemetryPassiveQuotaOnlyTitle: [
+      "Chỉ đọc Quota thụ động (Không gọi Cloud)",
+      "Passive Quota Reading Only",
+    ],
+    setTelemetryPassiveQuotaOnlyDesc: [
+      "Chỉ đọc dữ liệu quota sẵn có từ Redux và phản hồi thụ động (0 yêu cầu làm mới Cloud chủ động). Khung 5h vẫn cập nhật liên tục; khung Tuần chỉ đồng bộ khi Antigravity tự làm mới.",
+      "Read quota solely from passive Redux state and cached snapshots (0 proactive Cloud summary calls). The 5h window stays live; Weekly updates only when Antigravity refreshes it.",
     ],
     setInlineDiffTitle: [
       "Xem trước Diff nội tuyến",

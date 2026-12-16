@@ -349,20 +349,23 @@ test('bindMicroInteractions explicitly skips [data-prism-ignore] subtrees with 0
   }
 });
 
-test('i18n-locales UI_TABLE defines all 6 motionLevel keys across all 5 languages', () => {
-  const requiredKeys = [
-    'setMotionLevelTitle',
-    'setMotionLevelDesc',
+test('i18n-locales & Prism Dock define motionLevel keys cleanly across vi + en (with legacy fallback to en)', () => {
+  const requiredRuntimeKeys = [
     'optMotionOff',
     'optMotionSubtle',
     'optMotionStandard',
     'optMotionUltra',
   ];
-  for (const lang of ['zh-CN', 'zh-TW', 'yue', 'en', 'ja']) {
+  for (const lang of ['vi', 'en', 'zh-CN', 'zh-TW', 'yue', 'ja']) {
     const ui = i18nLocales.getUiStrings(lang);
-    for (const k of requiredKeys) {
+    for (const k of requiredRuntimeKeys) {
       assert.ok(typeof ui[k] === 'string' && ui[k].length > 0, `Missing ${k} for ${lang}`);
     }
+  }
+  const dockVi = require('../vendor/prism-dock/dock-i18n-vi.js').packs.vi;
+  const dockEn = require('../vendor/prism-dock/dock-i18n-en.js').packs.en;
+  for (const [lang, dict] of [['vi', dockVi], ['en', dockEn]]) {
+    assert.ok(typeof dict.appMotionLevel === 'string' && dict.appMotionLevel.length > 0, `Missing appMotionLevel for ${lang}`);
   }
 });
 

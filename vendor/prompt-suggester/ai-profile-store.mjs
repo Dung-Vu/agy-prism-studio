@@ -1,6 +1,7 @@
 // AGY Prism Studio — SSRF-Hardened AI Profile Store for Prompt Suggester (Ch11)
 // Manages OpenAI-compatible provider profiles, credential redaction, /models discovery, and connection tests.
 
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import net from 'node:net';
 import os from 'node:os';
@@ -22,6 +23,21 @@ const DEFAULT_MODEL = 'gpt-4o-mini';
 const DEFAULT_REQUEST_TIMEOUT_MS = 30_000;
 const MAX_PROFILES = 12;
 const MAX_RESPONSE_BYTES = 4 * 1024 * 1024;
+const OPENCODE_SESSION_ID = `ses_${crypto.randomBytes(13).toString('hex')}`;
+
+// OpenCode Go (/zen/go/v1) rejects requests lacking a per-session x-opencode-session header with HTTP 400 MissingSessionID.
+export function applyProviderCompatHeaders(headers, rawUrl) {
+  if (!headers || typeof headers !== 'object') return headers;
+  const s = String(rawUrl || '').trim();
+  if (!s) return headers;
+  try {
+    const h = new URL(/^[a-z][a-z\d+.-]*:\/\//i.test(s) ? s : `https://${s}`).hostname.toLowerCase().replace(/\.$/, '');
+    if ((h === 'opencode.ai' || h.endsWith('.opencode.ai')) && !Object.keys(headers).some((k) => k.toLowerCase() === 'x-opencode-session')) {
+      headers['x-opencode-session'] = OPENCODE_SESSION_ID;
+    }
+  } catch {}
+  return headers;
+}
 
 const KEY_REDACT_RE =
   /(sk-[A-Za-z0-9_\-]{6,}|gsk_[A-Za-z0-9_\-]{12,}|hf_[A-Za-z0-9_\-]{12,}|pplx-[A-Za-z0-9_\-]{12,}|csk-[A-Za-z0-9_\-]{12,}|nvapi-[A-Za-z0-9_\-]{12,}|AIza[A-Za-z0-9_\-]{12,}|xai-[A-Za-z0-9_\-]{8,}|ghp_[A-Za-z0-9]{12,}|github_pat_[A-Za-z0-9_]{12,}|Bearer\s+[A-Za-z0-9._\-:+/=]{6,}|(?:Proxy-)?Authorization\s*:\s*Basic\s+[A-Za-z0-9+/=]{4,})/gi;
@@ -616,7 +632,10 @@ export class AiProfileStore {
     if (useCustomFetch && !this.fetchImpl) throw new Error('Fetch unavailable in runtime');
 
     const { timeoutMs, allowInsecureHttp: _unusedAllowHttp, ...fetchOpts } = opts && typeof opts === 'object' ? opts : {};
-    const safeInit = { ...fetchOpts, redirect: 'error' };
+    const nextHeaders = fetchOpts.headers && typeof fetchOpts.headers === 'object'
+      ? applyProviderCompatHeaders({ ...fetchOpts.headers }, url)
+      : applyProviderCompatHeaders({}, url);
+    const safeInit = { ...fetchOpts, ...(Object.keys(nextHeaders).length ? { headers: nextHeaders } : {}), redirect: 'error' };
     const managedTimeout =
       timeoutMs !== undefined && Number(timeoutMs) > 0
         ? composeAbortSignal(Number(timeoutMs), safeInit.signal || null)
@@ -642,7 +661,10 @@ export class AiProfileStore {
     if (baseUrlError) return { ok: false, error: baseUrlError };
     if (!this.fetchImpl) return { ok: false, error: 'Fetch unavailable in runtime' };
 
-    const headers = { Accept: 'application/json', ...(apiKey ? { Authorization: `Bearer ${apiKey}` } : {}) };
+    const headers = applyProviderCompatHeaders(
+      { Accept: 'application/json', ...(apiKey ? { Authorization: `Bearer ${apiKey}` } : {}) },
+      baseUrl
+    );
     const t0 = Date.now();
     const reqTimeout = createManagedTimeoutSignal(12_000);
     try {
@@ -697,7 +719,10 @@ export class AiProfileStore {
     }
     if (!this.fetchImpl) return { ok: false, error: 'Fetch unavailable' };
 
-    const headers = { 'Content-Type': 'application/json', ...(apiKey ? { Authorization: `Bearer ${apiKey}` } : {}) };
+    const headers = applyProviderCompatHeaders(
+      { 'Content-Type': 'application/json', ...(apiKey ? { Authorization: `Bearer ${apiKey}` } : {}) },
+      baseUrl
+    );
     const noThinkParams = buildNoThinkingParams(model, baseUrl);
     const reqTimeout = createManagedTimeoutSignal(15_000);
     const sendTest = (includeNoThink) => {

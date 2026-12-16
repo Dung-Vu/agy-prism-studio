@@ -99,7 +99,7 @@ const HOST_SELECTOR_CONTRACTS = Object.freeze([
     'sideQuestionButton', 'optional', 'overlay', '2.35.0',
     ['context-menu-btw.js', 'ui-runtime.js'],
     ['[data-testid="side-question-toolbar-button"], [data-testid="side-question-button"], [data-testid="btw-button"]', 'Side question (/btw) native trigger button anchor (v2.38+ shown on demand during active runs/side-questions)'],
-    ['button[aria-label*="side question" i], button[aria-label*="/btw" i]', 'Side question ARIA label semantic fallback'],
+    ['button[aria-label*="side question" i]:not([data-testid="model-selector-trigger"]), button[aria-label*="/btw" i]:not([data-testid="model-selector-trigger"])', 'Side question ARIA label semantic fallback (excludes v2.41+ model-selector-trigger aria-label mentioning /btw)'],
     ['.agy-composer-footer button[title*="btw" i], [data-testid="composer-footer"] button[title*="btw" i]', 'Footer fuzzy title structural fallback']
   ),
   mkContract(

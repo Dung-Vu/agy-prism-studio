@@ -459,6 +459,7 @@ test('Blind spot 1 (Windows Watcher E2E): stale dead-port DevToolsActivePort no 
       path.join(ROOT_DIR, 'installer', 'common', 'WindowsLnkCodec.cs'),
       path.join(ROOT_DIR, 'installer', 'common', 'RuntimeChannels.cs'),
       path.join(ROOT_DIR, 'installer', 'watcher', 'Program.cs'),
+      path.join(ROOT_DIR, 'installer', 'watcher', 'OneShotRelaunch.cs'),
       path.join(ROOT_DIR, 'installer', 'watcher', 'FilePicker.cs'),
     ], { stdio: 'pipe' });
 
@@ -497,6 +498,16 @@ test('Blind spot 1 (Windows Watcher E2E): stale dead-port DevToolsActivePort no 
       child.on('error', reject);
       child.on('exit', (code) => (code === 0 ? resolve() : reject(new Error(`installer exit ${code}`))));
     });
+
+    // Under zero-residency Windows setup, installer.exe must not leave a resident watcher running;
+    // launch legacy --watch explicitly to verify stale-port fallthrough, .relaunch-prompt-state.json, and watch.log dedup.
+    assert.equal(fs.existsSync(path.join(installDir, '.watch.pid')), false, 'installer.exe must NOT spawn resident watcher');
+    const watchChild = spawn(
+      path.join(installDir, 'agy-prism-studio-watcher.exe'),
+      ['--watch', '--dir', installDir, '--plugin-dir', pluginDir, '--no-native-daemon'],
+      { stdio: 'ignore', windowsHide: true, env }
+    );
+    watchChild.unref();
 
     // Even with a stale dead-port DevToolsActivePort, Watcher must fall through to bare-launch detection and write .relaunch-prompt-state.json
     const promptStatePath = path.join(pluginDir, '.relaunch-prompt-state.json');
@@ -841,6 +852,10 @@ test('Task 2: Daemon integrates Channel 7 wallpaper (mainFrame gate / non-host r
     assert.ok(
       hostSession1.getEvals().some((e) => String(e.expression).includes('__agPrismWallpaperResolve(102,') && String(e.expression).includes('"opacity":0.42')),
       'Main-frame WALLPAPER_BINDING call must resolve via __agPrismWallpaperResolve'
+    );
+    assert.ok(
+      hostSession1.getEvals().some((e) => String(e.expression).includes('window.__agPrismWallpaper?.applyConfig?.(') && String(e.expression).includes('"opacity":0.42') && e.contextId === 11),
+      'save-config must also sync updated wallpaper config to the calling host window so Prism Dock updates live wallpaper immediately'
     );
     assert.ok(
       hostSession2.getEvals().some((e) => String(e.expression).includes('window.__agPrismWallpaper?.applyConfig?.(') && String(e.expression).includes('"opacity":0.42') && e.contextId === 22),

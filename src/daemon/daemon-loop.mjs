@@ -18,6 +18,7 @@ import { evalFireAndForgetSafe } from './channel-sync-engine.mjs';
 import { isAutomatedTestRuntime } from './pid-lock.mjs';
 import {
   DEFAULT_COMPILE_CACHE_CLEANUP_DELAY_MS,
+  cancelEarlyCompileCacheFlush,
   resolveDefaultCompileCacheDir,
   scheduleCompileCacheMaintenance,
 } from './compile-cache-guard.mjs';
@@ -451,6 +452,7 @@ export class DaemonLoop {
       const prevSessionCount = reg.sessions.size;
       const canRunShortcutSync = Boolean(this.timer || typeof rg._relaunchHooks?.syncShortcuts === 'function');
       let forcedShortcutSyncThisTick = false;
+      const deferBootHousekeeping = prevSessionCount === 0 && !portChanged;
       if (portChanged) {
         rg.resetShortcutBackoff(`port-changed:${prevActivePort}->${port}`);
         if (canRunShortcutSync) {
@@ -460,14 +462,14 @@ export class DaemonLoop {
         try {
           upd.checkDiskCoreDriftAndRestart?.({ force: true, reason: 'port-changed-core-drift' });
         } catch {}
-      } else if (this.timer) {
+      } else if (this.timer && !deferBootHousekeeping) {
         rg.maybeSyncShortcuts(false, { hasActivePort: true });
         try {
           void upd.checkDiskCoreDriftAndRestartAsync?.({ force: false, reason: 'core-runtime-upgrade' })?.catch?.(() => {});
         } catch {}
       }
 
-      if (this.timer) {
+      if (this.timer && !deferBootHousekeeping) {
         void reg.ensureBrowserDiscovery(port);
       }
 
@@ -494,7 +496,7 @@ export class DaemonLoop {
         }
       }
 
-      if (!ch.injectExpr) this._rebuildBundle();
+      if (!ch.injectExpr) this._rebuildBundle({ ch1Only: reg.sessions.size === 0 });
 
       await Promise.allSettled(
         eligible.map((target) => {
@@ -504,6 +506,15 @@ export class DaemonLoop {
           return this._verifyAndHealEntry(reg.sessions.get(target.webSocketDebuggerUrl));
         })
       );
+
+      // Defer cold-start housekeeping until after first-paint window attachment so I/O and CDP stay uncontended
+      if (this.timer && deferBootHousekeeping) {
+        void reg.ensureBrowserDiscovery(port);
+        rg.maybeSyncShortcuts(false, { hasActivePort: true });
+        try {
+          void upd.checkDiskCoreDriftAndRestartAsync?.({ force: false, reason: 'core-runtime-upgrade' })?.catch?.(() => {});
+        } catch {}
+      }
 
       const nowAttachedCount = reg.sessions.size;
       reg.hostFsmState = nowAttachedCount > 0 ? HOST_FSM_STATES.ATTACHED : HOST_FSM_STATES.DISCOVERING;
@@ -561,7 +572,7 @@ export class DaemonLoop {
     this.recoverPendingRunInBackgroundOnBoot();
     const initialPort = discoverActivePort(this._getOverridePort(), this._getPortFile());
     this.log(`[boot] PrismDaemon started (pid=${process.pid}, activePort=${initialPort || 'none'}, root=${rootDir})`);
-    this._rebuildBundle();
+    this._rebuildBundle({ ch1Only: true });
     const configPath = ch.resolveWatchedConfigPath();
     ch.syncConfigFingerprintFromDisk(configPath);
 
@@ -673,6 +684,7 @@ export class DaemonLoop {
     this.running = false;
     this._compileCacheMaint?.cancel?.();
     this._compileCacheMaint = null;
+    cancelEarlyCompileCacheFlush();
     upd.stopTimers();
     if (this.timer) {
       clearTimeout(this.timer);

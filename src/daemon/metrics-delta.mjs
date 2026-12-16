@@ -1,4 +1,4 @@
-// AGY Prism Studio telemetry snapshot core fingerprinting and delta { unchanged: true } protocol helpers (pure functions)
+// AGY Prism Studio telemetry snapshot core fingerprint & incremental { unchanged: true } delta helpers
 import crypto from 'node:crypto';
 
 function pickWindowSig(win) {
@@ -36,9 +36,20 @@ function pickSpeedSig(speed) {
   return {
     cid: speed.conversationId ?? '',
     m: speed.model ?? '',
+    rm: speed.routedModel ?? '',
+    sm: speed.selectedModel ?? '',
+    me: speed.modelEnum ?? '',
+    mm: speed.routeMismatch === true ? 1 : 0,
+    lcr: speed.latestCacheRate ?? null,
+    acr: speed.avgCacheRate ?? null,
     tps: speed.tps ?? null,
+    wtps: speed.windowTps ?? null,
+    stps: speed.sessionTps ?? null,
+    rtps: speed.responseTps ?? null,
     ltps: speed.latestTps ?? null,
     ttft: speed.ttftSeconds ?? null,
+    sttft: speed.sessionTtftSeconds ?? null,
+    lttft: speed.latestTtftSeconds ?? null,
     r: speed.rounds ?? null,
     chr: speed.cacheHitRate ?? null,
     tot: speed.totalTokens ?? null,
@@ -46,7 +57,15 @@ function pickSpeedSig(speed) {
     ts: speed.toolSeconds ?? null,
     sa: speed.savedAt ?? null,
     rfh: speed.restoredFromHistory === true ? 1 : 0,
-    cache: cache ? [cache.hitRate ?? null, cache.totalTokens ?? null, cache.readTokens ?? null, cache.writeTokens ?? null] : null,
+    cache: cache ? [
+      cache.hitRate ?? null,
+      cache.latestHitRate ?? null,
+      cache.breakCount ?? null,
+      cache.latestBreak === true ? 1 : 0,
+      cache.totalTokens ?? null,
+      cache.cachedTokens ?? cache.readTokens ?? null,
+      cache.cacheWriteTokens ?? cache.writeTokens ?? null,
+    ] : null,
     tok: tokens ? [tokens.totalTokens ?? null, tokens.inputTokens ?? null, tokens.outputTokens ?? null] : null,
     tu: tu
       ? [
@@ -68,8 +87,13 @@ function pickSpeedSig(speed) {
           ctx.remainingFraction ?? null,
           ctx.compacted === true ? 1 : 0,
           ctx.estimatedAfterCompaction === true ? 1 : 0,
+          ctx.compactedCount ?? 0,
           ctx.sampledAt ?? null,
           ctx.source ?? '',
+          ctx.routedModel ?? '',
+          ctx.selectedModel ?? '',
+          ctx.modelEnum ?? '',
+          ctx.routeMismatch === true ? 1 : 0,
         ]
       : null,
   };
@@ -88,7 +112,7 @@ function pickConversationsSig(conversations, includeConversations) {
 }
 
 /**
- * Compute the core fingerprint of a telemetry snapshot (ignoring transient serverTime so unchanged snapshots stay stable).
+ * Compute core fingerprint of a telemetry snapshot (ignores transient serverTime for stability).
  */
 export function computeMetricsSnapshotSig(snap, { includeConversations = true } = {}) {
   if (!snap || typeof snap !== 'object') return '';
@@ -109,11 +133,22 @@ export function computeMetricsSnapshotSig(snap, { includeConversations = true } 
   return crypto.createHash('sha256').update(JSON.stringify(core)).digest('hex').slice(0, 16);
 }
 
+function sameQuotaContext(a, b) {
+  if (a === b) return true;
+  if (a === undefined || b === undefined || a === null || b === null) return false;
+  if (typeof a !== 'object' || typeof b !== 'object') return false;
+  if (Array.isArray(a) || Array.isArray(b)) {
+    return Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((v, i) => sameQuotaContext(v, b[i]));
+  }
+  const ka = Object.keys(a).sort();
+  const kb = Object.keys(b).sort();
+  return ka.length === kb.length && ka.every((k, i) => k === kb[i] && sameQuotaContext(a[k], b[k]));
+}
+
 /**
- * Unified trimming and delta response adapter:
- * - strips the conversations array when includeConversations === false;
- * - when caller passes lastSig / ifModifiedSince (and not force/freshContext/quotaRefresh/includeUsage)
- *   and the core fingerprint matches, returns lightweight { unchanged: true, sig } instead of a ~6KB full payload.
+ * Unified payload trimming and delta reply adapter:
+ * - Trims conversations when includeConversations === false;
+ * - Returns lightweight { unchanged: true, sig } when caller lastSig/ifModifiedSince matches core fingerprint.
  */
 export function buildMetricsBindingReply(result, input = null) {
   const safeInput = input && typeof input === 'object' ? input : {};
@@ -146,7 +181,7 @@ export function buildMetricsBindingReply(result, input = null) {
   const sig = computeMetricsSnapshotSig(out, { includeConversations });
   if (!sig) return out;
   const bypassDelta = Boolean(safeInput.force || safeInput.freshContext || safeInput.quotaRefresh);
-  if (reqSig && !bypassDelta && reqSig === sig && safeInput.quotaContext === out.quotaContext) {
+  if (reqSig && !bypassDelta && reqSig === sig && sameQuotaContext(safeInput.quotaContext, out.quotaContext)) {
     return {
       unchanged: true,
       ...(out.quotaContext ? { quotaContext: out.quotaContext } : {}),

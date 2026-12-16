@@ -462,7 +462,7 @@ export class ChannelOrchestrator {
     return this.setChannelExpr('settings', typeof expr === 'string' ? expr : '');
   }
 
-  rebuildBundle({ forceReloadCdp = false, deferDiskCacheWrite = false } = {}) {
+  rebuildBundle({ forceReloadCdp = false, deferDiskCacheWrite = false, ch1Only = false } = {}) {
     this._clientFileExistsCache?.clear?.();
     const cdpPath = path.join(this._rootDir, 'cdp.js');
     const nextSig = this.readCdpFileSig();
@@ -501,9 +501,9 @@ export class ChannelOrchestrator {
       const m = typeof this.injectExpr === 'string' ? this.injectExpr.match(/"codeHash":"([^"]+)"/) : null;
       this.codeHash = m ? m[1] : '';
 
-      // Table-driven precompilation of all precompileOnBoot channels; on-demand channels (settings) remain cleared until needed
+      // Table-driven precompilation of precompileOnBoot channels; ch1Only cold-start mode defers them until after Ch1 first-paint
       for (const spec of CHANNEL_STATIC_SPECS) {
-        if (!spec.precompileOnBoot) {
+        if (ch1Only || !spec.precompileOnBoot) {
           this.setChannelExpr(spec.id, '');
           continue;
         }

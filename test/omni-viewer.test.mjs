@@ -293,6 +293,11 @@ class MockElement {
       const cls = sel.slice(1);
       return this.className.split(/\s+/).includes(cls);
     }
+    const attrM = sel.match(/^\[([a-zA-Z0-9_-]+)(?:="([^"]*)")?\]$/);
+    if (attrM) {
+      const val = this.getAttribute(attrM[1]);
+      return attrM[2] !== undefined ? val === attrM[2] : val !== null;
+    }
     return this.tagName === sel.toUpperCase();
   }
 
@@ -627,7 +632,12 @@ test('detectWorkbenchKind covers all media, vector, sandbox, table, font & fallb
   assert.equal(detectWorkbenchKind('/blob/raw-5', 'application/pdf'), 'pdf');
   assert.equal(detectWorkbenchKind('/blob/raw-6', 'application/x-ndjson'), 'table');
   assert.equal(detectWorkbenchKind('/blob/raw-7', 'font/otf'), 'font');
-  assert.equal(detectWorkbenchKind('/notes/README.md', 'text/markdown'), 'text');
+  assert.equal(detectWorkbenchKind('/notes/README.md', 'text/markdown'), 'markdown');
+  assert.equal(detectWorkbenchKind('/notes/guide.mdx'), 'markdown');
+  assert.equal(detectWorkbenchKind('/cfg/settings.json'), 'data');
+  assert.equal(detectWorkbenchKind('/cfg/tsconfig.jsonc'), 'data');
+  assert.equal(detectWorkbenchKind('/cfg/workflow.yaml'), 'data');
+  assert.equal(detectWorkbenchKind('/notes/plain.txt', 'text/plain'), 'text');
   assert.equal(detectWorkbenchKind('', ''), 'text');
 });
 
@@ -732,7 +742,7 @@ test('Engine 1 (Video & Audio): frame stepping, A-B loop, PNG frame capture, mar
   });
   await videoEnv.settle();
 
-  assert.equal(videoEnv.badgeEl.textContent, 'VIDEO');
+  assert.equal(videoEnv.badgeEl.textContent, '');
   const videoEl = videoEnv.stageEl.querySelector('video');
   assert.ok(videoEl, 'video element should be mounted');
   assert.match(videoEl.src, /\/stream\?token=tok1&path=%2Fmedia%2Fdemo\.mp4/);
@@ -753,9 +763,9 @@ test('Engine 1 (Video & Audio): frame stepping, A-B loop, PNG frame capture, mar
 
   // A-B Loop wraparound
   videoEl.currentTime = 2.0;
-  findBtn('Đặt A').click();
+  findBtn('Đặt điểm A').click();
   videoEl.currentTime = 4.0;
-  findBtn('Đặt B').click();
+  findBtn('Đặt điểm B').click();
   videoEl.currentTime = 4.25;
   videoEl.dispatchEvent('timeupdate');
   assert.equal(videoEl.currentTime, 2.0, 'reaching B point should loop back to A point');
@@ -765,14 +775,14 @@ test('Engine 1 (Video & Audio): frame stepping, A-B loop, PNG frame capture, mar
   assert.equal(videoEnv.downloads.length, 1);
   assert.match(videoEnv.downloads[0].download, /^frame-.*\.png$/);
 
-  findBtn('Sao chép khung hình').click();
+  findBtn('Chép khung hình').click();
   await videoEnv.settle();
   assert.equal(videoEnv.clipboardLog.items.length, 1);
 
   // Markers add & copy
   videoEl.currentTime = 5.123;
   findBtn('+ Đánh dấu').click();
-  findBtn('Sao chép timecode').click();
+  findBtn('Chép mốc thời gian').click();
   await videoEnv.settle();
   assert.ok(videoEnv.clipboardLog.texts.includes('00:05.123'));
 
@@ -799,7 +809,7 @@ test('Engine 1 (Video & Audio): frame stepping, A-B loop, PNG frame capture, mar
   await audioEnv.settle();
   audioEnv.flushRaf(1);
 
-  assert.equal(audioEnv.badgeEl.textContent, 'AUDIO');
+  assert.equal(audioEnv.badgeEl.textContent, '');
   const audioEl = audioEnv.stageEl.querySelector('audio');
   const waveCanvas = audioEnv.stageEl.querySelector('.wb-wave-canvas');
   assert.ok(audioEl && waveCanvas, 'audio element and waveform canvas must mount');
@@ -837,7 +847,7 @@ test('Engine 2 & 5 (SVG & Mermaid Vector Lens): XSS sanitization, wheel zoom, dr
   await env.settle();
 
   // Initially waiting for diagram payload
-  assert.match(env.stageEl.textContent, /Đang chờ dữ liệu biểu đồ…/);
+  assert.match(env.stageEl.textContent, /Đang chờ dữ liệu sơ đồ…/);
 
   // Inject SVG with malicious script & onload via ag-prism-workbench-sync and switch to English + Alabaster
   env.win.postMessageToSelf({
@@ -881,13 +891,14 @@ test('Engine 2 & 5 (SVG & Mermaid Vector Lens): XSS sanitization, wheel zoom, dr
   viewport.dispatchEvent('pointerup', { clientX: 160, clientY: 135, pointerId: 1 });
   assert.notEqual(layer.style.transform, afterWheelTransform, 'pointer drag should pan layer');
 
-  // Backdrop switch & 2x PNG export
-  const toolBtns = env.toolsEl.querySelectorAll('button');
-  const darkBgBtn = toolBtns.find((b) => b.getAttribute('data-bg-id') === 'dark');
-  darkBgBtn.click();
+  // Backdrop switch (via bottom HUD) & 2x PNG export (via topbar Copy/Export dropdown)
+  const hudDots = env.stageEl.querySelectorAll('.wb-hud-dot');
+  const darkBgDot = hudDots.find((d) => d.getAttribute('data-hud-bg') === 'dark');
+  darkBgDot.click();
   assert.equal(viewport.getAttribute('data-backdrop'), 'dark');
 
-  const png2xBtn = toolBtns.find((b) => b.textContent === '2x PNG');
+  const dropItems = env.toolsEl.querySelectorAll('.wb-drop-item');
+  const png2xBtn = dropItems.find((b) => b.textContent.includes('2x PNG'));
   png2xBtn.click();
   await env.settle();
   assert.equal(env.downloads.length, 1);
@@ -1115,12 +1126,13 @@ test('Bitmap Image pan-zoom, JSONL grid mounting & vi + en + host theme-change p
   await imgEnv.settle();
   imgEnv.flushRaf(2);
 
-  assert.equal(imgEnv.badgeEl.textContent, 'IMAGE');
+  assert.equal(imgEnv.badgeEl.textContent, '');
   assert.match(imgEnv.pillsEl.textContent, /1024×512/);
-  const btns = imgEnv.toolsEl.querySelectorAll('button');
-  assert.ok(btns.some((b) => b.textContent === 'Checker'), 'Legacy retired yue locale must fall back cleanly to English label');
-  btns.find((b) => b.textContent === '1:1').click();
-  assert.match(imgEnv.toolsEl.textContent, /100%/);
+  const hudEl = imgEnv.stageEl.querySelector('.wb-float-hud');
+  const hudBtns = hudEl.querySelectorAll('button');
+  assert.ok(hudBtns.some((b) => b.title === 'Light Checker'), 'Legacy retired yue locale must fall back cleanly to English label');
+  hudBtns.find((b) => b.textContent === '1:1').click();
+  assert.match(hudEl.textContent, /100%/);
 
   // Host theme-change compatibility message
   imgEnv.win.postMessageToSelf({
@@ -1142,10 +1154,10 @@ test('Bitmap Image pan-zoom, JSONL grid mounting & vi + en + host theme-change p
     rawContent: '{"id":1,"msg":"init"}\n{"id":2,"msg":"ready"}\n',
   });
   await imgEnv.settle();
-  assert.equal(imgEnv.badgeEl.textContent, 'TABLE');
+  assert.equal(imgEnv.badgeEl.textContent, '');
   assert.match(imgEnv.stageEl.textContent, /ready/);
   assert.ok(
-    imgEnv.toolsEl.querySelectorAll('button').some((b) => b.textContent === 'Văn bản thô'),
+    imgEnv.toolsEl.querySelectorAll('button').some((b) => b.textContent === 'Văn bản gốc'),
     'Vietnamese (vi) locale label should render'
   );
 });
@@ -1191,7 +1203,7 @@ test('Plain text fallback stage supports line-wrap toggle, clipboard copy & chun
   const pre = txtEnv.stageEl.querySelector('pre');
   assert.equal(pre.getAttribute('data-wrap'), '1');
   const btns = txtEnv.toolsEl.querySelectorAll('button');
-  btns.find((b) => b.textContent === 'Ngắt dòng').click();
+  btns.find((b) => b.textContent === 'Xuống dòng').click();
   assert.equal(pre.getAttribute('data-wrap'), '0');
 
   const moreBtn = btns.find((b) => b.textContent === 'Tải thêm');
@@ -1321,7 +1333,9 @@ test('Security & resilience regressions: opaque HTML sandbox, foreignObject/SMIL
   const svg1 = '<svg viewBox="0 0 280 90"><rect width="280" height="90"/></svg>';
   const svg2 = '<svg viewBox="0 0 640 360"><circle cx="50" cy="50" r="40"/></svg>';
   const tabHtml = renderWorkbenchHtml({ kind: 'mermaid', name: 'Sequence Flow' });
-  assert.match(tabHtml, /<title>Sequence Flow · Prism Omni<\/title>/);
+  assert.match(tabHtml, /<title>Sequence Flow<\/title>/);
+  assert.equal(tabHtml.includes('wb-kind-badge'), false, 'Topbar must not render #wb-kind-badge');
+  assert.equal(tabHtml.includes('Prism Omni'), false, 'Title must not include Prism Omni suffix');
   assert.equal(/Antigravity/i.test(tabHtml), false, 'Workbench HTML must never include host title keyword Antigravity');
 
   const tabEnv = bootRenderedWorkbenchInVm(tabHtml, {
@@ -1330,8 +1344,9 @@ test('Security & resilience regressions: opaque HTML sandbox, foreignObject/SMIL
   });
   await tabEnv.settle();
   tabEnv.flushRaf(2);
-  assert.equal(tabEnv.doc.title, 'Sequence Flow · Prism Omni');
+  assert.equal(tabEnv.doc.title, 'Sequence Flow');
   assert.match(tabEnv.pillsEl.textContent, /280×90/);
+  assert.equal(tabEnv.pillsEl.textContent.includes('viewBox'), false, 'SVG pills must omit viewBox');
   assert.equal(tabEnv.parentMessages.length, 0, 'top-level Browser Tab must not postMessage to itself');
 
   // Dynamic #raw=... hashchange updates Mermaid canvas in-place without full reload
@@ -1339,7 +1354,7 @@ test('Security & resilience regressions: opaque HTML sandbox, foreignObject/SMIL
   tabEnv.win.dispatchWindowEvent('hashchange');
   await tabEnv.settle();
   tabEnv.flushRaf(2);
-  assert.equal(tabEnv.doc.title, 'Updated Flow · Prism Omni');
+  assert.equal(tabEnv.doc.title, 'Updated Flow');
   assert.match(tabEnv.pillsEl.textContent, /640×360/);
 
   // 7. style.css preserves transparent browser-hole cutout for host native wcvBrowser
@@ -1450,9 +1465,8 @@ test('Battle 3: strict HTML sandbox="allow-scripts", srcdoc CSP meta, /sandbox-i
   for (const forbidden of ['allow-same-origin', 'allow-top-navigation', 'allow-popups', 'allow-forms', 'allow-modals']) {
     assert.equal(htmlFrame.getAttribute('sandbox').includes(forbidden), false, `HTML sandbox must never contain ${forbidden}`);
   }
-  const htmlBadge = htmlEnv.toolsEl.querySelector('.wb-sandbox-badge');
-  assert.ok(htmlBadge, 'HTML toolbar must show sandbox isolation badge');
-  assert.equal(htmlBadge.textContent, 'Sandbox Isolated');
+  assert.equal(htmlEnv.toolsEl.querySelector('.wb-sandbox-badge'), null, 'Redundant sandbox isolation badge must be removed');
+  assert.equal(htmlEnv.toolsEl.querySelector('[data-testid="wb-annotate-btn"]'), null, 'Ch28 SideStage annotate button must stay excluded');
 
   // 2. HTML srcdoc mode injects connect-src 'none'; form-action 'none' CSP meta while keeping raw source unmodified
   const rawHtml = '<!doctype html><html><body><div id="a">hi</div><script>window.x=1;</script></body></html>';
@@ -1536,30 +1550,32 @@ test('Battle 3: strict HTML sandbox="allow-scripts", srcdoc CSP meta, /sandbox-i
   const svgViewport = svgEnv.stageEl.querySelector('.wb-panzoom-viewport');
   const svgLayer = svgEnv.stageEl.querySelector('.wb-panzoom-layer');
   assert.ok(svgViewport && svgLayer);
-  assert.equal(svgViewport.getAttribute('data-backdrop'), 'checker');
+  assert.equal(svgViewport.getAttribute('data-backdrop'), 'checker-light');
   assert.ok(!/<script|onload|foreignObject/i.test(svgLayer.innerHTML), 'SVG DOM must strip script/onload/foreignObject');
   assert.ok(svgLayer.innerHTML.includes('<rect'), 'Safe SVG geometry must remain');
-  const svgBadge = svgEnv.toolsEl.querySelector('.wb-sandbox-badge');
-  assert.ok(svgBadge);
-  assert.equal(svgBadge.textContent, 'Cách ly Sandbox');
+  assert.equal(svgEnv.toolsEl.querySelector('.wb-sandbox-badge'), null, 'Redundant sandbox badge must stay removed on SVG toolbar');
+  assert.equal(svgEnv.toolsEl.querySelector('[data-testid="wb-annotate-btn"]'), null, 'Ch28 annotate button must stay excluded on SVG toolbar');
 
-  const svgBtns = svgEnv.toolsEl.querySelectorAll('button');
-  for (const bgId of ['checker-light', 'checker-dark', 'dark', 'light', 'checker']) {
-    const btn = svgBtns.find((b) => b.getAttribute('data-bg-id') === bgId);
-    assert.ok(btn, `SVG toolbar must include backdrop button data-bg-id="${bgId}"`);
-    btn.click();
+  const svgHud = svgEnv.stageEl.querySelector('.wb-float-hud');
+  assert.ok(svgHud, 'SVG stage must render floating HUD');
+  const svgHudDots = svgHud.querySelectorAll('.wb-hud-dot');
+  for (const bgId of ['checker-light', 'checker-dark', 'light', 'dark']) {
+    const dot = svgHudDots.find((b) => b.getAttribute('data-hud-bg') === bgId);
+    assert.ok(dot, `SVG floating HUD must include backdrop dot data-hud-bg="${bgId}"`);
+    dot.click();
     assert.equal(svgViewport.getAttribute('data-backdrop'), bgId);
   }
 
+  const svgHudBtns = svgHud.querySelectorAll('button');
   const tfBeforeZoom = svgLayer.style.transform;
-  svgBtns.find((b) => b.textContent === '+').click();
+  svgHudBtns.find((b) => b.textContent === '+').click();
   assert.notEqual(svgLayer.style.transform, tfBeforeZoom, '+ zoom button must update transform');
   const tfAfterZoomIn = svgLayer.style.transform;
-  svgBtns.find((b) => b.textContent === '−').click();
+  svgHudBtns.find((b) => b.textContent === '−').click();
   assert.notEqual(svgLayer.style.transform, tfAfterZoomIn, '− zoom button must update transform');
-  svgBtns.find((b) => b.textContent === '1:1').click();
-  assert.match(svgEnv.toolsEl.textContent, /100%/);
-  svgBtns.find((b) => b.textContent === 'Vừa khung').click();
+  svgHudBtns.find((b) => b.textContent === '1:1').click();
+  assert.match(svgHud.textContent, /100%/);
+  svgHudBtns.find((b) => b.textContent === 'Vừa khung').click();
 
   // Visible-state reload message refreshes once; hidden-state skips refresh
   const callsBeforeReload = svgMetaCalls;
@@ -1583,9 +1599,9 @@ test('Battle 3: strict HTML sandbox="allow-scripts", srcdoc CSP meta, /sandbox-i
     }
   }
 
-  for (const [lang, expectedBadge, expectedLightChecker] of [
-    ['vi', 'Cách ly Sandbox', 'Ô caro sáng'],
-    ['en', 'Sandbox Isolated', 'Light Checker'],
+  for (const [lang, expectedLightChecker] of [
+    ['vi', 'Ca-rô sáng'],
+    ['en', 'Light Checker'],
   ]) {
     const p = renderWorkbenchHtml({
       kind: 'svg',
@@ -1595,10 +1611,83 @@ test('Battle 3: strict HTML sandbox="allow-scripts", srcdoc CSP meta, /sandbox-i
     assert.ok(p.includes(`<html lang="${lang}"`), `renderWorkbenchHtml must emit lang="${lang}"`);
     const e = bootRenderedWorkbenchInVm(p);
     await e.settle();
-    assert.equal(e.toolsEl.querySelector('.wb-sandbox-badge')?.textContent, expectedBadge);
+    const hudDots = e.stageEl.querySelectorAll('.wb-hud-dot');
     assert.ok(
-      e.toolsEl.querySelectorAll('button').some((b) => b.textContent === expectedLightChecker),
-      `${lang} toolbar must render localized light checkerboard label`
+      hudDots.some((d) => d.title === expectedLightChecker),
+      `${lang} floating HUD must render localized light checkerboard title`
     );
   }
+});
+
+test('Round 5 & Round 7: HTML preview/split/source mutual exclusion, JSON inline search, floatingComposerInset, and dismiss bridge', async () => {
+  const htmlPage = renderWorkbenchHtml({
+    baseUrl: 'http://127.0.0.1:43199',
+    token: 'tok-r5-html',
+    path: '/site/app.html',
+    lang: 'vi',
+  });
+  const htmlEnv = bootRenderedWorkbenchInVm(htmlPage, {
+    onFetch: async (url) => {
+      if (url.includes('/meta')) return { ok: true, async json() { return { ok: true, name: 'app.html', size: 512, mime: 'text/html', textSlice: '<div>ok</div>' }; } };
+      if (url.includes('/sandbox-init')) return { ok: true, async json() { return { ok: true, url: '/sandbox/sub/m1/app.html' }; } };
+      return null;
+    },
+  });
+  await htmlEnv.settle();
+
+  const pPane = htmlEnv.stageEl.querySelector('.wb-sandbox-preview-pane');
+  const sPane = htmlEnv.stageEl.querySelector('.wb-source-pane');
+  const segBtns = htmlEnv.toolsEl.querySelectorAll('.wb-seg-btn');
+  assert.equal(pPane.hidden, false);
+  assert.equal(sPane.hidden, true);
+  assert.equal(htmlEnv.toolsEl.querySelector('[data-testid="wb-annotate-btn"]'), null);
+
+  segBtns.find((b) => b.textContent === 'Chia đôi').click();
+  await htmlEnv.settle();
+  assert.equal(pPane.hidden, false);
+  assert.equal(sPane.hidden, false);
+
+  segBtns.find((b) => b.textContent === 'Mã nguồn').click();
+  await htmlEnv.settle();
+  assert.equal(pPane.hidden, true, 'HTML previewPane must hide in source mode');
+  assert.equal(sPane.hidden, false, 'HTML srcPane must show in source mode');
+
+  htmlEnv.win.postMessageToSelf({ type: 'ag-prism-workbench-sync', floatingComposerInset: 68 });
+  assert.equal(htmlEnv.htmlEl.style.getPropertyValue('--ag-floating-composer-inset'), '68px');
+
+  const jsonPage = renderWorkbenchHtml({
+    baseUrl: 'http://127.0.0.1:43199',
+    token: 'tok-r5-json',
+    path: '/cfg/demo.json',
+    lang: 'en',
+  });
+  const jsonEnv = bootRenderedWorkbenchInVm(jsonPage, {
+    onFetch: async (url) => {
+      if (url.includes('/meta')) return { ok: true, async json() { return { ok: true, name: 'demo.json', size: 120, mime: 'application/json', textSlice: '{"a":{"b":1}}' }; } };
+      return null;
+    },
+  });
+  await jsonEnv.settle();
+
+  const dataWrap = jsonEnv.stageEl.querySelector('.wb-data-wrap');
+  const dataSrc = jsonEnv.stageEl.querySelector('.wb-source-pane');
+  assert.ok(jsonEnv.toolsEl.querySelector('.wb-data-filter'), 'JSON filter input must live inside single-row topbar');
+  assert.equal(jsonEnv.stageEl.querySelector('.wb-data-bar'), null, 'Second-row .wb-data-bar must be removed');
+  assert.equal(dataWrap.hidden, false);
+  assert.equal(dataSrc.hidden, true);
+  jsonEnv.toolsEl.querySelectorAll('.wb-seg-btn').find((b) => b.textContent === 'Source').click();
+  assert.equal(dataWrap.hidden, true, 'JSON treeWrap must hide in source mode');
+  assert.equal(dataSrc.hidden, false, 'JSON sourcePane must show in source mode');
+
+  // Round 7 dismiss bridge: left pointerdown & Escape dismiss; right pointerdown does not
+  const srvSrc = fs.readFileSync(path.resolve(__dirname, '../vendor/omni-viewer/omni-server.mjs'), 'utf8');
+  assert.ok(srvSrc.includes('e.button!==2') && srvSrc.includes('ag-prism-sandbox-dismiss'));
+  htmlEnv.parentMessages.length = 0;
+  htmlEnv.win.dispatchWindowEvent('pointerdown', { button: 2 });
+  assert.equal(htmlEnv.parentMessages.some((m) => m.type === 'ag-prism-workbench-dismiss'), false);
+  htmlEnv.win.dispatchWindowEvent('pointerdown', { button: 0 });
+  assert.equal(htmlEnv.parentMessages.some((m) => m.type === 'ag-prism-workbench-dismiss'), true);
+  htmlEnv.parentMessages.length = 0;
+  htmlEnv.win.dispatchWindowEvent('keydown', { key: 'Escape' });
+  assert.equal(htmlEnv.parentMessages.some((m) => m.type === 'ag-prism-workbench-dismiss'), true);
 });

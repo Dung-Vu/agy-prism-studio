@@ -1,5 +1,10 @@
 // AGY Prism Studio — Omni Streaming Workbench Frontend (workbench-page.mjs)
-import { WORKBENCH_I18N_VI, WORKBENCH_EXTRA_VI } from './workbench-i18n-vi.mjs';
+import { WORKBENCH_I18N_VI } from './workbench-i18n-vi.mjs';
+import { WORKBENCH_CSS } from './workbench-styles.mjs';
+import { createWorkbenchSvgTools } from './workbench-svg-safe.mjs';
+import { createWorkbenchMdStage } from './workbench-md-stage.mjs';
+import { createWorkbenchSvgStage } from './workbench-svg-stage.mjs';
+import { createWorkbenchDataStage } from './workbench-data-stage.mjs';
 
 const EXT_KIND_MAP = Object.freeze({
   mp4: 'video', webm: 'video', mov: 'video', m4v: 'video', mkv: 'video', ogv: 'video', avi: 'video',
@@ -8,9 +13,11 @@ const EXT_KIND_MAP = Object.freeze({
   html: 'html', htm: 'html', xhtml: 'html', pdf: 'pdf',
   csv: 'table', tsv: 'table', tab: 'table', jsonl: 'table', ndjson: 'table',
   ttf: 'font', otf: 'font', woff: 'font', woff2: 'font', mmd: 'mermaid', mermaid: 'mermaid',
+  md: 'markdown', mdx: 'markdown',
+  json: 'data', jsonc: 'data', yaml: 'data', yml: 'data',
 });
 
-const SUPPORTED_KINDS = new Set(['video', 'audio', 'svg', 'image', 'html', 'pdf', 'table', 'font', 'mermaid', 'text']);
+const SUPPORTED_KINDS = new Set(['video', 'audio', 'svg', 'image', 'html', 'pdf', 'table', 'font', 'mermaid', 'markdown', 'data', 'text']);
 
 export function detectWorkbenchKind(filePath = '', mime = '') {
   const cleanPath = String(filePath || '').split(/[?#]/)[0].trim();
@@ -25,6 +32,8 @@ export function detectWorkbenchKind(filePath = '', mime = '') {
   if (m.startsWith('image/')) return 'image';
   if (m === 'text/html' || m === 'application/xhtml+xml') return 'html';
   if (m === 'application/pdf') return 'pdf';
+  if (m === 'text/markdown' || m === 'text/x-markdown') return 'markdown';
+  if (m === 'application/json' || m === 'text/yaml' || m === 'application/yaml' || m === 'application/x-yaml') return 'data';
   if (m === 'text/csv' || m === 'text/tab-separated-values' || m.includes('jsonl') || m.includes('ndjson')) return 'table';
   if (m.startsWith('font/') || m.includes('opentype') || m.includes('truetype') || m.includes('font-woff')) return 'font';
   return 'text';
@@ -207,9 +216,9 @@ const WORKBENCH_EN_BASE = {
   copyFrame: 'Copy Frame',
   addMarker: '+ Marker',
   copyMarkers: 'Copy Timecodes',
-  vpDesktop: 'Desktop 100%',
-  vpTablet: 'Tablet 768px',
-  vpMobile: 'Mobile 390px',
+  vpDesktop: 'Desktop',
+  vpTablet: 'Tablet',
+  vpMobile: 'Mobile',
   reloadBtn: 'Reload',
   filterPh: 'Filter rows…',
   loadMore: 'Load More',
@@ -227,6 +236,21 @@ const WORKBENCH_EN_BASE = {
   loadError: 'Failed to load file',
   waitingMermaid: 'Waiting for diagram payload…',
   sandboxIsolated: 'Sandbox Isolated',
+  mdFrontmatter: 'Frontmatter',
+  mdToc: 'Contents',
+  fullscreen: 'Fullscreen',
+  exportAlpha: 'Alpha PNG',
+  exportWithBg: 'Solid PNG',
+  copyPng: 'Copy PNG',
+  expandAll: 'Expand',
+  collapseAll: 'Collapse',
+  copyPath: 'Path',
+  fullWidth: 'Full width',
+  narrowWidth: 'Comfortable width',
+  openEditor: 'Open in editor',
+  exportMenu: 'Copy / Export',
+  consoleErrors: 'Console Errors',
+  clearErrors: 'Clear',
 };
 export const WORKBENCH_I18N = Object.fromEntries(
   Object.entries(WORKBENCH_EN_BASE).map(([k, enVal]) => [k, [WORKBENCH_I18N_VI[k] ?? enVal, enVal]])
@@ -256,269 +280,13 @@ function extractFileName(filePath = '') {
   return idx >= 0 ? clean.slice(idx + 1) : clean;
 }
 
-const WORKBENCH_CSS = `
-:root {
-  color-scheme: dark;
-  --wb-r-sm: 4px; --wb-r-md: 6px; --wb-r-lg: 10px;
-  --wb-bg: #0B0B0E; --wb-surface: #121318; --wb-panel: #171820; --wb-elevated: #1D1E28;
-  --wb-border: rgba(255,255,255,0.08); --wb-border-strong: rgba(255,255,255,0.14);
-  --wb-fg: #F2F2F5; --wb-fg-sec: #C4C4CE; --wb-muted: #8A8A98;
-  --wb-accent: #669DF6; --wb-accent-ink: #8AB4F8; --wb-accent-fg: #0B0D13; --wb-accent-soft: rgba(102,157,246,0.15);
-  --wb-checker-a: #161820; --wb-checker-b: #1F222D;
-  --wb-font-sans: "Google Sans", "Google Sans Text", Inter, "Segoe UI Variable", "PingFang SC", "Noto Sans SC", "Microsoft YaHei UI", system-ui, sans-serif;
-  --wb-font-mono: "JetBrains Mono", "Cascadia Code", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-}
-html[data-wb-palette="warm"]:not([data-wb-theme="light"]),
-html[data-wb-palette="claude"]:not([data-wb-theme="light"]) {
-  --wb-bg: #141413; --wb-surface: #1B1A18; --wb-panel: #22201D; --wb-elevated: #292623;
-  --wb-border: rgba(245,240,230,0.09); --wb-border-strong: rgba(245,240,230,0.16);
-  --wb-fg: #F2EFE9; --wb-fg-sec: #CEC8BC; --wb-muted: #A39E93;
-  --wb-accent: #D97757; --wb-accent-ink: #EE9B7E; --wb-accent-fg: #FFFFFF; --wb-accent-soft: rgba(217,119,87,0.16);
-  --wb-checker-a: #1A1917; --wb-checker-b: #24221F;
-}
-html[data-wb-theme="light"] {
-  color-scheme: light;
-  --wb-bg: #F4F7FB; --wb-surface: #FFFFFF; --wb-panel: #EEF3FA; --wb-elevated: #E5ECF6;
-  --wb-border: rgba(15,23,42,0.11); --wb-border-strong: rgba(15,23,42,0.18);
-  --wb-fg: #0F172A; --wb-fg-sec: #334155; --wb-muted: #516076;
-  --wb-accent: #2563EB; --wb-accent-ink: #1D4ED8; --wb-accent-fg: #FFFFFF; --wb-accent-soft: rgba(37,99,235,0.11);
-  --wb-checker-a: #E8EEF6; --wb-checker-b: #F8FAFC;
-}
-html[data-wb-theme="light"][data-wb-light-preset="alabaster"],
-html[data-wb-theme="light"][data-wb-palette="warm"],
-html[data-wb-theme="light"][data-wb-palette="claude"] {
-  --wb-bg: #F6F4EE; --wb-surface: #FFFFFF; --wb-panel: #EFECE3; --wb-elevated: #E6E1D5;
-  --wb-border: rgba(42,32,20,0.12); --wb-border-strong: rgba(42,32,20,0.20);
-  --wb-fg: #1C1814; --wb-fg-sec: #3F3830; --wb-muted: #5F564B;
-  --wb-accent: #C25934; --wb-accent-ink: #9A3412; --wb-accent-fg: #FFFFFF; --wb-accent-soft: rgba(194,89,52,0.12);
-  --wb-checker-a: #EAE5DA; --wb-checker-b: #FAF8F3;
-}
-html[data-wb-accent="cobalt"] { --wb-accent: #669DF6; --wb-accent-ink: #8AB4F8; --wb-accent-fg: #0B0D13; --wb-accent-soft: rgba(102,157,246,0.16); }
-html[data-wb-theme="light"][data-wb-accent="cobalt"] { --wb-accent: #2563EB; --wb-accent-ink: #1D4ED8; --wb-accent-fg: #FFFFFF; --wb-accent-soft: rgba(37,99,235,0.12); }
-html[data-wb-accent="iris"] { --wb-accent: #A58AF8; --wb-accent-ink: #BBA6FF; --wb-accent-fg: #120E1F; --wb-accent-soft: rgba(165,138,248,0.16); }
-html[data-wb-theme="light"][data-wb-accent="iris"] { --wb-accent: #7C3AED; --wb-accent-ink: #6D28D9; --wb-accent-fg: #FFFFFF; --wb-accent-soft: rgba(124,58,237,0.12); }
-html[data-wb-accent="amber"] { --wb-accent: #F2B84B; --wb-accent-ink: #F6CB75; --wb-accent-fg: #14120E; --wb-accent-soft: rgba(242,184,75,0.16); }
-html[data-wb-theme="light"][data-wb-accent="amber"] { --wb-accent: #D97706; --wb-accent-ink: #92400E; --wb-accent-fg: #FFFFFF; --wb-accent-soft: rgba(217,119,6,0.12); }
-html[data-wb-accent="mono"] { --wb-accent: #D4D7E0; --wb-accent-ink: #E2E5EE; --wb-accent-fg: #0E0F14; --wb-accent-soft: rgba(212,215,224,0.14); }
-html[data-wb-theme="light"][data-wb-accent="mono"] { --wb-accent: #334155; --wb-accent-ink: #1E293B; --wb-accent-fg: #F8FAFC; --wb-accent-soft: rgba(51,65,85,0.11); }
-html[data-wb-corners="sharp"] { --wb-r-sm: 2px; --wb-r-md: 4px; --wb-r-lg: 6px; }
-html[data-wb-corners="soft"] { --wb-r-sm: 6px; --wb-r-md: 10px; --wb-r-lg: 14px; }
-
-* { box-sizing: border-box; }
-html, body {
-  margin: 0; padding: 0; width: 100%; height: 100%; min-height: 100vh; overflow: hidden;
-  background: var(--wb-bg); color: var(--wb-fg);
-  font-family: var(--wb-font-sans); font-size: 12.5px; line-height: 1.45;
-  -webkit-font-smoothing: antialiased;
-}
-#wb-app { display: flex; flex-direction: column; width: 100%; height: 100%; min-height: 100vh; }
-#wb-topbar {
-  display: flex; align-items: center; justify-content: space-between; gap: 8px;
-  min-height: 38px; padding: 4px 10px; background: var(--wb-surface);
-  border-bottom: 1px solid var(--wb-border); flex-shrink: 0; flex-wrap: wrap;
-}
-.wb-top-left, .wb-top-right { display: flex; align-items: center; gap: 6px; min-width: 0; flex-wrap: wrap; }
-.wb-top-left { flex: 1 1 auto; overflow: hidden; }
-.wb-badge {
-  display: inline-flex; align-items: center; height: 19px; padding: 0 6px;
-  border-radius: var(--wb-r-sm); background: var(--wb-accent-soft); color: var(--wb-accent-ink);
-  font-family: var(--wb-font-mono); font-size: 10px; font-weight: 600; letter-spacing: 0.04em; flex-shrink: 0;
-}
-.wb-filename {
-  font-weight: 600; font-size: 12.5px; color: var(--wb-fg);
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: min(280px, 46vw);
-}
-.wb-pill {
-  display: inline-flex; align-items: center; height: 20px; padding: 0 7px;
-  border-radius: 999px; border: 1px solid var(--wb-border); background: var(--wb-panel);
-  color: var(--wb-muted); font-family: var(--wb-font-mono); font-size: 10.5px;
-  font-variant-numeric: tabular-nums; white-space: nowrap;
-}
-.wb-sandbox-badge {
-  display: inline-flex; align-items: center; gap: 4px; height: 20px; padding: 0 7px;
-  border-radius: 999px; border: 1px solid var(--wb-border-strong); background: var(--wb-panel);
-  color: var(--wb-muted); font-size: 10.5px; font-weight: 500; letter-spacing: 0.01em;
-  white-space: nowrap; user-select: none;
-}
-.wb-seg {
-  display: inline-flex; align-items: center; gap: 2px; padding: 2px;
-  background: var(--wb-panel); border: 1px solid var(--wb-border); border-radius: var(--wb-r-md);
-}
-.wb-btn, .wb-seg-btn, .wb-select, .wb-input {
-  height: 24px; padding: 0 8px; border-radius: var(--wb-r-sm);
-  border: 1px solid var(--wb-border); background: var(--wb-surface); color: var(--wb-fg-sec);
-  font-family: inherit; font-size: 11.5px; font-weight: 500; cursor: pointer;
-  display: inline-flex; align-items: center; justify-content: center; gap: 4px;
-  transition: background 120ms ease, color 120ms ease, border-color 120ms ease; white-space: nowrap;
-}
-.wb-seg-btn { height: 20px; border: 0; background: transparent; padding: 0 7px; font-size: 11px; }
-.wb-btn:hover:not(:disabled), .wb-seg-btn:hover:not(:disabled) { background: var(--wb-elevated); color: var(--wb-fg); }
-.wb-btn:disabled, .wb-seg-btn:disabled { opacity: 0.42; cursor: not-allowed; pointer-events: none; }
-.wb-btn[data-active="1"], .wb-seg-btn[data-active="1"] {
-  background: var(--wb-accent-soft); color: var(--wb-accent-ink); border-color: transparent; font-weight: 600;
-}
-.wb-select option { background: var(--wb-surface); color: var(--wb-fg); }
-.wb-input { cursor: text; outline: none; background: var(--wb-panel); color: var(--wb-fg); }
-.wb-input:focus { border-color: var(--wb-accent); }
-.wb-mono-readout {
-  font-family: var(--wb-font-mono); font-size: 11px; font-variant-numeric: tabular-nums;
-  color: var(--wb-fg-sec); padding: 0 4px;
-}
-
-#wb-stage { position: relative; flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
-#wb-toast {
-  position: fixed; right: 12px; bottom: 12px; z-index: 99; padding: 5px 10px;
-  border-radius: var(--wb-r-md); background: var(--wb-fg); color: var(--wb-bg);
-  font-size: 11.5px; font-weight: 500; opacity: 0; pointer-events: none;
-  transform: translateY(6px); transition: opacity 150ms ease, transform 150ms ease;
-}
-#wb-toast[data-open="1"] { opacity: 0.96; transform: translateY(0); }
-
-/* Media (Video & Audio) */
-.wb-media-wrap { display: flex; flex-direction: column; width: 100%; height: 100%; min-height: 0; }
-.wb-video-viewport {
-  flex: 1 1 auto; min-height: 0; display: flex; align-items: center; justify-content: center;
-  background: #050507; padding: 8px; overflow: hidden;
-}
-.wb-video { max-width: 100%; max-height: 100%; border-radius: var(--wb-r-md); outline: none; background: #000; }
-.wb-audio-viewport {
-  flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; align-items: center;
-  justify-content: center; gap: 14px; padding: 20px;
-}
-.wb-wave-card {
-  width: min(100%, 760px); background: var(--wb-surface); border: 1px solid var(--wb-border);
-  border-radius: var(--wb-r-lg); padding: 16px; display: flex; flex-direction: column; gap: 12px;
-}
-.wb-wave-canvas { width: 100%; height: 112px; display: block; cursor: ew-resize; border-radius: var(--wb-r-sm); background: var(--wb-panel); }
-.wb-audio-el { width: 100%; height: 34px; }
-.wb-media-deck {
-  flex-shrink: 0; display: flex; flex-direction: column; gap: 6px; padding: 8px 10px;
-  background: var(--wb-surface); border-top: 1px solid var(--wb-border);
-}
-.wb-toolbar-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-.wb-markers { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; min-height: 22px; }
-.wb-marker-chip {
-  display: inline-flex; align-items: center; gap: 4px; height: 20px; padding: 0 7px;
-  border-radius: 999px; background: var(--wb-panel); border: 1px solid var(--wb-border);
-  color: var(--wb-fg); font-family: var(--wb-font-mono); font-size: 10.5px; cursor: pointer;
-}
-.wb-marker-chip:hover { border-color: var(--wb-accent); color: var(--wb-accent); }
-
-/* SVG / Image / Mermaid Pan-Zoom Canvas */
-.wb-panzoom-viewport {
-  position: relative; flex: 1 1 auto; min-height: 0; overflow: hidden;
-  cursor: grab; user-select: none; touch-action: none;
-}
-.wb-panzoom-viewport:active { cursor: grabbing; }
-.wb-panzoom-viewport[data-backdrop="checker"],
-.wb-panzoom-viewport[data-backdrop="checker-light"],
-.wb-panzoom-viewport[data-backdrop="checker-dark"] {
-  background-size: 16px 16px;
-  background-position: 0 0, 0 8px, 8px -8px, -8px 0;
-}
-.wb-panzoom-viewport[data-backdrop="checker"] {
-  background-color: var(--wb-checker-a);
-  background-image:
-    linear-gradient(45deg, var(--wb-checker-b) 25%, transparent 25%),
-    linear-gradient(-45deg, var(--wb-checker-b) 25%, transparent 25%),
-    linear-gradient(45deg, transparent 75%, var(--wb-checker-b) 75%),
-    linear-gradient(-45deg, transparent 75%, var(--wb-checker-b) 75%);
-}
-.wb-panzoom-viewport[data-backdrop="checker-light"] {
-  background-color: #E2E8F0;
-  background-image:
-    linear-gradient(45deg, #F8FAFC 25%, transparent 25%),
-    linear-gradient(-45deg, #F8FAFC 25%, transparent 25%),
-    linear-gradient(45deg, transparent 75%, #F8FAFC 75%),
-    linear-gradient(-45deg, transparent 75%, #F8FAFC 75%);
-}
-.wb-panzoom-viewport[data-backdrop="checker-dark"] {
-  background-color: #14161E;
-  background-image:
-    linear-gradient(45deg, #212531 25%, transparent 25%),
-    linear-gradient(-45deg, #212531 25%, transparent 25%),
-    linear-gradient(45deg, transparent 75%, #212531 75%),
-    linear-gradient(-45deg, transparent 75%, #212531 75%);
-}
-.wb-panzoom-viewport[data-backdrop="dark"] { background: #090A0F; }
-.wb-panzoom-viewport[data-backdrop="light"] { background: #F8FAFC; }
-.wb-panzoom-layer {
-  position: absolute; left: 0; top: 0; transform-origin: 0 0; will-change: transform;
-  display: inline-flex; align-items: center; justify-content: center;
-}
-.wb-panzoom-layer > img, .wb-panzoom-layer > svg { display: block; max-width: none; max-height: none; }
-
-/* HTML Responsive Sandbox & PDF */
-.wb-sandbox-shell {
-  flex: 1 1 auto; min-height: 0; display: flex; width: 100%; height: 100%; overflow: hidden;
-  background: var(--wb-bg);
-}
-.wb-sandbox-preview-pane {
-  flex: 1 1 auto; min-width: 0; height: 100%; display: flex; justify-content: center;
-  align-items: stretch; padding: 8px; overflow: auto;
-}
-.wb-sandbox-frame-wrap {
-  width: 100%; height: 100%; background: #FFFFFF; border: 1px solid var(--wb-border-strong);
-  border-radius: var(--wb-r-md); overflow: hidden; transition: width 160ms ease; flex-shrink: 0;
-}
-.wb-sandbox-frame, .wb-pdf-frame { width: 100%; height: 100%; border: 0; display: block; background: #FFF; }
-.wb-source-pane {
-  flex: 1 1 50%; min-width: 0; height: 100%; overflow: auto; background: var(--wb-surface);
-  border-left: 1px solid var(--wb-border); padding: 10px 12px;
-  font-family: var(--wb-font-mono); font-size: 12px; line-height: 1.55; white-space: pre; tab-size: 2;
-}
-.wb-source-pane[data-wrap="1"] { white-space: pre-wrap; word-break: break-word; }
-
-/* Table (CSV / TSV / JSONL) */
-.wb-table-bar {
-  display: flex; align-items: center; justify-content: space-between; gap: 8px;
-  padding: 6px 10px; background: var(--wb-surface); border-bottom: 1px solid var(--wb-border); flex-wrap: wrap;
-}
-.wb-table-scroll { flex: 1 1 auto; min-height: 0; overflow: auto; background: var(--wb-bg); }
-.wb-table { width: max-content; min-width: 100%; border-collapse: separate; border-spacing: 0; font-size: 12px; }
-.wb-table th, .wb-table td {
-  padding: 5px 10px; border-bottom: 1px solid var(--wb-border); border-right: 1px solid var(--wb-border);
-  text-align: left; max-width: 360px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-}
-.wb-table th {
-  position: sticky; top: 0; z-index: 2; background: var(--wb-panel); color: var(--wb-fg);
-  font-weight: 600; cursor: pointer; user-select: none;
-}
-.wb-table th:hover { background: var(--wb-elevated); }
-.wb-table th.wb-col-idx, .wb-table td.wb-col-idx {
-  position: sticky; left: 0; z-index: 1; background: var(--wb-surface); color: var(--wb-muted);
-  font-family: var(--wb-font-mono); font-size: 11px; text-align: right; width: 48px; min-width: 48px;
-}
-.wb-table th.wb-col-idx { z-index: 3; background: var(--wb-panel); cursor: default; }
-.wb-table tbody tr:hover td { background: var(--wb-accent-soft); }
-
-/* Font Specimen Waterfall */
-.wb-font-scroll { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 14px 16px; display: flex; flex-direction: column; gap: 12px; }
-.wb-font-row {
-  padding: 10px 12px; border-radius: var(--wb-r-md); background: var(--wb-surface);
-  border: 1px solid var(--wb-border); display: flex; flex-direction: column; gap: 4px;
-}
-.wb-font-size-tag { font-family: var(--wb-font-mono); font-size: 10.5px; color: var(--wb-muted); }
-.wb-font-sample { color: var(--wb-fg); word-break: break-word; line-height: 1.35; }
-.wb-glyph-grid {
-  display: grid; grid-template-columns: repeat(auto-fill, minmax(38px, 1fr)); gap: 4px;
-}
-.wb-glyph-cell {
-  height: 38px; display: flex; align-items: center; justify-content: center;
-  background: var(--wb-surface); border: 1px solid var(--wb-border); border-radius: var(--wb-r-sm);
-  font-size: 18px; color: var(--wb-fg);
-}
-.wb-empty {
-  flex: 1 1 auto; display: flex; align-items: center; justify-content: center;
-  color: var(--wb-muted); font-size: 12.5px; padding: 24px; text-align: center;
-}
-`;
-
 function bootPrismWorkbench(INIT_STATE, I18N_TABLE) {
   const LANG_IDX = { vi: 0, en: 1 };
   const normalizeLang = (raw) => {
-    const s = String(raw || '').trim().toLowerCase().replace(/_/g, '-');
-    if (s === 'vi' || s.startsWith('vi-') || s === 'vietnamese' || s === 'tieng viet' || s === 'tieng-viet' || s === 'tiếng việt') return 'vi';
+    const s = String(raw || '').trim();
+    if (!s) return 'vi';
+    const lo = s.toLowerCase().replace(/_/g, '-');
+    if (/^vi(?:$|-)|^vietnamese|^tiếng việt|^tieng viet|^tieng-viet/.test(lo)) return 'vi';
     return 'en';
   };
   const urlQs = new URLSearchParams(typeof location !== 'undefined' ? location.search : '');
@@ -538,6 +306,7 @@ function bootPrismWorkbench(INIT_STATE, I18N_TABLE) {
     accent: INIT_STATE.accent || urlQs.get('accent') || 'follow',
     corners: INIT_STATE.corners || urlQs.get('corners') || 'balanced',
     lang: INIT_STATE.lang || urlQs.get('lang') || 'vi',
+    embed: INIT_STATE.embed || urlQs.get('embed') || '',
     rawContent: INIT_STATE.rawContent || hashQs.get('raw') || urlQs.get('raw') || '',
     sandboxUrl: INIT_STATE.sandboxUrl || '',
     meta: INIT_STATE.meta || null,
@@ -552,8 +321,8 @@ function bootPrismWorkbench(INIT_STATE, I18N_TABLE) {
     const row = I18N_TABLE[key];
     if (!row) return key;
     const norm = normalizeLang(state.lang);
-    const idx = Object.prototype.hasOwnProperty.call(LANG_IDX, norm) ? LANG_IDX[norm] : 1;
-    return row[idx] !== undefined ? row[idx] : row[1];
+    const idx = Object.prototype.hasOwnProperty.call(LANG_IDX, norm) ? LANG_IDX[norm] : 0;
+    return row[idx] !== undefined ? row[idx] : row[0];
   }
 
   function formatBytes(bytes) {
@@ -577,7 +346,6 @@ function bootPrismWorkbench(INIT_STATE, I18N_TABLE) {
   }
 
   const htmlEl = document.documentElement;
-  const badgeEl = document.getElementById('wb-kind-badge');
   const titleEl = document.getElementById('wb-title');
   const pillsEl = document.getElementById('wb-meta-pills');
   const toolsEl = document.getElementById('wb-mode-tools');
@@ -641,7 +409,9 @@ function bootPrismWorkbench(INIT_STATE, I18N_TABLE) {
     htmlEl.setAttribute('data-wb-light-preset', state.lightPreset === 'alabaster' ? 'alabaster' : 'crystal');
     htmlEl.setAttribute('data-wb-accent', state.accent || 'follow');
     htmlEl.setAttribute('data-wb-corners', state.corners || 'balanced');
-    htmlEl.setAttribute('lang', state.lang || 'vi');
+    htmlEl.setAttribute('lang', state.lang || 'zh-CN');
+    if (state.embed) htmlEl.setAttribute('data-wb-embed', state.embed);
+    else htmlEl.removeAttribute('data-wb-embed');
   }
 
   function setMetaPills(items) {
@@ -652,1004 +422,83 @@ function bootPrismWorkbench(INIT_STATE, I18N_TABLE) {
     }
   }
 
-  const SVG_NS = 'http://www.w3.org/2000/svg';
+  const {
+    mountSafeSvgDom,
+    serializeSafeSvgNode,
+    readSvgDimensionsFromElement,
+  } = createWorkbenchSvgTools({ triggerBlobDownload, showToast, tr });
 
-  const SAFE_SVG_TAG_KEYS = [
-    'svg', 'g', 'path', 'rect', 'circle', 'ellipse', 'line', 'polyline', 'polygon',
-    'text', 'tspan', 'defs', 'marker', 'clippath', 'mask', 'pattern',
-    'lineargradient', 'radialgradient', 'stop', 'style', 'title', 'desc',
-    'use', 'image', 'symbol', 'switch', 'a', 'filter',
-    'fegaussianblur', 'feoffset', 'feblend', 'fecolormatrix', 'femerge', 'femergenode', 'fedropshadow',
-  ];
-
-  const SAFE_SVG_TAG_NAMES = [
-    'svg', 'g', 'path', 'rect', 'circle', 'ellipse', 'line', 'polyline', 'polygon',
-    'text', 'tspan', 'defs', 'marker', 'clipPath', 'mask', 'pattern',
-    'linearGradient', 'radialGradient', 'stop', 'style', 'title', 'desc',
-    'use', 'image', 'symbol', 'switch', 'a', 'filter',
-    'feGaussianBlur', 'feOffset', 'feBlend', 'feColorMatrix', 'feMerge', 'feMergeNode', 'feDropShadow',
-  ];
-
-  const SAFE_SVG_PRESENTATION_KEYS = [
-    'version', 'id', 'class', 'viewbox', 'preserveaspectratio',
-    'width', 'height', 'x', 'y', 'x1', 'y1', 'x2', 'y2', 'cx', 'cy', 'r', 'rx', 'ry',
-    'd', 'points', 'transform', 'transform-origin',
-    'fill', 'fill-opacity', 'fill-rule',
-    'stroke', 'stroke-width', 'stroke-dasharray', 'stroke-dashoffset', 'stroke-linecap', 'stroke-linejoin', 'stroke-miterlimit', 'stroke-opacity',
-    'opacity', 'color', 'stop-color', 'stop-opacity', 'offset',
-    'gradientunits', 'gradienttransform', 'spreadmethod',
-    'patternunits', 'patterncontentunits', 'patterntransform',
-    'clippathunits', 'clip-path', 'clip-rule',
-    'mask', 'maskunits', 'filter', 'filterunits',
-    'stddeviation', 'dx', 'dy', 'in', 'in2', 'result', 'mode', 'type', 'values', 'flood-color', 'flood-opacity',
-    'marker-start', 'marker-mid', 'marker-end', 'markerwidth', 'markerheight', 'markerunits', 'refx', 'refy', 'orient',
-    'font-family', 'font-size', 'font-weight', 'font-style',
-    'text-anchor', 'dominant-baseline', 'alignment-baseline', 'baseline-shift', 'letter-spacing', 'word-spacing', 'text-decoration',
-    'xml:space', 'direction', 'unicode-bidi',
-    'display', 'visibility', 'overflow', 'vector-effect', 'shape-rendering', 'text-rendering', 'image-rendering', 'paint-order',
-    'aria-label', 'aria-hidden', 'role',
-  ];
-
-  const SAFE_SVG_PRESENTATION_ATTRS = [
-    'version', 'id', 'class', 'viewBox', 'preserveAspectRatio',
-    'width', 'height', 'x', 'y', 'x1', 'y1', 'x2', 'y2', 'cx', 'cy', 'r', 'rx', 'ry',
-    'd', 'points', 'transform', 'transform-origin',
-    'fill', 'fill-opacity', 'fill-rule',
-    'stroke', 'stroke-width', 'stroke-dasharray', 'stroke-dashoffset', 'stroke-linecap', 'stroke-linejoin', 'stroke-miterlimit', 'stroke-opacity',
-    'opacity', 'color', 'stop-color', 'stop-opacity', 'offset',
-    'gradientUnits', 'gradientTransform', 'spreadMethod',
-    'patternUnits', 'patternContentUnits', 'patternTransform',
-    'clipPathUnits', 'clip-path', 'clip-rule',
-    'mask', 'maskUnits', 'filter', 'filterUnits',
-    'stdDeviation', 'dx', 'dy', 'in', 'in2', 'result', 'mode', 'type', 'values', 'flood-color', 'flood-opacity',
-    'marker-start', 'marker-mid', 'marker-end', 'markerWidth', 'markerHeight', 'markerUnits', 'refX', 'refY', 'orient',
-    'font-family', 'font-size', 'font-weight', 'font-style',
-    'text-anchor', 'dominant-baseline', 'alignment-baseline', 'baseline-shift', 'letter-spacing', 'word-spacing', 'text-decoration',
-    'xml:space', 'direction', 'unicode-bidi',
-    'display', 'visibility', 'overflow', 'vector-effect', 'shape-rendering', 'text-rendering', 'image-rendering', 'paint-order',
-    'aria-label', 'aria-hidden', 'role',
-  ];
-
-  function resolveSafeSvgTag(lowerName) {
-    const idx = SAFE_SVG_TAG_KEYS.indexOf(lowerName);
-    return idx >= 0 ? SAFE_SVG_TAG_NAMES[idx] : null;
+  function isTrustedParentOrigin(raw) {
+    try {
+      const u = new URL(String(raw || ''));
+      if (!u.origin || u.origin === 'null') return '';
+      if (u.protocol === 'vscode-file:' || u.protocol === 'app:') return u.origin;
+      if ((u.protocol === 'http:' || u.protocol === 'https:') && /^(?:127\.0\.0\.1|localhost|\[::1\])$/i.test(u.hostname)) return u.origin;
+    } catch {}
+    return '';
   }
 
-  function resolveSafeSvgPresentationAttr(lowerAttr) {
-    const idx = SAFE_SVG_PRESENTATION_KEYS.indexOf(lowerAttr);
-    return idx >= 0 ? SAFE_SVG_PRESENTATION_ATTRS[idx] : null;
+  function resolveParentOrigin() {
+    const cands = [
+      typeof location !== 'undefined' && location.ancestorOrigins ? location.ancestorOrigins[0] : '',
+      urlQs.get('parentOrigin') || '',
+      typeof document !== 'undefined' ? document.referrer : '',
+    ];
+    for (const c of cands) {
+      const ok = isTrustedParentOrigin(c);
+      if (ok) return ok;
+    }
+    return '';
   }
 
-  const HTML_VOID_SKIP_TAGS = new Set([
-    'area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input',
-    'link', 'meta', 'param', 'source', 'track', 'wbr',
-  ]);
-
-  function decodeBasicXmlEntities(raw) {
-    const str = String(raw || '');
-    if (str.indexOf('&') < 0) return str;
-    let out = '';
-    let i = 0;
-    const n = str.length;
-    while (i < n) {
-      const amp = str.indexOf('&', i);
-      if (amp < 0) {
-        out += str.slice(i);
-        break;
-      }
-      out += str.slice(i, amp);
-      const semi = str.indexOf(';', amp + 1);
-      if (semi < 0 || semi - amp > 12) {
-        out += '&';
-        i = amp + 1;
-        continue;
-      }
-      const ent = str.slice(amp + 1, semi);
-      let decoded = null;
-      if (ent === 'lt') decoded = '<';
-      else if (ent === 'gt') decoded = '>';
-      else if (ent === 'amp') decoded = '&';
-      else if (ent === 'quot') decoded = '"';
-      else if (ent === 'apos') decoded = "'";
-      else if (ent === 'nbsp') decoded = '\u00A0';
-      else if (ent.startsWith('#x') || ent.startsWith('#X')) {
-        const code = Number.parseInt(ent.slice(2), 16);
-        if (Number.isInteger(code) && code >= 0x20 && code <= 0x10ffff && (code < 0xd800 || code > 0xdfff)) {
-          decoded = String.fromCodePoint(code);
-        }
-      } else if (ent.startsWith('#')) {
-        const code = Number.parseInt(ent.slice(1), 10);
-        if (Number.isInteger(code) && code >= 0x20 && code <= 0x10ffff && (code < 0xd800 || code > 0xdfff)) {
-          decoded = String.fromCodePoint(code);
-        }
-      }
-      if (decoded !== null) {
-        out += decoded;
-        i = semi + 1;
-      } else {
-        out += '&';
-        i = amp + 1;
-      }
-    }
-    return out;
+  function postToParent(msg) {
+    try {
+      if (!window.parent || window.parent === window) return;
+      const origin = resolveParentOrigin();
+      if (origin) window.parent.postMessage(msg, origin);
+      else if (typeof location === 'undefined' || !location.protocol || location.protocol === 'about:') window.parent.postMessage(msg, '*');
+    } catch {}
   }
 
-  function escapeXmlText(raw) {
-    let out = '';
-    const s = String(raw || '');
-    for (let i = 0; i < s.length; i++) {
-      const ch = s[i];
-      if (ch === '&') out += '&amp;';
-      else if (ch === '<') out += '&lt;';
-      else if (ch === '>') out += '&gt;';
-      else out += ch;
+  const mkWbIconBtn = (paths, label, sz = 16) => {
+    const b = el('button', 'wb-btn wb-icon-btn');
+    b.type = 'button';
+    if (label) { b.title = label; b.setAttribute('aria-label', label); }
+    if (typeof document.createElementNS === 'function') {
+      const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      svg.setAttribute('class', 'wb-btn-svg');
+      for (const [k, v] of [['width', String(sz)], ['height', String(sz)], ['viewBox', '0 0 24 24'], ['fill', 'none'], ['stroke', 'currentColor'], ['stroke-width', '1.8'], ['stroke-linecap', 'round'], ['stroke-linejoin', 'round'], ['aria-hidden', 'true']]) svg.setAttribute(k, v);
+      for (const d of paths) { const p = document.createElementNS('http://www.w3.org/2000/svg', 'path'); p.setAttribute('d', d); svg.appendChild(p); }
+      b.appendChild(svg);
     }
-    return out;
-  }
+    return b;
+  };
 
-  function escapeXmlAttr(raw) {
-    let out = '';
-    const s = String(raw || '');
-    for (let i = 0; i < s.length; i++) {
-      const ch = s[i];
-      if (ch === '&') out += '&amp;';
-      else if (ch === '<') out += '&lt;';
-      else if (ch === '>') out += '&gt;';
-      else if (ch === '"') out += '&quot;';
-      else out += ch;
-    }
-    return out;
-  }
-
-  function stripCssCommentsLinear(cssText) {
-    const src = String(cssText || '');
-    let out = '';
-    let pos = 0;
-    while (pos < src.length) {
-      const open = src.indexOf('/*', pos);
-      if (open < 0) {
-        out += src.slice(pos);
-        break;
-      }
-      out += src.slice(pos, open);
-      const close = src.indexOf('*/', open + 2);
-      if (close < 0) break;
-      pos = close + 2;
-    }
-    return out;
-  }
-
-  function hasOnlySafeCssUrls(valStr) {
-    const lower = valStr.toLowerCase();
-    if (lower.includes('image-set(') || lower.includes('-webkit-image-set(')) return false;
-    let pos = 0;
-    while (pos < lower.length) {
-      const idx = lower.indexOf('url(', pos);
-      if (idx < 0) return true;
-      const close = valStr.indexOf(')', idx + 4);
-      if (close < 0) return false;
-      let inner = valStr.slice(idx + 4, close).trim();
-      if (
-        (inner.startsWith('"') && inner.endsWith('"') && inner.length >= 2) ||
-        (inner.startsWith("'") && inner.endsWith("'") && inner.length >= 2)
-      ) {
-        inner = inner.slice(1, -1).trim();
-      }
-      if (!/^#[A-Za-z0-9_.:-]+$/.test(inner)) return false;
-      pos = close + 1;
-    }
-    return true;
-  }
-
-  function sanitizeSvgStyleDeclarations(rawStyle) {
-    const cleanInput = stripCssCommentsLinear(rawStyle);
-    if (!cleanInput) return '';
-    const parts = cleanInput.split(';');
-    const safeDecls = [];
-    for (let i = 0; i < parts.length; i++) {
-      const decl = parts[i].trim();
-      if (!decl) continue;
-      const colon = decl.indexOf(':');
-      if (colon <= 0) continue;
-      const prop = decl.slice(0, colon).trim();
-      const val = decl.slice(colon + 1).trim();
-      if (!prop || !val) continue;
-      if (!/^(?:--[A-Za-z0-9_-]+|[A-Za-z][A-Za-z0-9-]*)$/.test(prop)) continue;
-      if (val.indexOf('\\') >= 0 || val.indexOf('<') >= 0 || val.indexOf('>') >= 0) continue;
-      const lowVal = val.toLowerCase();
-      if (
-        lowVal.includes('@import') ||
-        lowVal.includes('@charset') ||
-        lowVal.includes('expression') ||
-        lowVal.includes('javascript') ||
-        lowVal.includes('vbscript') ||
-        lowVal.includes('behavior') ||
-        lowVal.includes('-moz-binding')
-      ) {
-        continue;
-      }
-      if (!hasOnlySafeCssUrls(val)) continue;
-      safeDecls.push(`${prop}: ${val}`);
-    }
-    return safeDecls.join('; ');
-  }
-
-  function sanitizeSvgStyleSheet(rawCss) {
-    const stripped = stripCssCommentsLinear(rawCss);
-    if (!stripped) return '';
-    const safeRules = [];
-    let pos = 0;
-    const len = stripped.length;
-    while (pos < len) {
-      const braceOpen = stripped.indexOf('{', pos);
-      if (braceOpen < 0) break;
-      const rawSel = stripped.slice(pos, braceOpen).trim();
-      let depth = 1;
-      let cursor = braceOpen + 1;
-      while (cursor < len && depth > 0) {
-        const ch = stripped[cursor];
-        if (ch === '{') depth += 1;
-        else if (ch === '}') depth -= 1;
-        cursor += 1;
-      }
-      const rawBody = stripped.slice(braceOpen + 1, Math.max(braceOpen + 1, cursor - 1));
-      pos = cursor;
-      const selStart = rawSel.lastIndexOf(';');
-      const cleanSel = (selStart >= 0 ? rawSel.slice(selStart + 1) : rawSel).trim();
-      if (
-        !cleanSel ||
-        cleanSel.startsWith('@') ||
-        cleanSel.indexOf('\\') >= 0 ||
-        cleanSel.indexOf('<') >= 0 ||
-        cleanSel.indexOf('>') >= 0
-      ) {
-        continue;
-      }
-      const cleanBody = sanitizeSvgStyleDeclarations(rawBody);
-      if (cleanBody) {
-        safeRules.push(`${cleanSel} { ${cleanBody}; }`);
-      }
-    }
-    return safeRules.join('\n');
-  }
-
-  function isAsciiWhitespace(code) {
-    return code === 32 || code === 9 || code === 10 || code === 13 || code === 12;
-  }
-
-  function isTagNameChar(code) {
-    return (
-      (code >= 65 && code <= 90) ||
-      (code >= 97 && code <= 122) ||
-      (code >= 48 && code <= 57) ||
-      code === 45 ||
-      code === 95 ||
-      code === 58 ||
-      code === 46
-    );
-  }
-
-  function findRawScriptEnd(src, fromIdx) {
-    const n = src.length;
-    let p = fromIdx;
-    while (p < n) {
-      const lt = src.indexOf('</', p);
-      if (lt < 0) return n;
-      if (src.slice(lt + 2, lt + 8).toLowerCase() === 'script') {
-        const nextCode = src.charCodeAt(lt + 8);
-        if (Number.isNaN(nextCode) || isAsciiWhitespace(nextCode) || nextCode === 62 || nextCode === 47) {
-          const gt = src.indexOf('>', lt + 8);
-          return gt < 0 ? n : gt + 1;
-        }
-      }
-      p = lt + 2;
-    }
-    return n;
-  }
-
-  function skipDeclarationOrPi(src, fromIdx) {
-    const n = src.length;
-    let i = fromIdx;
-    let quote = 0;
-    let bracketDepth = 0;
-    while (i < n) {
-      const code = src.charCodeAt(i);
-      if (quote !== 0) {
-        if (code === quote) quote = 0;
-      } else if (code === 34 || code === 39) {
-        quote = code;
-      } else if (code === 91) {
-        bracketDepth += 1;
-      } else if (code === 93 && bracketDepth > 0) {
-        bracketDepth -= 1;
-      } else if (code === 62 && bracketDepth === 0) {
-        return i + 1;
-      }
-      i += 1;
-    }
-    return n;
-  }
-
-  function findSvgStartIndex(src) {
-    const lower = src.toLowerCase();
-    let pos = 0;
-    while (pos < lower.length) {
-      const idx = lower.indexOf('<svg', pos);
-      if (idx < 0) return -1;
-      const next = lower.charCodeAt(idx + 4);
-      if (Number.isNaN(next) || isAsciiWhitespace(next) || next === 62 || next === 47) {
-        return idx;
-      }
-      pos = idx + 4;
-    }
-    return -1;
-  }
-
-  const SAFE_FRAGMENT_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_.:-';
-  const SAFE_BASE64_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/=';
-
-  function resolveSafeRasterDataPrefix(subMime) {
-    if (subMime === 'png') return 'data:image/png;base64,';
-    if (subMime === 'jpeg' || subMime === 'jpg') return 'data:image/jpeg;base64,';
-    if (subMime === 'webp') return 'data:image/webp;base64,';
-    if (subMime === 'gif') return 'data:image/gif;base64,';
-    return null;
-  }
-
-  function rebuildSafeChars(str, alphabet) {
-    if (!str) return null;
-    let out = '';
-    for (let i = 0; i < str.length; i++) {
-      const idx = alphabet.indexOf(str[i]);
-      if (idx < 0) return null;
-      out += alphabet[idx];
-    }
-    return out;
-  }
-
-  function sanitizeSvgHrefConstantPool(rawVal, allowRasterDataUri) {
-    const trimmed = String(rawVal || '').trim();
-    if (!trimmed) return null;
-    if (trimmed[0] === '#' && trimmed.length > 1 && trimmed.length <= 256) {
-      const cleanId = rebuildSafeChars(trimmed.slice(1), SAFE_FRAGMENT_CHARS);
-      return cleanId ? `#${cleanId}` : null;
-    }
-    if (allowRasterDataUri && trimmed.slice(0, 11).toLowerCase() === 'data:image/') {
-      const semi = trimmed.indexOf(';', 11);
-      if (semi > 11 && semi <= 20 && trimmed.slice(semi, semi + 8).toLowerCase() === ';base64,') {
-        const subMime = trimmed.slice(11, semi).toLowerCase();
-        const safePrefix = resolveSafeRasterDataPrefix(subMime);
-        if (safePrefix) {
-          const cleanB64 = rebuildSafeChars(trimmed.slice(semi + 8), SAFE_BASE64_CHARS);
-          if (cleanB64) return safePrefix + cleanB64;
-        }
-      }
-    }
-    return null;
-  }
-
-  function applySafeSvgAttribute(elNode, canonicalTag, rawAttrName, rawAttrValue) {
-    const attrLower = rawAttrName.toLowerCase();
-    const decodedVal = decodeBasicXmlEntities(rawAttrValue);
-    if (attrLower === 'href' || attrLower === 'xlink:href') {
-      const safeRef = sanitizeSvgHrefConstantPool(decodedVal, canonicalTag === 'image');
-      if (
-        safeRef &&
-        (safeRef.startsWith('#') ||
-          safeRef.startsWith('data:image/png;base64,') ||
-          safeRef.startsWith('data:image/jpeg;base64,') ||
-          safeRef.startsWith('data:image/webp;base64,') ||
-          safeRef.startsWith('data:image/gif;base64,'))
-      ) {
-        elNode.setAttribute('href', safeRef);
-      }
-      return;
-    }
-    if (attrLower === 'style') {
-      const safeStyle = sanitizeSvgStyleDeclarations(decodedVal);
-      if (safeStyle) elNode.setAttribute('style', safeStyle);
-      return;
-    }
-    if (attrLower === 'xmlns') {
-      elNode.setAttribute('xmlns', SVG_NS);
-      return;
-    }
-    const canonicalAttr = resolveSafeSvgPresentationAttr(attrLower);
-    if (!canonicalAttr) return;
-    if (
-      canonicalAttr === 'clip-path' ||
-      canonicalAttr === 'fill' ||
-      canonicalAttr === 'stroke' ||
-      canonicalAttr === 'filter' ||
-      canonicalAttr === 'mask' ||
-      canonicalAttr === 'marker-start' ||
-      canonicalAttr === 'marker-mid' ||
-      canonicalAttr === 'marker-end'
-    ) {
-      if (!hasOnlySafeCssUrls(decodedVal)) return;
-    }
-    elNode.setAttribute(canonicalAttr, decodedVal);
-  }
-
-  function mountSafeSvgDom(doc, rawSvg) {
-    if (typeof rawSvg !== 'string' || rawSvg.length === 0 || rawSvg.length > 8 * 1024 * 1024) {
-      return null;
-    }
-    const startIdx = findSvgStartIndex(rawSvg);
-    if (startIdx < 0) return null;
-
-    const createSvgEl = (canonicalTag) =>
-      typeof doc.createElementNS === 'function'
-        ? doc.createElementNS(SVG_NS, canonicalTag)
-        : doc.createElement(canonicalTag);
-    const appendSafeText = (parent, parentTag, rawText, decodeEntities) => {
-      if (!rawText) return;
-      const textVal = decodeEntities ? decodeBasicXmlEntities(rawText) : rawText;
-      if (!textVal) return;
-      if (parentTag === 'style') {
-        const prevCss = parent.textContent || '';
-        const mergedCss = sanitizeSvgStyleSheet(prevCss ? `${prevCss}\n${textVal}` : textVal);
-        parent.textContent = mergedCss;
-        return;
-      }
-      if (typeof doc.createTextNode === 'function') {
-        parent.appendChild(doc.createTextNode(textVal));
-      } else {
-        parent.textContent = (parent.textContent || '') + textVal;
-      }
-    };
-
-    const len = rawSvg.length;
-    let i = startIdx;
-    let rootSvg = null;
-    const elStack = [];
-    const tagStack = [];
-    const skipStack = [];
-
-    while (i < len) {
-      const lt = rawSvg.indexOf('<', i);
-      if (lt < 0) {
-        if (skipStack.length === 0 && elStack.length > 0) {
-          appendSafeText(elStack[elStack.length - 1], tagStack[tagStack.length - 1], rawSvg.slice(i), true);
-        }
-        break;
-      }
-      if (lt > i && skipStack.length === 0 && elStack.length > 0) {
-        appendSafeText(elStack[elStack.length - 1], tagStack[tagStack.length - 1], rawSvg.slice(i, lt), true);
-      }
-      if (lt + 1 >= len) break;
-
-      if (rawSvg.startsWith('<!--', lt)) {
-        const endComment = rawSvg.indexOf('-->', lt + 4);
-        i = endComment < 0 ? len : endComment + 3;
-        continue;
-      }
-      if (rawSvg.startsWith('<![CDATA[', lt)) {
-        const endCdata = rawSvg.indexOf(']]>', lt + 9);
-        const cdataBody = endCdata < 0 ? rawSvg.slice(lt + 9) : rawSvg.slice(lt + 9, endCdata);
-        if (skipStack.length === 0 && elStack.length > 0) {
-          appendSafeText(elStack[elStack.length - 1], tagStack[tagStack.length - 1], cdataBody, false);
-        }
-        i = endCdata < 0 ? len : endCdata + 3;
-        continue;
-      }
-      const secondChar = rawSvg.charCodeAt(lt + 1);
-      if (secondChar === 33 || secondChar === 63) {
-        i = skipDeclarationOrPi(rawSvg, lt + 2);
-        continue;
-      }
-
-      // Closing tag </name>
-      if (secondChar === 47) {
-        let p = lt + 2;
-        while (p < len && isAsciiWhitespace(rawSvg.charCodeAt(p))) p += 1;
-        const nameStart = p;
-        while (p < len && isTagNameChar(rawSvg.charCodeAt(p))) p += 1;
-        const closeLower = rawSvg.slice(nameStart, p).toLowerCase();
-        const gt = rawSvg.indexOf('>', p);
-        i = gt < 0 ? len : gt + 1;
-        if (!closeLower) continue;
-
-        if (skipStack.length > 0) {
-          const matchIdx = skipStack.lastIndexOf(closeLower);
-          if (matchIdx >= 0) {
-            skipStack.length = matchIdx;
-          }
-          continue;
-        }
-        const canonicalClose = resolveSafeSvgTag(closeLower);
-        if (canonicalClose) {
-          const matchIdx = tagStack.lastIndexOf(canonicalClose);
-          if (matchIdx >= 0) {
-            elStack.length = matchIdx;
-            tagStack.length = matchIdx;
-            if (matchIdx === 0 && rootSvg) {
-              break;
-            }
-          }
-        }
-        continue;
-      }
-
-      // Opening tag <name attr="val" ...>
-      let p = lt + 1;
-      if (!isTagNameChar(rawSvg.charCodeAt(p))) {
-        if (skipStack.length === 0 && elStack.length > 0) {
-          appendSafeText(elStack[elStack.length - 1], tagStack[tagStack.length - 1], '<', false);
-        }
-        i = lt + 1;
-        continue;
-      }
-      while (p < len && isTagNameChar(rawSvg.charCodeAt(p))) p += 1;
-      const rawTagLower = rawSvg.slice(lt + 1, p).toLowerCase();
-
-      const parsedAttrs = [];
-      let selfClosing = false;
-      let malformed = false;
-      while (p < len) {
-        while (p < len && isAsciiWhitespace(rawSvg.charCodeAt(p))) p += 1;
-        if (p >= len) {
-          malformed = true;
-          break;
-        }
-        const ch = rawSvg.charCodeAt(p);
-        if (ch === 62) {
-          p += 1;
-          break;
-        }
-        if (ch === 47 && p + 1 < len && rawSvg.charCodeAt(p + 1) === 62) {
-          selfClosing = true;
-          p += 2;
-          break;
-        }
-        if (!isTagNameChar(ch)) {
-          p += 1;
-          continue;
-        }
-        const attrStart = p;
-        while (p < len && isTagNameChar(rawSvg.charCodeAt(p))) p += 1;
-        const attrName = rawSvg.slice(attrStart, p);
-        while (p < len && isAsciiWhitespace(rawSvg.charCodeAt(p))) p += 1;
-        let attrVal = '';
-        if (p < len && rawSvg.charCodeAt(p) === 61) {
-          p += 1;
-          while (p < len && isAsciiWhitespace(rawSvg.charCodeAt(p))) p += 1;
-          if (p < len) {
-            const q = rawSvg.charCodeAt(p);
-            if (q === 34 || q === 39) {
-              p += 1;
-              const valStart = p;
-              const endQ = rawSvg.indexOf(q === 34 ? '"' : "'", p);
-              if (endQ < 0) {
-                attrVal = rawSvg.slice(valStart);
-                p = len;
-              } else {
-                attrVal = rawSvg.slice(valStart, endQ);
-                p = endQ + 1;
-              }
-            } else {
-              const valStart = p;
-              while (
-                p < len &&
-                !isAsciiWhitespace(rawSvg.charCodeAt(p)) &&
-                rawSvg.charCodeAt(p) !== 62 &&
-                !(rawSvg.charCodeAt(p) === 47 && p + 1 < len && rawSvg.charCodeAt(p + 1) === 62)
-              ) {
-                p += 1;
-              }
-              attrVal = rawSvg.slice(valStart, p);
-            }
-          }
-        }
-        parsedAttrs.push([attrName, attrVal]);
-      }
-      i = p;
-      if (malformed) break;
-
-      if (rawTagLower === 'script') {
-        if (!selfClosing) {
-          i = findRawScriptEnd(rawSvg, i);
-        }
-        continue;
-      }
-
-      if (skipStack.length > 0) {
-        if (!selfClosing && !HTML_VOID_SKIP_TAGS.has(rawTagLower)) {
-          skipStack.push(rawTagLower);
-        }
-        continue;
-      }
-
-      const canonicalTag = resolveSafeSvgTag(rawTagLower);
-      if (!canonicalTag) {
-        if (!rootSvg) return null;
-        if (!selfClosing && !HTML_VOID_SKIP_TAGS.has(rawTagLower)) {
-          skipStack.push(rawTagLower);
-        }
-        continue;
-      }
-      if (!rootSvg && canonicalTag !== 'svg') {
-        return null;
-      }
-
-      const node = createSvgEl(canonicalTag);
-      for (let a = 0; a < parsedAttrs.length; a++) {
-        applySafeSvgAttribute(node, canonicalTag, parsedAttrs[a][0], parsedAttrs[a][1]);
-      }
-      if (canonicalTag === 'svg' && !node.getAttribute('xmlns')) {
-        node.setAttribute('xmlns', SVG_NS);
-      }
-
-      if (!rootSvg) {
-        rootSvg = node;
-      } else if (elStack.length > 0) {
-        elStack[elStack.length - 1].appendChild(node);
-      }
-
-      if (!selfClosing) {
-        elStack.push(node);
-        tagStack.push(canonicalTag);
-      } else if (node === rootSvg) {
-        break;
-      }
-    }
-
-    return rootSvg;
-  }
-
-  function resolveSerializableSvgAttr(lowerAttr) {
-    if (lowerAttr === 'xmlns') return 'xmlns';
-    if (lowerAttr === 'style') return 'style';
-    if (lowerAttr === 'href') return 'href';
-    return resolveSafeSvgPresentationAttr(lowerAttr);
-  }
-
-  function serializeSafeSvgNode(node) {
-    if (!node) return '';
-    if (node.nodeType === 3 || node._isText) {
-      return escapeXmlText(node.nodeValue ?? node.textContent ?? '');
-    }
-    const rawName = String(node.localName || node.tagName || '').toLowerCase();
-    const canonicalTag = resolveSafeSvgTag(rawName);
-    if (!canonicalTag) return '';
-    let out = `<${canonicalTag}`;
-    if (node.attributes && typeof node.attributes.length === 'number') {
-      for (let i = 0; i < node.attributes.length; i++) {
-        const attr = node.attributes[i];
-        const cAttr = resolveSerializableSvgAttr(String(attr.name || '').toLowerCase());
-        if (cAttr) {
-          out += ` ${cAttr}="${escapeXmlAttr(attr.value)}"`;
-        }
-      }
-    } else if (node._attrs instanceof Map) {
-      for (const [k, v] of node._attrs.entries()) {
-        const cAttr = resolveSerializableSvgAttr(String(k || '').toLowerCase());
-        if (cAttr) {
-          out += ` ${cAttr}="${escapeXmlAttr(v)}"`;
-        }
-      }
-    }
-    const kids = node.childNodes || node.children || [];
-    if (kids.length === 0) {
-      const leafText = canonicalTag === 'style' ? (node.textContent || '') : '';
-      if (!leafText) return `${out}/>`;
-      return `${out}>${escapeXmlText(leafText)}</${canonicalTag}>`;
-    }
-    out += '>';
-    for (let i = 0; i < kids.length; i++) {
-      out += serializeSafeSvgNode(kids[i]);
-    }
-    out += `</${canonicalTag}>`;
-    return out;
-  }
-
-  function readSvgDimensionsFromElement(svgEl) {
-    let w = 0;
-    let h = 0;
-    let viewBox = '';
-    const rawVb = (svgEl && svgEl.getAttribute('viewBox')) || '';
-    if (rawVb) {
-      viewBox = rawVb.trim();
-      const parts = viewBox.split(/[\s,]+/).map(Number);
-      if (parts.length === 4 && parts[2] > 0 && parts[3] > 0) {
-        w = parts[2];
-        h = parts[3];
-      }
-    }
-    const parseLen = (val) => {
-      if (!val) return 0;
-      const m = String(val).trim().match(/^([0-9]+(?:\.[0-9]+)?)(?:px)?$/i);
-      return m ? Number(m[1]) : 0;
-    };
-    const explicitW = parseLen(svgEl && svgEl.getAttribute('width'));
-    const explicitH = parseLen(svgEl && svgEl.getAttribute('height'));
-    if (explicitW > 0) w = explicitW;
-    if (explicitH > 0) h = explicitH;
-    if (w <= 0 || h <= 0) {
-      w = 800;
-      h = 600;
-    }
-    return { width: Math.round(w * 100) / 100, height: Math.round(h * 100) / 100, viewBox };
-  }
-
-  function rasterizeSvgToPng(svgMarkup, scaleMul, baseName) {
-    const svgEl = mountSafeSvgDom(document, svgMarkup);
-    if (!svgEl) return;
-    const dims = readSvgDimensionsFromElement(svgEl);
-    const MAX_DIM = 8192;
-    const MAX_PIXELS = 33554432;
-    let outW = Math.max(1, Math.round(dims.width * scaleMul));
-    let outH = Math.max(1, Math.round(dims.height * scaleMul));
-    if (outW > MAX_DIM || outH > MAX_DIM) {
-      const k = MAX_DIM / Math.max(outW, outH);
-      outW = Math.max(1, Math.floor(outW * k));
-      outH = Math.max(1, Math.floor(outH * k));
-    }
-    if (outW * outH > MAX_PIXELS) {
-      const k = Math.sqrt(MAX_PIXELS / (outW * outH));
-      outW = Math.max(1, Math.floor(outW * k));
-      outH = Math.max(1, Math.floor(outH * k));
-    }
-    const cleanXml = serializeSafeSvgNode(svgEl);
-    if (!cleanXml) return;
-    const blob = new Blob([cleanXml], { type: 'image/svg+xml;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const img = new Image();
-    img.onload = () => {
-      const cv = document.createElement('canvas');
-      cv.width = outW;
-      cv.height = outH;
-      const ctx = cv.getContext('2d');
-      if (ctx) {
-        try {
-          ctx.imageSmoothingEnabled = true;
-          ctx.imageSmoothingQuality = 'high';
-          ctx.drawImage(img, 0, 0, outW, outH);
-          cv.toBlob((pngBlob) => {
-            if (pngBlob) {
-              const stem = (baseName || 'vector').replace(/\.[^.]+$/, '');
-              triggerBlobDownload(pngBlob, `${stem}-${scaleMul}x.png`);
-              showToast(`${tr('savedPng')} (${outW}×${outH})`);
-            }
-          }, 'image/png');
-        } catch {
-          showToast(tr('loadError'));
-        }
-      }
-      URL.revokeObjectURL(url);
-    };
-    img.onerror = () => URL.revokeObjectURL(url);
-    img.src = url;
-  }
+  const mdStageApi = createWorkbenchMdStage({
+    el, tr, copyPlainText, showToast, formatBytes,
+    onOpenExternal: () => postToParent({ type: 'ag-prism-workbench-aux-action', action: 'open-editor', path: state.path }),
+  });
+  const emitState = (st) => postToParent({ type: 'ag-prism-workbench-state', kind: state.kind, canAnnotate: Boolean(st?.canAnnotate), mode: st?.mode || '' });
+  const svgStageApi = createWorkbenchSvgStage({
+    el,
+    tr,
+    copyPlainText,
+    showToast,
+    formatBytes,
+    triggerBlobDownload,
+    mountSafeSvgDom,
+    readSvgDimensionsFromElement,
+    serializeSafeSvgNode,
+    onStateChange: emitState,
+  });
+  const dataStageApi = createWorkbenchDataStage({ el, tr, copyPlainText, formatBytes });
 
   // ── Engine 2 & 5: Pan-Zoom Vector / Bitmap / Mermaid Stage ───────────────
   function mountPanZoomStage({ isVector, svgMarkup, imgUrl, rawSource }) {
-    let viewMode = 'canvas';
-    let backdrop = 'checker';
-    let scale = 1;
-    let panX = 0;
-    let panY = 0;
-    let natW = 800;
-    let natH = 600;
-    let viewBoxStr = '';
-
-    toolsEl.replaceChildren();
-    stageEl.replaceChildren();
-
-    const viewport = el('div', 'wb-panzoom-viewport');
-    viewport.setAttribute('data-backdrop', backdrop);
-    const layer = el('div', 'wb-panzoom-layer');
-    viewport.appendChild(layer);
-
-    const sourcePane = el('pre', 'wb-source-pane');
-    sourcePane.hidden = true;
-    sourcePane.textContent = rawSource || svgMarkup || '';
-
-    stageEl.appendChild(viewport);
-    stageEl.appendChild(sourcePane);
-
-    const zoomReadout = el('span', 'wb-mono-readout', '100%');
-    const applyTransform = () => {
-      layer.style.transform = `translate3d(${panX.toFixed(2)}px, ${panY.toFixed(2)}px, 0) scale(${scale.toFixed(4)})`;
-      zoomReadout.textContent = `${Math.round(scale * 100)}%`;
-    };
-
-    const fitToViewport = () => {
-      const vw = viewport.clientWidth || 640;
-      const vh = viewport.clientHeight || 420;
-      if (natW <= 0 || natH <= 0) return;
-      const pad = 32;
-      const fitS = Math.min((vw - pad) / natW, (vh - pad) / natH, 4);
-      scale = Math.max(0.1, Math.min(16, Number.isFinite(fitS) && fitS > 0 ? fitS : 1));
-      panX = (vw - natW * scale) * 0.5;
-      panY = (vh - natH * scale) * 0.5;
-      applyTransform();
-    };
-
-    const setZoomOneToOne = () => {
-      const vw = viewport.clientWidth || 640;
-      const vh = viewport.clientHeight || 420;
-      scale = 1;
-      panX = (vw - natW) * 0.5;
-      panY = (vh - natH) * 0.5;
-      applyTransform();
-    };
-
-    const zoomAroundPoint = (nextScaleRaw, cx, cy) => {
-      const nextS = Math.max(0.1, Math.min(16, nextScaleRaw));
-      const ratio = nextS / scale;
-      panX = cx - (cx - panX) * ratio;
-      panY = cy - (cy - panY) * ratio;
-      scale = nextS;
-      applyTransform();
-    };
-
     if (isVector) {
-      const svgEl = mountSafeSvgDom(document, svgMarkup);
-      if (!svgEl) {
-        stageEl.replaceChildren(el('div', 'wb-empty', state.kind === 'mermaid' ? tr('waitingMermaid') : tr('emptyData')));
-        return () => {};
-      }
-      const dims = readSvgDimensionsFromElement(svgEl);
-      natW = dims.width;
-      natH = dims.height;
-      viewBoxStr = dims.viewBox;
-      svgEl.style.width = `${natW}px`;
-      svgEl.style.height = `${natH}px`;
-      layer.replaceChildren(svgEl);
-      setMetaPills([
-        `${natW}×${natH}`,
-        viewBoxStr ? `viewBox ${viewBoxStr}` : '',
-        state.meta?.size ? formatBytes(state.meta.size) : '',
-      ]);
-    } else {
-      const img = new Image();
-      img.crossOrigin = 'anonymous';
-      img.alt = state.name || 'image';
-      img.draggable = false;
-      img.onload = () => {
-        natW = img.naturalWidth || 800;
-        natH = img.naturalHeight || 600;
-        setMetaPills([`${natW}×${natH}`, state.meta?.size ? formatBytes(state.meta.size) : '']);
-        fitToViewport();
-      };
-      img.onerror = () => {
-        stageEl.replaceChildren(el('div', 'wb-empty', tr('loadError')));
-      };
-      img.src = imgUrl;
-      layer.appendChild(img);
+      return svgStageApi.mountSvgStage({ svgMarkup, rawSource, state, toolsEl, stageEl, setMetaPills });
     }
-
-    // Build top toolbar controls
-    if (isVector) {
-      const sandboxBadge = el('span', 'wb-sandbox-badge', tr('sandboxIsolated'));
-      sandboxBadge.setAttribute('data-testid', 'wb-sandbox-badge');
-      sandboxBadge.title = tr('sandboxIsolated');
-      toolsEl.appendChild(sandboxBadge);
-    }
-    if (isVector && (rawSource || svgMarkup)) {
-      const modeSeg = el('div', 'wb-seg');
-      const btnCanvas = el('button', 'wb-seg-btn', tr('viewCanvas'));
-      const btnSrc = el('button', 'wb-seg-btn', tr('viewSource'));
-      btnCanvas.type = btnSrc.type = 'button';
-      const syncModeUi = () => {
-        btnCanvas.setAttribute('data-active', viewMode === 'canvas' ? '1' : '0');
-        btnSrc.setAttribute('data-active', viewMode === 'source' ? '1' : '0');
-        viewport.hidden = viewMode !== 'canvas';
-        sourcePane.hidden = viewMode !== 'source';
-      };
-      btnCanvas.onclick = () => { viewMode = 'canvas'; syncModeUi(); };
-      btnSrc.onclick = () => { viewMode = 'source'; syncModeUi(); };
-      syncModeUi();
-      modeSeg.append(btnCanvas, btnSrc);
-      toolsEl.appendChild(modeSeg);
-    }
-
-    const bgSeg = el('div', 'wb-seg');
-    const bgChoices = isVector
-      ? [
-          ['checker', 'bgChecker'],
-          ['checker-light', 'bgCheckerLight'],
-          ['checker-dark', 'bgCheckerDark'],
-          ['dark', 'bgDark'],
-          ['light', 'bgLight'],
-        ]
-      : [
-          ['checker', 'bgChecker'],
-          ['dark', 'bgDark'],
-          ['light', 'bgLight'],
-        ];
-    for (const [id, k] of bgChoices) {
-      const b = el('button', 'wb-seg-btn', tr(k));
-      b.type = 'button';
-      b.setAttribute('data-bg-id', id);
-      if (id === backdrop) b.setAttribute('data-active', '1');
-      b.onclick = () => {
-        backdrop = id;
-        viewport.setAttribute('data-backdrop', id);
-        for (const ch of bgSeg.children) ch.setAttribute('data-active', ch === b ? '1' : '0');
-      };
-      bgSeg.appendChild(b);
-    }
-    toolsEl.appendChild(bgSeg);
-
-    const btnOut = el('button', 'wb-btn', '−');
-    const btnIn = el('button', 'wb-btn', '+');
-    const btnFit = el('button', 'wb-btn', tr('fitWin'));
-    const btn100 = el('button', 'wb-btn', tr('zoom100'));
-    btnOut.type = btnIn.type = btnFit.type = btn100.type = 'button';
-    btnOut.onclick = () => zoomAroundPoint(scale / 1.25, (viewport.clientWidth || 400) * 0.5, (viewport.clientHeight || 300) * 0.5);
-    btnIn.onclick = () => zoomAroundPoint(scale * 1.25, (viewport.clientWidth || 400) * 0.5, (viewport.clientHeight || 300) * 0.5);
-    btnFit.onclick = fitToViewport;
-    btn100.onclick = setZoomOneToOne;
-    toolsEl.append(btnOut, zoomReadout, btnIn, btnFit, btn100);
-
-    if (isVector) {
-      for (const mul of [1, 2, 4]) {
-        const expBtn = el('button', 'wb-btn', `${mul}x PNG`);
-        expBtn.type = 'button';
-        expBtn.onclick = () => rasterizeSvgToPng(svgMarkup, mul, state.name || 'diagram');
-        toolsEl.appendChild(expBtn);
-      }
-      const cpBtn = el('button', 'wb-btn', tr('copySvg'));
-      cpBtn.type = 'button';
-      cpBtn.onclick = () => void copyPlainText(rawSource || svgMarkup);
-      toolsEl.appendChild(cpBtn);
-    }
-
-    const onWheel = (ev) => {
-      ev.preventDefault();
-      const rect = viewport.getBoundingClientRect();
-      const cx = ev.clientX - rect.left;
-      const cy = ev.clientY - rect.top;
-      const factor = ev.deltaY < 0 ? 1.14 : 1 / 1.14;
-      zoomAroundPoint(scale * factor, cx, cy);
-    };
-    viewport.addEventListener('wheel', onWheel, { passive: false });
-
-    let dragging = false;
-    let lastX = 0;
-    let lastY = 0;
-    const onDown = (ev) => {
-      if (ev.button !== 0 && ev.button !== 1) return;
-      dragging = true;
-      lastX = ev.clientX;
-      lastY = ev.clientY;
-      viewport.setPointerCapture?.(ev.pointerId);
-    };
-    const onMove = (ev) => {
-      if (!dragging) return;
-      panX += ev.clientX - lastX;
-      panY += ev.clientY - lastY;
-      lastX = ev.clientX;
-      lastY = ev.clientY;
-      applyTransform();
-    };
-    const onUp = (ev) => {
-      if (!dragging) return;
-      dragging = false;
-      viewport.releasePointerCapture?.(ev.pointerId);
-    };
-    viewport.addEventListener('pointerdown', onDown);
-    viewport.addEventListener('pointermove', onMove);
-    viewport.addEventListener('pointerup', onUp);
-    viewport.addEventListener('pointercancel', onUp);
-
-    let fitRafId = requestAnimationFrame(() => {
-      fitRafId = 0;
-      fitToViewport();
-    });
-    return () => {
-      if (fitRafId) {
-        cancelAnimationFrame(fitRafId);
-        fitRafId = 0;
-      }
-      viewport.removeEventListener('wheel', onWheel);
-      viewport.removeEventListener('pointerdown', onDown);
-      viewport.removeEventListener('pointermove', onMove);
-      viewport.removeEventListener('pointerup', onUp);
-      viewport.removeEventListener('pointercancel', onUp);
-    };
+    return dataStageApi.mountImageStage({ imgUrl, state, toolsEl, stageEl, setMetaPills });
   }
 
   // ── Engine 1: Video & Audio Streaming Stage (Frame Step, A-B, PNG, WebAudio Waveform) ─
@@ -2040,16 +889,9 @@ function bootPrismWorkbench(INIT_STATE, I18N_TABLE) {
           })
           .catch(() => {});
       }
-      let waveInitRaf = requestAnimationFrame(() => {
-        waveInitRaf = 0;
-        drawWaveformOnce();
-      });
+      requestAnimationFrame(drawWaveformOnce);
       state._abortWaveDecode = () => {
         waveAborted = true;
-        if (waveInitRaf) {
-          cancelAnimationFrame(waveInitRaf);
-          waveInitRaf = 0;
-        }
         try { waveAbortCtl?.abort(); } catch {}
       };
     }
@@ -2075,7 +917,7 @@ function bootPrismWorkbench(INIT_STATE, I18N_TABLE) {
   }
 
   // ── Engine 3: HTML Responsive Sandbox & PDF Native Stream ─────────────────
-  // Strictly verify target is real PDF (.pdf ext or application/pdf); never allow explicit kind=pdf to bypass sandbox for HTML/SVG
+  // Strictly verify target is a genuine PDF (.pdf extension or application/pdf MIME); never let explicit kind=pdf bypass sandbox for HTML/SVG
   function isVerifiedPdfResource() {
     const cleanPath = String(state.path || '').split(/[?#]/)[0].trim().toLowerCase();
     if (/\.(?:html?|xhtml|svg)$/i.test(cleanPath)) return false;
@@ -2087,17 +929,19 @@ function bootPrismWorkbench(INIT_STATE, I18N_TABLE) {
   function injectSrcdocCspMeta(rawHtml) {
     const html = String(rawHtml ?? '');
     const metaTag = '<meta http-equiv="Content-Security-Policy" content="connect-src \'none\'; form-action \'none\'">';
+    const bridgeTag = '<script>(function(){if(window.__agPrismSandboxBridge)return;window.__agPrismSandboxBridge=1;var post=function(m){try{window.parent&&window.parent!==window&&window.parent.postMessage(m,"*")}catch(_){}};var origErr=console.error;console.error=function(){try{var msg=Array.prototype.slice.call(arguments).map(function(a){return typeof a==="string"?a:JSON.stringify(a)}).join(" ");post({type:"ag-prism-sandbox-console",level:"error",message:msg.slice(0,500)})}catch(_){}return origErr.apply(console,arguments)};window.addEventListener("error",function(e){post({type:"ag-prism-sandbox-console",level:"error",message:String((e&&e.message)||"Uncaught error").slice(0,500)})});window.addEventListener("unhandledrejection",function(e){var r=e&&e.reason;post({type:"ag-prism-sandbox-console",level:"error",message:String((r&&r.message)||r||"Unhandled rejection").slice(0,500)})});window.addEventListener("pointerdown",function(e){if(e&&e.button!==2)post({type:"ag-prism-sandbox-dismiss"})},true);window.addEventListener("keydown",function(e){if(e&&e.key==="Escape")post({type:"ag-prism-sandbox-dismiss"})},true);window.addEventListener("contextmenu",function(e){if(!e||e.shiftKey)return;e.preventDefault();var sel="";try{sel=String((window.getSelection&&window.getSelection().toString())||"").trim()}catch(_){}var a=e.target&&e.target.closest?e.target.closest("a[href]"):null;var href=a&&a.getAttribute?String(a.getAttribute("href")||a.href||"").trim():"";post({type:"ag-prism-sandbox-contextmenu",clientX:e.clientX,clientY:e.clientY,selectedText:sel,linkHref:href})});})();</scr' + 'ipt>';
+    const headPayload = `${metaTag}${bridgeTag}`;
     const doctypeMatch = /^\s*<!doctype\b[^>]*>/i.exec(html);
     if (doctypeMatch) {
       const idx = doctypeMatch.index + doctypeMatch[0].length;
-      return `${html.slice(0, idx)}${metaTag}${html.slice(idx)}`;
+      return `${html.slice(0, idx)}${headPayload}${html.slice(idx)}`;
     }
     const htmlOpenMatch = /^\s*<html\b[^>]*>/i.exec(html);
     if (htmlOpenMatch) {
       const idx = htmlOpenMatch.index + htmlOpenMatch[0].length;
-      return `${html.slice(0, idx)}${metaTag}${html.slice(idx)}`;
+      return `${html.slice(0, idx)}${headPayload}${html.slice(idx)}`;
     }
-    return `${metaTag}${html}`;
+    return `${headPayload}${html}`;
   }
 
   function mountHtmlOrPdfStage(isPdf) {
@@ -2107,8 +951,7 @@ function bootPrismWorkbench(INIT_STATE, I18N_TABLE) {
     if (isPdf && isVerifiedPdfResource()) {
       const frame = el('iframe', 'wb-pdf-frame');
       frame.src = buildApiUrl('/stream');
-      const btnReload = el('button', 'wb-btn', tr('reloadBtn'));
-      btnReload.type = 'button';
+      const btnReload = mkWbIconBtn(['M21 12a9 9 0 1 1-3-6.7', 'M21 3v6h-6'], tr('reloadBtn'));
       btnReload.onclick = () => {
         frame.src = buildApiUrl('/stream', { _t: Date.now() });
       };
@@ -2121,10 +964,12 @@ function bootPrismWorkbench(INIT_STATE, I18N_TABLE) {
     let vpMode = 'desktop';
     let layoutMode = 'preview';
     let sandboxUrl = '';
+    const consoleErrors = [];
 
     const shell = el('div', 'wb-sandbox-shell');
     const previewPane = el('div', 'wb-sandbox-preview-pane');
     const frameWrap = el('div', 'wb-sandbox-frame-wrap');
+    frameWrap.setAttribute('data-vp', vpMode);
     const frame = el('iframe', 'wb-sandbox-frame');
     frame.setAttribute('sandbox', 'allow-scripts');
     frame.setAttribute('referrerpolicy', 'no-referrer');
@@ -2135,53 +980,84 @@ function bootPrismWorkbench(INIT_STATE, I18N_TABLE) {
     srcPane.hidden = true;
     srcPane.textContent = state.textBuffer || '';
 
-    shell.append(previewPane, srcPane);
+    const errPop = el('div', 'wb-err-pop');
+    errPop.hidden = true;
+    shell.append(previewPane, srcPane, errPop);
     stageEl.appendChild(shell);
 
-    const sandboxBadge = el('span', 'wb-sandbox-badge', tr('sandboxIsolated'));
-    sandboxBadge.setAttribute('data-testid', 'wb-sandbox-badge');
-    sandboxBadge.title = tr('sandboxIsolated');
-
-    const vpSeg = el('div', 'wb-seg');
+    const vpIcons = {
+      desktop: ['M3 5h18v12H3z', 'M8 21h8', 'M12 17v4'],
+      tablet: ['M5 3h14v18H5z', 'M12 18h.01'],
+      mobile: ['M7 2h10v20H7z', 'M12 18h.01'],
+    };
+    const vpBtns = [];
     for (const [id, k, wCss] of [['desktop', 'vpDesktop', '100%'], ['tablet', 'vpTablet', '768px'], ['mobile', 'vpMobile', '390px']]) {
-      const b = el('button', 'wb-seg-btn', tr(k));
-      b.type = 'button';
+      const b = mkWbIconBtn(vpIcons[id], tr(k));
       b.setAttribute('data-vp', id);
       if (id === vpMode) b.setAttribute('data-active', '1');
       b.onclick = () => {
         vpMode = id;
+        frameWrap.setAttribute('data-vp', id);
         frameWrap.style.width = wCss;
-        for (const ch of vpSeg.children) ch.setAttribute('data-active', ch === b ? '1' : '0');
+        for (const ch of vpBtns) ch.setAttribute('data-active', ch === b ? '1' : '0');
       };
-      vpSeg.appendChild(b);
+      vpBtns.push(b);
     }
 
+    const errBadge = el('button', 'wb-err-badge');
+    errBadge.type = 'button';
+    errBadge.hidden = true;
+    errBadge.title = tr('consoleErrors');
+    const renderErrPop = () => {
+      errPop.replaceChildren();
+      const hdr = el('div', 'wb-top-left');
+      hdr.style.justifyContent = 'space-between';
+      hdr.appendChild(el('span', 'wb-ext-tag', `${tr('consoleErrors')} (${consoleErrors.length})`));
+      const clr = el('button', 'wb-btn', tr('clearErrors'));
+      clr.type = 'button';
+      clr.onclick = () => { consoleErrors.length = 0; errBadge.hidden = true; errPop.hidden = true; renderErrPop(); };
+      hdr.appendChild(clr);
+      errPop.appendChild(hdr);
+      for (const msg of consoleErrors) errPop.appendChild(el('div', 'wb-err-row', msg));
+    };
+    const syncErrBadge = () => {
+      if (!consoleErrors.length) { errBadge.hidden = true; errPop.hidden = true; return; }
+      errBadge.hidden = false;
+      errBadge.textContent = `● ${consoleErrors.length}`;
+      renderErrPop();
+    };
+    errBadge.onclick = (ev) => { ev?.stopPropagation?.(); errPop.hidden = !errPop.hidden; };
+
     const modeSeg = el('div', 'wb-seg');
+    const setLayout = async (id) => {
+      layoutMode = id || (layoutMode === 'source' ? 'preview' : 'source');
+      for (const ch of modeSeg.children) ch.setAttribute('data-active', ch.getAttribute('data-mode-id') === layoutMode ? '1' : '0');
+      const showCanvas = layoutMode !== 'source';
+      previewPane.hidden = !showCanvas;
+      srcPane.hidden = layoutMode === 'preview';
+      emitState({ canAnnotate: showCanvas, mode: layoutMode });
+      if (layoutMode !== 'preview' && !state.textBuffer && state.path) {
+        try {
+          const m = await fetch(buildApiUrl('/meta', { headBytes: 262144, offset: 0 })).then((r) => r.json());
+          if (m && typeof m.textSlice === 'string') {
+            state.textBuffer = m.textSlice;
+            srcPane.textContent = state.textBuffer;
+          }
+        } catch {}
+      }
+    };
     for (const [id, k] of [['preview', 'viewPreview'], ['split', 'viewSplit'], ['source', 'viewSource']]) {
       const b = el('button', 'wb-seg-btn', tr(k));
       b.type = 'button';
+      b.setAttribute('data-mode-id', id);
       if (id === layoutMode) b.setAttribute('data-active', '1');
-      b.onclick = async () => {
-        layoutMode = id;
-        for (const ch of modeSeg.children) ch.setAttribute('data-active', ch === b ? '1' : '0');
-        previewPane.hidden = id === 'source';
-        srcPane.hidden = id === 'preview';
-        if (id !== 'preview' && !state.textBuffer && state.path) {
-          try {
-            const m = await fetch(buildApiUrl('/meta', { headBytes: 262144, offset: 0 })).then((r) => r.json());
-            if (m && typeof m.textSlice === 'string') {
-              state.textBuffer = m.textSlice;
-              srcPane.textContent = state.textBuffer;
-            }
-          } catch {}
-        }
-      };
+      b.onclick = () => void setLayout(id);
       modeSeg.appendChild(b);
     }
 
-    const btnReload = el('button', 'wb-btn', tr('reloadBtn'));
-    btnReload.type = 'button';
-    btnReload.onclick = () => {
+    const reloadSandbox = () => {
+      consoleErrors.length = 0;
+      syncErrBadge();
       if (sandboxUrl) {
         const sep = sandboxUrl.includes('?') ? '&' : '?';
         frame.src = `${sandboxUrl}${sep}_t=${Date.now()}`;
@@ -2189,8 +1065,59 @@ function bootPrismWorkbench(INIT_STATE, I18N_TABLE) {
         frame.srcdoc = injectSrcdocCspMeta(state.rawContent);
       }
     };
+    const btnReload = mkWbIconBtn(['M21 12a9 9 0 1 1-3-6.7', 'M21 3v6h-6'], tr('reloadBtn'));
+    btnReload.onclick = reloadSandbox;
 
-    toolsEl.append(sandboxBadge, vpSeg, modeSeg, btnReload);
+    toolsEl.append(modeSeg, ...vpBtns, errBadge, btnReload);
+
+    const onSandboxMsg = (ev) => {
+      if (!ev || ev.source !== frame.contentWindow || !ev.data || typeof ev.data !== 'object') return;
+      if (ev.data.type === 'ag-prism-sandbox-dismiss') {
+        postToParent({ type: 'ag-prism-workbench-dismiss' });
+      } else if (ev.data.type === 'ag-prism-sandbox-console') {
+        const msg = String(ev.data.message || '').trim();
+        if (msg) {
+          if (consoleErrors.length >= 50) consoleErrors.shift();
+          consoleErrors.push(msg);
+          syncErrBadge();
+        }
+      } else if (ev.data.type === 'ag-prism-sandbox-contextmenu') {
+        const rawX = Number(ev.data.clientX);
+        const rawY = Number(ev.data.clientY);
+        if (!Number.isFinite(rawX) || !Number.isFinite(rawY)) return;
+        const fr = frame.getBoundingClientRect ? frame.getBoundingClientRect() : { left: 0, top: 0, width: 4096, height: 4096 };
+        const cx = Math.max(0, Math.min(rawX, fr.width || 4096));
+        const cy = Math.max(0, Math.min(rawY, fr.height || 4096));
+        const wx = Math.round((fr.left || 0) + cx);
+        const wy = Math.round((fr.top || 0) + cy);
+        const sel = String(ev.data.selectedText || '').trim().slice(0, 8000);
+        const rawHref = String(ev.data.linkHref || '').trim().slice(0, 4096);
+        let linkHref = '';
+        if (/^https?:\/\//i.test(rawHref)) {
+          try {
+            const parsedUrl = new URL(rawHref);
+            if (parsedUrl.protocol === 'http:' || parsedUrl.protocol === 'https:') linkHref = parsedUrl.href;
+          } catch {}
+        }
+        postToParent({
+          type: 'ag-prism-workbench-contextmenu',
+          path: state.path,
+          title: state.name || state.path,
+          clientX: wx,
+          clientY: wy,
+          workbenchKind: state.kind,
+          isCanvasMode: layoutMode !== 'source',
+          canAnnotate: layoutMode !== 'source',
+          contextKind: linkHref ? 'link' : (sel ? 'preview' : 'canvas'),
+          href: linkHref,
+          selectedText: sel,
+          isSourceMode: layoutMode === 'source',
+        });
+      }
+    };
+    const onDocClick = (ev) => { if (!errPop.hidden && !errPop.contains?.(ev?.target) && !errBadge.contains?.(ev?.target)) errPop.hidden = true; };
+    window.addEventListener?.('message', onSandboxMsg);
+    document.addEventListener?.('click', onDocClick);
 
     if (state.rawContent && !state.path) {
       frame.srcdoc = injectSrcdocCspMeta(state.rawContent);
@@ -2220,7 +1147,14 @@ function bootPrismWorkbench(INIT_STATE, I18N_TABLE) {
           showSandboxFail();
         });
     }
-    return () => {};
+    const cleanup = () => {
+      window.removeEventListener?.('message', onSandboxMsg);
+      document.removeEventListener?.('click', onDocClick);
+    };
+    cleanup.setMode = (next) => void setLayout(next);
+    cleanup.reload = reloadSandbox;
+    cleanup.getState = () => ({ mode: layoutMode, canAnnotate: layoutMode !== 'source', rawText: state.textBuffer || state.rawContent || '' });
+    return cleanup;
   }
 
   // ── Engine 4a: Data Table Stage (CSV / TSV / JSONL) ───────────────────────
@@ -2419,9 +1353,7 @@ function bootPrismWorkbench(INIT_STATE, I18N_TABLE) {
 
     const familyName = `PrismPreviewFont_${Date.now()}`;
     const defaultSpecimen =
-      normalizeLang(state.lang) === 'vi' && typeof EXTRA_VI === 'object' && EXTRA_VI.fontSpecimen
-        ? EXTRA_VI.fontSpecimen
-        : 'The quick brown fox jumps over the lazy dog · 0123456789 != === => <= ->';
+      'Tiếng Việt chuẩn đẹp · The quick brown fox jumps over the lazy dog · 0123456789 != === => <= ->';
     let ligaOn = true;
 
     const input = el('input', 'wb-input');
@@ -2450,7 +1382,6 @@ function bootPrismWorkbench(INIT_STATE, I18N_TABLE) {
     }
 
     const glyphCard = el('div', 'wb-font-row');
-    glyphCard.appendChild(el('span', 'wb-font-size-tag', normalizeLang(state.lang) === 'vi' && typeof EXTRA_VI === 'object' ? EXTRA_VI.asciiSymbols : 'ASCII & Symbols'));
     const grid = el('div', 'wb-glyph-grid');
     const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789!@#$%^&*()_+-=[]{};:\'",.<>/?\\|~`';
     for (const ch of chars) {
@@ -2576,10 +1507,10 @@ function bootPrismWorkbench(INIT_STATE, I18N_TABLE) {
     }
 
     applyThemeAttrs();
-    const displayTitle = state.name || (state.path ? state.path.split(/[\\/]/).pop() : '') || (state.kind === 'mermaid' ? (normalizeLang(state.lang) === 'vi' && typeof EXTRA_VI === 'object' ? EXTRA_VI.mermaidDiagram : 'Mermaid Diagram') : (normalizeLang(state.lang) === 'vi' && typeof EXTRA_VI === 'object' ? EXTRA_VI.workbenchTitle : 'Workbench'));
+    const displayTitle = state.name || (state.path ? state.path.split(/[\\/]/).pop() : '') || (state.kind === 'mermaid' ? 'Mermaid Diagram' : 'Workbench');
     titleEl.textContent = displayTitle;
     titleEl.title = state.path || displayTitle;
-    if (typeof document !== 'undefined') document.title = `${displayTitle} · Prism Omni`;
+    if (typeof document !== 'undefined') document.title = displayTitle;
 
     // Fetch /meta when path is given and not pure in-memory payload
     if (state.path && !state.rawContent) {
@@ -2596,7 +1527,7 @@ function bootPrismWorkbench(INIT_STATE, I18N_TABLE) {
         if (meta.name && !state.name) {
           state.name = meta.name;
           titleEl.textContent = meta.name;
-          if (typeof document !== 'undefined') document.title = `${meta.name} · Prism Omni`;
+          if (typeof document !== 'undefined') document.title = meta.name;
         }
         if (state.kind === 'auto' || !state.kind) {
           state.kind = detectWorkbenchKind(state.path, meta.mime || '');
@@ -2622,8 +1553,6 @@ function bootPrismWorkbench(INIT_STATE, I18N_TABLE) {
       state.kind = state.rawContent.includes('<svg') ? 'mermaid' : detectWorkbenchKind(state.path, state.meta?.mime || '');
       if (state.kind === 'pdf') state.kind = 'text';
     }
-
-    badgeEl.textContent = String(state.kind || 'FILE').toUpperCase();
 
     if (state.kind === 'video') {
       state.cleanupFn = mountMediaStage(false);
@@ -2660,10 +1589,36 @@ function bootPrismWorkbench(INIT_STATE, I18N_TABLE) {
       state.cleanupFn = mountTableStage();
     } else if (state.kind === 'font') {
       state.cleanupFn = mountFontStage();
+    } else if (state.kind === 'markdown' || state.kind === 'data') {
+      const mountSeq = loadSeq;
+      const rawTxt = state.rawContent || state.textBuffer || '';
+      const dotIdx = String(state.path || state.name || '').lastIndexOf('.');
+      const ext = dotIdx >= 0 ? String(state.path || state.name || '').slice(dotIdx).toLowerCase() : '';
+      const loadMoreFn = async (btnMore) => {
+        if (!state.truncated || loadSeq !== mountSeq) return;
+        btnMore.disabled = true;
+        try {
+          const nextMeta = await fetch(buildApiUrl('/meta', { headBytes: 262144, offset: state.nextOffset })).then((r) => r.json());
+          if (loadSeq !== mountSeq) return;
+          if (nextMeta && typeof nextMeta.textSlice === 'string') {
+            state.textBuffer += nextMeta.textSlice;
+            state.truncated = Boolean(nextMeta.truncated);
+            state.nextOffset = Number(nextMeta.nextOffset || 0);
+            void mountCurrentResource();
+          }
+        } catch {} finally {
+          if (loadSeq === mountSeq) btnMore.disabled = false;
+        }
+      };
+      state.cleanupFn = state.kind === 'markdown'
+        ? mdStageApi.mountMarkdownStage({ rawText: rawTxt, state, toolsEl, stageEl, setMetaPills, loadMoreFn })
+        : dataStageApi.mountDataStage({ rawText: rawTxt, ext, state, toolsEl, stageEl, setMetaPills, loadMoreFn });
     } else {
       state.cleanupFn = mountPlainTextStage();
     }
 
+    const stNow = state.cleanupFn?.getState?.() || null;
+    const canAnnotate = stNow ? Boolean(stNow.canAnnotate) : (state.kind === 'html' || state.kind === 'svg' || state.kind === 'image');
     try {
       if (window.parent && window.parent !== window) {
         let targetOrigin = '*';
@@ -2682,7 +1637,7 @@ function bootPrismWorkbench(INIT_STATE, I18N_TABLE) {
             }
           }
         } catch {}
-        window.parent.postMessage({ type: 'ag-prism-workbench-ready', kind: state.kind }, targetOrigin);
+        window.parent.postMessage({ type: 'ag-prism-workbench-ready', kind: state.kind, canAnnotate }, targetOrigin);
       }
     } catch {}
   }
@@ -2690,6 +1645,8 @@ function bootPrismWorkbench(INIT_STATE, I18N_TABLE) {
   // Live theme / language / payload hot-sync via postMessage (strictly parent-frame only)
   window.addEventListener('message', (ev) => {
     if (!ev || (typeof window.parent !== 'undefined' && ev.source !== window.parent)) return;
+    const expectedOrigin = resolveParentOrigin();
+    if (expectedOrigin && ev.origin !== expectedOrigin) return;
     const d = ev.data;
     if (!d || typeof d !== 'object') return;
 
@@ -2724,6 +1681,14 @@ function bootPrismWorkbench(INIT_STATE, I18N_TABLE) {
       return;
     }
 
+    if (d.type === 'ag-prism-workbench-command') {
+      if (d.action === 'toggle-source') state.cleanupFn?.setMode?.();
+      else if (d.action === 'toggle-toc') state.cleanupFn?.toggleToc?.();
+      else if (d.action === 'toggle-width') state.cleanupFn?.toggleWidth?.();
+      else if (d.action === 'reload') state.cleanupFn?.reload?.();
+      return;
+    }
+
     if (d.type === 'ag-prism-workbench-sync') {
       let needRemount = false;
       const prevLang = state.lang;
@@ -2734,6 +1699,20 @@ function bootPrismWorkbench(INIT_STATE, I18N_TABLE) {
       if (d.corners) state.corners = d.corners;
       if (d.lang) state.lang = d.lang;
       if (d.title) state.name = d.title;
+      if (typeof d.floatingComposerInset === 'number') {
+        htmlEl.style.setProperty('--ag-floating-composer-inset', `${Math.max(0, Math.round(d.floatingComposerInset))}px`);
+      }
+      if (d.cssVariables && typeof d.cssVariables === 'object') {
+        const cv = d.cssVariables;
+        for (const [k, v] of Object.entries(cv)) {
+          if (typeof k === 'string' && k.startsWith('--')) htmlEl.style.setProperty(k, String(v));
+        }
+        if (cv['--ag-cs-tonal-0']) htmlEl.style.setProperty('--wb-bg', String(cv['--ag-cs-tonal-0']));
+        if (cv['--ag-cs-tonal-1']) htmlEl.style.setProperty('--wb-surface', String(cv['--ag-cs-tonal-1']));
+        if (cv['--ag-cs-tonal-2']) htmlEl.style.setProperty('--wb-panel', String(cv['--ag-cs-tonal-2']));
+        if (cv['--ag-cs-tonal-3']) htmlEl.style.setProperty('--wb-elevated', String(cv['--ag-cs-tonal-3']));
+        if (cv['--font-sans']) htmlEl.style.setProperty('--wb-font-sans', String(cv['--font-sans']));
+      }
 
       if (d.kind && d.kind !== state.kind) {
         state.kind = d.kind;
@@ -2776,6 +1755,53 @@ function bootPrismWorkbench(INIT_STATE, I18N_TABLE) {
     }
   });
 
+  window.addEventListener('contextmenu', (ev) => {
+    if (!ev || ev.shiftKey || ev.defaultPrevented || !window.parent || window.parent === window) return;
+    const t = ev.target && ev.target.nodeType === 1 ? ev.target : ev.target?.parentElement;
+    if (!t) return;
+    const linkEl = t.closest?.('a[href]');
+    const codeEl = !linkEl ? t.closest?.('pre code, pre, .wb-md-code-wrap') : null;
+    const href = linkEl ? String(linkEl.getAttribute('href') || '').trim() : '';
+    let codeText = '', codeLang = '';
+    if (codeEl) {
+      const ce = codeEl.classList?.contains?.('wb-md-code-wrap') ? codeEl.querySelector('code') || codeEl : codeEl;
+      codeText = String(ce?.textContent || '');
+      codeLang = String(codeEl.querySelector?.('.wb-md-code-lang')?.textContent || '').trim().toLowerCase();
+    }
+    let selectedText = '';
+    try { selectedText = String(window.getSelection?.()?.toString?.() || '').trim(); } catch {}
+    const stageState = state.cleanupFn?.getState?.() || null;
+    const isCanvasMode = stageState ? Boolean(stageState.canAnnotate) : (state.kind === 'html' || state.kind === 'svg' || state.kind === 'image');
+    const contextKind = href ? 'link' : codeText ? 'code-block' : (state.kind === 'image' && isCanvasMode) ? 'image' : 'preview';
+    ev.preventDefault();
+    postToParent({
+      type: 'ag-prism-workbench-contextmenu',
+      path: state.path,
+      title: state.name || state.path,
+      clientX: ev.clientX,
+      clientY: ev.clientY,
+      workbenchKind: state.kind,
+      isCanvasMode,
+      canAnnotate: isCanvasMode,
+      contextKind,
+      selectedText,
+      codeText,
+      codeLang,
+      href,
+      markdownText: stageState?.rawText || state.rawContent || state.textBuffer || '',
+      isSourceMode: stageState?.mode === 'source',
+      canToggleWidth: Boolean(stageState?.canToggleWidth),
+      widthMode: stageState?.widthMode || 'centered',
+    });
+  });
+
+  window.addEventListener?.('pointerdown', (ev) => {
+    if (ev && ev.button !== 2) postToParent({ type: 'ag-prism-workbench-dismiss' });
+  }, true);
+  window.addEventListener?.('keydown', (ev) => {
+    if (ev && ev.key === 'Escape') postToParent({ type: 'ag-prism-workbench-dismiss' });
+  }, true);
+
   void mountCurrentResource();
 }
 
@@ -2798,11 +1824,9 @@ export function renderWorkbenchHtml(ctx = {}) {
   const corners = ['sharp', 'balanced', 'soft'].includes(rawCorners) ? rawCorners : 'balanced';
   const rawLang = String(ctx.lang || ctx.language || 'vi').trim();
   const rawLangLow = rawLang.toLowerCase().replace(/_/g, '-');
-  const lang =
-    rawLangLow === 'vi' || rawLangLow.startsWith('vi-') || rawLangLow === 'vietnamese' || rawLangLow === 'tieng viet' || rawLangLow === 'tieng-viet' || rawLangLow === 'tiếng việt'
-      ? 'vi'
-      : 'en';
-  const fileName = String(ctx.name ?? ctx.fileName ?? (extractFileName(filePath) || (resolvedKind === 'mermaid' ? (lang === 'vi' ? WORKBENCH_EXTRA_VI.mermaidDiagram : 'Mermaid Diagram') : (lang === 'vi' ? WORKBENCH_EXTRA_VI.workbenchTitle : 'Workbench'))));
+  const embed = ctx.embed === 'aux' ? 'aux' : '';
+  const lang = !rawLang || /^vi(?:$|-)|^vietnamese|^tiếng việt|^tieng viet|^tieng-viet/.test(rawLangLow) ? 'vi' : 'en';
+  const fileName = String(ctx.name ?? ctx.fileName ?? (extractFileName(filePath) || (resolvedKind === 'mermaid' ? 'Mermaid Diagram' : 'Workbench')));
 
   const explicitKind = rawKind && rawKind !== 'auto' && SUPPORTED_KINDS.has(rawKind) ? rawKind : '';
   const initKind = explicitKind
@@ -2825,6 +1849,7 @@ export function renderWorkbenchHtml(ctx = {}) {
     accent: ctx.accent || ctx.accentTone ? accent : '',
     corners: ctx.corners || ctx.cornerStyle ? corners : '',
     lang: ctx.lang || ctx.language ? lang : '',
+    embed,
     rawContent: typeof ctx.rawContent === 'string' ? ctx.rawContent : '',
     sandboxUrl: typeof ctx.sandboxUrl === 'string' ? ctx.sandboxUrl : '',
     meta: ctx.meta && typeof ctx.meta === 'object' ? ctx.meta : null,
@@ -2836,24 +1861,27 @@ export function renderWorkbenchHtml(ctx = {}) {
     parseDelimitedTable.toString().replace(/^export\s+/, ''),
     parseJsonLinesTable.toString().replace(/^export\s+/, ''),
     formatTimecodeMs.toString().replace(/^export\s+/, ''),
-    `const EXTRA_VI = ${serializeSafeJson(WORKBENCH_EXTRA_VI)};`,
+    createWorkbenchSvgTools.toString().replace(/^export\s+/, ''),
+    createWorkbenchMdStage.toString().replace(/^export\s+/, ''),
+    createWorkbenchSvgStage.toString().replace(/^export\s+/, ''),
+    createWorkbenchDataStage.toString().replace(/^export\s+/, ''),
     bootPrismWorkbench.toString(),
     `bootPrismWorkbench(${serializeSafeJson(initPayload)}, ${serializeSafeJson(WORKBENCH_I18N)});`,
   ].join('\n');
 
+  const embedAttr = embed ? ` data-wb-embed="${escapeHtml(embed)}"` : '';
   return `<!DOCTYPE html>
-<html lang="${escapeHtml(lang)}" data-wb-theme="${escapeHtml(theme)}" data-wb-palette="${escapeHtml(palette)}" data-wb-light-preset="${escapeHtml(lightPreset)}" data-wb-accent="${escapeHtml(accent)}" data-wb-corners="${escapeHtml(corners)}">
+<html lang="${escapeHtml(lang)}" data-wb-theme="${escapeHtml(theme)}" data-wb-palette="${escapeHtml(palette)}" data-wb-light-preset="${escapeHtml(lightPreset)}" data-wb-accent="${escapeHtml(accent)}" data-wb-corners="${escapeHtml(corners)}"${embedAttr}>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>${escapeHtml(fileName)} · Prism Omni</title>
+<title>${escapeHtml(fileName)}</title>
 <style id="ag-prism-workbench-css">${WORKBENCH_CSS}</style>
 </head>
 <body>
 <div id="wb-app">
   <header id="wb-topbar">
     <div class="wb-top-left">
-      <span id="wb-kind-badge" class="wb-badge">${escapeHtml(resolvedKind.toUpperCase())}</span>
       <span id="wb-title" class="wb-filename" title="${escapeHtml(filePath || fileName)}">${escapeHtml(fileName)}</span>
       <div id="wb-meta-pills" class="wb-top-left"></div>
     </div>

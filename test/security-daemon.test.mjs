@@ -1576,7 +1576,7 @@ test('security-daemon 24: RetrieveUserQuotaSummary({ forceRefresh: true }) enfor
   assert.equal(afterCooldown.action, 'forward');
   assert.equal(afterCooldown.body.forceRefresh, true);
 
-  // 2) PrismDaemon._invokeRendererLsRpc E2E mandatory throttling
+  // 2) Risk #0 eradication: PrismDaemon._invokeRendererLsRpc & AntigravityClient reject RetrieveUserQuotaSummary with 0 host RPCs
   let daemonClock = 100_000;
   const workDir = makeTempDir('prism-quota-guard-');
   const daemon = new PrismDaemon({
@@ -1589,77 +1589,42 @@ test('security-daemon 24: RetrieveUserQuotaSummary({ forceRefresh: true }) enfor
     {
       session: {
         evaluate: async (expr) => {
-          const m = /const body = (.*?);/.exec(String(expr || '')) || /body:\s*JSON\.stringify\((.*?)\)/.exec(String(expr || ''));
-          let parsed = {};
-          if (m) {
-            try { parsed = JSON.parse(m[1]); } catch {}
-          } else {
-            parsed = { forceRefresh: /"forceRefresh"\s*:\s*true/.test(String(expr || '')) };
-          }
-          sentBodies.push(parsed);
-          return {
-            ok: true,
-            data: {
-              response: {
-                groups: [{ displayName: 'Gemini', buckets: [{ bucketId: 'gemini-5h', remainingFraction: 0.9 }] }],
-              },
-              seq: sentBodies.length,
-            },
-          };
+          sentBodies.push(String(expr || ''));
+          return { ok: true, data: { userStatus: { email: 'guard@test.dev' } } };
         },
       },
     },
   ];
   try {
-    const r1 = await daemon._invokeRendererLsRpc('RetrieveUserQuotaSummary', { forceRefresh: true });
-    assert.equal(sentBodies.length, 1);
-    assert.equal(sentBodies[0].forceRefresh, true);
-    assert.ok(r1);
-
-    // Rapid refresh after 30s -> reuses cache, 0 new RPCs
-    daemonClock += 30_000;
-    const r2 = await daemon._invokeRendererLsRpc('RetrieveUserQuotaSummary', { forceRefresh: true });
-    assert.equal(sentBodies.length, 1, 'Repeated forceRefresh within 60s must reuse cached result without hitting host RPC');
-    assert.deepEqual(r2, r1);
-
-    // Allowed again after 61s
-    daemonClock += 31_000;
-    const r3 = await daemon._invokeRendererLsRpc('RetrieveUserQuotaSummary', { forceRefresh: true });
-    assert.equal(sentBodies.length, 2);
-    assert.equal(sentBodies[1].forceRefresh, true);
-    assert.ok(r3);
+    await assert.rejects(
+      () => daemon._invokeRendererLsRpc('RetrieveUserQuotaSummary', { forceRefresh: true }),
+      (err) => /RetrieveUserQuotaSummary_removed/.test(err.message) && err.nonTransport === true
+    );
+    assert.equal(sentBodies.length, 0, 'Risk #0: removed RetrieveUserQuotaSummary must fail closed without touching host RPC');
   } finally {
     fs.rmSync(workDir, { recursive: true, force: true });
   }
 
-  // 3) AntigravityClient.call proxy layer also enforces >= 60s throttle
-  let clientClock = 200_000;
+  // 3) AntigravityClient fails closed on RetrieveUserQuotaSummary and rejects direct HTTP without rendererRpc
   const clientCalls = [];
   const client = new AntigravityClient({
-    now: () => clientClock,
+    now: () => 200_000,
     rendererRpc: async (method, body) => {
       clientCalls.push({ method, body });
-      return { plan: 'pro', seq: clientCalls.length };
+      return { userStatus: { email: 'client@test.dev' } };
     },
   });
   client.server = { port: 0, csrf: '', pid: 0, mode: 'renderer-proxy' };
-  client.discoveredAt = clientClock;
+  client.discoveredAt = 200_000;
 
-  const c1 = await client.call('RetrieveUserQuotaSummary', { forceRefresh: true });
-  assert.equal(clientCalls.length, 1);
-  assert.equal(clientCalls[0].body.forceRefresh, true);
-  assert.equal(c1.seq, 1);
+  await assert.rejects(
+    () => client.call('RetrieveUserQuotaSummary', { forceRefresh: true }),
+    /RetrieveUserQuotaSummary_removed/
+  );
+  assert.equal(clientCalls.length, 0, 'AntigravityClient must block RetrieveUserQuotaSummary before rendererRpc');
 
-  clientClock += 20_000;
-  const c2 = await client.call('RetrieveUserQuotaSummary', { forceRefresh: true });
-  assert.equal(clientCalls.length, 1, 'AntigravityClient must throttle repeated forceRefresh within 60s');
-  assert.equal(c2.seq, 1);
-
-  clientClock += 45_000;
-  const c3 = await client.call('RetrieveUserQuotaSummary', { forceRefresh: true });
-  assert.equal(clientCalls.length, 2);
-  assert.equal(clientCalls[1].body.forceRefresh, true);
-  assert.equal(c3.seq, 2);
+  const noProxyClient = new AntigravityClient({});
+  await assert.rejects(() => noProxyClient.discover(true), /No local detection credentials/i);
 });
 
 test('security-daemon 25: app_storage.json pending runInBackground marker recovers on PrismDaemon.start() and rejects symlink markers', async () => {
@@ -1797,57 +1762,39 @@ test('security-daemon 27: build-common, install-plugin.cjs and copyUpdatedRuntim
   }
 });
 
-test('Renderer quota cooldown follows the account and canonical scope across windows and retries', async () => {
+test('Renderer quota scope tracks account per window, passes passiveQuotaOnly, and rejects removed RetrieveUserQuotaSummary', async () => {
   let now = 100_000;
-  const daemon = new PrismDaemon({ quotaCooldownNow: () => now });
+  let passiveQuotaFlag = false;
+  const daemon = new PrismDaemon({
+    quotaCooldownNow: () => now,
+    getCdp: () => ({ readConfig: () => ({ telemetryPassiveQuotaOnly: passiveQuotaFlag }) }),
+  });
   const tel = daemon.telemetrySubsystem;
-  const sends = [];
+  tel._getCdp = () => ({ readConfig: () => ({ telemetryPassiveQuotaOnly: passiveQuotaFlag }) });
+  const seenPassive = [];
   function windowEntry(pageId, detectedScopeKey, email) {
-    return { pageId, detectedScopeKey, session: { evaluate: async expr => {
-      if (expr.includes('"method":"GetUserStatus"')) return { ok: true, data: { userStatus: { email } } };
-      sends.push(/"forceRefresh":true/.test(expr));
-      return { ok: true, data: { groups: [{ displayName: 'Gemini', buckets: [{ bucketId: 'gemini-5h', remainingFraction: 0.9 }] }] } };
+    return { pageId, detectedScopeKey, session: { evaluate: async (expr) => {
+      assert.equal(expr.includes('"method":"RetrieveUserQuotaSummary"'), false, 'must never emit RetrieveUserQuotaSummary');
+      seenPassive.push(/"passiveQuotaOnly":true/.test(expr));
+      return { ok: true, data: { userStatus: { email } } };
     } } };
   }
-  const quota = 'RetrieveUserQuotaSummary';
-  for (const [id, scope, email, calls] of [
-    ['1', 'ssh:HOST', 'a@example.test', 1], ['2', 'ssh:host', 'a@example.test', 1],
-    ['2', 'ssh:host', 'b@example.test', 2], ['3', 'ssh:other', 'b@example.test', 3],
-  ]) {
-    const entry = windowEntry(id, scope, email);
-    const route = { preferredEntry: entry, strictEntry: true };
-    await tel.invokeRendererLsRpc('GetUserStatus', {}, route);
-    const res = await tel.invokeRendererLsRpc(quota, { forceRefresh: true }, route);
-    assert.equal(sends.length, calls);
-    if (id === '2' && calls === 1) assert.equal(res.fetchedAt, 100_000);
-    now += 1000;
-  }
-  assert.deepEqual(sends, [true, true, true]);
-  const sameAccount = windowEntry('4', 'ssh:other', 'b@example.test');
-  const route = { preferredEntry: sameAccount, strictEntry: true };
-  const proxy = new AntigravityClient({
-    quotaGuard: tel._quotaForceRefreshGuard,
-    rendererRpc: (method, body) => tel.invokeRendererLsRpc(method, body, route),
-  });
-  proxy.discover = async () => ({ mode: 'renderer-proxy' });
-  const prepared = tel._quotaForceRefreshGuard.prepare.bind(tel._quotaForceRefreshGuard);
-  let reservations = 0;
-  tel._quotaForceRefreshGuard.prepare = (...args) => { reservations++; return prepared(...args); };
-  try {
-    await proxy.call('GetUserStatus');
-    now += 60_000;
-    await proxy.call(quota, { forceRefresh: true });
-    assert.equal(reservations, 1);
-    assert.equal(sends.pop(), true);
-  } finally { proxy.dispose(); }
-  const client = new AntigravityClient({ rendererRpc: async (_method, body) => {
-    sends.push(body.forceRefresh);
-    if (sends.length === 4) throw new Error('lost renderer');
-    return { groups: [] };
-  } });
-  client.discover = async () => ({ mode: 'renderer-proxy' });
-  try { await client.call(quota, { forceRefresh: true }); } finally { client.dispose(); }
-  assert.deepEqual(sends.slice(3), [true, undefined]);
+  const e1 = windowEntry('1', 'ssh:HOST', 'a@example.test');
+  const e2 = windowEntry('2', 'ssh:host', 'b@example.test');
+  await tel.invokeRendererLsRpc('GetUserStatus', {}, { preferredEntry: e1, strictEntry: true });
+  assert.ok(e1.quotaAccountHash && e1.quotaAccountHash.length >= 16, 'e1 must record hashed account identity');
+  assert.equal(seenPassive[0], false);
+
+  passiveQuotaFlag = true;
+  await tel.invokeRendererLsRpc('GetUserStatus', {}, { preferredEntry: e2, strictEntry: true });
+  assert.ok(e2.quotaAccountHash && e2.quotaAccountHash !== e1.quotaAccountHash, 'e2 must isolate distinct account hash');
+  assert.equal(seenPassive[1], true, 'GetUserStatus must forward telemetryPassiveQuotaOnly: true');
+
+  await assert.rejects(
+    () => tel.invokeRendererLsRpc('RetrieveUserQuotaSummary', { forceRefresh: true }, { preferredEntry: e1, strictEntry: true }),
+    /RetrieveUserQuotaSummary_removed/
+  );
+  assert.equal(seenPassive.length, 2, 'Blocked RetrieveUserQuotaSummary must not invoke session.evaluate');
 });
 
 test('Audit #3, #4 & #21 regressions: inject.js Ch6 off + sidebarHostVerified/mascot-stage guards, handleUsageBinding telemetry-off gate & channelOrchestrator projectPartitions', async () => {

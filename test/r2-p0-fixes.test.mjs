@@ -18,6 +18,12 @@ import { readSafeInlineDiff } from '../sidecars/daemon/main.mjs';
 const require = createRequire(import.meta.url);
 const ROOT = path.resolve(import.meta.dirname, '..');
 const hostBridge = require(path.join(ROOT, 'vendor', 'periodic-picker', 'host-bridge.js'));
+require(path.join(ROOT, 'vendor', 'inline-diff', 'inline-diff-ls-bridge.js'));
+require(path.join(ROOT, 'vendor', 'inline-diff', 'inline-diff-annotations.js'));
+const inlineDiffI18nMod = require(path.join(ROOT, 'vendor', 'inline-diff', 'inline-diff-i18n.js'));
+require(path.join(ROOT, 'vendor', 'inline-diff', 'inline-diff-styles.js'));
+require(path.join(ROOT, 'vendor', 'inline-diff', 'inline-diff-syntax.js'));
+require(path.join(ROOT, 'vendor', 'inline-diff', 'inline-diff-renderer.js'));
 const inlineDiffClientMod = require(path.join(ROOT, 'vendor', 'inline-diff', 'inline-diff-client.js'));
 const stubMod = require(path.join(ROOT, 'vendor', 'periodic-picker', 'periodic-picker-stub.js'));
 const { tokenizeJs } = require(path.join(ROOT, 'src', 'compiler', 'js-tokenizer.cjs'));
@@ -218,17 +224,17 @@ test('P0 Bug B (Filter & RPC): .gemini code/doc subtrees are allowed while all c
 
 test('P0 Bug B (Client UI): inline-diff-client renders explicit vi + en privacy hint on blocked_sensitive with 0 CJK leaks & 0 innerHTML', async () => {
   const clientSrc = fs.readFileSync(path.join(ROOT, 'vendor', 'inline-diff', 'inline-diff-client.js'), 'utf8');
+  const i18nSrc = fs.readFileSync(path.join(ROOT, 'vendor', 'inline-diff', 'inline-diff-i18n.js'), 'utf8');
   assert.equal(clientSrc.includes('innerHTML'), false, 'inline-diff-client.js must contain 0 innerHTML');
+  assert.equal(i18nSrc.includes('innerHTML'), false, 'inline-diff-i18n.js must contain 0 innerHTML');
 
-  // Verify vi + en completeness & 0 CJK for inlineDiffSensitive
-  const m = /inlineDiffSensitive\s*:\s*\{([\s\S]*?)\},/.exec(clientSrc);
-  assert.ok(m, 'inlineDiffSensitive must be declared in DIFF_FALLBACK');
-  const block = m[1];
+  // Verify vi + en completeness & 0 CJK for sensitive notice in modular inline-diff-i18n.js
   const CJK_RE = /[\u3400-\u9FFF\uF900-\uFAFF]/;
   for (const loc of ['vi', 'en']) {
-    const lm = new RegExp(`['"]?${loc}['"]?\\s*:\\s*(['"])((?:\\\\.|(?!\\1)[^\\\\])+)\\1`).exec(block);
-    assert.ok(lm && lm[2].length > 8, `inlineDiffSensitive[${loc}] missing or empty`);
-    assert.equal(CJK_RE.test(lm[2]), false, `inlineDiffSensitive[${loc}] must contain 0 CJK chars: ${lm[2]}`);
+    const val = inlineDiffI18nMod?.DICT?.[loc]?.sensitive;
+    assert.ok(typeof val === 'string' && val.length > 8, `inline-diff-i18n DICT.${loc}.sensitive missing or empty`);
+    assert.equal(CJK_RE.test(val), false, `inline-diff-i18n DICT.${loc}.sensitive must contain 0 CJK chars: ${val}`);
+    assert.notEqual(val, inlineDiffI18nMod?.DICT?.[loc]?.noPreview, `${loc} sensitive notice must differ from generic noPreview`);
   }
 
   // Runtime DOM test: blocked_sensitive RPC response renders explicit Vietnamese privacy notice instead of generic noPreview
@@ -319,8 +325,8 @@ test('P0 Bug B (Client UI): inline-diff-client renders explicit vi + en privacy 
   assert.ok(emptyMsg, 'Expected .ag-cs-inline-diff-empty notice');
   assert.equal(
     emptyMsg.textContent,
-    'Được bảo vệ bởi quy tắc riêng tư; đã bỏ qua xem trước trực tiếp (nhấp phải để xem ở thanh bên).',
-    'blocked_sensitive must render explicit privacy-protection message'
+    inlineDiffI18nMod.DICT.vi.sensitive,
+    'blocked_sensitive must render explicit localized privacy-protection message'
   );
   client.destroy();
 });

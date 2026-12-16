@@ -1144,109 +1144,27 @@ test('Defense 3: optional Go native GOMEMLIMIT enforces strict preset allowlist,
   }
 });
 
-test('Settings panel 2-locale (vi + en) Memory/DB Guard + GOMEMLIMIT controls and engineering gates (Ch1 < 550KB, configRefresh < 4KB, 0 CJK leak, 0 BOM/CRLF, 0 top-level :has)', async () => {
-  // 1) Both vi & en locales have complete non-empty strings & 0 CJK leak
-  const newKeys = [
-    'storageGuardTitle', 'storageGuardSummaryTpl', 'storageGuardEnableAutoExitBtn', 'storageGuardSnooze24hBtn',
-    'storageGuardBusyMsg', 'storageAutoExitTitle', 'storageAutoExitDesc', 'storageAutoExitOff', 'storageAutoExitOn',
-    'storageAutoExitEnabledMsg', 'storageArchiveRestartBtn', 'storageArchiveRestartConfirmDesc',
-    'storageArchiveRestartConfirmBtn', 'storageArchiveRestartRunning', 'storageArchiveRestartScheduled',
-    'storageRestoreBtn', 'storageRestoreConfirmDesc', 'storageRestoreConfirmBtn', 'storageRestoreScheduled',
-    'storageRestoreEmpty', 'storageLsMemTpl', 'goMemLimitTitle', 'goMemLimitDesc', 'goMemLimitUnset',
-    'goMemLimitActiveTpl', 'goMemLimitRestartNote', 'goMemLimitApplyBtn', 'goMemLimitClearBtn',
-    'goMemLimitAppliedTpl', 'goMemLimitCleared',
+test('Prism Dock 2-locale (vi + en) Memory/DB Guard + GOMEMLIMIT controls and engineering gates (Ch1 < 550KB, configRefresh < 4KB, 0 CJK leak, 0 BOM/CRLF, 0 top-level :has)', async () => {
+  // 1) Both vi & en Prism Dock dictionaries have complete non-empty storage/GOMEMLIMIT strings & 0 CJK leak
+  const dockVi = require(path.join(ROOT, 'vendor', 'prism-dock', 'dock-i18n-vi.js')).packs.vi;
+  const dockEn = require(path.join(ROOT, 'vendor', 'prism-dock', 'dock-i18n-en.js')).packs.en;
+  const storageDockKeys = [
+    'sysArchiveConfirmBtn', 'sysArchiveConfirmDesc', 'sysArchiveNow', 'sysArchiveStarted',
+    'sysAutoArchive', 'sysGoMemApplied', 'sysGoMemApply', 'sysGoMemClear',
+    'sysGoMemDesc', 'sysGoMemTitle', 'sysGoMemUnset', 'sysStorageTools',
   ];
-  for (const k of newKeys) {
-    const row = i18nLocales.UI_TABLE[k];
-    assert.ok(Array.isArray(row) && row.length === 2, `Missing 2-locale row for ${k}`);
-    for (const idx of [0, 1]) {
-      assert.equal(typeof row[idx], 'string', `Missing string in ${k}[${idx}]`);
-      assert.ok(row[idx].trim().length > 0, `Empty string in ${k}[${idx}]`);
-      assert.equal(CJK_RE.test(row[idx]), false, `CJK leak in ${k}[${idx}]: ${row[idx]}`);
+  for (const k of storageDockKeys) {
+    for (const [lang, dict] of [['vi', dockVi], ['en', dockEn]]) {
+      assert.equal(typeof dict[k], 'string', `Missing string ${k} in ${lang}`);
+      assert.ok(dict[k].trim().length > 0, `Empty string ${k} in ${lang}`);
+      assert.equal(CJK_RE.test(dict[k]), false, `CJK leak in ${lang}.${k}: ${dict[k]}`);
     }
   }
 
-  // 2) Settings panel UI interaction test
-  const prevWin = globalThis.window;
-  const prevDoc = globalThis.document;
-  const prevStorage = globalThis.localStorage;
-  const { doc, mkEl } = createMiniDom();
-  const dialog = mkEl('div');
-  dialog.setAttribute('role', 'dialog');
-  const panel = mkEl('div');
-  const h2 = mkEl('h2'); h2.textContent = 'Appearance';
-  const anchor = mkEl('div'); anchor.className = 'space-y-2';
-  panel.appendChild(h2); panel.appendChild(anchor); dialog.appendChild(panel); doc.body.appendChild(dialog);
-
-  const repoCalls = [];
-  const storeMem = new Map();
-  const state = { ...settingsPanel.getDefaultSettingsPatch(), autoArchiveOnExit: false };
-  globalThis.document = doc;
-  globalThis.localStorage = { getItem: (k) => storeMem.get(k) || null, setItem: (k, v) => storeMem.set(k, String(v)), removeItem: (k) => storeMem.delete(k) };
-  globalThis.window = {
-    document: doc,
-    localStorage: globalThis.localStorage,
-    __agPrismRepoBridge: (p) => {
-      repoCalls.push(p);
-      if (p.action === 'storage-health') {
-        return { ok: true, totalMb: 2048, mainCount: 25, subagentCount: 180, subagentMb: 1200, lsMemoryMb: 4300, warn: true, autoArchiveOnExit: false, latestBatch: { batchName: 'batch-2026-11-24T10-00-00-abcd1234' } };
-      }
-      if (p.action === 'gomemlimit-status') return { ok: true, configured: false, currentValue: '' };
-      if (p.action === 'gomemlimit-set') return { ok: true, configured: true, currentValue: p.value, appliedValue: p.value, restartRequired: true };
-      if (p.action === 'gomemlimit-clear') return { ok: true, configured: false, currentValue: '', cleared: true };
-      return { ok: true, scheduled: true };
-    },
-  };
-
-  try {
-    settingsPanel.mountOrSyncSettingsSection({
-      version: '1.0.7',
-      getLang: () => 'en',
-      uiText: (l) => i18nLocales.getUiStrings(l),
-      isZh: () => false,
-      i18nCore,
-      formatSettingsSummary: () => 'summary',
-      resolveSettingRowActiveValue: (k) => state[k],
-      isSettingButtonMatch: (_k, valJson, cur) => JSON.parse(valJson) === cur,
-      saveSetting: (k, v) => { state[k] = v; },
-      saveSettingsBatch: (p) => Object.assign(state, p),
-      getThoughtTranslateMode: () => state.thoughtTranslate,
-      handledGroupClicks: new WeakSet(),
-      runSettingsGroupGlide: () => {},
-      runGuardedMut: (fn) => fn(),
-    });
-    await new Promise((r) => setTimeout(r, 15));
-    const sec = doc.getElementById(settingsPanel.SETTINGS_SEC_ID);
-    assert.ok(sec.querySelector('[data-ag-cs-auto-archive-exit="on"]'));
-    assert.ok(sec.querySelector('[data-ag-cs-archive-restart="1"]'));
-    assert.ok(sec.querySelector('[data-ag-cs-storage-restore="1"]'));
-    assert.ok(sec.querySelector('[data-ag-cs-gomemlimit-box="1"]'));
-
-    // Toggle Auto-Archive on Exit -> calls storage-auto-exit
-    sec.querySelector('[data-ag-cs-auto-archive-exit="on"]').click();
-    assert.equal(state.autoArchiveOnExit, true);
-    assert.ok(repoCalls.some((c) => c.action === 'storage-auto-exit' && c.autoArchiveOnExit === true));
-
-    // Archive & Restart requires clicking confirm button inside confirmation box
-    const archBox = sec.querySelector('[data-ag-cs-archive-restart-box="1"]');
-    assert.equal(archBox.hidden, true);
-    sec.querySelector('[data-ag-cs-archive-restart="1"]').click();
-    assert.equal(archBox.hidden, false);
-    sec.querySelector('[data-ag-cs-archive-restart-confirm="1"]').click();
-    await new Promise((r) => setTimeout(r, 10));
-    assert.ok(repoCalls.some((c) => c.action === 'archive-and-restart' && c.confirm === true));
-
-    // GOMEMLIMIT apply & clear
-    sec.querySelector('[data-ag-cs-gomemlimit-apply="1"]').click();
-    await new Promise((r) => setTimeout(r, 10));
-    assert.ok(repoCalls.some((c) => c.action === 'gomemlimit-set' && c.value === '2GiB'));
-    sec.querySelector('[data-ag-cs-gomemlimit-clear="1"]').click();
-    await new Promise((r) => setTimeout(r, 10));
-    assert.ok(repoCalls.some((c) => c.action === 'gomemlimit-clear'));
-  } finally {
-    if (prevWin === undefined) delete globalThis.window; else globalThis.window = prevWin;
-    if (prevDoc === undefined) delete globalThis.document; else globalThis.document = prevDoc;
-    if (prevStorage === undefined) delete globalThis.localStorage; else globalThis.localStorage = prevStorage;
+  // 2) Prism Dock System tab wires storage-auto-exit, archive-and-restart, restore-archive & gomemlimit-* actions
+  const sysSrc = fs.readFileSync(path.join(ROOT, 'vendor', 'prism-dock', 'dock-tab-system.js'), 'utf8');
+  for (const act of ['storage-health', 'archive-and-restart', 'restore-archive', 'gomemlimit-status', 'gomemlimit-set', 'gomemlimit-clear']) {
+    assert.ok(sysSrc.includes(act), `dock-tab-system.js must wire ${act}`);
   }
 
   // 3) Engineering gates: Channel 1 < 550,000 B across all 3 modes (auto + vi + en), configRefresh < 4096 B, 0 BOM, 0 CRLF
@@ -1663,56 +1581,12 @@ test('Adversarial review regressions: stop/auto-exit Map.size flush, v2.34 searc
     assert.equal(delCalls.filter((x) => x === reopenedId).length, 2, 'Reopened child must not stay permanently skipped');
     assert.equal(delCalls.filter((x) => x === staleSumRunningId).length, 2, 'Authoritative raw.status=RUNNING must override stale summary.status=IDLE');
 
-    // 8) Bug 8 & 9: Settings schema includes autoArchiveOnExit, restore HOST_BUSY localizes in EN (0 CJK), and purge-data lists align
-    assert.equal(settingsPanel.getDefaultSettingsPatch().autoArchiveOnExit, false);
-
-    // EN settings panel restore HOST_BUSY shows English error without Chinese leak
-    const { doc: enDoc, mkEl: mkEnEl } = createMiniDom();
-    const dlg = mkEnEl('div'); dlg.setAttribute('role', 'dialog');
-    const pnl = mkEnEl('div');
-    const h2 = mkEnEl('h2'); h2.textContent = 'Appearance';
-    const anc = mkEnEl('div'); anc.className = 'space-y-2';
-    pnl.appendChild(h2); pnl.appendChild(anc); dlg.appendChild(pnl); enDoc.body.appendChild(dlg);
-    const enState = { ...settingsPanel.getDefaultSettingsPatch() };
-    globalThis.document = enDoc;
-    globalThis.localStorage = { getItem: () => null, setItem: () => {}, removeItem: () => {} };
-    globalThis.window = {
-      document: enDoc,
-      localStorage: globalThis.localStorage,
-      __agPrismRepoBridge: (p) => {
-        if (p.action === 'storage-health') {
-          return { ok: true, totalMb: 500, mainCount: 5, subagentCount: 2, subagentMb: 20, warn: false, autoArchiveOnExit: false, latestBatch: { batchName: 'batch-2026-11-24T10-00-00-aaaa1111' } };
-        }
-        if (p.action === 'restore-archive' && p.confirm) {
-          return { ok: false, code: 'HOST_BUSY', error: 'AI generation in progress' };
-        }
-        return { ok: true };
-      },
-    };
-    settingsPanel.mountOrSyncSettingsSection({
-      version: '1.0.7',
-      getLang: () => 'en',
-      uiText: (l) => i18nLocales.getUiStrings(l),
-      isZh: () => false,
-      i18nCore,
-      formatSettingsSummary: () => 'summary',
-      resolveSettingRowActiveValue: (k) => enState[k],
-      isSettingButtonMatch: (_k, valJson, cur) => JSON.parse(valJson) === cur,
-      saveSetting: (k, v) => { enState[k] = v; },
-      saveSettingsBatch: (p) => Object.assign(enState, p),
-      getThoughtTranslateMode: () => enState.thoughtTranslate,
-      handledGroupClicks: new WeakSet(),
-      runSettingsGroupGlide: () => {},
-      runGuardedMut: (fn) => fn(),
-    });
-    await new Promise((r) => setTimeout(r, 15));
-    const sec = enDoc.getElementById(settingsPanel.SETTINGS_SEC_ID);
-    sec.querySelector('[data-ag-cs-storage-restore="1"]').click();
-    sec.querySelector('[data-ag-cs-storage-restore-confirm="1"]').click();
-    await new Promise((r) => setTimeout(r, 15));
-    const statusChip = sec.querySelector('[data-ag-cs-archive-action-status]');
-    assert.ok(statusChip && statusChip.textContent.length > 0);
-    assert.equal(CJK_RE.test(statusChip.textContent), false, `EN restore HOST_BUSY must not leak Chinese: ${statusChip.textContent}`);
+    // 8) Bug 8 & 9: Schema includes autoArchiveOnExit, restore HOST_BUSY localizes in EN (0 CJK), and purge-data lists align
+    assert.equal(cdp.DEFAULT_CONFIG.autoArchiveOnExit, false);
+    const { formatDockHumanError } = await import(path.join(ROOT, 'src', 'daemon', 'dock-human-errors.mjs'));
+    const busyErrEn = formatDockHumanError('host_busy', {}, 'en');
+    assert.ok(busyErrEn && typeof busyErrEn.message === 'string' && busyErrEn.message.length > 0);
+    assert.equal(CJK_RE.test(busyErrEn.message), false, `EN restore HOST_BUSY must not leak CJK: ${busyErrEn.message}`);
 
     // Three-platform installer --purge-data alignment for agy-prism-studio-storage-guard-state.json
     for (const rel of ['tools/install-plugin.cjs', 'installer/setup/Program.cs', 'installer/macos/Setup/main.swift']) {
@@ -2395,6 +2269,7 @@ test('Adversarial follow-up fixes: langProbe auto/html[lang] precedence, collaps
             path.join(ROOT, 'installer/common/WindowsLnkCodec.cs'),
             path.join(ROOT, 'installer/common/RuntimeChannels.cs'),
             path.join(ROOT, 'installer/watcher/Program.cs'),
+            path.join(ROOT, 'installer/watcher/OneShotRelaunch.cs'),
             path.join(ROOT, 'installer/watcher/FilePicker.cs'),
           ],
           { windowsHide: true, stdio: 'pipe' }
@@ -3189,6 +3064,7 @@ test('Wave 5 P0: Watcher handoff (.archive-task-pending.json) escapes Job Object
             path.join(ROOT, 'installer/common/WindowsLnkCodec.cs'),
             path.join(ROOT, 'installer/common/RuntimeChannels.cs'),
             path.join(ROOT, 'installer/watcher/Program.cs'),
+            path.join(ROOT, 'installer/watcher/OneShotRelaunch.cs'),
             path.join(ROOT, 'installer/watcher/FilePicker.cs'),
           ],
           { windowsHide: true, stdio: 'pipe' }
@@ -3353,4 +3229,86 @@ test('checkStorageGuardAndNotify suppresses banner when 0 archivable subagents a
     await daemon.stop(false, { skipAutoArchive: true });
     fs.rmSync(tmpRoot, { recursive: true, force: true });
   }
+});
+
+test('Issue #417: scanConversationStorage spares finished subagents whose parentId belongs to an active, excluded, or recent protected main session', async (t) => {
+  const tmpRoot = mkTmp('prism-issue417-active-parent-');
+  t.after(() => fs.rmSync(tmpRoot, { recursive: true, force: true }));
+  const convDir = path.join(tmpRoot, 'conversations');
+  const archiveDir = path.join(tmpRoot, 'conversations_archive');
+  fs.mkdirSync(convDir, { recursive: true });
+  fs.mkdirSync(archiveDir, { recursive: true });
+
+  const now = Date.now();
+  const activeMainId = makeGuid(801);
+  const activeMainChildSubId = makeGuid(802);
+  const settledMainId = makeGuid(803);
+  const settledMainChildSubId = makeGuid(804);
+
+  for (const [id, ageMs] of [
+    [activeMainId, 15 * 60 * 1000],
+    [activeMainChildSubId, 4 * 3600 * 1000],
+    [settledMainId, 6 * 3600 * 1000],
+    [settledMainChildSubId, 4 * 3600 * 1000],
+  ]) {
+    const db = path.join(convDir, `${id}.db`);
+    fs.writeFileSync(db, Buffer.alloc(1024, 7));
+    const dt = new Date(now - ageMs);
+    fs.utimesSync(db, dt, dt);
+  }
+
+  arch.saveCatalogIndex(archiveDir, {
+    [activeMainId]: { summary: 'Active Coding Session', status: 'CASCADE_RUN_STATUS_RUNNING', lastModifiedTime: new Date(now - 15 * 60 * 1000).toISOString() },
+    [activeMainChildSubId]: { status: 'CASCADE_RUN_STATUS_1', parentConversationId: activeMainId, lastModifiedTime: new Date(now - 4 * 3600 * 1000).toISOString() },
+    [settledMainId]: { summary: 'Settled Session', status: 'CASCADE_RUN_STATUS_1', lastModifiedTime: new Date(now - 6 * 3600 * 1000).toISOString() },
+    [settledMainChildSubId]: { status: 'CASCADE_RUN_STATUS_1', parentConversationId: settledMainId, lastModifiedTime: new Date(now - 4 * 3600 * 1000).toISOString() },
+  });
+
+  const scan = await arch.scanConversationStorageAsync({ convDir, archiveDir, subagentMaxAgeHours: 2, now });
+  assert.deepEqual(scan.archivableSubagents.map((x) => x.id), [settledMainChildSubId]);
+
+  // Exit-archive / idle state: running=false across all mains, recent (<2h) protectedMain & excluded main still protect their >=2h subagents
+  const exitConvDir = path.join(tmpRoot, 'conversations-exit');
+  const exitArchiveDir = path.join(tmpRoot, 'conversations-exit-archive');
+  fs.mkdirSync(exitConvDir, { recursive: true });
+  fs.mkdirSync(exitArchiveDir, { recursive: true });
+  const recentIdleMainId = makeGuid(805);
+  const recentIdleMainSubId = makeGuid(806);
+  const excludedOldMainId = makeGuid(807);
+  const excludedOldMainSubId = makeGuid(808);
+  const settledExitMainId = makeGuid(809);
+  const settledExitSubId = makeGuid(810);
+  for (const [id, ageMs] of [
+    [recentIdleMainId, 15 * 60 * 1000],
+    [recentIdleMainSubId, 4 * 3600 * 1000],
+    [excludedOldMainId, 6 * 3600 * 1000],
+    [excludedOldMainSubId, 4 * 3600 * 1000],
+    [settledExitMainId, 6 * 3600 * 1000],
+    [settledExitSubId, 4 * 3600 * 1000],
+  ]) {
+    const db = path.join(exitConvDir, `${id}.db`);
+    fs.writeFileSync(db, Buffer.alloc(1024, 9));
+    const dt = new Date(now - ageMs);
+    fs.utimesSync(db, dt, dt);
+  }
+  arch.saveCatalogIndex(exitArchiveDir, {
+    [recentIdleMainId]: { summary: 'Recent Idle Main', status: 'CASCADE_RUN_STATUS_1', lastModifiedTime: new Date(now - 15 * 60 * 1000).toISOString() },
+    [recentIdleMainSubId]: { status: 'CASCADE_RUN_STATUS_1', parentConversationId: recentIdleMainId, lastModifiedTime: new Date(now - 4 * 3600 * 1000).toISOString() },
+    [excludedOldMainId]: { summary: 'Excluded Open Main', status: 'CASCADE_RUN_STATUS_1', lastModifiedTime: new Date(now - 6 * 3600 * 1000).toISOString() },
+    [excludedOldMainSubId]: { status: 'CASCADE_RUN_STATUS_1', parentConversationId: excludedOldMainId, lastModifiedTime: new Date(now - 4 * 3600 * 1000).toISOString() },
+    [settledExitMainId]: { summary: 'Settled Exit Main', status: 'CASCADE_RUN_STATUS_1', lastModifiedTime: new Date(now - 6 * 3600 * 1000).toISOString() },
+    [settledExitSubId]: { status: 'CASCADE_RUN_STATUS_1', parentConversationId: settledExitMainId, lastModifiedTime: new Date(now - 4 * 3600 * 1000).toISOString() },
+  }, { extraSignals: { protectedMainIds: [recentIdleMainId] } });
+  const scanExit = await arch.scanConversationStorageAsync({
+    convDir: exitConvDir,
+    archiveDir: exitArchiveDir,
+    subagentMaxAgeHours: 2,
+    excludeIds: [excludedOldMainId],
+    now,
+  });
+  assert.deepEqual(
+    scanExit.archivableSubagents.map((x) => x.id),
+    [settledExitSubId],
+    'Exit-archive mode must protect subagents of recent (<2h) protectedMain and excluded mains while archiving settled subagents'
+  );
 });

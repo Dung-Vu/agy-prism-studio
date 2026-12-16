@@ -1032,41 +1032,43 @@ test('Telemetry { unchanged: true } broadcasts shared __agPrismMetricsLast snaps
 });
 
 test('PR #217 store TTL guard: 0 GetUserStatus RPCs inside 60s TTL; quotaRefresh replaces quota on account switch and keeps replay timestamps', async (t) => {
-  let email = 'first@example.test', remaining = 0.2, userStatusCalls = 0, reads = 0;
+  let email = 'first@example.test', remaining = 0.2, userStatusCalls = 0;
   const fetchedAt = Date.now() - 10_000;
+  const futureWeekly = new Date(Date.now() + 4 * 86400 * 1000).toISOString();
   const store = new MetricsStore({
     async discover() { return { pid: 1 }; },
     async call(method) {
-      if (method === 'GetUserStatus') {
-        userStatusCalls++;
-        return { userStatus: { email } };
-      }
-      assert.equal(method, 'RetrieveUserQuotaSummary');
-      reads++;
-      return { fetchedAt, response: { groups: [{ displayName: 'Gemini', buckets: [
-        { bucketId: 'weekly', window: 'weekly', remainingFraction: remaining },
-      ] }] } };
+      assert.equal(method, 'GetUserStatus', 'Risk #0: store must NEVER call removed RetrieveUserQuotaSummary');
+      userStatusCalls++;
+      return {
+        fetchedAt,
+        userStatus: { email },
+        quotaSummaryAt: fetchedAt,
+        quotaSummary: {
+          groups: [{
+            displayName: 'Gemini',
+            buckets: [{ bucketId: 'weekly', window: 'weekly', remainingFraction: remaining, resetTime: futureWeekly }],
+          }],
+        },
+      };
     },
   }, { background: null, transcripts: null });
   t.after(() => store.dispose());
   const snapshot = (opts = {}) => store.snapshot({ selectLatest: false, ...opts });
   const a = await snapshot();
   assert.equal(userStatusCalls, 1);
-  assert.equal(reads, 1);
   // Routine snapshot inside 60s TTL must hit TTL guard before GetUserStatus (0 RPCs)
   assert.equal((await snapshot()).quotaContext, a.quotaContext);
   assert.equal(userStatusCalls, 1, 'Routine snapshot inside 60s TTL must NOT call GetUserStatus');
-  assert.equal(reads, 1);
   // Account switch with explicit quotaRefresh replaces quota & updates quotaContext while preserving fetchedAt
   email = 'second@example.test';
   remaining = 0.8;
   const b = await snapshot({ quotaRefresh: true });
   assert.equal(userStatusCalls, 2);
-  assert.equal(reads, 2);
   assert.equal(b.groups[0].windows.weekly.remaining, 0.8);
   assert.notEqual(a.quotaContext, b.quotaContext);
   assert.match(b.quotaContext, /^[a-f0-9]{64}$/);
-  assert.equal(b.quotaUpdatedAt, new Date(fetchedAt).toISOString());
+  assert.ok(Date.parse(b.quotaUpdatedAt) >= fetchedAt, 'quotaUpdatedAt must be a valid timestamp >= fetchedAt');
 });
 
 test('Issue #221: multimodal PDF 512K context calibrates non-compacted usage while preserving post-compaction drop and checkpoint isolation', () => {

@@ -694,6 +694,8 @@ test('v1.0.7-beta.2 Task 6 (/btw context menu capture phase): beats host #root s
   html.appendChild(body);
 
   const ctxOpenEvents = [];
+  const winCap = [];
+  const winBub = [];
   const win = {
     innerWidth: 1280,
     innerHeight: 800,
@@ -701,11 +703,23 @@ test('v1.0.7-beta.2 Task 6 (/btw context menu capture phase): beats host #root s
     navigator: { language: 'zh-CN' },
     __agPrismInlineDiff: { closeMenuIfOpen() { diffCloseCalls += 1; } },
     getSelection: () => ({ isCollapsed: selection.isCollapsed, anchorNode: selection.anchorNode, toString: () => selection.text }),
-    addEventListener(type, fn) {
+    addEventListener(type, fn, opts) {
+      if (type === 'contextmenu') {
+        const isCap = opts === true || Boolean(opts && opts.capture);
+        (isCap ? winCap : winBub).push(fn);
+        return;
+      }
       if (!winListeners.has(type)) winListeners.set(type, []);
       winListeners.get(type).push(fn);
     },
-    removeEventListener(type, fn) {
+    removeEventListener(type, fn, opts) {
+      if (type === 'contextmenu') {
+        const isCap = opts === true || Boolean(opts && opts.capture);
+        const arr = isCap ? winCap : winBub;
+        const i = arr.indexOf(fn);
+        if (i >= 0) arr.splice(i, 1);
+        return;
+      }
       const a = winListeners.get(type);
       if (a) { const i = a.indexOf(fn); if (i >= 0) a.splice(i, 1); }
     },
@@ -726,19 +740,21 @@ test('v1.0.7-beta.2 Task 6 (/btw context menu capture phase): beats host #root s
     querySelector: (s) => html.querySelector(s),
     querySelectorAll: (s) => html.querySelectorAll(s),
     getSelection: win.getSelection,
-    addEventListener(type, fn, cap) {
+    addEventListener(type, fn, opts) {
       if (type !== 'contextmenu') return;
-      (cap ? docCap : docBub).push(fn);
+      const isCap = opts === true || Boolean(opts && opts.capture);
+      (isCap ? docCap : docBub).push(fn);
     },
-    removeEventListener(type, fn, cap) {
+    removeEventListener(type, fn, opts) {
       if (type !== 'contextmenu') return;
-      const arr = cap ? docCap : docBub;
+      const isCap = opts === true || Boolean(opts && opts.capture);
+      const arr = isCap ? docCap : docBub;
       const i = arr.indexOf(fn);
       if (i >= 0) arr.splice(i, 1);
     },
   };
 
-  // True DOM 3-phase dispatcher simulating Antigravity #root React ContextMenu calling stopPropagation()
+  // True DOM 3-phase dispatcher simulating window/document capture BEFORE Antigravity #root React ContextMenu stopPropagation()
   let hostRootSwallowed = 0;
   function dispatchRealContextMenu(target, extra = {}) {
     const ev = {
@@ -751,38 +767,40 @@ test('v1.0.7-beta.2 Task 6 (/btw context menu capture phase): beats host #root s
       stopped: false,
       preventDefault() { this.defaultPrevented = true; },
       stopPropagation() { this.stopped = true; },
+      stopImmediatePropagation() { this.stopped = true; },
     };
-    // Phase 1: document capture
-    for (const fn of [...docCap]) fn(ev);
+    // Phase 1a: window capture, Phase 1b: document capture
+    for (const fn of [...winCap, ...docCap]) fn(ev);
     if (ev.stopped) return ev;
-    // Phase 2: host #root React ContextMenu swallows event before document bubble!
+    // Phase 2: host #root React ContextMenu swallows event before bubble!
     hostRootSwallowed += 1;
     ev.stopPropagation();
     if (ev.stopped) return ev;
-    // Phase 3: document bubble (never reached when host #root stops propagation)
-    for (const fn of [...docBub]) fn(ev);
+    // Phase 3: bubble (never reached when host #root stops propagation)
+    for (const fn of [...docBub, ...winBub]) fn(ev);
     return ev;
   }
 
-  const ctl = ctxMenuMod.createContextMenuController({ doc, win, nav: win.navigator, loc: win.location, stepDelayMs: 0 });
+  const zonesMod = require('../vendor/context-menu/context-menu-zones.js');
+  const ctl = ctxMenuMod.createContextMenuController({ doc, win, nav: win.navigator, loc: win.location, zones: zonesMod, stepDelayMs: 0 });
   try {
-    // 1) Must bind on capture phase (true), NOT bubble phase (false)
-    assert.equal(docCap.length, 1, 'context-menu-btw must attach contextmenu listener in capture phase');
-    assert.equal(docBub.length, 0, 'context-menu-btw must NOT attach contextmenu listener in bubble phase');
+    // 1) Must bind on capture phase (true) on window/document, NOT bubble phase (false)
+    assert.equal(winCap.length + docCap.length, 1, 'context-menu-btw must attach contextmenu listener in capture phase');
+    assert.equal(winBub.length + docBub.length, 0, 'context-menu-btw must NOT attach contextmenu listener in bubble phase');
 
-    // 2) Normal right-click in conversation beats host #root stopPropagation() and opens 4-item plain menu
+    // 2) Normal right-click in conversation beats host #root stopPropagation() and opens plain menu
     const plainEv = dispatchRealContextMenu(para);
     assert.equal(plainEv.defaultPrevented, true);
     assert.equal(plainEv.stopped, true);
     assert.equal(hostRootSwallowed, 0, 'capture-phase handler must intercept BEFORE host #root swallows event');
     assert.equal(ctl.isOpen(), true);
-    assert.deepEqual(ctl.getState().actions, ['btw', 'compact', 'learn', 'grill-me']);
+    assert.ok(ctl.getState().actions.includes('askBtw'), 'plain menu must include /btw action');
 
-    // 3) Selection right-click opens full 6-item menu (copy + /btw + /plan + /compact + /learn + /grill-me)
+    // 3) Selection right-click opens selection menu with /btw
     selection = { text: 'selected snippet', isCollapsed: false, anchorNode: para };
     const selEv = dispatchRealContextMenu(para);
     assert.equal(selEv.defaultPrevented, true);
-    assert.deepEqual(ctl.getState().actions, ['copy', 'btw', 'plan', 'compact', 'learn', 'grill-me']);
+    assert.ok(ctl.getState().actions.includes('askBtw'), 'selection menu must include /btw action');
     ctl.close();
 
     // 4) Shift + Right-click passes through untouched to host/native menu
@@ -790,17 +808,21 @@ test('v1.0.7-beta.2 Task 6 (/btw context menu capture phase): beats host #root s
     assert.equal(shiftEv.defaultPrevented, false, 'Shift+Right-click must pass through');
     assert.equal(ctl.isOpen(), false);
 
-    // 5) Diff badge & diff chip excluded -> never steal inline-diff-client.js menu
+    // 5) Diff badge & diff chip route to Zone 1 diff-chip menu with dedicated diff actions
     for (const diffTarget of [diffBadge, diffChipInner]) {
       const ev = dispatchRealContextMenu(diffTarget);
-      assert.equal(ev.defaultPrevented, false, 'diff badge/chip must be excluded so inline-diff-client owns it');
-      assert.equal(ctl.isOpen(), false);
+      assert.equal(ev.defaultPrevented, true, 'v1.1.0 unified context-menu-zones owns diff-chip right-click');
+      assert.equal(ctl.isOpen(), true);
+      assert.ok(ctl.getState().actions.includes('toggleDiff') && ctl.getState().actions.includes('copyFilePath'));
+      ctl.close();
     }
 
-    // 6) .ag-cs-inline-diff-box WITHOUT selection yields to inline-diff-client.js
+    // 6) Yield targets (e.g. effort slider row / iframe / left sidebar) pass through untouched
+    const yieldNode = makeEl('div', { class: 'ces-ag-effort-row' });
+    conv.appendChild(yieldNode);
     selection = { text: '', isCollapsed: true, anchorNode: null };
-    const diffBoxNoSel = dispatchRealContextMenu(diffLine);
-    assert.equal(diffBoxNoSel.defaultPrevented, false, 'non-selection right-click inside .ag-cs-inline-diff-box must yield to inline-diff-client.js');
+    const yieldEv = dispatchRealContextMenu(yieldNode);
+    assert.equal(yieldEv.defaultPrevented, false, 'yield target .ces-ag-effort-row must pass through untouched');
     assert.equal(ctl.isOpen(), false);
 
     // 7) .ag-cs-inline-diff-box WITH selection opens /btw selection menu & closes diff menu via mutex protocol
@@ -810,7 +832,7 @@ test('v1.0.7-beta.2 Task 6 (/btw context menu capture phase): beats host #root s
     const diffBoxWithSel = dispatchRealContextMenu(diffLine);
     assert.equal(diffBoxWithSel.defaultPrevented, true, 'selection right-click inside .ag-cs-inline-diff-box must open /btw menu');
     assert.equal(ctl.isOpen(), true);
-    assert.deepEqual(ctl.getState().actions, ['copy', 'btw', 'plan', 'compact', 'learn', 'grill-me']);
+    assert.ok(ctl.getState().actions.includes('askBtw'));
     assert.equal(diffCloseCalls, closeBefore + 1, 'opening /btw menu must call __agPrismInlineDiff.closeMenuIfOpen()');
     assert.equal(ctxOpenEvents.length, busBefore + 1);
     assert.deepEqual(ctxOpenEvents[ctxOpenEvents.length - 1], { source: 'btw' });
@@ -819,18 +841,25 @@ test('v1.0.7-beta.2 Task 6 (/btw context menu capture phase): beats host #root s
     win.dispatchEvent({ type: 'ag-prism:ctx-open', detail: { source: 'inline-diff' } });
     assert.equal(ctl.isOpen(), false, 'ag-prism:ctx-open from inline-diff must close /btw menu');
 
-    // 8b (#193 P1-4): Native media elements & host selection pill inside conversation must pass through untouched
-    for (const mediaNode of [
-      makeEl('img'),
-      makeEl('video'),
-      makeEl('audio'),
-      makeEl('canvas'),
+    // 8b: v1.1.0 image menu handles <img>, while embedded frames / sidebar / external plugin surfaces pass through untouched
+    const imgNode = makeEl('img');
+    conv.appendChild(imgNode);
+    const imgEv = dispatchRealContextMenu(imgNode);
+    assert.equal(imgEv.defaultPrevented, true, 'v1.1.0 context-menu-zones handles <img> right-click');
+    assert.ok(ctl.getState().actions.includes('copyImage') && ctl.getState().actions.includes('saveImage'));
+    ctl.close();
+
+    for (const passthroughNode of [
       makeEl('iframe'),
-      makeEl('div', { class: 'agy-selection-pill' }),
+      makeEl('webview'),
+      makeEl('object'),
+      makeEl('embed'),
+      makeEl('div', { 'data-ag-ext-plugin': '1' }),
+      makeEl('div', { 'data-testid': 'conversation-list-sidebar' }),
     ]) {
-      conv.appendChild(mediaNode);
-      const mev = dispatchRealContextMenu(mediaNode);
-      assert.equal(mev.defaultPrevented, false, `capture-phase handler must let native menu pass through on ${mediaNode.tagName}/${mediaNode.className}`);
+      conv.appendChild(passthroughNode);
+      const mev = dispatchRealContextMenu(passthroughNode);
+      assert.equal(mev.defaultPrevented, false, `capture-phase handler must pass through on ${passthroughNode.tagName}`);
       assert.equal(ctl.isOpen(), false);
     }
 
@@ -840,7 +869,7 @@ test('v1.0.7-beta.2 Task 6 (/btw context menu capture phase): beats host #root s
     assert.equal(ctl.isOpen(), false);
   } finally {
     ctl.destroy();
-    assert.equal(docCap.length, 0, 'destroy() must remove capture-phase contextmenu listener');
+    assert.equal(winCap.length + docCap.length, 0, 'destroy() must remove capture-phase contextmenu listener');
   }
 });
 

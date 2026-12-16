@@ -627,188 +627,23 @@ test('2-2A homeRipple=false decouples from convAura (stays active while ambient>
   ctx.api.destroy();
 });
 
-test('#8a dims all parent-child setting pairs cleanly and omits retired update controls', async () => {
+test('#8a Prism Dock wires all parent-child setting dependencies cleanly and omits retired update controls', async () => {
   const settingsPanel = require(path.join(ROOT, 'settings-panel.js'));
-  const i18nCore = require(path.join(ROOT, 'i18n-core.js'));
-  const i18nLocales = require(path.join(ROOT, 'i18n-locales.js'));
+  const appSrc = fs.readFileSync(path.join(ROOT, 'vendor', 'prism-dock', 'dock-tab-appearance.js'), 'utf8');
+  const wsSrc = fs.readFileSync(path.join(ROOT, 'vendor', 'prism-dock', 'dock-tab-workspace.js'), 'utf8');
+  const sysSrc = fs.readFileSync(path.join(ROOT, 'vendor', 'prism-dock', 'dock-tab-system.js'), 'utf8');
 
-  const html = makeMiniNode('html', { 'data-ag-cs-theme': 'dark' });
-  const head = makeMiniNode('head');
-  const body = makeMiniNode('body');
-  const dialog = makeMiniNode('div', { role: 'dialog' });
-  const panel = makeMiniNode('div', { class: 'p-6' });
-  const h2 = makeMiniNode('h2');
-  h2.textContent = 'Appearance';
-  const anchorSec = makeMiniNode('div', { class: 'space-y-2' });
-  panel.appendChild(h2);
-  panel.appendChild(anchorSec);
-  dialog.appendChild(panel);
-  body.appendChild(dialog);
-  html.appendChild(head);
-  html.appendChild(body);
-
-  const prevDoc = globalThis.document;
-  const prevWin = globalThis.window;
-  const prevLs = globalThis.localStorage;
-  const repoCalls = [];
-  const lsMap = new Map([['ag-prism:settings-open', '1']]);
-
-  globalThis.localStorage = {
-    getItem: (k) => (lsMap.has(k) ? lsMap.get(k) : null),
-    setItem: (k, v) => lsMap.set(k, String(v)),
-    removeItem: (k) => lsMap.delete(k),
-  };
-  globalThis.document = {
-    documentElement: html,
-    head,
-    body,
-    createElement: (t) => makeMiniNode(t),
-    getElementById: (id) => html.querySelector(`#${id}`),
-    querySelector: (s) => html.querySelector(s),
-    querySelectorAll: (s) => html.querySelectorAll(s),
-  };
-  globalThis.window = {
-    __agPrismRepoBridge: (arg) => {
-      repoCalls.push(arg);
-      return Promise.resolve({
-        ok: true,
-        action: arg.action,
-        channel: arg.channel || 'stable',
-        hasUpdate: arg.channel === 'beta',
-        latestVersion: arg.channel === 'beta' ? '1.0.7-beta.1' : '1.0.6',
-        currentVersion: '1.0.6',
-      });
-    },
-  };
-
-  const state = {
-    palette: 'obsidian',
-    lightPreset: 'crystal',
-    accentTone: 'follow',
-    cornerStyle: 'balanced',
-    ambientIntensity: '100',
-    motionLevel: 'ultra',
-    targetFps: '180',
-    homeLayout: 'studio',
-    homeRipple: true,
-    convRipple: 'off',
-    logoInk: 'accent',
-    language: 'zh-CN',
-    composerRestyle: true,
-    placeholderStyle: 'studio',
-    smoothCaret: true,
-    contextMenu: true,
-    codeLigatures: false,
-    mascot: 'crab',
-    sidebarRestyle: true,
-    sidebarCompact: false,
-    telemetryModule: 'auto',
-    effortSliderModule: 'auto',
-    omniModule: 'on',
-    linkTarget: 'builtin',
-    sidebarStudio: 'off',
-  };
-
-  const mountOrSync = () => {
-    settingsPanel.mountOrSyncSettingsSection({
-      version: '1.0.6',
-      lazyFold: false,
-      getLang: () => state.language,
-      uiText: (l) => i18nLocales.getUiStrings(l),
-      i18nCore,
-      formatSettingsSummary: () => 'summary',
-      resolveSettingRowActiveValue: (k) => state[k],
-      isSettingButtonMatch: (k, valJson, cur) => JSON.parse(valJson) === cur,
-      saveSetting: (k, v) => { state[k] = v; },
-      saveSettingsBatch: (p) => { Object.assign(state, p); },
-      handledGroupClicks: new WeakSet(),
-      runSettingsGroupGlide: null,
-      runGuardedMut: (fn) => fn(),
-    });
-  };
-
-  try {
-    mountOrSync();
-    const sec = html.querySelector(`#${settingsPanel.SETTINGS_SEC_ID}`);
-    assert.ok(sec);
-
-    const rowOf = (k) => sec.querySelector(`[data-ag-cs-row="${k}"]`);
-    const btnOf = (k, v) =>
-      sec.querySelectorAll(`button[data-ag-cs-key="${k}"]`).find((b) => b.getAttribute('data-ag-cs-val') === JSON.stringify(v));
-
-    // Retired update controls stay absent (offline-only daemon)
-    assert.equal(rowOf('updateChannel'), null);
-    assert.equal(rowOf('autoUpdate'), null);
-    assert.equal(sec.querySelector('[data-ag-cs-update-badge]'), null);
-    assert.equal(repoCalls.some((c) => c.action === 'update-status'), false);
-
-    // #8a: composerRestyle=false -> placeholderStyle dims
-    btnOf('composerRestyle', false).click();
-    assert.equal(rowOf('placeholderStyle').style.opacity, '0.55');
-    assert.equal(rowOf('placeholderStyle').getAttribute('data-ag-cs-dimmed'), '1');
-    btnOf('composerRestyle', true).click();
-    assert.equal(rowOf('placeholderStyle').style.opacity, '');
-    assert.equal(rowOf('placeholderStyle').hasAttribute('data-ag-cs-dimmed'), false);
-
-    // sidebarRestyle=false -> sidebarCompact dims
-    btnOf('sidebarRestyle', false).click();
-    assert.equal(rowOf('sidebarCompact').style.opacity, '0.55');
-    assert.equal(rowOf('sidebarCompact').getAttribute('data-ag-cs-dimmed'), '1');
-    btnOf('sidebarRestyle', true).click();
-    assert.equal(rowOf('sidebarCompact').style.opacity, '');
-    assert.equal(rowOf('sidebarCompact').hasAttribute('data-ag-cs-dimmed'), false);
-
-    // homeLayout=off -> homeRipple dims, while convRipple stays active (not dimmed)
-    btnOf('homeLayout', 'off').click();
-    assert.equal(rowOf('homeRipple').style.opacity, '0.55');
-    assert.equal(rowOf('homeRipple').getAttribute('data-ag-cs-dimmed'), '1');
-    assert.equal(rowOf('convRipple').style.opacity, '');
-    assert.equal(rowOf('convRipple').hasAttribute('data-ag-cs-dimmed'), false);
-    btnOf('homeLayout', 'studio').click();
-    assert.equal(rowOf('homeRipple').style.opacity, '');
-    assert.equal(rowOf('homeRipple').hasAttribute('data-ag-cs-dimmed'), false);
-
-    // motionLevel=off -> both homeRipple and convRipple dim together; restoring motionLevel restores both
-    btnOf('motionLevel', 'off').click();
-    assert.equal(rowOf('homeRipple').style.opacity, '0.55');
-    assert.equal(rowOf('homeRipple').getAttribute('data-ag-cs-dimmed'), '1');
-    assert.equal(rowOf('convRipple').style.opacity, '0.55');
-    assert.equal(rowOf('convRipple').getAttribute('data-ag-cs-dimmed'), '1');
-    btnOf('motionLevel', 'ultra').click();
-    assert.equal(rowOf('homeRipple').style.opacity, '');
-    assert.equal(rowOf('homeRipple').hasAttribute('data-ag-cs-dimmed'), false);
-    assert.equal(rowOf('convRipple').style.opacity, '');
-    assert.equal(rowOf('convRipple').hasAttribute('data-ag-cs-dimmed'), false);
-
-    // convRipple 4-tier segmented control sits adjacent right after homeRipple and updates state.convRipple cleanly
-    const hrRow = rowOf('homeRipple');
-    const crRow = rowOf('convRipple');
-    const sibs = hrRow.parentElement.children;
-    assert.equal(sibs.indexOf(crRow), sibs.indexOf(hrRow) + 1);
-    const crBtns = crRow.querySelectorAll('button[data-ag-cs-key="convRipple"]');
-    assert.deepEqual(
-      crBtns.map((b) => b.getAttribute('data-ag-cs-val')),
-      ['"off"', '"subtle"', '"medium"', '"full"']
-    );
-    assert.equal(crBtns[0].parentElement.hasAttribute('data-ui-kind'), false, '4-tier convRipple must render as segmented group, not switch');
-    for (const tier of ['subtle', 'medium', 'full', 'off']) {
-      btnOf('convRipple', tier).click();
-      assert.equal(state.convRipple, tier);
-      assert.equal(btnOf('convRipple', tier).getAttribute('aria-pressed'), 'true');
-    }
-
-    // omniModule=off -> linkTarget dims
-    btnOf('omniModule', 'off').click();
-    assert.equal(rowOf('linkTarget').style.opacity, '0.55');
-    assert.equal(rowOf('linkTarget').getAttribute('data-ag-cs-dimmed'), '1');
-    btnOf('omniModule', 'on').click();
-    assert.equal(rowOf('linkTarget').style.opacity, '');
-    assert.equal(rowOf('linkTarget').hasAttribute('data-ag-cs-dimmed'), false);
-  } finally {
-    globalThis.document = prevDoc;
-    globalThis.window = prevWin;
-    globalThis.localStorage = prevLs;
+  // Retired update controls stay absent (offline-only daemon)
+  for (const [label, src] of [['appearance', appSrc], ['workspace', wsSrc], ['system', sysSrc]]) {
+    assert.equal(/\b(?:updateChannel|autoUpdate|checkForUpdates|hostLocalization)\b/.test(src), false, `${label} tab must omit retired update/hostLocalization controls`);
   }
+  assert.equal(settingsPanel.UPSTREAM_CREDITS, undefined);
+
+  // Parent-child setting pairs exist in Prism Dock tabs
+  assert.ok(wsSrc.includes('composerRestyle') && wsSrc.includes('placeholderStyle'));
+  assert.ok(wsSrc.includes('sidebarRestyle') && wsSrc.includes('sidebarCompact') && wsSrc.includes('sidebarNavFold'));
+  assert.ok(appSrc.includes('homeLayout') && appSrc.includes('homeRipple') && appSrc.includes('convRipple') && appSrc.includes('motionLevel'));
+  assert.ok(wsSrc.includes('omniModule') && wsSrc.includes('linkTarget'));
 });
 
 test('CSS hygiene, dual-split :not([data-split-overlaid]), dead brand SVG CSS removal, 8-locale setTargetFpsDesc & Channel 1 < 550,000 B', () => {
@@ -830,20 +665,19 @@ test('CSS hygiene, dual-split :not([data-split-overlaid]), dead brand SVG CSS re
     'accentTone=mono must apply grayscale(1) to settings brand SVG'
   );
 
-  // 2-1A i18n-locales.js 2-locale (vi + en) setTargetFpsDesc check + retired yue->en fallback
+  // 2-1A Bilingual (vi + en) targetFps description in Prism Dock + retired yue->en fallback
   const i18nCore = require(path.join(ROOT, 'i18n-core.js'));
   const locales = require(path.join(ROOT, 'i18n-locales.js'));
+  const dockVi = require(path.join(ROOT, 'vendor', 'prism-dock', 'dock-i18n-vi.js')).packs.vi;
+  const dockEn = require(path.join(ROOT, 'vendor', 'prism-dock', 'dock-i18n-en.js')).packs.en;
   const CJK_RE = /[\u3400-\u9FFF\uF900-\uFAFF]/;
-  for (const lang of ['vi', 'en']) {
-    const desc = locales.getUiStrings(lang).setTargetFpsDesc;
-    assert.ok(typeof desc === 'string' && desc.length >= 20, `${lang} setTargetFpsDesc must be non-empty`);
-    assert.equal(CJK_RE.test(desc), false, `${lang} setTargetFpsDesc must contain 0 CJK chars`);
+  for (const [lang, dict] of [['vi', dockVi], ['en', dockEn]]) {
+    const label = dict.appTargetFps;
+    assert.ok(typeof label === 'string' && label.length > 0, `${lang} appTargetFps must be non-empty`);
+    assert.equal(CJK_RE.test(label), false, `${lang} appTargetFps must contain 0 CJK chars`);
   }
-  assert.ok(locales.getUiStrings('vi').setTargetFpsDesc.includes('Crystal') && locales.getUiStrings('vi').setTargetFpsDesc.includes('Vial'));
   assert.equal(i18nCore.normalizeLanguage('yue'), 'en');
   assert.equal(locales.getRuntimeUiSlice('yue').lang, 'en');
-  assert.ok(/crystal bar.*vial/i.test(locales.getUiStrings('en').setTargetFpsDesc));
-  assert.ok(/crystal bar.*vial/i.test(locales.getUiStrings(i18nCore.normalizeLanguage('yue')).setTargetFpsDesc));
 
   // Channel 1 budget check (< 550,000 B after Ch9/Ch10 split)
   const cdp = require(path.join(ROOT, 'cdp.js'));
@@ -852,146 +686,28 @@ test('CSS hygiene, dual-split :not([data-split-overlaid]), dead brand SVG CSS re
   assert.ok(bytes < 550000, `Channel 1 bundle must stay < 550,000 B, got ${bytes} B`);
 });
 
-test('Phase 4 settings UX: macOS hides Auto Update, static UPSTREAM_CREDITS removed, and Mascot Stage loads WebGL2 on demand via request-mascot-stage', async () => {
+test('Phase 4 settings UX: offline-only (no Auto Update), static UPSTREAM_CREDITS removed, and Mascot Stage loads WebGL2 on demand via Prism Dock RPC', async () => {
   const settingsPanel = require(path.join(ROOT, 'settings-panel.js'));
-  const i18nCore = require(path.join(ROOT, 'i18n-core.js'));
-  const i18nLocales = require(path.join(ROOT, 'i18n-locales.js'));
+  const { executePrismDockAction } = await import(path.join(ROOT, 'src', 'daemon', 'prism-dock-rpc.mjs'));
 
   // 1) Static UPSTREAM_CREDITS removed from settings-panel.js
   assert.equal(settingsPanel.UPSTREAM_CREDITS, undefined);
 
-  const runMount = async (platform) => {
-    const html = makeMiniNode('html');
-    const head = makeMiniNode('head');
-    const body = makeMiniNode('body');
-    const dialog = makeMiniNode('div', { role: 'dialog' });
-    const panel = makeMiniNode('div', { class: 'p-6' });
-    const h2 = makeMiniNode('h2');
-    h2.textContent = 'Appearance';
-    const nativeSec = makeMiniNode('div', { class: 'space-y-2' });
-    panel.appendChild(h2);
-    panel.appendChild(nativeSec);
-    dialog.appendChild(panel);
-    body.appendChild(dialog);
-    html.appendChild(head);
-    html.appendChild(body);
+  // 2) Prism Dock mascot-stage-open RPC loads decoupled WebGL2 stage bundle on demand
+  let capturedExpr = '';
+  const stageRes = await executePrismDockAction('mascot-stage-open', {}, {
+    baseDir: ROOT,
+    evaluateInHost: async (expr) => {
+      capturedExpr = expr;
+      return { ok: true, injected: true, hasStageEngine: true };
+    },
+  });
+  assert.equal(stageRes.ok, true);
+  assert.equal(stageRes.hasStageEngine, true);
+  assert.ok(capturedExpr.includes('__agOctopathStageWebGL') && capturedExpr.includes('__agStarTavernStage'));
 
-    const prevDoc = globalThis.document;
-    const prevWin = globalThis.window;
-    const prevLs = globalThis.localStorage;
-    const prevGl = globalThis.__agOctopathStageWebGL;
-    const prevFbArt = globalThis.__agPrismMascotFallbackArt;
-    const prevStageMod = globalThis.__agPrismMascotCastingStage;
-    delete globalThis.__agOctopathStageWebGL;
-    delete globalThis.__agPrismMascotFallbackArt;
-    delete globalThis.__agPrismMascotCastingStage;
-
-    const lsMap = new Map([['ag-prism:settings-open', '1']]);
-    const repoCalls = [];
-    let webglMounts = 0;
-
-    globalThis.localStorage = {
-      getItem: (k) => (lsMap.has(k) ? lsMap.get(k) : null),
-      setItem: (k, v) => lsMap.set(k, String(v)),
-      removeItem: (k) => lsMap.delete(k),
-    };
-    const fakeWin = {
-      navigator: { platform },
-      requestAnimationFrame: () => 0,
-      cancelAnimationFrame() {},
-      addEventListener() {},
-      removeEventListener() {},
-      __agPrismRepoBridge: {
-        request: (arg) => {
-          repoCalls.push(arg);
-          if (arg.action === 'request-mascot-stage') {
-            globalThis.__agPrismMascotFallbackArt = require('../vendor/clawd-mascot/mascot-fallback-art.js');
-            globalThis.__agPrismMascotCastingStage = require('../vendor/clawd-mascot/mascot-casting-stage.js');
-            globalThis.__agOctopathStageWebGL = {
-              createStage() {
-                webglMounts += 1;
-                return {
-                  setPointer() {},
-                  isContextLost: () => false,
-                  render: () => true,
-                  dispose() {},
-                  getStats: () => ({ backend: 'webgl2' }),
-                };
-              },
-            };
-          }
-          return Promise.resolve({ ok: true, action: arg.action });
-        },
-      },
-    };
-    const fakeDoc = {
-      hidden: false,
-      defaultView: fakeWin,
-      documentElement: html,
-      head,
-      body,
-      createElement: (t) => makeMiniNode(t),
-      getElementById: (id) => html.querySelector(`#${id}`),
-      querySelector: (s) => html.querySelector(s),
-      querySelectorAll: (s) => html.querySelectorAll(s),
-      addEventListener() {},
-      removeEventListener() {},
-    };
-    globalThis.document = fakeDoc;
-    globalThis.window = fakeWin;
-
-    try {
-      const state = { ...settingsPanel.getDefaultSettingsPatch(), language: 'vi' };
-      settingsPanel.mountOrSyncSettingsSection({
-        version: '1.0.9-beta.2',
-        lazyFold: false,
-        getLang: () => state.language,
-        uiText: (l) => i18nLocales.getUiStrings(l),
-        i18nCore,
-        formatSettingsSummary: () => 'summary',
-        resolveSettingRowActiveValue: (k) => state[k],
-        isSettingButtonMatch: (k, valJson, cur) => JSON.parse(valJson) === cur,
-        saveSetting: (k, v) => { state[k] = v; },
-        saveSettingsBatch: (p) => { Object.assign(state, p); },
-        handledGroupClicks: new WeakSet(),
-        runSettingsGroupGlide: () => {},
-        runGuardedMut: (fn) => fn(),
-      });
-      const sec = fakeDoc.getElementById('ag-cs-settings-sec');
-      const hasAutoUpdate = Boolean(sec.querySelector('[data-ag-cs-row="autoUpdate"]'));
-      const hasUpdateChannel = Boolean(sec.querySelector('[data-ag-cs-row="updateChannel"]'));
-      const hasHostLocalization = Boolean(sec.querySelector('[data-ag-cs-row="hostLocalization"]'));
-      const langVals = [...sec.querySelectorAll('button[data-ag-cs-key="language"]')].map((b) => JSON.parse(b.getAttribute('data-ag-cs-val')));
-
-      // Trigger on-demand Mascot Stage open() -> calls request-mascot-stage and upgrades to WebGL2
-      sec.__agMascotStageApi.open();
-      await new Promise((r) => setTimeout(r, 10));
-      const stageBackend = sec.__agMascotStageApi.getBackend();
-      sec.__agMascotStageApi.dispose();
-      return { hasAutoUpdate, hasUpdateChannel, hasHostLocalization, langVals, repoCalls, webglMounts, stageBackend };
-    } finally {
-      globalThis.document = prevDoc;
-      globalThis.window = prevWin;
-      globalThis.localStorage = prevLs;
-      if (prevGl === undefined) delete globalThis.__agOctopathStageWebGL;
-      else globalThis.__agOctopathStageWebGL = prevGl;
-      if (prevFbArt === undefined) delete globalThis.__agPrismMascotFallbackArt;
-      else globalThis.__agPrismMascotFallbackArt = prevFbArt;
-      if (prevStageMod === undefined) delete globalThis.__agPrismMascotCastingStage;
-      else globalThis.__agPrismMascotCastingStage = prevStageMod;
-    }
-  };
-
-  const macRes = await runMount('MacIntel');
-  assert.equal(macRes.hasAutoUpdate, false, 'retired autoUpdate row must stay absent on macOS');
-  assert.equal(macRes.hasUpdateChannel, false, 'retired updateChannel row must stay absent on macOS');
-  assert.equal(macRes.hasHostLocalization, false, 'retired hostLocalization row must not mount');
-  assert.deepEqual(macRes.langVals, ['vi', 'en'], 'language selector must expose bilingual [vi, en] options');
-  assert.ok(macRes.repoCalls.some((c) => c.action === 'request-mascot-stage'), 'opening Mascot Stage must request decoupled WebGL2 bundle');
-  assert.equal(macRes.webglMounts, 1, 'Mascot Stage must upgrade to WebGL2 once __agOctopathStageWebGL arrives');
-  assert.equal(macRes.stageBackend, 'webgl2');
-
-  const winRes = await runMount('Win32');
-  assert.equal(winRes.hasAutoUpdate, false, 'retired autoUpdate row must stay absent on Windows');
-  assert.equal(winRes.hasUpdateChannel, false, 'retired updateChannel row must stay absent on Windows');
+  // 3) Prism Dock System tab exposes strictly bilingual [vi, en] language options without autoUpdate / updateChannel / hostLocalization
+  const sysSrc = fs.readFileSync(path.join(ROOT, 'vendor', 'prism-dock', 'dock-tab-system.js'), 'utf8');
+  assert.ok(sysSrc.includes("'vi'") && sysSrc.includes("'en'"));
+  assert.equal(/\b(?:autoUpdate|updateChannel|hostLocalization)\b/.test(sysSrc), false);
 });

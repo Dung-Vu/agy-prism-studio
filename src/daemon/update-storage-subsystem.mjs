@@ -424,7 +424,10 @@ export class UpdateStorageSubsystem {
     const execPath = hooks?.execPath || process.execPath;
     const execArgv = Array.isArray(hooks?.execArgv) ? [...hooks.execArgv] : [...process.execArgv];
     const hasEntryArg = typeof rawArgv[1] === 'string' && rawArgv[1].trim().length > 0;
-    const fallbackScript = path.join(this.rootDir || '.', 'sidecars', 'daemon', 'main.mjs');
+    const bootCandidate = path.join(this.rootDir || '.', 'sidecars', 'daemon', 'boot.mjs');
+    const fallbackScript = fs.existsSync(bootCandidate)
+      ? bootCandidate
+      : path.join(this.rootDir || '.', 'sidecars', 'daemon', 'main.mjs');
     const scriptAndArgs = hasEntryArg
       ? rawArgv.slice(1)
       : [

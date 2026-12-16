@@ -10,13 +10,33 @@ import {
   atomicWriteFileExclusiveSync,
 } from '../../src/security/net-guard.mjs';
 import {
+  applyProviderCompatHeaders,
   buildNoThinkingParams,
   chatSamplingParams,
   extractMessageContentText,
   isKeylessAllowedEndpoint,
-  redactSecrets,
   sameUrlOrigin,
 } from './ai-profile-store.mjs';
+import {
+  buildSuggesterSystemPrompt,
+  cleanAuxContext,
+  curateChatModelList,
+  detectConversationLang,
+  parseSingleSuggestion,
+  parseSuggestions,
+  redactWithKeys,
+  sanitizeConversationTurns,
+  shouldSilenceByAssistantTail,
+} from './suggester-llm-adapter.mjs';
+
+export {
+  curateChatModelList,
+  detectConversationLang,
+  parseSingleSuggestion,
+  parseSuggestions,
+  sanitizeConversationTurns,
+  shouldSilenceByAssistantTail,
+};
 
 export const ALLOWED_SUGGESTER_ACTIONS = new Set([
   'get-config',
@@ -36,63 +56,7 @@ export const DEFAULT_SUGGESTER_CONFIG = Object.freeze({
   modelsByProfile: Object.freeze({}),
 });
 
-const MAX_TURNS = 6;
-const MAX_TURN_CHARS = 2200;
-const MAX_TOTAL_CONTEXT_CHARS = 7200;
 const MAX_CACHE_ENTRIES = 32;
-
-const SYCOPHANTIC_PREFIX_RE =
-  /^(?:(?:Tuyệt\s+vời|Rất\s+tốt|Tốt\s+lắm|Hoàn\s+hảo|Hiểu\s+rồi|Đã\s+rõ|Được\s+rồi|Cảm\s+ơn(?:\s+bạn)?|Awesome|Great(?:\s+job|\s+work)?|Nice(?:\s+work)?|Looks\s+good|Perfect|Amazing|Got\s+it|Okay|Thanks(?:\s+a\s+lot)?|Thank\s+you)[!,.\s]+)+/i;
-
-const BRACKET_PLACEHOLDER_RE =
-  /\[[^\]\n]{1,24}(?:dữ\s+liệu|kết\s+quả|đầu\s+ra|nhật\s+ký|nội\s+dung|đường\s+dẫn|mã\s+nguồn|data|result|output|log|path|here)[^\]\n]*\]/i;
-
-// Block self-narration monologues, keeping only explicit AI-directed instructions
-const SELF_NARRATION_RE =
-  /^(?:(?:để\s+tôi|tôi\s+sẽ)\s+(?:đi\s+)?(?:kiểm\s+tra|xem|thử|mở)\b|(?:let\s+me|i\s+will|i'll)\s+go\s+(?:check|look|test|try|open)\b)/i;
-
-const VI_DIACRITIC_RE = /[\u0102\u0103\u0110\u0111\u0128\u0129\u0168\u0169\u01a0-\u01b0\u1ea0-\u1ef9]/g;
-
-// Filter non-chat models (embeddings, audio, image/video gen, moderation) and prioritize low-latency chat models
-const NON_CHAT_MODEL_RE = new RegExp(
-  [
-    '(?:^|[-_/:.])(?:embedding|embeddings|rerank|moderation|whisper|tts|transcribe|imagen|dall-e|veo|sora|lyria|aqa)(?:$|[-_/:.\\d])',
-    '(?:^|[-_/:.])(?:native-audio|computer-use|deep-research|robotics|customtools|live-translate|nano-banana)(?:$|[-_/:.\\d])',
-    '-image(?:-|$)',
-    '-live(?:-|$)',
-    '-realtime(?:-|$)',
-    '^antigravity-preview(?:-|$)',
-    '^gemini-decision(?:-|$)',
-    '^genie-(?:\\d|$)',
-    '^(?:babbage|davinci)-002$',
-  ].join('|'),
-  'i'
-);
-const FAST_CHAT_MODEL_RE = /(?:^|[-_/:.])(?:flash|mini|nano|haiku|deepseek-chat|turbo|lite)(?:$|[-_/:.\d])/i;
-
-// Normalize language code (vi / en)
-function normalizeSuggesterLang(raw, defaultLang = 'en') {
-  const s = String(raw || '').trim().toLowerCase().replace(/_/g, '-');
-  if (!s || s === 'auto') return defaultLang;
-  if (/^vi(?:\b|-)/.test(s) || s === 'vietnamese' || s === 'tieng viet' || s === 'tiếng việt') return 'vi';
-  if (/^en(?:\b|-)/.test(s) || s === 'english') return 'en';
-  return defaultLang;
-}
-
-export function curateChatModelList(rawModels = []) {
-  if (!Array.isArray(rawModels) || rawModels.length === 0) return [];
-  const unique = Array.from(
-    new Set(rawModels.map((m) => String(m || '').trim()).filter(Boolean))
-  );
-  const chatCapable = unique.filter((id) => !NON_CHAT_MODEL_RE.test(id));
-  const pool = chatCapable.length > 0 ? chatCapable : unique;
-  return pool.sort((a, b) => {
-    const aFast = FAST_CHAT_MODEL_RE.test(a) ? 0 : 1;
-    const bFast = FAST_CHAT_MODEL_RE.test(b) ? 0 : 1;
-    if (aFast !== bFast) return aFast - bFast;
-    return a.localeCompare(b);
-  });
-}
 
 function statNoSymlinkSync(targetPath, opts = {}) {
   const resolved = assertNoSymlink(targetPath, opts);
@@ -106,20 +70,6 @@ function statNoSymlinkSync(targetPath, opts = {}) {
 
 function atomicWriteJsonSync(filePath, dataObj) {
   atomicWriteFileExclusiveSync(filePath, JSON.stringify(dataObj, null, 2) + '\n', 0o600);
-}
-
-// Redact all known secrets and built-in credential regexes so no saved profile API key leaks
-function redactWithKeys(text, keys = []) {
-  const list = Array.isArray(keys)
-    ? Array.from(new Set(keys.map((k) => String(k || '').trim()).filter(Boolean)))
-    : typeof keys === 'string' && keys.trim()
-    ? [keys.trim()]
-    : [];
-  let out = redactSecrets(text, list[0] || '');
-  for (let i = 1; i < list.length; i++) {
-    out = redactSecrets(out, list[i]);
-  }
-  return out;
 }
 
 export function sanitizeSuggesterConfig(raw = {}) {
@@ -155,162 +105,6 @@ export function sanitizeSuggesterConfig(raw = {}) {
     activeProfileId,
     modelsByProfile,
   };
-}
-
-export function detectConversationLang(turns = [], fallbackLang = 'en') {
-  const normFallback = normalizeSuggesterLang(fallbackLang, 'en');
-  for (let i = turns.length - 1; i >= 0; i--) {
-    const t = turns[i];
-    if (!t || t.role !== 'user') continue;
-    const s = String(t.text || '')
-      .replace(/```[\s\S]*?```/g, ' ')
-      .replace(/`[^`\n]+`/g, ' ')
-      .replace(/https?:\/\/\S+/g, ' ')
-      .trim();
-    if (!s) continue;
-
-    if ((s.match(VI_DIACRITIC_RE) || []).length >= 2) return 'vi';
-    const latinWords = (s.match(/[A-Za-z]{2,}/g) || []).length;
-    if (latinWords >= 2) {
-      return normFallback === 'vi' ? 'vi' : 'en';
-    }
-  }
-  return normFallback;
-}
-
-export function sanitizeConversationTurns(rawTurns = [], explicitKeys = '') {
-  if (!Array.isArray(rawTurns)) return [];
-  const cleaned = [];
-  for (const item of rawTurns) {
-    if (!item || typeof item !== 'object') continue;
-    const role = item.role === 'assistant' ? 'assistant' : item.role === 'user' ? 'user' : '';
-    if (!role) continue;
-    let text = String(item.text || '')
-      .replace(/\r\n/g, '\n')
-      .replace(/<\/?(?:conversation_turn|conversation_context|system_instruction)\b[^>]*>/gi, '')
-      .replace(/^(?:Agent working|Running\s*[^\n]*)\s*$/gim, '')
-      .replace(/```[\w-]*\n([\s\S]*?)```/g, (full, code) => {
-        const trimmedCode = String(code || '').trim();
-        if (trimmedCode.length <= 450) return full;
-        return `\`\`\`\n${trimmedCode.slice(0, 300)}\n... [truncated]\n\`\`\``;
-      });
-    text = redactWithKeys(text, explicitKeys)
-      .replace(/\n{3,}/g, '\n\n')
-      .trim();
-    if (!text) continue;
-    if (role === 'assistant' && /^(?:Agent working|Thinking|Running\b)/i.test(text) && text.length < 140) {
-      continue;
-    }
-    if (text.length > MAX_TURN_CHARS) {
-      text =
-        role === 'assistant'
-          ? `${text.slice(0, 700)}\n...\n${text.slice(-1400)}`
-          : text.slice(-MAX_TURN_CHARS);
-    }
-    const prev = cleaned[cleaned.length - 1];
-    if (prev && prev.role === role) {
-      prev.text = `${prev.text}\n\n${text}`.slice(-MAX_TURN_CHARS);
-    } else {
-      cleaned.push({ role, text });
-    }
-  }
-
-  const recent = cleaned.slice(-MAX_TURNS);
-  let total = 0;
-  const bounded = [];
-  for (let i = recent.length - 1; i >= 0; i--) {
-    const t = recent[i];
-    if (total + t.text.length > MAX_TOTAL_CONTEXT_CHARS && bounded.length >= 2) {
-      const remain = MAX_TOTAL_CONTEXT_CHARS - total;
-      if (remain > 200) {
-        bounded.unshift({ role: t.role, text: t.text.slice(-remain) });
-      }
-      break;
-    }
-    total += t.text.length;
-    bounded.unshift(t);
-  }
-  return bounded;
-}
-
-export function parseSingleSuggestion(rawText = '') {
-  const text = String(rawText || '')
-    .replace(/<think\b[^>]*>[\s\S]*?<\/think>/gi, '')
-    .replace(/```[\w-]*|```/g, '')
-    .trim();
-  if (!text) return '';
-
-  const cleanOne = (s) =>
-    String(s || '')
-      .replace(/^\s*(?:[-*•]|\d+[.)])\s*/, '')
-      .replace(/^["'“”]+|["'“”]+$/g, '')
-      .replace(SYCOPHANTIC_PREFIX_RE, '')
-      .replace(/\s+/g, ' ')
-      .replace(/\.+$/, '')
-      .trim();
-
-  const isAcceptable = (s) => {
-    if (!s || s.length < 2 || s.length > 120) return false;
-    if (/^(?:suggestion|output|none|null|nothing|n\/a|empty|silence|không có)\s*:?\.?$/i.test(s)) return false;
-    if (s.startsWith('{') || s.startsWith('[')) return false;
-    if (BRACKET_PLACEHOLDER_RE.test(s)) return false;
-    if (SELF_NARRATION_RE.test(s)) return false;
-    return true;
-  };
-
-  if (text.startsWith('{') || text.startsWith('[')) {
-    try {
-      const parsed = JSON.parse(text);
-      const cand =
-        typeof parsed?.suggestion === 'string'
-          ? parsed.suggestion
-          : Array.isArray(parsed?.suggestions)
-          ? parsed.suggestions[0]
-          : Array.isArray(parsed)
-          ? parsed[0]
-          : '';
-      const cleaned = cleanOne(cand);
-      if (isAcceptable(cleaned)) return cleaned;
-    } catch {}
-  }
-
-  for (const rawLine of text.split(/\r?\n/)) {
-    const cleaned = cleanOne(rawLine);
-    if (isAcceptable(cleaned)) return cleaned;
-  }
-  return '';
-}
-
-function buildSamplingInstruction(lang = 'en') {
-  const langLabelMap = {
-    en: 'English',
-    vi: "Vietnamese (Tiếng Việt — tự nhiên, súc tích theo ngữ cảnh lập trình)",
-  };
-  const normLang = normalizeSuggesterLang(lang, 'en');
-  const langLabel = langLabelMap[normLang] || langLabelMap.en;
-
-  return [
-    '[SUGGESTION MODE: Predict what the user might naturally type next into the coding agent.]',
-    'FIRST: Look at the user\'s recent messages and original goal. Your job is to help the user save time and phrase their next prompt cleanly ALONG THEIR EXISTING DIRECTION — NEVER invent new tasks or change their direction.',
-    'THE TEST: Would the user see it and think "I was just about to type that"?',
-    '',
-    'WHEN TO SUGGEST (be specific, crisp, and natural):',
-    '- Assistant asked a confirmation/choice question at the end -> phrase the natural decision aligned with the user\'s prior intent (e.g., "Apply this fix", "Sure, finish the rest").',
-    '- User asked for a multi-step goal and an earlier step just finished -> prompt the remaining step they already asked for (e.g., user asked "fix bug and run tests", bug is fixed -> "Run the tests to verify"; diagnosis finished -> "Fix based on that root cause").',
-    '- Code was just written/modified but not yet verified or committed -> suggest the immediate verification or commit only if clearly expected in this workflow.',
-    '',
-    'WHEN TO STAY SILENT (reply with NOTHING):',
-    '- The task is already implemented, tested, and deployed/verified with NO open question or unfinished step -> reply NOTHING.',
-    '- After an ambiguous error or open-ended design trade-off where the user needs to think or inspect -> reply NOTHING.',
-    '',
-    'NEVER SUGGEST:',
-    '- New feature ideas, extra audits, or tangential checks the user never asked about (e.g., do NOT invent "check responsive layout" or "optimize performance").',
-    '- Self-action monologues ("Let me check settings", "Let me try this first").',
-    '- Evaluative/flattery filler ("looks good", "thanks", "great").',
-    '- Assistant-voice ("Let me...", "I\'ll...") or multiple sentences.',
-    '',
-    `Format: ONE short, direct phrase in ${langLabel} (2-12 words), matching the user's concise tone, with no quotes and no trailing period. Or reply with NOTHING.`,
-  ].join('\n');
 }
 
 function buildLowEffortParams(model, baseUrl = '') {
@@ -351,7 +145,7 @@ function migrateLegacySuggesterConfigSync(targetPath) {
 export class PromptSuggesterService {
   constructor(options = {}) {
     const configDir = options.configDir || path.join(os.homedir(), '.gemini', 'config');
-    this.configFile = options.configFile || path.join(configDir, 'agy-prism-studio-suggester.json');
+    this.configFile = options.configFile || options.configPath || path.join(configDir, 'agy-prism-studio-suggester.json');
     migrateLegacySuggesterConfigSync(this.configFile);
     this._aiProfileStore = options.aiProfileStore || null;
     this._getAiProfileStore =
@@ -758,15 +552,27 @@ export class PromptSuggesterService {
 
     const secretKeys = ai.allApiKeys && ai.allApiKeys.length > 0 ? ai.allApiKeys : ai.apiKey;
     const turns = sanitizeConversationTurns(input?.turns, secretKeys);
-    if (turns.length === 0) {
-      return { ok: false, reason: 'empty-conversation', error: 'No conversation history yet' };
+    const draft = cleanAuxContext(input?.draft, 1200, secretKeys);
+    const contextText = cleanAuxContext(input?.contextText, 2400, secretKeys);
+    const rawChanged = Array.isArray(input?.changedFiles)
+      ? input.changedFiles.filter((x) => typeof x === 'string').join(', ')
+      : input?.changedFiles;
+    const changedFiles = cleanAuxContext(rawChanged, 480, secretKeys);
+    if (!turns.length && !draft && !contextText && !changedFiles) {
+      return { ok: false, errorCode: 'empty_conversation', reason: 'empty-conversation', error: 'No conversation history yet' };
     }
 
-    const detectedLang = detectConversationLang(turns, input?.lang || 'en');
+    const detectedLang = detectConversationLang(
+      turns.length ? turns : [{ role: 'user', text: draft || contextText || changedFiles }],
+      input?.lang || 'en'
+    );
     const forceRefresh = Boolean(input?.forceRefresh);
     const cacheSeed = JSON.stringify({
-      v: 8,
+      v: 14,
       turns,
+      draft,
+      contextText,
+      changedFiles,
       lang: detectedLang,
       engine: `${ai.baseUrl}|${ai.model}`,
     });
@@ -774,12 +580,19 @@ export class PromptSuggesterService {
 
     if (!forceRefresh) {
       const hit = this._getCache(cacheKey, cfg.ttlMinutes);
-      if (hit && hit.suggestion) {
+      const hitList = Array.isArray(hit?.suggestions) && hit.suggestions.length
+        ? hit.suggestions.slice(0, 3)
+        : typeof hit?.suggestion === 'string' && hit.suggestion.trim()
+        ? [hit.suggestion.trim()]
+        : [];
+      if (hitList.length) {
         return {
           ok: true,
-          suggestion: hit.suggestion,
+          suggestions: hitList,
+          suggestion: hitList[0] || '',
           engine: 'ai',
           model: hit.model || ai.model,
+          profileName: hit.profileName || ai.profileName,
           lang: detectedLang,
           cached: true,
         };
@@ -789,40 +602,40 @@ export class PromptSuggesterService {
     const reqId = String(input?.requestId || `sug_${Date.now()}`).trim();
     const prevCtl = this._inflight.get(reqId);
     if (prevCtl) {
-      try {
-        prevCtl.abort();
-      } catch {}
+      try { prevCtl.abort(); } catch {}
     }
     const abortCtl = new AbortController();
     this._inflight.set(reqId, abortCtl);
     const timeoutTimer = setTimeout(() => {
-      try {
-        abortCtl.abort(new Error('Suggest request timed out'));
-      } catch {}
+      try { abortCtl.abort(new Error('Suggest request timed out')); } catch {}
     }, 15000);
     if (timeoutTimer.unref) timeoutTimer.unref();
 
     try {
-      const chatMessages = turns.map((t) => ({
-        role: t.role === 'user' ? 'user' : 'assistant',
-        content: t.text,
-      }));
-      const samplingInstruction = buildSamplingInstruction(detectedLang);
-      if (chatMessages[chatMessages.length - 1]?.role === 'user') {
-        chatMessages.push({ role: 'assistant', content: '(Acknowledged.)' });
-      }
-      chatMessages.push({
-        role: 'user',
-        content: `[SAMPLING_INSTRUCTION — DO NOT ANSWER AS ASSISTANT]\n${samplingInstruction}`,
-      });
+      const label = detectedLang === 'vi' ? 'Vietnamese (Tiếng Việt)' : 'English';
+      const transcript = turns.length
+        ? `<conversation_transcript>\n${turns.map((t) => `${t.role === 'user' ? '[User]' : '[Assistant]'}: ${t.text}`).join('\n')}\n</conversation_transcript>`
+        : '';
+      const userContent = [
+        transcript,
+        changedFiles && `<changed_files>\n${changedFiles}\n</changed_files>`,
+        contextText && `<workspace_context>\n${contextText}\n</workspace_context>`,
+        draft && `<current_draft>\n${draft}\n</current_draft>`,
+        `[SAMPLING_INSTRUCTION — DO NOT ANSWER AS ASSISTANT]\nOutput ONE short grounded user follow-up prompt in ${label} (2-12 words, no quotes, no trailing period) or reply NOTHING.`,
+      ].filter(Boolean).join('\n\n');
+      const chatMessages = [
+        { role: 'system', content: buildSuggesterSystemPrompt(detectedLang) },
+        { role: 'user', content: userContent },
+      ];
 
-      const headers = {
-        'Content-Type': 'application/json',
-        Accept: 'application/json',
-      };
-      if (ai.apiKey) {
-        headers.Authorization = `Bearer ${ai.apiKey}`;
-      }
+      const headers = applyProviderCompatHeaders(
+        {
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+          ...(ai.apiKey ? { Authorization: `Bearer ${ai.apiKey}` } : {}),
+        },
+        ai.baseUrl
+      );
 
       const targetModel = ai.model;
       const lowEffort = buildLowEffortParams(targetModel, ai.baseUrl);
@@ -848,9 +661,7 @@ export class PromptSuggesterService {
 
       let res = await sendOnce(Boolean(lowEffort));
       if (!res.ok && lowEffort && (res.status === 400 || res.status === 422)) {
-        try {
-          await res.body?.cancel?.();
-        } catch {}
+        try { await res.body?.cancel?.(); } catch {}
         res = await sendOnce(false);
       }
 
@@ -880,21 +691,25 @@ export class PromptSuggesterService {
         extractMessageContentText(data?.choices?.[0]?.message?.content) ||
         extractMessageContentText(data?.choices?.[0]?.text);
       if (/^\s*(?:NOTHING|NONE|NULL)\s*\.?\s*$/i.test(rawContent)) {
-        return { ok: false, reason: 'no-clear-step' };
+        return { ok: false, errorCode: 'no_suggestions', reason: 'no-clear-step' };
       }
       const suggestion = parseSingleSuggestion(rawContent);
       if (!suggestion) {
-        return { ok: false, reason: 'empty-suggestion', error: 'Model returned empty suggestion' };
+        return { ok: false, errorCode: 'no_suggestions', reason: 'empty-suggestion', error: 'Model returned empty suggestion' };
       }
+      const suggestions = [suggestion];
 
       this._setCache(cacheKey, {
+        suggestions,
         suggestion,
         engine: 'ai',
         model: targetModel,
+        profileName: ai.profileName,
       });
 
       return {
         ok: true,
+        suggestions,
         suggestion,
         engine: 'ai',
         model: targetModel,

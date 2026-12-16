@@ -344,10 +344,10 @@ test('Battle 2: vi + en language contract, zero yue in UI/VALIDATORS, and legacy
   }
 });
 
-test('Battle 2 CI Guard: 100% vi + en parity in i18n-locales.js and 0 CJK leakage', () => {
+test('Battle 2 CI Guard: 100% vi + en parity in slimmed i18n-locales.js & Prism Dock packs with 0 CJK leakage', () => {
   assert.deepEqual(i18nLocales.LANG_IDS, SUPPORTED_LOCALES);
   const keys = Object.keys(i18nLocales.UI_TABLE);
-  assert.ok(keys.length >= 250, `Expected >=250 UI_TABLE keys, got ${keys.length}`);
+  assert.ok(keys.length >= 90, `Expected >=90 active runtime UI_TABLE keys, got ${keys.length}`);
 
   for (const key of keys) {
     const row = i18nLocales.UI_TABLE[key];
@@ -372,8 +372,8 @@ test('Battle 2 CI Guard: 100% vi + en parity in i18n-locales.js and 0 CJK leakag
   // Unknown language falls back to EN, never vi
   const unknownUi = i18nLocales.getUiStrings('pt-BR');
   const enUi = i18nLocales.getUiStrings('en');
-  assert.equal(unknownUi.sectionTitle, enUi.sectionTitle);
-  assert.equal(CJK_RE.test(unknownUi.foldExpandHint), false);
+  assert.equal(unknownUi.studioPlaceholder, enUi.studioPlaceholder);
+  assert.equal(CJK_RE.test(unknownUi.studioPlaceholder), false);
 
   // Runtime slice budget < 4 KB per language
   for (const lang of SUPPORTED_LOCALES) {
@@ -425,7 +425,7 @@ test('Battle 2 Channel 1 Slimming (< 550 KB across all 9 language modes), SYNC_R
     cdp.resetBundleCacheStats();
     const sCold = cdp.buildSettingsChannelExpression(null, { cachePath });
     const mCold = cdp.buildMascotChannelExpression({ mascot: 'crab' }, { cachePath });
-    assert.ok(sCold.length > 20_000);
+    assert.ok(sCold.length > 2_000 && sCold.length <= 8_192);
     assert.ok(mCold.length > 10_000);
 
     // Reload fresh cdp module to verify cold-process disk hit
@@ -444,7 +444,7 @@ test('Battle 2 Channel 1 Slimming (< 550 KB across all 9 language modes), SYNC_R
   }
 });
 
-test('Battle 2 Settings Panel: renders bilingual vi/en language switcher with 0 CJK leak in EN and omits retired hostLocalization', () => {
+test('Battle 2 Settings Panel: lean Ch9 Settings Dock Bridge mounts bilingual vi/en card with 0 CJK leak and omits retired hostLocalization', () => {
   const env = createMiniDom('en');
   const dlg = env.doc.createElement('div');
   dlg.setAttribute('role', 'dialog');
@@ -466,27 +466,17 @@ test('Battle 2 Settings Panel: renders bilingual vi/en language switcher with 0 
 
   try {
     settingsPanel.mountOrSyncSettingsSection({
-      version: cdp.PLUGIN_VERSION,
+      document: env.doc,
       getLang: () => 'en',
-      uiText: (l) => i18nLocales.getUiStrings(l || 'en'),
-      i18nCore,
-      formatSettingsSummary: () => 'Obsidian · Daylight Crystal · Ultra',
-      resolveSettingRowActiveValue: (k) => (k === 'language' ? 'en' : undefined),
-      isSettingButtonMatch: (k, btnValJson, curVal) => JSON.stringify(curVal) === btnValJson,
-      saveSetting: () => {},
-      saveSettingsBatch: () => {},
       getConfig: () => ({ ...cdp.DEFAULT_CONFIG, language: 'en' }),
-      handledGroupClicks: new WeakSet(),
-      runSettingsGroupGlide: () => {},
-      runGuardedMut: (fn) => fn(),
     });
-    env.doc.getElementById('ag-cs-settings-sec')?.__ensureFoldBody?.();
 
     const sec = env.doc.getElementById('ag-cs-settings-sec');
-    assert.ok(sec, 'Settings section must mount');
-    assert.equal(CJK_RE.test(sec.textContent), false, `EN settings panel leaked CJK: ${sec.textContent}`);
-    const langBtns = sec.querySelectorAll('button[data-ag-cs-key="language"]');
-    assert.equal(langBtns.length, 2, 'Must render 2 visible language buttons (vi + en)');
+    assert.ok(sec, 'Settings Dock Bridge section must mount');
+    assert.equal(sec.getAttribute('data-ag-prism-settings-bridge'), '1');
+    assert.equal(sec.getAttribute('data-ag-locale'), 'en');
+    assert.equal(CJK_RE.test(sec.textContent), false, `EN settings bridge leaked CJK: ${sec.textContent}`);
+    assert.ok(sec.querySelector('[data-ag-prism-open-dock-btn]')?.textContent.includes('Prism Dock'));
     const hiBtns = sec.querySelectorAll('button[data-ag-cs-key="hostLocalization"]');
     assert.equal(hiBtns.length, 0, 'Retired hostLocalization row must not mount');
   } finally {
@@ -495,7 +485,7 @@ test('Battle 2 Settings Panel: renders bilingual vi/en language switcher with 0 
   }
 });
 
-test('Battle 2 Regression: Channel 1 hot-reload never clobbers full UI_TABLE with 43-key lite shim & requests Ch9 if stale settingsPanel has only lite shim', () => {
+test('Battle 2 Regression: Ch1 requests lean Ch9 Settings Dock Bridge cleanly and Ch1 hot-reload preserves full locales', () => {
   const env = createMiniDom('en');
   const dlg = env.doc.createElement('div');
   dlg.setAttribute('role', 'dialog');
@@ -528,8 +518,6 @@ test('Battle 2 Regression: Channel 1 hot-reload never clobbers full UI_TABLE wit
     performance: { now: () => 0 },
     matchMedia: () => ({ matches: false, addEventListener() {}, removeEventListener() {} }),
     [cdp.SETTING_BINDING]: (payload) => bindingCalls.push(JSON.parse(payload)),
-    // Simulate stale settingsPanel left from previous hot-reload WITHOUT full locales
-    __agPrismSettingsPanel: settingsPanel,
   };
   sandbox.window = sandbox;
   sandbox.self = sandbox;
@@ -539,24 +527,23 @@ test('Battle 2 Regression: Channel 1 hot-reload never clobbers full UI_TABLE wit
   const ch1Expr = cdp.buildInjectExpression({ ...cdp.DEFAULT_CONFIG, language: 'vi' });
   vm.runInNewContext(ch1Expr, sandbox);
 
-  // Must NOT mount broken English settings panel with only 43-key lite shim; MUST request Channel 9!
-  assert.equal(env.doc.getElementById('ag-cs-settings-sec'), null, 'Must not render partial English settings panel before full locales arrive');
+  // Without Ch9 loaded yet, Ch1 requests Channel 9 via setting binding
+  assert.equal(env.doc.getElementById('ag-cs-settings-sec'), null, 'Settings bridge must not mount before Ch9 arrives');
   assert.ok(
     bindingCalls.some((c) => c && c.action === 'request-settings-panel'),
-    'Must request Channel 9 when stale __agPrismSettingsPanel lacks full locales'
+    'Must request Channel 9 when __agPrismSettingsPanel is absent'
   );
 
-  // Delivering Channel 9 mounts full Vietnamese settings panel immediately
+  // Delivering lean Ch9 mounts Vietnamese Settings Dock Bridge immediately
   vm.runInNewContext(cdp.buildSettingsChannelExpression(), sandbox);
   const sec = env.doc.getElementById('ag-cs-settings-sec');
-  assert.ok(sec, 'Settings panel must mount once Channel 9 delivers full locales');
-  sec.__ensureFoldBody?.();
-  assert.equal(sec.querySelector('[data-ag-cs-row="language"] [data-k="t"]')?.textContent, 'Ngôn ngữ giao diện');
+  assert.ok(sec, 'Settings Dock Bridge must mount once Channel 9 arrives');
+  assert.equal(sec.getAttribute('data-ag-locale'), 'vi');
+  assert.ok(sec.querySelector('[data-ag-prism-open-dock-btn]')?.textContent.includes('Mở Prism Dock'));
 
-  // Subsequent Channel 1 hot-reload must NEVER overwrite full locales (UI_TABLE) with lite shim!
+  // Subsequent Channel 1 hot-reload preserves live bridge & full locales
   vm.runInNewContext(ch1Expr, sandbox);
-  assert.equal(Boolean(sandbox.__agCsLocales.__isFullLocales || sandbox.__agCsLocales.UI_TABLE), true);
-  assert.equal(sandbox.__agCsLocales.getUiStrings('vi').setLanguageTitle, 'Ngôn ngữ giao diện');
+  assert.ok(env.doc.getElementById('ag-cs-settings-sec'));
 });
 
 test('PR #50 Integration: _resolveStorageGuardLanguage honors Windows UI Display Language & installers default to auto with clean off destroy()', async () => {
@@ -615,9 +602,10 @@ test('Pre-release hardening: Ch1->Ch9 brand-mark slimming, Mascot cleanup select
   assert.ok(ch1Bytes < 390_000, `Channel 1 must keep safe headroom (< 390,000 B), got ${ch1Bytes} B`);
 
   const ch9Expr = cdp.buildSettingsChannelExpression();
-  assert.ok(ch9Expr.includes('ag-cs-brand-logo-svg'), 'Channel 9 must bundle assets/brand-mark-svg.js');
-  assert.ok(ch9Expr.includes('__agPrismBrandLogoSvg'), 'Channel 9 must define __agPrismBrandLogoSvg');
-  assert.ok(cdp.SETTINGS_REMOVE_EXPRESSION.includes('__agPrismBrandLogoSvg'), 'SETTINGS_REMOVE_EXPRESSION must clean __agPrismBrandLogoSvg');
+  assert.ok(Buffer.byteLength(ch9Expr, 'utf8') <= 8192, 'Channel 9 lean bridge must stay <= 8,192 B');
+  assert.ok(ch9Expr.includes('ag-prism-settings-bridge-css'), 'Channel 9 lean bridge must define bridge stylesheet id');
+  assert.ok(cdp.SETTINGS_REMOVE_EXPRESSION.includes('__agPrismBrandLogoSvg'), 'SETTINGS_REMOVE_EXPRESSION must clean legacy __agPrismBrandLogoSvg');
+  assert.ok(cdp.SETTINGS_REMOVE_EXPRESSION.includes('ag-prism-settings-bridge-css'), 'SETTINGS_REMOVE_EXPRESSION must clean ag-prism-settings-bridge-css');
 
   // Verify SETTINGS_REMOVE_EXPRESSION removes __agPrismBrandLogoSvg at runtime
   const sEnv = createMiniDom('en');

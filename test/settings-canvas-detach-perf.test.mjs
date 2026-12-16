@@ -288,32 +288,38 @@ function createSettingsStageHarness() {
   };
 }
 
-test('settings-panel caches Canvas rect for 250ms (invalidated on TTL/resize/click), uses passive pointer events, and observes ancestor spine without body subtree:true', () => {
+test('mascot-casting-stage caches Canvas rect for 250ms (invalidated on TTL/resize/click), uses passive pointer events, and observes ancestor spine without body subtree:true', () => {
   const h = createSettingsStageHarness();
-  const state = h.api.getDefaultSettingsPatch();
+  const rig = require('../dual-mascot-rig.js');
+  const state = { mascot: 'crab' };
+  const sec = h.doc.createElement('section');
+  sec.id = 'ag-cs-settings-sec';
+  const foldBody = h.doc.createElement('div');
+  sec.appendChild(foldBody);
+  h.panel.appendChild(sec);
 
-  h.api.mountOrSyncSettingsSection({
-    version: '1.0.8-beta.4',
-    lazyFold: false,
+  const stageApi = h.win.__agPrismMascotCastingStage.createMascotCastingStage({
+    doc: h.doc,
+    sec,
+    foldBody,
+    getMainBlocks: () => [],
     getLang: () => 'en',
     uiText: (l) => i18nLocales.getUiStrings(l),
-    isZh: () => false,
-    i18nCore,
-    formatSettingsSummary: () => 'Obsidian',
-    resolveSettingRowActiveValue: (k) => state[k],
-    isSettingButtonMatch: (k, valJson, cur) => JSON.parse(valJson) === cur,
-    saveSetting: (k, v) => { state[k] = v; },
-    saveSettingsBatch: (patch) => { Object.assign(state, patch); },
-    getThoughtTranslateMode: () => 'off',
+    getCurMascot: () => state.mascot,
+    setMascotValue: (v) => { state.mascot = v; },
+    isLightThemeNow: () => false,
+    syncRoot: () => {},
     handledGroupClicks: new WeakSet(),
-    runSettingsGroupGlide: () => {},
-    runGuardedMut: (fn) => fn(),
+    BTN: 'btn',
+    version: '1.0.9-beta.2',
+    parseMascotSpec: rig.parseMascotSpec,
+    encodeMascotSpec: rig.encodeMascotSpec,
+    skipInitialStageRequest: true,
   });
 
-  const openBtn = h.doc.querySelector('[data-ag-mascot-stage-open="1"]');
   const stageView = h.doc.querySelector('[data-ag-mascot-stage-view="1"]');
   const canvas = stageView?.querySelector('canvas');
-  assert.ok(openBtn && stageView && canvas, 'Casting stage controls and canvas must mount');
+  assert.ok(stageApi && stageView && canvas, 'Casting stage controls and canvas must mount');
 
   // 1) Passive listeners bound on canvas pointermove & pointerleave
   const pmBind = h.canvasBindOpts.find((b) => b.type === 'pointermove');
@@ -322,7 +328,7 @@ test('settings-panel caches Canvas rect for 250ms (invalidated on TTL/resize/cli
   assert.equal(plBind?.opts?.passive, true, 'canvas pointerleave must be registered with { passive: true }');
 
   // Open stage
-  openBtn.click();
+  stageApi.open();
   assert.equal(stageView.hidden, false, 'Casting stage must open');
 
   // 2) Canvas rect 250ms cache: 20 rapid pointermoves within 200ms trigger strictly 1 getBoundingClientRect()

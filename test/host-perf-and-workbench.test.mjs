@@ -706,3 +706,85 @@ test('sidebar-motion: FLIP WAAPI translates fixed-width columns without per-fram
     f.controller.destroy();
   }
 });
+
+test('Wave 4 Slice 4-A: host-perf fast-paths connected lastTurnContainer & tracks data-ag-hp-hidden across all perf modes when doc.hidden=true', () => {
+  const { doc, html, body, makeEl, MockIO, MockMO } = createMiniDom();
+  const docListeners = new Map();
+  doc.hidden = false;
+  doc.addEventListener = (t, fn) => { if (!docListeners.has(t)) docListeners.set(t, []); docListeners.get(t).push(fn); };
+  doc.removeEventListener = (t, fn) => { const a = docListeners.get(t); if (a) docListeners.set(t, a.filter((f) => f !== fn)); };
+  doc.dispatchEvent = (ev) => { for (const fn of [...(docListeners.get(ev.type) || [])]) fn(ev); };
+
+  let busHandler = null;
+  let convQueries = 0;
+  const origQs = doc.querySelector.bind(doc);
+  doc.querySelector = (sel) => {
+    if (sel === '[data-testid="conversation-view"]') convQueries += 1;
+    return origQs(sel);
+  };
+  const winListeners = new Map();
+  const win = {
+    document: doc,
+    IntersectionObserver: MockIO,
+    MutationObserver: MockMO,
+    setTimeout,
+    clearTimeout,
+    addEventListener(t, fn) { if (!winListeners.has(t)) winListeners.set(t, []); winListeners.get(t).push(fn); },
+    removeEventListener(t, fn) { const a = winListeners.get(t); if (a) winListeners.set(t, a.filter((f) => f !== fn)); },
+    dispatchEvent(ev) { for (const fn of [...(winListeners.get(ev.type) || [])]) fn(ev); },
+    __agPrismDomBus: {
+      subscribe(_id, cb) { busHandler = cb; return () => { busHandler = null; }; },
+    },
+  };
+
+  const convView = makeEl('section');
+  convView.setAttribute('data-testid', 'conversation-view');
+  const vp = makeEl('div');
+  vp.setAttribute('data-testid', 'autoscroll-viewport');
+  const turnsInner = makeEl('div');
+  for (let i = 0; i < 4; i++) {
+    const m = makeEl('div');
+    m.setAttribute('data-testid', 'assistant-message');
+    turnsInner.appendChild(m);
+  }
+  vp.appendChild(turnsInner);
+  convView.appendChild(vp);
+  body.appendChild(convView);
+
+  const ctrl = hostPerf.mountHostPerfAccelerator({ doc, root: win, config: { hostPerf: 'on', performanceMode: 'balanced' } });
+  try {
+    assert.ok(hostPerf.HOST_PERF_CSS.includes('html[data-ag-cs-host-perf="1"][data-ag-hp-hidden="1"] :is('));
+    assert.equal(html.getAttribute('data-ag-hp-hidden'), null);
+
+    // Unfocused visible window in balanced mode must NOT pause animations
+    win.dispatchEvent({ type: 'blur' });
+    assert.equal(html.getAttribute('data-ag-hp-hidden'), null, 'Visible unfocused window must keep animations');
+    assert.equal(html.getAttribute('data-ag-hp-blur'), null, 'Balanced mode must keep visible unfocused animations');
+
+    // Hidden/minimized window pauses animations across ALL perf modes
+    for (const mode of ['balanced', 'quality', 'performance']) {
+      ctrl.sync({ hostPerf: 'on', performanceMode: mode });
+      doc.hidden = true;
+      doc.dispatchEvent({ type: 'visibilitychange' });
+      assert.equal(html.getAttribute('data-ag-hp-hidden'), '1', `doc.hidden=true must set data-ag-hp-hidden in ${mode} mode`);
+      doc.hidden = false;
+      doc.dispatchEvent({ type: 'visibilitychange' });
+      assert.equal(html.getAttribute('data-ag-hp-hidden'), null, `doc.hidden=false must clear data-ag-hp-hidden in ${mode} mode`);
+    }
+
+    // Connected lastTurnContainer fast-path skips full conversation-view search on DOM bus updates
+    convQueries = 0;
+    const extraTurn = makeEl('div');
+    extraTurn.setAttribute('data-testid', 'assistant-message');
+    turnsInner.appendChild(extraTurn);
+    busHandler([{ type: 'childList', target: turnsInner, addedNodes: [extraTurn], removedNodes: [] }]);
+    assert.equal(convQueries, 0, 'Connected lastTurnContainer fast-path must skip full conversation-view wrapper search');
+
+    doc.hidden = true;
+    doc.dispatchEvent({ type: 'visibilitychange' });
+    assert.equal(html.getAttribute('data-ag-hp-hidden'), '1');
+  } finally {
+    ctrl.destroy();
+  }
+  assert.equal(html.getAttribute('data-ag-hp-hidden'), null, 'destroy() must remove data-ag-hp-hidden');
+});

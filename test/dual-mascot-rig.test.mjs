@@ -962,14 +962,48 @@ test('Issue #1 & perf guard: dual mascots (cat + clawd) track side-panel push/dr
     globalThis.ResizeObserver = prevRO;
   }
 
-  // 5) Verify inline-fallback 5-tier 0-reflow ResizeObserver behavior
+  // 5) Verify inline-fallback 5-tier 0-reflow ResizeObserver behavior & non-destructive external coexistence
   const fbMod = require('../vendor/pulse-dashboard/inline-fallback.js');
+  const skinMod = require('../vendor/pulse-dashboard/capsule-skin.js');
   let ftRoCb = null, rectCalls = 0, ftRoDisc = false;
   class PulseRO {
     constructor(cb) { ftRoCb = cb; }
     observe() {}
     disconnect() { ftRoDisc = true; }
   }
+  const mkPulseEl = (tag) => {
+    const attrs = new Map();
+    const children = [];
+    const el = {
+      nodeType: 1, tagName: String(tag || 'div').toUpperCase(), isConnected: true, hidden: false,
+      className: '', textContent: '', children, style: { setProperty() {}, removeProperty() {} },
+      get id() { return attrs.get('id') || ''; },
+      set id(v) { if (v) attrs.set('id', String(v)); else attrs.delete('id'); },
+      getAttribute: (k) => attrs.get(k) ?? null,
+      setAttribute: (k, v) => attrs.set(k, String(v)),
+      removeAttribute: (k) => attrs.delete(k),
+      hasAttribute: (k) => attrs.has(k),
+      appendChild(c) { children.push(c); c.parentElement = el; return c; },
+      insertBefore(c) { children.unshift(c); c.parentElement = el; return c; },
+      remove() { el.isConnected = false; if (el.parentElement) el.parentElement.children = el.parentElement.children.filter((x) => x !== el); },
+      addEventListener() {}, removeEventListener() {}, closest: () => null,
+      getBoundingClientRect: () => ({ width: 180, height: 24 }),
+      attachShadow() {
+        const srKids = [];
+        const walk = (nodes, fn) => { for (const n of nodes) { if (fn(n)) return n; if (n.children) { const r = walk(n.children, fn); if (r) return r; } } return null; };
+        const sr = {
+          children: srKids,
+          appendChild(c) { srKids.push(c); return c; },
+          getElementById: (id) => walk(srKids, (n) => n.id === id),
+          querySelector: (sel) => (sel === 'style' ? srKids.find((n) => n.tagName === 'STYLE') || null : null),
+          querySelectorAll: () => [],
+        };
+        el.shadowRoot = sr;
+        return sr;
+      },
+    };
+    return el;
+  };
   const ftAttrs = new Map(), barAttrs = new Map();
   const footer = {
     isConnected: true, className: 'agy-composer-footer', hidden: false, children: [],
@@ -977,13 +1011,14 @@ test('Issue #1 & perf guard: dual mascots (cat + clawd) track side-panel push/dr
     setAttribute: (k, v) => ftAttrs.set(k, String(v)),
     removeAttribute: (k) => ftAttrs.delete(k),
     getBoundingClientRect: () => { rectCalls++; return { width: 700, height: 30 }; },
-    appendChild(c) { this.children.push(c); c.parentElement = this; },
+    appendChild(c) { this.children.push(c); c.parentElement = this; return c; },
+    insertBefore(c) { this.children.unshift(c); c.parentElement = this; return c; },
     closest: () => null,
   };
-  let injectedTierCss = '';
+  let injectedExtCss = '';
   const extBar = {
     id: 'ag-pulse-status-bar', isConnected: true, hidden: false,
-    shadowRoot: { querySelector: () => null, appendChild(el) { if (el?.textContent) injectedTierCss = el.textContent; } },
+    shadowRoot: { querySelector: () => null, appendChild(el) { if (el?.textContent) injectedExtCss = el.textContent; } },
     getAttribute: (k) => barAttrs.get(k) ?? null,
     setAttribute: (k, v) => barAttrs.set(k, String(v)),
     removeAttribute: (k) => barAttrs.delete(k),
@@ -991,11 +1026,12 @@ test('Issue #1 & perf guard: dual mascots (cat + clawd) track side-panel push/dr
   };
   const pDoc = {
     hidden: false,
-    documentElement: { getAttribute: () => 'zh-CN' },
+    documentElement: { getAttribute: () => 'en' },
     body: {},
-    createElement: (tag) => ({ tagName: tag, setAttribute() {}, textContent: '' }),
+    createElement: (tag) => mkPulseEl(tag),
+    getElementById: (id) => (id === 'ag-pulse-status-bar' ? extBar : footer.children.find((c) => c.id === id) || null),
     querySelector: (sel) => (sel.includes('agy-composer-footer') ? footer : sel.includes('conversation-view') ? {} : null),
-    querySelectorAll: (sel) => (sel.includes('ag-pulse-status-bar') ? [extBar] : []),
+    querySelectorAll: (sel) => (sel.includes('ag-pulse-status-bar') ? [extBar] : sel.includes('ag-prism-pulse-bar') ? footer.children.filter((c) => c.id === 'ag-prism-pulse-bar') : []),
     contains: () => true,
   };
   const pWin = {
@@ -1006,19 +1042,28 @@ test('Issue #1 & perf guard: dual mascots (cat + clawd) track side-panel push/dr
     removeEventListener() {},
   };
   const ctl = fbMod.createTelemetryController({ window: pWin, document: pDoc });
-  ctl.sync({ telemetryModule: 'auto', language: 'zh-CN' });
+  // Auto mode yields non-destructively to external #ag-pulse-status-bar (footer still tiered 0-reflow, external bar untouched)
+  ctl.sync({ telemetryModule: 'auto', language: 'en' });
+  assert.equal(ftAttrs.get('data-t'), '0');
+  assert.equal(barAttrs.get('data-t'), undefined, 'auto mode must never mutate data-t on external #ag-pulse-status-bar');
+  assert.equal(injectedExtCss, '', 'auto mode must never inject styles into external #ag-pulse-status-bar shadowRoot');
+  // Explicit on mode mounts Prism-owned #ag-prism-pulse-bar and verifies 5-tier 0-reflow ResizeObserver + TIER_CSS
+  ctl.sync({ telemetryModule: 'on', language: 'en' });
+  const prismBar = footer.children.find((c) => c.id === 'ag-prism-pulse-bar');
+  assert.ok(prismBar && prismBar.shadowRoot, 'telemetryModule=on must mount Prism-owned #ag-prism-pulse-bar');
+  const ownCss = prismBar.shadowRoot.querySelector('style')?.textContent || '';
   assert.equal(ftAttrs.get('data-t'), '0');
   const callsAfterInit = rectCalls;
   ftRoCb([{ contentRect: { width: 610 } }]);
   assert.equal(ftAttrs.get('data-t'), '0');
-  assert.equal(barAttrs.get('data-t'), '1 2');
+  assert.equal(prismBar.getAttribute('data-t'), '1 2');
   ftRoCb([{ contentRect: { width: 340 } }]);
   assert.equal(ftAttrs.get('data-t'), '1 2');
-  assert.equal(barAttrs.get('data-t'), '1 2 3 4 5');
+  assert.equal(prismBar.getAttribute('data-t'), '1 2 3 4 5');
   assert.equal(rectCalls, callsAfterInit, 'ResizeObserver path must use contentRect.width with 0 getBoundingClientRect reflows');
-  assert.equal(/(?<![a-z-])width:0!important/.test(injectedTierCss), false, 'TIER_CSS must not use non-interpolable width:0!important');
-  assert.equal(injectedTierCss.includes('flex:0 0 0!important'), false, 'TIER_CSS must not use non-interpolable flex:0 0 0!important');
-  assert.ok(injectedTierCss.includes('transform:scale(1.27)'), 'Tier 5 context-ring must scale via GPU transform');
+  assert.equal(/(?<![a-z-])width:0!important/.test(skinMod.TIER_CSS), false, 'TIER_CSS must not use non-interpolable width:0!important');
+  assert.equal(skinMod.TIER_CSS.includes('flex:0 0 0!important'), false, 'TIER_CSS must not use non-interpolable flex:0 0 0!important');
+  assert.ok(ownCss.includes('transform:scale(1.27)'), 'Tier 5 context-ring must scale via GPU transform');
   ctl.destroy();
   assert.equal(ftRoDisc, true, 'destroy() must disconnect pulse ResizeObserver');
 });
@@ -1202,10 +1247,11 @@ test('Red-team regressions: wide rebound (reducedMotion=false), narrower restore
     }
   }
 
-  // ④ Verify TIER_CSS against external Pulse widget CSS contract: never overrides .collection-label{display:none} or .card positioning
+  // ④ Verify TIER_CSS specificity contract & non-destructive coexistence (external #ag-pulse-status-bar shadowRoot untouched)
   {
     const fbMod = require('../vendor/pulse-dashboard/inline-fallback.js');
-    let injectedTierCss = '';
+    const skinMod = require('../vendor/pulse-dashboard/capsule-skin.js');
+    let injectedExtCss = '';
     const barAttrs = new Map();
     const ftAttrs = new Map();
     const extBar = {
@@ -1214,7 +1260,7 @@ test('Red-team regressions: wide rebound (reducedMotion=false), narrower restore
       hidden: false,
       shadowRoot: {
         querySelector: () => null,
-        appendChild(el) { if (el?.textContent) injectedTierCss = el.textContent; },
+        appendChild(el) { if (el?.textContent) injectedExtCss = el.textContent; },
       },
       getAttribute: (k) => barAttrs.get(k) ?? null,
       setAttribute: (k, v) => barAttrs.set(k, String(v)),
@@ -1230,7 +1276,7 @@ test('Red-team regressions: wide rebound (reducedMotion=false), narrower restore
     };
     const pDoc = {
       hidden: false,
-      documentElement: { getAttribute: () => 'zh-CN' },
+      documentElement: { getAttribute: () => 'en' },
       body: {},
       createElement: (tag) => ({ tagName: tag, setAttribute() {}, textContent: '' }),
       querySelector: (sel) => (sel.includes('agy-composer-footer') ? ft : sel.includes('conversation-view') ? {} : null),
@@ -1245,15 +1291,18 @@ test('Red-team regressions: wide rebound (reducedMotion=false), narrower restore
       removeEventListener() {},
     };
     const ctl = fbMod.createTelemetryController({ window: pWin, document: pDoc });
-    ctl.sync({ telemetryModule: 'auto', language: 'zh-CN' });
-    assert.ok(injectedTierCss.includes(':where(.bar>.chip>*:not(.context-ring):not(svg))'), 'TIER_CSS must downgrade chip children with :where() (0,0,0 specificity)');
-    assert.ok(injectedTierCss.includes('[hidden]{display:none!important}'), 'TIER_CSS must reinforce [hidden]{display:none!important}');
-    assert.equal(injectedTierCss.includes('display:inline-flex'), false, 'TIER_CSS must not inject display:inline-flex onto external widget children');
-    assert.equal(injectedTierCss.includes(':host([data-t~="4"]) .card'), false, 'TIER_CSS must not override external fixed .card positioning');
+    ctl.sync({ telemetryModule: 'auto', language: 'en' });
+    assert.equal(injectedExtCss, '', 'auto mode must leave external #ag-pulse-status-bar shadowRoot untouched');
+    assert.equal(barAttrs.get('data-t'), undefined, 'auto mode must not mutate data-t on external #ag-pulse-status-bar');
+    const tierCss = skinMod.TIER_CSS;
+    assert.ok(tierCss.includes(':where(.bar>.chip>*:not(.context-ring):not(svg))'), 'TIER_CSS must downgrade chip children with :where() (0,0,0 specificity)');
+    assert.ok(tierCss.includes('[hidden]{display:none!important}'), 'TIER_CSS must reinforce [hidden]{display:none!important}');
+    assert.equal(tierCss.includes('display:inline-flex'), false, 'TIER_CSS must not inject display:inline-flex onto widget children');
+    assert.equal(tierCss.includes(':host([data-t~="4"]) .card'), false, 'TIER_CSS must not override .card positioning');
     ctl.destroy();
   }
 
-  // ⑤ External bar late mount + SPA session switch rebuilding footer triggers ResizeObserver rebind & style[data-pt="1"] re-injection
+  // ⑤ External bar late mount + SPA session switch rebuilding footer triggers ResizeObserver rebind while leaving external bar untouched
   {
     const fbMod = require('../vendor/pulse-dashboard/inline-fallback.js');
     const observedEls = [];
@@ -1306,7 +1355,7 @@ test('Red-team regressions: wide rebound (reducedMotion=false), narrower restore
     let activeBar = null; // External bar not mounted yet at sync()!
     const pDoc = {
       hidden: false,
-      documentElement: { getAttribute: () => 'zh-CN' },
+      documentElement: { getAttribute: () => 'en' },
       body: {},
       createElement: (tag) => ({ tagName: tag, setAttribute() {}, textContent: '' }),
       querySelector: (sel) => (sel.includes('agy-composer-footer') ? activeFt : sel.includes('conversation-view') ? {} : null),
@@ -1322,12 +1371,12 @@ test('Red-team regressions: wide rebound (reducedMotion=false), narrower restore
       removeEventListener() {},
     };
     const ctl = fbMod.createTelemetryController({ window: pWin, document: pDoc });
-    ctl.sync({ telemetryModule: 'auto', language: 'zh-CN', __fallbackDelayMs: 40 });
+    ctl.sync({ telemetryModule: 'auto', language: 'en', __fallbackDelayMs: 40 });
     // External bar mounts right before waitTimerDone fires
     activeBar = mkExtBar('ag-pulse-status-bar-1');
     await new Promise((r) => setTimeout(r, 70));
     assert.equal(observedEls[0], activeFt, 'waitTimerDone() yielding to late external bar must bind ResizeObserver to footer');
-    assert.equal(activeBar.hasStyle(), true, 'Late external bar must receive TIER_CSS style[data-pt="1"]');
+    assert.equal(activeBar.hasStyle(), false, 'Late external bar shadowRoot must remain untouched (non-destructive coexistence)');
 
     // Simulate SPA conversation switch: old footer detached, new footer + fresh external bar mounted
     activeFt.isConnected = false;
@@ -1340,9 +1389,9 @@ test('Red-team regressions: wide rebound (reducedMotion=false), narrower restore
 
     assert.ok(disconnectedCount >= 1, 'Session switch rebuilding footer must disconnect stale ResizeObserver');
     assert.equal(observedEls[observedEls.length - 1], newFt, 'Session switch must rebind ResizeObserver to rebuilt footer');
-    assert.equal(newBar.hasStyle(), true, 'Rebuilt external bar must receive style[data-pt="1"]');
+    assert.equal(newBar.hasStyle(), false, 'Rebuilt external bar shadowRoot must remain untouched');
     assert.equal(newFt.getAttribute('data-t'), '1 2', 'Rebuilt narrow footer must immediately compute decoupled outer footerTier "1 2"');
-    assert.equal(newBar.getAttribute('data-t'), '1 2 3 4 5', 'Rebuilt narrow bar must immediately compute tier 5');
+    assert.equal(newBar.getAttribute('data-t'), null, 'Rebuilt external bar must not have data-t mutated');
     ctl.destroy();
   }
 });
@@ -2159,14 +2208,14 @@ test('PR #45 Quad mascot mode: GPT White Dragon & DeepSeek Whale sprites, 4-camp
   assert.equal(trigInfo.mascotCamp, 'deepseek');
 });
 
-test('Custom mascot roster DSL: single-toggle 0/1 clamp, canonical folding, 3-way validation parity, 4-actor hot swap & VRAM cleanup, 520px layout, camp fallback & pure-minis r:+m', () => {
+test('Custom mascot roster DSL: single-toggle 0/1 clamp, canonical folding, 3-way validation parity, 4-actor hot swap & VRAM cleanup, 520px layout, camp fallback & pure-minis r:+m', async () => {
   const cdp = require('../cdp.js');
-  const sp = require('../settings-panel.js');
+  const { filterValidPreferencePatch } = await import('../src/daemon/prism-dock-reset.mjs');
 
   assert.equal(rig.MASCOT_MAX_PER_SPECIES, 1, 'MASCOT_MAX_PER_SPECIES must be strictly 1');
   assert.equal(rig.MASCOT_MAX_TOTAL, 4, 'MASCOT_MAX_TOTAL must be strictly 4');
 
-  // 1. Canonical folding, legacy multi-count 0/1 clamping & bidirectional consistency across rig, settings-panel, and cdp
+  // 1. Canonical folding, legacy multi-count 0/1 clamping & bidirectional consistency across rig, cdp, and prism-dock-reset
   const foldCases = [
     ['off', 'off'],
     ['crab', 'crab'],
@@ -2195,9 +2244,9 @@ test('Custom mascot roster DSL: single-toggle 0/1 clamp, canonical folding, 3-wa
     assert.equal(rig.normalizeMascotValue(input), expected, `rig fold mismatch for ${input}`);
     assert.equal(cdp.validateConfigEntry('mascot', input), true, `cdp must accept ${input}`);
     assert.equal(cdp.reconcileConfigAliases({ mascot: input }).mascot, expected, `cdp reconcile fold mismatch for ${input}`);
-    const imp = sp.validateImportedConfigJson(JSON.stringify({ mascot: input }));
-    assert.equal(imp.ok, true, `settings-panel must accept ${input}`);
-    assert.equal(imp.settings.mascot, expected, `settings-panel fold mismatch for ${input}`);
+    const imp = filterValidPreferencePatch({ mascot: input });
+    assert.equal(imp.rejectedKeys.length, 0, `prism-dock-reset must accept ${input}`);
+    assert.equal(cdp.reconcileConfigAliases(imp.patch).mascot, expected, `prism-dock-reset fold mismatch for ${input}`);
   }
 
   // Invalid DSL inputs strictly rejected by all 3 validators
@@ -2205,7 +2254,7 @@ test('Custom mascot roster DSL: single-toggle 0/1 clamp, canonical folding, 3-wa
   for (const bad of invalidCases) {
     assert.equal(rig.isValidMascotValue(bad), false, `rig must reject ${bad}`);
     assert.equal(cdp.validateConfigEntry('mascot', bad), false, `cdp must reject ${bad}`);
-    assert.equal(sp.validateImportedConfigJson(JSON.stringify({ mascot: bad })).ok, false, `settings-panel must reject ${bad}`);
+    assert.equal(filterValidPreferencePatch({ mascot: bad }).appliedKeys.length, 0, `prism-dock-reset must reject ${bad}`);
   }
 
   // 2. Legacy multi-count input clamps cleanly to 4 unique main actors + 7-tier totem stack inside 520px
@@ -2343,64 +2392,42 @@ test('Periodic picker PP_OPEN keeps 100ms breathing in balanced/quality and enfo
   }
 });
 
-test('Octopath HD-2D 16:9 Mascot Casting Stage sub-panel: Ch9 fallback when mascot=off, 5-slot pure toggles, 4 presets, 0x0 VRAM reclaim, 37 schema keys, bilingual vi/en zero-CJK & MIT credits', () => {
-  const fs = require('node:fs');
-  const path = require('node:path');
+test('Octopath HD-2D 16:9 Mascot Casting Stage sub-panel: fallback when mascot=off, 5-slot pure toggles, 4 presets, 0x0 VRAM reclaim, bilingual vi/en zero-CJK & Prism Dock alignment', () => {
   const sp = require('../settings-panel.js');
+  const cdp = require('../cdp.js');
   const i18nLocales = require('../i18n-locales.js');
+  const dockEn = require('../vendor/prism-dock/dock-i18n-en.js').packs.en;
+  const dockVi = require('../vendor/prism-dock/dock-i18n-vi.js').packs.vi;
 
-  // 1. Strict 45 schema keys (aligned with user-facing CONFIG_SCHEMA) & 5 mascot presets aligned with src/config/schema.cjs
-  assert.equal(Object.keys(sp.PRISM_SETTINGS_SCHEMA).length, 45, 'PRISM_SETTINGS_SCHEMA must remain strictly 45 keys');
-  assert.deepEqual([...sp.PRISM_SETTINGS_SCHEMA.mascot.allowed], ['crab', 'minis', 'quad', 'quad-minis', 'off']);
-
-  // 2. Bilingual (vi + en) coverage (including all stage keys), /4 cap copy, zero CJK, and 0 new keys leaked into RUNTIME_UI_KEYS
-  const newKeys = [
-    'optMascotCrab', 'optMascotQuad', 'optMascotQuadMinis', 'optMascotOff',
-    'mascotRosterCount', 'mascotRosterMinis',
-    'mascotSpeciesCrab', 'mascotSpeciesCat', 'mascotSpeciesDragon', 'mascotSpeciesWhale',
-    'mascotStageOpenBtn', 'mascotStageTitle', 'mascotStageBackBtn', 'mascotStageHint',
-    'mascotStagePresetDual', 'mascotStagePresetQuad', 'mascotStagePresetOff',
-    'mascotStageMinisSlot', 'mascotStageActiveOn', 'mascotStageActiveOff',
-  ];
-  const runtimeKeySet = new Set(i18nLocales.RUNTIME_UI_KEYS);
-  for (const k of newKeys) {
-    assert.equal(runtimeKeySet.has(k), false, `New mascot settings key '${k}' must NOT be in RUNTIME_UI_KEYS`);
-  }
-  const CJK_RE = /[\u3000-\u30ff\u3400-\u9fff\uac00-\ud7af\uff00-\uffef]/;
-  for (const lang of ['vi', 'en']) {
-    const ui = i18nLocales.getUiStrings(lang);
-    assert.ok(ui.mascotRosterCount.includes('/4'), `mascotRosterCount for ${lang} must reflect /4 cap`);
-    for (const k of newKeys) {
-      assert.ok(typeof ui[k] === 'string' && ui[k].trim().length > 0, `Missing i18n key ${k} for ${lang}`);
-      assert.equal(CJK_RE.test(ui[k]), false, `CJK leak in ${lang}.${k}: ${ui[k]}`);
-    }
-  }
-  assert.notEqual(
-    i18nLocales.getUiStrings('vi').mascotStageTitle,
-    i18nLocales.getUiStrings('en').mascotStageTitle,
-    'vi and en mascotStageTitle must be distinct'
-  );
-
-  // 3. Streamlined About panel omits static UPSTREAM_CREDITS clutter
+  // 1. Canonical mascot values aligned with src/config/schema.cjs & UPSTREAM_CREDITS omitted
+  assert.deepEqual([...cdp.CONFIG_SCHEMA.mascot.values], ['crab', 'minis', 'quad', 'quad-minis', 'dual', 'off']);
   assert.equal(sp.UPSTREAM_CREDITS, undefined, 'UPSTREAM_CREDITS should remain removed from settings-panel.js');
 
-  // 4. Interactive HD-2D Stage Sub-panel E2E test starting from mascot='off' (without Ch10 loaded, and with Mock 2D Canvas falling back safely)
+  // 2. Bilingual (vi + en) coverage in Prism Dock dictionary with 0 CJK and 0 mascot settings keys leaked into RUNTIME_UI_KEYS
+  const CJK_RE = /[\u3000-\u30ff\u3400-\u9fff\uac00-\ud7af\uff00-\uffef]/;
+  const mascotDockKeys = Object.keys(dockEn).filter((k) => /^mas[A-Z]/.test(k));
+  assert.ok(mascotDockKeys.length >= 10, `Expected >= 10 mascot keys in Prism Dock i18n, got ${mascotDockKeys.length}`);
+  for (const [lang, dict] of [['vi', dockVi], ['en', dockEn]]) {
+    for (const k of mascotDockKeys) {
+      assert.ok(typeof dict[k] === 'string' && dict[k].trim().length > 0, `Missing dock i18n key ${k} for ${lang}`);
+      assert.equal(CJK_RE.test(dict[k]), false, `CJK leak in ${lang}.${k}: ${dict[k]}`);
+    }
+  }
+  const runtimeKeySet = new Set(i18nLocales.RUNTIME_UI_KEYS);
+  assert.equal(runtimeKeySet.has('mascotStageTitle'), false);
+
+  // 3. Interactive HD-2D Stage E2E test starting from mascot='off' (without Ch10 loaded, Mock 2D Canvas falling back safely)
   const { doc, metrics } = createRigMockDom(760);
   const dlg = doc.createElement('div');
   dlg.setAttribute('role', 'dialog');
-  const panel = doc.createElement('div');
-  panel.className = 'p-6';
-  const anchor = doc.createElement('div');
-  anchor.className = 'space-y-2';
-  const h2 = doc.createElement('h2');
-  h2.textContent = 'Appearance';
-  anchor.appendChild(h2);
-  panel.appendChild(anchor);
-  dlg.appendChild(panel);
+  const sec = doc.createElement('section');
+  sec.id = sp.SETTINGS_SEC_ID;
+  const foldBody = doc.createElement('div');
+  sec.appendChild(foldBody);
+  dlg.appendChild(sec);
   doc.body.appendChild(dlg);
 
-  const state = { ...sp.getDefaultSettingsPatch(), mascot: 'off' };
-  const langNow = 'vi';
+  const state = { ...cdp.DEFAULT_CONFIG, mascot: 'off' };
   const prevDoc = globalThis.document;
   const prevArt = globalThis.__agPrismMascotArt;
   const prevRig = globalThis.__agDualMascotRig;
@@ -2409,36 +2436,30 @@ test('Octopath HD-2D 16:9 Mascot Casting Stage sub-panel: Ch9 fallback when masc
   const prevStageMod = globalThis.__agPrismMascotCastingStage;
   delete globalThis.__agPrismMascotArt;
   delete globalThis.__agDualMascotRig;
-  // Preload extracted Ch9 mascot casting stage & fallback art + WebGL2 engine to verify strict Mock 2D Canvas rejection -> graceful 2.5D fallback
   globalThis.__agPrismMascotFallbackArt = require('../vendor/clawd-mascot/mascot-fallback-art.js');
-  globalThis.__agPrismMascotCastingStage = require('../vendor/clawd-mascot/mascot-casting-stage.js');
+  const stageMod = require('../vendor/clawd-mascot/mascot-casting-stage.js');
+  globalThis.__agPrismMascotCastingStage = stageMod;
   globalThis.__agOctopathStageWebGL = require('../vendor/clawd-mascot/octopath-stage-webgl.js');
   globalThis.document = doc;
   try {
-    sp.mountOrSyncSettingsSection({
-      version: '1.0.8',
-      lazyFold: false,
-      getLang: () => langNow,
+    const stageApi = stageMod.createMascotCastingStage({
+      doc,
+      sec,
+      foldBody,
+      getMainBlocks: () => [],
+      getLang: () => 'vi',
       uiText: (l) => i18nLocales.getUiStrings(l),
-      formatSettingsSummary: () => 'summary',
-      resolveSettingRowActiveValue: (k) => state[k],
-      saveSetting: (k, v) => { state[k] = v; },
-      saveSettingsBatch: (patch) => { Object.assign(state, patch); },
-      getThoughtTranslateMode: () => state.thoughtTranslate,
-      runGuardedMut: (fn) => fn(),
+      getCurMascot: () => state.mascot,
+      setMascotValue: (v) => { state.mascot = v; },
+      isLightThemeNow: () => false,
+      syncRoot: () => {},
+      handledGroupClicks: new WeakSet(),
+      BTN: 'btn',
+      version: cdp.PLUGIN_VERSION,
+      parseMascotSpec: rig.parseMascotSpec,
+      encodeMascotSpec: rig.encodeMascotSpec,
+      skipInitialStageRequest: true,
     });
-
-    const sec = doc.getElementById(sp.SETTINGS_SEC_ID);
-    assert.ok(sec && sec.__agMascotStageApi, 'Settings section must expose __agMascotStageApi');
-    const stageApi = sec.__agMascotStageApi;
-
-    const mascotRow = panel.querySelector('[data-ag-cs-row="mascot"]');
-    assert.ok(mascotRow, 'Mascot settings row must render');
-    const presetBtns = mascotRow.querySelectorAll('button[data-ag-cs-key="mascot"]');
-    assert.equal(presetBtns.length, 4, 'Mascot row must present 4 quick preset buttons');
-    const openStageBtn = mascotRow.querySelector('button[data-ag-mascot-stage-open="1"]');
-    assert.ok(openStageBtn, 'Mascot row must render Open Casting Stage button');
-    assert.equal(openStageBtn.children[0]?.children?.[0]?.tagName, 'SVG', 'Stage entry button must render built-in SVG spotlight icon (no emoji)');
 
     // Before opening stage: 0 CPU / 0 VRAM invariant
     assert.equal(stageApi.isOpen(), false);
@@ -2447,11 +2468,11 @@ test('Octopath HD-2D 16:9 Mascot Casting Stage sub-panel: Ch9 fallback when masc
     assert.equal(metrics.rafCalls, 0, 'Closed stage must schedule 0 rAF ticks');
 
     // Open stage while mascot='off' and Ch10 absent -> rejects fake 2D Mock as WebGL2 and renders 16:9 2.5D fallback
-    openStageBtn.click();
+    stageApi.open();
     assert.equal(stageApi.isOpen(), true);
     assert.equal(stageApi.getBackend(), 'canvas2d', 'Mock 2D Canvas must never fool WebGL2 probe');
     assert.equal(stageApi.canvas.style.aspectRatio, '16 / 9', 'Stage canvas must use 16:9 cinematic aspect ratio');
-    assert.equal(stageApi.getArtSource(), 'ch9-fallback', 'Must use built-in Ch9 fallback pixel renderer when Ch10 is absent');
+    assert.equal(stageApi.getArtSource(), 'ch9-fallback', 'Must use built-in fallback pixel renderer when Ch10 is absent');
     assert.ok(stageApi.canvas.width > 0 && stageApi.canvas.height > 0, 'Open stage canvas must allocate backing store');
     assert.ok(metrics.fillRectCalls > 120, `Stage must render real pixel sprites on first frame (got ${metrics.fillRectCalls} fillRects)`);
     assert.ok(metrics.activeRafIds.size >= 1, 'Open stage must run active rAF loop');
@@ -2536,7 +2557,7 @@ test('Octopath HD-2D 16:9 Mascot Casting Stage sub-panel: Ch9 fallback when masc
     assert.ok(stageApi.canvas.width > 0 && stageApi.canvas.height > 0);
     assert.ok(metrics.activeRafIds.size >= 1);
 
-    // Press Escape -> exits stage, cancels rAF, reclaims 0x0 VRAM, restores main settings with synced summary
+    // Press Escape -> exits stage, cancels rAF, reclaims 0x0 VRAM
     const cancelsBeforeEsc = metrics.cancelRafCalls;
     doc.dispatchEvent({ type: 'keydown', key: 'Escape', preventDefault() {}, stopPropagation() {} });
     assert.equal(stageApi.isOpen(), false);
@@ -2545,23 +2566,15 @@ test('Octopath HD-2D 16:9 Mascot Casting Stage sub-panel: Ch9 fallback when masc
     assert.equal(metrics.activeRafIds.size, 0);
     assert.equal(stageApi.canvas.width, 0, 'Closing stage must reclaim canvas width to 0');
     assert.equal(stageApi.canvas.height, 0, 'Closing stage must reclaim canvas height to 0');
-    assert.equal(mascotRow.querySelector('[data-ag-mascot-summary-count]').getAttribute('data-total'), '4');
 
     // Re-open & exit via Back button also cleanly reclaims VRAM
-    openStageBtn.click();
+    stageApi.open();
     assert.equal(stageApi.isOpen(), true);
     stageView.querySelector('button[data-ag-mascot-stage-back="1"]').click();
     assert.equal(stageApi.isOpen(), false);
     assert.equal(stageApi.canvas.width, 0);
     assert.equal(metrics.activeRafIds.size, 0);
-
-    // Scene preset 'eco' in main settings resets mascot to 'off' and syncs summary bar to 0/4
-    const ecoBtn = panel.querySelector('button[data-ag-cs-preset="eco"]');
-    assert.ok(ecoBtn, 'Eco scene preset button must exist');
-    ecoBtn.click();
-    assert.equal(state.mascot, 'off');
-    assert.equal(mascotRow.querySelector('[data-ag-mascot-summary-count]').getAttribute('data-total'), '0');
-    assert.equal(presetBtns.find((b) => b.getAttribute('data-ag-cs-val') === '"off"').getAttribute('aria-pressed'), 'true');
+    stageApi.dispose();
   } finally {
     if (prevArt === undefined) delete globalThis.__agPrismMascotArt;
     else globalThis.__agPrismMascotArt = prevArt;
@@ -2780,48 +2793,48 @@ test('Octopath WebGL2 HD-2D engine: 4-FBO MRT pipeline, GL_NEAREST pixel filteri
 
 test('Mascot Casting Stage under prefers-reduced-motion: detaching dialog immediately reclaims 0x0 VRAM and unbinds document listeners + MutationObserver', () => {
   const sp = require('../settings-panel.js');
+  const cdp = require('../cdp.js');
   const i18nLocales = require('../i18n-locales.js');
   const { doc, moInstances, docListeners } = createRigMockDom(760);
   doc.defaultView.matchMedia = () => ({ matches: true });
 
   const dlg = doc.createElement('div');
   dlg.setAttribute('role', 'dialog');
-  const panel = doc.createElement('div');
-  panel.className = 'p-6';
-  const anchor = doc.createElement('div');
-  anchor.className = 'space-y-2';
-  const h2 = doc.createElement('h2');
-  h2.textContent = 'Appearance';
-  anchor.appendChild(h2);
-  panel.appendChild(anchor);
-  dlg.appendChild(panel);
+  const sec = doc.createElement('section');
+  sec.id = sp.SETTINGS_SEC_ID;
+  const foldBody = doc.createElement('div');
+  sec.appendChild(foldBody);
+  dlg.appendChild(sec);
   doc.body.appendChild(dlg);
 
-  const state = { ...sp.getDefaultSettingsPatch(), mascot: 'quad' };
+  const state = { ...cdp.DEFAULT_CONFIG, mascot: 'quad' };
   const prevDoc = globalThis.document;
   const prevFbArt = globalThis.__agPrismMascotFallbackArt;
   const prevStageMod = globalThis.__agPrismMascotCastingStage;
   globalThis.__agPrismMascotFallbackArt = require('../vendor/clawd-mascot/mascot-fallback-art.js');
-  globalThis.__agPrismMascotCastingStage = require('../vendor/clawd-mascot/mascot-casting-stage.js');
+  const stageMod = require('../vendor/clawd-mascot/mascot-casting-stage.js');
+  globalThis.__agPrismMascotCastingStage = stageMod;
   globalThis.document = doc;
   try {
-    sp.mountOrSyncSettingsSection({
-      version: '1.0.8',
-      lazyFold: false,
+    const stageApi = stageMod.createMascotCastingStage({
+      doc,
+      sec,
+      foldBody,
+      getMainBlocks: () => [],
       getLang: () => 'en',
       uiText: (l) => i18nLocales.getUiStrings(l),
-      formatSettingsSummary: () => 'summary',
-      resolveSettingRowActiveValue: (k) => state[k],
-      saveSetting: (k, v) => { state[k] = v; },
-      saveSettingsBatch: (patch) => { Object.assign(state, patch); },
-      getThoughtTranslateMode: () => state.thoughtTranslate,
-      runGuardedMut: (fn) => fn(),
+      getCurMascot: () => state.mascot,
+      setMascotValue: (v) => { state.mascot = v; },
+      isLightThemeNow: () => false,
+      syncRoot: () => {},
+      handledGroupClicks: new WeakSet(),
+      BTN: 'btn',
+      version: cdp.PLUGIN_VERSION,
+      parseMascotSpec: rig.parseMascotSpec,
+      encodeMascotSpec: rig.encodeMascotSpec,
+      skipInitialStageRequest: true,
     });
-
-    const sec = doc.getElementById(sp.SETTINGS_SEC_ID);
-    const stageApi = sec.__agMascotStageApi;
-    const openStageBtn = panel.querySelector('button[data-ag-mascot-stage-open="1"]');
-    openStageBtn.click();
+    stageApi.open();
 
     assert.equal(stageApi.isOpen(), true);
     assert.equal(stageApi.getActiveRafId(), 0, 'reducedMotion stage must not schedule continuous rAF loop');

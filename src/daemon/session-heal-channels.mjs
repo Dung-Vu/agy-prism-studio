@@ -12,7 +12,7 @@ export const PAGE_HEALTH_PROBE_EXPRESSION = buildPageHealthProbeExpression();
 function isProbeChannelHealthy(spec, probe) {
   if (!probe || !spec?.probeKey) return true;
   if (spec.id === 'suggester') {
-    return probe.hasSuggester !== false && probe.hasSuggesterUi !== false;
+    return probe.hasSuggester !== false;
   }
   if (!probe[spec.probeKey]) return false;
   for (const extraKey of spec.probeExtraKeys || []) {

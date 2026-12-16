@@ -11,6 +11,7 @@ import {
   SUGGESTER_BINDING,
   PARTITIONS_BINDING,
   DRAFTS_BINDING,
+  PRISM_DOCK_BINDING,
   WALLPAPER_MAX_PAYLOAD_BYTES,
   WALLPAPER_ALLOWED_ACTIONS,
   SUGGESTER_MAX_PAYLOAD_BYTES,
@@ -19,11 +20,12 @@ import {
 import { serializeJsonForEval, formatJsonArgForEval } from './fs-atomic.mjs';
 import { isAutomatedTestRuntime } from './pid-lock.mjs';
 import { INLINE_DIFF_MAX_PAYLOAD_BYTES, INLINE_DIFF_MAX_URI_LENGTH } from './inline-diff-filter.mjs';
-import { readSafeInlineDiff } from './inline-diff-service.mjs';
+import { readSafeInlineDiff, checkInlineDiffPath } from './inline-diff-service.mjs';
 import { deliverPeriodicPickerFullToEntry } from './channel-sync-engine.mjs';
 import { buildMetricsBindingReply } from './metrics-delta.mjs';
 import { handleProjectPartitionsBinding } from './project-partitions-rpc.mjs';
 import { handleComposerDraftsBinding } from './composer-drafts-rpc.mjs';
+import { handlePrismDockBinding } from './prism-dock-rpc.mjs';
 
 // Unified fire-and-forget callback dispatch: enforces returnByValue:false / awaitPromise:false and trailing ;void 0 to prevent V8 Inspector objectId leaks
 function sendFireAndForgetEval(session, expr, executionContextId = null, timeoutMs = 0, { rethrow = false } = {}) {
@@ -288,27 +290,43 @@ async function handleInlineDiffBinding(_rpc, entry, payload, executionContextId)
   let parsed;
   try { parsed = JSON.parse(payload); } catch { return; }
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return;
-  if (!Number.isSafeInteger(parsed.id) || parsed.id < 0) return;
-  if (parsed.action !== 'readInlineDiff') return;
-  if (typeof parsed.uri !== 'string' || parsed.uri.length > INLINE_DIFF_MAX_URI_LENGTH) return;
+  const rawId = parsed.id !== undefined ? parsed.id : parsed.reqId;
+  if (!Number.isSafeInteger(rawId) || rawId < 0) return;
+  if (parsed.action !== 'readInlineDiff' && parsed.action !== 'checkPath') return;
 
-  const reqId = serializeJsonForEval(Math.trunc(Number(parsed.id)));
-  const hints =
-    parsed.hints && typeof parsed.hints === 'object' && !Array.isArray(parsed.hints)
-      ? {
-          additions: Number.isSafeInteger(parsed.hints.additions) && parsed.hints.additions >= 0 ? parsed.hints.additions : 0,
-          deletions: Number.isSafeInteger(parsed.hints.deletions) && parsed.hints.deletions >= 0 ? parsed.hints.deletions : 0,
-          ...(parsed.hints.isCreated === true ? { isCreated: true } : {}),
-        }
-      : undefined;
-  const rpcOpts = {};
-  if (hints) rpcOpts.hints = hints;
-  if (parsed.expand === true) rpcOpts.expand = true;
+  const reqId = serializeJsonForEval(Math.trunc(Number(rawId)));
   let resp;
-  try {
-    resp = await readSafeInlineDiff(parsed.uri, rpcOpts);
-  } catch {
-    resp = { ok: false, error: 'internal_error' };
+  if (parsed.action === 'checkPath') {
+    const rawTarget = typeof parsed.path === 'string' ? parsed.path : typeof parsed.uri === 'string' ? parsed.uri : '';
+    if (!rawTarget || rawTarget.length > INLINE_DIFF_MAX_URI_LENGTH) return;
+    try {
+      resp = await checkInlineDiffPath({
+        path: parsed.path,
+        uri: parsed.uri,
+        workspaceRoot: parsed.workspaceRoot,
+        fallbackWorkspaceRoot: typeof entry?.workspaceRoot === 'string' ? entry.workspaceRoot : '',
+      });
+    } catch {
+      resp = { ok: false, error: 'internal_error' };
+    }
+  } else {
+    if (typeof parsed.uri !== 'string' || parsed.uri.length > INLINE_DIFF_MAX_URI_LENGTH) return;
+    const hints =
+      parsed.hints && typeof parsed.hints === 'object' && !Array.isArray(parsed.hints)
+        ? {
+            additions: Number.isSafeInteger(parsed.hints.additions) && parsed.hints.additions >= 0 ? parsed.hints.additions : 0,
+            deletions: Number.isSafeInteger(parsed.hints.deletions) && parsed.hints.deletions >= 0 ? parsed.hints.deletions : 0,
+            ...(parsed.hints.isCreated === true ? { isCreated: true } : {}),
+          }
+        : undefined;
+    const rpcOpts = {};
+    if (hints) rpcOpts.hints = hints;
+    if (parsed.expand === true) rpcOpts.expand = true;
+    try {
+      resp = await readSafeInlineDiff(parsed.uri, rpcOpts);
+    } catch {
+      resp = { ok: false, error: 'internal_error' };
+    }
   }
   if (checkCtx()) {
     const resolveExpr = `window.__agPrismInlineDiffResolve?.(${reqId}, ${formatJsonArgForEval(resp)})`;
@@ -464,13 +482,16 @@ async function handleWallpaperBinding(rpc, entry, payload, executionContextId) {
     await sendFireAndForgetEval(entry.session, resolveExpr, executionContextId);
   }
 
-  if (result && result.ok && (action === 'save-config' || action === 'pick-media' || action === 'clear-media')) {
+  if (result && result.ok && !result.canceled && (action === 'save-config' || action === 'pick-media' || action === 'clear-media')) {
     let latestCfg = result.config || null;
     if (!latestCfg && svc && typeof svc.getConfigSync === 'function') {
       try { latestCfg = svc.getConfigSync(); } catch {}
     }
     if (latestCfg && typeof latestCfg === 'object') {
       const syncExpr = `window.__agPrismWallpaper?.applyConfig?.(${serializeJsonForEval(latestCfg)})`;
+      if (checkCtx() && !entry.wallpaperSkipped) {
+        void sendFireAndForgetEval(entry.session, syncExpr, executionContextId, 2000);
+      }
       for (const other of rpc.sessionRegistry.sessions.values()) {
         if (!other || other === entry || other.wallpaperSkipped) continue;
         if (!isTrustedHostContext(other, other.sidebarHostContextId, null, { requireTrackedFrames: true })) continue;
@@ -575,6 +596,7 @@ async function handleSuggesterBinding(rpc, entry, payload, executionContextId) {
 const PARTITIONS_RPC_HELPERS = Object.freeze({ isTrustedHostContext, resolveTrustedBroadcastContextId, sendFireAndForgetEval });
 const dispatchProjectPartitionsBinding = (rpc, entry, payload, ctxId) => handleProjectPartitionsBinding(rpc, entry, payload, ctxId, PARTITIONS_RPC_HELPERS);
 const dispatchComposerDraftsBinding = (rpc, entry, payload, ctxId) => handleComposerDraftsBinding(rpc, entry, payload, ctxId, PARTITIONS_RPC_HELPERS);
+const dispatchPrismDockBinding = (rpc, entry, payload, ctxId) => handlePrismDockBinding(rpc, entry, payload, ctxId, PARTITIONS_RPC_HELPERS);
 
 const STATIC_BINDING_TABLE = Object.freeze({
   [REPO_BINDING]: handleRepoBinding,
@@ -587,6 +609,7 @@ const STATIC_BINDING_TABLE = Object.freeze({
   [SUGGESTER_BINDING]: handleSuggesterBinding,
   [PARTITIONS_BINDING]: dispatchProjectPartitionsBinding,
   [DRAFTS_BINDING]: dispatchComposerDraftsBinding,
+  [PRISM_DOCK_BINDING]: dispatchPrismDockBinding,
 });
 
 export class RpcDispatcher {
@@ -658,6 +681,9 @@ export class RpcDispatcher {
     }
     if (name === (cdp?.DRAFTS_BINDING || DRAFTS_BINDING)) {
       return dispatchComposerDraftsBinding(this, entry, payload, executionContextId);
+    }
+    if (name === (cdp?.PRISM_DOCK_BINDING || PRISM_DOCK_BINDING)) {
+      return dispatchPrismDockBinding(this, entry, payload, executionContextId);
     }
     const handler = STATIC_BINDING_TABLE[name];
     if (typeof handler === 'function') {

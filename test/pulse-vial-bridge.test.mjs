@@ -14,7 +14,7 @@ const BRIDGE_PATH = path.join(ROOT_DIR, 'pulse-vial-bridge.js');
 const bridgeMod = require(BRIDGE_PATH);
 const vialCore = require(path.join(ROOT_DIR, 'vial-core.js'));
 
-function createPulseMockEnv({ cascadeId = '11111111-2222-4333-8444-555555555555' } = {}) {
+function createPulseMockEnv({ cascadeId = '11111111-2222-4333-8444-555555555555', externalPulse = false } = {}) {
   const winListeners = new Map();
   const docListeners = new Map();
   const storageData = new Map();
@@ -308,8 +308,16 @@ function createPulseMockEnv({ cascadeId = '11111111-2222-4333-8444-555555555555'
   const cascadeWrap = createNode('div', cascadeId ? { 'data-cascade-id': cascadeId } : {});
   body.appendChild(cascadeWrap);
 
-  function buildPulseStatusBar() {
-    const barHost = createNode('div', { id: 'ag-pulse-status-bar' });
+  function buildPulseStatusBar(ext = externalPulse) {
+    const barHost = createNode(
+      'div',
+      ext
+        ? { id: 'ag-pulse-status-bar' }
+        : {
+            id: 'ag-prism-pulse-bar',
+            'data-ag-prism-pulse-bar': 'true',
+          }
+    );
     const sr = barHost.attachShadow({ mode: 'open' });
 
     const bar = createNode('div', { class: 'bar' });
@@ -467,7 +475,7 @@ test('pulse-vial-bridge stays strictly under 36,864 bytes budget, avoids innerHT
   assert.equal(src.includes('.innerHTML'), false, 'Bridge must use TrustedHTML-safe DOM creation without innerHTML');
 
   assert.equal(bridgeMod.STORAGE_KEY, 'agCs.pulseVialMode.v1');
-  assert.equal(bridgeMod.HOST_ID, 'ag-pulse-status-bar');
+  assert.equal(bridgeMod.HOST_ID, 'ag-prism-pulse-bar');
   assert.equal(typeof bridgeMod.mountPulseVialBridge, 'function');
 
   const sandbox = { window: {} };
@@ -476,10 +484,20 @@ test('pulse-vial-bridge stays strictly under 36,864 bytes budget, avoids innerHT
   assert.equal(typeof sandbox.window.__agCsPulseVialBridge?.mountPulseVialBridge, 'function');
 });
 
-test('peaceful coexistence: preserves #ag-pulse-status-bar, __agPulseRuntimeVersion, and all 8 original render IDs', async () => {
+test('peaceful coexistence: skins #ag-prism-pulse-bar with all 8 render IDs while leaving external #ag-pulse-status-bar ShadowRoot untouched', async () => {
   const env = createPulseMockEnv();
   const originalHost = env.getPulseHost();
   const sr = originalHost.shadowRoot;
+
+  // External #ag-pulse-status-bar placed BEFORE Prism's bar in DOM order must be ignored completely by vial bridge
+  const extBar = env.doc.createElement('div');
+  extBar.id = 'ag-pulse-status-bar';
+  extBar.setAttribute('data-ag-pulse-bar', 'true');
+  const extSr = extBar.attachShadow({ mode: 'open' });
+  const extNativeStyle = env.doc.createElement('style');
+  extNativeStyle.textContent = '.ext-card{color:red}';
+  extSr.appendChild(extNativeStyle);
+  env.cascadeWrap.insertBefore(extBar, originalHost);
 
   let lastInput = null;
   env.win.agPulseHost = {
@@ -523,7 +541,9 @@ test('peaceful coexistence: preserves #ag-pulse-status-bar, __agPulseRuntimeVers
     });
     const st = await bridge.sync();
 
-    assert.equal(env.getPulseHost(), originalHost, 'Host #ag-pulse-status-bar node must not be replaced');
+    assert.equal(env.getPulseHost(), originalHost, 'Host #ag-prism-pulse-bar node must not be replaced');
+    assert.equal(extSr.querySelector('style[data-ag-cs-pulse-style="1"]'), null, 'External #ag-pulse-status-bar shadowRoot must NEVER be injected with Prism skin');
+    assert.equal(extBar.hasAttribute('data-pv-mode'), false, 'External #ag-pulse-status-bar must NEVER receive data-pv-* attributes');
     assert.equal(env.win.__agPulseRuntimeVersion, 'pulse-runtime-v083-intact', 'Runtime version must remain untouched');
     assert.equal(lastInput?.conversationId, '11111111-2222-4333-8444-555555555555', 'Must pass valid conversationId GUID');
 
@@ -919,11 +939,11 @@ test('v1.0.1 interactive slice hover, >=80% /compact button, 5h+weekly quota for
             },
           },
           {
-            id: 'gemini-argon-wtu',
-            name: 'Gemini (Argon)',
+            id: 'claude',
+            name: 'Claude / GPT',
             windows: {
               '5h': { available: false },
-              weekly: { available: true, id: 'gemini-argon-wtu-weekly', remaining: 0.25, resetAt: new Date(nowMs + 5 * 86400 * 1000).toISOString() },
+              weekly: { available: true, id: 'claude-weekly', remaining: 0.25, resetAt: new Date(nowMs + 5 * 86400 * 1000).toISOString() },
             },
           },
         ],
@@ -979,12 +999,12 @@ test('v1.0.1 interactive slice hover, >=80% /compact button, 5h+weekly quota for
     assert.equal(taskSplit.hidden, false);
     assert.match(taskSplit.textContent, /Swarm\/Sub\(3\)/);
 
-    // Click sibling Argon pill (remaining: 0.25 <= 0.35) -> switches to Argon weekly window & amber 'tight' health tier (25.0% solid bar)
+    // Click sibling Claude pill (remaining: 0.25 <= 0.35) -> switches to Claude weekly window & amber 'tight' health tier (25.0% solid bar)
     const qTabs = sr.querySelectorAll('[data-ag-pulse-qgroup]');
     assert.equal(qTabs.length, 2);
     qTabs[1].dispatchEvent({ type: 'click' });
-    assert.equal(sr.querySelector('[data-ag-pulse-quota-title="1"]').textContent, 'Gemini (Argon)');
-    assert.equal(qtSec.querySelectorAll('.pv-qrow').length, 1, 'Argon group renders only its weekly window');
+    assert.equal(sr.querySelector('[data-ag-pulse-quota-title="1"]').textContent, 'Claude / GPT');
+    assert.equal(qtSec.querySelectorAll('.pv-qrow').length, 1, 'Claude group renders only its weekly window');
     assert.equal(sr.querySelector('[data-ag-pulse-pace="1"]').getAttribute('data-pace'), 'tight');
     assert.equal(qtSec.querySelector('[data-ag-pulse-quota-fill="weekly"]')?.style?.width, '25.0%');
     assert.equal(qtSec.querySelector('.pv-qrow')?.getAttribute('data-warn'), '1');
@@ -1013,13 +1033,13 @@ test('v0.9.1 live compatibility: [data-ag-pulse-bar="true"][data-scope="main"] h
     disconnect() {}
   };
 
-  // Replace legacy #ag-pulse-status-bar with v0.9.1 data-ag-pulse-bar="true" [data-scope="main"] host
+  // Replace default Prism bar with [data-ag-prism-pulse-bar="true"][data-scope="main"] host
   const legacyHost = env.getPulseHost();
   legacyHost.remove();
   legacyHost.isConnected = false;
 
   const v9Host = env.doc.createElement('div');
-  v9Host.setAttribute('data-ag-pulse-bar', 'true');
+  v9Host.setAttribute('data-ag-prism-pulse-bar', 'true');
   v9Host.setAttribute('data-scope', 'main');
   v9Host.setAttribute('data-pulse-theme', 'dark');
   const sr = v9Host.attachShadow({ mode: 'open' });
@@ -1342,7 +1362,7 @@ test('OP-5.2 / HS-8.3 / UX-9 & <36,864B gate: light+warm alabaster alignment, ta
 });
 
 test('#209 live resilience: 1800ms agPulseHost timeout fallback to __agPrismMetricsBridge, unstuck "—" quota rescue, 96x220 non-zero canvas lock & hidden-host skip', async () => {
-  const env = createPulseMockEnv();
+  const env = createPulseMockEnv({ externalPulse: true });
   // Create a hidden external bar FIRST in DOM order to verify fH() skips hidden/blocked bars and binds visible fallback bar!
   const hiddenExt = env.getPulseHost();
   hiddenExt.setAttribute('data-ag-prism-hidden', '1');
@@ -1488,7 +1508,7 @@ test('#209 live resilience: 1800ms agPulseHost timeout fallback to __agPrismMetr
 
 test('inline-fallback mounts isolated #ag-prism-pulse-bar invisible to external orphan sweeper and auto-reattaches via MutationObserver (#219)', async () => {
   const inlineMod = require('../vendor/pulse-dashboard/inline-fallback.js');
-  const env = createPulseMockEnv();
+  const env = createPulseMockEnv({ externalPulse: true });
   const mutObservers = [];
   env.win.MutationObserver = class {
     constructor(cb) {
@@ -2124,7 +2144,7 @@ test('BTW focus transfers the live vial and retains the main pane snapshot until
   const editor = doc.createElement('textarea');
   const side = buildPulseStatusBar();
   side.removeAttribute('id');
-  side.setAttribute('data-ag-pulse-bar', 'true');
+  side.setAttribute('data-ag-prism-pulse-bar', 'true');
   panel.appendChild(editor);
   panel.appendChild(side);
   cascadeWrap.appendChild(panel);
@@ -2223,7 +2243,7 @@ test('PR #219 hardening: missing __agPrismCapsuleSkin fallback, shadowRoot/query
   skins.paint(null, 0.5);
   skins.paint({ shadowRoot: null }, 0.5);
   const fakeHost = doc.createElement('div');
-  fakeHost.setAttribute('id', 'ag-pulse-status-bar');
+  fakeHost.setAttribute('id', 'ag-prism-pulse-bar');
   const children = [];
   const pctNode = { textContent: '42%' };
   fakeHost.shadowRoot = {

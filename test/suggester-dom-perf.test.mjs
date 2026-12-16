@@ -193,6 +193,7 @@ function createSuggesterPerfDom() {
     hidden: false,
     activeElement: editor,
     createElement: makeEl,
+    createElementNS: (_ns, tag) => makeEl(tag),
     createTextNode: makeText,
     getElementById: (id) => html.querySelector(`#${id}`),
     querySelector: (s) => html.querySelector(s),

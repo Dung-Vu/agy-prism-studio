@@ -11,8 +11,9 @@ const ROOT = path.resolve(import.meta.dirname, '..', '..');
 const cdp = require(path.join(ROOT, 'cdp.js'));
 
 const CH1_HARD_LIMIT = 310000;
-const CH9_HARD_LIMIT = 125000;
+const CH9_HARD_LIMIT = 8192;
 const CH10_MASCOT_HARD_LIMIT = 129500;
+const CH20_PRISM_DOCK_HARD_LIMIT = 288 * 1024;
 const BRIDGE_HARD_LIMIT = 36864;
 const CONFIG_REFRESH_HARD_LIMIT = 4096;
 const TARGET_LOCALES = ['auto', 'vi', 'en'];
@@ -144,7 +145,7 @@ test('Law 4: Channel 1 (auto + vi + en) < 310,000 B, pulse-vial-bridge.js < 31,0
 });
 
 test('Law 4+: Declarative CHANNEL_REGISTRY multi-channel payloads stay within per-channel budgets', () => {
-  assert.ok(Array.isArray(cdp.CHANNEL_REGISTRY) && cdp.CHANNEL_REGISTRY.length === 18, 'CHANNEL_REGISTRY must cover all 18 delayed/on-demand channels');
+  assert.ok(Array.isArray(cdp.CHANNEL_REGISTRY) && cdp.CHANNEL_REGISTRY.length === 19, 'CHANNEL_REGISTRY must cover all 19 delayed/on-demand channels');
   const seenIds = new Set();
   for (const ch of cdp.CHANNEL_REGISTRY) {
     assert.equal(typeof ch.id, 'string');
@@ -197,7 +198,7 @@ test('Law 4+: Declarative CHANNEL_REGISTRY multi-channel payloads stay within pe
     lines.push(`${ch.id}=${ch.bytes}B/${ch.budgetBytes}B`);
   }
 
-  // All 17 toggleable deferred channels (Ch2-Ch3, Ch6-Ch8, Ch10-Ch18, Ch24-Ch26) must compile/inject 0 B when disabled
+  // All 18 toggleable deferred channels (Ch2-Ch3, Ch6-Ch8, Ch10-Ch18, Ch20, Ch24-Ch26) must compile/inject 0 B when disabled
   const allDisabledCfg = {
     ...cdp.DEFAULT_CONFIG,
     omniModule: 'off',
@@ -220,13 +221,14 @@ test('Law 4+: Declarative CHANNEL_REGISTRY multi-channel payloads stay within pe
     motionLevel: 'off',
     contextMenu: false,
     projectPartitions: 'off',
+    prismDock: 'off',
     contextGuard: 'off',
     composerDrafts: 'off',
     hostPerf: 'off',
   };
   const offReport = cdp.getChannelBudgetReport(allDisabledCfg, { noDiskCache: true });
   const toggleableChannelIds = cdp.CHANNEL_REGISTRY.map((c) => c.id).filter((id) => id !== 'settings');
-  assert.equal(toggleableChannelIds.length, 17, 'Expected 17 toggleable channels in CHANNEL_REGISTRY');
+  assert.equal(toggleableChannelIds.length, 18, 'Expected 18 toggleable channels in CHANNEL_REGISTRY');
   let configGatedBuildersChecked = 0;
   for (const id of toggleableChannelIds) {
     const ch = cdp.findChannel(id);
@@ -241,11 +243,15 @@ test('Law 4+: Declarative CHANNEL_REGISTRY multi-channel payloads stay within pe
     assert.equal(row.bytes, 0, `${id} budget report row must be 0 B when disabled`);
   }
   assert.equal(configGatedBuildersChecked, 11, 'Expected 11 config-gated channel builders returning 0 B directly');
-  // Wave 2 tight budgets: Ch9 < 125 KB (0 eval via compactStaticStringArrayMap), Ch10 mascot <= 129,500 B, Ch18 rippleEngine <= 98,304 B
+  // Tight budgets: Ch9 lean Settings Dock Bridge <= 8 KB (0 eval), Ch10 mascot <= 129,500 B, Ch18 rippleEngine <= 98,304 B, Ch20 prismDock <= 288 KB (0 eval)
   const ch9Row = report.channels.find((c) => c.id === 'settings');
-  assert.ok(ch9Row && ch9Row.bytes < CH9_HARD_LIMIT, `Ch9 settings payload (${ch9Row?.bytes} B) must stay < ${CH9_HARD_LIMIT} B after Mascot Casting Stage extraction`);
+  assert.ok(ch9Row && ch9Row.bytes <= CH9_HARD_LIMIT, `Ch9 settings bridge payload (${ch9Row?.bytes} B) must stay <= ${CH9_HARD_LIMIT} B`);
   const ch9Expr = cdp.buildSettingsChannelExpression({ noDiskCache: true });
-  assert.equal(/\beval\s*\(/.test(ch9Expr), false, 'Ch9 settings bundle must use zero-eval compactStaticStringArrayMap');
+  assert.equal(/\beval\s*\(/.test(ch9Expr), false, 'Ch9 settings bundle must stay zero-eval');
+  const ch20Row = report.channels.find((c) => c.id === 'prismDock');
+  assert.ok(ch20Row && ch20Row.bytes <= CH20_PRISM_DOCK_HARD_LIMIT, `Ch20 prismDock payload (${ch20Row?.bytes} B) must stay <= ${CH20_PRISM_DOCK_HARD_LIMIT} B`);
+  const ch20Expr = cdp.buildPrismDockExpression(allEnabledCfg, { noDiskCache: true });
+  assert.equal(/\beval\s*\(/.test(ch20Expr), false, 'Ch20 prismDock bundle must stay zero-eval');
   const stageExpr = cdp.buildMascotStageChannelExpression({ noDiskCache: true });
   assert.ok(stageExpr.includes('__agPrismMascotFallbackArt'), 'Lazy mascotStage bundle must include mascot-fallback-art.js');
   assert.ok(stageExpr.includes('__agPrismMascotCastingStage'), 'Lazy mascotStage bundle must include mascot-casting-stage.js');

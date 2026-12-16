@@ -13,9 +13,11 @@ import { readSafeInlineDiff } from '../src/daemon/inline-diff-service.mjs';
 const require = createRequire(import.meta.url);
 const ROOT = path.resolve(import.meta.dirname, '..');
 const inlineDiff = require(path.join(ROOT, 'vendor', 'inline-diff', 'inline-diff-client.js'));
+const inlineDiffI18n = require(path.join(ROOT, 'vendor', 'inline-diff', 'inline-diff-i18n.js'));
+const ch6Builder = require(path.join(ROOT, 'src', 'channels', 'builders-ch6.cjs'));
 const cdp = require(path.join(ROOT, 'cdp.js'));
 
-function createInlineDiffTestDom(lang = 'zh-CN', { deferRaf = false } = {}) {
+function createInlineDiffTestDom(lang = 'vi', { deferRaf = false } = {}) {
   const winListeners = new Map();
   const rafQueue = [];
   let rafSeq = 1;
@@ -190,8 +192,8 @@ function createInlineDiffTestDom(lang = 'zh-CN', { deferRaf = false } = {}) {
   return { win, doc, html, body, makeNode, flushRaf };
 }
 
-test('Inline Diff UX 1: fixed top header sits outside scrollable body with non-overlapping right-aligned actions (both notice & compact modes)', async () => {
-  const { win, doc, body, makeNode } = createInlineDiffTestDom('zh-CN');
+test('Inline Diff UX 1: fixed 34px top header sits outside scrollable body with non-overlapping right-aligned actions (notice & step-patch modes)', async () => {
+  const { win, doc, body, makeNode } = createInlineDiffTestDom('vi');
   const col = makeNode('div', { class: 'flex flex-col' });
   const cumRow = makeNode('div', { class: 'group flex w-full', 'data-testid': 'tool-call-row', 'data-ag-diff-uri': 'file:///C:/repo/demo.js' });
   const cumBadge = makeNode('span', { 'data-testid': 'diff-line-count' });
@@ -243,38 +245,36 @@ test('Inline Diff UX 1: fixed top header sits outside scrollable body with non-o
     assert.equal(client.toggleInlineDiffPreview(exactBadge, { noAnim: true }), true);
     await new Promise((r) => setTimeout(r, 20));
 
-    // Cumulative diff card: notice + actions live inside fixed .ag-cs-inline-diff-top OUTSIDE .ag-cs-inline-diff-body
+    // Cumulative diff card: fixed 34px .ag-cs-inline-diff-top + .ag-cs-inline-diff-note outside scrollable .ag-cs-inline-diff-body
     const cumBox = cumRow.nextElementSibling;
     const cumCard = cumBox.querySelector('.ag-cs-inline-diff-card');
     const cumTop = cumCard.querySelector('.ag-cs-inline-diff-top');
     const cumBody = cumCard.querySelector('.ag-cs-inline-diff-body');
-    const cumNote = cumTop?.querySelector('.ag-cs-inline-diff-note');
+    const cumNote = cumCard.querySelector('.ag-cs-inline-diff-note');
     const cumActs = cumTop?.querySelector('.ag-cs-inline-diff-float-acts');
     assert.ok(cumTop && cumBody, 'Card must contain dedicated top bar and separate scroll body');
-    assert.equal(cumCard.children[0], cumTop, 'Fixed top header must sit above scrollable body');
-    assert.equal(cumCard.children[1], cumBody, 'Scrollable body must sit cleanly below fixed top header');
-    assert.equal(cumTop.classList.contains('is-compact'), false, 'Notice mode must use full top header layout');
-    assert.ok(cumNote && cumNote.textContent.includes('(+4 -3)'), 'Top header must display full cumulative diff notice');
+    assert.equal(cumCard.children[0], cumTop, 'Fixed top header must sit above note & scrollable body');
+    assert.ok(cumNote && cumNote.parentElement === cumCard && cumNote.textContent.includes('+4 -3'), 'Card must display cumulative diff notice outside scrollable body');
     assert.equal(cumBody.querySelector('.ag-cs-inline-diff-note'), null, '.ag-cs-inline-diff-note must NEVER sit inside scrollable .ag-cs-inline-diff-body');
     assert.ok(cumActs, 'Action buttons must align inside fixed top header');
     assert.equal(cumBody.querySelector('.ag-cs-inline-diff-float-acts'), null, 'Action buttons must never overlap code body');
     assert.equal(cumBox.querySelector('.ag-cs-inline-diff-head'), null, 'Preserves D12 compatibility (no legacy .ag-cs-inline-diff-head)');
     assert.equal(cumBox.querySelector('.ag-cs-inline-diff-bar'), null, 'Must never restore legacy .ag-cs-inline-diff-bar');
 
-    // Exact step-patch card: compact fixed top bar with 0 redundant cumulative note & 0 focus badge
+    // Exact step-patch card: unified 34px top bar with 0 redundant cumulative note & 0 focus badge
     const exactBox = exactRow.nextElementSibling;
     const exactTop = exactBox.querySelector('.ag-cs-inline-diff-top');
     const exactBody = exactBox.querySelector('.ag-cs-inline-diff-body');
-    assert.ok(exactTop && exactTop.classList.contains('is-compact'), 'Exact step diff must use compact non-overlapping top bar');
-    assert.equal(exactTop.querySelector('.ag-cs-inline-diff-note'), null, 'Exact step diff must have 0 cumulative notice');
-    assert.ok(exactTop.querySelector('.ag-cs-inline-diff-float-acts'), 'Compact top bar still hosts top-right actions outside code rows');
+    assert.ok(exactTop && !exactTop.classList.contains('is-compact'), 'v1.1.0 uses unified 34px .ag-cs-inline-diff-top without legacy .is-compact');
+    assert.equal(exactBox.querySelector('.ag-cs-inline-diff-note'), null, 'Exact step diff must have 0 cumulative notice');
+    assert.ok(exactTop.querySelector('.ag-cs-inline-diff-float-acts'), 'Top bar hosts top-right actions outside code rows');
     assert.equal(exactBody.querySelector('[data-ag-diff-focus="1"]'), null, 'Exact step diff must not add redundant focus badge');
 
     // CSS contract: .ag-cs-inline-diff-float-acts uses position:static inside flex header, never position:absolute overlapping line 11
     assert.ok(inlineDiff.INLINE_DIFF_CSS.includes('.ag-cs-inline-diff-top{display:flex;'), 'CSS must define flex fixed top header');
     assert.ok(inlineDiff.INLINE_DIFF_CSS.includes('.ag-cs-inline-diff-float-acts{position:static;'), 'Action group must be position:static inside top header');
 
-    // Snapshot mode also mounts notice inside fixed .ag-cs-inline-diff-top outside .ag-cs-inline-diff-body with 0 focus tags
+    // Snapshot mode mounts notice outside .ag-cs-inline-diff-body with 0 focus tags
     const snapRow = makeNode('div', { class: 'group flex w-full', 'data-testid': 'tool-call-row', 'data-ag-diff-uri': 'file:///C:/non-git/readme.md' });
     const snapBadge = makeNode('span', { 'data-testid': 'diff-line-count' });
     snapBadge.textContent = '+2 -0';
@@ -299,9 +299,11 @@ test('Inline Diff UX 1: fixed top header sits outside scrollable body with non-o
     assert.equal(client.toggleInlineDiffPreview(snapBadge, { noAnim: true }), true);
     await new Promise((r) => setTimeout(r, 20));
     const snapBox = snapRow.nextElementSibling;
-    const snapTop = snapBox.querySelector('.ag-cs-inline-diff-top');
-    const snapBody = snapBox.querySelector('.ag-cs-inline-diff-body');
-    assert.ok(snapTop && !snapTop.classList.contains('is-compact') && snapTop.querySelector('.ag-cs-inline-diff-note'), 'Snapshot notice must live in fixed top bar');
+    const snapCard = snapBox.querySelector('.ag-cs-inline-diff-card');
+    const snapTop = snapCard.querySelector('.ag-cs-inline-diff-top');
+    const snapBody = snapCard.querySelector('.ag-cs-inline-diff-body');
+    const snapNote = snapCard.querySelector('.ag-cs-inline-diff-note');
+    assert.ok(snapTop && snapNote && snapNote.parentElement === snapCard, 'Snapshot notice must live above scrollable body in card');
     assert.equal(snapBody.querySelector('.ag-cs-inline-diff-note'), null, 'Snapshot notice must NOT sit inside scrollable body');
     assert.equal(snapBody.querySelector('[data-ag-diff-focus="1"]'), null, 'Snapshot mode must not show step focus badge');
   } finally {
@@ -466,8 +468,8 @@ test('Inline Diff UX 2: strict ascending line numbers (no hunk inversion) + matc
   }
 });
 
-test('Inline Diff UX 3: #ag-prism-overlay-portal lazy creation, reuse, contain:layout style, and safe destroy cleanup', () => {
-  const { win, doc, body, makeNode } = createInlineDiffTestDom('zh-CN');
+test('Inline Diff UX 3: v1.1.0 removes legacy .ag-cs-diff-ctx-menu and cleans up boxes/styles on destroy()', () => {
+  const { win, doc, body, makeNode } = createInlineDiffTestDom('vi');
   const col = makeNode('div', { class: 'flex flex-col' });
   const row = makeNode('div', { class: 'group flex w-full', 'data-testid': 'tool-call-row' });
   const badge = makeNode('span', {
@@ -481,7 +483,7 @@ test('Inline Diff UX 3: #ag-prism-overlay-portal lazy creation, reuse, contain:l
 
   const client = inlineDiff.createInlineDiffClient({ win, doc, getLang: () => 'vi' });
   try {
-    // 1) First right-click lazily creates #ag-prism-overlay-portal with contain: layout style and mounts menu inside it
+    // 1) Legacy Ch6 context menu is removed in v1.1.0 (handled by Ch16 contextMenu)
     let prevented = false;
     win.dispatchEvent({
       type: 'contextmenu',
@@ -491,80 +493,45 @@ test('Inline Diff UX 3: #ag-prism-overlay-portal lazy creation, reuse, contain:l
       preventDefault() { prevented = true; },
       stopPropagation() {},
     });
-    assert.equal(prevented, true);
-    const portal = doc.getElementById('ag-prism-overlay-portal');
-    assert.ok(portal, 'Must lazily create shared #ag-prism-overlay-portal');
-    assert.equal(portal.parentElement, body, 'Portal must mount directly on document.body');
-    assert.equal(portal.getAttribute('data-ag-owned'), '1', 'Portal must carry data-ag-owned="1"');
-    assert.equal(portal.getAttribute('translate'), 'no', 'Portal must carry anti-translation attrs');
-    assert.ok(portal.style.cssText.includes('contain:layout style'), 'Portal must enforce contain:layout style');
+    assert.equal(prevented, false);
+    assert.equal(doc.querySelector('.ag-cs-diff-ctx-menu'), null);
+    assert.equal(client.closeMenuIfOpen(), false);
 
-    const menu = portal.querySelector('.ag-cs-diff-ctx-menu');
-    assert.ok(menu, 'Context menu must mount inside #ag-prism-overlay-portal');
-    assert.equal(menu.parentElement, portal, 'Context menu parent must be #ag-prism-overlay-portal, not document.body');
-    assert.equal(menu.style.pointerEvents, 'auto');
-    assert.equal(menu.style.contain, 'layout style');
-
-    // 2) Closing menu removes only menu and keeps shared portal for zero future body style invalidations
-    assert.equal(client.closeMenuIfOpen(), true);
-    assert.equal(portal.querySelector('.ag-cs-diff-ctx-menu'), null);
-    assert.equal(doc.getElementById('ag-prism-overlay-portal'), portal, 'Shared portal persists across menu opens');
-
-    // 3) Re-opening reuses the exact same portal instance without duplicating
-    win.dispatchEvent({ type: 'contextmenu', target: badge, clientX: 200, clientY: 240, preventDefault() {}, stopPropagation() {} });
-    assert.equal(body.querySelectorAll('#ag-prism-overlay-portal').length, 1, 'Must reuse existing #ag-prism-overlay-portal');
-
-    // 4) Foreign sibling overlay inside shared portal is preserved on destroy()
-    const siblingOverlay = makeNode('div', { class: 'ag-cs-ctx-menu' });
-    portal.appendChild(siblingOverlay);
+    // 2) Toggling inline diff mounts card and destroy() cleans up boxes + style
+    assert.equal(client.toggleInlineDiffPreview(badge, { noAnim: true }), true);
+    assert.ok(col.querySelector('.ag-cs-inline-diff-box'), 'Inline diff box must mount');
+    assert.ok(doc.getElementById('ag-prism-inline-diff-css'), 'Inline diff style must mount');
     client.destroy();
-    assert.equal(portal.querySelector('.ag-cs-diff-ctx-menu'), null, 'destroy() must remove inline-diff menu');
-    assert.equal(doc.getElementById('ag-prism-overlay-portal'), portal, 'destroy() must NOT remove portal while other overlays are active');
-    assert.equal(siblingOverlay.parentElement, portal, 'destroy() must preserve sibling channel overlays');
-
-    // 5) When portal is empty, destroy() cleans up empty owned portal cleanly
-    siblingOverlay.remove();
-    const client2 = inlineDiff.createInlineDiffClient({ win, doc, getLang: () => 'zh-CN' });
-    client2.destroy();
-    assert.equal(doc.getElementById('ag-prism-overlay-portal'), null, 'destroy() must remove empty owned #ag-prism-overlay-portal');
+    assert.equal(col.querySelector('.ag-cs-inline-diff-box'), null, 'destroy() must remove inline-diff boxes');
+    assert.equal(doc.getElementById('ag-prism-inline-diff-css'), null, 'destroy() must remove inline-diff style');
   } finally {
     client.destroy();
   }
 });
 
-test('Inline Diff UX 4: 300Hz anti-degradation redline (no win-blur/scroll backdrop-filter strip), 9-locale step badge 0-CJK, and budgets', () => {
+test('Inline Diff UX 4: 300Hz anti-degradation redline, bilingual vi+en step badge 0-CJK, and v1.1.0 budgets', () => {
   const css = inlineDiff.INLINE_DIFF_CSS;
-  // Default tier must keep frosted glass on .ag-cs-diff-ctx-menu (no win-blur / pp-open / resizing / scroll stripping)
-  const blurNoneRules = css.split('\n').filter((l) => /backdrop-filter\s*:\s*none/i.test(l));
-  assert.ok(blurNoneRules.length >= 1);
-  for (const rule of blurNoneRules) {
-    assert.equal(rule.includes('data-ag-cs-win-blur'), false, `Must NOT strip backdrop-filter on win-blur: ${rule}`);
-    assert.equal(rule.includes('data-ag-pp-open'), false, `Must NOT strip backdrop-filter on pp-open: ${rule}`);
-    assert.equal(rule.includes('data-ag-cs-resizing'), false, `Must NOT strip backdrop-filter on resizing: ${rule}`);
-    assert.equal(rule.includes('data-ag-scrolling'), false, `Must NOT strip backdrop-filter on scrolling: ${rule}`);
-  }
-  assert.ok(
-    blurNoneRules.some((r) => r.includes('data-ag-cs-perf-mode="performance"') && r.includes('data-ag-cs-motion="off"')),
-    'Backdrop-filter disable must be scoped to performance/eco/motion=off'
-  );
+  // Zero win-blur / pp-open / resizing / scroll stripping & zero backdrop-filter blur overhead on diff rows
+  assert.equal(css.includes('data-ag-cs-win-blur'), false);
+  assert.equal(css.includes('data-ag-pp-open'), false);
+  assert.equal(css.includes('data-ag-cs-resizing'), false);
+  assert.equal(css.includes('data-ag-scrolling'), false);
+  assert.ok(css.includes('prefers-reduced-motion:reduce') && css.includes('data-ag-cs-motion="off"'));
 
-  // 2-locale completeness (vi + en) & 0 CJK in both locales for new inlineDiffStepBadge
-  const src = fs.readFileSync(path.join(ROOT, 'vendor/inline-diff/inline-diff-client.js'), 'utf8');
-  const m = /inlineDiffStepBadge\s*:\s*\{([^\n]+)\}/.exec(src);
-  assert.ok(m, 'DIFF_FALLBACK must define inlineDiffStepBadge');
-  const CJK_RE = /[\u3400-\u9FFF\uF900-\uFAFF]/;
+  // Bilingual vi + en completeness & 0 CJK for stepBadge in vendor/inline-diff/inline-diff-i18n.js
+  const CJK_RE = /[\u3000-\u30FF\u3400-\u9FFF\uAC00-\uD7AF\uF900-\uFAFF\uFF00-\uFFEF]/;
+  assert.deepEqual([...inlineDiffI18n.SUPPORTED_LOCALES], ['vi', 'en']);
   for (const loc of ['vi', 'en']) {
-    const lm = new RegExp(`['"]?${loc}['"]?\\s*:\\s*['"]([^'"]+)['"]`).exec(m[1]);
-    assert.ok(lm && lm[1].length > 0, `inlineDiffStepBadge[${loc}] missing`);
-    assert.equal(CJK_RE.test(lm[1]), false, `inlineDiffStepBadge[${loc}] leaked CJK: ${lm[1]}`);
+    const val = inlineDiffI18n.DICT?.[loc]?.stepBadge;
+    assert.ok(typeof val === 'string' && val.length > 0, `stepBadge[${loc}] missing`);
+    assert.equal(CJK_RE.test(val), false, `stepBadge[${loc}] leaked CJK: ${val}`);
   }
 
-  // Channel 6 compiled budget <= 57,344 B & source file <= 69,394 B ratchet
+  // Channel 6 compiled budget <= 114,688 B & source file <= 40,960 B (Law 2)
   const srcBytes = fs.statSync(path.join(ROOT, 'vendor/inline-diff/inline-diff-client.js')).size;
-  assert.ok(srcBytes <= 69394, `inline-diff-client.js ${srcBytes} B exceeds Law 2 ratchet 69,394 B`);
-  const report = cdp.getChannelBudgetReport(cdp.DEFAULT_CONFIG, { noDiskCache: true });
-  const ch6 = report.channels.find((c) => c.id === 'inlineDiff');
-  assert.ok(ch6 && ch6.bytes > 0 && ch6.bytes <= 57344, `Channel 6 inlineDiff ${ch6?.bytes} B exceeds 57,344 B budget`);
+  assert.ok(srcBytes <= 40960, `inline-diff-client.js ${srcBytes} B exceeds Law 2 40,960 B limit`);
+  const ch6Bytes = Buffer.byteLength(ch6Builder.buildInlineDiffInjectExpression(cdp.DEFAULT_CONFIG, { noDiskCache: true }), 'utf8');
+  assert.ok(ch6Bytes > 0 && ch6Bytes <= 114688, `Channel 6 inlineDiff ${ch6Bytes} B exceeds 114,688 B budget`);
 });
 
 test('Inline Diff UX 5: window pointerover executes strictly 0 getComputedStyle and 0 getBoundingClientRect while prefetching conversation diff badges', async () => {

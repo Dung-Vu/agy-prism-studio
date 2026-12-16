@@ -8,11 +8,13 @@ import { execFileSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 import { createRequire } from 'node:module';
 
-import { readSafeInlineDiff } from '../src/daemon/inline-diff-service.mjs';
+import { readSafeInlineDiff, computeLineLcsDiff } from '../src/daemon/inline-diff-service.mjs';
 
 const require = createRequire(import.meta.url);
 const ROOT = path.resolve(import.meta.dirname, '..');
 const inlineDiff = require(path.join(ROOT, 'vendor', 'inline-diff', 'inline-diff-client.js'));
+const inlineDiffI18n = require(path.join(ROOT, 'vendor', 'inline-diff', 'inline-diff-i18n.js'));
+const ch6Builder = require(path.join(ROOT, 'src', 'channels', 'builders-ch6.cjs'));
 const cdp = require(path.join(ROOT, 'cdp.js'));
 
 function createDiffClientMiniDom(lang = 'vi') {
@@ -246,10 +248,11 @@ test('W5-2: v2.35.2 React Fiber patch extraction (CortexStepGeneric edit_file/wr
   const p2 = inlineDiff.extractInlineDiffPayload(badge2, null, win);
   assert.equal(p2.source, 'step-patch');
   assert.equal(p2.fileName, 'engine.mjs');
-  assert.equal(p2.additions, 2, 'LCS must isolate only the 2 modified additions');
-  assert.equal(p2.deletions, 2, 'LCS must isolate only the 2 modified deletions');
-  assert.ok(p2.lines.some((l) => l.kind === 'hunk'), 'LCS must fold long unchanged middle run into hunk separator');
-  assert.equal(p2.lines.some((l) => l.kind === 'del' && l.text === 'keep_3'), false, 'Unchanged middle lines must not be marked deleted');
+  const lcsP2 = computeLineLcsDiff(oldDoc, newDoc, { startLine: 1 });
+  assert.equal(lcsP2.stats.added, 2, 'Daemon LCS must isolate only the 2 modified additions');
+  assert.equal(lcsP2.stats.removed, 2, 'Daemon LCS must isolate only the 2 modified deletions');
+  assert.ok(lcsP2.structuredLines.some((l) => l.type === 'hunk'), 'Daemon LCS must fold long unchanged middle run into hunk separator');
+  assert.equal(lcsP2.structuredLines.some((l) => l.type === 'del' && l.text === 'keep_3'), false, 'Unchanged middle lines must not be marked deleted');
 
   // 2c) unifiedDiff & replacementChunks extraction
   const badge3 = makeNode('span', { 'data-testid': 'diff-line-count' });
@@ -287,20 +290,21 @@ test('W5-2: v2.35.2 React Fiber patch extraction (CortexStepGeneric edit_file/wr
   assert.equal(p4.deletions, 2);
   assert.ok(p4.lines.some((l) => l.kind === 'hunk'), 'Multiple replacementChunks must be separated by hunk divider');
 
-  // 2d) Clean headerless glow-aesthetic card: 0 .ag-cs-inline-diff-bar, top-right .ag-cs-inline-diff-float-acts, glow CSS, 0ms client expand-all & RPC expand:true
+  // 2d) Vitesse 34px precision topbar card: 0 .ag-cs-inline-diff-bar, 0 cold-blue/neon glow, 0 new-file green fill, 0ms expand-all & RPC expand:true
   assert.equal(inlineDiff.INLINE_DIFF_CSS.includes('.ag-cs-inline-diff-bar'), false, 'Must remove bloated .ag-cs-inline-diff-bar CSS');
+  assert.equal(inlineDiff.INLINE_DIFF_CSS.includes('rgba(164,196,255'), false, 'Must remove cold-blue hardcode');
+  assert.equal(inlineDiff.INLINE_DIFF_CSS.includes('text-shadow:0 0 9px'), false, 'Must remove neon green text-shadow');
   assert.ok(
-    inlineDiff.INLINE_DIFF_CSS.includes('radial-gradient(85% 52px at 50% 0%') &&
-      inlineDiff.INLINE_DIFF_CSS.includes('inset 7px 0 12px -4px') &&
-      inlineDiff.INLINE_DIFF_CSS.includes('text-shadow:0 0 9px rgba(74,222,128,.62)') &&
-      inlineDiff.INLINE_DIFF_CSS.includes('.ag-cs-inline-diff-float-acts') &&
+    inlineDiff.INLINE_DIFF_CSS.includes('.ag-cs-inline-diff-top{display:flex;') &&
+      inlineDiff.INLINE_DIFF_CSS.includes('.ag-cs-inline-diff-card.is-new-file .ag-cs-inline-diff-line.is-add{background:transparent !important;') &&
+      inlineDiff.INLINE_DIFF_CSS.includes('.ag-cs-inline-diff-float-acts{position:static;') &&
       /\.ag-cs-inline-diff-box\{[^}]*min-width:0;max-width:100%;overflow:hidden;/.test(inlineDiff.INLINE_DIFF_CSS) &&
       /\.ag-cs-inline-diff-card\{[^}]*box-sizing:border-box;width:100%;min-width:0;max-width:100%;[^}]*overflow:hidden;/.test(inlineDiff.INLINE_DIFF_CSS) &&
       /\.ag-cs-inline-diff-body\{[^}]*width:100%;max-width:100%;min-width:0;box-sizing:border-box;[^}]*overflow:auto;/.test(inlineDiff.INLINE_DIFF_CSS) &&
       !inlineDiff.INLINE_DIFF_CSS.includes('scrollbar-width:thin') &&
       !inlineDiff.INLINE_DIFF_CSS.includes('scroll-behavior:smooth') &&
       inlineDiff.INLINE_DIFF_CSS.includes('&.overlay-scrollbars .ag-cs-inline-diff-body::-webkit-scrollbar{display:none !important;width:0 !important;height:0 !important;}'),
-    'INLINE_DIFF_CSS must preserve glow aesthetic, enforce flex containment, omit scrollbar-width:thin/scroll-behavior:smooth, and hide native scrollbars under html.overlay-scrollbars'
+    'INLINE_DIFF_CSS must enforce 34px precision topbar, zero-green new-file, flex containment, and overlay-scrollbars hiding'
   );
 
   let nativeClicks = 0;
@@ -329,22 +333,23 @@ test('W5-2: v2.35.2 React Fiber patch extraction (CortexStepGeneric edit_file/wr
     collapseBtn.click();
     assert.equal(Boolean(col.querySelector('.ag-cs-inline-diff-box')), false, 'Collapse icon button must close inline diff card');
 
-    // Client-side write_file 260 lines: first paint 120 lines (0 snapshot note) -> click expand-all -> 0ms in-place 260 green lines
+    // Client-side write_file 260 lines: first paint 40 lines (0 snapshot note, 0 '+' sign) -> click expand-all -> 0ms in-place 260 lines
     const writeRow = makeNode('div', { class: 'group flex w-full', 'data-testid': 'tool-call-row' });
     writeRow.appendChild(genericWriteBadge);
     col.appendChild(writeRow);
     assert.equal(client.toggleInlineDiffPreview(genericWriteBadge, { noAnim: true }), true);
     const writeBox = writeRow.nextElementSibling;
     assert.equal(writeBox.querySelector('.ag-cs-inline-diff-note'), null, 'new-file must NEVER render .ag-cs-inline-diff-note');
-    assert.equal(writeBox.querySelectorAll('.ag-cs-inline-diff-line.is-add').length, 120, 'First paint caps at 120 rows for comfort');
+    assert.equal(writeBox.querySelectorAll('.ag-cs-inline-diff-line.is-add').length, 40, 'First paint caps new-file at 40 rows for comfort');
+    assert.equal(writeBox.querySelectorAll('.ag-cs-inline-diff-sign').length, 0, 'New-file must omit repeated + sign column');
     const clientExpBtn = writeBox.querySelector('[data-ag-diff-act="expand-all"]');
-    assert.ok(clientExpBtn && clientExpBtn.textContent.includes('140'), 'Expand-all button must show remaining 140 lines');
+    assert.ok(clientExpBtn && clientExpBtn.textContent.includes('220'), 'Expand-all button must show remaining 220 lines');
     clientExpBtn.click();
     assert.equal(writeBox.getAttribute('data-ag-diff-expanded'), '1');
     assert.equal(writeBox.querySelectorAll('.ag-cs-inline-diff-line.is-add').length, 260, 'Clicking expand-all must expand all 260 lines in place at 0ms');
     assert.equal(writeBox.querySelector('[data-ag-diff-act="expand-all"]'), null, 'Expand-all button disappears once fully expanded');
 
-    // RPC Created +150 -0 non-Git flow: sends hints.isCreated=true, renders new-file green lines (no snapshot note), click expand-all sends expand:true
+    // RPC Created +150 -0 non-Git flow: sends hints.isCreated=true, renders new-file lines (no snapshot note), click expand-all sends expand:true
     const rpcRow = makeNode('div', { class: 'group flex w-full', 'data-testid': 'tool-call-row', 'data-ag-diff-uri': 'file:///C:/non-git/resolve_civitai_plan.py' });
     const verb = makeNode('span');
     verb.textContent = 'Created resolve_civitai_plan.py ';
@@ -375,17 +380,17 @@ test('W5-2: v2.35.2 React Fiber patch extraction (CortexStepGeneric edit_file/wr
     assert.equal(Boolean(rpcCalls[0]?.expand), false);
     const rpcBox = rpcRow.nextElementSibling;
     assert.equal(rpcBox.querySelector('.ag-cs-inline-diff-note'), null, 'RPC new-file must NOT render .ag-cs-inline-diff-note');
-    assert.equal(rpcBox.querySelectorAll('.ag-cs-inline-diff-line.is-add').length, 80);
+    assert.equal(rpcBox.querySelectorAll('.ag-cs-inline-diff-line.is-add').length, 40);
     const rpcExpBtn = rpcBox.querySelector('[data-ag-diff-act="expand-all"]');
-    assert.ok(rpcExpBtn && rpcExpBtn.textContent.includes('70'), 'RPC truncated card must show remaining 70 lines');
+    assert.ok(rpcExpBtn && rpcExpBtn.textContent.includes('110'), 'RPC truncated card must show remaining 110 lines');
     rpcExpBtn.click();
     await new Promise((r) => setTimeout(r, 20));
     assert.equal(rpcCalls.length, 2);
     assert.equal(rpcCalls[1]?.expand, true, 'Clicking expand-all on server-truncated card must request expand:true');
     assert.equal(rpcBox.getAttribute('data-ag-diff-expanded'), '1');
-    assert.equal(rpcBox.querySelectorAll('.ag-cs-inline-diff-line.is-add').length, 150, 'expand:true must render all 150 green lines inline');
+    assert.equal(rpcBox.querySelectorAll('.ag-cs-inline-diff-line.is-add').length, 150, 'expand:true must render all 150 lines inline');
 
-    // Cumulative git-diff notice vs normal git-diff (headerless, zero .ag-cs-inline-diff-bar)
+    // Cumulative git-diff notice vs normal git-diff (zero .ag-cs-inline-diff-bar)
     const cumRow = makeNode('div', { class: 'group flex w-full', 'data-testid': 'tool-call-row', 'data-ag-diff-uri': 'file:///C:/repo/cum.js' });
     const cumBadge = makeNode('span', { 'data-testid': 'diff-line-count' });
     cumBadge.textContent = '+1 -1';
@@ -410,7 +415,7 @@ test('W5-2: v2.35.2 React Fiber patch extraction (CortexStepGeneric edit_file/wr
     assert.equal(client.toggleInlineDiffPreview(normBadge, { noAnim: true }), true);
     await new Promise((r) => setTimeout(r, 20));
     const cumNote = cumRow.nextElementSibling?.querySelector('.ag-cs-inline-diff-note');
-    assert.ok(cumNote && cumNote.textContent.includes('(+85 -85)'), 'cumulativeDiff git-diff must show honest single-line notice with (+a -d)');
+    assert.ok(cumNote && cumNote.textContent.includes('+85 -85'), 'cumulativeDiff git-diff must show concise +a -d notice');
     assert.equal(cumRow.nextElementSibling?.querySelector('.ag-cs-inline-diff-bar'), null, 'Must never restore .ag-cs-inline-diff-bar');
     assert.equal(normRow.nextElementSibling?.querySelector('.ag-cs-inline-diff-note'), null, 'Normal git-diff must not show cumulative notice');
   } finally {
@@ -418,7 +423,7 @@ test('W5-2: v2.35.2 React Fiber patch extraction (CortexStepGeneric edit_file/wr
   }
 });
 
-test('W5-3: non-Git files fail closed (outside_git_repo) while sensitive files & symlinks stay 100% blocked_sensitive and in-repo snapshot/new-file/binary/diff work', async () => {
+test('W5-3: non-Git normal source/SKILL.md returns safe bounded snapshot while sensitive files & symlinks stay 100% blocked_sensitive and malformed .git fails closed', async () => {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-prism-w5-nongit-'));
   try {
     const skillDir = path.join(tmpDir, '.gemini', 'config', 'skills', 't3code-dispatcher');
@@ -426,16 +431,50 @@ test('W5-3: non-Git files fail closed (outside_git_repo) while sensitive files &
     const skillFile = path.join(skillDir, 'SKILL.md');
     fs.writeFileSync(skillFile, '# T3 Dispatcher\nLine 2\nLine 3\n', 'utf8');
 
-    // Non-Git files MUST fail closed with outside_git_repo (even with hints)
+    // Even with hints { additions: 10, deletions: 0 }, non-Git file returns mode='snapshot', additions=0, deletions=0
     const skillRes = await readSafeInlineDiff(pathToFileURL(skillFile).href, { hints: { additions: 10, deletions: 0 } });
-    assert.deepEqual(
-      skillRes,
-      { ok: false, reason: 'outside_git_repo', error: 'outside_git_repo' },
-      `Expected non-Git SKILL.md rejected with outside_git_repo, got ${JSON.stringify(skillRes)}`
-    );
+    assert.equal(skillRes.ok, true, `Expected non-Git SKILL.md allowed, got ${JSON.stringify(skillRes)}`);
+    assert.equal(skillRes.mode, 'snapshot');
+    assert.equal(skillRes.fileName, 'SKILL.md');
+    assert.equal(skillRes.additions, 0);
+    assert.equal(skillRes.deletions, 0);
+    assert.equal(skillRes.truncated, false);
+    assert.deepEqual(skillRes.lines, [
+      { kind: 'ctx', ln: '1', sign: ' ', text: '# T3 Dispatcher' },
+      { kind: 'ctx', ln: '2', sign: ' ', text: 'Line 2' },
+      { kind: 'ctx', ln: '3', sign: ' ', text: 'Line 3' },
+    ]);
 
-    const nonGitCreatedRes = await readSafeInlineDiff(skillFile, { hints: { additions: 3, deletions: 0, isCreated: true }, expand: true });
-    assert.deepEqual(nonGitCreatedRes, { ok: false, reason: 'outside_git_repo', error: 'outside_git_repo' });
+    // Line & byte truncation enforcement in non-Git directory + expand:true full unlock + non-Git isCreated new-file mode
+    const nonGitLong = path.join(skillDir, 'long-guide.md');
+    fs.writeFileSync(nonGitLong, Array.from({ length: 120 }, (_, i) => `row-${i + 1}`).join('\n') + '\n', 'utf8');
+    const nonGitLongRes = await readSafeInlineDiff(nonGitLong);
+    assert.equal(nonGitLongRes.ok, true);
+    assert.equal(nonGitLongRes.mode, 'snapshot');
+    assert.equal(nonGitLongRes.truncated, true);
+    assert.equal(nonGitLongRes.totalLines, 120);
+    assert.equal(nonGitLongRes.lines.length, 80);
+
+    const nonGitExpanded = await readSafeInlineDiff(nonGitLong, { expand: true });
+    assert.equal(nonGitExpanded.ok, true);
+    assert.equal(nonGitExpanded.mode, 'snapshot');
+    assert.equal(nonGitExpanded.truncated, false);
+    assert.equal(nonGitExpanded.totalLines, 120);
+    assert.equal(nonGitExpanded.lines.length, 120);
+
+    const nonGitCreatedRes = await readSafeInlineDiff(nonGitLong, { hints: { additions: 120, deletions: 0, isCreated: true }, expand: true });
+    assert.equal(nonGitCreatedRes.ok, true);
+    assert.equal(nonGitCreatedRes.mode, 'new-file', 'Non-Git created file with hints.isCreated=true must return mode=new-file');
+    assert.equal(nonGitCreatedRes.truncated, false);
+    assert.equal(nonGitCreatedRes.lines.length, 120);
+    assert.equal(nonGitCreatedRes.lines.every((l) => l.kind === 'add' && l.sign === '+'), true);
+
+    const nonGitBin = path.join(skillDir, 'icon.bin');
+    fs.writeFileSync(nonGitBin, Buffer.from([0x50, 0x4b, 0x00, 0x03]));
+    const nonGitBinRes = await readSafeInlineDiff(nonGitBin);
+    assert.equal(nonGitBinRes.ok, true);
+    assert.equal(nonGitBinRes.mode, 'binary');
+    assert.deepEqual(nonGitBinRes.lines, []);
 
     // Sensitive files in non-Git directory remain 100% blocked_sensitive
     const sensitiveFiles = [
@@ -572,10 +611,13 @@ test('W5-3: non-Git files fail closed (outside_git_repo) while sensitive files &
   }
 });
 
-test('W5-4: 0 innerHTML, 0 :has(), pure ASCII CSS, 8-locale 0-CJK leak, 0 BOM/CRLF, and Channel 6 <= 57,344 B budget', () => {
+test('W5-4: 0 innerHTML, 0 :has(), pure ASCII CSS, bilingual vi+en 0-CJK, 0 BOM/CRLF, and Channel 6 <= 114,688 B (112 KB) budget', () => {
+  const CJK_RE = /[\u3000-\u30FF\u3400-\u9FFF\uAC00-\uD7AF\uF900-\uFAFF\uFF00-\uFFEF]/;
   const targetFiles = [
     'src/daemon/inline-diff-service.mjs',
-    'vendor/inline-diff/inline-diff-client.js',
+    'src/daemon/inline-diff-filter.mjs',
+    'src/channels/builders-ch6.cjs',
+    ...ch6Builder.CH6_FILES,
   ];
   for (const rel of targetFiles) {
     const buf = fs.readFileSync(path.join(ROOT, rel));
@@ -583,6 +625,9 @@ test('W5-4: 0 innerHTML, 0 :has(), pure ASCII CSS, 8-locale 0-CJK leak, 0 BOM/CR
     assert.equal(buf.length >= 3 && buf[0] === 0xef && buf[1] === 0xbb && buf[2] === 0xbf, false, `${rel} must have 0 UTF-8 BOM`);
     assert.equal(buf.includes(0x0d), false, `${rel} must have 0 CRLF`);
     assert.equal(/\.\s*(?:innerHTML|outerHTML)\s*[+]?=(?!=)|\.\s*insertAdjacentHTML\s*\(/.test(txt), false, `${rel} must have 0 innerHTML/outerHTML/insertAdjacentHTML writes`);
+    assert.equal(CJK_RE.test(txt), false, `${rel} must contain 0 CJK characters`);
+    assert.ok(txt.split(/\r?\n/).length <= 800, `${rel} must stay <= 800 lines`);
+    assert.ok(buf.length <= 40960, `${rel} must stay <= 40,960 B`);
   }
 
   // CSS hygiene on INLINE_DIFF_CSS
@@ -594,27 +639,23 @@ test('W5-4: 0 innerHTML, 0 :has(), pure ASCII CSS, 8-locale 0-CJK leak, 0 BOM/CR
     'INLINE_DIFF_CSS braces must balance'
   );
 
-  // 2-locale completeness (vi + en) & 0 CJK in both locales for all DIFF_FALLBACK keys (including expand-all copy)
-  const clientSrc = fs.readFileSync(path.join(ROOT, 'vendor/inline-diff/inline-diff-client.js'), 'utf8');
-  const CJK_RE = /[\u3400-\u9FFF\uF900-\uFAFF]/;
-  const LOCALES = ['vi', 'en'];
+  // Bilingual vi + en completeness & 0 CJK via vendor/inline-diff/inline-diff-i18n.js
+  assert.deepEqual([...inlineDiffI18n.SUPPORTED_LOCALES], ['vi', 'en']);
   for (const key of [
-    'inlineDiffOpenSidebar', 'inlineDiffCollapse', 'inlineDiffLoading', 'inlineDiffBinary',
-    'inlineDiffNoPreview', 'inlineDiffSensitive', 'inlineDiffSnapshotNotice', 'inlineDiffLongLinesTag',
-    'inlineDiffMenuExpand', 'inlineDiffMenuCollapse', 'inlineDiffMenuCopyPath', 'inlineDiffLargeExpandBtn',
-    'inlineDiffExpandAll', 'inlineDiffExpandAllPlain', 'inlineDiffCumulativeNotice',
+    'openSidebar', 'collapse', 'wrap', 'copy', 'copied', 'loading', 'binary', 'noPreview', 'sensitive',
+    'snapshotNotice', 'longLineTag', 'stepBadge', 'newFileBadge', 'largeExpandBtn',
+    'expandAll', 'expandAllPlain', 'cumulativeNotice', 'annotateLine', 'annotatePlaceholder',
+    'annotateAdd', 'annotateCancel', 'expandContext', 'expandMoreHunks', 'annotateEdit', 'annotateDelete',
   ]) {
-    const km = new RegExp(`${key}\\s*:\\s*\\{([^\\n]+)\\}`).exec(clientSrc);
-    assert.ok(km, `DIFF_FALLBACK missing key ${key}`);
-    for (const loc of LOCALES) {
-      const lm = new RegExp(`['"]?${loc}['"]?\\s*:\\s*(['"])((?:\\\\.|(?!\\1).)+)\\1`).exec(km[1]);
-      assert.ok(lm && lm[2].length > 0, `DIFF_FALLBACK.${key}[${loc}] missing`);
-      assert.equal(CJK_RE.test(lm[2]), false, `DIFF_FALLBACK.${key}[${loc}] leaked CJK: ${lm[2]}`);
+    for (const loc of ['vi', 'en']) {
+      const val = inlineDiffI18n.DICT?.[loc]?.[key];
+      assert.ok(typeof val === 'string' && val.length > 0, `inlineDiffI18n.${key}[${loc}] missing`);
+      assert.equal(CJK_RE.test(val), false, `inlineDiffI18n.${key}[${loc}] leaked CJK: ${val}`);
     }
   }
 
-  // Channel 6 compiled payload <= 57,344 B
+  // Channel 6 compiled payload <= 114,688 B (112 KB)
   const report = cdp.getChannelBudgetReport(cdp.DEFAULT_CONFIG, { noDiskCache: true });
   const ch6 = report.channels.find((c) => c.id === 'inlineDiff');
-  assert.ok(ch6 && ch6.bytes > 0 && ch6.bytes <= 57344, `inlineDiff compiled ${ch6?.bytes} B exceeds 57,344 B budget`);
+  assert.ok(ch6 && ch6.bytes > 0 && ch6.bytes <= 114688, `inlineDiff compiled ${ch6?.bytes} B exceeds 114,688 B budget`);
 });

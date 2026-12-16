@@ -15,6 +15,8 @@ const {
   CDP_OPT_IN_SWITCH,
   RELAUNCH_STATE_FILENAME,
   hasRemoteDebuggingPortSwitch,
+  hasRemoteDebuggingPipeSwitch,
+  extractRemoteDebuggingPort,
   isMainAntigravityProcessSignature,
 } = require('./shortcut-flags.cjs');
 const { isAntigravityCdpVersionInfo } = require('./cdp-port-probe.cjs');
@@ -85,8 +87,13 @@ function readPortFromCustomOrDefaultFile(portFile = null) {
 async function probeLoopbackCdpVersionAsync(port, opts = {}) {
   const p = normalizeLoopbackPort(port);
   if (!p) return false;
-  if (typeof opts.probeCdpVersionAsync === 'function') {
-    return Boolean(await opts.probeCdpVersionAsync(p));
+  const mockProbe = typeof opts.probeLoopbackCdpVersionAsync === 'function'
+    ? opts.probeLoopbackCdpVersionAsync
+    : typeof opts.probeCdpVersionAsync === 'function'
+    ? opts.probeCdpVersionAsync
+    : null;
+  if (mockProbe) {
+    return Boolean(await mockProbe(p));
   }
   const fetchImpl = typeof opts.fetchImpl === 'function' ? opts.fetchImpl : globalThis.fetch;
   if (typeof fetchImpl !== 'function') return false;
@@ -108,8 +115,13 @@ async function probeLoopbackCdpVersionAsync(port, opts = {}) {
 function probeLoopbackCdpVersionSync(port, opts = {}) {
   const p = normalizeLoopbackPort(port);
   if (!p) return false;
-  if (typeof opts.probeCdpVersionSync === 'function') {
-    return Boolean(opts.probeCdpVersionSync(p));
+  const mockProbe = typeof opts.probeLoopbackCdpVersionSync === 'function'
+    ? opts.probeLoopbackCdpVersionSync
+    : typeof opts.probeCdpVersionSync === 'function'
+    ? opts.probeCdpVersionSync
+    : null;
+  if (mockProbe) {
+    return Boolean(mockProbe(p));
   }
   if (!fs.existsSync(CDP_PORT_PROBE_SCRIPT)) return false;
   const timeoutMs = Math.max(200, Math.min(4000, Number(opts.timeoutMs) || 1000));
@@ -233,13 +245,19 @@ function selectPrimaryHostCandidate(candidates, nowMs = Date.now()) {
     if (!Number.isInteger(pid) || pid <= 0 || pid === process.pid) continue;
     if (!isMainAntigravityProcessSignature(c.imageName, c.commandLine)) continue;
     const startMs = Number(c.startMs) > 0 ? Number(c.startMs) : 0;
+    const parsedPort = extractRemoteDebuggingPort(c.commandLine);
+    const explicitPort = normalizeLoopbackPort(c.debugPort);
+    const debugPort = Number.isInteger(parsedPort) && parsedPort > 0 ? parsedPort : explicitPort > 0 ? explicitPort : null;
     mains.push({
       pid,
       startMs,
       ageMs: startMs > 0 && nowMs >= startMs ? nowMs - startMs : 0,
       exePath: String(c.exePath || '').trim(),
       commandLine: String(c.commandLine || ''),
+      commandLineObservable: c.commandLineObservable !== false,
       hasDebugPortSwitch: hasRemoteDebuggingPortSwitch(c.commandLine),
+      debugPort,
+      hasDebugPipeSwitch: Boolean(c.hasDebugPipeSwitch || hasRemoteDebuggingPipeSwitch(c.commandLine)),
     });
   }
   if (mains.length === 0) return null;
@@ -339,13 +357,16 @@ function getRelaunchPromptStatePaths(pluginDir, extraDirs = []) {
   return uniq;
 }
 
-// One-shot dedup check mutually compatible with C# / Swift watchers (tolerates ms/sec rounding while preventing PID-reuse collisions across reboots)
+const RELAUNCH_DECLINE_COOLDOWN_MS = 86400000;
+
+// One-shot dedup check mutually compatible with C# / Swift watchers (tolerates ms/sec rounding, prevents PID-reuse collisions, honors 24h decline cooldown)
 function hasRelaunchBeenPromptedForHost(pluginDir, hostPid, hostStartMs = 0, extraDirs = []) {
   const pid = Number(hostPid);
   if (!Number.isInteger(pid) || pid <= 0) return false;
   const startMs = Number(hostStartMs) > 0 ? Number(hostStartMs) : 0;
   const exactKey = `${pid}:${startMs}`;
   const prefix = `${pid}:`;
+  const nowMs = Date.now();
   const files = getRelaunchPromptStatePaths(pluginDir, extraDirs);
   for (const file of files) {
     try {
@@ -357,6 +378,12 @@ function hasRelaunchBeenPromptedForHost(pluginDir, hostPid, hostStartMs = 0, ext
       const recordedStart = Number(parsed.startTimeMs ?? parsed.hostStartMs ?? 0);
       if (recordedPid === pid) {
         if (!startMs || !recordedStart || Math.abs(recordedStart - startMs) <= 15000) {
+          return true;
+        }
+      }
+      if (typeof parsed.decision === 'string' && parsed.decision.toLowerCase() === 'no') {
+        const declinedAtMs = Number(parsed.declinedAtMs ?? parsed.updatedAt ?? 0);
+        if (declinedAtMs > 0 && nowMs >= declinedAtMs && nowMs - declinedAtMs < RELAUNCH_DECLINE_COOLDOWN_MS) {
           return true;
         }
       }
@@ -397,6 +424,8 @@ function recordRelaunchPromptState(pluginDir, hostPid, hostStartMs = 0, decision
     } catch {}
   }
   const promptedKeys = Array.from(new Set([...prevKeys.slice(-24), key]));
+  const decStr = String(decision || 'prompted');
+  const nowMs = Date.now();
   const payload = {
     hostPid: pid,
     startTimeMs: startMs,
@@ -404,9 +433,10 @@ function recordRelaunchPromptState(pluginDir, hostPid, hostStartMs = 0, decision
     key,
     hostKey: key,
     promptedKeys,
-    decision: String(decision || 'prompted'),
-    reason: String(decision || 'prompted'),
-    updatedAt: Date.now(),
+    decision: decStr,
+    reason: decStr,
+    ...(decStr.toLowerCase() === 'no' ? { declinedAtMs: nowMs } : {}),
+    updatedAt: nowMs,
   };
   const jsonText = JSON.stringify(payload, null, 2) + '\n';
   for (const file of files) {
@@ -459,7 +489,9 @@ function createHostRelaunch({ rootDir = path.resolve(__dirname, '..', '..') } = 
     const exePath = resolveInstalledAntigravityExeWin(opts);
     const hasActiveCdp = Boolean(opts.hasActiveCdp);
     const startMsHint = Number(opts.startMsHint) > 0 ? Number(opts.startMsHint) : readAntigravitySessionStartHintMs(opts);
-    const commandLine = hasActiveCdp ? `"${exePath}" ${CDP_OPT_IN_SWITCH}` : `"${exePath}"`;
+    const activePortHint = Number.isInteger(opts.activePort) && opts.activePort > 0 ? opts.activePort : 0;
+    const portSwitch = activePortHint > 0 ? `--remote-debugging-port=${activePortHint}` : CDP_OPT_IN_SWITCH;
+    const commandLine = hasActiveCdp ? `"${exePath}" ${portSwitch}` : `"${exePath}"`;
 
     return selectedRows.map((r) => ({
       pid: r.pid,
@@ -467,6 +499,7 @@ function createHostRelaunch({ rootDir = path.resolve(__dirname, '..', '..') } = 
       startMs: startMsHint,
       exePath,
       commandLine,
+      commandLineObservable: false,
     }));
   }
 
@@ -488,9 +521,10 @@ function createHostRelaunch({ rootDir = path.resolve(__dirname, '..', '..') } = 
         const preliminary = buildWindowsHostCandidatesFromTasklist(out, { ...opts, hasActiveCdp: false });
         if (preliminary.length === 0) return null;
         const activePort = opts.cdpPort !== undefined ? normalizeLoopbackPort(opts.cdpPort) : readPortFromCustomOrDefaultFile(opts.portFile || null);
-        const hasActiveCdp = activePort > 0 ? probeLoopbackCdpVersionSync(activePort, opts) : false;
+        const probeOpts = opts && typeof opts === 'object' ? { ...opts, execFileSyncFn: undefined } : {};
+        const hasActiveCdp = activePort > 0 ? probeLoopbackCdpVersionSync(activePort, probeOpts) : false;
         const candidates = hasActiveCdp
-          ? buildWindowsHostCandidatesFromTasklist(out, { ...opts, hasActiveCdp: true })
+          ? buildWindowsHostCandidatesFromTasklist(out, { ...opts, hasActiveCdp: true, activePort })
           : preliminary;
         return selectPrimaryHostCandidate(candidates, nowMs);
       }
@@ -537,7 +571,7 @@ function createHostRelaunch({ rootDir = path.resolve(__dirname, '..', '..') } = 
                     : readPortFromCustomOrDefaultFile(opts.portFile || null);
                 const hasActiveCdp = activePort > 0 ? await probeLoopbackCdpVersionAsync(activePort, opts) : false;
                 const candidates = hasActiveCdp
-                  ? buildWindowsHostCandidatesFromTasklist(stdout, { ...opts, hasActiveCdp: true })
+                  ? buildWindowsHostCandidatesFromTasklist(stdout, { ...opts, hasActiveCdp: true, activePort })
                   : preliminary;
                 resolve(selectPrimaryHostCandidate(candidates, nowMs));
               } catch {

@@ -50,6 +50,7 @@ test('all hardened installer source files use pure LF and UTF-8 without BOM', ()
     path.join(ROOT_DIR, 'installer', 'common', 'CdpClient.cs'),
     path.join(ROOT_DIR, 'installer', 'common', 'WindowsLnkCodec.cs'),
     path.join(ROOT_DIR, 'installer', 'watcher', 'Program.cs'),
+    path.join(ROOT_DIR, 'installer', 'watcher', 'OneShotRelaunch.cs'),
     path.join(ROOT_DIR, 'installer', 'macos', 'Setup', 'main.swift'),
     path.join(ROOT_DIR, 'installer', 'macos', 'Common', 'CdpClient.swift'),
     path.join(ROOT_DIR, 'tools', 'install-plugin.cjs'),
@@ -711,6 +712,10 @@ test('macOS CdpClient.swift, macOS Setup main.swift, and Windows watcher/setup c
   assert.ok(watcherCs.includes('IsUnsafeReparsePoint(_pidFile)'), 'watcher Program.cs must guard _pidFile against unsafe reparse points');
   assert.ok(watcherCs.includes('IsUnsafeReparsePoint(_logFile)'), 'watcher Program.cs must guard _logFile against unsafe reparse points');
 
+  const oneShotCs = fs.readFileSync(path.join(ROOT_DIR, 'installer', 'watcher', 'OneShotRelaunch.cs'), 'utf8');
+  assert.ok(oneShotCs.includes('IsUnsafeReparsePoint('), 'watcher OneShotRelaunch.cs must guard task/storage paths against unsafe reparse points');
+  assert.equal(/[\u3000-\u30FF\u3400-\u9FFF\uAC00-\uD7AF\uF900-\uFAFF\uFF00-\uFFEF]/.test(oneShotCs), false, 'watcher OneShotRelaunch.cs must have 0 CJK characters');
+
   const setupCs = fs.readFileSync(path.join(ROOT_DIR, 'installer', 'setup', 'Program.cs'), 'utf8');
   assert.ok(setupCs.includes('bool movedToOld = false;'), 'setup Program.cs must track movedToOld for PE rollback');
   assert.ok(setupCs.includes('File.Move(staleOld, destPath)'), 'setup Program.cs must roll back staleOld when stage-2 PE replacement fails');
@@ -1168,7 +1173,8 @@ test('Phase 4 hardening contracts: detached Win32 process launch without handle 
   assert.ok(miniJsonCs.includes('CdpHelper.IsUnsafeReparsePoint(pluginDir)'), 'WriteWatcherStateFile must reject reparse point pluginDir');
   assert.ok(miniJsonCs.includes('CdpHelper.IsUnsafeReparsePoint(statePath)'), 'WriteWatcherStateFile must reject reparse point .watcher-state.json');
   assert.ok(cdpCs.includes('StartDetachedProcessNoInherit'), 'CdpClient.cs must route daemon & relaunch through StartDetachedProcessNoInherit');
-  assert.ok(setupCs.includes('DetachedProcessLauncher.Start(watcherExe'), 'setup Program.cs must launch watcher via DetachedProcessLauncher.Start');
+  assert.equal(setupCs.includes('--watch --dir '), false, 'setup Program.cs must NOT spawn resident --watch on install (zero-residency)');
+  assert.ok(setupCs.includes('CdpHelper.WriteWatcherStateFile('), 'setup Program.cs must still write .watcher-state.json for on-demand watcher discovery');
   assert.ok(setupCs.includes('CdpHelper.StartDetachedProcessNoInherit(_antigravityExe'), 'setup GUI launch button must use StartDetachedProcessNoInherit');
   assert.ok(watcherCs.includes('CdpHelper.WriteWatcherStateFile(_pluginDir, _pidFile, _baseDir)'), 'watcher Program.cs must refresh .watcher-state.json after writing .watch.pid');
 });

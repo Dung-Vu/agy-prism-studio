@@ -89,6 +89,7 @@ const DEFAULT_OBSOLETE_PATHS = Object.freeze([
   'src/daemon/repo-update-coordinator.mjs',
   'src/runtime/font-customizer.js',
   'vendor/effort-slider/effort-i18n.js',
+  'vendor/prompt-suggester/suggester-settings-ui.js',
 ]);
 const ATOMIC_UPGRADE_RETRY_BACKOFFS_MS = Object.freeze([100, 250, 500]);
 

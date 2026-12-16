@@ -17,49 +17,25 @@ const { CHANNEL_MAIN_FRAME_HOST_GUARD } = require('./host-guard.cjs');
 
 function createAddonChannelBuilders({ rootDir, readConfig, readProjectPartitionsData = null, bundleCache }) {
   function readCompiledSettingsChannelAssets(opts = null) {
-    const locPath = path.join(rootDir, 'i18n-locales.js');
     const setPath = path.join(rootDir, 'settings-panel.js');
-    if (!fs.existsSync(locPath) || !fs.existsSync(setPath)) {
+    if (!fs.existsSync(setPath)) {
       return { sig: '', minRuntime: '', codeHash: '' };
     }
-    const brandPath = path.join(rootDir, 'assets', 'brand-mark-svg.js');
-    const i18nExtPath = path.join(rootDir, 'src', 'runtime', 'i18n-ext-beta4.js');
-    const setExtPath = path.join(rootDir, 'src', 'runtime', 'settings-ext-beta4.js');
-    const hasBrand = fs.existsSync(brandPath);
-    const hasI18nExt = fs.existsSync(i18nExtPath);
-    const hasSetExt = fs.existsSync(setExtPath);
-    const sig = `${getFileSig(locPath)}|${hasBrand ? getFileSig(brandPath) : '0'}|${getFileSig(setPath)}|${hasI18nExt ? getFileSig(i18nExtPath) : '0'}|${hasSetExt ? getFileSig(setExtPath) : '0'}`;
+    const sig = `bridge:${getFileSig(setPath)}`;
     const cachePath = resolveBundleCachePathOption(opts);
     const curMem = bundleCache.getChannelMemCache('settings');
     if (!cachePath && curMem && curMem.sig === sig && curMem.codeHash) {
       return curMem;
     }
-    const fileEntries = [{ rel: 'i18n-locales.js', fullPath: locPath }];
-    if (hasBrand) fileEntries.push({ rel: 'assets/brand-mark-svg.js', fullPath: brandPath });
-    if (hasI18nExt) fileEntries.push({ rel: 'src/runtime/i18n-ext-beta4.js', fullPath: i18nExtPath });
-    fileEntries.push({ rel: 'settings-panel.js', fullPath: setPath });
-    if (hasSetExt) fileEntries.push({ rel: 'src/runtime/settings-ext-beta4.js', fullPath: setExtPath });
+    const fileEntries = [{ rel: 'settings-panel.js', fullPath: setPath }];
     return bundleCache.resolveChannelAssetsWithDiskCache({
       channelName: 'settings',
       sig,
       fileEntries,
       opts,
       compileFn: () => {
-        const parts = [
-          minifySingleSource(compactStaticStringArrayMap(fs.readFileSync(locPath, 'utf8'), 'UI_TABLE'), { allowMemberProps: false }),
-        ];
-        if (hasBrand) parts.push(minifySingleSource(fs.readFileSync(brandPath, 'utf8'), { allowMemberProps: false }));
-        if (hasI18nExt) {
-          try { delete require.cache[require.resolve(i18nExtPath)]; } catch {}
-          const extMod = require(i18nExtPath);
-          const extJson = JSON.stringify(extMod.TABLE).replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029');
-          const packedExt = packTextJsExpr(extJson, 5600);
-          parts.push(`(()=>{const L=['vi','en'],I={vi:0,en:1},T=JSON.parse(${packedExt}),n=l=>{let r=typeof l==='string'?l.trim().toLowerCase().replace(/_/g,'-'):'';if(r==='auto'){r=typeof navigator!=='undefined'?String(navigator?.languages?.[0]||navigator?.language||'').trim().toLowerCase().replace(/_/g,'-'):''}if(!r)return'vi';return r==='vi'||r.startsWith('vi-')||r==='vietnamese'||r==='tieng viet'||r==='tieng-viet'||r==='ti\\u1ebfng vi\\u1ec7t'||r==='ti\\u1ebfng-vi\\u1ec7t'?'vi':'en'},g=l=>{const x=I[n(l)]??1,o={};for(const k of Object.keys(T))o[k]=T[k][x];return o},a={LOCALES:L,TABLE:T,normalizeLocale:n,getStrings:g,mergeIntoUiStrings:(b,l)=>Object.assign({},b||{},g(l))};globalThis.__agPrismI18nExtBeta4=a;if(typeof window!=='undefined')window.__agPrismI18nExtBeta4=a})()`);
-        }
-        parts.push(minifySingleSource(fs.readFileSync(setPath, 'utf8'), { allowMemberProps: false }));
-        if (hasSetExt) parts.push(minifySingleSource(fs.readFileSync(setExtPath, 'utf8'), { allowMemberProps: false }));
-        const minRuntime = parts.join(';\n');
-        const codeHash = computeHash(minRuntime);
+        const minRuntime = minifySingleSource(fs.readFileSync(setPath, 'utf8'), { allowMemberProps: false });
+        const codeHash = minRuntime ? computeHash(minRuntime) : '';
         return { minRuntime, codeHash };
       },
       toCacheEntry: (assets, sourceHash) => ({
@@ -76,7 +52,7 @@ function createAddonChannelBuilders({ rootDir, readConfig, readProjectPartitions
     });
   }
 
-  // Ch9: Settings panel + full locale tables (3D WebGL2 mascot stage decoupled on-demand via request-mascot-stage)
+  // Ch9: Lean (<8 KB) native Settings Dock bridge (0 eval)
   function buildSettingsChannelExpression(config = null, opts = null) {
     let resolvedOpts = opts;
     if (config && typeof config === 'object' && ('cachePath' in config || 'noDiskCache' in config || 'deferCacheWrite' in config) && !resolvedOpts) {
@@ -89,24 +65,16 @@ function createAddonChannelBuilders({ rootDir, readConfig, readProjectPartitions
     const hashJson = serializeJsonForEval(codeHash);
     return `(() => {
   try {
-    try {
-      if (window.self !== window.top) return { ok: false, status: 'skipped-subframe' };
-    } catch {
-      return { ok: false, status: 'skipped-subframe' };
-    }
+    try { if (window.self !== window.top) return { ok: false, status: 'skipped-subframe' }; } catch { return { ok: false, status: 'skipped-subframe' }; }
     const targetHash = ${hashJson};
     const existingPanel = globalThis.__agPrismSettingsPanel || window.__agPrismSettingsPanel;
-    const existingLoc = globalThis.__agCsLocales || window.__agCsLocales;
-    const existingExt = globalThis.__agPrismSettingsExtBeta4 || window.__agPrismSettingsExtBeta4;
-    if (existingPanel && existingPanel.__prismCodeHash === targetHash && existingLoc && existingLoc.__isFullLocales && typeof existingExt?.isSettingButtonMatch === 'function') {
+    if (existingPanel && existingPanel.__prismCodeHash === targetHash && (window.__agSettingsReady === true || globalThis.__agSettingsReady === true)) {
       try { (window.__agPrism || window.__agClaudeStyle)?.sync?.(); } catch {}
       return { ok: true, reused: true, codeHash: targetHash };
     }
     try {
       const staleSec = document.getElementById?.('ag-cs-settings-sec');
-      if (staleSec) {
-        try { staleSec.querySelector?.('[data-testid="prism-wallpaper-slot"]')?.__agPrismWpUiHandle?.destroy?.(); } catch {}
-        try { staleSec.querySelector?.('[data-testid="prism-suggester-slot"]')?.__agPrismSgUiHandle?.destroy?.(); } catch {}
+      if (staleSec && staleSec.getAttribute?.('data-ag-prism-settings-bridge') !== '1') {
         try { staleSec.__agMascotStageApi?.dispose?.(); } catch {}
         staleSec.remove?.();
       }
@@ -118,20 +86,13 @@ function createAddonChannelBuilders({ rootDir, readConfig, readProjectPartitions
         panel.__prismCodeHash = targetHash;
         window.__agPrismSettingsPanel = panel;
       }
-      const loc = globalThis.__agCsLocales || window.__agCsLocales;
-      if (loc && typeof loc === 'object') {
-        loc.__isFullLocales = true;
-        window.__agCsLocales = loc;
-      }
     } catch {}
     try { (window.__agPrism || window.__agClaudeStyle)?.sync?.(); } catch {}
-    try { document.getElementById('ag-cs-settings-sec')?.__prismMountWp?.(); } catch {}
-    try { (document.getElementById('ag-cs-settings-sec') || document.getElementById('ag-prism-settings-sec'))?.__prismMountSg?.(); } catch {}
     return { ok: true, codeHash: targetHash };
   } catch (err) {
     return { ok: false, status: 'error', channel: 'settings', error: String(err && err.message || err).slice(0, 300), stack: String(err && err.stack || '').slice(0, 600) };
   }
-  })()`;
+})()`;
   }
 
   function shouldEnableMascot(config = null) {
@@ -209,11 +170,10 @@ function createAddonChannelBuilders({ rootDir, readConfig, readProjectPartitions
 
   function readCompiledSuggesterAssets(opts = null) {
     const clientPath = path.join(rootDir, 'vendor', 'prompt-suggester', 'suggester-client.js');
-    const settingsUiPath = path.join(rootDir, 'vendor', 'prompt-suggester', 'suggester-settings-ui.js');
-    if (!fs.existsSync(clientPath) || !fs.existsSync(settingsUiPath)) {
-      return { sig: '', minClient: '', minSettingsUi: '', codeHash: '' };
+    if (!fs.existsSync(clientPath)) {
+      return { sig: '', minRuntime: '', codeHash: '' };
     }
-    const sig = `${getFileSig(clientPath)}|${getFileSig(settingsUiPath)}`;
+    const sig = getFileSig(clientPath);
     const cachePath = resolveBundleCachePathOption(opts);
     const curMem = bundleCache.getChannelMemCache('suggester');
     if (!cachePath && curMem && curMem.sig === sig && curMem.codeHash) {
@@ -224,32 +184,28 @@ function createAddonChannelBuilders({ rootDir, readConfig, readProjectPartitions
       sig,
       fileEntries: [
         { rel: 'vendor/prompt-suggester/suggester-client.js', fullPath: clientPath },
-        { rel: 'vendor/prompt-suggester/suggester-settings-ui.js', fullPath: settingsUiPath },
       ],
       opts,
       compileFn: () => {
-        const minClient = minifySingleSource(fs.readFileSync(clientPath, 'utf8'), { allowMemberProps: false });
-        const minSettingsUi = minifySingleSource(fs.readFileSync(settingsUiPath, 'utf8'), { allowMemberProps: false });
-        const codeHash = computeHash(`${minClient}\n${minSettingsUi}`);
-        return { minClient, minSettingsUi, codeHash };
+        const minRuntime = minifySingleSource(fs.readFileSync(clientPath, 'utf8'), { allowMemberProps: false });
+        const codeHash = minRuntime ? computeHash(minRuntime) : '';
+        return { minRuntime, codeHash };
       },
       toCacheEntry: (assets, sourceHash) => ({
         sourceHash,
         codeHash: assets.codeHash,
-        minClient: assets.minClient,
-        minSettingsUi: assets.minSettingsUi,
-        payloadSha256: sha256Text(`${assets.codeHash}\0${assets.minClient}\0${assets.minSettingsUi}`),
+        minRuntime: assets.minRuntime,
+        payloadSha256: sha256Text(`${assets.codeHash}\0${assets.minRuntime}`),
         updatedAt: Date.now(),
       }),
       fromCacheEntry: (entry) => ({
-        minClient: entry.minClient,
-        minSettingsUi: entry.minSettingsUi,
+        minRuntime: entry.minRuntime,
         codeHash: entry.codeHash,
       }),
     });
   }
 
-  // Ch11 standalone injection (Prompt Suggester ghost completion + Beta settings card)
+  // Ch11 standalone injection (Prompt Suggester ghost completion + follow-up cards; settings managed in Prism Dock AI tab)
   function buildSuggesterExpression(config = null, opts = null) {
     let resolvedOpts = opts;
     if (
@@ -260,24 +216,17 @@ function createAddonChannelBuilders({ rootDir, readConfig, readProjectPartitions
     ) {
       resolvedOpts = config;
     }
-    let minClient = '';
-    let minSettingsUi = '';
+    let minRuntime = '';
     let codeHash = '';
-    if (
-      resolvedOpts &&
-      typeof resolvedOpts.customClientSource === 'string' &&
-      typeof resolvedOpts.customSettingsUiSource === 'string'
-    ) {
-      minClient = resolvedOpts.customClientSource ? minifySingleSource(resolvedOpts.customClientSource, { allowMemberProps: false }) : '';
-      minSettingsUi = resolvedOpts.customSettingsUiSource ? minifySingleSource(resolvedOpts.customSettingsUiSource, { allowMemberProps: false }) : '';
-      codeHash = minClient && minSettingsUi ? computeHash(`${minClient}\n${minSettingsUi}`) : '';
+    if (resolvedOpts && typeof resolvedOpts.customClientSource === 'string') {
+      minRuntime = resolvedOpts.customClientSource ? minifySingleSource(resolvedOpts.customClientSource, { allowMemberProps: false }) : '';
+      codeHash = minRuntime ? computeHash(minRuntime) : '';
     } else {
       const compiled = readCompiledSuggesterAssets(resolvedOpts);
-      minClient = compiled.minClient;
-      minSettingsUi = compiled.minSettingsUi;
+      minRuntime = compiled.minRuntime;
       codeHash = compiled.codeHash;
     }
-    if (!minClient || !minSettingsUi || !codeHash) {
+    if (!minRuntime || !codeHash) {
       return '';
     }
 
@@ -287,51 +236,23 @@ function createAddonChannelBuilders({ rootDir, readConfig, readProjectPartitions
   try {
 ${CHANNEL_MAIN_FRAME_HOST_GUARD}
 
-    const mountSettingsSlot = () => {
-      try {
-        const sec = document.getElementById?.('ag-cs-settings-sec') || document.getElementById?.('ag-prism-settings-sec');
-        if (sec && typeof sec.__prismMountSg === 'function') {
-          sec.__prismMountSg();
-          return;
-        }
-        const slot = document.querySelector?.('[data-testid="prism-suggester-slot"]');
-        const fn = window.__prismMountSuggesterUi || globalThis.__prismMountSuggesterUi;
-        if (slot && typeof fn === 'function') fn(slot, {});
-      } catch {}
-    };
-
     const cleanupSuggester = () => {
       try { (window.__agPrismSuggester || globalThis.__agPrismSuggester)?.destroy?.(); } catch {}
       try { (window.__agPrismSuggesterBridge || globalThis.__agPrismSuggesterBridge)?.dispose?.(); } catch {}
       try { document.getElementById?.('ag-prism-suggester-css')?.remove?.(); } catch {}
       try { document.getElementById?.('ag-prism-model-dd-css')?.remove?.(); } catch {}
-      try { document.querySelectorAll?.('[data-testid="prism-suggest-trigger"], [data-testid="prism-ghost-overlay"]')?.forEach?.((n) => n.remove()); } catch {}
+      try { document.querySelectorAll?.('[data-testid="prism-suggest-trigger"], [data-testid="prism-ghost-overlay"], [data-testid="prism-followup-cards"]')?.forEach?.((n) => n.remove()); } catch {}
       try {
         document.querySelectorAll?.('[data-ag-prism-ghost-active]')?.forEach?.((el) => {
           el.removeAttribute('data-ag-prism-ghost-active');
           el.style?.removeProperty?.('--ag-prism-ghost-min-h');
         });
       } catch {}
-      try {
-        const slot = document.querySelector?.('[data-testid="prism-suggester-slot"]');
-        if (slot) {
-          try { slot.__agPrismSgUiHandle?.destroy?.(); } catch {}
-          slot.__agPrismSgUiHandle = null;
-          while (slot.firstChild) slot.removeChild(slot.firstChild);
-        }
-      } catch {}
-      try { delete window.__agPrismSuggester; } catch {}
-      try { delete globalThis.__agPrismSuggester; } catch {}
-      try { delete window.__agPrismSuggesterFactory; } catch {}
-      try { delete globalThis.__agPrismSuggesterFactory; } catch {}
-      try { delete window.__agPrismSuggesterSettingsUi; } catch {}
-      try { delete globalThis.__agPrismSuggesterSettingsUi; } catch {}
-      try { delete window.__prismMountSuggesterUi; } catch {}
-      try { delete globalThis.__prismMountSuggesterUi; } catch {}
-      try { delete window.__agPrismSuggesterBridge; } catch {}
-      try { delete globalThis.__agPrismSuggesterBridge; } catch {}
-      try { delete window.__agPrismSuggesterResolve; } catch {}
-      try { delete globalThis.__agPrismSuggesterResolve; } catch {}
+      try { document.documentElement?.removeAttribute?.('data-ag-prism-suggester'); } catch {}
+      for (const k of ['__agPrismSuggester', '__agPrismSuggesterFactory', '__agPrismSuggesterSettingsUi', '__prismMountSuggesterUi', '__agPrismSuggesterBridge', '__agPrismSuggesterResolve']) {
+        try { delete window[k]; } catch {}
+        try { delete globalThis[k]; } catch {}
+      }
     };
 
     const targetHash = ${hashJson};
@@ -340,22 +261,13 @@ ${CHANNEL_MAIN_FRAME_HOST_GUARD}
         return { ok: false, status: 'skipped-non-host' };
       }
       const existing = window.__agPrismSuggester || globalThis.__agPrismSuggester;
-      const existingUi = window.__agPrismSuggesterSettingsUi || globalThis.__agPrismSuggesterSettingsUi;
-      if (
-        existing &&
-        !existing.getDebugState?.()?.destroyed &&
-        existing.__prismCodeHash === targetHash &&
-        existingUi &&
-        existingUi.__prismCodeHash === targetHash
-      ) {
+      if (existing && !existing.getDebugState?.()?.destroyed && existing.__prismCodeHash === targetHash) {
         try { existing.sync?.(); } catch {}
-        mountSettingsSlot();
         return { ok: true, reused: true, codeHash: targetHash };
       }
 
       cleanupSuggester();
-      ;${minClient};
-      ;${minSettingsUi};
+      ;${minRuntime};
 
       let mounted = window.__agPrismSuggester || globalThis.__agPrismSuggester;
       const factory = window.__agPrismSuggesterFactory || globalThis.__agPrismSuggesterFactory;
@@ -369,14 +281,7 @@ ${CHANNEL_MAIN_FRAME_HOST_GUARD}
         try { window.__agPrismSuggester = mounted; } catch {}
         try { globalThis.__agPrismSuggester = mounted; } catch {}
       }
-      const mountedUi = window.__agPrismSuggesterSettingsUi || globalThis.__agPrismSuggesterSettingsUi;
-      if (mountedUi && typeof mountedUi === 'object') {
-        mountedUi.__prismCodeHash = targetHash;
-        try { window.__agPrismSuggesterSettingsUi = mountedUi; } catch {}
-        try { globalThis.__agPrismSuggesterSettingsUi = mountedUi; } catch {}
-      }
       try { mounted?.sync?.(); } catch {}
-      mountSettingsSlot();
       return { ok: true, status: 'mounted', codeHash: targetHash };
     };
 

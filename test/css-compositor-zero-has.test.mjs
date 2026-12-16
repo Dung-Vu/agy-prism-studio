@@ -858,3 +858,47 @@ test('MRI Top 3 & PR #193 CSS decoupling: 0 universal * selectors in style.css &
     'INLINE_DIFF_CSS must contain 0 universal * selectors'
   );
 });
+
+test('AGY v2.39-v2.40.1 visual compat: forked scroll stage (#376), host top-mask hide (#373), monochrome logo (#392), automation badge hover mask (#446)', () => {
+  // #376: forked conversation scroll stage flex-column
+  const stageLine = styleCss.split('\n').find((l) => l.includes('[data-testid="conversation-view"]{')) || '';
+  assert.ok(
+    stageLine.includes('&>div.self-stretch.min-h-0{display:flex!important;flex-flow:column!important}'),
+    'style.css must lay out the conversation scroll stage as flex-column so .agy-scroll-bottom stays above composer below forked banner'
+  );
+  assert.ok(
+    flatStyleCss.includes('html[data-ag-cs-style] [data-testid="conversation-view"]>div.self-stretch.min-h-0{display:flex!important;flex-flow:column!important}'),
+    'flattened style.css must contain the flex-column scroll stage rule'
+  );
+
+  // #373: conversation-view top 22px fade mask hides under palette="host" or data-astra-engine="on"
+  const maskHideLine = styleCss.split('\n').find((l) => l.includes('[data-astra-engine="on"]')) || '';
+  assert.ok(
+    maskHideLine.includes('&:is([data-ag-cs-palette="host"],[data-astra-engine="on"]) [data-testid="conversation-view"]::before{content:none!important;display:none!important}'),
+    'style.css must hide the 22px conversation-view::before gradient mask under palette="host" or data-astra-engine="on"'
+  );
+  assert.ok(
+    flatStyleCss.includes('html[data-ag-cs-style]:is([data-ag-cs-palette="host"],[data-astra-engine="on"]) [data-testid="conversation-view"]::before{content:none!important;display:none!important}'),
+    'flattened style.css must contain the top-mask hide rule for host palette and Ad Astra engine'
+  );
+
+  // #392: 2.39.0 monochrome host logo contrast on app-logo-menu-trigger
+  assert.ok(
+    styleCss.includes('&[data-ag-cs-logo-ink="accent"] :is(.agy-home [data-testid="home-greeting"] .home-greeting-mark,[data-testid="app-icon-new-conversation-button"],[data-testid="app-logo-menu-trigger"]>svg:first-of-type)'),
+    'logoInk="accent" must target 2.39+ app-logo-menu-trigger svg'
+  );
+  assert.ok(
+    styleCss.includes('&[data-ag-cs-logo-ink="foreground"] :is(.agy-home [data-testid="home-greeting"] .home-greeting-mark,[data-testid="app-icon-new-conversation-button"],[data-testid="app-logo-menu-trigger"]>svg:first-of-type)'),
+    'logoInk="foreground" must target 2.39+ app-logo-menu-trigger svg'
+  );
+  assert.ok(
+    styleCss.includes('& :is([data-testid="app-icon-new-conversation-button"] svg,[data-testid="app-logo-menu-trigger"]>svg:first-of-type){width:17px!important;'),
+    'sidebar restyle monochrome logo mask must cover 2.39+ app-logo-menu-trigger svg'
+  );
+
+  // #446: opaque hover mask behind AGY 2.40.1 sidebar automation badge icons
+  assert.ok(
+    flatStyleCss.includes('html[data-ag-cs-style] .group\\/headerbtn:hover [data-testid="sidecar-workspace-overlay"]{background-color:var(--sidebar)!important;background-image:linear-gradient(var(--sidebar-muted),var(--sidebar-muted))!important}'),
+    'Issue #446: hovered sidecar-workspace-overlay must composite --sidebar-muted over opaque --sidebar'
+  );
+});

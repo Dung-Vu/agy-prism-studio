@@ -293,11 +293,7 @@ test('v2.34.0 AntigravityClient & MetricsStore: seamlessly falls back to rendere
     if (method === 'GetUserStatus') {
       return normalizeRendererUserStatus({
         userStatus: { email: 'test@example.com', cascadeModelConfigData: { clientModelConfigs: [] } },
-      });
-    }
-    if (method === 'RetrieveUserQuotaSummary') {
-      return normalizeRendererQuotaSummary({
-        response: {
+        quotaSummary: {
           groups: [
             {
               displayName: 'Gemini Models',
@@ -401,6 +397,7 @@ test('v2.34.0 AntigravityClient & MetricsStore: seamlessly falls back to rendere
     assert.equal(store.startBackground('scope', cid, {}, () => true), false);
     assert.equal(rpcCalls.includes('Probe'), true);
     assert.equal(rpcCalls.includes('GetCascadeTrajectory'), true);
+    assert.equal(rpcCalls.includes('RetrieveUserQuotaSummary'), false);
   } finally {
     store.dispose();
     fs.rmSync(tmpDir, { recursive: true, force: true });
@@ -434,9 +431,10 @@ test('v2.34.0 follow-up fixes: usage-core stepCount/hours, renderer-proxy 120s d
   const allHours = Object.values(rec.days).flatMap((d) => d.hours.map((v, h) => (v > 0 ? h : -1)).filter((h) => h >= 0));
   assert.equal(allHours.length >= 2, true);
 
-  // 2) renderer-proxy discovery TTL >= 120s avoids 15s process-scan churn
+  // 2) Pure renderer-proxy discovery uses 120s Probe TTL with 0 host process scans (Risk #0)
   let nowMs = 1_000_000;
   let processScans = 0;
+  let probeCalls = 0;
   const client = new AntigravityClient({
     now: () => nowMs,
     paths: () => ({ log: '/nonexistent/ls.log', logCandidates: ['/nonexistent/ls.log'] }),
@@ -445,19 +443,29 @@ test('v2.34.0 follow-up fixes: usage-core stepCount/hours, renderer-proxy 120s d
       processScans += 1;
       return [{ ProcessId: 1234, CommandLine: 'language_server.exe --standalone --read_host_bridge_token_from_stdin', Ports: [11244] }];
     },
-    rendererRpc: async (method) => (method === 'Probe' ? { available: true } : {}),
+    rendererRpc: async (method) => {
+      if (method === 'Probe') {
+        probeCalls += 1;
+        return { available: true };
+      }
+      return {};
+    },
   });
   await client.discover();
-  assert.equal(processScans, 1);
+  assert.equal(processScans, 0);
+  assert.equal(probeCalls, 1);
   nowMs += 60_000;
   await client.discover();
-  assert.equal(processScans, 1);
+  assert.equal(processScans, 0);
+  assert.equal(probeCalls, 1);
   nowMs += 70_000;
   await client.discover();
-  assert.equal(processScans, 1);
+  assert.equal(processScans, 0);
+  assert.equal(probeCalls, 2);
   nowMs += 800_000;
   await client.discover();
-  assert.equal(processScans, 2);
+  assert.equal(processScans, 0);
+  assert.equal(probeCalls, 3);
   client.dispose();
 
   // 3) Model family & context name normalization for Gemini 4 Neon / Orchestrator
@@ -471,7 +479,7 @@ test('v2.34.0 follow-up fixes: usage-core stepCount/hours, renderer-proxy 120s d
   assert.equal(scSrc.includes('[data-testid="agent-response"] [data-markdown-root]'), true);
   assert.equal(scSrc.includes("tid === 'agent-response'"), true);
   const fbSrc = fs.readFileSync(new URL('../vendor/pulse-dashboard/inline-fallback.js', import.meta.url), 'utf8');
-  assert.equal(fbSrc.includes('[data-testid="agent-response"]'), true);
+  assert.equal(/\[data-testid="agent-response"\]|tids\([^)]*\bagent-response\b/.test(fbSrc), true);
 });
 
 test('v2.34.0 Orchestrator patch: Claude planner shows Claude icon & tunable Orchestrator mounts unlocked crystal prism bar', () => {
@@ -606,12 +614,11 @@ test('v2.34.0 renderer-proxy perf: WeakRef LS cache, stale fallback rescan, in-f
   assert.equal(r3.data.userStatus.email, 'rebound@example.com');
   assert.ok(fiberVisits > visitsAfterFirst, 'Failed cached LS call must fall back to Fiber rescan');
 
-  const forced = [];
-  ls2.retrieveUserQuotaSummary = async body => { forced.push(body.forceRefresh); throw Error('stale'); };
-  ls1.retrieveUserQuotaSummary = async body => { forced.push(body.forceRefresh); return {}; };
-  mountedLs = ls1;
-  assert.equal((await vm.runInContext(buildRendererRpcExpression('RetrieveUserQuotaSummary', { forceRefresh: true }), sandbox)).ok, true);
-  assert.deepEqual(forced, [true, undefined]);
+  // Risk #0: RetrieveUserQuotaSummary is physically removed from renderer-rpc-adapter
+  assert.throws(
+    () => buildRendererRpcExpression('RetrieveUserQuotaSummary', { forceRefresh: true }),
+    /Unsupported renderer RPC method: RetrieveUserQuotaSummary/
+  );
 
   let nowMs = 2_000_000;
   let trajCalls = 0;
@@ -2282,10 +2289,10 @@ test('PR #17 Home Studio Quotas: fallback resilience, telemetry-off veto, no dou
           async discover() { return this.server; },
           async call(method, body) {
             rpcCalls.push([method, body || null]);
-            if (method === 'GetUserStatus') return { userStatus: { email: 'dev@example.com' } };
-            if (method === 'RetrieveUserQuotaSummary') {
+            if (method === 'GetUserStatus') {
               return {
-                response: {
+                userStatus: { email: 'dev@example.com' },
+                quotaSummary: {
                   groups: [{
                     displayName: 'Gemini Models',
                     buckets: [{ bucketId: 'gemini-5h', window: '5h', remainingFraction: 0.77, resetTime: future5h }],
@@ -2301,13 +2308,13 @@ test('PR #17 Home Studio Quotas: fallback resilience, telemetry-off veto, no dou
         daemon.telemetrySubsystem._lazyStore = new MetricsStore(fakeClient, { dataDir: tmpDataDir });
         const collector = await daemon.ensureMetricsCollector();
 
-        // selectLatest: false + quotaRefresh: true skips GetAllCascadeTrajectories and sends forceRefresh:true
+        // selectLatest: false + quotaRefresh: true skips GetAllCascadeTrajectories and uses passive GetUserStatus only (0 RetrieveUserQuotaSummary / 0 forceRefresh)
         const res = await collector({ conversationId: null, force: false, quotaRefresh: true, selectLatest: false });
         assert.equal(res.connection, 'live');
         assert.equal(res.groups.length, 1);
         assert.equal(res.speed, null);
-        assert.deepEqual(rpcCalls.map(([m]) => m), ['GetUserStatus', 'RetrieveUserQuotaSummary']);
-        assert.deepEqual(rpcCalls[1][1], { forceRefresh: true });
+        assert.deepEqual(rpcCalls.map(([m]) => m), ['GetUserStatus']);
+        assert.equal(rpcCalls[0][1]?.forceRefresh, undefined);
 
         // Default call (omitting selectLatest) preserves selectLatest:true and fetches summaries for conversation bar
         rpcCalls.length = 0;

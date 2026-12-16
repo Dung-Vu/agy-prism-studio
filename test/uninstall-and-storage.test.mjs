@@ -562,12 +562,8 @@ test('PrismDaemon executeRepoAction uninstall enforces confirm:true, symlink che
   }
 });
 
-test('settings-panel.js inline uninstall UI works across 5 languages and purgeData clears all 16 Prism keys + dynamic trajRollup shards while preserving external Pulse keys', async () => {
-  const prevDoc = globalThis.document;
-  const prevWin = globalThis.window;
-  const prevStorage = globalThis.localStorage;
-
-  const { doc, storage } = createMockDomAndStorage();
+test('settings-panel.js clearPrismLocalStorage clears all 16 Prism keys + dynamic trajRollup shards while preserving external Pulse keys and Prism Dock wires uninstall', async () => {
+  const { storage } = createMockDomAndStorage();
   const prismKeys = [
     'ag-prism:config',
     'ag-prism:lastFileConfig',
@@ -597,99 +593,15 @@ test('settings-panel.js inline uninstall UI works across 5 languages and purgeDa
   ];
   for (const k of [...prismKeys, ...dynamicShardKeys, ...upstreamKeys]) storage.setItem(k, 'val-' + k);
 
-  const calls = [];
-  const state = settingsPanel.getDefaultSettingsPatch();
-  globalThis.document = doc;
-  globalThis.localStorage = storage;
-  globalThis.window = {
-    document: doc,
-    localStorage: storage,
-    __agPrismRepoBridge: (payload) => {
-      calls.push(payload);
-      if (payload?.action === 'uninstall') {
-        return { ok: true, action: 'uninstall', scheduled: true, purgeData: Boolean(payload.purgeData) };
-      }
-      return { ok: true, noRemote: true, branch: 'local' };
-    },
-  };
+  // Verify clearPrismLocalStorage deletes all 16 Prism keys + dynamic trajRollup shards while preserving external Pulse keys
+  const removedCount = settingsPanel.clearPrismLocalStorage(storage);
+  assert.ok(removedCount >= prismKeys.length + dynamicShardKeys.length);
+  for (const k of [...prismKeys, ...dynamicShardKeys]) assert.equal(storage.getItem(k), null, `Prism key ${k} must be purged`);
+  for (const k of upstreamKeys) assert.ok(storage.getItem(k), `Upstream key ${k} must be preserved`);
 
-  const mount = () =>
-    settingsPanel.mountOrSyncSettingsSection({
-      version: '1.0.6',
-      getLang: () => state.language,
-      uiText: (l) => i18nLocales.getUiStrings(l),
-      isZh: () => state.language !== 'en' && state.language !== 'ja',
-      i18nCore,
-      formatSettingsSummary: () => 'summary',
-      resolveSettingRowActiveValue: (k) => state[k],
-      isSettingButtonMatch: (_k, valJson, cur) => JSON.parse(valJson) === cur,
-      saveSetting: (k, v) => { state[k] = v; },
-      saveSettingsBatch: (p) => Object.assign(state, p),
-      handledGroupClicks: new WeakSet(),
-      runSettingsGroupGlide: () => {},
-      runGuardedMut: (fn) => fn(),
-    });
-
-  try {
-    for (const lang of ['zh-CN', 'zh-TW', 'yue', 'en', 'ja']) {
-      state.language = lang;
-      const prevSec = doc.getElementById(settingsPanel.SETTINGS_SEC_ID);
-      if (prevSec) prevSec.remove();
-      mount();
-      const sec = doc.getElementById(settingsPanel.SETTINGS_SEC_ID);
-      const ui = i18nLocales.getUiStrings(lang);
-      const uBtn = sec.querySelector('[data-ag-cs-uninstall="1"]');
-      const uBox = sec.querySelector('[data-ag-cs-uninstall-box="1"]');
-      const uCb = sec.querySelector('[data-ag-cs-uninstall-purge="1"]');
-      assert.ok(uBtn && uBox && uCb, `Uninstall controls must exist for ${lang}`);
-      assert.equal(uBtn.textContent, ui.uninstallBtn);
-      assert.equal(uBox.hidden, true);
-      assert.equal(uCb.checked, false, 'Purge checkbox must default to unchecked');
-    }
-
-    // Open confirm box, cancel -> no bridge call
-    const sec = doc.getElementById(settingsPanel.SETTINGS_SEC_ID);
-    const uBtn = sec.querySelector('[data-ag-cs-uninstall="1"]');
-    const uBox = sec.querySelector('[data-ag-cs-uninstall-box="1"]');
-    const uCb = sec.querySelector('[data-ag-cs-uninstall-purge="1"]');
-    const uCancel = sec.querySelector('[data-ag-cs-uninstall-cancel="1"]');
-    const uConfirm = sec.querySelector('[data-ag-cs-uninstall-confirm="1"]');
-    const uChip = sec.querySelector('[data-ag-cs-uninstall-status]');
-
-    uBtn.click();
-    assert.equal(uBox.hidden, false);
-    uCancel.click();
-    assert.equal(uBox.hidden, true);
-    assert.equal(calls.filter((c) => c?.action === 'uninstall').length, 0);
-
-    // Confirm without purgeData -> preserves all localStorage keys
-    uBtn.click();
-    uConfirm.click();
-    await new Promise((r) => setTimeout(r, 10));
-    const uCalls1 = calls.filter((c) => c?.action === 'uninstall');
-    assert.equal(uCalls1.length, 1);
-    assert.deepEqual(uCalls1[0], { action: 'uninstall', confirm: true, purgeData: false });
-    for (const k of prismKeys) assert.ok(storage.getItem(k), `Key ${k} must remain when purgeData=false`);
-    assert.equal(uChip.getAttribute('data-status'), 'ok');
-
-    // Confirm WITH purgeData -> deletes all 16 Prism keys + dynamic trajRollup shards and preserves external Pulse keys
-    uBtn.click();
-    uCb.checked = true;
-    uConfirm.click();
-    await new Promise((r) => setTimeout(r, 10));
-    const uCalls2 = calls.filter((c) => c?.action === 'uninstall');
-    assert.equal(uCalls2.length, 2);
-    assert.deepEqual(uCalls2[1], { action: 'uninstall', confirm: true, purgeData: true });
-    for (const k of [...prismKeys, ...dynamicShardKeys]) assert.equal(storage.getItem(k), null, `Prism key ${k} must be purged`);
-    for (const k of upstreamKeys) assert.ok(storage.getItem(k), `Upstream key ${k} must be preserved`);
-  } finally {
-    if (prevDoc === undefined) delete globalThis.document;
-    else globalThis.document = prevDoc;
-    if (prevWin === undefined) delete globalThis.window;
-    else globalThis.window = prevWin;
-    if (prevStorage === undefined) delete globalThis.localStorage;
-    else globalThis.localStorage = prevStorage;
-  }
+  // Verify Prism Dock About tab wires bilingual uninstall action with purgeData toggle
+  const aboutSrc = fs.readFileSync(path.join(ROOT, 'vendor', 'prism-dock', 'dock-tab-system-about.js'), 'utf8');
+  assert.ok(aboutSrc.includes('uninstall') && aboutSrc.includes('purgeData'), 'Prism Dock About tab must wire uninstall + purgeData');
 });
 
 test('SessionHistory and UsageLedger enforce LRU file cap on disk without deleting backfill checkpoint', async () => {

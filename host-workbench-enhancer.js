@@ -1,92 +1,92 @@
 // Host Workbench Enhancer (host-workbench-enhancer.js)
 
-(function (root) {
-  'use strict';
-  const G = root || (typeof globalThis !== 'undefined' ? globalThis : typeof window !== 'undefined' ? window : null);
-  if (!G) return;
+(function(root){
+'use strict';
+const G=root||(typeof globalThis!=='undefined'?globalThis:typeof window!=='undefined'?window:null);
+if(!G)return;
 
-  const MIN_CODE_FOLD_LINES = 48;
-  const SONAR_DURATION_MS = 720;
-  const OUTLINE_HIDE_DELAY_MS = 220;
+const MIN_CODE_FOLD_LINES=48;
+const SONAR_DURATION_MS=720;
+const OUTLINE_HIDE_DELAY_MS=220;
 
-  function markNoTr(e) {
-    if (e && e.setAttribute) {
-      for (const s of 'translate=no,data-no-translate=true,data-ag-localization-skip=true,data-agy-no-translate=true,data-antigravity-zh-skip=1'.split(',')) {
-        const p = s.split('=');
-        e.setAttribute(p[0], p[1]);
-      }
-    }
-    return e;
-  }
+function markNoTr(e){
+if(e&&e.setAttribute){
+for(const s of'translate=no,data-no-translate=true,data-ag-localization-skip=true,data-agy-no-translate=true,data-antigravity-zh-skip=1'.split(',')){
+const p=s.split('=');
+e.setAttribute(p[0],p[1]);
+}
+}
+return e;
+}
 
-  const SIDECAR_THEME_VARS =
-    '--background,--content,--shell,--body-background,--sidebar,--sidebar-muted,--sidebar-secondary,--card,--card-border,--border,--secondary,--secondary-foreground,--muted,--muted-foreground,--foreground,--placeholder,--primary,--primary-foreground,--accent,--link,--error,--warning,--success,--scrim,--ag-cs-tonal-0,--ag-cs-tonal-1,--ag-cs-tonal-2,--ag-cs-tonal-3,--ag-cs-tonal-4,--font-sans'.split(',');
-  /* @host-compat host-selectors.cjs#autoscrollViewport */
-  const S_VP = '[data-testid="autoscroll-viewport"]';
-  const S_CV = '[data-testid="conversation-view"]';
-  const S_RUN_BTN = '[data-testid="agent-input-box"] [data-testid="input-cancel-button"], [data-testid="agent-input-box"] [data-testid="stop-button"]';
-  /* @host-compat host-selectors.cjs#HOST_INTERACTION_SELECTORS */
-  const S_PANE_STOP = '[data-testid="aux-pane-split"],[data-tiling-pane],[data-split-panes],[data-testid="sidebar-split"]';
-  const S_SUB_SC = '[data-testid="subagent-tab-conversation"],[data-testid="side-question-tab-conversation"],[data-testid="side-question-panel"]';
-  const S_PANE_SCOPE = `${S_CV},${S_SUB_SC},[data-side-panel-body]`;
-  const S_NT = '[data-testid="conversation-navigator-turn"]';
-  const S_NG = '[data-testid="conversation-navigator-group"]';
-  const S_TRIG = '.ag-cs-nav-outline-trigger';
-  const A_OVC = 'data-ag-ov-sec-closing';
+const SIDECAR_THEME_VARS=
+'--background,--content,--shell,--body-background,--sidebar,--sidebar-muted,--sidebar-secondary,--card,--card-border,--border,--secondary,--secondary-foreground,--muted,--muted-foreground,--foreground,--placeholder,--primary,--primary-foreground,--accent,--link,--error,--warning,--success,--scrim,--ag-cs-tonal-0,--ag-cs-tonal-1,--ag-cs-tonal-2,--ag-cs-tonal-3,--ag-cs-tonal-4,--font-sans'.split(',');
+/* @host-compat host-selectors.cjs#autoscrollViewport */
+const S_VP='[data-testid="autoscroll-viewport"]';
+const S_CV='[data-testid="conversation-view"]';
+const S_RUN_BTN='[data-testid="agent-input-box"] [data-testid="input-cancel-button"], [data-testid="agent-input-box"] [data-testid="stop-button"]';
+/* @host-compat host-selectors.cjs#HOST_INTERACTION_SELECTORS */
+const S_PANE_STOP='[data-testid="aux-pane-split"],[data-tiling-pane],[data-split-panes],[data-testid="sidebar-split"]';
+const S_SUB_SC='[data-testid="subagent-tab-conversation"],[data-testid="side-question-tab-conversation"],[data-testid="side-question-panel"]';
+const S_PANE_SCOPE=`${S_CV},${S_SUB_SC},[data-side-panel-body]`;
+const S_NT='[data-testid="conversation-navigator-turn"]';
+const S_NG='[data-testid="conversation-navigator-group"]';
+const S_TRIG='.ag-cs-nav-outline-trigger';
+const A_OVC='data-ag-ov-sec-closing';
 
-  const UI_RAW = {
-    vi: "Thu gọn|Mở rộng| dòng|Mục lục| lượt|Thu gọn bước|Đã thu gọn ||Đã gọn sẵn|Lọc prompt…|Không có prompt khớp|Chương|Prompt",
-    en: 'Fold|Expand|L|Outline| turns|Fold Steps|Folded ||All clean|Filter prompts...|No matching prompts|Chapter|Prompts',
-  };
-  const UI_STRINGS = {};
-  for (const k in UI_RAW) {
-    const a = UI_RAW[k].split('|');
-    UI_STRINGS[k] = {
-      foldCode: (n) => `${a[0]} (${n}${a[2]})`,
-      expandCode: (n) => `${a[1]} (${n}${a[2]})`,
-      outlineBtn: a[3],
-      outlineTitle: (n) => `${a[12] || a[3]} · ${n}${a[4]}`,
-      foldSteps: a[5],
-      foldedFeedback: (n) => (n > 0 ? `${a[6]}${n}${a[7]}` : a[8]),
-      searchPlaceholder: a[9],
-      emptyMatch: a[10],
-      chapterBadge: a[11],
-    };
-  }
+const UI_RAW={
+vi:"Thu gọn|Mở rộng| dòng|Mục lục| lượt|Thu gọn bước|Đã thu gọn ||Đã gọn sẵn|Lọc prompt…|Không có prompt khớp|Chương|Prompt",
+en:'Fold|Expand|L|Outline| turns|Fold Steps|Folded ||All clean|Filter prompts...|No matching prompts|Chapter|Prompts',
+};
+const UI_STRINGS={};
+for(const k in UI_RAW){
+const a=UI_RAW[k].split('|');
+UI_STRINGS[k]={
+foldCode:(n)=>`${a[0]} (${n}${a[2]})`,
+expandCode:(n)=>`${a[1]} (${n}${a[2]})`,
+outlineBtn:a[3],
+outlineTitle:(n)=>`${a[12] || a[3]} · ${n}${a[4]}`,
+foldSteps:a[5],
+foldedFeedback:(n)=>(n>0?`${a[6]}${n}${a[7]}`:a[8]),
+searchPlaceholder:a[9],
+emptyMatch:a[10],
+chapterBadge:a[11],
+};
+}
 
-  function isElementLike(n) {
-    return Boolean(n && (n.nodeType === 1 || (n.nodeType === undefined && typeof n.tagName === 'string')));
-  }
+function isElementLike(n){
+return Boolean(n&&(n.nodeType===1||(n.nodeType===undefined&&typeof n.tagName==='string')));
+}
 
-  function normEnhLang(langRaw) {
-    const l = String(langRaw || '').trim().toLowerCase().replace(/_/g, '-');
-    if (!l || l === 'auto') return 'en';
-    if (l === 'vi' || l.startsWith('vi-') || l === 'vietnamese' || l === 'tieng viet' || l === 'tieng-viet' || l === 'tiếng việt' || l === 'tiếng-việt') return 'vi';
-    return 'en';
-  }
+function normEnhLang(langRaw){
+const l=String(langRaw||'').trim().toLowerCase().replace(/_/g,'-');
+if(!l||l==='auto')return'en';
+if(l==='vi'||l.startsWith('vi-')||l==='vietnamese'||l==='tieng viet'||l==='tieng-viet'||l==='tiếng việt'||l==='tiếng-việt')return'vi';
+return'en';
+}
 
-  function resolveLocalePack(langRaw) {
-    return UI_STRINGS[normEnhLang(langRaw)] || UI_STRINGS.en;
-  }
+function resolveLocalePack(langRaw){
+return UI_STRINGS[normEnhLang(langRaw)]||UI_STRINGS.en;
+}
 
-  function isEditableElement(el) {
-    if (!el) return false;
-    const tag = String(el.tagName || '').toUpperCase();
-    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return true;
-    if (el.getAttribute?.('contenteditable') === 'true' || el.isContentEditable === true) return true;
-    if (el.closest?.('[contenteditable="true"], input, textarea, select, [role="textbox"]')) return true;
-    return false;
-  }
+function isEditableElement(el){
+if(!el)return false;
+const tag=String(el.tagName||'').toUpperCase();
+if(tag==='INPUT'||tag==='TEXTAREA'||tag==='SELECT')return true;
+if(el.getAttribute?.('contenteditable')==='true'||el.isContentEditable===true)return true;
+if(el.closest?.('[contenteditable="true"], input, textarea, select, [role="textbox"]'))return true;
+return false;
+}
 
-  const ga = (e, k) => e?.getAttribute?.(k);
-  const sa = (e, k, v) => e?.setAttribute?.(k, String(v));
-  const ha = (e, k) => Boolean(e?.hasAttribute?.(k));
-  const ra = (e, k) => e?.removeAttribute?.(k);
-  const qs = (e, s) => e?.querySelector?.(s) || null;
-  const qa = (e, s) => e?.querySelectorAll?.(s) || [];
-  const cl = (e, s) => e?.closest?.(s) || null;
-  const isM = (e, s) => Boolean(e && (typeof e.matches === 'function' ? e.matches(s) : cl(e, s) === e));
-  const tagU = (e) => String(e?.tagName || '').toUpperCase();
+const ga=(e,k)=>e?.getAttribute?.(k);
+const sa=(e,k,v)=>e?.setAttribute?.(k,String(v));
+const ha=(e,k)=>Boolean(e?.hasAttribute?.(k));
+const ra=(e,k)=>e?.removeAttribute?.(k);
+const qs=(e,s)=>e?.querySelector?.(s)||null;
+const qa=(e,s)=>e?.querySelectorAll?.(s)||[];
+const cl=(e,s)=>e?.closest?.(s)||null;
+const isM=(e,s)=>Boolean(e&&(typeof e.matches==='function'?e.matches(s):cl(e,s)===e));
+const tagU=(e)=>String(e?.tagName||'').toUpperCase();
 
 const A_DLG='data-ag-cs-settings-dlg',A_NAV='data-ag-cs-settings-nav',A_ACT='data-ag-cs-nav-active',A_PNAV='data-ag-cs-prism-nav',A_PHL='data-ag-cs-prism-highlight';
 const S_NAV_KW=/\b(?:general|appearance|shortcuts?|keybindings?|account|models?|agent|browser|mcp|notifications?|about|theme|editor|privacy|extensions?|plugins?|rules|workflows?|customiz|keyboard|billing|usage|terminal|voice|audio|skills?)\b/i;
@@ -193,662 +193,662 @@ if(act)put(act,A_ACT,'1');clr(dlg,A_ACT,act);
 });
 }
 
-function createHostEnhancerController(options = {}) {
-  const doc = options.doc || (typeof document !== 'undefined' ? document : null);
-  const win = options.win || (typeof window !== 'undefined' ? window : null);
-  const optFn = (k, d) => (typeof options[k] === 'function' ? options[k] : d);
-  const getLang = optFn('getLang', () => { const raw = doc?.documentElement?.getAttribute?.('data-ag-cs-lang'); return normEnhLang((raw && raw !== 'auto' ? raw : '') || win?.navigator?.language || 'en'); });
-  const getConfig = optFn('getConfig', () => ({})), extIsDestroyed = optFn('isDestroyed', () => false), extIsConvRunning = optFn('isConvRunning', null);
-  const mut = optFn('runGuardedMut', (fn) => fn()), setA = optFn('setAttrIfChanged', (el, name, val) => { if (el && ga(el, name) !== val) sa(el, name, val); });
-  const tFn = optFn('t', null), getNow = optFn('now', Date.now);
-  const mk = (t, c, x, ...ks) => { const e = doc.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; for (const k of ks) if (k) e.appendChild(k); return e; };
-  const mkBtn = (c, x, ...ks) => { const b = mk('button', c, x, ...ks); b.type = 'button'; sa(b, 'data-no-press-spring', '1'); return b; };
-  const markOwn = (el, noI18n = true) => { if (noI18n) sa(el, 'data-ag-no-i18n', ''); sa(el, 'data-ag-owned', '1'); return markNoTr(el); };
-  const stopEv = (ev) => { ev?.preventDefault?.(); ev?.stopPropagation?.(); };
-  const cAF = (id) => { if (id && win?.cancelAnimationFrame) try { win.cancelAnimationFrame(id); } catch {} return 0; };
-  const cTO = (id) => { if (id) clearTimeout(id); return 0; };
-  let localDestroyed = false;
-  const isDead = () => localDestroyed || extIsDestroyed();
-  let cachedAttrKey = '', cachedThemeSample = null, lastSyncedLang = '', iframePushedSig = new WeakMap(), iframeSizeCache = new WeakMap(), iframeRo = null;
-  const boundIframes = new WeakSet(), iframeUnsubscribers = [], boundFloorEls = new WeakSet(), floorUnsubs = [];
-  const pruneUnsubs = (list, all, boundSet) => {
-    for (let i = list.length - 1; i >= 0; i--) {
-      const rec = list[i];
-      if (all || (rec && rec.el && rec.el.isConnected === false)) {
-        list.splice(i, 1);
-        if (rec?.el && boundSet) boundSet.delete(rec.el);
-        try { (typeof rec === 'function' ? rec : rec?.unsub)?.(); } catch {}
-      }
-    }
-  };
-  const codeLineCache = new WeakMap(), preSyncCache = new WeakMap(), boundNavRails = new WeakSet(), navRailUnsubscribers = [], outlineItemBtnByIdx = new Map(), sonarTimers = new Set(), nonDiffAnimTimers = new Set(), ovSecAnimRafs = new Set();
-  let cachedConvView = null, lastOutlineStreamSyncAt = 0, activeNavRail = null, outlinePopover = null, outlineSearchInput = null, outlineListEl = null, outlineTitleEl = null, outlineFoldBtn = null;
-  let outlineFilterText = '', outlineOpen = false, lastOutlineStructSig = '', lastOutlineActiveIdx = -1, activeOutlineBtn = null, lastCascadeId = '', hideOutlineTimer = 0, openOutlineRaf = 0, pendingOpenRail = null, foldFeedbackTimer = 0;
-  let scrollGlideRaf = 0, scrollGlideCleanup = null, lastAmbientSyncAt = 0, ambientThrottleTimer = 0, sidebarMoreExpanded = false, sidebarMoreBtn = null;
-  const clrA = (e, k) => { if (ha(e, k)) ra(e, k); };
-  const togA = (e, k, on) => { if (on) setA(e, k, '1'); else clrA(e, k); };
-  const clrT = (tid) => { if (tid) { clearTimeout(tid); nonDiffAnimTimers.delete(tid); } return 0; };
-  const stats = { postMessageCount: 0, themeSampleCount: 0, foldedCodeBlocks: 0, jumpCount: 0, foldedStepsLastRun: 0, scrollGlideCount: 0, healedScrollFloors: 0 };
-  const _hs = (win?.__agPrismHostStyleIndex || G.__agPrismHostStyleIndex)?.create?.(doc), _sm = (win?.__agPrismSidebarMotion || G.__agPrismSidebarMotion)?.create?.(doc, win, getConfig);
-  const getStrings = () => resolveLocalePack(getLang());
-  const SIDEBAR_MORE_FB = { sidebarMoreLabel: { vi: "Thêm", en: 'More' }, sidebarLessLabel: { vi: "Thu gọn", en: 'Less' } };
-  function getUiText(key, fallback) {
-    if (tFn) { const v = tFn(key); if (typeof v === 'string' && v && v !== key) return v; }
-    const nl = normEnhLang(getLang());
-    return SIDEBAR_MORE_FB[key]?.[nl] || SIDEBAR_MORE_FB[key]?.en || fallback || key;
-  }
-  function mkSvgIcon(kind, size = 14) {
-    if (!doc?.createElementNS) { const sp = doc.createElement('span'); sa(sp, 'aria-hidden', 'true'); return sp; }
-    const mkN = (tag, attrs) => { const n = doc.createElementNS(SVG_NS, tag); for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, String(v)); return n; };
-    const svg = mkN('svg', { width: size, height: size, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': '1.6', 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true' });
-    if (kind === 'chevDown') svg.appendChild(mkN('polyline', { points: '6 9 12 15 18 9' }));
-    else if (kind === 'moreDots') for (const cx of [6, 12, 18]) svg.appendChild(mkN('circle', { cx, cy: 12, r: 1.2, fill: 'currentColor', stroke: 'none' }));
-    return svg;
-  }
-  function checkConvRunning(scope = null) {
-    if (scope?.querySelector) { if (scope.querySelector(S_RUN_BTN)) return true; if (findAllConvViews().length > 1) return false; }
-    if (extIsConvRunning) return Boolean(extIsConvRunning());
-    return Boolean(doc?.querySelector?.(S_RUN_BTN));
-  }
-  const isFormalConv = (cv) => Boolean(cv && cv.isConnected !== false && cv.hidden !== true && cv.style?.display !== 'none' && !cv.closest?.('[data-testid="subagent-tab-conversation"]') && !cv.closest?.('.agy-home') && !cv.querySelector?.('.agy-home'));
-  function findAllConvViews() {
-    if (!doc || typeof doc.querySelectorAll !== 'function') return [];
-    const views = doc.querySelectorAll(S_CV), out = [];
-    for (let i = 0; i < views.length; i++) {
-        if (isFormalConv(views[i])) out.push(views[i]);
-      }
-      return out;
-    }
-
-    function findPrimaryConvView(hintEl = null) {
-      for (const c of [hintEl?.matches?.(S_CV) ? hintEl : cl(hintEl, S_CV), cl(doc?.activeElement, S_CV), cachedConvView]) {
-        if (isFormalConv(c)) return (cachedConvView = c);
-      }
-      const formal = findAllConvViews();
-      if (formal.length > 0) return (cachedConvView = formal[0]);
-      const views = qa(doc, S_CV);
-      return (cachedConvView = views[0] || null);
-    }
-
-    function findScrollViewport(startEl) {
-      if (startEl?.closest) {
-        const vp = startEl.closest(S_VP) || qs(startEl.closest(S_CV), S_VP);
-        if (vp) return vp;
-      }
-      return qs(findPrimaryConvView(startEl), S_VP) || qs(doc, S_VP);
-    }
-
-    // ── 1. Sidecar (`plugin://*`) 4-Theme PostMessage Bridge ───────────────
-    function readRootAttrKey() {
-      const html = doc?.documentElement;
-      if (!html) return '';
-      const cfg = getConfig() || {};
-      return [
-        ...'style|theme|palette|light-preset|accent|corners'.split('|').map((s) => ga(html, 'data-ag-cs-' + s) || ''),
-        String(ga(html, 'style') || '').slice(0, 180),
-        String(doc?.body?.className || ''),
-        cfg.palette || '',
-        cfg.lightPreset || '',
-        cfg.accentTone || '',
-      ].join('|');
-    }
-
-    function sampleRootTheme(force = false) {
-      const html = doc?.documentElement;
-      if (!html || !win?.getComputedStyle) return null;
-      const nextAttrKey = readRootAttrKey();
-      if (!force && cachedThemeSample && cachedAttrKey === nextAttrKey) return cachedThemeSample;
-      stats.themeSampleCount += 1;
-      const cs = win.getComputedStyle(html), vars = {}, sigParts = [];
-      for (const key of SIDECAR_THEME_VARS) {
-        const val = String(cs.getPropertyValue(key) || '').trim();
-        if (val) { vars[key] = val; sigParts.push(`${key}:${val}`); }
-      }
-      if (!vars['--accent'] && vars['--primary']) { vars['--accent'] = vars['--primary']; sigParts.push(`--accent:${vars['--accent']}`); }
-      const exp = ga(html, 'data-ag-cs-theme'), bCls = String(doc?.body?.className || ''), sch = String(cs.getPropertyValue('color-scheme') || '').toLowerCase();
-      const isLight = exp === 'light' || /\b(?:theme-light|light-theme|light)\b/.test(bCls) || (exp !== 'dark' && sch.includes('light') && !sch.includes('dark'));
-      const pal = ga(html, 'data-ag-cs-palette') || 'obsidian', lp = ga(html, 'data-ag-cs-light-preset') || 'crystal';
-      const themeType = isLight ? 'light' : 'dark';
-      const themeLabel = isLight ? (pal === 'host' ? 'prism-host-light' : `prism-${pal === 'warm' || pal === 'claude' ? 'alabaster' : lp}`) : `prism-${pal}`;
-      cachedAttrKey = nextAttrKey;
-      return (cachedThemeSample = { themeType, themeLabel, vars, sig: `${themeType}|${themeLabel}|${sigParts.join(';')}` });
-    }
-
-    function resolveIframeTargetOrigin(iframe) {
-      const raw = String(iframe?.getAttribute?.('src') ?? iframe?.src ?? '').trim();
-      if (!raw) return null;
-      const low = raw.toLowerCase();
-      if (low.startsWith('plugin://') || low.startsWith('vscode-webview://')) return '*';
-      if (/^https?:\/\//i.test(raw)) {
-        const m = /^(https?:\/\/(?:127\.0\.0\.1|localhost)(?::\d+)?)(?:[/?#]|$)/i.exec(raw);
-        if (!m) return null;
-        if (typeof URL === 'function') {
-          try { const u = new URL(raw), h = u.hostname.toLowerCase(); return h === '127.0.0.1' || h === 'localhost' ? u.origin : null; } catch { return null; }
-        }
-        return m[1].toLowerCase();
-      }
-      if (raw.startsWith('//') || raw.startsWith('\\') || /^[a-z][a-z0-9+.-]*:/i.test(raw)) return null;
-      const lo = win?.location?.origin;
-      return lo && /^https?:\/\//i.test(lo) ? lo : '*';
-    }
-
-    function pushThemeToIframe(iframe, sample, force = false) {
-      if (!iframe || !sample || (!force && iframePushedSig.get(iframe) === sample.sig)) return false;
-      const targetOrigin = resolveIframeTargetOrigin(iframe), cw = iframe.contentWindow;
-      if (!targetOrigin || typeof cw?.postMessage !== 'function') return false;
-      try {
-        cw.postMessage({ type: 'theme-change', payload: { theme: sample.themeLabel, themeType: sample.themeType, cssVariables: { ...sample.vars } } }, targetOrigin);
-        iframePushedSig.set(iframe, sample.sig);
-        stats.postMessageCount += 1;
-        return true;
-      } catch { return false; }
-    }
-
-    function querySidecarIframes() {
-      if (!doc || typeof doc.querySelectorAll !== 'function') return [];
-      const list = doc.querySelectorAll('iframe[data-testid="sidecar-iframe"], [data-testid="sidecar-iframe-slot"] iframe');
-      return list && list.length ? Array.from(list) : [];
-    }
-
-    function isIframeHidden(f, rectHint = null) {
-      if (!f || f.hidden === true || ga(f, 'aria-hidden') === 'true') return true;
-      const cached =
-        rectHint && (rectHint.width !== undefined || rectHint.height !== undefined)
-          ? rectHint
-          : iframeSizeCache.get(f);
-      const r = cached || f.getBoundingClientRect?.();
-      return Boolean(r && r.width <= 0 && r.height <= 0);
-    }
-
-    function pushIfVis(f, force, rectHint = null) {
-      if (isDead() || isIframeHidden(f, rectHint)) return;
-      const s = sampleRootTheme(false);
-      if (s) pushThemeToIframe(f, s, force);
-    }
-
-    const getDomBus = () => (win && (win.__agDomBus || win.__agPrismDomBus)) || null;
-    const readRoSize = (e) => {
-      const bb = Array.isArray(e?.borderBoxSize) ? e.borderBoxSize[0] : e?.borderBoxSize;
-      if (bb && Number.isFinite(bb.inlineSize) && Number.isFinite(bb.blockSize)) return { width: bb.inlineSize, height: bb.blockSize };
-      const cb = Array.isArray(e?.contentBoxSize) ? e.contentBoxSize[0] : e?.contentBoxSize;
-      if (cb && Number.isFinite(cb.inlineSize) && Number.isFinite(cb.blockSize)) return { width: cb.inlineSize, height: cb.blockSize };
-      const cr = e?.contentRect;
-      return cr && (cr.width !== undefined || cr.height !== undefined) ? { width: cr.width, height: cr.height } : null;
-    };
-    const onIframeResizeEntry = (f, sz) => {
-      if (isDead() || !f) return;
-      if (sz) {
-        iframeSizeCache.set(f, sz);
-        if (sz.width > 0 || sz.height > 0) pushIfVis(f, false, sz);
-      } else {
-        iframeSizeCache.delete(f);
-        pushIfVis(f, false);
-      }
-    };
-
-    const ensureSharedRo = () => {
-      if (!iframeRo && win?.ResizeObserver) {
-        iframeRo = new win.ResizeObserver((es) => {
-          if (isDead()) return;
-          for (const e of es || []) {
-            const t = e?.target;
-            if (!t) continue;
-            if (boundFloorEls.has(t)) {
-              if (t.isConnected === false) continue;
-              const p2 = t.parentElement?.parentElement, vpQ = p2 && ga(p2, 'data-testid') === 'autoscroll-viewport' ? p2 : null;
-              const p3 = vpQ ? null : p2?.parentElement, vpIn = p3 && ga(p3, 'data-testid') === 'autoscroll-viewport' ? p3 : null;
-              if (vpIn) { const sz = readRoSize(e); healViewportScrollFloor(vpIn, sz && sz.height > 0 ? sz.height : -1); }
-              else if (vpQ) healViewportScrollFloor(vpQ);
-            } else onIframeResizeEntry(t, readRoSize(e));
-          }
-        });
-      }
-      return iframeRo;
-    };
-
-    function syncSidecarThemeBridge(forceSample = false) {
-      if (isDead() || !doc) return;
-      const iframes = querySidecarIframes();
-      if (!iframes.length) {
-        if (forceSample) sampleRootTheme(true);
-        return;
-      }
-      pruneUnsubs(iframeUnsubscribers, false, boundIframes);
-      const bus = getDomBus();
-      if (!bus?.observeSize) ensureSharedRo();
-      const vis = [];
-      for (const frame of iframes) {
-        if (!boundIframes.has(frame) && frame.addEventListener) {
-          boundIframes.add(frame);
-          const onLoad = () => {
-            iframePushedSig.delete(frame);
-            pushIfVis(frame, true);
-          };
-          frame.addEventListener('load', onLoad);
-          let offSize = null;
-          if (bus?.observeSize) {
-            try { offSize = bus.observeSize(frame, (sz) => onIframeResizeEntry(frame, { width: sz.width, height: sz.height })); } catch {}
-          } else {
-            try { iframeRo?.observe?.(frame); } catch {}
-          }
-          iframeUnsubscribers.push({
-            el: frame,
-            unsub: () => {
-              iframeSizeCache.delete(frame);
-              try { frame.removeEventListener('load', onLoad); } catch {}
-              try { if (offSize) offSize(); else iframeRo?.unobserve?.(frame); } catch {}
-            },
-          });
-        }
-        if (!isIframeHidden(frame)) vis.push(frame);
-      }
-      if (!vis.length) {
-        if (forceSample) sampleRootTheme(true);
-        return;
-      }
-      const need =
-        forceSample ||
-        !cachedThemeSample ||
-        cachedAttrKey !== readRootAttrKey() ||
-        vis.some((f) => iframePushedSig.get(f) !== cachedThemeSample.sig);
-      const sample = need ? sampleRootTheme(forceSample) : cachedThemeSample;
-      if (sample) for (const f of vis) pushThemeToIframe(f, sample, false);
-    }
-
-    function refreshOutlineLocaleTexts() {
-      const ui = getStrings();
-      mut(() => {
-        if (outlineSearchInput) { outlineSearchInput.placeholder = ui.searchPlaceholder; sa(outlineSearchInput, 'aria-label', ui.searchPlaceholder); }
-        if (outlinePopover) sa(outlinePopover, 'aria-label', ui.outlineBtn || 'Outline');
-        if (outlineFoldBtn && !foldFeedbackTimer) outlineFoldBtn.textContent = ui.foldSteps;
-        qa(doc, S_TRIG).forEach((b) => setA(b, 'aria-label', ui.outlineBtn || 'Outline'));
-      });
-      if (outlineOpen) {
-        renderOutlinePopover();
-      } else if (outlinePopover && outlineListEl) {
-        renderOutlineListOnly();
-      }
-    }
-
-    function onThemeChange(force = true) {
-      if (isDead()) return;
-      lastSyncedLang = String(getLang() || '');
-      if (force) iframePushedSig = new WeakMap();
-      syncSidecarThemeBridge(Boolean(force));
-      refreshCodeFoldLabels();
-      refreshOutlineLocaleTexts();
-      syncSidebarOverflowTools();
-      try {
-        win?.__agPrismInlineDiff?.sync?.(getConfig(), {
-          t: tFn,
-          getLang,
-          runGuardedMut: mut,
-          setAttrIfChanged: setA,
-        });
-      } catch {}
-    }
-
-    // ── 2. Code Block Sticky Header & Manual Fold (>= 48 Lines) ────────────
-    function resolveCodeCardParts(pre) {
-      if (!isElementLike(pre)) return null;
-      const card = pre.firstElementChild;
-      if (!isElementLike(card) || tagU(card) !== 'DIV') return null;
-      const kids = card.children;
-      if (!kids || kids.length < 2) return null;
-      const header = kids[0];
-      const body = kids[1];
-      if (!isElementLike(header) || !isElementLike(body)) return null;
-      const hdrCls = String(header.className || '');
-      const hasHeaderShape =
-        hdrCls.includes('border-b') ||
-        hdrCls.includes('justify-between') ||
-        Boolean(header.querySelector?.('button'));
-      if (!hasHeaderShape) return null;
-      return { card, header, body };
-    }
-
-    function countCodeLines(bodyEl) {
-      if (!bodyEl) return 0;
-      if (typeof bodyEl.querySelectorAll === 'function') {
-        const lineNodes = bodyEl.querySelectorAll('.code-line');
-        if (lineNodes && lineNodes.length > 0) return lineNodes.length;
-      }
-      const rawText = String(bodyEl.textContent || '');
-      const len = rawText.length;
-      const cached = codeLineCache.get(bodyEl);
-      if (cached && cached.textLen === len) return cached.lineCount;
-      let count = 0;
-      const end = len > 0 && rawText.charCodeAt(len - 1) === 10 ? len - 1 : len;
-      if (end > 0) {
-        count = 1;
-        let pos = 0;
-        while ((pos = rawText.indexOf('\n', pos)) !== -1 && pos < end) {
-          count += 1;
-          pos += 1;
-        }
-      }
-      codeLineCache.set(bodyEl, { textLen: len, lineCount: count });
-      return count;
-    }
-
-    function formatFoldBtnLabel(folded, lineCount) {
-      const ui = getStrings();
-      return folded ? ui.expandCode(lineCount) : ui.foldCode(lineCount);
-    }
-
-    function toggleCodeCardFold(card, btn) {
-      if (!card || !btn) return;
-      const lineCount = parseInt(ga(btn, 'data-lines') || '0', 10) || MIN_CODE_FOLD_LINES;
-      const isCurrentlyFolded = ga(card, 'data-ag-cs-code-folded') === '1';
-
-      if (!isCurrentlyFolded) {
-        const vp = findScrollViewport(card);
-        const cardRect = typeof card.getBoundingClientRect === 'function' ? card.getBoundingClientRect() : null;
-        const vpRect = vp && typeof vp.getBoundingClientRect === 'function' ? vp.getBoundingClientRect() : null;
-
-        mut(() => {
-          sa(card, 'data-ag-cs-code-folded', '1');
-          sa(btn, 'aria-expanded', 'false');
-          btn.textContent = formatFoldBtnLabel(true, lineCount);
-        });
-        stats.foldedCodeBlocks += 1;
-
-        if (vp && cardRect && vpRect && cardRect.top < vpRect.top) {
-          const delta = Math.round(cardRect.top - vpRect.top - 12);
-          vp.scrollTop = Math.max(0, (vp.scrollTop || 0) + delta);
-        }
-      } else {
-        mut(() => {
-          ra(card, 'data-ag-cs-code-folded');
-          sa(btn, 'aria-expanded', 'true');
-          btn.textContent = formatFoldBtnLabel(false, lineCount);
-        });
-      }
-    }
-
-const leafLen = (n) => {
-if (!n) return 0;
-if (n.nodeType === 3) return (n.data ?? n.nodeValue ?? '').length;
-const cns = n.childNodes;
-if (cns && cns.length === 1 && cns[0]?.nodeType === 3) return (cns[0].data ?? cns[0].nodeValue ?? '').length;
-if (cns && cns.length > 1) return cns.length;
-return String(n.textContent || '').length;
+function createHostEnhancerController(options={}){
+const doc=options.doc||(typeof document!=='undefined'?document:null);
+const win=options.win||(typeof window!=='undefined'?window:null);
+const optFn=(k,d)=>(typeof options[k]==='function'?options[k]:d);
+const getLang=optFn('getLang',()=>{const raw=doc?.documentElement?.getAttribute?.('data-ag-cs-lang');return normEnhLang((raw&&raw!=='auto'?raw:'')||win?.navigator?.language||'en');});
+const getConfig=optFn('getConfig',()=>({})),extIsDestroyed=optFn('isDestroyed',()=>false),extIsConvRunning=optFn('isConvRunning',null);
+const mut=optFn('runGuardedMut',(fn)=>fn()),setA=optFn('setAttrIfChanged',(el,name,val)=>{if(el&&ga(el,name)!==val)sa(el,name,val);});
+const tFn=optFn('t',null),getNow=optFn('now',Date.now);
+const mk=(t,c,x,...ks)=>{const e=doc.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;for(const k of ks)if(k)e.appendChild(k);return e;};
+const mkBtn=(c,x,...ks)=>{const b=mk('button',c,x,...ks);b.type='button';sa(b,'data-no-press-spring','1');return b;};
+const markOwn=(el,noI18n=true)=>{if(noI18n)sa(el,'data-ag-no-i18n','');sa(el,'data-ag-owned','1');return markNoTr(el);};
+const stopEv=(ev)=>{ev?.preventDefault?.();ev?.stopPropagation?.();};
+const cAF=(id)=>{if(id&&win?.cancelAnimationFrame)try{win.cancelAnimationFrame(id);}catch{}return 0;};
+const cTO=(id)=>{if(id)clearTimeout(id);return 0;};
+let localDestroyed=false;
+const isDead=()=>localDestroyed||extIsDestroyed();
+let cachedAttrKey='',cachedThemeSample=null,lastSyncedLang='',iframePushedSig=new WeakMap(),iframeSizeCache=new WeakMap(),iframeRo=null;
+const boundIframes=new WeakSet(),iframeUnsubscribers=[],boundFloorEls=new WeakSet(),floorUnsubs=[];
+const pruneUnsubs=(list,all,boundSet)=>{
+for(let i=list.length-1;i>=0;i--){
+const rec=list[i];
+if(all||(rec&&rec.el&&rec.el.isConnected===false)){
+list.splice(i,1);
+if(rec?.el&&boundSet)boundSet.delete(rec.el);
+try{(typeof rec==='function'?rec:rec?.unsub)?.();}catch{}
+}
+}
 };
-function getPreBodyStamp(body) {
-if (!body) return '';
-const ch = body.children, cLen = ch ? ch.length : 0;
-if (cLen > 1) { const f = ch[0], fSub = f?.children; return `c:${cLen}:${fSub?.length > 0 ? `n${fSub.length}` : leafLen(f)}:${leafLen(ch[cLen - 1])}`; }
-const target = cLen === 1 ? ch[0] : body, sub = target.children;
-return sub && sub.length > 1 ? `s:${sub.length}:${leafLen(sub[sub.length - 1])}` : `t:${leafLen(target)}`;
+const codeLineCache=new WeakMap(),preSyncCache=new WeakMap(),boundNavRails=new WeakSet(),navRailUnsubscribers=[],outlineItemBtnByIdx=new Map(),sonarTimers=new Set(),nonDiffAnimTimers=new Set(),ovSecAnimRafs=new Set();
+let cachedConvView=null,lastOutlineStreamSyncAt=0,activeNavRail=null,outlinePopover=null,outlineSearchInput=null,outlineListEl=null,outlineTitleEl=null,outlineFoldBtn=null;
+let outlineFilterText='',outlineOpen=false,lastOutlineStructSig='',lastOutlineActiveIdx=-1,activeOutlineBtn=null,lastCascadeId='',hideOutlineTimer=0,openOutlineRaf=0,pendingOpenRail=null,foldFeedbackTimer=0;
+let scrollGlideRaf=0,scrollGlideCleanup=null,lastAmbientSyncAt=0,ambientThrottleTimer=0,sidebarMoreExpanded=false,sidebarMoreBtn=null;
+const clrA=(e,k)=>{if(ha(e,k))ra(e,k);};
+const togA=(e,k,on)=>{if(on)setA(e,k,'1');else clrA(e,k);};
+const clrT=(tid)=>{if(tid){clearTimeout(tid);nonDiffAnimTimers.delete(tid);}return 0;};
+const stats={postMessageCount:0,themeSampleCount:0,foldedCodeBlocks:0,jumpCount:0,foldedStepsLastRun:0,scrollGlideCount:0,healedScrollFloors:0,blockedScrollSteals:0};
+const _hs=(win?.__agPrismHostStyleIndex||G.__agPrismHostStyleIndex)?.create?.(doc),_sm=(win?.__agPrismSidebarMotion||G.__agPrismSidebarMotion)?.create?.(doc,win,getConfig);
+const getStrings=()=>resolveLocalePack(getLang());
+const SIDEBAR_MORE_FB={sidebarMoreLabel:{vi:"Thêm",en:'More'},sidebarLessLabel:{vi:"Thu gọn",en:'Less'}};
+function getUiText(key,fallback){
+if(tFn){const v=tFn(key);if(typeof v==='string'&&v&&v!==key)return v;}
+const nl=normEnhLang(getLang());
+return SIDEBAR_MORE_FB[key]?.[nl]||SIDEBAR_MORE_FB[key]?.en||fallback||key;
 }
-function hasFollowingSiblingInResp(pre, resp) {
-if (!pre || !resp) return false;
-for (let cur = pre; cur && cur !== resp; cur = cur.parentElement) if (cur.nextElementSibling) return true;
-return false;
+function mkSvgIcon(kind,size=14){
+if(!doc?.createElementNS){const sp=doc.createElement('span');sa(sp,'aria-hidden','true');return sp;}
+const mkN=(tag,attrs)=>{const n=doc.createElementNS(SVG_NS,tag);for(const[k,v]of Object.entries(attrs))n.setAttribute(k,String(v));return n;};
+const svg=mkN('svg',{width:size,height:size,viewBox:'0 0 24 24',fill:'none',stroke:'currentColor','stroke-width':'1.6','stroke-linecap':'round','stroke-linejoin':'round','aria-hidden':'true'});
+if(kind==='chevDown')svg.appendChild(mkN('polyline',{points:'6 9 12 15 18 9'}));
+else if(kind==='moreDots')for(const cx of[6,12,18])svg.appendChild(mkN('circle',{cx,cy:12,r:1.2,fill:'currentColor',stroke:'none'}));
+return svg;
 }
-const collectScoped = (scopes, sel, upSel = null) => {
-  const out = [], seen = new Set();
-  const add = (el) => { if (el && !seen.has(el) && (!upSel || cl(el, upSel))) { seen.add(el); out.push(el); } };
-  for (const sc of scopes) {
-    if (!sc || sc.isConnected === false) continue;
-    if (isM(sc, sel)) { add(sc); continue; }
-    const up = upSel ? null : cl(sc, sel);
-    if (up) { add(up); continue; }
-    if (typeof sc.querySelectorAll === 'function') for (const el of qa(sc, sel)) add(el);
-  }
-  return out;
+function checkConvRunning(scope=null){
+if(scope?.querySelector){if(scope.querySelector(S_RUN_BTN))return true;if(findAllConvViews().length>1)return false;}
+if(extIsConvRunning)return Boolean(extIsConvRunning());
+return Boolean(doc?.querySelector?.(S_RUN_BTN));
+}
+const isFormalConv=(cv)=>Boolean(cv&&cv.isConnected!==false&&cv.hidden!==true&&cv.style?.display!=='none'&&!cv.closest?.('[data-testid="subagent-tab-conversation"]')&&!cv.closest?.('.agy-home')&&!cv.querySelector?.('.agy-home'));
+function findAllConvViews(){
+if(!doc||typeof doc.querySelectorAll!=='function')return[];
+const views=doc.querySelectorAll(S_CV),out=[];
+for(let i=0;i<views.length;i++){
+if(isFormalConv(views[i]))out.push(views[i]);
+}
+return out;
+}
+
+function findPrimaryConvView(hintEl=null){
+for(const c of[hintEl?.matches?.(S_CV)?hintEl:cl(hintEl,S_CV),cl(doc?.activeElement,S_CV),cachedConvView]){
+if(isFormalConv(c))return(cachedConvView=c);
+}
+const formal=findAllConvViews();
+if(formal.length>0)return(cachedConvView=formal[0]);
+const views=qa(doc,S_CV);
+return(cachedConvView=views[0]||null);
+}
+
+function findScrollViewport(startEl){
+if(startEl?.closest){
+const vp=startEl.closest(S_VP)||qs(startEl.closest(S_CV),S_VP);
+if(vp)return vp;
+}
+return qs(findPrimaryConvView(startEl),S_VP)||qs(doc,S_VP);
+}
+
+// ── 1. Sidecar (`plugin://*`) 4-Theme PostMessage Bridge ───────────────
+function readRootAttrKey(){
+const html=doc?.documentElement;
+if(!html)return'';
+const cfg=getConfig()||{};
+return[
+...'style|theme|palette|light-preset|accent|corners'.split('|').map((s)=>ga(html,'data-ag-cs-'+s)||''),
+String(ga(html,'style')||'').slice(0,180),
+String(doc?.body?.className||''),
+cfg.palette||'',
+cfg.lightPreset||'',
+cfg.accentTone||'',
+].join('|');
+}
+
+function sampleRootTheme(force=false){
+const html=doc?.documentElement;
+if(!html||!win?.getComputedStyle)return null;
+const nextAttrKey=readRootAttrKey();
+if(!force&&cachedThemeSample&&cachedAttrKey===nextAttrKey)return cachedThemeSample;
+stats.themeSampleCount+=1;
+const cs=win.getComputedStyle(html),vars={},sigParts=[];
+for(const key of SIDECAR_THEME_VARS){
+const val=String(cs.getPropertyValue(key)||'').trim();
+if(val){vars[key]=val;sigParts.push(`${key}:${val}`);}
+}
+if(!vars['--accent']&&vars['--primary']){vars['--accent']=vars['--primary'];sigParts.push(`--accent:${vars['--accent']}`);}
+const exp=ga(html,'data-ag-cs-theme'),bCls=String(doc?.body?.className||''),sch=String(cs.getPropertyValue('color-scheme')||'').toLowerCase();
+const isLight=exp==='light'||/\b(?:theme-light|light-theme|light)\b/.test(bCls)||(exp!=='dark'&&sch.includes('light')&&!sch.includes('dark'));
+const pal=ga(html,'data-ag-cs-palette')||'obsidian',lp=ga(html,'data-ag-cs-light-preset')||'crystal';
+const themeType=isLight?'light':'dark';
+const themeLabel=isLight?(pal==='host'?'prism-host-light':`prism-${pal === 'warm' || pal === 'claude' ? 'alabaster' : lp}`):`prism-${pal}`;
+cachedAttrKey=nextAttrKey;
+return(cachedThemeSample={themeType,themeLabel,vars,sig:`${themeType}|${themeLabel}|${sigParts.join(';')}`});
+}
+
+function resolveIframeTargetOrigin(iframe){
+const raw=String(iframe?.getAttribute?.('src')??iframe?.src??'').trim();
+if(!raw)return null;
+const low=raw.toLowerCase();
+if(low.startsWith('plugin://')||low.startsWith('vscode-webview://'))return'*';
+if(/^https?:\/\//i.test(raw)){
+const m=/^(https?:\/\/(?:127\.0\.0\.1|localhost)(?::\d+)?)(?:[/?#]|$)/i.exec(raw);
+if(!m)return null;
+if(typeof URL==='function'){
+try{const u=new URL(raw),h=u.hostname.toLowerCase();return h==='127.0.0.1'||h==='localhost'?u.origin:null;}catch{return null;}
+}
+return m[1].toLowerCase();
+}
+if(raw.startsWith('//')||raw.startsWith('\\')||/^[a-z][a-z0-9+.-]*:/i.test(raw))return null;
+const lo=win?.location?.origin;
+return lo&&/^https?:\/\//i.test(lo)?lo:'*';
+}
+
+function pushThemeToIframe(iframe,sample,force=false){
+if(!iframe||!sample||(!force&&iframePushedSig.get(iframe)===sample.sig))return false;
+const targetOrigin=resolveIframeTargetOrigin(iframe),cw=iframe.contentWindow;
+if(!targetOrigin||typeof cw?.postMessage!=='function')return false;
+try{
+cw.postMessage({type:'theme-change',payload:{theme:sample.themeLabel,themeType:sample.themeType,cssVariables:{...sample.vars}}},targetOrigin);
+iframePushedSig.set(iframe,sample.sig);
+stats.postMessageCount+=1;
+return true;
+}catch{return false;}
+}
+
+function querySidecarIframes(){
+if(!doc||typeof doc.querySelectorAll!=='function')return[];
+const list=doc.querySelectorAll('iframe[data-testid="sidecar-iframe"], [data-testid="sidecar-iframe-slot"] iframe');
+return list&&list.length?Array.from(list):[];
+}
+
+function isIframeHidden(f,rectHint=null){
+if(!f||f.hidden===true||ga(f,'aria-hidden')==='true')return true;
+const cached=
+rectHint&&(rectHint.width!==undefined||rectHint.height!==undefined)
+?rectHint
+:iframeSizeCache.get(f);
+const r=cached||f.getBoundingClientRect?.();
+return Boolean(r&&r.width<=0&&r.height<=0);
+}
+
+function pushIfVis(f,force,rectHint=null){
+if(isDead()||isIframeHidden(f,rectHint))return;
+const s=sampleRootTheme(false);
+if(s)pushThemeToIframe(f,s,force);
+}
+
+const getDomBus=()=>(win&&(win.__agDomBus||win.__agPrismDomBus))||null;
+const readRoSize=(e)=>{
+const bb=Array.isArray(e?.borderBoxSize)?e.borderBoxSize[0]:e?.borderBoxSize;
+if(bb&&Number.isFinite(bb.inlineSize)&&Number.isFinite(bb.blockSize))return{width:bb.inlineSize,height:bb.blockSize};
+const cb=Array.isArray(e?.contentBoxSize)?e.contentBoxSize[0]:e?.contentBoxSize;
+if(cb&&Number.isFinite(cb.inlineSize)&&Number.isFinite(cb.blockSize))return{width:cb.inlineSize,height:cb.blockSize};
+const cr=e?.contentRect;
+return cr&&(cr.width!==undefined||cr.height!==undefined)?{width:cr.width,height:cr.height}:null;
 };
-const S_PRE_HOST = '[data-testid="planner-response-text"], [data-testid="agent-response"], [data-testid="artifact-view"]';
-function collectScopedPres(scanScopes) {
-  if (!scanScopes?.length) return qa(doc, '[data-testid="planner-response-text"] pre, [data-testid="agent-response"] pre, [data-testid="artifact-view"] pre');
-  const out = [], seen = new Set();
-  const addPre = (p) => { if (p && !seen.has(p) && cl(p, S_PRE_HOST)) { seen.add(p); out.push(p); } };
-  for (const sc of scanScopes) {
-    if (!sc || sc.isConnected === false) continue;
-    if (tagU(sc) === 'PRE') { addPre(sc); continue; }
-    const upPre = cl(sc, 'pre');
-    if (upPre) { addPre(upPre); continue; }
-    if (typeof sc.querySelectorAll === 'function') for (const p of qa(sc, 'pre')) addPre(p);
-  }
-  return out;
+const onIframeResizeEntry=(f,sz)=>{
+if(isDead()||!f)return;
+if(sz){
+iframeSizeCache.set(f,sz);
+if(sz.width>0||sz.height>0)pushIfVis(f,false,sz);
+}else{
+iframeSizeCache.delete(f);
+pushIfVis(f,false);
 }
-function syncCodeBlocks(scanScopes = null, activeConv = null) {
-if (isDead() || !doc?.querySelectorAll) return;
-const pres = collectScopedPres(scanScopes);
-if (!pres.length) return;
-const convScopes = activeConv && activeConv.isConnected !== false ? [activeConv] : (() => { const vs = findAllConvViews(); return vs.length > 0 ? vs : [findPrimaryConvView()].filter(Boolean); })();
-const streamingPres = new Set(), lastRespByConv = new Map();
-let defaultLastResp = null, anyConvRunning = false;
-for (let v = 0; v < convScopes.length; v++) {
-const cv = convScopes[v], responses = qa(cv, '[data-testid="planner-response-text"], [data-testid="agent-response"]'), lr = responses.length > 0 ? responses[responses.length - 1] : null;
-if (lr) {
-lastRespByConv.set(cv, lr);
-if (!defaultLastResp) defaultLastResp = lr;
-if (checkConvRunning(cv)) {
-anyConvRunning = true;
-const rPres = qa(lr, 'pre'), tailPre = rPres.length > 0 ? rPres[rPres.length - 1] : null;
-if (tailPre && !hasFollowingSiblingInResp(tailPre, lr)) streamingPres.add(tailPre);
-}
-}
-}
-const curLang = lastSyncedLang || String(getLang() || ''), isHot = anyConvRunning || Boolean(getDomBus()?.isBusy?.());
-const AF = 'data-ag-cs-code-folded', AS = 'data-ag-cs-code-sticky', AR = 'data-ag-cs-rich-pre';
-mut(() => {
-for (let i = 0; i < pres.length; i++) {
-const pre = pres[i];
-if (streamingPres.has(pre)) { if (ga(pre, AR) !== '1' && tagU(pre.firstElementChild) === 'DIV') setA(pre, AR, '1'); continue; }
-const prevRec = preSyncCache.get(pre);
-const recValid = prevRec && prevRec.lang === curLang && ga(prevRec.header, AS) === '1' && (prevRec.lineCount < MIN_CODE_FOLD_LINES || (prevRec.btn && prevRec.btn.isConnected !== false && prevRec.btn.parentElement));
-if (recValid && prevRec.sealed) continue;
-const prevBody = prevRec?.body, curCn = prevBody?.childNodes?.length || 0;
-if (recValid && prevBody && prevRec.cn === curCn && isHot && prevRec.stamp === getPreBodyStamp(prevBody)) continue;
-let hasDirectDiv = false;
-for (const c of pre.children || []) { if (tagU(c) === 'DIV') { hasDirectDiv = true; break; } }
-if (hasDirectDiv) setA(pre, AR, '1'); else if (ha(pre, AR)) ra(pre, AR);
-const ownCv = cl(pre, S_CV), lastResp = (ownCv && lastRespByConv.get(ownCv)) || defaultLastResp;
-const canSeal = Boolean(lastResp && !cl(pre, '[data-testid="artifact-view"]') && (!lastResp.contains?.(pre) || hasFollowingSiblingInResp(pre, lastResp)));
-if (recValid && prevBody && prevRec.cn === curCn && prevRec.stamp === getPreBodyStamp(prevBody)) { if (canSeal) prevRec.sealed = true; continue; }
-const parts = resolveCodeCardParts(pre);
-if (!parts) continue;
-const { card, header, body } = parts;
-setA(header, AS, '1');
-const lineCount = countCodeLines(body);
-let btn = prevRec?.btn?.parentElement ? prevRec.btn : qs(header, '.ag-cs-code-fold-btn');
-if (lineCount < MIN_CODE_FOLD_LINES) {
-btn?.remove(); if (ha(card, AF)) ra(card, AF);
-preSyncCache.set(pre, { header, body, btn: null, lineCount, lang: curLang, cn: body.childNodes?.length || 0, stamp: getPreBodyStamp(body), sealed: canSeal });
-continue;
-}
-const folded = ga(card, AF) === '1', lbl = formatFoldBtnLabel(folded, lineCount);
-if (btn) {
-setA(btn, 'data-lines', String(lineCount));
-setA(btn, 'aria-expanded', folded ? 'false' : 'true');
-if (btn.textContent !== lbl) btn.textContent = lbl;
-        } else {
-          btn = markOwn(mkBtn('ag-cs-code-fold-btn', lbl));
-          sa(btn, 'data-lines', lineCount); sa(btn, 'aria-expanded', folded ? 'false' : 'true');
-          btn.addEventListener('click', (ev) => { stopEv(ev); toggleCodeCardFold(card, btn); });
-          const lc = header.lastElementChild;
-          if (lc && lc !== header.firstElementChild && tagU(lc) === 'DIV') lc.insertBefore(btn, lc.firstChild); else header.appendChild(btn);
-        }
-preSyncCache.set(pre, { header, body, btn, lineCount, lang: curLang, cn: body.childNodes?.length || 0, stamp: getPreBodyStamp(body), sealed: canSeal });
+};
+
+const ensureSharedRo=()=>{
+if(!iframeRo&&win?.ResizeObserver){
+iframeRo=new win.ResizeObserver((es)=>{
+if(isDead())return;
+for(const e of es||[]){
+const t=e?.target;
+if(!t)continue;
+if(boundFloorEls.has(t)){
+if(t.isConnected===false)continue;
+const p2=t.parentElement?.parentElement,vpQ=p2&&ga(p2,'data-testid')==='autoscroll-viewport'?p2:null;
+const p3=vpQ?null:p2?.parentElement,vpIn=p3&&ga(p3,'data-testid')==='autoscroll-viewport'?p3:null;
+if(vpIn){const sz=readRoSize(e);healViewportScrollFloor(vpIn,sz&&sz.height>0?sz.height:-1);}
+else if(vpQ)healViewportScrollFloor(vpQ);
+}else onIframeResizeEntry(t,readRoSize(e));
 }
 });
 }
-function refreshCodeFoldLabels() {
-const btns = qa(doc, '.ag-cs-code-fold-btn');
-if (!btns.length) return;
-mut(() => { for (const b of btns) { const n = parseInt(ga(b, 'data-lines') || '0', 10) || MIN_CODE_FOLD_LINES; b.textContent = formatFoldBtnLabel(ga(b, 'aria-expanded') === 'false', n); } });
-}
-function pulseSonarOnElement(target) {
-if (!target) return;
-mut(() => sa(target, 'data-ag-cs-sonar', '1'));
-const tid = setTimeout(() => { sonarTimers.delete(tid); if (!isDead() && target.isConnected !== false) mut(() => ra(target, 'data-ag-cs-sonar')); }, SONAR_DURATION_MS);
-sonarTimers.add(tid);
-}
-function scrollElementToTopInViewport(target) {
-if (!target) return;
-const vp = findScrollViewport(target), tr = target.getBoundingClientRect?.(), vr = vp?.getBoundingClientRect?.();
-if (vp && tr && vr && vr.height > 0) {
-const top = Math.max(0, Math.round((vp.scrollTop || 0) + (tr.top - vr.top) - 16));
-if (typeof vp.scrollTo === 'function') vp.scrollTo({ top, behavior: 'smooth' }); else vp.scrollTop = top;
+return iframeRo;
+};
+
+function syncSidecarThemeBridge(forceSample=false){
+if(isDead()||!doc)return;
+const iframes=querySidecarIframes();
+if(!iframes.length){
+if(forceSample)sampleRootTheme(true);
 return;
 }
-target.scrollIntoView?.({ block: 'start', behavior: 'smooth' });
+pruneUnsubs(iframeUnsubscribers,false,boundIframes);
+const bus=getDomBus();
+if(!bus?.observeSize)ensureSharedRo();
+const vis=[];
+for(const frame of iframes){
+if(!boundIframes.has(frame)&&frame.addEventListener){
+boundIframes.add(frame);
+const onLoad=()=>{
+iframePushedSig.delete(frame);
+pushIfVis(frame,true);
+};
+frame.addEventListener('load',onLoad);
+let offSize=null;
+if(bus?.observeSize){
+try{offSize=bus.observeSize(frame,(sz)=>onIframeResizeEntry(frame,{width:sz.width,height:sz.height}));}catch{}
+}else{
+try{iframeRo?.observe?.(frame);}catch{}
 }
-function getMountedUserTurns(convView) {
-const root = convView || findPrimaryConvView();
-if (!root?.querySelectorAll) return [];
-const steps = Array.from(qa(root, '[data-testid="user-input-step"]'));
-return steps.length ? steps : Array.from(qa(root, '[data-testid="user-message-bubble"]'));
+iframeUnsubscribers.push({
+el:frame,
+unsub:()=>{
+iframeSizeCache.delete(frame);
+try{frame.removeEventListener('load',onLoad);}catch{}
+try{if(offSize)offSize();else iframeRo?.unobserve?.(frame);}catch{}
+},
+});
 }
-function pickJumpTarget(conv, turns, delta) {
-const vr = findScrollViewport(conv)?.getBoundingClientRect?.(), ay = vr && vr.height > 0 ? vr.top + 36 : 80;
-let idx = -1;
-if (delta < 0) {
-for (let i = turns.length - 1; i >= 0; i--) { const r = turns[i].getBoundingClientRect?.(); if (r && r.top < ay - 8) { idx = i; break; } }
-if (idx < 0) idx = 0;
-} else {
-for (let i = 0; i < turns.length; i++) { const r = turns[i].getBoundingClientRect?.(); if (r && r.top > ay + 8) { idx = i; break; } }
-if (idx < 0) idx = turns.length - 1;
+if(!isIframeHidden(frame))vis.push(frame);
 }
-return turns[idx] || null;
+if(!vis.length){
+if(forceSample)sampleRootTheme(true);
+return;
 }
-function jumpUserTurn(delta, targetEl = null) {
-if (isDead() || !delta) return false;
-const conv = findPrimaryConvView(targetEl), turns = getMountedUserTurns(conv);
-if (!turns.length) return false;
-const bus = getDomBus();
-if (bus?.measure && bus?.mutate) {
-let target = null;
-bus.measure('wb:jump-r', () => { if (!isDead()) target = pickJumpTarget(conv, turns, delta); });
-bus.mutate('wb:jump-w', () => { if (isDead() || !target) return; scrollElementToTopInViewport(target); pulseSonarOnElement(target); stats.jumpCount++; });
+const need=
+forceSample||
+!cachedThemeSample||
+cachedAttrKey!==readRootAttrKey()||
+vis.some((f)=>iframePushedSig.get(f)!==cachedThemeSample.sig);
+const sample=need?sampleRootTheme(forceSample):cachedThemeSample;
+if(sample)for(const f of vis)pushThemeToIframe(f,sample,false);
+}
+
+function refreshOutlineLocaleTexts(){
+const ui=getStrings();
+mut(()=>{
+if(outlineSearchInput){outlineSearchInput.placeholder=ui.searchPlaceholder;sa(outlineSearchInput,'aria-label',ui.searchPlaceholder);}
+if(outlinePopover)sa(outlinePopover,'aria-label',ui.outlineBtn||'Outline');
+if(outlineFoldBtn&&!foldFeedbackTimer)outlineFoldBtn.textContent=ui.foldSteps;
+qa(doc,S_TRIG).forEach((b)=>setA(b,'aria-label',ui.outlineBtn||'Outline'));
+});
+if(outlineOpen){
+renderOutlinePopover();
+}else if(outlinePopover&&outlineListEl){
+renderOutlineListOnly();
+}
+}
+
+function onThemeChange(force=true){
+if(isDead())return;
+lastSyncedLang=String(getLang()||'');
+if(force)iframePushedSig=new WeakMap();
+syncSidecarThemeBridge(Boolean(force));
+refreshCodeFoldLabels();
+refreshOutlineLocaleTexts();
+syncSidebarOverflowTools();
+try{
+win?.__agPrismInlineDiff?.sync?.(getConfig(),{
+t:tFn,
+getLang,
+runGuardedMut:mut,
+setAttrIfChanged:setA,
+});
+}catch{}
+}
+
+// ── 2. Code Block Sticky Header & Manual Fold (>= 48 Lines) ────────────
+function resolveCodeCardParts(pre){
+if(!isElementLike(pre))return null;
+const card=pre.firstElementChild;
+if(!isElementLike(card)||tagU(card)!=='DIV')return null;
+const kids=card.children;
+if(!kids||kids.length<2)return null;
+const header=kids[0];
+const body=kids[1];
+if(!isElementLike(header)||!isElementLike(body))return null;
+const hdrCls=String(header.className||'');
+const hasHeaderShape=
+hdrCls.includes('border-b')||
+hdrCls.includes('justify-between')||
+Boolean(header.querySelector?.('button'));
+if(!hasHeaderShape)return null;
+return{card,header,body};
+}
+
+function countCodeLines(bodyEl){
+if(!bodyEl)return 0;
+if(typeof bodyEl.querySelectorAll==='function'){
+const lineNodes=bodyEl.querySelectorAll('.code-line');
+if(lineNodes&&lineNodes.length>0)return lineNodes.length;
+}
+const rawText=String(bodyEl.textContent||'');
+const len=rawText.length;
+const cached=codeLineCache.get(bodyEl);
+if(cached&&cached.textLen===len)return cached.lineCount;
+let count=0;
+const end=len>0&&rawText.charCodeAt(len-1)===10?len-1:len;
+if(end>0){
+count=1;
+let pos=0;
+while((pos=rawText.indexOf('\n',pos))!==-1&&pos<end){
+count+=1;
+pos+=1;
+}
+}
+codeLineCache.set(bodyEl,{textLen:len,lineCount:count});
+return count;
+}
+
+function formatFoldBtnLabel(folded,lineCount){
+const ui=getStrings();
+return folded?ui.expandCode(lineCount):ui.foldCode(lineCount);
+}
+
+function toggleCodeCardFold(card,btn){
+if(!card||!btn)return;
+const lineCount=parseInt(ga(btn,'data-lines')||'0',10)||MIN_CODE_FOLD_LINES;
+const isCurrentlyFolded=ga(card,'data-ag-cs-code-folded')==='1';
+
+if(!isCurrentlyFolded){
+const vp=findScrollViewport(card);
+const cardRect=typeof card.getBoundingClientRect==='function'?card.getBoundingClientRect():null;
+const vpRect=vp&&typeof vp.getBoundingClientRect==='function'?vp.getBoundingClientRect():null;
+
+mut(()=>{
+sa(card,'data-ag-cs-code-folded','1');
+sa(btn,'aria-expanded','false');
+btn.textContent=formatFoldBtnLabel(true,lineCount);
+});
+stats.foldedCodeBlocks+=1;
+
+if(vp&&cardRect&&vpRect&&cardRect.top<vpRect.top){
+const delta=Math.round(cardRect.top-vpRect.top-12);
+vp.scrollTop=Math.max(0,(vp.scrollTop||0)+delta);
+}
+}else{
+mut(()=>{
+ra(card,'data-ag-cs-code-folded');
+sa(btn,'aria-expanded','true');
+btn.textContent=formatFoldBtnLabel(false,lineCount);
+});
+}
+}
+
+const leafLen=(n)=>{
+if(!n)return 0;
+if(n.nodeType===3)return(n.data??n.nodeValue??'').length;
+const cns=n.childNodes;
+if(cns&&cns.length===1&&cns[0]?.nodeType===3)return(cns[0].data??cns[0].nodeValue??'').length;
+if(cns&&cns.length>1)return cns.length;
+return String(n.textContent||'').length;
+};
+function getPreBodyStamp(body){
+if(!body)return'';
+const ch=body.children,cLen=ch?ch.length:0;
+if(cLen>1){const f=ch[0],fSub=f?.children;return`c:${cLen}:${fSub?.length > 0 ? `n${fSub.length}` : leafLen(f)}:${leafLen(ch[cLen - 1])}`;}
+const target=cLen===1?ch[0]:body,sub=target.children;
+return sub&&sub.length>1?`s:${sub.length}:${leafLen(sub[sub.length - 1])}`:`t:${leafLen(target)}`;
+}
+function hasFollowingSiblingInResp(pre,resp){
+if(!pre||!resp)return false;
+for(let cur=pre;cur&&cur!==resp;cur=cur.parentElement)if(cur.nextElementSibling)return true;
+return false;
+}
+const collectScoped=(scopes,sel,upSel=null)=>{
+const out=[],seen=new Set();
+const add=(el)=>{if(el&&!seen.has(el)&&(!upSel||cl(el,upSel))){seen.add(el);out.push(el);}};
+for(const sc of scopes){
+if(!sc||sc.isConnected===false)continue;
+if(isM(sc,sel)){add(sc);continue;}
+const up=upSel?null:cl(sc,sel);
+if(up){add(up);continue;}
+if(typeof sc.querySelectorAll==='function')for(const el of qa(sc,sel))add(el);
+}
+return out;
+};
+const S_PRE_HOST='[data-testid="planner-response-text"], [data-testid="agent-response"], [data-testid="artifact-view"]';
+function collectScopedPres(scanScopes){
+if(!scanScopes?.length)return qa(doc,'[data-testid="planner-response-text"] pre, [data-testid="agent-response"] pre, [data-testid="artifact-view"] pre');
+const out=[],seen=new Set();
+const addPre=(p)=>{if(p&&!seen.has(p)&&cl(p,S_PRE_HOST)){seen.add(p);out.push(p);}};
+for(const sc of scanScopes){
+if(!sc||sc.isConnected===false)continue;
+if(tagU(sc)==='PRE'){addPre(sc);continue;}
+const upPre=cl(sc,'pre');
+if(upPre){addPre(upPre);continue;}
+if(typeof sc.querySelectorAll==='function')for(const p of qa(sc,'pre'))addPre(p);
+}
+return out;
+}
+function syncCodeBlocks(scanScopes=null,activeConv=null){
+if(isDead()||!doc?.querySelectorAll)return;
+const pres=collectScopedPres(scanScopes);
+if(!pres.length)return;
+const convScopes=activeConv&&activeConv.isConnected!==false?[activeConv]:(()=>{const vs=findAllConvViews();return vs.length>0?vs:[findPrimaryConvView()].filter(Boolean);})();
+const streamingPres=new Set(),lastRespByConv=new Map();
+let defaultLastResp=null,anyConvRunning=false;
+for(let v=0;v<convScopes.length;v++){
+const cv=convScopes[v],responses=qa(cv,'[data-testid="planner-response-text"], [data-testid="agent-response"]'),lr=responses.length>0?responses[responses.length-1]:null;
+if(lr){
+lastRespByConv.set(cv,lr);
+if(!defaultLastResp)defaultLastResp=lr;
+if(checkConvRunning(cv)){
+anyConvRunning=true;
+const rPres=qa(lr,'pre'),tailPre=rPres.length>0?rPres[rPres.length-1]:null;
+if(tailPre&&!hasFollowingSiblingInResp(tailPre,lr))streamingPres.add(tailPre);
+}
+}
+}
+const curLang=lastSyncedLang||String(getLang()||''),isHot=anyConvRunning||Boolean(getDomBus()?.isBusy?.());
+const AF='data-ag-cs-code-folded',AS='data-ag-cs-code-sticky',AR='data-ag-cs-rich-pre';
+mut(()=>{
+for(let i=0;i<pres.length;i++){
+const pre=pres[i];
+if(streamingPres.has(pre)){if(ga(pre,AR)!=='1'&&tagU(pre.firstElementChild)==='DIV')setA(pre,AR,'1');continue;}
+const prevRec=preSyncCache.get(pre);
+const recValid=prevRec&&prevRec.lang===curLang&&ga(prevRec.header,AS)==='1'&&(prevRec.lineCount<MIN_CODE_FOLD_LINES||(prevRec.btn&&prevRec.btn.isConnected!==false&&prevRec.btn.parentElement));
+if(recValid&&prevRec.sealed)continue;
+const prevBody=prevRec?.body,curCn=prevBody?.childNodes?.length||0;
+if(recValid&&prevBody&&prevRec.cn===curCn&&isHot&&prevRec.stamp===getPreBodyStamp(prevBody))continue;
+let hasDirectDiv=false;
+for(const c of pre.children||[]){if(tagU(c)==='DIV'){hasDirectDiv=true;break;}}
+if(hasDirectDiv)setA(pre,AR,'1');else if(ha(pre,AR))ra(pre,AR);
+const ownCv=cl(pre,S_CV),lastResp=(ownCv&&lastRespByConv.get(ownCv))||defaultLastResp;
+const canSeal=Boolean(lastResp&&!cl(pre,'[data-testid="artifact-view"]')&&(!lastResp.contains?.(pre)||hasFollowingSiblingInResp(pre,lastResp)));
+if(recValid&&prevBody&&prevRec.cn===curCn&&prevRec.stamp===getPreBodyStamp(prevBody)){if(canSeal)prevRec.sealed=true;continue;}
+const parts=resolveCodeCardParts(pre);
+if(!parts)continue;
+const{card,header,body}=parts;
+setA(header,AS,'1');
+const lineCount=countCodeLines(body);
+let btn=prevRec?.btn?.parentElement?prevRec.btn:qs(header,'.ag-cs-code-fold-btn');
+if(lineCount<MIN_CODE_FOLD_LINES){
+btn?.remove();if(ha(card,AF))ra(card,AF);
+preSyncCache.set(pre,{header,body,btn:null,lineCount,lang:curLang,cn:body.childNodes?.length||0,stamp:getPreBodyStamp(body),sealed:canSeal});
+continue;
+}
+const folded=ga(card,AF)==='1',lbl=formatFoldBtnLabel(folded,lineCount);
+if(btn){
+setA(btn,'data-lines',String(lineCount));
+setA(btn,'aria-expanded',folded?'false':'true');
+if(btn.textContent!==lbl)btn.textContent=lbl;
+}else{
+btn=markOwn(mkBtn('ag-cs-code-fold-btn',lbl));
+sa(btn,'data-lines',lineCount);sa(btn,'aria-expanded',folded?'false':'true');
+btn.addEventListener('click',(ev)=>{stopEv(ev);toggleCodeCardFold(card,btn);});
+const lc=header.lastElementChild;
+if(lc&&lc!==header.firstElementChild&&tagU(lc)==='DIV')lc.insertBefore(btn,lc.firstChild);else header.appendChild(btn);
+}
+preSyncCache.set(pre,{header,body,btn,lineCount,lang:curLang,cn:body.childNodes?.length||0,stamp:getPreBodyStamp(body),sealed:canSeal});
+}
+});
+}
+function refreshCodeFoldLabels(){
+const btns=qa(doc,'.ag-cs-code-fold-btn');
+if(!btns.length)return;
+mut(()=>{for(const b of btns){const n=parseInt(ga(b,'data-lines')||'0',10)||MIN_CODE_FOLD_LINES;b.textContent=formatFoldBtnLabel(ga(b,'aria-expanded')==='false',n);}});
+}
+function pulseSonarOnElement(target){
+if(!target)return;
+mut(()=>sa(target,'data-ag-cs-sonar','1'));
+const tid=setTimeout(()=>{sonarTimers.delete(tid);if(!isDead()&&target.isConnected!==false)mut(()=>ra(target,'data-ag-cs-sonar'));},SONAR_DURATION_MS);
+sonarTimers.add(tid);
+}
+function scrollElementToTopInViewport(target){
+if(!target)return;
+const vp=findScrollViewport(target),tr=target.getBoundingClientRect?.(),vr=vp?.getBoundingClientRect?.();
+if(vp&&tr&&vr&&vr.height>0){
+const top=Math.max(0,Math.round((vp.scrollTop||0)+(tr.top-vr.top)-16));
+if(typeof vp.scrollTo==='function')vp.scrollTo({top,behavior:'smooth'});else vp.scrollTop=top;
+return;
+}
+target.scrollIntoView?.({block:'start',behavior:'smooth'});
+}
+function getMountedUserTurns(convView){
+const root=convView||findPrimaryConvView();
+if(!root?.querySelectorAll)return[];
+const steps=Array.from(qa(root,'[data-testid="user-input-step"]'));
+return steps.length?steps:Array.from(qa(root,'[data-testid="user-message-bubble"]'));
+}
+function pickJumpTarget(conv,turns,delta){
+const vr=findScrollViewport(conv)?.getBoundingClientRect?.(),ay=vr&&vr.height>0?vr.top+36:80;
+let idx=-1;
+if(delta<0){
+for(let i=turns.length-1;i>=0;i--){const r=turns[i].getBoundingClientRect?.();if(r&&r.top<ay-8){idx=i;break;}}
+if(idx<0)idx=0;
+}else{
+for(let i=0;i<turns.length;i++){const r=turns[i].getBoundingClientRect?.();if(r&&r.top>ay+8){idx=i;break;}}
+if(idx<0)idx=turns.length-1;
+}
+return turns[idx]||null;
+}
+function jumpUserTurn(delta,targetEl=null){
+if(isDead()||!delta)return false;
+const conv=findPrimaryConvView(targetEl),turns=getMountedUserTurns(conv);
+if(!turns.length)return false;
+const bus=getDomBus();
+if(bus?.measure&&bus?.mutate){
+let target=null;
+bus.measure('wb:jump-r',()=>{if(!isDead())target=pickJumpTarget(conv,turns,delta);});
+bus.mutate('wb:jump-w',()=>{if(isDead()||!target)return;scrollElementToTopInViewport(target);pulseSonarOnElement(target);stats.jumpCount++;});
 return true;
 }
-const target = pickJumpTarget(conv, turns, delta);
-if (!target) return false;
-scrollElementToTopInViewport(target); pulseSonarOnElement(target); stats.jumpCount++;
+const target=pickJumpTarget(conv,turns,delta);
+if(!target)return false;
+scrollElementToTopInViewport(target);pulseSonarOnElement(target);stats.jumpCount++;
 return true;
 }
 
-    let foldRafId = 0;
-    const cancelFoldRaf = () => { foldRafId = cAF(foldRafId); };
+let foldRafId=0;
+const cancelFoldRaf=()=>{foldRafId=cAF(foldRafId);};
 
-    function foldHistoricalSteps(convOverride = null) {
-      if (isDead() || !doc) return 0;
-      cancelFoldRaf();
-      const conv = convOverride || cl(activeNavRail, S_CV) || findPrimaryConvView();
-      if (!conv?.querySelectorAll) return 0;
-      const uSteps = getMountedUserTurns(conv), lastU = uSteps[uSteps.length - 1] || null;
-      const aResps = Array.from(qa(conv, '[data-testid="agent-response"]')), lastA = aResps[aResps.length - 1] || null;
-      const multi = aResps.length >= 2 || uSteps.length >= 2;
-      const cols = Array.from(qa(conv, '[data-testid="worked-for-collapsible"][aria-expanded="true"], [data-testid="thinking-collapsible-trigger"][aria-expanded="true"]'));
-      const tgts = [];
-      for (let i = 0; i < cols.length; i++) {
-        const b = cols[i];
-        if (multi ? (lastA?.contains?.(b) || (lastU?.compareDocumentPosition?.(b) & 4)) : i === cols.length - 1) continue;
-        if (ga(b, 'aria-expanded') === 'true' && typeof b.click === 'function') tgts.push(b);
-      }
-      const clickPair = (s) => {
-        for (let k = s; k < Math.min(tgts.length, s + 2); k++) {
-          const b = tgts[k];
-          if (b && b.isConnected !== false && ga(b, 'aria-expanded') === 'true') try { b.click(); } catch {}
-        }
-      };
-      const total = tgts.length;
-      stats.foldedStepsLastRun = total;
-      if (total <= 4 || typeof requestAnimationFrame !== 'function') {
-        for (let i = 0; i < total; i += 2) clickPair(i);
-        return total;
-      }
-      clickPair(0);
-      let cur = 2;
-      const step = () => { foldRafId = 0; if (isDead()) return; clickPair(cur); cur += 2; if (cur < tgts.length) foldRafId = requestAnimationFrame(step); };
-      foldRafId = requestAnimationFrame(step);
-      return total;
-    }
+function foldHistoricalSteps(convOverride=null){
+if(isDead()||!doc)return 0;
+cancelFoldRaf();
+const conv=convOverride||cl(activeNavRail,S_CV)||findPrimaryConvView();
+if(!conv?.querySelectorAll)return 0;
+const uSteps=getMountedUserTurns(conv),lastU=uSteps[uSteps.length-1]||null;
+const aResps=Array.from(qa(conv,'[data-testid="agent-response"]')),lastA=aResps[aResps.length-1]||null;
+const multi=aResps.length>=2||uSteps.length>=2;
+const cols=Array.from(qa(conv,'[data-testid="worked-for-collapsible"][aria-expanded="true"], [data-testid="thinking-collapsible-trigger"][aria-expanded="true"]'));
+const tgts=[];
+for(let i=0;i<cols.length;i++){
+const b=cols[i];
+if(multi?(lastA?.contains?.(b)||(lastU?.compareDocumentPosition?.(b)&4)):i===cols.length-1)continue;
+if(ga(b,'aria-expanded')==='true'&&typeof b.click==='function')tgts.push(b);
+}
+const clickPair=(s)=>{
+for(let k=s;k<Math.min(tgts.length,s+2);k++){
+const b=tgts[k];
+if(b&&b.isConnected!==false&&ga(b,'aria-expanded')==='true')try{b.click();}catch{}
+}
+};
+const total=tgts.length;
+stats.foldedStepsLastRun=total;
+if(total<=4||typeof requestAnimationFrame!=='function'){
+for(let i=0;i<total;i+=2)clickPair(i);
+return total;
+}
+clickPair(0);
+let cur=2;
+const step=()=>{foldRafId=0;if(isDead())return;clickPair(cur);cur+=2;if(cur<tgts.length)foldRafId=requestAnimationFrame(step);};
+foldRafId=requestAnimationFrame(step);
+return total;
+}
 
-    function extractPromptSnippet(stepEl) {
-      if (!stepEl) return '';
-      const contentEl = qs(stepEl, '[data-testid="user-message-content"]') || qs(stepEl, '[data-testid="user-message-bubble"]') || stepEl;
-      const raw = String(contentEl.textContent || '').replace(/\s+/g, ' ').trim();
-      return raw.length > 68 ? `${raw.slice(0, 66)}…` : raw || '(Prompt)';
-    }
+function extractPromptSnippet(stepEl){
+if(!stepEl)return'';
+const contentEl=qs(stepEl,'[data-testid="user-message-content"]')||qs(stepEl,'[data-testid="user-message-bubble"]')||stepEl;
+const raw=String(contentEl.textContent||'').replace(/\s+/g,' ').trim();
+return raw.length>68?`${raw.slice(0, 66)}…`:raw||'(Prompt)';
+}
 
-    function parseTurnDotMeta(dot) {
-      const aria = String(ga(dot, 'aria-label') || ''), m = aria.match(/(\d+)\s*(?:of|\/)\s*(\d+)/i);
-      if (m) return { turn: parseInt(m[1], 10) || 0, total: parseInt(m[2], 10) || 0 };
-      const tail = aria.match(/(?:of|\/)\s*(\d+)/i), lead = aria.match(/(\d+)/);
-      return { turn: lead ? parseInt(lead[1], 10) || 0 : 0, total: tail ? parseInt(tail[1], 10) || 0 : 0 };
-    }
+function parseTurnDotMeta(dot){
+const aria=String(ga(dot,'aria-label')||''),m=aria.match(/(\d+)\s*(?:of|\/)\s*(\d+)/i);
+if(m)return{turn:parseInt(m[1],10)||0,total:parseInt(m[2],10)||0};
+const tail=aria.match(/(?:of|\/)\s*(\d+)/i),lead=aria.match(/(\d+)/);
+return{turn:lead?parseInt(lead[1],10)||0:0,total:tail?parseInt(tail[1],10)||0:0};
+}
 
-    function isTurnDotActive(dot) {
-      if (!dot) return false;
-      return ['aria-current', 'data-active', 'data-selected'].some((k) => ga(dot, k) === 'true') || ga(dot, 'data-state') === 'active' || Boolean(qs(dot, '[data-active="true"], .bg-primary, .bg-foreground'));
-    }
+function isTurnDotActive(dot){
+if(!dot)return false;
+return['aria-current','data-active','data-selected'].some((k)=>ga(dot,k)==='true')||ga(dot,'data-state')==='active'||Boolean(qs(dot,'[data-active="true"], .bg-primary, .bg-foreground'));
+}
 
-    function isHostGroupCardVisible() {
-      for (const c of qa(doc, '[data-testid="conversation-navigator-group-card"]')) {
-        if (!c || c.hidden || c.isConnected === false) continue;
-        const d = c.style?.getPropertyValue ? c.style.getPropertyValue('display') : c.style?.display;
-        if (d !== 'none') return true;
-      }
-      return false;
-    }
+function isHostGroupCardVisible(){
+for(const c of qa(doc,'[data-testid="conversation-navigator-group-card"]')){
+if(!c||c.hidden||c.isConnected===false)continue;
+const d=c.style?.getPropertyValue?c.style.getPropertyValue('display'):c.style?.display;
+if(d!=='none')return true;
+}
+return false;
+}
 
-    let lastOutModAt = 0, lastOutModRail = null, lastOutModCid = '', lastOutModCnt = -1, lastOutModRes = null;
-    function collectOutlineModel(navRail) {
-      const conv = cl(navRail, S_CV) || findPrimaryConvView(), steps = getMountedUserTurns(conv), now = getNow();
-      const hit = !!(lastOutModRes && lastOutModRail === navRail && lastOutModCid === lastCascadeId && lastOutModCnt === steps.length && now - lastOutModAt < 100);
-      const chapters = hit ? lastOutModRes.chapters : (navRail ? Array.from(qa(navRail, S_NG)).map((btn) => ({ btn, label: String(ga(btn, 'aria-label') || ga(btn, 'data-group-key') || '').trim() })) : []);
-      const dots = hit ? lastOutModRes._d : (navRail ? Array.from(qa(navRail, S_NT)) : []), pd = hit ? lastOutModRes._p : dots.map(parseTurnDotMeta);
-      let total = hit ? lastOutModRes.totalTurns : 0, actTurn = 0;
-      for (let i = 0; i < dots.length; i++) {
-        if (!hit && pd[i].total > total) total = pd[i].total;
-        if (!actTurn && pd[i].turn > 0 && isTurnDotActive(dots[i])) actTurn = pd[i].turn;
-      }
-      if (!total) total = steps.length;
-      const exact = hit ? lastOutModRes._e : (steps.length > 0 && pd.length === steps.length && pd.every((d) => d.turn > 0));
-      let actIdx = steps.length - 1;
-      if (exact && actTurn > 0) { const di = pd.findIndex((d) => d.turn === actTurn); if (di >= 0) actIdx = di; }
-      else if (steps.length > 0) {
-        const vr = findScrollViewport(conv)?.getBoundingClientRect?.(), midY = vr && vr.height > 0 ? vr.top + vr.height * 0.35 : 240, bus = getDomBus();
-        for (let i = 0; i < steps.length; i++) {
-          if (bus?.isSkipped?.(steps[i])) continue;
-          const r = steps[i].getBoundingClientRect?.();
-          if (r) { if (r.top <= midY) actIdx = i; else break; }
-        }
-      }
-      if (hit) { for (let i = 0; i < lastOutModRes.items.length; i++) lastOutModRes.items[i].active = i === actIdx; return lastOutModRes; }
-      let start = Math.max(1, total - steps.length + 1);
-      if (!exact && actTurn > 0 && actIdx >= 0 && steps.length > 0) start = Math.max(1, Math.min(start, actTurn - actIdx));
-      const items = steps.map((el, i) => ({ el, turnNum: exact ? pd[i].turn : start + i, text: extractPromptSnippet(el), active: i === actIdx }));
-      lastOutModRail = navRail; lastOutModCid = lastCascadeId; lastOutModCnt = steps.length; lastOutModAt = now;
-      return (lastOutModRes = { totalTurns: Math.max(total, items.length), chapters, items, _d: dots, _p: pd, _e: exact });
-    }
+let lastOutModAt=0,lastOutModRail=null,lastOutModCid='',lastOutModCnt=-1,lastOutModRes=null;
+function collectOutlineModel(navRail){
+const conv=cl(navRail,S_CV)||findPrimaryConvView(),steps=getMountedUserTurns(conv),now=getNow();
+const hit=!!(lastOutModRes&&lastOutModRail===navRail&&lastOutModCid===lastCascadeId&&lastOutModCnt===steps.length&&now-lastOutModAt<100);
+const chapters=hit?lastOutModRes.chapters:(navRail?Array.from(qa(navRail,S_NG)).map((btn)=>({btn,label:String(ga(btn,'aria-label')||ga(btn,'data-group-key')||'').trim()})):[]);
+const dots=hit?lastOutModRes._d:(navRail?Array.from(qa(navRail,S_NT)):[]),pd=hit?lastOutModRes._p:dots.map(parseTurnDotMeta);
+let total=hit?lastOutModRes.totalTurns:0,actTurn=0;
+for(let i=0;i<dots.length;i++){
+if(!hit&&pd[i].total>total)total=pd[i].total;
+if(!actTurn&&pd[i].turn>0&&isTurnDotActive(dots[i]))actTurn=pd[i].turn;
+}
+if(!total)total=steps.length;
+const exact=hit?lastOutModRes._e:(steps.length>0&&pd.length===steps.length&&pd.every((d)=>d.turn>0));
+let actIdx=steps.length-1;
+if(exact&&actTurn>0){const di=pd.findIndex((d)=>d.turn===actTurn);if(di>=0)actIdx=di;}
+else if(steps.length>0){
+const vr=findScrollViewport(conv)?.getBoundingClientRect?.(),midY=vr&&vr.height>0?vr.top+vr.height*0.35:240,bus=getDomBus();
+for(let i=0;i<steps.length;i++){
+if(bus?.isSkipped?.(steps[i]))continue;
+const r=steps[i].getBoundingClientRect?.();
+if(r){if(r.top<=midY)actIdx=i;else break;}
+}
+}
+if(hit){for(let i=0;i<lastOutModRes.items.length;i++)lastOutModRes.items[i].active=i===actIdx;return lastOutModRes;}
+let start=Math.max(1,total-steps.length+1);
+if(!exact&&actTurn>0&&actIdx>=0&&steps.length>0)start=Math.max(1,Math.min(start,actTurn-actIdx));
+const items=steps.map((el,i)=>({el,turnNum:exact?pd[i].turn:start+i,text:extractPromptSnippet(el),active:i===actIdx}));
+lastOutModRail=navRail;lastOutModCid=lastCascadeId;lastOutModCnt=steps.length;lastOutModAt=now;
+return(lastOutModRes={totalTurns:Math.max(total,items.length),chapters,items,_d:dots,_p:pd,_e:exact});
+}
 
-    function cancelOpenOutlineRaf() { openOutlineRaf = cAF(openOutlineRaf); pendingOpenRail = null; }
-    function scheduleOpenNavOutline(rail) {
-      if (isDead() || !doc) return;
-      cancelHideOutlineTimer();
-      if (typeof win?.requestAnimationFrame !== 'function') { openNavOutline(rail); return; }
-      pendingOpenRail = rail;
-      if (!openOutlineRaf) openOutlineRaf = win.requestAnimationFrame(() => { const r = pendingOpenRail; openOutlineRaf = 0; pendingOpenRail = null; if (!isDead()) openNavOutline(r); });
-    }
-    const cancelHideOutlineTimer = () => { hideOutlineTimer = cTO(hideOutlineTimer); };
-    function scheduleHideOutline() { cancelOpenOutlineRaf(); cancelHideOutlineTimer(); hideOutlineTimer = setTimeout(() => { hideOutlineTimer = 0; closeNavOutline(); }, OUTLINE_HIDE_DELAY_MS); }
+function cancelOpenOutlineRaf(){openOutlineRaf=cAF(openOutlineRaf);pendingOpenRail=null;}
+function scheduleOpenNavOutline(rail){
+if(isDead()||!doc)return;
+cancelHideOutlineTimer();
+if(typeof win?.requestAnimationFrame!=='function'){openNavOutline(rail);return;}
+pendingOpenRail=rail;
+if(!openOutlineRaf)openOutlineRaf=win.requestAnimationFrame(()=>{const r=pendingOpenRail;openOutlineRaf=0;pendingOpenRail=null;if(!isDead())openNavOutline(r);});
+}
+const cancelHideOutlineTimer=()=>{hideOutlineTimer=cTO(hideOutlineTimer);};
+function scheduleHideOutline(){cancelOpenOutlineRaf();cancelHideOutlineTimer();hideOutlineTimer=setTimeout(()=>{hideOutlineTimer=0;closeNavOutline();},OUTLINE_HIDE_DELAY_MS);}
 
-    function ensureOutlinePopover(hostParent) {
-      if (outlinePopover && outlinePopover.parentElement === hostParent) return outlinePopover;
-      if (outlinePopover) outlinePopover.remove();
-      if (!doc || !hostParent) return null;
-      const ui = getStrings(), title = mk('span', 'ag-cs-nav-outline-title'), foldBtn = mkBtn('ag-cs-nav-fold-steps-btn', ui.foldSteps);
-      foldBtn.addEventListener('click', (ev) => {
-        stopEv(ev);
-        foldBtn.textContent = getStrings().foldedFeedback(foldHistoricalSteps());
-        foldFeedbackTimer = cTO(foldFeedbackTimer);
-        foldFeedbackTimer = setTimeout(() => { foldFeedbackTimer = 0; if (!isDead() && outlineFoldBtn) outlineFoldBtn.textContent = getStrings().foldSteps; }, 1200);
-      });
+function ensureOutlinePopover(hostParent){
+if(outlinePopover&&outlinePopover.parentElement===hostParent)return outlinePopover;
+if(outlinePopover)outlinePopover.remove();
+if(!doc||!hostParent)return null;
+const ui=getStrings(),title=mk('span','ag-cs-nav-outline-title'),foldBtn=mkBtn('ag-cs-nav-fold-steps-btn',ui.foldSteps);
+foldBtn.addEventListener('click',(ev)=>{
+stopEv(ev);
+foldBtn.textContent=getStrings().foldedFeedback(foldHistoricalSteps());
+foldFeedbackTimer=cTO(foldFeedbackTimer);
+foldFeedbackTimer=setTimeout(()=>{foldFeedbackTimer=0;if(!isDead()&&outlineFoldBtn)outlineFoldBtn.textContent=getStrings().foldSteps;},1200);
+});
 const search=mk('input','ag-cs-nav-outline-search');
 search.type='search';search.placeholder=ui.searchPlaceholder;sa(search,'aria-label',ui.searchPlaceholder);
 search.addEventListener('input',()=>{outlineFilterText=String(search.value||'').trim().toLowerCase();renderOutlineListOnly();});
@@ -868,338 +868,348 @@ else if(k==='Home'||k==='End'){ev.preventDefault();bs[k==='Home'?0:bs.length-1]?
 });
 const pop=markOwn(mk('div','ag-cs-nav-outline-popover',null,mk('div','ag-cs-nav-outline-head',null,title,foldBtn),mk('div','ag-cs-nav-outline-search-wrap',null,search),list));
 sa(pop,'role','region');sa(pop,'aria-label',ui.outlineBtn||'Outline');pop.hidden=true;
-      pop.addEventListener('pointerenter', cancelHideOutlineTimer);
-      pop.addEventListener('pointerleave', () => { if (doc.activeElement !== search) scheduleHideOutline(); });
-      hostParent.appendChild(pop);
-      outlinePopover = pop; outlineTitleEl = title; outlineFoldBtn = foldBtn; outlineSearchInput = search; outlineListEl = list;
-      lastOutlineStructSig = ''; lastOutlineActiveIdx = -1; activeOutlineBtn = null; outlineItemBtnByIdx.clear();
-      return pop;
-    }
-    function readCurrentCascadeId(convOverride = null) {
-      const cv = convOverride || cl(activeNavRail, S_CV) || findPrimaryConvView();
-      return String(ga(cv, 'data-cascade-id') || ga(cl(cv, '[data-cascade-id]'), 'data-cascade-id') || ga(qs(cv, '[data-cascade-id]'), 'data-cascade-id') || ga(qs(doc, '[data-cascade-id]'), 'data-cascade-id') || '').trim();
-    }
-    function syncCascadeChange(closeIfOpen = true) {
-      const nextCid = readCurrentCascadeId();
-      if (nextCid === lastCascadeId) return false;
-      const hadPrev = Boolean(lastCascadeId); lastCascadeId = nextCid;
-      if (!hadPrev && !nextCid) return false;
-      lastOutlineStructSig = ''; lastOutlineActiveIdx = -1; activeOutlineBtn = null; outlineItemBtnByIdx.clear(); outlineFilterText = ''; lastOutModRes = null;
-      if (outlineSearchInput?.value) outlineSearchInput.value = '';
-      if (closeIfOpen && outlineOpen) closeNavOutline();
-      return true;
-    }
-    function renderOutlineListOnly(forceRebuild = false, preModel = null) {
-      if (!outlineListEl || !doc) return;
-      const cascadeChanged = syncCascadeChange(false), ui = getStrings(), model = preModel || collectOutlineModel(activeNavRail), q = outlineFilterText;
-      const sp = [lastCascadeId, lastSyncedLang, model.totalTurns, q, model.chapters.length, model.items.length];
-      for (let i = 0; i < model.chapters.length; i++) sp.push(model.chapters[i].label);
-      let activeIdx = -1;
-      for (let i = 0; i < model.items.length; i++) { const it = model.items[i]; if (it.active) activeIdx = i; sp.push(`${it.turnNum}:${it.text}`); }
-      const nextStructSig = sp.join('\x1f');
-      if (!forceRebuild && !cascadeChanged && nextStructSig === lastOutlineStructSig && outlineListEl.firstChild) {
-        for (let i = 0; i < model.items.length; i++) { const btn = outlineItemBtnByIdx.get(i); if (btn) btn.__agTurnEl = model.items[i].el; }
-        if (activeIdx !== lastOutlineActiveIdx) {
-          const nextBtn = activeIdx >= 0 ? outlineItemBtnByIdx.get(activeIdx) || null : null;
-          mut(() => { if (activeOutlineBtn && activeOutlineBtn !== nextBtn) ra(activeOutlineBtn, 'data-active'); if (nextBtn) setA(nextBtn, 'data-active', '1'); });
-          activeOutlineBtn = nextBtn; lastOutlineActiveIdx = activeIdx;
-        }
-        return;
-      }
-      lastOutlineStructSig = nextStructSig; lastOutlineActiveIdx = activeIdx; activeOutlineBtn = null; outlineItemBtnByIdx.clear();
-      mut(() => {
-        if (outlineTitleEl) outlineTitleEl.textContent = ui.outlineTitle(model.totalTurns);
-        while (outlineListEl.firstChild) outlineListEl.removeChild(outlineListEl.firstChild);
-        let renderedCount = 0;
-        for (let i = 0; i < model.chapters.length; i++) {
-          const ch = model.chapters[i];
-          if (q && !ch.label.toLowerCase().includes(q)) continue;
-          const row = mkBtn('ag-cs-nav-outline-chapter', null, mk('span', 'ag-cs-nav-outline-badge', ui.chapterBadge), mk('span', 'ag-cs-nav-outline-text', ch.label));
-          row.addEventListener('click', (ev) => { stopEv(ev); try { ch.btn.click?.(); } catch {} });
-          outlineListEl.appendChild(row); renderedCount++;
-        }
-        for (let i = 0; i < model.items.length; i++) {
-          const it = model.items[i], numStr = `#${it.turnNum}`;
-          if (q && !it.text.toLowerCase().includes(q) && !numStr.includes(q)) continue;
-          const row = mkBtn('ag-cs-nav-outline-item', null, mk('span', 'ag-cs-nav-outline-num', numStr), mk('span', 'ag-cs-nav-outline-text', it.text));
-          sa(row, 'data-turn-num', it.turnNum); row.__agTurnEl = it.el;
-          if (it.active) { sa(row, 'data-active', '1'); activeOutlineBtn = row; }
-          outlineItemBtnByIdx.set(i, row);
-          row.addEventListener('click', (ev) => {
-            stopEv(ev);
-            const targetEl = row.__agTurnEl || it.el;
-            scrollElementToTopInViewport(targetEl); pulseSonarOnElement(targetEl); stats.jumpCount++;
-          });
-          outlineListEl.appendChild(row); renderedCount++;
-        }
-        if (!renderedCount) outlineListEl.appendChild(mk('div', 'ag-cs-nav-outline-empty', ui.emptyMatch));
-      });
-    }
-    function renderOutlinePopover() {
-      const navRail = activeNavRail || qs(doc, '[data-testid="conversation-navigator"]');
-      if (!navRail) return null;
-      activeNavRail = navRail;
-      const hp = cl(navRail, S_CV) || navRail.parentElement || doc?.body;
-      if (!hp) return null;
-      const preModel = collectOutlineModel(navRail);
-      let pop = null;
-      mut(() => {
-        pop = ensureOutlinePopover(hp);
-        if (!pop) return;
-        const ui = getStrings();
-        if (outlineSearchInput) { outlineSearchInput.placeholder = ui.searchPlaceholder; sa(outlineSearchInput, 'aria-label', ui.searchPlaceholder); }
-        sa(pop, 'aria-label', ui.outlineBtn || 'Outline');
-        if (outlineFoldBtn && !foldFeedbackTimer) outlineFoldBtn.textContent = ui.foldSteps;
-      });
-      if (!pop) return null;
-      renderOutlineListOnly(false, preModel);
-      return pop;
-    }
-    function openNavOutline(railOverride = null) {
-      cancelOpenOutlineRaf();
-      if (isDead() || !doc || isHostGroupCardVisible()) return false;
-      cancelHideOutlineTimer();
-      const navRail = railOverride || qs(doc, '[data-testid="conversation-navigator"]');
-      if (!navRail) return false;
-      activeNavRail = navRail;
-      const pop = renderOutlinePopover();
-      if (!pop) return false;
-      outlineOpen = true;
-      mut(() => {
-        pop.hidden = false; sa(pop, 'data-open', '1');
-        const tb = qs(navRail, S_TRIG); if (tb) sa(tb, 'aria-expanded', 'true');
-      });
-      return true;
-    }
-    function closeNavOutline() {
-      cancelOpenOutlineRaf(); cancelHideOutlineTimer(); outlineOpen = false;
-      if (!outlinePopover) return;
-      mut(() => {
-        ra(outlinePopover, 'data-open'); outlinePopover.hidden = true;
-        const tb = qs(activeNavRail, S_TRIG); if (tb) sa(tb, 'aria-expanded', 'false');
-      });
-    }
-    const hasBaseAttr = (el) => Boolean(el && (ha(el, 'data-base-ui-tooltip-trigger') || ha(el, 'data-trigger-disabled') || ha(el, 'data-turn-index')));
-    function syncNavRails() {
-      if (isDead() || !doc?.querySelectorAll) return;
-      pruneUnsubs(navRailUnsubscribers, false, boundNavRails);
-      const rails = qa(doc, '[data-testid="conversation-navigator"]'), PO = { passive: true };
-      for (let i = 0; i < rails.length; i++) {
-        const rail = rails[i];
-        if (boundNavRails.has(rail) || typeof rail.addEventListener !== 'function') continue;
-        boundNavRails.add(rail);
-        let trigBtn = qs(rail, S_TRIG) || null;
-        if (!trigBtn && doc.createElement && rail.appendChild) {
-          trigBtn = markOwn(mkBtn('ag-cs-nav-outline-trigger', '☰'), false);
-          sa(trigBtn, 'aria-label', getStrings().outlineBtn || 'Outline');
-          sa(trigBtn, 'aria-haspopup', 'true');
-          sa(trigBtn, 'aria-expanded', 'false');
-          trigBtn.addEventListener('pointerenter', () => scheduleOpenNavOutline(rail), PO);
-          trigBtn.addEventListener('click', (ev) => { ev?.stopPropagation?.(); outlineOpen ? closeNavOutline() : openNavOutline(rail); });
-          mut(() => rail.appendChild(trigBtn));
-        }
-        let lHT = null, lHAt = 0, lHTy = '', bEl = null, bAt = -1, bCnt = -1, bHit = false;
-        const hKind = new WeakMap();
-        const kindOf = (t) => {
-          if (!t || typeof t !== 'object') return 0;
-          let k = hKind.get(t);
-          if (k === undefined) { k = cl(t, S_TRIG) ? 1 : cl(t, S_NG) ? 2 : cl(t, S_NT) ? 3 : 0; hKind.set(t, k); }
-          return k;
-        };
-        const hasBaseUi = (now, tgt, k) => {
-          if (k === 3 && hasBaseAttr(tgt)) { bEl = tgt; bAt = now; bCnt = rail.children?.length ?? -1; return (bHit = true); }
-          const cnt = rail.children?.length ?? -1;
-          if (bAt >= 0 && cnt === bCnt && now - bAt < 250) {
-            if (!bHit) return false;
-            if (bEl && bEl.isConnected !== false && hasBaseAttr(bEl)) return true;
-          }
-          bAt = now; bCnt = cnt;
-          bEl = qs(rail, `${S_NT}[data-base-ui-tooltip-trigger],${S_NT}[data-trigger-disabled],${S_NT}[data-turn-index]`);
-          return (bHit = Boolean(bEl));
-        };
-        const onPointerHover = (ev) => {
-          const tgt = ev?.target || null, evT = ev?.type || '', now = getNow();
-          if (tgt && tgt === lHT && ((evT === 'pointerover' && lHTy === 'pointerenter' && now - lHAt < 60) || (evT === lHTy && now - lHAt < 24))) return;
-          const k = kindOf(tgt), onTrig = k === 1, onGrp = k === 2;
-          lHT = tgt; lHAt = now; lHTy = evT;
-          if (!onTrig && (onGrp || hasBaseUi(now, tgt, k))) {
-            if (outlineOpen && doc.activeElement !== outlineSearchInput) { if (onGrp || k === 3) closeNavOutline(); else scheduleHideOutline(); }
-            return;
-          }
-          if (outlineOpen && activeNavRail === rail && outlinePopover && outlinePopover.isConnected !== false) { cancelHideOutlineTimer(); return; }
-          if (!isHostGroupCardVisible()) scheduleOpenNavOutline(rail);
-        };
-        const onLeave = () => { lHT = null; lHTy = ''; scheduleHideOutline(); };
-        rail.addEventListener('pointerenter', onPointerHover, PO);
-        rail.addEventListener('pointerover', onPointerHover, PO);
-        rail.addEventListener('pointerleave', onLeave, PO);
-        navRailUnsubscribers.push({
-          el: rail,
-          unsub: () => { try { rail.removeEventListener('pointerenter', onPointerHover, PO); rail.removeEventListener('pointerover', onPointerHover, PO); rail.removeEventListener('pointerleave', onLeave, PO); trigBtn?.remove?.(); } catch {} },
-        });
-      }
-      if (outlineOpen && outlinePopover && outlinePopover.isConnected !== false) {
-        if (isHostGroupCardVisible() && doc.activeElement !== outlineSearchInput) closeNavOutline();
-        else { const now = getNow(); if (!checkConvRunning() || now - lastOutlineStreamSyncAt >= 200) { lastOutlineStreamSyncAt = now; renderOutlineListOnly(); } }
-      }
-    }
+pop.addEventListener('pointerenter',cancelHideOutlineTimer);
+pop.addEventListener('pointerleave',()=>{if(doc.activeElement!==search)scheduleHideOutline();});
+hostParent.appendChild(pop);
+outlinePopover=pop;outlineTitleEl=title;outlineFoldBtn=foldBtn;outlineSearchInput=search;outlineListEl=list;
+lastOutlineStructSig='';lastOutlineActiveIdx=-1;activeOutlineBtn=null;outlineItemBtnByIdx.clear();
+return pop;
+}
+function readCurrentCascadeId(convOverride=null){
+const cv=convOverride||cl(activeNavRail,S_CV)||findPrimaryConvView();
+return String(ga(cv,'data-cascade-id')||ga(cl(cv,'[data-cascade-id]'),'data-cascade-id')||ga(qs(cv,'[data-cascade-id]'),'data-cascade-id')||ga(qs(doc,'[data-cascade-id]'),'data-cascade-id')||'').trim();
+}
+function syncCascadeChange(closeIfOpen=true){
+const nextCid=readCurrentCascadeId();
+if(nextCid===lastCascadeId)return false;
+const hadPrev=Boolean(lastCascadeId);lastCascadeId=nextCid;
+if(!hadPrev&&!nextCid)return false;
+lastOutlineStructSig='';lastOutlineActiveIdx=-1;activeOutlineBtn=null;outlineItemBtnByIdx.clear();outlineFilterText='';lastOutModRes=null;
+if(outlineSearchInput?.value)outlineSearchInput.value='';
+if(closeIfOpen&&outlineOpen)closeNavOutline();
+return true;
+}
+function renderOutlineListOnly(forceRebuild=false,preModel=null){
+if(!outlineListEl||!doc)return;
+const cascadeChanged=syncCascadeChange(false),ui=getStrings(),model=preModel||collectOutlineModel(activeNavRail),q=outlineFilterText;
+const sp=[lastCascadeId,lastSyncedLang,model.totalTurns,q,model.chapters.length,model.items.length];
+for(let i=0;i<model.chapters.length;i++)sp.push(model.chapters[i].label);
+let activeIdx=-1;
+for(let i=0;i<model.items.length;i++){const it=model.items[i];if(it.active)activeIdx=i;sp.push(`${it.turnNum}:${it.text}`);}
+const nextStructSig=sp.join('\x1f');
+if(!forceRebuild&&!cascadeChanged&&nextStructSig===lastOutlineStructSig&&outlineListEl.firstChild){
+for(let i=0;i<model.items.length;i++){const btn=outlineItemBtnByIdx.get(i);if(btn)btn.__agTurnEl=model.items[i].el;}
+if(activeIdx!==lastOutlineActiveIdx){
+const nextBtn=activeIdx>=0?outlineItemBtnByIdx.get(activeIdx)||null:null;
+mut(()=>{if(activeOutlineBtn&&activeOutlineBtn!==nextBtn)ra(activeOutlineBtn,'data-active');if(nextBtn)setA(nextBtn,'data-active','1');});
+activeOutlineBtn=nextBtn;lastOutlineActiveIdx=activeIdx;
+}
+return;
+}
+lastOutlineStructSig=nextStructSig;lastOutlineActiveIdx=activeIdx;activeOutlineBtn=null;outlineItemBtnByIdx.clear();
+mut(()=>{
+if(outlineTitleEl)outlineTitleEl.textContent=ui.outlineTitle(model.totalTurns);
+while(outlineListEl.firstChild)outlineListEl.removeChild(outlineListEl.firstChild);
+let renderedCount=0;
+for(let i=0;i<model.chapters.length;i++){
+const ch=model.chapters[i];
+if(q&&!ch.label.toLowerCase().includes(q))continue;
+const row=mkBtn('ag-cs-nav-outline-chapter',null,mk('span','ag-cs-nav-outline-badge',ui.chapterBadge),mk('span','ag-cs-nav-outline-text',ch.label));
+row.addEventListener('click',(ev)=>{stopEv(ev);try{ch.btn.click?.();}catch{}});
+outlineListEl.appendChild(row);renderedCount++;
+}
+for(let i=0;i<model.items.length;i++){
+const it=model.items[i],numStr=`#${it.turnNum}`;
+if(q&&!it.text.toLowerCase().includes(q)&&!numStr.includes(q))continue;
+const row=mkBtn('ag-cs-nav-outline-item',null,mk('span','ag-cs-nav-outline-num',numStr),mk('span','ag-cs-nav-outline-text',it.text));
+sa(row,'data-turn-num',it.turnNum);row.__agTurnEl=it.el;
+if(it.active){sa(row,'data-active','1');activeOutlineBtn=row;}
+outlineItemBtnByIdx.set(i,row);
+row.addEventListener('click',(ev)=>{
+stopEv(ev);
+const targetEl=row.__agTurnEl||it.el;
+scrollElementToTopInViewport(targetEl);pulseSonarOnElement(targetEl);stats.jumpCount++;
+});
+outlineListEl.appendChild(row);renderedCount++;
+}
+if(!renderedCount)outlineListEl.appendChild(mk('div','ag-cs-nav-outline-empty',ui.emptyMatch));
+});
+}
+function renderOutlinePopover(){
+const navRail=activeNavRail||qs(doc,'[data-testid="conversation-navigator"]');
+if(!navRail)return null;
+activeNavRail=navRail;
+const hp=cl(navRail,S_CV)||navRail.parentElement||doc?.body;
+if(!hp)return null;
+const preModel=collectOutlineModel(navRail);
+let pop=null;
+mut(()=>{
+pop=ensureOutlinePopover(hp);
+if(!pop)return;
+const ui=getStrings();
+if(outlineSearchInput){outlineSearchInput.placeholder=ui.searchPlaceholder;sa(outlineSearchInput,'aria-label',ui.searchPlaceholder);}
+sa(pop,'aria-label',ui.outlineBtn||'Outline');
+if(outlineFoldBtn&&!foldFeedbackTimer)outlineFoldBtn.textContent=ui.foldSteps;
+});
+if(!pop)return null;
+renderOutlineListOnly(false,preModel);
+return pop;
+}
+function openNavOutline(railOverride=null){
+cancelOpenOutlineRaf();
+if(isDead()||!doc||isHostGroupCardVisible())return false;
+cancelHideOutlineTimer();
+const navRail=railOverride||qs(doc,'[data-testid="conversation-navigator"]');
+if(!navRail)return false;
+activeNavRail=navRail;
+const pop=renderOutlinePopover();
+if(!pop)return false;
+outlineOpen=true;
+mut(()=>{
+pop.hidden=false;sa(pop,'data-open','1');
+const tb=qs(navRail,S_TRIG);if(tb)sa(tb,'aria-expanded','true');
+});
+return true;
+}
+function closeNavOutline(){
+cancelOpenOutlineRaf();cancelHideOutlineTimer();outlineOpen=false;
+if(!outlinePopover)return;
+mut(()=>{
+ra(outlinePopover,'data-open');outlinePopover.hidden=true;
+const tb=qs(activeNavRail,S_TRIG);if(tb)sa(tb,'aria-expanded','false');
+});
+}
+const hasBaseAttr=(el)=>Boolean(el&&(ha(el,'data-base-ui-tooltip-trigger')||ha(el,'data-trigger-disabled')||ha(el,'data-turn-index')));
+function syncNavRails(){
+if(isDead()||!doc?.querySelectorAll)return;
+pruneUnsubs(navRailUnsubscribers,false,boundNavRails);
+const rails=qa(doc,'[data-testid="conversation-navigator"]'),PO={passive:true};
+for(let i=0;i<rails.length;i++){
+const rail=rails[i];
+if(boundNavRails.has(rail)||typeof rail.addEventListener!=='function')continue;
+boundNavRails.add(rail);
+let trigBtn=qs(rail,S_TRIG)||null;
+if(!trigBtn&&doc.createElement&&rail.appendChild){
+trigBtn=markOwn(mkBtn('ag-cs-nav-outline-trigger','☰'),false);
+sa(trigBtn,'aria-label',getStrings().outlineBtn||'Outline');
+sa(trigBtn,'aria-haspopup','true');
+sa(trigBtn,'aria-expanded','false');
+trigBtn.addEventListener('pointerenter',()=>scheduleOpenNavOutline(rail),PO);
+trigBtn.addEventListener('click',(ev)=>{ev?.stopPropagation?.();outlineOpen?closeNavOutline():openNavOutline(rail);});
+mut(()=>rail.appendChild(trigBtn));
+}
+let lHT=null,lHAt=0,lHTy='',bEl=null,bAt=-1,bCnt=-1,bHit=false;
+const hKind=new WeakMap();
+const kindOf=(t)=>{
+if(!t||typeof t!=='object')return 0;
+let k=hKind.get(t);
+if(k===undefined){k=cl(t,S_TRIG)?1:cl(t,S_NG)?2:cl(t,S_NT)?3:0;hKind.set(t,k);}
+return k;
+};
+const hasBaseUi=(now,tgt,k)=>{
+if(k===3&&hasBaseAttr(tgt)){bEl=tgt;bAt=now;bCnt=rail.children?.length??-1;return(bHit=true);}
+const cnt=rail.children?.length??-1;
+if(bAt>=0&&cnt===bCnt&&now-bAt<250){
+if(!bHit)return false;
+if(bEl&&bEl.isConnected!==false&&hasBaseAttr(bEl))return true;
+}
+bAt=now;bCnt=cnt;
+bEl=qs(rail,`${S_NT}[data-base-ui-tooltip-trigger],${S_NT}[data-trigger-disabled],${S_NT}[data-turn-index]`);
+return(bHit=Boolean(bEl));
+};
+const onPointerHover=(ev)=>{
+const tgt=ev?.target||null,evT=ev?.type||'',now=getNow();
+if(tgt&&tgt===lHT&&((evT==='pointerover'&&lHTy==='pointerenter'&&now-lHAt<60)||(evT===lHTy&&now-lHAt<24)))return;
+const k=kindOf(tgt),onTrig=k===1,onGrp=k===2;
+lHT=tgt;lHAt=now;lHTy=evT;
+if(!onTrig&&(onGrp||hasBaseUi(now,tgt,k))){
+if(outlineOpen&&doc.activeElement!==outlineSearchInput){if(onGrp||k===3)closeNavOutline();else scheduleHideOutline();}
+return;
+}
+if(outlineOpen&&activeNavRail===rail&&outlinePopover&&outlinePopover.isConnected!==false){cancelHideOutlineTimer();return;}
+if(!isHostGroupCardVisible())scheduleOpenNavOutline(rail);
+};
+const onLeave=()=>{lHT=null;lHTy='';scheduleHideOutline();};
+rail.addEventListener('pointerenter',onPointerHover,PO);
+rail.addEventListener('pointerover',onPointerHover,PO);
+rail.addEventListener('pointerleave',onLeave,PO);
+navRailUnsubscribers.push({
+el:rail,
+unsub:()=>{try{rail.removeEventListener('pointerenter',onPointerHover,PO);rail.removeEventListener('pointerover',onPointerHover,PO);rail.removeEventListener('pointerleave',onLeave,PO);trigBtn?.remove?.();}catch{}},
+});
+}
+if(outlineOpen&&outlinePopover&&outlinePopover.isConnected!==false){
+if(isHostGroupCardVisible()&&doc.activeElement!==outlineSearchInput)closeNavOutline();
+else{const now=getNow();if(!checkConvRunning()||now-lastOutlineStreamSyncAt>=200){lastOutlineStreamSyncAt=now;renderOutlineListOnly();}}
+}
+}
 
-let cachedFiberKey = '';
-function readReactFiber(el) {
-if (!el || typeof el !== 'object') return null;
-if (cachedFiberKey && el[cachedFiberKey]) return el[cachedFiberKey];
-const ks = Object.keys(el);
-for (let i = 0; i < ks.length; i++) { const k = ks[i]; if (k.startsWith('__reactFiber$') || k.startsWith('__reactInternalInstance$')) { cachedFiberKey = k; return el[k]; } }
+let cachedFiberKey='';
+function readReactFiber(el){
+if(!el||typeof el!=='object')return null;
+if(cachedFiberKey&&el[cachedFiberKey])return el[cachedFiberKey];
+const ks=Object.keys(el);
+for(let i=0;i<ks.length;i++){const k=ks[i];if(k.startsWith('__reactFiber$')||k.startsWith('__reactInternalInstance$')){cachedFiberKey=k;return el[k];}}
 return null;
 }
-function isPermOptionSelected(optEl) {
-if (!optEl) return false;
-if (ga(optEl, 'aria-checked') === 'true' || ga(optEl, 'aria-selected') === 'true' || ga(optEl, 'data-selected') === 'true') return true;
-try { for (let d = 0, f = readReactFiber(optEl); d < 8 && f; d++, f = f.return) if (f.memoizedProps && typeof f.memoizedProps.selected === 'boolean') return f.memoizedProps.selected; } catch {}
+function isPermOptionSelected(optEl){
+if(!optEl)return false;
+if(ga(optEl,'aria-checked')==='true'||ga(optEl,'aria-selected')==='true'||ga(optEl,'data-selected')==='true')return true;
+try{for(let d=0,f=readReactFiber(optEl);d<8&&f;d++,f=f.return)if(f.memoizedProps&&typeof f.memoizedProps.selected==='boolean')return f.memoizedProps.selected;}catch{}
 return false;
 }
-function syncPermissionsMenuState() {
-  if (isDead() || !doc?.querySelectorAll) return;
-  const menus = qa(doc, '[data-testid="permissions-menu"]');
-  if (!menus.length) return;
-  mut(() => {
-    for (const menu of menus) {
-      for (const o of qa(menu, '[data-testid^="permissions-preset-option-"]')) togA(o, 'data-ag-perm-selected', isPermOptionSelected(o));
-      const prev = qs(menu, '[data-testid="permissions-sandbox-hint"]')?.previousElementSibling;
-      if (prev && (ga(prev, 'role') === 'separator' || !ha(prev, 'data-testid'))) setA(prev, 'data-ag-perm-sandbox-sep', '1');
-    }
-  });
+function syncPermissionsMenuState(){
+if(isDead()||!doc?.querySelectorAll)return;
+const menus=qa(doc,'[data-testid="permissions-menu"]');
+if(!menus.length)return;
+mut(()=>{
+for(const menu of menus){
+for(const o of qa(menu,'[data-testid^="permissions-preset-option-"]'))togA(o,'data-ag-perm-selected',isPermOptionSelected(o));
+const prev=qs(menu,'[data-testid="permissions-sandbox-hint"]')?.previousElementSibling;
+if(prev&&(ga(prev,'role')==='separator'||!ha(prev,'data-testid')))setA(prev,'data-ag-perm-sandbox-sep','1');
 }
-function hasActiveFiberSubagents(secEl) {
-  if (!secEl) return false;
-  try {
-    const btn = qs(secEl, 'button') || secEl;
-    for (let d = 0, f = readReactFiber(btn); d < 9 && f; d++, f = f.return)
-      for (let s = 0, st = f.memoizedState; s < 8 && st; s++, st = st.next) { const v = st.memoizedState; if (v && typeof v === 'object' && Array.isArray(v.activeRootIds) && v.activeRootIds.length > 0) return true; }
-  } catch {}
-  return false;
+});
 }
-const activeOvRun = new Set();
-const isOvVis = (el) => !!(el && el.isConnected !== false && !el.hidden && ga(el, 'aria-hidden') !== 'true' && ga(el, 'data-state') !== 'closed' && !ha(el, 'data-ending-style') && el.style?.display !== 'none' && el.style?.visibility !== 'hidden' && !/(?:^|\s)(?:hidden|invisible|opacity-0|pointer-events-none)(?:\s|$)/.test(el.className || ''));
-const AMB_SEL = '[data-testid="subagent-node"],[data-testid="running-row"],[data-testid="background-task-row"],[data-testid="step-plan"],[data-testid="overview-panel"],[data-ag-cs-overview-shell="1"]';
-function syncSubagentRunningAmbient(force = false, scanScopes = null) {
-  if (isDead() || !doc?.querySelectorAll) return;
-  const now = getNow();
-  if (!force && now - lastAmbientSyncAt < 120) {
-    if (!ambientThrottleTimer) {
-      ambientThrottleTimer = setTimeout(() => { nonDiffAnimTimers.delete(ambientThrottleTimer); ambientThrottleTimer = 0; syncSubagentRunningAmbient(true); }, Math.max(16, 120 - (now - lastAmbientSyncAt)));
-      nonDiffAnimTimers.add(ambientThrottleTimer);
-    }
-    return;
-  }
-  ambientThrottleTimer = clrT(ambientThrottleTimer);
-  lastAmbientSyncAt = now;
-  const SP = '[data-testid="status-loading-spinner"], [data-testid="status-task-running"]', scoped = !force && scanScopes?.length > 0;
-  const matched = scoped ? collectScoped(scanScopes, AMB_SEL) : qa(doc, AMB_SEL);
-  if (!matched.length && !activeOvRun.size) return;
-  const rows = [], sps = [], ovPanels = [], ovShells = [];
-  for (const el of matched) {
-    const tid = ga(el, 'data-testid');
-    if (tid === 'subagent-node' || tid === 'running-row' || tid === 'background-task-row') rows.push(el);
-    else if (tid === 'step-plan') sps.push(el);
-    else if (tid === 'overview-panel') ovPanels.push(el);
-    if (ga(el, 'data-ag-cs-overview-shell') === '1') ovShells.push(el);
-  }
-  let anyInRun = null;
-  const getAnyInRun = () => {
-    if (anyInRun !== null) return anyInRun;
-    anyInRun = false;
-    for (const rp of qa(doc, '[data-testid="running-items-panel"].grid-rows-\\[1fr\\]')) if (qs(rp, SP)) { anyInRun = true; break; }
-    return anyInRun;
-  };
-  mut(() => {
-    for (const r of rows) togA(r, 'data-ag-sub-running', qs(r, SP));
-    for (const sp of sps) togA(sp, 'data-ag-sp-running', qs(sp, '[data-testid="step-plan-item"][data-status="in_progress"] [data-testid="status-loading-spinner"]'));
-    const liveOv = new Set();
-    for (const ovPanel of ovPanels) {
-      const ovShell = cl(ovPanel, '[data-ag-cs-overview-shell="1"]') || ovPanel.parentElement || null;
-      const vis = isOvVis(ovPanel) && (!ovShell || isOvVis(ovShell));
-      const ovCv = vis ? cl(ovPanel, S_CV) : null;
-      const localRun = vis && (ovCv ? Boolean(qs(qs(ovCv, '[data-testid="running-items-panel"].grid-rows-\\[1fr\\]'), SP)) : getAnyInRun());
-      let ovRun = vis && (localRun || Boolean(qs(ovPanel, SP)));
-      for (const sec of qa(ovPanel, '.p-1')) {
-        const hb = qs(sec, 'button');
-        if (!hb) continue;
-        const secRun = vis && (Boolean(qs(sec, SP)) || hasActiveFiberSubagents(sec));
-        togA(hb, 'data-ag-sub-sec-running', secRun);
-        if (secRun) ovRun = true;
-      }
-      if (ovShell) {
-        togA(ovShell, 'data-ag-overview-running', ovRun);
-        if (ovRun) { liveOv.add(ovShell); activeOvRun.add(ovShell); } else activeOvRun.delete(ovShell);
-      }
-    }
-    for (const sh of ovShells) if (!liveOv.has(sh)) { clrA(sh, 'data-ag-overview-running'); activeOvRun.delete(sh); }
-    for (const sh of [...activeOvRun]) {
-      if (!liveOv.has(sh) && (!scoped || !isOvVis(sh) || !isOvVis(qs(sh, '[data-testid="overview-panel"]')))) {
-        clrA(sh, 'data-ag-overview-running'); activeOvRun.delete(sh);
-      }
-    }
-  });
+function hasActiveFiberSubagents(secEl){
+if(!secEl)return false;
+try{
+const btn=qs(secEl,'button')||secEl;
+for(let d=0,f=readReactFiber(btn);d<9&&f;d++,f=f.return)
+for(let s=0,st=f.memoizedState;s<8&&st;s++,st=st.next){const v=st.memoizedState;if(v&&typeof v==='object'&&Array.isArray(v.activeRootIds)&&v.activeRootIds.length>0)return true;}
+}catch{}
+return false;
 }
-function cancelScrollGlide() {
-if (scrollGlideRaf && win?.cancelAnimationFrame) { try { win.cancelAnimationFrame(scrollGlideRaf); } catch {} }
-scrollGlideRaf = 0;
-if (typeof scrollGlideCleanup === 'function') { try { scrollGlideCleanup(); } catch {} scrollGlideCleanup = null; }
+const activeOvRun=new Set();
+const isOvVis=(el)=>!!(el&&el.isConnected!==false&&!el.hidden&&ga(el,'aria-hidden')!=='true'&&ga(el,'data-state')!=='closed'&&!ha(el,'data-ending-style')&&el.style?.display!=='none'&&el.style?.visibility!=='hidden'&&!/(?:^|\s)(?:hidden|invisible|opacity-0|pointer-events-none)(?:\s|$)/.test(el.className||''));
+const AMB_SEL='[data-testid="subagent-node"],[data-testid="running-row"],[data-testid="background-task-row"],[data-testid="step-plan"],[data-testid="overview-panel"],[data-ag-cs-overview-shell="1"]';
+function syncSubagentRunningAmbient(force=false,scanScopes=null){
+if(isDead()||!doc?.querySelectorAll)return;
+const now=getNow();
+if(!force&&now-lastAmbientSyncAt<120){
+if(!ambientThrottleTimer){
+ambientThrottleTimer=setTimeout(()=>{nonDiffAnimTimers.delete(ambientThrottleTimer);ambientThrottleTimer=0;syncSubagentRunningAmbient(true);},Math.max(16,120-(now-lastAmbientSyncAt)));
+nonDiffAnimTimers.add(ambientThrottleTimer);
 }
-const isReducedMotionNow = () => {
-if ((getConfig() || {}).motionLevel === 'off' || ga(doc?.documentElement, 'data-ag-cs-motion') === 'off') return true;
-if (typeof win?.__agPrismReducedMotion === 'function') return Boolean(win.__agPrismReducedMotion(doc, win));
-if (ga(doc?.documentElement, 'data-ag-cs-ignore-rm') === '1') return false;
+return;
+}
+ambientThrottleTimer=clrT(ambientThrottleTimer);
+lastAmbientSyncAt=now;
+const SP='[data-testid="status-loading-spinner"], [data-testid="status-task-running"]',scoped=!force&&scanScopes?.length>0;
+const matched=scoped?collectScoped(scanScopes,AMB_SEL):qa(doc,AMB_SEL);
+if(!matched.length&&!activeOvRun.size)return;
+const rows=[],sps=[],ovPanels=[],ovShells=[];
+for(const el of matched){
+const tid=ga(el,'data-testid');
+if(tid==='subagent-node'||tid==='running-row'||tid==='background-task-row')rows.push(el);
+else if(tid==='step-plan')sps.push(el);
+else if(tid==='overview-panel')ovPanels.push(el);
+if(ga(el,'data-ag-cs-overview-shell')==='1')ovShells.push(el);
+}
+let anyInRun=null;
+const getAnyInRun=()=>{
+if(anyInRun!==null)return anyInRun;
+anyInRun=false;
+for(const rp of qa(doc,'[data-testid="running-items-panel"].grid-rows-\\[1fr\\]'))if(qs(rp,SP)){anyInRun=true;break;}
+return anyInRun;
+};
+mut(()=>{
+for(const r of rows)togA(r,'data-ag-sub-running',qs(r,SP));
+for(const sp of sps)togA(sp,'data-ag-sp-running',qs(sp,'[data-testid="step-plan-item"][data-status="in_progress"] [data-testid="status-loading-spinner"]'));
+const liveOv=new Set();
+for(const ovPanel of ovPanels){
+const ovShell=cl(ovPanel,'[data-ag-cs-overview-shell="1"]')||ovPanel.parentElement||null;
+const vis=isOvVis(ovPanel)&&(!ovShell||isOvVis(ovShell));
+const ovCv=vis?cl(ovPanel,S_CV):null;
+const localRun=vis&&(ovCv?Boolean(qs(qs(ovCv,'[data-testid="running-items-panel"].grid-rows-\\[1fr\\]'),SP)):getAnyInRun());
+let ovRun=vis&&(localRun||Boolean(qs(ovPanel,SP)));
+for(const sec of qa(ovPanel,'.p-1')){
+const hb=qs(sec,'button');
+if(!hb)continue;
+const secRun=vis&&(Boolean(qs(sec,SP))||hasActiveFiberSubagents(sec));
+togA(hb,'data-ag-sub-sec-running',secRun);
+if(secRun)ovRun=true;
+}
+if(ovShell){
+togA(ovShell,'data-ag-overview-running',ovRun);
+if(ovRun){liveOv.add(ovShell);activeOvRun.add(ovShell);}else activeOvRun.delete(ovShell);
+}
+}
+for(const sh of ovShells)if(!liveOv.has(sh)){clrA(sh,'data-ag-overview-running');activeOvRun.delete(sh);}
+for(const sh of[...activeOvRun]){
+if(!liveOv.has(sh)&&(!scoped||!isOvVis(sh)||!isOvVis(qs(sh,'[data-testid="overview-panel"]')))){
+clrA(sh,'data-ag-overview-running');activeOvRun.delete(sh);
+}
+}
+});
+}
+function cancelScrollGlide(){
+if(scrollGlideRaf&&win?.cancelAnimationFrame){try{win.cancelAnimationFrame(scrollGlideRaf);}catch{}}
+scrollGlideRaf=0;
+if(typeof scrollGlideCleanup==='function'){try{scrollGlideCleanup();}catch{}scrollGlideCleanup=null;}
+}
+const isReducedMotionNow=()=>{
+if((getConfig()||{}).motionLevel==='off'||ga(doc?.documentElement,'data-ag-cs-motion')==='off')return true;
+if(typeof win?.__agPrismReducedMotion==='function')return Boolean(win.__agPrismReducedMotion(doc,win));
+if(ga(doc?.documentElement,'data-ag-cs-ignore-rm')==='1')return false;
 return Boolean(win?.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches);
 };
-function findLocalScrollViewport(btnEl) {
-for (let cur = btnEl?.parentElement; cur && cur !== doc.body && cur !== doc.documentElement; cur = cur.parentElement) {
-if (isM(cur, S_PANE_STOP)) break;
-if (isM(cur, S_VP) || ga(cur, 'data-testid') === 'autoscroll-viewport') return cur;
-for (const cand of qa(cur, S_VP)) {
-let crossed = false;
-for (let p = cand.parentElement; p && p !== cur; p = p.parentElement) { if (isM(p, S_PANE_STOP) || (!isM(cur, S_SUB_SC) && isM(p, S_SUB_SC))) { crossed = true; break; } }
-if (!crossed) return cand;
+function findLocalScrollViewport(btnEl){
+for(let cur=btnEl?.parentElement;cur&&cur!==doc.body&&cur!==doc.documentElement;cur=cur.parentElement){
+if(isM(cur,S_PANE_STOP))break;
+if(isM(cur,S_VP)||ga(cur,'data-testid')==='autoscroll-viewport')return cur;
+for(const cand of qa(cur,S_VP)){
+let crossed=false;
+for(let p=cand.parentElement;p&&p!==cur;p=p.parentElement){if(isM(p,S_PANE_STOP)||(!isM(cur,S_SUB_SC)&&isM(p,S_SUB_SC))){crossed=true;break;}}
+if(!crossed)return cand;
 }
-if (ha(cur, 'data-autoscroll-overlay-host') || isM(cur, S_PANE_SCOPE)) break;
+if(ha(cur,'data-autoscroll-overlay-host')||isM(cur,S_PANE_SCOPE))break;
 }
 return null;
 }
-function runFastScrollToBottom(btnEl) {
-if (isDead() || !doc || !win) return false;
-const cfg = getConfig() || {};
-if (cfg.scrollBottomMotion === 'instant' || isReducedMotionNow()) return false;
-const vp = findLocalScrollViewport(btnEl);
-if (!vp) return false;
-const maxS = Math.max(0, (vp.scrollHeight || 0) - (vp.clientHeight || 0)), start = vp.scrollTop || 0, dist = maxS - start;
-if (dist <= 24 || !win.requestAnimationFrame) { vp.scrollTop = maxS; return true; }
+const TOP_BTN_RE=/(?:scroll\s*to\s*top|back\s*to\s*top|len\s*dau|l\u00ean\s*\u0111\u1ea7u)/i;
+function isScrollTopBtn(el){
+if(!el)return false;
+const cls=typeof el.className==='string'?el.className:String(ga(el,'class')||'');
+if(el.classList?.contains?.('bottom-4')||/\bbottom-\d+\b/.test(cls))return false;
+if(el.classList?.contains?.('top-4')||/\btop-\d+\b/.test(cls))return true;
+if(TOP_BTN_RE.test(`${ga(el, 'aria-label') || ''} ${ga(el, 'title') || ''} ${ga(el, 'data-testid') || ''}`)||(el.style?.top&&!el.style?.bottom))return true;
+const pd=ga(qs(el,'path'),'d')||'';
+return Boolean(pd&&pd.includes('L480-780')&&!pd.includes('L480-180'));
+}
+function runFastScrollToBottom(btnEl){
+if(isDead()||!doc||!win||isScrollTopBtn(btnEl))return false;
+const cfg=getConfig()||{};
+if(cfg.scrollBottomMotion==='instant'||isReducedMotionNow())return false;
+const vp=findLocalScrollViewport(btnEl);
+if(!vp)return false;
+const maxS=Math.max(0,(vp.scrollHeight||0)-(vp.clientHeight||0)),start=vp.scrollTop||0,dist=maxS-start;
+if(dist<=24||!win.requestAnimationFrame){vp.scrollTop=maxS;return true;}
 cancelScrollGlide();
-const dur = Math.max(340, Math.min(540, Math.round(250 + Math.sqrt(dist) * 6.5)));
-const nowFn = typeof win.performance?.now === 'function' ? () => win.performance.now() : getNow;
-const t0 = nowFn();
-sa(btnEl, 'data-ag-scrolling', '1');
-const stop = () => cancelScrollGlide();
-for (const ev of ['wheel', 'pointerdown', 'touchstart']) vp.addEventListener?.(ev, stop, { passive: true, once: true });
-win.addEventListener?.('keydown', stop, { passive: true, once: true });
-scrollGlideCleanup = () => {
-ra(btnEl, 'data-ag-scrolling');
-for (const ev of ['wheel', 'pointerdown', 'touchstart']) vp.removeEventListener?.(ev, stop);
-win.removeEventListener?.('keydown', stop);
+const dur=Math.max(340,Math.min(540,Math.round(250+Math.sqrt(dist)*6.5)));
+const nowFn=typeof win.performance?.now==='function'?()=>win.performance.now():getNow;
+const t0=nowFn();
+sa(btnEl,'data-ag-scrolling','1');
+const stop=()=>cancelScrollGlide();
+for(const ev of['wheel','pointerdown','touchstart'])vp.addEventListener?.(ev,stop,{passive:true,once:true});
+win.addEventListener?.('keydown',stop,{passive:true,once:true});
+scrollGlideCleanup=()=>{
+ra(btnEl,'data-ag-scrolling');
+for(const ev of['wheel','pointerdown','touchstart'])vp.removeEventListener?.(ev,stop);
+win.removeEventListener?.('keydown',stop);
 };
 stats.scrollGlideCount++;
-const step = () => {
-if (isDead()) return cancelScrollGlide();
-const t = Math.min(1, (nowFn() - t0) / dur),
-tgt = Math.max(0, (vp.scrollHeight || 0) - (vp.clientHeight || 0));
-vp.scrollTop = t < 1 ? start + (tgt - start) * (1 - Math.pow(1 - t, 3.6)) : tgt;
-if (t < 1) scrollGlideRaf = win.requestAnimationFrame(step);
+const step=()=>{
+if(isDead())return cancelScrollGlide();
+const t=Math.min(1,(nowFn()-t0)/dur),
+tgt=Math.max(0,(vp.scrollHeight||0)-(vp.clientHeight||0));
+vp.scrollTop=t<1?start+(tgt-start)*(1-Math.pow(1-t,3.6)):tgt;
+if(t<1)scrollGlideRaf=win.requestAnimationFrame(step);
 else cancelScrollGlide();
 };
-      scrollGlideRaf = win.requestAnimationFrame(step);
-      return true;
-    }
-    /* @host-compat host-selectors.cjs#autoscrollViewport (heal runaway AutoScroll min-height void) */
+scrollGlideRaf=win.requestAnimationFrame(step);
+return true;
+}
+/* @host-compat host-selectors.cjs#autoscrollViewport (heal runaway AutoScroll min-height void) */
 function measureScrollFloorHeal(vp,innerHHint=-1){
 if(isDead()||!vp||vp.isConnected===false)return null;
 const q=vp.firstElementChild?.firstElementChild,inner=q?.firstElementChild;
@@ -1233,324 +1243,473 @@ watch(inner,vp,true);watch(q,vp,false);
 }
 if(toHeal.length){mut(()=>{for(const q of toHeal)q.style.minHeight='';});stats.healedScrollFloors+=toHeal.length;}
 }
-    function syncSidebarOverflowTools() {
-if (isDead() || !doc) return;
-const nav = qs(doc, '[data-testid="sidebar-navigation-items"]');
-if (!nav) return;
-const items = Array.from(nav.children || []).filter((ch) => isElementLike(ch) && !ch.classList?.contains('ag-cs-sb-more-wrap'));
-const cfg = getConfig() || {}, on = cfg.sidebarRestyle !== false && cfg.sidebarNavFold === 'on', ov = on ? items.slice(1) : [];
-const AH = 'data-ag-sb-more-hidden', AI = 'data-ag-sb-more-item';
-if (!on || !ov.length) {
-const old = qs(nav, '.ag-cs-sb-more-wrap');
-if (old || items.some((x) => ha(x, AH) || ha(x, AI))) mut(() => { for (const x of items) { if (ha(x, AH)) ra(x, AH); if (ha(x, AI)) ra(x, AI); } old?.remove(); });
-sidebarMoreBtn = null; if (!on) sidebarMoreExpanded = false; return;
+// #267 Streaming scroll-steal guard & per-conversation LRU reading position (0 Ch27 coupling)
+const SG_CSS_ID='ag-prism-scroll-guard-css',SG_LOCK_PX=96,SG_UNLOCK_PX=48,SG_SW_MS=450,SG_LRU_MAX=48;
+const SG_CSS='@keyframes ag-af-dot-pulse{0%,100%{opacity:.78;transform:scale(1);}50%{opacity:1;transform:scale(1.18);}}html[data-ag-cs-style] .ag-af-new-out-dot{position:absolute;top:-2px;right:-2px;width:6px;height:6px;border-radius:999px;background:var(--ag-prism-accent);box-shadow:0 0 0 1.5px var(--ag-prism-bg-popover);pointer-events:none;will-change:opacity,transform;animation:ag-af-dot-pulse 1.8s ease-in-out infinite;}html[data-ag-cs-style][data-ag-cs-motion="off"] .ag-af-new-out-dot{animation:none !important;}';
+const sgLru=new Map(),sgUnsubs=[];
+let sgVp=null,sgCid='',sgLocked=false,sgLockedTop=0,sgLastTop=0,sgLastH=0,sgLastDist=0,sgPendH=0,sgPendTs=0;
+let sgDownTs=0,sgUpTs=-1e12,sgPtrTs=0,sgSwitchAt=-1e12,sgHasSample=false,sgRestoring=false,sgNewOut=false,sgRaf=0,sgDot=null,sgStyle=null;
+const sgDist=(v)=>Math.max(0,(Number(v?.scrollHeight)||0)-(Number(v?.scrollTop)||0)-(Number(v?.clientHeight)||0));
+function sgLruSet(cid,top){if(!cid)return;if(sgLru.has(cid))sgLru.delete(cid);sgLru.set(cid,{scrollTop:top,locked:true,ts:getNow()});while(sgLru.size>SG_LRU_MAX)sgLru.delete(sgLru.keys().next().value);}
+function sgResolveCid(){
+const cv=qs(doc,S_CV),aid=ga(cv,'data-cascade-id')||ga(cv,'data-conversation-id');
+if(aid)return String(aid);
+const p=String(win?.location?.pathname||''),m=p.match(/\/(?:conversations?|chat|c)\/([^/?#]+)/i);
+if(m?.[1])return m[1];
+const q=String(win?.location?.search||''),qm=q.match(/[?&](?:cascadeId|conversationId)=([^&]+)/i);
+return qm?.[1]||'__default__';
 }
-mut(() => {
-for (let i = 0; i < items.length; i++) {
-const x = items[i];
-if (i === 0) { if (ha(x, AH)) ra(x, AH); if (ha(x, AI)) ra(x, AI); }
-else if (sidebarMoreExpanded) { if (ha(x, AH)) ra(x, AH); setA(x, AI, '1'); }
-else { setA(x, AH, '1'); if (ha(x, AI)) ra(x, AI); }
+function sgIsStreaming(){
+if(typeof extIsConvRunning==='function')try{if(extIsConvRunning())return true;}catch{}
+return Boolean(qs(doc,'[data-testid="status-loading-spinner"],[data-ag-turn-running="1"],'+S_RUN_BTN));
 }
-      let wrap = qs(nav, '.ag-cs-sb-more-wrap');
-      if (!wrap) {
-        const btn = mk('button', 'ag-cs-sb-more-btn', null, mk('span', 'ag-cs-sb-more-lead', null, mkSvgIcon('moreDots', 14), mk('span', 'ag-cs-sb-more-lbl')), mk('span', 'ag-cs-sb-more-chev', null, mkSvgIcon('chevDown', 13)));
-        btn.type = 'button'; sa(btn, 'data-testid', 'ag-sidebar-more-toggle');
-        btn.addEventListener('click', (e) => { stopEv(e); sidebarMoreExpanded = !sidebarMoreExpanded; syncSidebarOverflowTools(); });
-        wrap = markOwn(mk('div', 'ag-cs-sb-more-wrap', null, btn)); nav.appendChild(wrap);
-        sidebarMoreBtn = btn;
-      } else sidebarMoreBtn = qs(wrap, '.ag-cs-sb-more-btn');
-if (sidebarMoreBtn) {
-setA(sidebarMoreBtn, 'aria-expanded', sidebarMoreExpanded ? 'true' : 'false');
-const lbl = qs(sidebarMoreBtn, '.ag-cs-sb-more-lbl');
-if (lbl) { const txt = sidebarMoreExpanded ? getUiText('sidebarLessLabel', 'Less') : `${getUiText('sidebarMoreLabel', 'More')} (${ov.length})`; if (lbl.textContent !== txt) lbl.textContent = txt; }
+function sgFindBottomBtn(){
+const list=qa(doc,'.agy-scroll-bottom,[data-testid="scroll-to-bottom-button"]');let fb=null;
+for(let i=0;i<list.length;i++){
+const el=list[i];if(!el||isScrollTopBtn(el))continue;
+if(cl(el,S_SUB_SC+',[data-side-panel-body]')&&!cl(sgVp,S_SUB_SC+',[data-side-panel-body]'))continue;
+const cls=typeof el.className==='string'?el.className:String(ga(el,'class')||'');
+if(el.classList?.contains?.('bottom-4')||/\bbottom-\d+\b/.test(cls)||ga(el,'data-testid')==='scroll-to-bottom-button')return el;
+fb=el;
+}
+return fb;
+}
+function sgEnsureStyle(){
+if(isDead()||!doc?.createElement)return;
+let st=typeof doc.getElementById==='function'?doc.getElementById(SG_CSS_ID):null;
+if(!st){st=markOwn(doc.createElement('style'));st.id=SG_CSS_ID;st.textContent=SG_CSS;(doc.head||doc.documentElement||doc.body)?.appendChild?.(st);}
+else if(st.textContent!==SG_CSS)st.textContent=SG_CSS;
+sgStyle=st;
+}
+function sgUpdateDot(){
+if(isDead()||!doc)return;
+const show=Boolean(sgLocked&&sgNewOut&&sgVp),btn=show?sgFindBottomBtn():null;
+if(!show||!btn){try{sgDot?.remove?.();}catch{}qa(doc,'.ag-af-new-out-dot').forEach((n)=>{try{n.remove();}catch{}});sgDot=null;return;}
+sgEnsureStyle();
+qa(doc,'.ag-af-new-out-dot').forEach((n)=>{if(n!==sgDot||n.parentNode!==btn)try{n.remove();}catch{}});
+if(!sgDot||sgDot.isConnected===false||sgDot.parentNode!==btn){
+try{sgDot?.remove?.();}catch{}
+sgDot=markOwn(doc.createElement('span'));sgDot.className='ag-af-new-out-dot';sa(sgDot,'aria-hidden','true');
+if(btn.style&&(!btn.style.position||btn.style.position==='static')){try{if(win?.getComputedStyle?.(btn)?.position==='static')btn.style.position='relative';}catch{}}
+btn.appendChild(sgDot);
+}
+sa(sgDot,'title',normEnhLang(getLang())==='vi'?'Có kết quả mới':'New output');
+}
+function sgUnbind(){while(sgUnsubs.length)try{sgUnsubs.pop()();}catch{}sgVp=null;}
+function sgPrependShift(sh,top,dist){
+const rawDH=sh-sgLastH,pendDH=(getNow()-sgPendTs<800)?sgPendH:0,dH=rawDH>8?rawDH:pendDH,dTop=top-sgLockedTop;
+if(dH>8&&dTop>0&&Math.abs(dTop-dH)<=Math.max(120,dH*0.2)&&dist>SG_UNLOCK_PX&&sgLastDist>SG_UNLOCK_PX){
+sgLockedTop=top;sgLastTop=top;sgLastH=sh;sgLastDist=dist;sgPendH=0;sgNewOut=false;sgLruSet(sgCid,top);sgUpdateDot();return true;
+}
+return false;
+}
+function onSgWheel(ev){
+if(isDead()||!sgVp)return;
+const dy=Number(ev?.deltaY)||0,t=getNow();
+if(dy>0)sgDownTs=t;
+else if(dy<0){
+sgUpTs=t;const top=Number(sgVp.scrollTop)||0,dist=sgDist(sgVp);
+if(dist>SG_LOCK_PX&&!(top===0&&(!sgHasSample||(t-sgSwitchAt)<SG_SW_MS))){
+sgLocked=true;sgLockedTop=top;sgLastTop=top;sgLastH=Number(sgVp.scrollHeight)||0;sgLastDist=dist;sgHasSample=true;
+if(top>0)sgLruSet(sgCid,top);else sgLru.delete(sgCid);
+}
+}
+}
+function onSgPtrDown(){if(isDead())return;sgPtrTs=getNow();if(sgVp&&!sgLocked){sgLastTop=Number(sgVp.scrollTop)||0;sgHasSample=true;}}
+function onSgScroll(){
+if(isDead()||!sgVp||sgRestoring)return;
+const t=getNow(),top=Number(sgVp.scrollTop)||0,sh=Number(sgVp.scrollHeight)||0,dist=sgDist(sgVp);
+if(sgCid&&sgResolveCid()!==sgCid){sgSwitchAt=t;sgHasSample=false;sgLastTop=top;sgLastH=sh;sgLastDist=dist;return;}
+const userDrive=(t-sgDownTs<400)||(t-sgPtrTs<1500)||scrollGlideRaf>0;
+if(sgLocked){
+if(!userDrive&&top>sgLockedTop+24){
+if(sgPrependShift(sh,top,dist))return;
+sgRestoring=true;try{sgVp.scrollTop=sgLockedTop;}finally{sgRestoring=false;}
+sgLastH=sh;sgLastDist=sgDist(sgVp);stats.blockedScrollSteals++;sgNewOut=true;sgUpdateDot();return;
+}
+if(dist<=SG_UNLOCK_PX){sgLocked=false;sgNewOut=false;sgLastTop=top;sgLastH=sh;sgLastDist=dist;sgPendH=0;sgHasSample=true;sgLru.delete(sgCid);sgUpdateDot();return;}
+sgLockedTop=top;sgLastTop=top;sgLastH=sh;sgLastDist=dist;sgHasSample=true;
+if(top>0)sgLruSet(sgCid,top);else sgLru.delete(sgCid);
+return;
+}
+const inSw=(t-sgSwitchAt)<SG_SW_MS,recUp=(t-sgUpTs)<SG_SW_MS,swZero=top===0&&(!sgHasSample||inSw),allow=recUp||(sgHasSample&&!inSw);
+if(!swZero&&allow&&top<sgLastTop-4&&dist>SG_LOCK_PX){sgLocked=true;sgLockedTop=top;if(top>0)sgLruSet(sgCid,top);}
+sgLastTop=top;sgLastH=sh;sgLastDist=dist;sgHasSample=true;
+}
+function syncScrollStealGuard(){
+if(isDead()||!doc)return;
+const allVp=qa(doc,S_VP);
+let vp=null;for(let i=0;i<allVp.length;i++)if(!cl(allVp[i],S_SUB_SC+',[data-side-panel-body]')){vp=allVp[i];break;}
+if(!vp)vp=allVp[0]||null;
+if(!vp){sgUnbind();sgNewOut=false;sgUpdateDot();return;}
+const cid=sgResolveCid(),sw=cid!==sgCid,top=Number(vp.scrollTop)||0,sh=Number(vp.scrollHeight)||0,dist=sgDist(vp);
+if(sgVp!==vp){
+sgUnbind();sgVp=vp;sgLastTop=top;sgLastH=sh;sgLastDist=dist;sgPendH=0;sgHasSample=false;
+if(typeof vp.addEventListener==='function'){
+vp.addEventListener('scroll',onSgScroll,{passive:true});vp.addEventListener('wheel',onSgWheel,{passive:true});vp.addEventListener('pointerdown',onSgPtrDown,{passive:true});
+sgUnsubs.push(()=>vp.removeEventListener('scroll',onSgScroll),()=>vp.removeEventListener('wheel',onSgWheel),()=>vp.removeEventListener('pointerdown',onSgPtrDown));
+}
+}
+if(sw){
+sgCid=cid;sgSwitchAt=getNow();sgUpTs=-1e12;sgHasSample=false;sgRaf=cAF(sgRaf);
+const saved=sgLru.get(cid);
+if(saved&&saved.locked&&Number(saved.scrollTop)>0){
+const tgt=Number(saved.scrollTop);
+const applySaved=()=>{
+sgRaf=0;if(isDead()||!sgVp||sgCid!==cid)return;
+sgRestoring=true;try{sgVp.scrollTop=tgt;}finally{sgRestoring=false;}
+sgLastTop=Number(sgVp.scrollTop)||0;sgLocked=sgDist(sgVp)>SG_LOCK_PX;sgLockedTop=sgLastTop;
+sgLastH=Number(sgVp.scrollHeight)||0;sgLastDist=sgDist(sgVp);sgPendH=0;sgNewOut=false;sgHasSample=true;
+if(!sgLocked)sgLru.delete(cid);sgUpdateDot();
+};
+if(typeof win?.requestAnimationFrame==='function')sgRaf=win.requestAnimationFrame(applySaved);else applySaved();
+}else{
+if(saved)sgLru.delete(cid);
+sgLocked=false;sgNewOut=false;sgLockedTop=top;sgLastTop=top;sgLastH=sh;sgLastDist=dist;sgPendH=0;sgUpdateDot();
+}
+}else{
+if(sgLocked&&sh>sgLastH+8){
+if(top>sgLockedTop+24&&sgPrependShift(sh,top,dist))return;
+if(!sgIsStreaming()&&dist>SG_UNLOCK_PX){sgPendH=(getNow()-sgPendTs<800?sgPendH:0)+(sh-sgLastH);sgPendTs=getNow();}
+else{sgNewOut=true;sgUpdateDot();}
+}
+if(!sgLocked&&!sgHasSample&&(getNow()-sgSwitchAt)>=SG_SW_MS&&top>0){sgLastTop=top;sgHasSample=true;}
+sgLastH=sh;sgLastDist=dist;
+}
+}
+function syncSidebarOverflowTools(){
+if(isDead()||!doc)return;
+const nav=qs(doc,'[data-testid="sidebar-navigation-items"]');
+if(!nav)return;
+const items=Array.from(nav.children||[]).filter((ch)=>isElementLike(ch)&&!ch.classList?.contains('ag-cs-sb-more-wrap'));
+const cfg=getConfig()||{},on=cfg.sidebarRestyle!==false&&cfg.sidebarNavFold==='on',ov=on?items.slice(1):[];
+const AH='data-ag-sb-more-hidden',AI='data-ag-sb-more-item';
+if(!on||!ov.length){
+const old=qs(nav,'.ag-cs-sb-more-wrap');
+if(old||items.some((x)=>ha(x,AH)||ha(x,AI)))mut(()=>{for(const x of items){if(ha(x,AH))ra(x,AH);if(ha(x,AI))ra(x,AI);}old?.remove();});
+sidebarMoreBtn=null;if(!on)sidebarMoreExpanded=false;return;
+}
+mut(()=>{
+for(let i=0;i<items.length;i++){
+const x=items[i];
+if(i===0){if(ha(x,AH))ra(x,AH);if(ha(x,AI))ra(x,AI);}
+else if(sidebarMoreExpanded){if(ha(x,AH))ra(x,AH);setA(x,AI,'1');}
+else{setA(x,AH,'1');if(ha(x,AI))ra(x,AI);}
+}
+let wrap=qs(nav,'.ag-cs-sb-more-wrap');
+if(!wrap){
+const btn=mk('button','ag-cs-sb-more-btn',null,mk('span','ag-cs-sb-more-lead',null,mkSvgIcon('moreDots',14),mk('span','ag-cs-sb-more-lbl')),mk('span','ag-cs-sb-more-chev',null,mkSvgIcon('chevDown',13)));
+btn.type='button';sa(btn,'data-testid','ag-sidebar-more-toggle');
+btn.addEventListener('click',(e)=>{stopEv(e);sidebarMoreExpanded=!sidebarMoreExpanded;syncSidebarOverflowTools();});
+wrap=markOwn(mk('div','ag-cs-sb-more-wrap',null,btn));nav.appendChild(wrap);
+sidebarMoreBtn=btn;
+}else sidebarMoreBtn=qs(wrap,'.ag-cs-sb-more-btn');
+if(sidebarMoreBtn){
+setA(sidebarMoreBtn,'aria-expanded',sidebarMoreExpanded?'true':'false');
+const lbl=qs(sidebarMoreBtn,'.ag-cs-sb-more-lbl');
+if(lbl){const txt=sidebarMoreExpanded?getUiText('sidebarLessLabel','Less'):`${getUiText('sidebarMoreLabel', 'More')} (${ov.length})`;if(lbl.textContent!==txt)lbl.textContent=txt;}
 }
 });
 }
-function shouldAnimateNonDiff() {
-if (!win?.requestAnimationFrame || !doc?.getElementById) return false;
-if (!doc.getElementById('ag-prism-css') && !doc.getElementById('prism-style')) return false;
-return !isReducedMotionNow();
+function shouldAnimateNonDiff(){
+if(!win?.requestAnimationFrame||!doc?.getElementById)return false;
+if(!doc.getElementById('ag-prism-css')&&!doc.getElementById('prism-style'))return false;
+return!isReducedMotionNow();
 }
-function findQueuedMessageRow(btn, card) {
-let cur = btn?.parentElement;
-for (let d = 0; d < 6 && cur && cur !== card; d++, cur = cur.parentElement) {
-if (qs(cur, '[data-testid="queued-messages-expand-button"]')) return null;
-const tid = ga(cur, 'data-testid') || '';
-if (tagU(cur) === 'LI' || (tid.includes('queued-message') && tid !== 'queued-messages-card')) return cur;
-if (Array.from(cur.children || []).some((k) => isElementLike(k) && k !== btn && !k.contains?.(btn) && tagU(k) !== 'BUTTON')) {
+function findQueuedMessageRow(btn,card){
+let cur=btn?.parentElement;
+for(let d=0;d<6&&cur&&cur!==card;d++,cur=cur.parentElement){
+if(qs(cur,'[data-testid="queued-messages-expand-button"]'))return null;
+const tid=ga(cur,'data-testid')||'';
+if(tagU(cur)==='LI'||(tid.includes('queued-message')&&tid!=='queued-messages-card'))return cur;
+if(Array.from(cur.children||[]).some((k)=>isElementLike(k)&&k!==btn&&!k.contains?.(btn)&&tagU(k)!=='BUTTON')){
 return cur;
 }
 }
-const fb = btn?.parentElement;
-return fb && fb !== card && !qs(fb, '[data-testid="queued-messages-expand-button"]') ? fb : null;
+const fb=btn?.parentElement;
+return fb&&fb!==card&&!qs(fb,'[data-testid="queued-messages-expand-button"]')?fb:null;
 }
-function triggerQueuedRowActionFeedback(btn, card) {
-if (isDead() || !btn || !card || ga(btn, 'data-testid') === 'queued-messages-expand-button') return false;
-      const meta = `${ga(btn, 'data-testid') || ''} ${ga(btn, 'aria-label') || ''} ${ga(btn, 'title') || ''}`;
-if (!/send|delete|remove|trash|gửi|xóa|gỡ/i.test(meta) && /\bedit\b|chỉnh sửa|sửa/i.test(meta)) {
+function triggerQueuedRowActionFeedback(btn,card){
+if(isDead()||!btn||!card||ga(btn,'data-testid')==='queued-messages-expand-button')return false;
+const meta=`${ga(btn, 'data-testid') || ''} ${ga(btn, 'aria-label') || ''} ${ga(btn, 'title') || ''}`;
+if(!/send|delete|remove|trash|gửi|xóa|gỡ/i.test(meta)&&/\bedit\b|chỉnh sửa|sửa/i.test(meta)){
 return false;
 }
-if (isReducedMotionNow()) {
+if(isReducedMotionNow()){
 return false;
 }
-const row = findQueuedMessageRow(btn, card);
-if (!row) return false;
-if (row._agQueuedActTimer) {
+const row=findQueuedMessageRow(btn,card);
+if(!row)return false;
+if(row._agQueuedActTimer){
 clearTimeout(row._agQueuedActTimer);
 nonDiffAnimTimers.delete(row._agQueuedActTimer);
 }
-mut(() => setA(row, 'data-ag-queued-act', '1'));
-const tid = setTimeout(() => {
+mut(()=>setA(row,'data-ag-queued-act','1'));
+const tid=setTimeout(()=>{
 nonDiffAnimTimers.delete(tid);
-row._agQueuedActTimer = 0;
-if (!isDead() && row.isConnected !== false && ha(row, 'data-ag-queued-act')) mut(() => ra(row, 'data-ag-queued-act'));
-}, 220);
-row._agQueuedActTimer = tid;
+row._agQueuedActTimer=0;
+if(!isDead()&&row.isConnected!==false&&ha(row,'data-ag-queued-act'))mut(()=>ra(row,'data-ag-queued-act'));
+},220);
+row._agQueuedActTimer=tid;
 nonDiffAnimTimers.add(tid);
 return true;
 }
-function clearOvSecTimers(secEl) {
-  if (!secEl) return;
-  for (const k of ['_agOvCloseTimer', '_agOvOpenTimer']) secEl[k] = clrT(secEl[k]);
-  if (secEl._agOvOpenRaf) {
-    ovSecAnimRafs.delete(secEl._agOvOpenRaf);
-    secEl._agOvOpenRaf = cAF(secEl._agOvOpenRaf);
-  }
+function clearOvSecTimers(secEl){
+if(!secEl)return;
+for(const k of['_agOvCloseTimer','_agOvOpenTimer'])secEl[k]=clrT(secEl[k]);
+if(secEl._agOvOpenRaf){
+ovSecAnimRafs.delete(secEl._agOvOpenRaf);
+secEl._agOvOpenRaf=cAF(secEl._agOvOpenRaf);
 }
-function setOvSecSiblingsAnim(secEl, btn, mode) {
-let applied = false;
-mut(() => {
-for (const ch of secEl?.children || []) {
-if (!ch || ch === btn) continue;
-if (mode) {
-sa(ch, 'data-ag-ov-sec-anim', mode);
-applied = true;
-} else if (ha(ch, 'data-ag-ov-sec-anim')) {
-ra(ch, 'data-ag-ov-sec-anim');
+}
+function setOvSecSiblingsAnim(secEl,btn,mode){
+let applied=false;
+mut(()=>{
+for(const ch of secEl?.children||[]){
+if(!ch||ch===btn)continue;
+if(mode){
+sa(ch,'data-ag-ov-sec-anim',mode);
+applied=true;
+}else if(ha(ch,'data-ag-ov-sec-anim')){
+ra(ch,'data-ag-ov-sec-anim');
 }
 }
 });
 return applied;
 }
-function scheduleOvSecOpenCleanup(secEl, btn) {
-if (secEl._agOvOpenTimer) {
+function scheduleOvSecOpenCleanup(secEl,btn){
+if(secEl._agOvOpenTimer){
 clearTimeout(secEl._agOvOpenTimer);
 nonDiffAnimTimers.delete(secEl._agOvOpenTimer);
 }
-const tid = setTimeout(() => {
+const tid=setTimeout(()=>{
 nonDiffAnimTimers.delete(tid);
-secEl._agOvOpenTimer = 0;
-if (isDead() || secEl.isConnected === false || ga(secEl, A_OVC) === '1') return;
-mut(() => {
-for (const ch of secEl.children || []) {
-if (ch && ch !== btn && ga(ch, 'data-ag-ov-sec-anim') === 'open') ra(ch, 'data-ag-ov-sec-anim');
+secEl._agOvOpenTimer=0;
+if(isDead()||secEl.isConnected===false||ga(secEl,A_OVC)==='1')return;
+mut(()=>{
+for(const ch of secEl.children||[]){
+if(ch&&ch!==btn&&ga(ch,'data-ag-ov-sec-anim')==='open')ra(ch,'data-ag-ov-sec-anim');
 }
 });
-}, 165);
-secEl._agOvOpenTimer = tid;
+},165);
+secEl._agOvOpenTimer=tid;
 nonDiffAnimTimers.add(tid);
 }
-function handleOverviewSectionClick(ev) {
-const btn = cl(ev.target, 'button');
-if (!btn || ga(btn, 'data-testid') === 'overview-panel-customize-trigger' || ga(btn, 'aria-haspopup') === 'menu') return false;
-const secEl = btn.parentElement;
-if (!secEl?.classList?.contains?.('p-1') || secEl.firstElementChild !== btn || !cl(secEl, '[data-testid="overview-panel"]')) return false;
-if (secEl._agOvBypassClick) {
-secEl._agOvBypassClick = false;
+function handleOverviewSectionClick(ev){
+const btn=cl(ev.target,'button');
+if(!btn||ga(btn,'data-testid')==='overview-panel-customize-trigger'||ga(btn,'aria-haspopup')==='menu')return false;
+const secEl=btn.parentElement;
+if(!secEl?.classList?.contains?.('p-1')||secEl.firstElementChild!==btn||!cl(secEl,'[data-testid="overview-panel"]'))return false;
+if(secEl._agOvBypassClick){
+secEl._agOvBypassClick=false;
 return true;
 }
-if (!shouldAnimateNonDiff()) {
-if (ga(secEl, A_OVC) === '1') {
+if(!shouldAnimateNonDiff()){
+if(ga(secEl,A_OVC)==='1'){
 clearOvSecTimers(secEl);
-mut(() => ra(secEl, A_OVC));
-setOvSecSiblingsAnim(secEl, btn, null);
+mut(()=>ra(secEl,A_OVC));
+setOvSecSiblingsAnim(secEl,btn,null);
 }
 return false;
 }
-if ((secEl.children?.length || 0) > 1) {
+if((secEl.children?.length||0)>1){
 ev.preventDefault?.();
 ev.stopImmediatePropagation?.();
 clearOvSecTimers(secEl);
-if (ga(secEl, A_OVC) === '1') {
-mut(() => ra(secEl, A_OVC));
-if (setOvSecSiblingsAnim(secEl, btn, 'open')) scheduleOvSecOpenCleanup(secEl, btn);
+if(ga(secEl,A_OVC)==='1'){
+mut(()=>ra(secEl,A_OVC));
+if(setOvSecSiblingsAnim(secEl,btn,'open'))scheduleOvSecOpenCleanup(secEl,btn);
 return true;
 }
-mut(() => sa(secEl, A_OVC, '1'));
-setOvSecSiblingsAnim(secEl, btn, 'closing');
-const closeTid = setTimeout(() => {
+mut(()=>sa(secEl,A_OVC,'1'));
+setOvSecSiblingsAnim(secEl,btn,'closing');
+const closeTid=setTimeout(()=>{
 nonDiffAnimTimers.delete(closeTid);
-secEl._agOvCloseTimer = 0;
-if (isDead() || secEl.isConnected === false) return;
-mut(() => {
-if (ha(secEl, A_OVC)) ra(secEl, A_OVC);
+secEl._agOvCloseTimer=0;
+if(isDead()||secEl.isConnected===false)return;
+mut(()=>{
+if(ha(secEl,A_OVC))ra(secEl,A_OVC);
 });
-setOvSecSiblingsAnim(secEl, btn, null); secEl._agOvBypassClick = true;
-try { if (btn.isConnected !== false) btn.click?.(); } finally { secEl._agOvBypassClick = false; }
-}, 130);
-secEl._agOvCloseTimer = closeTid; nonDiffAnimTimers.add(closeTid); return true;
+setOvSecSiblingsAnim(secEl,btn,null);secEl._agOvBypassClick=true;
+try{if(btn.isConnected!==false)btn.click?.();}finally{secEl._agOvBypassClick=false;}
+},130);
+secEl._agOvCloseTimer=closeTid;nonDiffAnimTimers.add(closeTid);return true;
 }
 clearOvSecTimers(secEl);
-const tryOpen = (allowRaf) => {
-if (isDead() || secEl.isConnected === false || ga(secEl, A_OVC) === '1') return;
-if ((secEl.children?.length || 0) > 1) { if (setOvSecSiblingsAnim(secEl, btn, 'open')) scheduleOvSecOpenCleanup(secEl, btn); return; }
-if (allowRaf && typeof win?.requestAnimationFrame === 'function') {
-const rid = win.requestAnimationFrame(() => { ovSecAnimRafs.delete(rid); if (secEl._agOvOpenRaf === rid) secEl._agOvOpenRaf = 0; tryOpen(false); });
-secEl._agOvOpenRaf = rid; ovSecAnimRafs.add(rid);
+const tryOpen=(allowRaf)=>{
+if(isDead()||secEl.isConnected===false||ga(secEl,A_OVC)==='1')return;
+if((secEl.children?.length||0)>1){if(setOvSecSiblingsAnim(secEl,btn,'open'))scheduleOvSecOpenCleanup(secEl,btn);return;}
+if(allowRaf&&typeof win?.requestAnimationFrame==='function'){
+const rid=win.requestAnimationFrame(()=>{ovSecAnimRafs.delete(rid);if(secEl._agOvOpenRaf===rid)secEl._agOvOpenRaf=0;tryOpen(false);});
+secEl._agOvOpenRaf=rid;ovSecAnimRafs.add(rid);
 }
 };
-Promise.resolve().then(() => tryOpen(true)).catch(() => {}); return true;
+Promise.resolve().then(()=>tryOpen(true)).catch(()=>{});return true;
 }
-function schedNonDiffTimer(fn, ms) {
-const tid = setTimeout(() => { nonDiffAnimTimers.delete(tid); if (!isDead()) fn(); }, ms);
-nonDiffAnimTimers.add(tid); return tid;
+function schedNonDiffTimer(fn,ms){
+const tid=setTimeout(()=>{nonDiffAnimTimers.delete(tid);if(!isDead())fn();},ms);
+nonDiffAnimTimers.add(tid);return tid;
 }
-function onDocClickCapture(ev) {
-try {
-const t = ev?.target;
-if (isDead() || !t?.closest) return;
-const clickedCv = cl(t, S_CV);
-if (isFormalConv(clickedCv)) cachedConvView = clickedCv;
-const pt = cl(t, '[data-testid="permissions-selector-trigger"]');
-if (pt) {
-const dd = ga(pt, 'data-disabled');
-if (pt.disabled || ha(pt, 'disabled') || ga(pt, 'aria-disabled') === 'true' || (dd != null && dd !== 'false')) return;
-win?.requestAnimationFrame?.(() => { if (!isDead()) syncPermissionsMenuState(); });
-schedNonDiffTimer(syncPermissionsMenuState, 20); schedNonDiffTimer(syncPermissionsMenuState, 90); return;
+function onDocClickCapture(ev){
+try{
+const t=ev?.target;
+if(isDead()||!t?.closest)return;
+const clickedCv=cl(t,S_CV);
+if(isFormalConv(clickedCv))cachedConvView=clickedCv;
+const pt=cl(t,'[data-testid="permissions-selector-trigger"]');
+if(pt){
+const dd=ga(pt,'data-disabled');
+if(pt.disabled||ha(pt,'disabled')||ga(pt,'aria-disabled')==='true'||(dd!=null&&dd!=='false'))return;
+win?.requestAnimationFrame?.(()=>{if(!isDead())syncPermissionsMenuState();});
+schedNonDiffTimer(syncPermissionsMenuState,20);schedNonDiffTimer(syncPermissionsMenuState,90);return;
 }
-const sb = cl(t, '.agy-scroll-bottom');
-if (sb) { if (runFastScrollToBottom(sb)) stopEv(ev); return; }
-if (handleOverviewSectionClick(ev)) return;
-const qb = cl(t, 'button'), qc = cl(qb, '[data-testid="queued-messages-card"]');
-if (qb && qc) return triggerQueuedRowActionFeedback(qb, qc);
-const dh = cl(t, '[data-ag-cs-settings-dlg="1"] button, [role="dialog"] button, [role="dialog"] [role="tab"]');
-if (dh && !cl(dh, '#ag-cs-settings-sec')) {
-win?.requestAnimationFrame?.(() => { if (!isDead()) syncSettingsDialogChrome(doc, mut, setA); });
-schedNonDiffTimer(() => syncSettingsDialogChrome(doc, mut, setA), 36);
+const sb=cl(t,'.agy-scroll-bottom, [data-testid="scroll-to-bottom-button"]');
+if(sb){
+const inSide=Boolean(cl(sb,S_SUB_SC+',[data-side-panel-body]'))&&!Boolean(cl(sgVp,S_SUB_SC+',[data-side-panel-body]'));
+if(isScrollTopBtn(sb)){if(!inSide)sgUpTs=getNow();return;}
+if(!inSide){sgLocked=false;sgNewOut=false;if(sgCid)sgLru.delete(sgCid);sgUpdateDot();}
+if(isM(sb,'.agy-scroll-bottom')&&runFastScrollToBottom(sb))stopEv(ev);
+return;
 }
-} catch {}
+if(handleOverviewSectionClick(ev))return;
+const qb=cl(t,'button'),qc=cl(qb,'[data-testid="queued-messages-card"]');
+if(qb&&qc)return triggerQueuedRowActionFeedback(qb,qc);
+const dh=cl(t,'[data-ag-cs-settings-dlg="1"] button, [role="dialog"] button, [role="dialog"] [role="tab"]');
+if(dh&&!cl(dh,'#ag-cs-settings-sec')){
+win?.requestAnimationFrame?.(()=>{if(!isDead())syncSettingsDialogChrome(doc,mut,setA);});
+schedNonDiffTimer(()=>syncSettingsDialogChrome(doc,mut,setA),36);
 }
-function onWinKeyDown(ev) {
-try {
-if (isDead() || !ev) return;
-if (ev.key === 'Escape') { if (win?.__agPrismInlineDiff?.closeMenuIfOpen?.()) return; if (outlineOpen) return closeNavOutline(); }
-if (ev.altKey && !ev.ctrlKey && !ev.metaKey && !ev.shiftKey && (ev.key === 'ArrowUp' || ev.key === 'ArrowDown') && !isEditableElement(ev.target)) {
-if (jumpUserTurn(ev.key === 'ArrowUp' ? -1 : 1, ev.target)) ev.preventDefault?.();
+}catch{}
 }
-} catch {}
+function onWinKeyDown(ev){
+try{
+if(isDead()||!ev)return;
+if(ev.key==='Escape'){if(win?.__agPrismInlineDiff?.closeMenuIfOpen?.())return;if(outlineOpen)return closeNavOutline();}
+if(ev.altKey&&!ev.ctrlKey&&!ev.metaKey&&!ev.shiftKey&&(ev.key==='ArrowUp'||ev.key==='ArrowDown')&&!isEditableElement(ev.target)){
+if(jumpUserTurn(ev.key==='ArrowUp'?-1:1,ev.target))ev.preventDefault?.();
 }
-if (win && typeof win.addEventListener === 'function') {
-win.addEventListener('click', onDocClickCapture, true);
-win.addEventListener('keydown', onWinKeyDown);
+}catch{}
+}
+if(win&&typeof win.addEventListener==='function'){
+win.addEventListener('click',onDocClickCapture,true);
+win.addEventListener('keydown',onWinKeyDown);
 }
 // ── Public Lifecycle API ───────────────────────────────────────────────
-function sync(flags = null) {
-if (isDead()) return;
-const hasFlags = Boolean(flags && typeof flags === 'object');
-const isFull =
-!hasFlags ||
-Boolean(flags.f) ||
-(!flags.g && !flags.o && !flags.s && !flags.c && !flags.t && !flags.l && !flags.b && !flags.r);
-const curLang = String(getLang() || '');
-const langChanged = Boolean(lastSyncedLang && curLang !== lastSyncedLang);
-lastSyncedLang = curLang;
-const rawRoots = hasFlags && Array.isArray(flags.dirtyAddedRoots) ? flags.dirtyAddedRoots.filter((n) => n && n.isConnected !== false) : [];
-const activeConv = hasFlags && flags.activeConv && flags.activeConv.isConnected !== false ? flags.activeConv : null;
-const scanScopes = isFull || langChanged ? null : rawRoots.length ? rawRoots : activeConv ? [activeConv] : null;
-if (isFull || flags.c || flags.l || flags.r || flags.s) syncCascadeChange(true);
-try { _hs?.sync?.(); } catch {}
-if (isFull || flags.t || flags.r || flags.l) syncSidecarThemeBridge(false);
-if (isFull || flags.c || flags.l || flags.b || flags.r || flags.t || langChanged) {
-syncCodeBlocks(scanScopes, activeConv);
+function sync(flags=null){
+if(isDead())return;
+const hasFlags=Boolean(flags&&typeof flags==='object');
+const isFull=
+!hasFlags||
+Boolean(flags.f)||
+(!flags.g&&!flags.o&&!flags.s&&!flags.c&&!flags.t&&!flags.l&&!flags.b&&!flags.r);
+const curLang=String(getLang()||'');
+const langChanged=Boolean(lastSyncedLang&&curLang!==lastSyncedLang);
+lastSyncedLang=curLang;
+const rawRoots=hasFlags&&Array.isArray(flags.dirtyAddedRoots)?flags.dirtyAddedRoots.filter((n)=>n&&n.isConnected!==false):[];
+const activeConv=hasFlags&&flags.activeConv&&flags.activeConv.isConnected!==false?flags.activeConv:null;
+const scanScopes=isFull||langChanged?null:rawRoots.length?rawRoots:activeConv?[activeConv]:null;
+if(isFull||flags.c||flags.l||flags.r||flags.s)syncCascadeChange(true);
+try{_hs?.sync?.();}catch{}
+if(isFull||flags.t||flags.r||flags.l)syncSidecarThemeBridge(false);
+if(isFull||flags.c||flags.l||flags.b||flags.r||flags.t||langChanged){
+syncCodeBlocks(scanScopes,activeConv);
 syncNavRails();
 syncAutoScrollFloorGuard();
+syncScrollStealGuard();
 }
-if (isFull || flags.o || flags.c || flags.l || flags.b || flags.r || flags.t || langChanged) syncSubagentRunningAmbient(Boolean(isFull || flags.o), flags?.o ? null : scanScopes);
-if (isFull || flags.s || flags.r || flags.t || langChanged) syncSidebarOverflowTools();
-if (isFull || flags.o || flags.c || flags.b || flags.r) syncPermissionsMenuState();
-if (isFull || flags.g || flags.o || flags.r) syncSettingsDialogChrome(doc, mut, setA);
-if (isFull || flags.c || flags.l || flags.b || flags.r || flags.t || langChanged) {
-try {
-win?.__agPrismInlineDiff?.sync?.(getConfig(), {
-t: tFn,
+if(isFull||flags.o||flags.c||flags.l||flags.b||flags.r||flags.t||langChanged)syncSubagentRunningAmbient(Boolean(isFull||flags.o),flags?.o?null:scanScopes);
+if(isFull||flags.s||flags.r||flags.t||langChanged)syncSidebarOverflowTools();
+if(isFull||flags.o||flags.c||flags.b||flags.r)syncPermissionsMenuState();
+if(isFull||flags.g||flags.o||flags.r)syncSettingsDialogChrome(doc,mut,setA);
+if(isFull||flags.c||flags.l||flags.b||flags.r||flags.t||langChanged){
+try{
+win?.__agPrismInlineDiff?.sync?.(getConfig(),{
+t:tFn,
 getLang,
-runGuardedMut: mut,
-setAttrIfChanged: setA,
-...(scanScopes ? { scope: scanScopes } : {}),
+runGuardedMut:mut,
+setAttrIfChanged:setA,
+...(scanScopes?{scope:scanScopes}:{}),
 });
-} catch {}
+}catch{}
 }
-if (langChanged) {
+if(langChanged){
 refreshCodeFoldLabels();
 refreshOutlineLocaleTexts();
 }
 }
-    function destroy() {
-      if (localDestroyed) return;
-      localDestroyed = true;
-      cancelFoldRaf(); cancelOpenOutlineRaf(); cancelHideOutlineTimer(); cancelScrollGlide();
-      foldFeedbackTimer = cTO(foldFeedbackTimer);
-      ambientThrottleTimer = 0;
-      [sonarTimers, nonDiffAnimTimers].forEach((s) => { s.forEach(clearTimeout); s.clear(); });
-      if (typeof win?.cancelAnimationFrame === 'function') for (const rid of ovSecAnimRafs) try { win.cancelAnimationFrame(rid); } catch {}
-      ovSecAnimRafs.clear();
-      try { win?.__agPrismInlineDiff?.unbindHooks?.(); } catch {}
-      try { _hs?.destroy?.(); _sm?.destroy?.(); } catch {}
-      if (win?.removeEventListener) try { win.removeEventListener('click', onDocClickCapture, true); win.removeEventListener('keydown', onWinKeyDown); } catch {}
-      pruneUnsubs(iframeUnsubscribers, true, boundIframes);
-      pruneUnsubs(floorUnsubs, true, boundFloorEls);
-      iframeSizeCache = new WeakMap();
-      try { iframeRo?.disconnect?.(); } catch {}
-      iframeRo = null;
-      pruneUnsubs(navRailUnsubscribers, true, boundNavRails);
-      lastOutlineStructSig = ''; lastOutlineActiveIdx = -1; activeOutlineBtn = null;
-      outlineItemBtnByIdx.clear(); activeOvRun.clear(); lastOutModRes = lastOutModRail = null;
-      if (doc?.querySelectorAll) {
-        mut(() => {
-          for (const sel of ['.ag-cs-code-fold-btn', '.ag-cs-nav-outline-popover', '.ag-cs-nav-outline-trigger', '.ag-cs-sb-more-wrap', '.ag-cs-prism-nav-btn']) qa(doc, sel).forEach((n) => n.remove());
-          for (const k of 'cs-code-folded|cs-code-sticky|perm-selected|perm-sandbox-sep|sub-running|sub-sec-running|overview-running|sp-running|sb-more-hidden|sb-more-item|scrolling|ov-sec-anim|cs-settings-dlg|cs-settings-nav|cs-nav-active|cs-prism-highlight'.split('|')) {
-            const a = 'data-ag-' + k; qa(doc, `[${a}]`).forEach((el) => ra(el, a));
-          }
-          qa(doc, '[data-ag-queued-act]').forEach((el) => { ra(el, 'data-ag-queued-act'); delete el._agQueuedActTimer; });
-          qa(doc, '[data-ag-ov-sec-closing]').forEach((el) => {
-            ra(el, 'data-ag-ov-sec-closing');
-            for (const k of ['_agOvBypassClick', '_agOvCloseTimer', '_agOvOpenTimer', '_agOvOpenRaf']) delete el[k];
-          });
-        });
-      }
-      outlinePopover = outlineSearchInput = outlineListEl = outlineTitleEl = outlineFoldBtn = sidebarMoreBtn = activeNavRail = cachedConvView = cachedThemeSample = null;
-      sidebarMoreExpanded = outlineOpen = false;
-      lastCascadeId = cachedAttrKey = '';
-    }
-return {
+function destroy(){
+if(localDestroyed)return;
+localDestroyed=true;
+cancelFoldRaf();cancelOpenOutlineRaf();cancelHideOutlineTimer();cancelScrollGlide();
+sgRaf=cAF(sgRaf);sgUnbind();sgLru.clear();
+try{sgDot?.remove?.();}catch{}sgDot=null;
+try{(typeof doc?.getElementById==='function'?doc.getElementById(SG_CSS_ID):sgStyle)?.remove?.();}catch{}sgStyle=null;
+qa(doc,'.ag-af-new-out-dot').forEach((n)=>{try{n.remove();}catch{}});
+foldFeedbackTimer=cTO(foldFeedbackTimer);
+ambientThrottleTimer=0;
+[sonarTimers,nonDiffAnimTimers].forEach((s)=>{s.forEach(clearTimeout);s.clear();});
+if(typeof win?.cancelAnimationFrame==='function')for(const rid of ovSecAnimRafs)try{win.cancelAnimationFrame(rid);}catch{}
+ovSecAnimRafs.clear();
+try{win?.__agPrismInlineDiff?.unbindHooks?.();}catch{}
+try{_hs?.destroy?.();_sm?.destroy?.();}catch{}
+if(win?.removeEventListener)try{win.removeEventListener('click',onDocClickCapture,true);win.removeEventListener('keydown',onWinKeyDown);}catch{}
+pruneUnsubs(iframeUnsubscribers,true,boundIframes);
+pruneUnsubs(floorUnsubs,true,boundFloorEls);
+iframeSizeCache=new WeakMap();
+try{iframeRo?.disconnect?.();}catch{}
+iframeRo=null;
+pruneUnsubs(navRailUnsubscribers,true,boundNavRails);
+lastOutlineStructSig='';lastOutlineActiveIdx=-1;activeOutlineBtn=null;
+outlineItemBtnByIdx.clear();activeOvRun.clear();lastOutModRes=lastOutModRail=null;
+if(doc?.querySelectorAll){
+mut(()=>{
+for(const sel of['.ag-cs-code-fold-btn','.ag-cs-nav-outline-popover','.ag-cs-nav-outline-trigger','.ag-cs-sb-more-wrap','.ag-cs-prism-nav-btn'])qa(doc,sel).forEach((n)=>n.remove());
+for(const k of'cs-code-folded|cs-code-sticky|perm-selected|perm-sandbox-sep|sub-running|sub-sec-running|overview-running|sp-running|sb-more-hidden|sb-more-item|scrolling|ov-sec-anim|cs-settings-dlg|cs-settings-nav|cs-nav-active|cs-prism-highlight'.split('|')){
+const a='data-ag-'+k;qa(doc,`[${a}]`).forEach((el)=>ra(el,a));
+}
+qa(doc,'[data-ag-queued-act]').forEach((el)=>{ra(el,'data-ag-queued-act');delete el._agQueuedActTimer;});
+qa(doc,'[data-ag-ov-sec-closing]').forEach((el)=>{
+ra(el,'data-ag-ov-sec-closing');
+for(const k of['_agOvBypassClick','_agOvCloseTimer','_agOvOpenTimer','_agOvOpenRaf'])delete el[k];
+});
+});
+}
+outlinePopover=outlineSearchInput=outlineListEl=outlineTitleEl=outlineFoldBtn=sidebarMoreBtn=activeNavRail=cachedConvView=cachedThemeSample=null;
+sidebarMoreExpanded=outlineOpen=false;
+lastCascadeId=cachedAttrKey='';
+}
+return{
 sync,
 onThemeChange,
 jumpUserTurn,
 foldHistoricalSteps,
 openNavOutline,
 closeNavOutline,
-toggleInlineDiffPreview: (...a) => win?.__agPrismInlineDiff?.toggleInlineDiffPreview?.(...a) ?? false,
+toggleInlineDiffPreview:(...a)=>win?.__agPrismInlineDiff?.toggleInlineDiffPreview?.(...a)??false,
 runFastScrollToBottom,
 syncSidebarOverflowTools,
-getDebugState: () => ({
+getDebugState:()=>({
 ...stats,
-inlineDiffToggleCount: win?.__agPrismInlineDiff?.getDebugState?.()?.inlineDiffToggleCount ?? 0,
+inlineDiffToggleCount:win?.__agPrismInlineDiff?.getDebugState?.()?.inlineDiffToggleCount??0,
 outlineOpen,
 lastCascadeId,
 sidebarMoreExpanded,
-cachedThemeSig: cachedThemeSample?.sig || null,
+cachedThemeSig:cachedThemeSample?.sig||null,
+scrollGuardLocked:sgLocked,
+scrollGuardHasNewOutput:sgNewOut,
+scrollGuardCid:sgCid,
+scrollGuardLruSize:sgLru.size,
 }),
-      destroy,
-    };
-  }
+destroy,
+};
+}
 
-  const api = {
-    MIN_CODE_FOLD_LINES,
-    SIDECAR_THEME_VARS,
-    syncSettingsDialogChrome,
-    createHostEnhancerController,
-  };
-  if (typeof module === 'object' && module.exports) module.exports = api;
-  G.__agPrismHostEnhancer = api;
-})(typeof globalThis !== 'undefined' ? globalThis : typeof window !== 'undefined' ? window : this);
+const api={
+MIN_CODE_FOLD_LINES,
+SIDECAR_THEME_VARS,
+syncSettingsDialogChrome,
+createHostEnhancerController,
+};
+if(typeof module==='object'&&module.exports)module.exports=api;
+G.__agPrismHostEnhancer=api;
+})(typeof globalThis!=='undefined'?globalThis:typeof window!=='undefined'?window:this);

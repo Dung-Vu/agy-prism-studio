@@ -7,11 +7,17 @@ import path from 'node:path';
 import { isDarwinSystemRootSymlink } from '../../src/utils/fs-atomic.cjs';
 import {
   parseDarwinVmStatAvailableMb,
+  parseDarwinMemoryPressureFreePct,
+  parseDarwinPressureLevel,
   getAvailableOsMemoryMbAsync,
+  probeOsMemoryStatusAsync,
 } from './os-memory-probe.mjs';
 export {
   parseDarwinVmStatAvailableMb,
+  parseDarwinMemoryPressureFreePct,
+  parseDarwinPressureLevel,
   getAvailableOsMemoryMbAsync,
+  probeOsMemoryStatusAsync,
 };
 
 const GUID_RE = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
@@ -395,6 +401,8 @@ export function computeMemoryPressureReport({
   lsMemoryMb = null,
   agyFamilyMb = null,
   osFreeMb = null,
+  osTotalMb = null,
+  osPressureLevel = null,
 } = {}) {
   const hasNum = (v) => v !== null && v !== undefined && v !== '' && Number.isFinite(Number(v));
   const convMb = Number(totalMb) || 0;
@@ -402,14 +410,44 @@ export function computeMemoryPressureReport({
   const lsMb = hasNum(lsMemoryMb) && Number(lsMemoryMb) > 0 ? Number(lsMemoryMb) : null;
   const famMb = hasNum(agyFamilyMb) && Number(agyFamilyMb) > 0 ? Number(agyFamilyMb) : null;
   const freeMb = hasNum(osFreeMb) && Number(osFreeMb) >= 0 ? Number(osFreeMb) : null;
+  const ramMb = hasNum(osTotalMb) && Number(osTotalMb) > 0 ? Number(osTotalMb) : null;
+  const pLevel = osPressureLevel === 1 || osPressureLevel === 2 || osPressureLevel === 4 ? osPressureLevel : null;
 
-  let memoryPressureLevel = 0;
-  if (freeMb !== null && freeMb < 1536) {
-    memoryPressureLevel = 3;
-  } else if (convMb >= 4000 || (famMb !== null && famMb >= 5000) || (freeMb !== null && freeMb < 2560)) {
-    memoryPressureLevel = 2;
-  } else if (convMb >= 2500 || bMb >= 5000 || (freeMb !== null && freeMb < 4096)) {
-    memoryPressureLevel = 1;
+  let osMemTier = 0;
+  let osMemReason = '';
+  if (pLevel === 4) {
+    osMemTier = 3;
+    osMemReason = 'os-free-critical';
+  } else if (pLevel === 2) {
+    osMemTier = 2;
+    osMemReason = 'os-free-warn';
+  } else if (pLevel === 1) {
+    // Kernel reports normal memory pressure; only alert on extreme low-memory fallback.
+    if (freeMb !== null && freeMb < 1024) {
+      osMemTier = 3;
+      osMemReason = 'os-free-critical';
+    }
+  } else if (freeMb !== null) {
+    const critThreshold = ramMb !== null ? Math.min(1536, Math.round(ramMb * 0.12)) : 1536;
+    const warnThreshold = ramMb !== null ? Math.min(2560, Math.round(ramMb * 0.18)) : 2560;
+    const lowThreshold = ramMb !== null ? Math.min(4096, Math.round(ramMb * 0.25)) : 4096;
+    if (freeMb < critThreshold) {
+      osMemTier = 3;
+      osMemReason = 'os-free-critical';
+    } else if (freeMb < warnThreshold) {
+      osMemTier = 2;
+      osMemReason = 'os-free-warn';
+    } else if (freeMb < lowThreshold) {
+      osMemTier = 1;
+      osMemReason = 'os-free-low';
+    }
+  }
+
+  let memoryPressureLevel = osMemTier;
+  if (convMb >= 4000 || (famMb !== null && famMb >= 5000)) {
+    memoryPressureLevel = Math.max(memoryPressureLevel, 2);
+  } else if (convMb >= 2500 || bMb >= 5000) {
+    memoryPressureLevel = Math.max(memoryPressureLevel, 1);
   }
 
   const reasons = [];
@@ -417,9 +455,7 @@ export function computeMemoryPressureReport({
   if (bMb >= 5000) reasons.push('brain-5g');
   if (famMb !== null && famMb >= 5000) reasons.push('agy-family-5g');
   if (lsMb !== null && lsMb >= 4096) reasons.push('ls-memory');
-  if (freeMb !== null && freeMb < 4096) {
-    reasons.push(freeMb < 1536 ? 'os-free-critical' : freeMb < 2560 ? 'os-free-warn' : 'os-free-low');
-  }
+  if (osMemReason) reasons.push(osMemReason);
   return { memoryPressureLevel, pressureReasons: reasons };
 }
 
@@ -453,9 +489,12 @@ export async function collectStorageHealthExtrasAsync({
 
   let osFreeMb = null;
   let osTotalMb = null;
+  let osPressureLevel = null;
   if (_testOverrides?.osMemProbe && typeof _testOverrides.osMemProbe === 'object') {
     const probe = _testOverrides.osMemProbe;
-    osFreeMb = await getAvailableOsMemoryMbAsync(probe);
+    const status = await probeOsMemoryStatusAsync(probe);
+    osFreeMb = status.availableMb;
+    osPressureLevel = status.osPressureLevel;
     const rawTotal = typeof probe.totalmemFn === 'function' ? probe.totalmemFn() : os.totalmem();
     osTotalMb =
       _testOverrides?.osTotalMb != null && Number.isFinite(Number(_testOverrides.osTotalMb))
@@ -467,8 +506,13 @@ export async function collectStorageHealthExtrasAsync({
       _testOverrides?.osTotalMb != null && Number.isFinite(Number(_testOverrides.osTotalMb))
         ? Number(Number(_testOverrides.osTotalMb).toFixed(1))
         : Number((os.totalmem() / 1048576).toFixed(1));
+    if (_testOverrides?.osPressureLevel === 1 || _testOverrides?.osPressureLevel === 2 || _testOverrides?.osPressureLevel === 4) {
+      osPressureLevel = _testOverrides.osPressureLevel;
+    }
   } else if (!_testOverrides?.convDir) {
-    osFreeMb = await getAvailableOsMemoryMbAsync();
+    const status = await probeOsMemoryStatusAsync();
+    osFreeMb = status.availableMb;
+    osPressureLevel = status.osPressureLevel;
     osTotalMb = Number((os.totalmem() / 1048576).toFixed(1));
   }
 
@@ -497,12 +541,15 @@ export async function collectStorageHealthExtrasAsync({
     lsMemoryMb,
     agyFamilyMb,
     osFreeMb,
+    osTotalMb,
+    osPressureLevel,
   });
   return {
     brainMb: Number((brainMb || 0).toFixed(1)),
     brainCount: brainCount || 0,
     osFreeMb,
     osTotalMb,
+    osPressureLevel,
     agyFamilyMb,
     gomemlimitCurrent,
     memoryPressureLevel: pressure.memoryPressureLevel,
@@ -541,6 +588,7 @@ export function buildStorageHealthBase({
     brainCount: extras.brainCount,
     osFreeMb: extras.osFreeMb,
     osTotalMb: extras.osTotalMb,
+    osPressureLevel: extras.osPressureLevel ?? null,
     agyFamilyMb: extras.agyFamilyMb,
     gomemlimitCurrent: extras.gomemlimitCurrent,
     memoryPressureLevel: extras.memoryPressureLevel,

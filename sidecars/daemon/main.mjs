@@ -1,48 +1,12 @@
 #!/usr/bin/env node
-// AGY Prism Studio Daemon Entrypoint (thin facade: enables Node compile-cache BEFORE loading daemon graph)
-import fs from 'node:fs';
-import module from 'node:module';
-import os from 'node:os';
-import path from 'node:path';
+// AGY Prism Studio Daemon Entrypoint (thin facade: enables V8 compile-cache BEFORE loading daemon graph)
 import { fileURLToPath } from 'node:url';
+import { tryEnableEarlyDaemonCompileCache } from '../../src/daemon/compile-cache-guard.mjs';
 
-import {
-  resolveDefaultCompileCacheDir,
-  shouldEnableDaemonCompileCache,
-} from '../../src/daemon/compile-cache-guard.mjs';
-
-const __filename = fileURLToPath(import.meta.url);
-
-function matchesEntryFile(argv1, modFile) {
-  if (!argv1 || !modFile) return false;
-  const norm = (p) => {
-    const abs = path.resolve(p);
-    let real = abs;
-    try { real = fs.realpathSync(abs); } catch {}
-    return process.platform === 'win32' ? real.toLowerCase() : real;
-  };
-  return norm(argv1) === norm(modFile);
-}
-
-// Enable Node compile-cache BEFORE dynamically importing src/daemon/index.mjs & cdp.js so cold boot caches bytecode
-try {
-  if (
-    typeof module.enableCompileCache === 'function' &&
-    shouldEnableDaemonCompileCache({
-      argv: process.argv,
-      execArgv: process.execArgv,
-      env: process.env,
-      isMain: matchesEntryFile(process.argv[1], __filename),
-    })
-  ) {
-    const compileCacheDir =
-      resolveDefaultCompileCacheDir(os.homedir()) ||
-      path.join(os.homedir(), '.gemini', 'antigravity', 'sidecar_data', 'agy-prism-studio', 'compile-cache');
-    module.enableCompileCache(compileCacheDir);
-  }
-} catch {}
+tryEnableEarlyDaemonCompileCache();
 
 const daemonIndex = await import('../../src/daemon/index.mjs');
+const __filename = fileURLToPath(import.meta.url);
 
 const { isMainEntry: isMainEntryBase, runDaemonCli } = daemonIndex;
 
@@ -101,6 +65,8 @@ export const {
   extractSignificantTargetUrl,
   evaluateTargetInfoChange,
 } = daemonIndex;
+
+export { runDaemonCli };
 
 if (isMainEntry(process.argv[1], __filename)) {
   runDaemonCli(process.argv);

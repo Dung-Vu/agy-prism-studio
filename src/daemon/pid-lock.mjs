@@ -125,9 +125,9 @@ export function isPrismDaemonCommandLine(commandLine) {
   if (!cmd) return false;
   if (/--type=/.test(cmd)) return false;
   const hasPrismBrand = /(?:agy-prism-studio|obsidian-prism|antigravity-prism|agy-claude-style)/.test(cmd);
-  const hasDaemonScript = /(?:sidecars\/daemon\/main\.mjs|\/daemon\/main\.mjs|\/watch\.js)\b/.test(cmd);
+  const hasDaemonScript = /(?:sidecars\/daemon\/(?:main|boot)\.mjs|\/daemon\/(?:main|boot)\.mjs|\/watch\.js)\b/.test(cmd);
   if (hasPrismBrand && hasDaemonScript) return true;
-  const hasRelativeMain = /(?:^|[\s"'=])main\.mjs(?:$|[\s"'])/.test(cmd);
+  const hasRelativeMain = /(?:^|[\s"'=])(?:\.\.?\/daemon\/|daemon\/)?(?:main|boot)\.mjs(?:$|[\s"'])/.test(cmd);
   if (
     hasRelativeMain &&
     /(?:^|\s|\/)(?:node|nodejs)(?:\.exe)?(?:\s|"|'|$)|sidecar_sdk\/register_loader\.js\b/.test(cmd)

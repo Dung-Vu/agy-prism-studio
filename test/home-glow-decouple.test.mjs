@@ -132,8 +132,8 @@ test('Issue #149 schema, config.example.json, registry, and legacy config migrat
   const example = JSON.parse(fs.readFileSync(path.join(ROOT, 'config.example.json'), 'utf8'));
   assert.equal(example.homeGlow, true, 'config.example.json must expose homeGlow: true');
 
-  const chSettings = cdp.findChannel('settings');
-  assert.ok(chSettings.configKeys.includes('homeGlow'), 'Ch9 settings channel must watch homeGlow');
+  const chRipple = cdp.findChannel('rippleEngine');
+  assert.ok(chRipple.configKeys.includes('homeGlow'), 'Ch18 rippleEngine channel must watch homeGlow');
 
   // Legacy migration in store.cjs readConfig()
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-prism-homeglow-'));
@@ -392,9 +392,10 @@ test('Issue #149 bilingual (vi + en) i18n copy (0 CJK) and settings-ext-beta4 ho
   }
   assert.equal(titles.size, 2, 'vi and en setHomeGlowTitle must be distinct');
 
-  // Verify settings-panel presets & ui-runtime integration
-  const spSrc = fs.readFileSync(path.join(ROOT, 'settings-panel.js'), 'utf8');
-  assert.ok(spSrc.includes('homeGlow: S_T'), 'settings-panel.js schema must include homeGlow: S_T');
+  // Verify Prism Dock store & appearance tab + ui-runtime integration
+  const dockStoreSrc = fs.readFileSync(path.join(ROOT, 'vendor', 'prism-dock', 'dock-store.js'), 'utf8');
+  const dockAppSrc = fs.readFileSync(path.join(ROOT, 'vendor', 'prism-dock', 'dock-tab-appearance.js'), 'utf8');
+  assert.ok(dockStoreSrc.includes('homeGlow') && dockAppSrc.includes('homeGlow'), 'Prism Dock must include homeGlow default and appearance control');
   const uiSrc = fs.readFileSync(path.join(ROOT, 'ui-runtime.js'), 'utf8');
   assert.ok(uiSrc.includes("'homeGlow'"), 'ui-runtime.js must include homeGlow in BT_KEYS');
   assert.ok(uiSrc.includes('isGlowAllowed:'), 'ui-runtime.js must pass isGlowAllowed to home-ripple-host');

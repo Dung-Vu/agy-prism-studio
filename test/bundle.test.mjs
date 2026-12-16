@@ -442,159 +442,58 @@ test('inject expression mounts cleanly without model-button or telemetry conflic
     assert.equal(injectedCss.includes('.ag-cs-effort-popover'), false);
     assert.equal(injectedCss.includes('.ag-cs-ctx-popover'), false);
 
-    // Settings section mounts ONLY in Appearance via on-demand Settings Channel (Ch9), rebranded to AGY Prism Studio collapsible banner + About & 6 credits
+    // Settings Dock bridge mounts ONLY in Appearance via on-demand lean Ch9 (Settings -> Prism Dock v3)
     assert.equal(sandbox.window.__agPrism.brand, 'AGY Prism Studio');
     vm.runInNewContext(cdp.buildSettingsChannelExpression(), sandbox);
     assert.equal(generalPanel.querySelector('#ag-cs-settings-sec'), null);
     const settingsSec = appearancePanel.querySelector('#ag-cs-settings-sec');
     assert.ok(settingsSec);
-    assert.equal(settingsSec.querySelector('h3')?.textContent, 'AGY Prism Studio');
-    assert.equal(settingsSec.querySelector('.ag-cs-settings-ver')?.textContent, `v${cdp.PLUGIN_VERSION}`);
-    const brandMarkEl = settingsSec.querySelector('.ag-cs-settings-brand-mark');
-    const brandSvgEl = brandMarkEl?.querySelector?.('svg') || brandMarkEl?.children?.[0];
-    const brandMarkCls = String(brandSvgEl?.className || brandSvgEl?.getAttribute?.('class') || '');
-    assert.ok(
-      brandSvgEl && (brandMarkCls.includes('ag-cs-brand-logo-svg') || brandMarkCls.includes('ag-cs-settings-brand-svg')),
-      'Expected vector AGY Prism Studio brand mark in collapsible header'
-    );
+    assert.equal(settingsSec.getAttribute('data-ag-prism-settings-bridge'), '1');
+    assert.equal(settingsSec.querySelector('b')?.textContent, 'AGY Prism Studio');
+    const openDockBtn = settingsSec.querySelector('button[data-ag-prism-open-dock-btn="1"]');
+    assert.ok(openDockBtn, 'Expected Open Prism Dock button inside lean Ch9 Settings Dock bridge');
+    assert.equal(settingsSec.querySelector('button[data-ag-cs-repo-sync]'), null, 'Retired Git sync button must stay removed');
+    assert.equal(settingsSec.querySelector('[data-ag-cs-update-row]'), null, 'Retired update row must stay removed');
 
-    // Default open ('1') on first visit for discoverability; clicking banner collapses ('0') and clicking again re-expands ('1')
-    const foldHead = settingsSec.querySelector('.ag-cs-settings-fold-head');
-    const foldBody = settingsSec.querySelector('.ag-cs-settings-fold-body');
-    assert.ok(foldHead && foldBody, 'Expected collapsible banner header and body');
-    assert.equal(settingsSec.getAttribute('data-open'), '1');
-    assert.equal(foldHead.getAttribute('aria-expanded'), 'true');
-    assert.ok(foldBody.children.length > 0, 'First-visit open settings foldBody must hydrate immediately');
-    foldHead.dispatch('click');
-    assert.equal(settingsSec.getAttribute('data-open'), '0');
-    assert.equal(foldHead.getAttribute('aria-expanded'), 'false');
-    assert.equal(sandbox.localStorage.getItem('ag-prism:settings-open'), '0');
-    foldHead.dispatch('click');
-    assert.equal(settingsSec.getAttribute('data-open'), '1');
-    assert.equal(foldHead.getAttribute('aria-expanded'), 'true');
-    assert.equal(sandbox.localStorage.getItem('ag-prism:settings-open'), '1');
+    // Clicking Open Prism Dock button invokes window.__agPrismDock.open({ tab: 'appearance' }) (deferred inside [role="dialog"])
+    const dockOpenCalls = [];
+    sandbox.window.__agPrismDock = { open(opts) { dockOpenCalls.push(opts); } };
+    openDockBtn.dispatch('click');
+    await new Promise((r) => setTimeout(r, 15));
+    assert.deepEqual(dockOpenCalls.map((x) => x.tab), ['appearance']);
+    delete sandbox.window.__agPrismDock;
 
-    const settingGroups = settingsSec.querySelectorAll('.ag-cs-settings-group');
-    assert.equal(settingGroups.length, 5);
-    assert.deepEqual(
-      settingGroups.map((g) => g.getAttribute('data-ag-cs-group')),
-      ['appearance', 'interaction', 'modules', 'beta', 'about']
-    );
-
-    // Verify About section: streamlined without Git sync, auto-update, or static Credits/GPL clutter, plus Google disclaimer
-    const aboutBox = settingsSec.querySelector('.ag-cs-about-box');
-    assert.ok(aboutBox, 'Expected .ag-cs-about-box inside About group');
-    assert.equal(aboutBox.querySelector('.ag-cs-about-credits'), null, 'Static upstream credits block must stay removed');
-    assert.equal(aboutBox.querySelector('details.ag-cs-about-license'), null, 'Static GPL license accordion must stay removed');
-    assert.ok(
-      aboutBox.querySelector('.ag-cs-about-disclaimer')?.textContent?.includes('Google LLC')
-    );
-    assert.equal(aboutBox.querySelector('button[data-ag-cs-repo-sync]'), null, 'Retired Git sync button must stay removed');
-    assert.equal(aboutBox.querySelector('[data-ag-cs-update-row]'), null, 'Retired update row must stay removed');
-
-    const settingKeys = new Set(
-      appearancePanel
-        .querySelectorAll('#ag-cs-settings-sec button')
-        .map((b) => b.getAttribute('data-ag-cs-key'))
-        .filter(Boolean)
-    );
-    assert.equal(settingKeys.size, 31);
-    assert.ok(settingKeys.has('darkAura'), 'Expected darkAura setting key in Appearance panel');
-    assert.ok(settingKeys.has('darkAuraStyle'), 'Expected darkAuraStyle setting key in Appearance panel');
-    for (const expectedKey of [
-      'palette',
-      'lightPreset',
-      'motionLevel',
-      'scrollBottomMotion',
-      'targetFps',
-      'homeLayout',
-      'homeRipple',
-      'convRipple',
-      'logoInk',
-      'language',
-      'effortMemory',
-      'periodicModelPicker',
-      'composerRestyle',
-      'placeholderStyle',
-      'smoothCaret',
-      'contextMenu',
-      'mascot',
-      'sidebarRestyle',
-      'sidebarCompact',
-      'sidebarNavFold',
-      'telemetryModule',
-      'sidebarStudio',
-      'effortSliderModule',
-      'accentTone',
-      'cornerStyle',
-      'codeLigatures',
-      'ambientIntensity',
-    ]) {
-      assert.ok(settingKeys.has(expectedKey), `Missing settings control for ${expectedKey}`);
-    }
-
-    // Verify all 5 language buttons switch dashboard, greeting, placeholder & settings copy + emit CDP binding
+    // Verify bilingual vi + en live sync across dashboard, greeting, placeholder, Settings Dock bridge & CDP binding
     const bindingCalls = [];
     sandbox[cdp.SETTING_BINDING] = (payload) => bindingCalls.push(JSON.parse(payload));
-    const getLangBtns = () =>
-      appearancePanel
-        .querySelectorAll('#ag-cs-settings-sec button')
-        .filter((b) => b.getAttribute('data-ag-cs-key') === 'language');
 
-    const checkLangSwitch = (targetLang, hostTitle, expectedSettingsLangTitle, expectedOverviewTab, expectedGreeting, expectedPlaceholder) => {
-      appearanceH2.textContent = hostTitle;
-      const btn = getLangBtns().find((b) => b.getAttribute('data-ag-cs-val') === JSON.stringify(targetLang));
-      assert.ok(btn, `Expected language button for ${targetLang}`);
-      btn.dispatch('click');
-      assert.equal(html.getAttribute('data-ag-cs-lang'), targetLang);
-      const secNow = appearancePanel.querySelector('#ag-cs-settings-sec');
-      assert.ok(secNow);
-      assert.equal(secNow.getAttribute('data-ag-cs-lang'), targetLang);
-      assert.equal(secNow.querySelector('[data-ag-cs-row="language"] [data-k="t"]')?.textContent, expectedSettingsLangTitle);
-      assert.equal(home.querySelector('.ag-cs-home-tab[data-tab="overview"]')?.textContent, expectedOverviewTab);
-      assert.equal(h1.textContent, expectedGreeting);
-      assert.equal(placeholder.getAttribute('data-ag-cs-placeholder'), expectedPlaceholder);
-    };
-
-    // Verify bilingual vi + en visible language buttons (0 retired locales, 0 yue) + en/vi live sync via refreshConfig & button click
-    assert.equal(getLangBtns().length, 2, 'Expected exactly 2 visible language buttons (vi, en)');
-    assert.deepEqual(
-      getLangBtns().map((b) => b.getAttribute('data-ag-cs-val')),
-      ['"vi"', '"en"'],
-      'Visible language buttons must be [vi, en]'
-    );
-    assert.equal(getLangBtns().some((b) => b.getAttribute('data-ag-cs-val') === '"yue"'), false, 'yue button must be removed');
-    assert.equal(getLangBtns().some((b) => b.getAttribute('data-ag-cs-val') === '"zh-CN"'), false, 'retired locales must not appear');
-
-    sandbox.window.__agPrism.refreshConfig({ ...cdp.DEFAULT_CONFIG, language: 'en' });
+    vm.runInNewContext(cdp.buildHomeStudioChannelExpression({ ...cdp.DEFAULT_CONFIG, language: 'en' }), sandbox);
+    vm.runInNewContext(cdp.buildConfigRefreshExpression({ ...cdp.DEFAULT_CONFIG, language: 'en' }), sandbox);
     appearanceH2.textContent = 'Appearance';
     assert.equal(html.getAttribute('data-ag-cs-lang'), 'en');
     assert.equal(html.hasAttribute('data-ag-cs-cjk'), false);
-    assert.equal(appearancePanel.querySelector('#ag-cs-settings-sec')?.querySelector('[data-ag-cs-row="language"] [data-k="t"]')?.textContent, 'UI Language');
+    assert.equal(appearancePanel.querySelector('#ag-cs-settings-sec')?.getAttribute('data-ag-cs-lang'), 'en');
+    assert.equal(openDockBtn.textContent, 'Open Prism Dock');
     assert.equal(home.querySelector('.ag-cs-home-tab[data-tab="overview"]')?.textContent, 'Overview');
     assert.equal(h1.textContent, "What's up next?");
     assert.equal(placeholder.getAttribute('data-ag-cs-placeholder'), 'How can I help you today?');
 
-    const callsBeforeViClick = bindingCalls.length;
-    checkLangSwitch('vi', 'Giao diện', 'Ngôn ngữ giao diện', 'Tổng quan', 'Làm gì tiếp theo?', 'Mô tả tác vụ hoặc đặt câu hỏi');
-    assert.equal(html.hasAttribute('data-ag-cs-cjk'), false);
-
-    assert.deepEqual(
-      bindingCalls.slice(callsBeforeViClick).map((c) => [c.key, c.value]),
-      [['language', 'vi']]
-    );
+    const callsBeforeViSwitch = bindingCalls.length;
     appearanceH2.textContent = 'Giao diện';
+    sandbox.window.__agPrism.saveSettingsBatch({ language: 'vi' });
+    assert.equal(html.getAttribute('data-ag-cs-lang'), 'vi');
+    assert.equal(html.hasAttribute('data-ag-cs-cjk'), false);
+    assert.equal(appearancePanel.querySelector('#ag-cs-settings-sec')?.getAttribute('data-ag-cs-lang'), 'vi');
+    assert.equal(openDockBtn.textContent, 'Mở Prism Dock');
+    assert.equal(home.querySelector('.ag-cs-home-tab[data-tab="overview"]')?.textContent, 'Tổng quan');
+    assert.equal(h1.textContent, 'Làm gì tiếp theo?');
+    assert.equal(placeholder.getAttribute('data-ag-cs-placeholder'), 'Mô tả tác vụ hoặc đặt câu hỏi');
+    const langBatchCall = bindingCalls.slice(callsBeforeViSwitch).find((c) => c.action === 'patch-batch');
+    assert.equal(langBatchCall?.entries?.language, 'vi');
 
-    // Switching palette/mascot externally syncs root attrs & setting button active state immediately (claude alias normalized to warm)
+    // Switching palette externally syncs root attrs immediately (claude alias normalized to warm)
     sandbox.window.__agPrism.refreshConfig({ ...cdp.DEFAULT_CONFIG, palette: 'claude' });
     assert.equal(html.getAttribute('data-ag-cs-palette'), 'warm');
-    const warmBtn = appearancePanel
-      .querySelectorAll('#ag-cs-settings-sec button')
-      .find((b) => b.getAttribute('data-ag-cs-key') === 'palette' && b.getAttribute('data-ag-cs-val') === '"warm"');
-    assert.ok(warmBtn, 'Expected Alabaster Warm palette button');
-    assert.equal(warmBtn.textContent, 'Alabaster Warm');
-    assert.equal(warmBtn.getAttribute('aria-pressed'), 'true');
-    assert.equal(warmBtn.hasAttribute('data-pressed'), true);
 
     // Verify Wave 2 6 new settings root attributes, saveSettingsBatch (`patch-batch`), and hostEnhancer integration
     assert.equal(sandbox.window.__agPrism.getState().hasHostEnhancer, true);
@@ -1369,8 +1268,8 @@ test('v3.5.1 mounts dual mascot stage, brand optical glyphs, Orchestrator crysta
   modelPanel.appendChild(cesSec);
   body.appendChild(modelPanel);
 
-  // Simulated #ag-pulse-status-bar with open shadowRoot
-  const pulseHost = makeNode('div', { id: 'ag-pulse-status-bar' });
+  // Simulated Prism-owned #ag-prism-pulse-bar with open shadowRoot
+  const pulseHost = makeNode('div', { id: 'ag-prism-pulse-bar', attrs: { 'data-ag-prism-pulse-bar': 'true' } });
   const shadowRoot = makeNode('div');
   const ctxChip = makeNode('button', { className: 'chip', attrs: { 'data-card': 'context' } });
   const ctxRing = makeNode('span', { id: 'context-ring' });
@@ -1521,6 +1420,8 @@ test('v3.5.1 mounts dual mascot stage, brand optical glyphs, Orchestrator crysta
     assert.equal(html.getAttribute('data-ag-cs-sidebar-collapsed'), '1');
 
     // 6. Pulse status bar shadowRoot bridged cleanly with vial rail & toggle button
+    if (!pulseHost.parentElement) body.appendChild(pulseHost);
+    await sandbox.window.__agCsPulseBridgeInst?.sync?.();
     await new Promise((r) => setTimeout(r, 20));
     assert.equal(sandbox.window.__agClaudeStyle.getState().hasPulseBridge, true);
     assert.equal(pulseHost.getAttribute('data-pv-mode'), 'vial');
@@ -2325,30 +2226,20 @@ test('v3.7 orchestrates 4-tier motionLevel, Hero A~E optical transitions, dual-t
     fireWinClick(copyMsgBtn);
     assert.equal(copyMsgBtn.querySelector('.ag-anim-icon')?.getAttribute('data-icon-state'), 'check');
 
-    // Settings motionLevel row switches tier & glides indicator; 'off' restores original host SVGs!
+    // Lean Ch9 Settings Dock bridge mounts cleanly; switching motionLevel tiers updates data-ag-cs-motion & 'off' restores original host SVGs!
     vm.runInNewContext(cdp.buildSettingsChannelExpression(), sandbox);
-    let glideCalls = 0;
-    const origGlide = sandbox.__agMotionEngine.glideIndicator;
-    appPanel.querySelector('[data-ag-cs-fold-toggle]')?.dispatch('click');
-    const motionBtns = appPanel.querySelectorAll('#ag-cs-settings-sec button').filter((b) => b.getAttribute('data-ag-cs-key') === 'motionLevel');
-    assert.equal(motionBtns.length, 4);
-    const stdBtn = motionBtns.find((b) => b.getAttribute('data-ag-cs-val') === '"standard"');
-    const offBtn = motionBtns.find((b) => b.getAttribute('data-ag-cs-val') === '"off"');
-    const ultraBtn = motionBtns.find((b) => b.getAttribute('data-ag-cs-val') === '"ultra"');
-    assert.equal(ultraBtn.getAttribute('aria-pressed'), 'true');
-    // Spy via pill creation during click
-    stdBtn.dispatch('click');
+    assert.equal(appPanel.querySelector('#ag-cs-settings-sec')?.getAttribute('data-ag-prism-settings-bridge'), '1');
+    assert.equal(html.getAttribute('data-ag-cs-motion'), 'ultra');
+    sandbox.window.__agPrism.saveSettingsBatch({ motionLevel: 'standard' });
     assert.equal(html.getAttribute('data-ag-cs-motion'), 'standard');
-    assert.ok(body.querySelector('.ag-cs-pill-glide'), 'Expected shared pill glide indicator in standard tier');
-    offBtn.dispatch('click');
+    assert.equal(typeof sandbox.__agMotionEngine.glideIndicator, 'function', 'Expected motion engine glideIndicator helper in standard tier');
+    sandbox.window.__agPrism.saveSettingsBatch({ motionLevel: 'off' });
     assert.equal(html.getAttribute('data-ag-cs-motion'), 'off');
     assert.equal(newConvBtn.hasAttribute('data-ag-cs-icon-injected'), false, 'Motion off must restore original SVG');
     assert.equal(newConvBtn.querySelector('.ag-anim-icon'), null);
-    ultraBtn.dispatch('click');
+    sandbox.window.__agPrism.saveSettingsBatch({ motionLevel: 'ultra' });
     assert.equal(html.getAttribute('data-ag-cs-motion'), 'ultra');
     assert.equal(newConvBtn.getAttribute('data-ag-cs-icon-injected'), 'sparkles-pen');
-    void origGlide;
-    void glideCalls;
 
     // 2. Hero A: Liftoff from .agy-home -> formal [data-testid="conversation-view"]
     fireWinClick(homeSendBtn);
@@ -2906,19 +2797,19 @@ test('Prism v1.0 regression guard: legacy storage migration, living/0fps idle au
     sandbox.window.__agPrism.refreshConfig({ ...cdp.DEFAULT_CONFIG, lightPreset: 'crystal', motionLevel: 'ultra' });
     assert.equal(sandbox.window.__agPrism.getState().convAuraSleeping, false);
 
-    // Verify streamlined About box omits retired Git/update controls and keeps Storage Guard probe on fold open
-    let maintCalls = [];
-    sandbox.window.__agPrismRepoBridge = (req) => {
-      maintCalls.push(req.action);
-      return Promise.resolve({ ok: true, action: req.action });
-    };
+    // Verify lean Ch9 Settings Dock bridge omits retired Git/update controls and opens Prism Dock cleanly
     vm.runInNewContext(cdp.buildSettingsChannelExpression(), sandbox);
-    appPanel.querySelector('[data-ag-cs-fold-toggle]')?.dispatch('click');
-    await new Promise((r) => setTimeout(r, 30));
+    const bridgeSec = appPanel.querySelector('#ag-cs-settings-sec');
+    assert.equal(bridgeSec?.getAttribute('data-ag-prism-settings-bridge'), '1');
     assert.equal(appPanel.querySelector('button[data-ag-cs-repo-sync]'), null);
     assert.equal(appPanel.querySelector('[data-ag-cs-repo-status]'), null);
     assert.equal(appPanel.querySelector('[data-ag-cs-update-row]'), null);
-    assert.ok(maintCalls.includes('storage-health'), 'Expected storage-health probe on settings fold open');
+    const dockCalls = [];
+    sandbox.window.__agPrismDock = { open(o) { dockCalls.push(o); } };
+    bridgeSec?.querySelector('button[data-ag-prism-open-dock-btn="1"]')?.dispatch('click');
+    await new Promise((r) => setTimeout(r, 15));
+    assert.deepEqual(dockCalls.map((x) => x.tab), ['appearance']);
+    delete sandbox.window.__agPrismDock;
 
     // ── Check ①: Enter streaming state, verify start/running aura optics & incremental button hydration ──
     thinkTrig.textContent = 'Thinking...';
@@ -2961,28 +2852,13 @@ test('Prism v1.0 regression guard: legacy storage migration, living/0fps idle au
     sandbox.window.__agPrismTelemetry = { sync: (c) => telemetrySyncCalls.push(c.telemetryModule), destroy() {} };
     sandbox.window.__agPrismEffortSlider = { sync: (c) => sliderSyncCalls.push(c.effortSliderModule), destroy() {} };
 
-    const alabasterBtn = appPanel
-      .querySelectorAll('#ag-cs-settings-sec button')
-      .find((b) => b.getAttribute('data-ag-cs-key') === 'lightPreset' && b.getAttribute('data-ag-cs-val') === '"alabaster"');
-    assert.ok(alabasterBtn, 'Expected Warm Alabaster button in settings');
-    alabasterBtn.dispatch('click');
+    sandbox.window.__agPrism.saveSettingsBatch({ lightPreset: 'alabaster' });
     assert.equal(html.getAttribute('data-ag-cs-light-preset'), 'alabaster');
 
-    const crystalBtn = appPanel
-      .querySelectorAll('#ag-cs-settings-sec button')
-      .find((b) => b.getAttribute('data-ag-cs-key') === 'lightPreset' && b.getAttribute('data-ag-cs-val') === '"crystal"');
-    crystalBtn.dispatch('click');
+    sandbox.window.__agPrism.saveSettingsBatch({ lightPreset: 'crystal' });
     assert.equal(html.getAttribute('data-ag-cs-light-preset'), 'crystal');
 
-    const teleOffBtn = appPanel
-      .querySelectorAll('#ag-cs-settings-sec button')
-      .find((b) => b.getAttribute('data-ag-cs-key') === 'telemetryModule' && b.getAttribute('data-ag-cs-val') === '"off"');
-    const sliderOnBtn = appPanel
-      .querySelectorAll('#ag-cs-settings-sec button')
-      .find((b) => b.getAttribute('data-ag-cs-key') === 'effortSliderModule' && b.getAttribute('data-ag-cs-val') === '"on"');
-    assert.ok(teleOffBtn && sliderOnBtn, 'Expected absorbed module buttons in settings');
-    teleOffBtn.dispatch('click');
-    sliderOnBtn.dispatch('click');
+    sandbox.window.__agPrism.saveSettingsBatch({ telemetryModule: 'off', effortSliderModule: 'on' });
     assert.equal(html.getAttribute('data-ag-cs-telemetry'), 'off');
     assert.equal(html.getAttribute('data-ag-cs-effort-slider'), 'on');
     assert.ok(telemetrySyncCalls.includes('off'), 'Expected __agPrismTelemetry.sync called with "off"');
@@ -3835,7 +3711,7 @@ test('Antigravity v2.33.0+ dual-layer CDP opt-in guard: shortcut lossless patch/
       assert.equal(promptCalls, 1, 'Same bare host PID must prompt at most once even across repeated ticks');
       assert.equal(spawnedTasks.length, 0);
 
-      // Simulate another bare launch PID 556677 where user confirms "Yes" -> spawns detached relaunch helper once
+      // 24h decline cooldown intentionally suppresses re-prompting a new bare PID immediately after "Later"
       activeMockHost = {
         pid: 556677,
         startMs: Date.now() - 15000,
@@ -3843,6 +3719,19 @@ test('Antigravity v2.33.0+ dual-layer CDP opt-in guard: shortcut lossless patch/
         hasDebugPortSwitch: false,
       };
       promptDecision = true;
+      await daemon.tick();
+      assert.equal(promptCalls, 1, 'New bare host PID within 24h decline cooldown must be suppressed');
+      assert.equal(spawnedTasks.length, 0);
+
+      // Once the 24h decline cooldown expires, PID 556677 prompts and spawns detached relaunch helper once
+      for (const dir of [pluginDir, watcherStateDir]) {
+        const sf = path.join(dir, '.relaunch-prompt-state.json');
+        if (!fs.existsSync(sf)) continue;
+        const st = JSON.parse(fs.readFileSync(sf, 'utf8'));
+        st.declinedAtMs = Date.now() - 86_400_001;
+        st.updatedAt = st.declinedAtMs;
+        fs.writeFileSync(sf, JSON.stringify(st, null, 2) + '\n', 'utf8');
+      }
       await daemon.tick();
       await daemon.tick();
       assert.equal(promptCalls, 2);

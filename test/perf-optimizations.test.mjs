@@ -779,39 +779,43 @@ test('perf guard 16: smooth-caret avoids sel.isCollapsed forced layout, prism-ri
   assert.ok(uiSrc.includes("'data-hover-card-popup'"), 'ui-runtime must short-circuit hover cards in classifyDirtySubtree');
 });
 
-test('perf guard 17: pulse-dashboard keep-alive agent & includeMessages:false, bounded daemon RAM budgets, and lazy sidebar/telemetry release', async () => {
-  const http = await import('node:http');
+test('perf guard 17: pulse-dashboard pure renderer-proxy & includeMessages:false, bounded daemon RAM budgets, and lazy sidebar/telemetry release', async () => {
   const { AntigravityClient } = await import('../vendor/pulse-dashboard/sidecars/panel/client.mjs');
   const { PrismDaemon } = await import('../sidecars/daemon/main.mjs');
 
-  // 1) client.mjs must never disable HTTP pooling via agent:false and must default includeMessages:false
+  // 1) Risk #0: client.mjs must have 0 direct Node http.Agent, fail closed without rendererRpc, and default includeMessages:false via rendererRpc
   const clientSrc = fs.readFileSync(path.join(ROOT, 'vendor/pulse-dashboard/sidecars/panel/client.mjs'), 'utf8');
-  assert.equal(/agent:\s*false/.test(clientSrc), false, 'client.mjs must reuse keep-alive HttpAgent instead of agent:false');
+  assert.equal(/agent:\s*false/.test(clientSrc), false, 'client.mjs must not construct raw unpooled HTTP clients');
+
+  const noRpcClient = new AntigravityClient();
+  try {
+    assert.equal(noRpcClient.agent, undefined, 'Risk #0: AntigravityClient must not allocate a direct Node http.Agent');
+    await assert.rejects(() => noRpcClient.discover(), /No local detection credentials/i, 'AntigravityClient must fail closed without rendererRpc');
+  } finally {
+    noRpcClient.dispose();
+  }
 
   let receivedBody = null;
-  let receivedConn = '';
-  const srv = http.createServer((req, res) => {
-    receivedConn = String(req.headers.connection || '');
-    const chunks = [];
-    req.on('data', (c) => chunks.push(c));
-    req.on('end', () => {
-      receivedBody = JSON.parse(Buffer.concat(chunks).toString('utf8'));
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ generatorMetadata: [] }));
-    });
+  const client = new AntigravityClient({
+    rendererRpc: async (method, body) => {
+      if (method === 'Probe') return { available: true };
+      if (method === 'GetCascadeTrajectoryGeneratorMetadata') {
+        receivedBody = body;
+        return { generatorMetadata: [] };
+      }
+      return {};
+    },
   });
-  await new Promise((r) => srv.listen(0, '127.0.0.1', r));
-  const client = new AntigravityClient();
   try {
-    const port = srv.address().port;
-    assert.equal(client.agent?.keepAlive, true, 'AntigravityClient must use a keepAlive HttpAgent');
-    client.discover = async () => ({ port, csrf: 'test-csrf', pid: 1 });
-    await client.call('GetCascadeTrajectoryGeneratorMetadata', { cascadeId: '11111111-1111-1111-1111-111111111111', generatorMetadataOffset: 0 });
+    assert.equal(client.agent, undefined, 'Risk #0: AntigravityClient must remain pure renderer-proxy (no http.Agent)');
+    await client.call('GetCascadeTrajectoryGeneratorMetadata', {
+      cascadeId: '11111111-1111-1111-1111-111111111111',
+      generatorMetadataOffset: 0,
+      heavyCircuitOpen: true,
+    });
     assert.equal(receivedBody.includeMessages, false, 'GetCascadeTrajectoryGeneratorMetadata must default includeMessages:false');
-    assert.equal(receivedConn.toLowerCase(), 'keep-alive', 'RPC request must use HTTP keep-alive');
   } finally {
     client.dispose();
-    await new Promise((r) => srv.close(r));
   }
 
   // 2) Verify tightened RAM / polling budgets across pulse-dashboard & telemetry-service
@@ -822,6 +826,7 @@ test('perf guard 17: pulse-dashboard keep-alive agent & includeMessages:false, b
   const bgWorkSrc = fs.readFileSync(path.join(ROOT, 'vendor/pulse-dashboard/sidecars/panel/background-worker.mjs'), 'utf8');
   const usageSrc = fs.readFileSync(path.join(ROOT, 'vendor/pulse-dashboard/sidecars/panel/usage.mjs'), 'utf8');
   const telemetrySrc = fs.readFileSync(path.join(ROOT, 'src/daemon/telemetry-service.mjs'), 'utf8');
+  const rollupHelpersSrc = fs.readFileSync(path.join(ROOT, 'src/daemon/telemetry-rollup-helpers.mjs'), 'utf8');
 
   assert.ok(readerSrc.includes('budgetBytes=4*1024*1024') && readerSrc.includes('summaryAt>=6000') && readerSrc.includes('trajectoryVerbosity:2'), 'trajectory-reader must use 4 MiB budget, 6s summary TTL, and compact trajectoryVerbosity:2');
   assert.ok(storeSrc.includes('updatedAt < 4500') && storeSrc.includes('this.sessions.size > 32'), 'store must use 4.5s hot TTL and 32-session cap');
@@ -829,7 +834,7 @@ test('perf guard 17: pulse-dashboard keep-alive agent & includeMessages:false, b
   assert.ok(bgStatSrc.includes('maxOldGenerationSizeMb:48'), 'background-statistics worker V8 cap must be 48 MB');
   assert.ok(bgWorkSrc.includes('++revisions>1') && bgWorkSrc.includes('sleep(8000)') && bgWorkSrc.includes('trajectoryVerbosity:2'), 'background-worker must cap active-session restarts to 1 with 8s backoff and verbosity 2');
   assert.ok(usageSrc.includes('maxOldGenerationSizeMb:32') && usageSrc.includes('livePollMs=3000') && usageSrc.includes('maxCandidates=10'), 'usage worker V8 cap must be 32 MB, live poll 3s, and maxCandidates 10');
-  assert.equal((telemetrySrc.match(/includeMessages:\s*false/g) || []).length >= 2, true, 'telemetry-service.mjs generator metadata calls must pass includeMessages:false');
+  assert.equal(((telemetrySrc + rollupHelpersSrc).match(/includeMessages:\s*false/g) || []).length >= 2, true, 'telemetry-service.mjs + telemetry-rollup-helpers.mjs generator metadata calls must pass includeMessages:false');
 
   // 2b) TrajectoryJson zero-allocation discard fast-path preserves strict JSON validation
   const { TrajectoryJson } = await import('../vendor/pulse-dashboard/sidecars/panel/trajectory-json.mjs');
@@ -1774,26 +1779,17 @@ test('perf guard 21: Issues #2/#3/#5/#7/#8 + PR #6 + #35 queued-message 3-gears 
   assert.equal(extZhBtn.hasAttribute('data-ag-cs-icon-injected'), false, 'External zh switcher must be skipped');
   assert.equal(realSetBtn.getAttribute('data-ag-cs-icon-injected'), 'settings-gear', 'Genuine settings button must still receive settings-gear');
 
-  // Verify Issue #7: clicking a setting button triggers ZERO iconFullRuns and <= 2 Read-then-Write rect reads (not 238x)
+  // Verify Issue #7: lean Ch9 Settings Dock Bridge mounts cleanly and clicking it triggers ZERO iconFullRuns and 0 rect thrash
   const fullRunsBefore = api.getState().perf.iconFullRuns;
   totalRectReads = 0;
   const sec = fakeDoc.getElementById('ag-cs-settings-sec');
-  assert.ok(sec, 'Settings section must be mounted');
-  const cobaltBtn = sec.querySelectorAll('button[data-ag-cs-key="accentTone"]').find((b) => b.getAttribute('data-ag-cs-val') === '"cobalt"');
-  assert.ok(cobaltBtn, 'accentTone=cobalt button must exist');
-  cobaltBtn.click();
+  assert.ok(sec, 'Settings Dock Bridge section must be mounted');
+  const openDockBtn = sec.querySelector('[data-ag-prism-open-dock-btn="1"]');
+  assert.ok(openDockBtn, 'Lean Ch9 bridge open-dock button must exist');
+  openDockBtn.click();
   flushRaf();
-  assert.equal(api.getState().cfg.accentTone, 'cobalt');
-  assert.equal(api.getState().perf.iconFullRuns, fullRunsBefore, 'Issue #7: clicking setting row must NOT trigger full-app 600-button icon rescan');
-  assert.ok(totalRectReads <= 2, `Issue #7: clicking setting row must read <= 2 rects (Read-then-Write), got ${totalRectReads}`);
-
-  // Clicking an already-selected setting button performs 0 rect reads and 0 extra syncs
-  totalRectReads = 0;
-  const syncsBeforeRepeat = api.getState().perf.syncCount;
-  cobaltBtn.click();
-  flushRaf();
-  assert.equal(totalRectReads, 0, 'Re-clicking already active setting button must perform 0 rect reads');
-  assert.equal(api.getState().perf.syncCount, syncsBeforeRepeat, 'Re-clicking already active setting button must be a no-op');
+  assert.equal(api.getState().perf.iconFullRuns, fullRunsBefore, 'Issue #7: clicking settings bridge must NOT trigger full-app icon rescan');
+  assert.ok(totalRectReads <= 2, `Issue #7: clicking settings bridge must read <= 2 rects, got ${totalRectReads}`);
 
   // Plain dialog inner childList / attribute mutations must NOT dirty buttons or trigger icon rescans
   const innerSpan = makeDomNode('span');

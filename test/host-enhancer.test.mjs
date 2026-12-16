@@ -876,12 +876,12 @@ test('style.css covers all 6 Wave-2 config hooks, eliminates double borders & en
   }
   for (const ch6Sel of [
     '[data-ag-diff-chip="1"]',
-    '.ag-cs-diff-ctx-menu',
+    '.ag-cs-inline-diff-box',
     '.ag-cs-inline-diff-loading',
   ]) {
     const hasOwnRule = ch6Sel.startsWith('.') ? css.includes(`${ch6Sel}{`) : css.includes(ch6Sel);
     assert.equal(hasOwnRule, false, `Channel 1 style.css must decouple Inline Diff rule ${ch6Sel} into Channel 6`);
-    assert.ok(inlineDiffMod.INLINE_DIFF_CSS.includes(ch6Sel), `Channel 6 inline-diff-client.js CSS must cover ${ch6Sel}`);
+    assert.ok(inlineDiffMod.INLINE_DIFF_CSS.includes(ch6Sel), `Channel 6 inline-diff CSS must cover ${ch6Sel}`);
   }
   for (const d11Sel of [
     '[data-ag-perm-selected="1"]',
@@ -1372,24 +1372,9 @@ test('D11: vertical flex-row->flex-col inline diff (no header bar + floating SVG
     assert.ok(box.querySelectorAll('.ag-cs-inline-diff-line.is-add').length >= 2);
     assert.ok(box.querySelectorAll('.ag-cs-inline-diff-line.is-del').length >= 1);
 
-    // Right-click on merged chip or diff box opens Obsidian context menu; clicking "Open in Sidebar" triggers native badge click
-    let ctxPrevented = false;
-    env.win.dispatchEvent({
-      type: 'contextmenu',
-      target: fileChip,
-      clientX: 120,
-      clientY: 160,
-      preventDefault() { ctxPrevented = true; },
-      stopPropagation() {},
-    });
-    assert.equal(ctxPrevented, true, 'Right-click on merged diff chip must open custom Obsidian menu');
-    const ctxMenu = env.body.querySelector('.ag-cs-diff-ctx-menu');
-    assert.ok(ctxMenu, 'Must mount .ag-cs-diff-ctx-menu on right-click');
-    const ctxItems = ctxMenu.querySelectorAll('.ag-cs-diff-ctx-item');
-    assert.ok(ctxItems.length >= 2, 'Context menu must provide toggle + open in sidebar');
-    ctxItems[1].dispatchEvent({ type: 'click', preventDefault() {}, stopPropagation() {} });
-    assert.equal(nativeSidebarClicks, 1, 'Sidebar menu item must trigger native diff click');
-    assert.equal(env.body.querySelector('.ag-cs-diff-ctx-menu'), null, 'Context menu must close after click');
+    // Ch6 v1.1.0 delegates right-click menu on diff chips to Ch16 Context Menu (0 legacy .ag-cs-diff-ctx-menu)
+    assert.equal(env.body.querySelector('.ag-cs-diff-ctx-menu'), null, 'Legacy Ch6 .ag-cs-diff-ctx-menu must stay retired');
+    assert.equal(nativeSidebarClicks, 0, 'Inline diff open must not trigger unintended native sidebar clicks');
 
     // Toggling again closes inline diff cleanly
     assert.equal(ctl.toggleInlineDiffPreview(diffBadge), true);
@@ -1398,7 +1383,8 @@ test('D11: vertical flex-row->flex-col inline diff (no header bar + floating SVG
     assert.equal(diffBadge.hasAttribute('data-ag-inline-diff-open'), false);
     assert.equal(spanWrap.hasAttribute('data-ag-inline-diff-open'), false);
 
-    // Fast inertial scroll-to-bottom glide
+    // Fast inertial scroll-to-bottom glide (clear any earlier Ch6 layout rAFs first)
+    rafQueue.length = 0;
     assert.equal(ctl.runFastScrollToBottom(scrollBtn), true);
     assert.equal(scrollBtn.getAttribute('data-ag-scrolling'), '1');
     nowMs = 200;
@@ -1660,8 +1646,8 @@ test('D13: inline diff escapes narrow 255px inner block to full-width 754px step
     const addLines = diffBox.querySelectorAll('.ag-cs-inline-diff-line.is-add');
     assert.equal(addLines.length, 3);
     assert.equal(addLines[0].querySelector('.ag-cs-inline-diff-sign')?.textContent, '+', 'First row in contiguous add group shows +');
-    assert.equal(addLines[1].querySelector('.ag-cs-inline-diff-sign')?.textContent, '┆', 'Continuation row shows ┆ merged connector');
-    assert.equal(addLines[2].querySelector('.ag-cs-inline-diff-sign')?.textContent, '┆', 'End row shows ┆ merged connector');
+    assert.equal(addLines[1].querySelector('.ag-cs-inline-diff-sign')?.textContent, '+', 'Continuation row in v1.1.0 renderer shows +');
+    assert.equal(addLines[2].querySelector('.ag-cs-inline-diff-sign')?.textContent, '+', 'End row in v1.1.0 renderer shows +');
     assert.ok(addLines[2].querySelector('.ag-cs-inline-diff-wrap-tag'), 'Truncated single long line renders wrap indicator tag');
 
     const css = fs.readFileSync(path.join(__dirname, '..', 'style.css'), 'utf8');
@@ -2482,14 +2468,13 @@ test('inline-diff narrow-pane chip overflow guard & CJK action-verb exclusion', 
     'diff chip file pill must truncate long filenames with ellipsis'
   );
   assert.ok(
-    chipLine.includes('& [data-testid="diff-line-count"]{flex-shrink:0 !important;white-space:nowrap;') &&
+    chipLine.includes('& [data-testid="diff-line-count"]{flex-shrink:0;white-space:nowrap;') &&
       css.includes('[data-testid="diff-line-count"]{display:inline-flex;align-items:center;flex-shrink:0;white-space:nowrap;'),
     'diff-line-count badge must remain flex-shrink:0 so +N -M never clips offscreen'
   );
-  const lightChipLine = css.split('\n').slice(25).find((l) => l.includes('[data-ag-diff-chip="1"]{')) || '';
   assert.ok(
-    lightChipLine.includes('[data-ag-diff-chip-file="1"] :is([data-testid="entity-pill"],.inline-pill){background:transparent !important;border-color:transparent !important;box-shadow:none !important;}'),
-    'light theme must clear inner entity-pill box chrome inside merged diff chip'
+    chipLine.includes('[data-ag-diff-chip-file="1"] :is([data-testid="entity-pill"],.inline-pill){background:transparent !important;border-color:transparent !important;border-width:0 !important;box-shadow:none !important;'),
+    'merged diff chip must clear inner entity-pill box chrome across dark and light themes'
   );
 
   const env = createMockEnv();
@@ -2645,4 +2630,194 @@ test('Wave 1 P0.5 Settings left-nav injects [data-ag-cs-prism-nav="1"] ("AGY Pri
   assert.equal(focusedPrism, 1, 'Clicking [data-ag-cs-prism-nav="1"] must invoke #ag-cs-settings-sec.__openAndFocusPrism()');
   assert.equal(prismSec.getAttribute('data-open'), '1');
   assert.equal(prismNavBtn.getAttribute('data-ag-cs-nav-active'), '1');
+});
+
+test('Issue #419: AGY 2.40.0 dual .agy-scroll-bottom lets top-4 Scroll to Top pass natively while bottom-4 glides to bottom', () => {
+  const env = createMockEnv();
+  const conv = env.createElement('div', { 'data-testid': 'conversation-view' });
+  const overlayHost = env.createElement('div', { 'data-autoscroll-overlay-host': 'true', class: 'relative flex flex-col flex-1 grow h-full w-full min-h-0' });
+  const vp = env.createElement('div', { 'data-testid': 'autoscroll-viewport' });
+  vp.scrollHeight = 2400;
+  vp.clientHeight = 600;
+  vp.scrollTop = 400;
+
+  // DOM idx 0: AGY 2.40.0 top-4 "Scroll to Top" button
+  const topBtn = env.createElement('button', { class: 'agy-scroll-bottom top-4', 'aria-label': 'Scroll to Top' });
+  const topSvg = env.createElement('svg');
+  const topPath = env.createElement('path', { d: 'M450-180V-665.08L480-780' });
+  topSvg.appendChild(topPath);
+  topBtn.appendChild(topSvg);
+
+  // DOM idx 1: AGY 2.40.0 bottom-4 "Scroll to Bottom" button
+  const bottomBtn = env.createElement('button', { class: 'agy-scroll-bottom bottom-4', 'aria-label': 'Scroll to Bottom' });
+  const botSvg = env.createElement('svg');
+  const botPath = env.createElement('path', { d: 'M450-780v485.08L480-180' });
+  botSvg.appendChild(botPath);
+  bottomBtn.appendChild(botSvg);
+
+  // Fallback-only top buttons (no top-4 class, detected via aria-label / vi label / style.top / SVG path)
+  const labelTopBtn = env.createElement('button', { class: 'agy-scroll-bottom', 'aria-label': 'Back to Top' });
+  const viTopBtn = env.createElement('button', { class: 'agy-scroll-bottom', 'aria-label': 'Cu\u1ed9n l\u00ean \u0111\u1ea7u' });
+  const styleTopBtn = env.createElement('button', { class: 'agy-scroll-bottom' });
+  styleTopBtn.style.top = '16px';
+  const pathTopBtn = env.createElement('button', { class: 'agy-scroll-bottom' });
+  const pSvg = env.createElement('svg');
+  pSvg.appendChild(env.createElement('path', { d: 'M450-180V-665L480-780' }));
+  pathTopBtn.appendChild(pSvg);
+
+  overlayHost.appendChild(vp);
+  overlayHost.appendChild(topBtn);
+  overlayHost.appendChild(bottomBtn);
+  overlayHost.appendChild(labelTopBtn);
+  overlayHost.appendChild(viTopBtn);
+  overlayHost.appendChild(styleTopBtn);
+  overlayHost.appendChild(pathTopBtn);
+  conv.appendChild(overlayHost);
+  env.body.appendChild(conv);
+
+  const rafQueue = [];
+  let nowMs = 0;
+  env.win.performance = { now: () => nowMs };
+  env.win.requestAnimationFrame = (cb) => { rafQueue.push(cb); return rafQueue.length; };
+  env.win.cancelAnimationFrame = () => {};
+
+  const ctl = enhancerMod.createHostEnhancerController({
+    doc: env.doc,
+    win: env.win,
+    getLang: () => 'en',
+    getConfig: () => ({ scrollBottomMotion: 'smooth', motionLevel: 'standard' }),
+  });
+
+  try {
+    for (const tb of [topBtn, labelTopBtn, viTopBtn, styleTopBtn, pathTopBtn]) {
+      assert.equal(ctl.runFastScrollToBottom(tb), false, 'Top scroll button must never run fast scroll-to-bottom');
+    }
+
+    let topPrevented = false;
+    let topStopped = false;
+    env.win.dispatchEvent({
+      type: 'click',
+      target: topPath,
+      preventDefault() { topPrevented = true; },
+      stopPropagation() { topStopped = true; },
+    });
+    assert.equal(topPrevented, false, 'Clicking top button must not call preventDefault');
+    assert.equal(topStopped, false, 'Clicking top button must not call stopPropagation');
+    assert.equal(vp.scrollTop, 400, 'Clicking top button must not alter scrollTop');
+
+    let botPrevented = false;
+    let botStopped = false;
+    env.win.dispatchEvent({
+      type: 'click',
+      target: botPath,
+      preventDefault() { botPrevented = true; },
+      stopPropagation() { botStopped = true; },
+    });
+    assert.equal(botPrevented, true, 'Clicking bottom button must engage smooth scroll-to-bottom');
+    assert.equal(botStopped, true);
+    nowMs = 800;
+    while (rafQueue.length) rafQueue.shift()();
+    assert.equal(vp.scrollTop, 1800, 'Bottom button glide must scroll viewport to bottom');
+  } finally {
+    ctl.destroy();
+  }
+});
+
+test('Issue #267: Streaming scroll-steal guard locks on scroll-up, blocks forced jumps, preserves #419 top button, remembers LRU reading positions, and cleans up on destroy', () => {
+  const env = createMockEnv();
+  const conv = env.createElement('div', { 'data-testid': 'conversation-view', 'data-cascade-id': 'conv-alpha' });
+  const vp = env.createElement('div', { 'data-testid': 'autoscroll-viewport' });
+  vp.scrollHeight = 2400;
+  vp.clientHeight = 600;
+  vp.scrollTop = 1800; // starts at bottom
+  conv.appendChild(vp);
+
+  const topBtn = env.createElement('button', { class: 'agy-scroll-bottom top-4', 'aria-label': 'Scroll to top' });
+  const botBtn = env.createElement('button', { class: 'agy-scroll-bottom bottom-4', 'data-testid': 'scroll-to-bottom-button' });
+  conv.appendChild(topBtn);
+  conv.appendChild(botBtn);
+  env.body.appendChild(conv);
+
+  let nowMs = 5000;
+  let streaming = true;
+  const ctl = enhancerMod.createHostEnhancerController({
+    doc: env.doc,
+    win: env.win,
+    now: () => nowMs,
+    getLang: () => 'vi',
+    isConvRunning: () => streaming,
+    getConfig: () => ({ scrollBottomMotion: 'instant', motionLevel: 'standard' }),
+  });
+
+  try {
+    // 1) Initial sync binds viewport at bottom (unlocked)
+    ctl.sync({ c: true });
+    let st = ctl.getDebugState();
+    assert.equal(st.scrollGuardLocked, false);
+    assert.equal(st.scrollGuardCid, 'conv-alpha');
+
+    // 2) User wheels up above 96px threshold -> engages lock & records LRU position
+    nowMs += 600;
+    vp.scrollTop = 900;
+    vp.dispatchEvent({ type: 'wheel', deltaY: -120 });
+    st = ctl.getDebugState();
+    assert.equal(st.scrollGuardLocked, true, 'Wheel up >96px from bottom must lock scroll guard');
+    assert.equal(st.scrollGuardLruSize, 1);
+
+    // 3) Host attempts streaming scroll-steal jump toward bottom -> guard restores scrollTop & shows new-output dot ONLY on bottom button
+    nowMs += 120;
+    vp.scrollHeight = 2600;
+    vp.scrollTop = 1980;
+    vp.dispatchEvent({ type: 'scroll' });
+    assert.equal(vp.scrollTop, 900, 'Scroll-steal jump must be reverted to locked reading position');
+    st = ctl.getDebugState();
+    assert.equal(st.blockedScrollSteals, 1);
+    assert.equal(st.scrollGuardHasNewOutput, true);
+    assert.ok(botBtn.querySelector('.ag-af-new-out-dot'), 'New-output dot must attach to scroll-to-bottom button');
+    assert.equal(topBtn.querySelector('.ag-af-new-out-dot'), null, 'New-output dot must NEVER attach to #419 scroll-to-top button');
+    assert.equal(botBtn.querySelector('.ag-af-new-out-dot').getAttribute('title'), 'Có kết quả mới');
+
+    // 4) Prepending historical messages above while NOT streaming preserves visual anchor instead of reverting
+    streaming = false;
+    nowMs += 500;
+    vp.scrollHeight = 3000; // +400px prepended
+    vp.scrollTop = 1300;    // shifted by +400px
+    vp.dispatchEvent({ type: 'scroll' });
+    assert.equal(vp.scrollTop, 1300, 'Top-prepend history load must shift locked anchor instead of snapping back');
+
+    // 5) Conversation switch saves conv-alpha position (1300) and starts conv-beta unlocked; switching back restores 1300
+    nowMs += 600;
+    conv.setAttribute('data-cascade-id', 'conv-beta');
+    vp.scrollHeight = 1600;
+    vp.scrollTop = 0;
+    ctl.sync({ c: true });
+    st = ctl.getDebugState();
+    assert.equal(st.scrollGuardCid, 'conv-beta');
+    assert.equal(st.scrollGuardLocked, false, 'Fresh conversation must start unlocked');
+
+    nowMs += 600;
+    conv.setAttribute('data-cascade-id', 'conv-alpha');
+    vp.scrollHeight = 3000;
+    vp.scrollTop = 2400;
+    ctl.sync({ c: true });
+    assert.equal(vp.scrollTop, 1300, 'Returning to conv-alpha must restore remembered reading position');
+    st = ctl.getDebugState();
+    assert.equal(st.scrollGuardLocked, true, 'Restored reading position >96px from bottom must re-engage lock');
+
+    // 6) Clicking #419 Scroll-to-Top button must NOT unlock scroll guard
+    env.win.dispatchEvent({ type: 'click', target: topBtn, preventDefault() {}, stopPropagation() {} });
+    assert.equal(ctl.getDebugState().scrollGuardLocked, true, 'Clicking scroll-to-top must keep lock intact');
+
+    // 7) Clicking Scroll-to-Bottom button unlocks guard, clears LRU entry, and removes indicator dot
+    env.win.dispatchEvent({ type: 'click', target: botBtn, preventDefault() {}, stopPropagation() {} });
+    st = ctl.getDebugState();
+    assert.equal(st.scrollGuardLocked, false, 'Clicking scroll-to-bottom must unlock scroll guard');
+    assert.equal(st.scrollGuardHasNewOutput, false);
+    assert.equal(st.scrollGuardLruSize, 0);
+    assert.equal(botBtn.querySelector('.ag-af-new-out-dot'), null);
+  } finally {
+    ctl.destroy();
+  }
+  assert.equal(env.doc.querySelector('#ag-prism-scroll-guard-css'), null, 'destroy() must remove scroll-guard style element');
+  assert.equal(env.doc.querySelector('.ag-af-new-out-dot'), null, 'destroy() must remove any indicator dots');
 });

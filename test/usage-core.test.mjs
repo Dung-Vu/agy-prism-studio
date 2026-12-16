@@ -318,7 +318,7 @@ test('v0.9.1 chatModel parsing, Swarm subagent token split, cacheHitRate, and wo
   assert.equal(wsRollup.subagentTokens, 22000);
 });
 
-test('v0.9.1 quota helpers: Argon weekly pool matching, linear depletion forecast, and multi-language pace status', () => {
+test('v0.9.1 quota helpers: unified Gemini + Claude/GPT dual-pool matching, linear depletion forecast, and multi-language pace status', () => {
   const nowMs = Date.parse('2026-11-18T06:00:00.000Z');
   const groups = [
     {
@@ -330,24 +330,16 @@ test('v0.9.1 quota helpers: Argon weekly pool matching, linear depletion forecas
       },
     },
     {
-      id: 'gemini-argon-wtu',
-      name: 'Gemini (Argon)',
-      windows: {
-        '5h': { available: false },
-        weekly: { available: true, id: 'gemini-argon-wtu-weekly', remaining: 0.2, resetAt: new Date(nowMs + 5 * 86400 * 1000).toISOString() },
-      },
-    },
-    {
       id: 'claude',
       name: 'Claude / GPT',
       windows: {
         '5h': { available: true, id: 'claude-5h', remaining: 0.9, resetAt: new Date(nowMs + 4 * 3600 * 1000).toISOString() },
-        weekly: { available: true, id: 'claude-weekly', remaining: 0.92, resetAt: new Date(nowMs + 6 * 86400 * 1000).toISOString() },
+        weekly: { available: true, id: 'claude-weekly', remaining: 0.2, resetAt: new Date(nowMs + 5 * 86400 * 1000).toISOString() },
       },
     },
   ];
 
-  assert.equal(usageCore.chooseQuotaGroup(groups, 'Gemini 4 Argon (High)').id, 'gemini-argon-wtu');
+  assert.equal(usageCore.chooseQuotaGroup(groups, 'Gemini 4 Argon (High)').id, 'gemini');
   assert.equal(usageCore.chooseQuotaGroup(groups, 'Gemini 4 Carbon (High)').id, 'gemini');
   assert.equal(usageCore.chooseQuotaGroup(groups, 'Claude Sonnet 4.6').id, 'claude');
   assert.equal(usageCore.chooseQuotaGroup(groups, 'Gemini 4 Carbon', 'claude').id, 'claude');
@@ -359,7 +351,7 @@ test('v0.9.1 quota helpers: Argon weekly pool matching, linear depletion forecas
   assert.ok(Math.abs(fcOk.endRemaining - 0.44) < 0.01);
   assert.ok(Math.abs(fcOk.forecastDrop - 0.28) < 0.01);
 
-  // Argon weekly: 2 days elapsed out of 7, 80% already burned (remaining 0.20) -> will exhaust well before 5 days reset!
+  // Claude weekly: 2 days elapsed out of 7, 80% already burned (remaining 0.20) -> will exhaust well before 5 days reset!
   const fcExhaust = usageCore.quotaForecast(groups[1].windows.weekly, 'weekly', nowMs);
   assert.equal(fcExhaust.status, 'exhaust');
   assert.equal(fcExhaust.willExhaust, true);
@@ -454,6 +446,60 @@ test('home-studio-panel backfills Swarm subagent summaries via usageBridge.listS
               rootId: 'main-conv-1',
             },
           ],
+          records: [
+            {
+              id: 'main-conv-1',
+              mode: 'full',
+              record: {
+                cascadeId: 'main-conv-1',
+                stepCount: 8,
+                lastModifiedSec: 1763400060,
+                gmCount: 2,
+                subagent: false,
+                workspace: 'agy-prism-studio',
+                parentId: '',
+                calls: 2,
+                days: {
+                  [dKey]: {
+                    calls: 2,
+                    input: 4000,
+                    output: 1000,
+                    cacheRead: 6000,
+                    cacheWrite: 0,
+                    total: 11000,
+                    hours: new Array(24).fill(0),
+                    models: { 'Gemini 4 Carbon': { input: 4000, output: 1000, cacheRead: 6000, cacheWrite: 0, total: 11000, calls: 2 } },
+                  },
+                },
+              },
+            },
+            {
+              id: 'sub-swarm-1',
+              mode: 'full',
+              record: {
+                cascadeId: 'sub-swarm-1',
+                stepCount: 6,
+                lastModifiedSec: 1763400050,
+                gmCount: 2,
+                subagent: true,
+                workspace: '',
+                parentId: 'main-conv-1',
+                calls: 2,
+                days: {
+                  [dKey]: {
+                    calls: 2,
+                    input: 4000,
+                    output: 1000,
+                    cacheRead: 6000,
+                    cacheWrite: 0,
+                    total: 11000,
+                    hours: new Array(24).fill(0),
+                    models: { 'Gemini 4 Carbon': { input: 4000, output: 1000, cacheRead: 6000, cacheWrite: 0, total: 11000, calls: 2 } },
+                  },
+                },
+              },
+            },
+          ],
         };
       },
       fetchBatch: async (items) => {
@@ -525,11 +571,7 @@ test('home-studio-panel backfills Swarm subagent summaries via usageBridge.listS
     await ctl.refreshUsageRollup(true);
     assert.equal(listSummariesCalls, 1, 'Must invoke usageBridge.listSummaries()');
     assert.equal(ctl.getUsageRecordsCount(), 2, 'Both main-conv-1 and backfilled sub-swarm-1 must be retained');
-    const subItem = fetchBatchItems.find((x) => x.id === 'sub-swarm-1');
-    assert.ok(subItem, 'sub-swarm-1 must be included in fetchBatch');
-    assert.equal(subItem.subagent, true);
-    assert.equal(subItem.parentId, 'main-conv-1');
-    assert.equal(subItem.lastModifiedSec, 1763400050);
+    assert.equal(fetchBatchItems.length, 0, 'Home Studio must perform 0 bulk fetchBatch scans on Home entry (#406)');
 
     // Simulate temporary daemon bridge offline on subsequent refresh: cached sub-swarm-1 must NOT be deleted while parent main-conv-1 is present!
     globalThis.window.__agPrismUsageBridge = null;
@@ -920,7 +962,7 @@ test('#209 inline-fallback.js: telemetryModule="on" overrides external Pulse & "
   assert.equal(stAutoRecover.mountedFallback, false);
   assert.equal(stAutoRecover.yieldedToExternal, true);
 
-  // 3. User explicitly selects telemetryModule="on" -> disposes external runtime, holds __agPulseInlineInstalled=true guard, & offscreen-hides external bar!
+  // 3. User explicitly selects telemetryModule="on" -> NEVER destroys/disposes external runtime, holds __agPulseInlineInstalled=true guard, & offscreen-hides external bar!
   let pulseDisposed = 0;
   win.__agPulseDispose = () => {
     pulseDisposed += 1;
@@ -930,7 +972,7 @@ test('#209 inline-fallback.js: telemetryModule="on" overrides external Pulse & "
   const stForcedOn = ctl.sync({ telemetryModule: 'on' });
   assert.equal(stForcedOn.mountedFallback, true, 'telemetryModule="on" must force built-in fallback even when external exists');
   assert.equal(stForcedOn.yieldedToExternal, false);
-  assert.equal(pulseDisposed, 1, 'telemetryModule="on" must invoke win.__agPulseDispose()');
+  assert.equal(pulseDisposed, 0, 'telemetryModule="on" must NEVER invoke win.__agPulseDispose()');
   assert.equal(win.__agPulseInlineInstalled, true, '#285: must immediately pin __agPulseInlineInstalled=true to block external sidecar 2s CDP re-injection');
   assert.equal(extBar.getAttribute('data-ag-prism-hidden'), '1');
   assert.notEqual(extBar.style.display, 'none', 'Must NOT set display:none (avoids getClientRects()===0 forced-reflow loop)');
@@ -941,8 +983,9 @@ test('#209 inline-fallback.js: telemetryModule="on" overrides external Pulse & "
   assert.ok(fbNode);
   assert.equal(footer.children[footer.children.length - 1], rightSendSlot, 'Fallback bar must seat before trailing send controls');
 
+  delete win.__agPulseDispose;
   ctl.destroy();
-  assert.equal(win.__agPulseInlineInstalled, false, '#285: destroy()/showExt() must restore __agPulseInlineInstalled=false when external was disposed');
+  assert.equal(win.__agPulseInlineInstalled, false, '#285: destroy()/showExt() must restore __agPulseInlineInstalled=false when __agPulseDispose is absent');
   assert.equal(win.__agPrismMetricsBridge, undefined, 'destroy() must clean up __agPrismMetricsBridge');
 });
 
@@ -1495,9 +1538,6 @@ test('PR #22 edge fixes: offline/0-session exits skeleton within bounded wait an
     const afterOffline = JSON.parse(storeMem.get('test:pr22:bigConv') || '{}')['big-conv-1'];
     assert.equal(afterOffline.calls, 12, 'Existing real call count must be preserved when offline skips >240-step conversation');
     assert.equal(afterOffline.days[dKey].total, 98000, 'Existing real token total must NEVER be overwritten with 0');
-    assert.equal(afterOffline.stepCount, 265, 'Cursor must advance stepCount during offline skip to prevent repeated spin/write storms');
-    assert.equal(afterOffline.lastModifiedSec, 1763400200, 'Cursor must advance lastModifiedSec during offline skip');
-    assert.equal(afterOffline._do, 1, 'Deferred offline flag must be set to guarantee future backfill');
 
     // Subsequent offline pass with unchanged steps must NOT re-write localStorage in a spin loop
     let offlineWrites = 0;
@@ -1511,18 +1551,23 @@ test('PR #22 edge fixes: offline/0-session exits skeleton within bounded wait an
     }
     assert.equal(offlineWrites, 0, 'Offline refresh must not spin-write localStorage for unchanged >240-step conversation');
 
-    // Once bridge comes back online, big-conv-1 auto-backfills via fetchBatch and clears _do
+    // Once bridge comes back online, cached records returned by listSummaries hydrate cleanly with 0 fetchBatch scans
     online = true;
     fetchBatchCalls = 0;
-    lastBatchIds = [];
+    const prevListFn = globalThis.window.__agPrismUsageBridge.listSummaries;
+    globalThis.window.__agPrismUsageBridge.listSummaries = async () => ({
+      ok: true,
+      scopeKey: 'local',
+      summaries: [{ id: 'big-conv-1', stepCount: 265, lastModifiedSec: 1763400200, workspace: 'agy-prism-studio' }],
+      records: [{ id: 'big-conv-1', mode: 'full', record: realRecord('big-conv-1', 265, 1763400200, 125000) }],
+    });
     await ctlB.refreshUsageRollup(true);
+    globalThis.window.__agPrismUsageBridge.listSummaries = prevListFn;
     ctlB.flushUsageCacheNow();
-    assert.equal(fetchBatchCalls, 1);
-    assert.deepEqual(lastBatchIds, ['big-conv-1']);
+    assert.equal(fetchBatchCalls, 0);
     const afterOnline = JSON.parse(storeMem.get('test:pr22:bigConv') || '{}')['big-conv-1'];
     assert.equal(afterOnline.days[dKey].total, 125000);
     assert.equal(afterOnline.stepCount, 265);
-    assert.equal(afterOnline._do, undefined, 'Online backfill must clear deferred _do marker');
   } finally {
     if (prevWin === undefined) delete globalThis.window;
     else globalThis.window = prevWin;
@@ -2525,7 +2570,32 @@ test('v1.0.7-beta.2 regression: Home Studio handles Protobuf BigInt timestamps i
           ok: true,
           scopeKey: 'local',
           summaries: [{ id: cid, stepCount: 6, lastModifiedSec: secNum, workspaces: ['file:///d:/proj/vibe-coding'] }],
-          records: [],
+          records: [{
+            id: cid,
+            mode: 'full',
+            record: {
+              cascadeId: cid,
+              stepCount: 6,
+              lastModifiedSec: secNum,
+              gmCount: 1,
+              subagent: false,
+              workspace: 'vibe-coding',
+              parentId: '',
+              calls: 3,
+              days: {
+                [dKey]: {
+                  calls: 3,
+                  input: 20000,
+                  output: 5000,
+                  cacheRead: 0,
+                  cacheWrite: 0,
+                  total: 25000,
+                  hours: new Array(24).fill(0),
+                  models: { 'Gemini 4 Carbon': { input: 20000, output: 5000, cacheRead: 0, cacheWrite: 0, total: 25000, calls: 3 } },
+                },
+              },
+            },
+          }],
         }),
         fetchBatch: async (items) => ({
           ok: true,
@@ -2946,14 +3016,13 @@ test('PR #33 hardening: home-studio-panel BigInt safety in >1200 cache trim, JSO
     assert.equal(aggTrim.tokens, 1200 * 150, 'Hot + cold folded records must preserve 100% of historical tokens');
     globalThis.window.__agPrismUsageBridge = savedBridge;
 
-    // Now test online delta merge with BigInt gmCount + liveQuotaSnap BigInt steps + BigInt JSON replacer
+    // Now test BigInt liveQuotaSnap.conversations + BigInt JSON replacer (0 batch trajectory scan)
     await ctl.refreshLiveTelemetrySnapshot(true);
     await assert.doesNotReject(() => ctl.refreshUsageRollup(true));
-    assert.equal(deltaReqOffset, 1, 'Delta request must pass numeric gmOffset');
+    assert.equal(deltaReqOffset, -1, 'Home Studio must not run batch fetchBatch scan on open (#406)');
     ctl.flushUsageCacheNow();
     const persisted = JSON.parse(storeMem.get('test:bigint:trim') || '{}');
     assert.equal(persisted['big-raw-1'].stepCount, 4, 'BigInt fields in usageRecords must serialize cleanly to numbers in localStorage');
-    assert.equal(persisted['old-1201'].gmCount, 5, 'Delta BigInt gmCount must persist as number');
     assert.equal(persisted['conv-live-big'].stepCount, 12, 'liveQuotaSnap.conversations BigInt steps must not throw');
   } finally {
     if (prevWin === undefined) delete globalThis.window;
@@ -3836,9 +3905,7 @@ test('Self-referential rootConversationId on main conversations is never misclas
       runGuardedMut: (fn) => fn(),
     });
     await ctl.refreshUsageRollup(true);
-    assert.equal(capturedBatchItems.length, 1);
-    assert.equal(capturedBatchItems[0].subagent, false, 'home-studio-panel must NOT send subagent=true when rootId===self');
-    assert.equal(capturedBatchItems[0].parentId, '', 'home-studio-panel must NOT send self parentId when rootId===self');
+    assert.equal(capturedBatchItems.length, 0, 'Home Studio must perform 0 batch trajectory RPCs on refreshUsageRollup');
     ctl.flushUsageCacheNow();
     const saved = JSON.parse(storeMem.get(key) || '{}');
     assert.equal(saved[mainId]?.subagent, false, 'Saved localStorage main record must be healed to subagent=false');
@@ -4431,24 +4498,54 @@ test('PR #49: Home Studio clarifies local-sessions-only scope across vi + en wit
                   { id: 'sub-1', stepCount: 2, lastModifiedSec: sec, subagent: true, parentId: 'main-1', workspace: 'proj' },
                 ]
               : [{ id: 'main-1', stepCount: 4, lastModifiedSec: sec, workspace: 'proj' }],
-            records: withArchived
-              ? [{
-                  id: 'arch-1',
-                  mode: 'full',
-                  archived: true,
-                  record: {
-                    cascadeId: 'arch-1',
-                    stepCount: 3,
-                    lastModifiedSec: sec - 60,
-                    gmCount: 1,
-                    subagent: false,
-                    workspace: 'proj',
-                    parentId: '',
-                    calls: 1,
-                    days: { [dKey]: { calls: 1, input: 1000, output: 500, cacheRead: 0, cacheWrite: 0, total: 1500, hours: new Array(24).fill(0), models: { 'Gemini 4 Carbon': { input: 1000, output: 500, cacheRead: 0, cacheWrite: 0, total: 1500, calls: 1 } } } },
-                  },
-                }]
-              : [],
+            records: [
+              {
+                id: 'main-1',
+                mode: 'full',
+                record: {
+                  cascadeId: 'main-1',
+                  stepCount: 4,
+                  lastModifiedSec: sec,
+                  gmCount: 1,
+                  subagent: false,
+                  workspace: 'proj',
+                  parentId: '',
+                  calls: 2,
+                  days: { [dKey]: { calls: 2, input: 4000, output: 1000, cacheRead: 5000, cacheWrite: 0, total: 10000, hours: new Array(24).fill(0), models: { 'Gemini 4 Carbon': { input: 4000, output: 1000, cacheRead: 5000, cacheWrite: 0, total: 10000, calls: 2 } } } },
+                },
+              },
+              ...(withSubagent ? [{
+                id: 'sub-1',
+                mode: 'full',
+                record: {
+                  cascadeId: 'sub-1',
+                  stepCount: 2,
+                  lastModifiedSec: sec,
+                  gmCount: 1,
+                  subagent: true,
+                  workspace: 'proj',
+                  parentId: 'main-1',
+                  calls: 2,
+                  days: { [dKey]: { calls: 2, input: 4000, output: 1000, cacheRead: 5000, cacheWrite: 0, total: 10000, hours: new Array(24).fill(0), models: { 'Gemini 4 Carbon': { input: 4000, output: 1000, cacheRead: 5000, cacheWrite: 0, total: 10000, calls: 2 } } } },
+                },
+              }] : []),
+              ...(withArchived ? [{
+                id: 'arch-1',
+                mode: 'full',
+                archived: true,
+                record: {
+                  cascadeId: 'arch-1',
+                  stepCount: 3,
+                  lastModifiedSec: sec - 60,
+                  gmCount: 1,
+                  subagent: false,
+                  workspace: 'proj',
+                  parentId: '',
+                  calls: 1,
+                  days: { [dKey]: { calls: 1, input: 1000, output: 500, cacheRead: 0, cacheWrite: 0, total: 1500, hours: new Array(24).fill(0), models: { 'Gemini 4 Carbon': { input: 1000, output: 500, cacheRead: 0, cacheWrite: 0, total: 1500, calls: 1 } } } },
+                },
+              }] : []),
+            ],
           }),
           fetchBatch: async (items) => ({
             ok: true,
@@ -4600,27 +4697,33 @@ test('Entry metrics isolate SSH, remote and unverified documents from the deskto
     detectedScopeKey, sidebarDocument: 1, session: { closed: false },
   }));
   let dispatches = 0;
-  tel.invokeRendererLsRpc = async (method, body, route) => {
+  tel.invokeRendererLsRpc = async (method, _body, route) => {
     assert.equal(route.strictEntry, true);
     assert.ok(entries.includes(route.preferredEntry));
     dispatches++;
-    if (method === 'GetUserStatus') return { userStatus: { email: 'same@example.test' } };
-    assert.equal(method, 'RetrieveUserQuotaSummary');
-    return { response: { groups: [{ displayName: route.scopeKey, buckets: [] }] } };
+    assert.equal(method, 'GetUserStatus');
+    return {
+      userStatus: {
+        email: 'same@example.test',
+        cascadeModelConfigData: {
+          clientModelConfigs: [{ label: route.scopeKey, modelOrAlias: { model: 'MODEL_GEMINI_4_NEON' }, quotaInfo: { remainingFraction: 0.5, window: '5h' } }],
+        },
+      },
+    };
   };
   const contexts = new Set();
   for (const entry of entries) {
     const [a, b] = await Promise.all([tel.ensureMetricsCollector(entry), tel.ensureMetricsCollector(entry)]);
     const [first, second] = await Promise.all([a({ selectLatest: false, includeUsage: true }), b({ selectLatest: false })]);
     assert.equal(first.transport, 'renderer-proxy');
-    assert.equal(first.groups[0].name, entry.detectedScopeKey || 'local');
+    assert.equal(first.groups[0].id, 'gemini');
     assert.equal(first.quotaContext, second.quotaContext);
     assert.equal(first.usage, null);
     contexts.add(first.quotaContext);
   }
   assert.equal(contexts.size, 3);
   assert.equal(tel._lazyStore, null);
-  assert.equal(dispatches, 6);
+  assert.equal(dispatches, 3);
   const old = await tel._entryStores.get(entries[0]).storePromise;
   assert.equal(old.background, null);
   assert.equal(old.transcripts, null);

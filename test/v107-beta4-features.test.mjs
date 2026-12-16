@@ -570,14 +570,14 @@ test('v1.0.7-beta.4: effort slider settings popup & new i18n keys have complete 
   assert.ok(dlg.textContent.includes('Close'));
   close();
 
-  for (const lang of ['vi', 'en']) {
+  const dockVi = require('../vendor/prism-dock/dock-i18n-vi.js').packs.vi;
+  const dockEn = require('../vendor/prism-dock/dock-i18n-en.js').packs.en;
+  for (const [lang, dict] of [['vi', dockVi], ['en', dockEn]]) {
+    assert.ok(typeof dict.wsEffortMemory === 'string' && dict.wsEffortMemory.trim().length > 0, `missing wsEffortMemory for ${lang}`);
+    assert.equal(/[\u4e00-\u9fff]/.test(dict.wsEffortMemory), false, `CJK leak in wsEffortMemory for ${lang}`);
     const ui = locales.getUiStrings(lang);
-    assert.ok(ui.setEffortMemoryTitle, `missing setEffortMemoryTitle for ${lang}`);
-    assert.ok(ui.setEffortMemoryDesc, `missing setEffortMemoryDesc for ${lang}`);
     assert.equal(ui.hostI18nOffExtHint, undefined, `retired hostI18nOffExtHint must be removed for ${lang}`);
   }
-  const enUi = locales.getUiStrings('en');
-  assert.ok(!/[\u4e00-\u9fff]/.test(enUi.setEffortMemoryTitle + enUi.setEffortMemoryDesc));
 });
 
 test('v1.0.7-beta.4: Issue #38 macOS relaunch normalizes .app bundle, strips ELECTRON_RUN_AS_NODE, waits for Helpers & SingletonLock, uses open -na', () => {

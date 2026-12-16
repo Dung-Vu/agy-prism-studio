@@ -15,6 +15,7 @@
   const ATTR_STREAMING = 'data-ag-hp-streaming';
   const ATTR_STREAM_ACTIVE = 'data-ag-cs-stream-active';
   const ATTR_BLUR = 'data-ag-hp-blur';
+  const ATTR_HIDDEN = 'data-ag-hp-hidden';
   const ATTR_WIN_BLUR = 'data-ag-cs-win-blur';
   const ATTR_PERF_MODE = 'data-ag-cs-perf-mode';
   const EV_BLUR = 'ag-prism-host-perf-blur';
@@ -36,15 +37,16 @@
   const STREAM_RESYNC_ATTRS = new Set([...EXEMPT_ATTR_ONE, 'data-testid']);
 
   // Safe containment & animation pause CSS (only contain:layout style; never paint/strict/content-visibility/backdrop-filter)
-  const CSS_PFX = 'html[data-ag-cs-host-perf="1"]';
+  const CSS_PFX = 'html[data-ag-cs-host-perf="1"]', PAUSE_RULE = '{animation-play-state:paused!important}';
   const HIST_SEL = `${CSS_PFX}[data-ag-hp-streaming="1"] [data-testid="conversation-view"] [data-ag-hp-hist="1"]`;
   const HOST_PERF_CSS = [
     `${CSS_PFX} :is([data-testid="conversation-row-sidebar"],[data-testid="conversation-row-history"]){contain:layout style}`,
     `${CSS_PFX} [data-ag-hp-offscreen="1"][aria-expanded="false"]:not([data-testid*="turn"]):not([data-testid*="message"]):not(pre):not(code){contain:layout style}`,
-    `${CSS_PFX} [data-ag-hp-offscreen="1"]{animation-play-state:paused!important}`,
-    `${CSS_PFX}[data-ag-cs-perf-mode="performance"][data-ag-hp-blur="1"] :is(${ANIM_SELECTOR})${NOT_RUNNING_OR_ACTIVE}:not(:is(${RUNNING_INDICATOR_SEL},${ACTIVE_TURN_SEL}) *){animation-play-state:paused!important}`,
+    `${CSS_PFX} [data-ag-hp-offscreen="1"]${PAUSE_RULE}`,
+    `${CSS_PFX}[data-ag-cs-perf-mode="performance"][data-ag-hp-blur="1"] :is(${ANIM_SELECTOR})${NOT_RUNNING_OR_ACTIVE}:not(:is(${RUNNING_INDICATOR_SEL},${ACTIVE_TURN_SEL}) *)${PAUSE_RULE}`,
+    `${CSS_PFX}[${ATTR_HIDDEN}="1"] :is(${ANIM_SELECTOR})${PAUSE_RULE}`,
     `${HIST_SEL}{pointer-events:auto}`,
-    `${HIST_SEL}${NOT_RUNNING_OR_ACTIVE} :is(${ANIM_SELECTOR})${NOT_RUNNING_OR_ACTIVE}{animation-play-state:paused!important}`,
+    `${HIST_SEL}${NOT_RUNNING_OR_ACTIVE} :is(${ANIM_SELECTOR})${NOT_RUNNING_OR_ACTIVE}${PAUSE_RULE}`,
   ].join('\n');
 
   const isFn = (v) => typeof v === 'function';
@@ -106,22 +108,7 @@
     return kids.length >= 2 && kids.filter((c) => getTid(c) || ga(c, 'data-turn-idx') !== null || qs(c, TURN_HINT_SEL)).length >= 2;
   };
 
-  // Resolve turn scroll container & turn nodes (nested autoscroll-viewport or flat)
-  function resolveTurnContainerAndTurns(doc) {
-    const convView = qs(doc, dt('conversation-view'));
-    if (!convView) return { convView: null, container: null, turns: [], activeSet: new Set() };
-    let container = qs(convView, dt('autoscroll-viewport'));
-    if (!container || isComposerElement(container)) container = convView;
-    for (let depth = 0; depth < 4; depth++) {
-      const nonComp = elChildren(container).filter((c) => !isComposerElement(c));
-      if (nonComp.length === 1 && isScrollWrapperCandidate(nonComp[0])) { container = nonComp[0]; continue; }
-      if (nonComp.length > 1) {
-        const turnHolders = nonComp.filter((c) => !TURN_TID_SET.has(getTid(c)) && qsa(c, TURN_HINT_SEL).length >= 2);
-        const directTurns = nonComp.filter((c) => TURN_TID_SET.has(getTid(c)) || qs(c, TURN_HINT_SEL));
-        if (turnHolders.length === 1 && directTurns.length === 1) { container = turnHolders[0]; continue; }
-      }
-      break;
-    }
+  function buildTurnsFromContainer(convView, container) {
     const rawKids = elChildren(container);
     const hasSemantic = rawKids.some((c) => TURN_TID_SET.has(getTid(c)) || Boolean(qs(c, TURN_HINT_SEL)));
     const turns = rawKids.filter((ch) => {
@@ -138,6 +125,33 @@
       }
     }
     return { convView, container, turns, activeSet };
+  }
+
+  // Resolve turn scroll container & turn nodes (fast-paths connected cachedContainer; falls back to wrapper search)
+  function resolveTurnContainerAndTurns(doc, cachedContainer = null) {
+    if (cachedContainer?.isConnected) {
+      let convView = null;
+      for (let cur = cachedContainer, s = 0; cur && s < 10; cur = cur.parentElement, s++) {
+        if (cur.isConnected === false) { convView = null; break; }
+        if (getTid(cur) === 'conversation-view') { convView = cur; break; }
+      }
+      if (convView) return buildTurnsFromContainer(convView, cachedContainer);
+    }
+    const convView = qs(doc, dt('conversation-view'));
+    if (!convView) return { convView: null, container: null, turns: [], activeSet: new Set() };
+    let container = qs(convView, dt('autoscroll-viewport'));
+    if (!container || isComposerElement(container)) container = convView;
+    for (let depth = 0; depth < 4; depth++) {
+      const nonComp = elChildren(container).filter((c) => !isComposerElement(c));
+      if (nonComp.length === 1 && isScrollWrapperCandidate(nonComp[0])) { container = nonComp[0]; continue; }
+      if (nonComp.length > 1) {
+        const turnHolders = nonComp.filter((c) => !TURN_TID_SET.has(getTid(c)) && qsa(c, TURN_HINT_SEL).length >= 2);
+        const directTurns = nonComp.filter((c) => TURN_TID_SET.has(getTid(c)) || qs(c, TURN_HINT_SEL));
+        if (turnHolders.length === 1 && directTurns.length === 1) { container = turnHolders[0]; continue; }
+      }
+      break;
+    }
+    return buildTurnsFromContainer(convView, container);
   }
 
   const isChildOfActiveTurns = (turnNode, turnCtx) => {
@@ -193,7 +207,9 @@
     function syncBlurState() {
       const rootEl = docRoot();
       if (!rootEl || state.status !== 'active') return;
-      const blurred = Boolean(doc?.hidden || ga(rootEl, ATTR_WIN_BLUR) === '1' || isWinBlurred);
+      const hidden = Boolean(doc?.hidden);
+      syncFlag(rootEl, ATTR_HIDDEN, hidden);
+      const blurred = Boolean(hidden || ga(rootEl, ATTR_WIN_BLUR) === '1' || isWinBlurred);
       const wantHostBlur = blurred && (state.performanceMode === 'performance' || ga(rootEl, ATTR_PERF_MODE) === 'performance');
       syncFlag(rootEl, ATTR_BLUR, wantHostBlur);
       if (blurred === state.winBlurred) return;
@@ -288,6 +304,7 @@
       if (viewRaf) { safe(() => win?.cancelAnimationFrame?.(viewRaf)); viewRaf = 0; }
       if (viewTmr) { safe(() => (win?.clearTimeout || clearTimeout)(viewTmr)); viewTmr = 0; }
     };
+    const pickTurnContainer = (turnCtx) => (turnCtx.turns.length ? (turnCtx.container || turnCtx.convView || null) : null);
     const resyncTurns = () => { const t = resolveTurnContainerAndTurns(doc); syncStreamingState(t); return t; };
     const flushView = () => { viewRaf = viewTmr = 0; if (state.status === 'active') reconcileAllTracked(resyncTurns()); };
     function detachViewObserver() { clrView(); viewMo = discMo(viewMo); observedView = null; }
@@ -337,7 +354,7 @@
       if (state.status !== 'active' || !doc) return;
       const obs = ensureIo();
       const turnCtx = turnCtxArg || resolveTurnContainerAndTurns(doc);
-      lastTurnContainer = turnCtx.container || turnCtx.convView || null;
+      lastTurnContainer = pickTurnContainer(turnCtx);
       hasInitialScan = true;
       const liveSet = new Set([...qsa(doc, ANIM_SELECTOR), ...qsa(doc, '[aria-expanded="false"]')].filter(matchesTrackSelector));
       const exemptMemo = new WeakMap();
@@ -389,8 +406,8 @@
       if (state.status !== 'active' || !doc) return;
       if (!hasInitialScan) { scanNow(); return; }
       const list = Array.isArray(recs) ? recs : [];
-      const turnCtx = resolveTurnContainerAndTurns(doc);
-      const nextContainer = turnCtx.container || turnCtx.convView || null;
+      const turnCtx = resolveTurnContainerAndTurns(doc, lastTurnContainer?.isConnected ? lastTurnContainer : null);
+      const nextContainer = pickTurnContainer(turnCtx);
       const containerChanged = nextContainer !== lastTurnContainer;
       if (state.streamingActive || ga(doc.documentElement, ATTR_STREAM_ACTIVE) === '1') syncStreamingState(turnCtx);
       if (containerChanged) { lastTurnContainer = nextContainer; scanAnimations(turnCtx); return; }
@@ -452,7 +469,7 @@
             if (state.status !== 'active') return;
             syncBlurState();
             const turnCtx = resyncTurns();
-            const nextContainer = turnCtx.container || turnCtx.convView || null;
+            const nextContainer = pickTurnContainer(turnCtx);
             if (nextContainer !== lastTurnContainer || !hasInitialScan) { scanAnimations(turnCtx); return; }
             reconcileAllTracked(turnCtx);
           });
@@ -496,7 +513,7 @@
       safe(() => win?.__agPrismHostMediaReclaim?.destroy?.());
       clrSetAttr(qsa(doc, `[${ATTR_OFFSCREEN}]`), ATTR_OFFSCREEN);
       safe(() => doc?.getElementById?.(STYLE_ID)?.remove?.());
-      for (const attr of [ATTR_STREAMING, ATTR_HOST_PERF, ATTR_PUBLIC_HP, ATTR_BLUR]) ra(docRoot(), attr);
+      for (const attr of [ATTR_STREAMING, ATTR_HOST_PERF, ATTR_PUBLIC_HP, ATTR_BLUR, ATTR_HIDDEN]) ra(docRoot(), attr);
       state.observedCount = state.offscreenCount = state.histTurnsCount = 0;
       state.streamingActive = false;
       return getStatus();

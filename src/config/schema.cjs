@@ -13,6 +13,7 @@ const WALLPAPER_BINDING = '__agPrismWallpaperCall';
 const SUGGESTER_BINDING = '__agPrismSuggestCall';
 const PARTITIONS_BINDING = '__agPrismPartitionsCall';
 const DRAFTS_BINDING = '__agPrismComposerDraftsRpc';
+const PRISM_DOCK_BINDING = '__agPrismDockCall';
 
 const CANONICAL_LANG_VALUES = Object.freeze(['auto', 'vi', 'en']);
 const ON_OFF_VALUES = Object.freeze(['on', 'off']);
@@ -66,6 +67,7 @@ const CONFIG_SCHEMA = Object.freeze({
   targetFps: Object.freeze({ type: 'enum', values: Object.freeze(['60', '120', '180', 'native']), default: '180' }),
   telemetryModule: Object.freeze({ type: 'enum', values: AUTO_ON_OFF_VALUES, default: 'auto', coerceBoolToOnOff: true }),
   telemetryQuotaMode: Object.freeze({ type: 'enum', values: Object.freeze(['compact', 'both']), default: 'compact' }),
+  telemetryPassiveQuotaOnly: Object.freeze({ type: 'boolean', default: false, stringBoolMode: 'strictOn' }),
   telemetryMetrics: Object.freeze({ type: 'string', default: '', maxLength: 160 }),
   telemetrySpeedCard: Object.freeze({ type: 'boolean', default: false, stringBoolMode: 'strictOn' }),
   telemetryCardOrder: Object.freeze({ type: 'string', default: '', maxLength: 160 }),
@@ -106,7 +108,10 @@ const CONFIG_SCHEMA = Object.freeze({
   composerDrafts: Object.freeze({ type: 'enum', values: ON_OFF_VALUES, default: 'off', coerceBoolToOnOff: true }),
   hostPerf: Object.freeze({ type: 'enum', values: ON_OFF_VALUES, default: 'on', coerceBoolToOnOff: true }),
   inlineDiffModule: Object.freeze({ type: 'enum', values: ON_OFF_VALUES, default: 'on', coerceBoolToOnOff: true }),
+  prismDockPinned: Object.freeze({ type: 'boolean', default: false, stringBoolMode: 'strictOn' }),
+  hiddenDockTabs: Object.freeze({ type: 'string', default: '', maxLength: 160 }),
   pollIntervalMs: Object.freeze({ type: 'integer', default: 2500, min: 500, max: 60000, inValidators: false }),
+  dockWidthPx: Object.freeze({ type: 'integer', min: 380, max: 560, optional: true, inValidators: false }),
   autoPromptCdpRelaunch: Object.freeze({ type: 'boolean', optional: true, strictBoolean: true, inValidators: false }),
   autoRelaunchOnBareLaunch: Object.freeze({ type: 'boolean', optional: true, strictBoolean: true, inValidators: false }),
   wallpaperModule: Object.freeze({ type: 'enum', values: ON_OFF_VALUES, default: 'off', optional: true, inValidators: false, coerceBoolToOnOff: true }),
@@ -304,6 +309,7 @@ module.exports = {
   SUGGESTER_BINDING,
   PARTITIONS_BINDING,
   DRAFTS_BINDING,
+  PRISM_DOCK_BINDING,
   CONFIG_SCHEMA,
   DEFAULT_CONFIG,
   VALIDATORS,

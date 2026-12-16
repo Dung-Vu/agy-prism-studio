@@ -8551,59 +8551,13 @@ test('Phase 2 tri-state config compatibility, Ch8 conditional 2D/3D bundling, ho
       assert.equal(CJK_RE.test(s[key]), false, `i18n-ext-beta4[${loc}].${key} must contain 0 CJK chars: ${s[key]}`);
     }
   }
-  const settingsPanelMod = require(path.join(ROOT_DIR, 'settings-panel.js'));
-  const { createSettingsMiniDom } = await import('./helpers/mini-dom.mjs');
-  const { doc: sDoc } = createSettingsMiniDom({ headingText: 'General' });
-  const prevDoc = globalThis.document;
-  const prevWin = globalThis.window;
-  globalThis.document = sDoc;
-  globalThis.window = { document: sDoc, __agPrismI18nExtBeta4: i18nExt };
-  globalThis.__agPrismI18nExtBeta4 = i18nExt;
-  const savedSettings = [];
-  let liveMode = 'standard';
-  try {
-    settingsPanelMod.mountOrSyncSettingsSection({
-      version: cdp.PLUGIN_VERSION,
-      getLang: () => 'vi',
-      uiText: (l) => require(path.join(ROOT_DIR, 'i18n-locales.js')).getUiStrings(l),
-      isZh: () => false,
-      i18nCore: require(path.join(ROOT_DIR, 'i18n-core.js')),
-      formatSettingsSummary: () => 'summary',
-      resolveSettingRowActiveValue: (k) => (k === 'periodicModelPicker' ? liveMode : undefined),
-      isSettingButtonMatch: (k, valJson, cur) => JSON.stringify(cur) === valJson,
-      saveSetting: (k, v) => { savedSettings.push([k, v]); if (k === 'periodicModelPicker') liveMode = v; },
-      saveSettingsBatch: () => {},
-      getConfig: () => ({ ...cdp.DEFAULT_CONFIG, periodicModelPicker: liveMode }),
-      getThoughtTranslateMode: () => 'off',
-      runGuardedMut: (fn) => fn(),
-    });
-    const sec = sDoc.getElementById('ag-cs-settings-sec');
-    assert.ok(sec, 'Settings section must mount in mini-dom');
-    const foldBtn = sec.querySelector('[data-ag-cs-fold-btn]');
-    if (foldBtn) foldBtn.click();
-    const ppRow = sec.querySelector('[data-ag-cs-row="periodicModelPicker"]');
-    assert.ok(ppRow, 'periodicModelPicker row must render in settings panel');
-    const ppBtns = Array.from(ppRow.querySelectorAll('button[data-ag-cs-key="periodicModelPicker"]'));
-    assert.deepEqual(
-      ppBtns.map((b) => JSON.parse(b.getAttribute('data-ag-cs-val'))),
-      ['off', 'standard', 'keyboard3d'],
-      'periodicModelPicker settings row must render 3-state segmented control: off | standard | keyboard3d'
-    );
-    assert.equal(ppBtns[1].getAttribute('aria-pressed'), 'true', 'standard must be pressed by default');
-    assert.ok(
-      ppBtns[1].textContent.includes('Tiêu chuẩn') &&
-        !ppBtns[1].textContent.includes('Tải thấp') &&
-        ppBtns[2].textContent.includes('3D') &&
-        ppBtns[2].textContent.includes('Tải cao'),
-      `periodicModelPicker labels must use clean standard default & high-load 3D wording (got: "${ppBtns[1].textContent}" / "${ppBtns[2].textContent}")`
-    );
-    ppBtns[2].click();
-    assert.deepEqual(savedSettings[savedSettings.length - 1], ['periodicModelPicker', 'keyboard3d']);
-  } finally {
-    if (prevDoc === undefined) delete globalThis.document; else globalThis.document = prevDoc;
-    if (prevWin === undefined) delete globalThis.window; else globalThis.window = prevWin;
-    delete globalThis.__agPrismI18nExtBeta4;
-  }
+  const wsDockSrc = fs.readFileSync(path.join(ROOT_DIR, 'vendor', 'prism-dock', 'dock-tab-workspace.js'), 'utf8');
+  assert.ok(
+    wsDockSrc.includes('periodicModelPicker') && wsDockSrc.includes('standard') && wsDockSrc.includes('keyboard3d'),
+    'Prism Dock workspace tab must expose 3-state periodicModelPicker (off | standard | keyboard3d)'
+  );
+  const dockVi = require(path.join(ROOT_DIR, 'vendor', 'prism-dock', 'dock-i18n-vi.js')).packs.vi;
+  assert.ok(typeof dockVi.modDescPeriodic === 'string' && dockVi.modDescPeriodic.length > 0 && !CJK_RE.test(dockVi.modDescPeriodic));
 });
 
 test('Audit #14 & #15 regressions: Vietnamese "tối thiểu" maps to "minimal" in model-catalog & host-bridge, and effort labels lock to English (Off|Minimal|Low|Medium|High|Extra|Max)', () => {

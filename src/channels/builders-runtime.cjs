@@ -354,18 +354,32 @@ ${CHANNEL_MAIN_FRAME_HOST_GUARD}
   })()`;
   }
 
-  // ── Channel 16: Context Menu & /btw (context-menu-btw.js) ──────────────────
+  // ── Channel 16: Context Menu, Four-Zone Pack & /btw ────────────────────────
+  const CONTEXT_MENU_FILES = Object.freeze([
+    'vendor/context-menu/context-menu-host-bridge.js',
+    'vendor/context-menu/context-menu-i18n.js',
+    'vendor/context-menu/context-menu-styles.js',
+    'vendor/context-menu/context-menu-share-card.js',
+    'vendor/context-menu/context-menu-actions.js',
+    'vendor/context-menu/context-menu-zones.js',
+    'vendor/context-menu/context-menu-turn-bar.js',
+    'context-menu-btw.js',
+  ]);
+
   function shouldEnableContextMenu(config = null) {
     const cfg = config && typeof config === 'object' ? reconcileConfigAliases(config) : readConfig();
     return cfg.contextMenu !== false && cfg.contextMenu !== 'off';
   }
 
   function readCompiledContextMenuAssets(opts = null) {
-    const filePath = path.join(rootDir, 'context-menu-btw.js');
-    if (!fs.existsSync(filePath)) {
+    const rootCtrlPath = path.join(rootDir, 'context-menu-btw.js');
+    if (!fs.existsSync(rootCtrlPath)) {
       return { sig: '', minRuntime: '', codeHash: '' };
     }
-    const sig = getFileSig(filePath);
+    const fileEntries = CONTEXT_MENU_FILES
+      .map((rel) => ({ rel, fullPath: path.join(rootDir, ...rel.split('/')) }))
+      .filter((e) => fs.existsSync(e.fullPath));
+    const sig = fileEntries.map((f) => `${f.rel}:${getFileSig(f.fullPath)}`).join('|');
     const cachePath = resolveBundleCachePathOption(opts);
     const curMem = bundleCache.getChannelMemCache('contextMenu');
     if (!cachePath && curMem && curMem.sig === sig && curMem.codeHash) {
@@ -374,10 +388,11 @@ ${CHANNEL_MAIN_FRAME_HOST_GUARD}
     return bundleCache.resolveChannelAssetsWithDiskCache({
       channelName: 'contextMenu',
       sig,
-      fileEntries: [{ rel: 'context-menu-btw.js', fullPath: filePath }],
+      fileEntries,
       opts,
       compileFn: () => {
-        const minRuntime = minifySingleSource(fs.readFileSync(filePath, 'utf8'), { allowMemberProps: false });
+        const rawCombined = fileEntries.map((f) => fs.readFileSync(f.fullPath, 'utf8')).join(';\n');
+        const minRuntime = minifySingleSource(rawCombined, { allowMemberProps: false });
         const codeHash = computeHash(minRuntime);
         return { minRuntime, codeHash };
       },
@@ -411,9 +426,14 @@ ${CHANNEL_MAIN_FRAME_HOST_GUARD}
 
     const cleanupCtx = () => {
       try { (window.__agPrismContextMenu || globalThis.__agPrismContextMenu)?.destroy?.(); } catch {}
-      try { document.querySelectorAll?.('.ag-cs-ctx-menu,.ag-cs-ctx-toast')?.forEach?.((n) => n.remove()); } catch {}
-      try { delete window.__agPrismContextMenu; } catch {}
-      try { delete globalThis.__agPrismContextMenu; } catch {}
+      try { (window.__agPrismContextMenuTurnBar || globalThis.__agPrismContextMenuTurnBar)?.destroy?.(); } catch {}
+      try { document.getElementById?.('ag-prism-ctx-menu-css')?.remove?.(); } catch {}
+      try { document.getElementById?.('ag-prism-share-card-css')?.remove?.(); } catch {}
+      try { document.querySelectorAll?.('.ag-cs-ctx-menu,.ag-cs-ctx-submenu,.ag-cs-ctx-toast,.ag-prism-share-backdrop,[data-ag-prism-ctx-menu="1"],[data-ag-prism-turn-btn],[data-ag-prism-turn-bar="1"],.ag-prism-turn-bar-menu')?.forEach?.((n) => n.remove()); } catch {}
+      for (const k of ['__agPrismContextMenu', '__agPrismContextMenuBtw', '__agPrismContextMenuTurnBar', '__agPrismContextMenuZones', '__agPrismContextMenuActions', '__agPrismContextMenuShareCard', '__agPrismContextMenuShare', '__agPrismContextMenuStyles', '__agPrismContextMenuCss', '__agPrismContextMenuStyleId', '__agPrismContextMenuIcons', '__agPrismContextMenuInferIcon', '__agPrismContextMenuI18n']) {
+        try { delete window[k]; } catch {}
+        try { delete globalThis[k]; } catch {}
+      }
     };
     const getLiveCfg = () => {
       try {
@@ -434,8 +454,10 @@ ${CHANNEL_MAIN_FRAME_HOST_GUARD}
         return { ok: true, status: 'off', skippedByLiveCfg: true };
       }
       const effectiveCfg = liveCfg || bootCfg;
+      const enabledNow = effectiveCfg.contextMenu !== false && effectiveCfg.contextMenu !== 'off';
       const syncOpts = {
-        enabled: effectiveCfg.contextMenu !== false && effectiveCfg.contextMenu !== 'off',
+        enabled: enabledNow,
+        turnBarEnabled: enabledNow,
         lang: effectiveCfg.language || effectiveCfg.lang || 'auto',
         motionLevel: effectiveCfg.motionLevel || 'ultra',
       };

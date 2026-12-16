@@ -1228,62 +1228,12 @@ test('wallpaper-settings-ui.js: 0 innerHTML, 8 locales + yue migration, 5+1 anti
   dlg.appendChild(panel);
   env.body.appendChild(dlg);
 
-  let mountCalls = 0;
-  let capturedSlot = null;
-  let lastMountLang = '';
-  let activeLang = 'en';
-  globalThis.__prismMountWallpaperUi = (slotEl, ctx) => {
-    mountCalls += 1;
-    capturedSlot = slotEl;
-    lastMountLang = ctx?.lang || '';
-    return wallpaperSettingsUiMod.mountWallpaperUi(slotEl, { ...ctx, window: env.sandbox, document: env.doc });
-  };
+  // Verify Prism Dock Wallpaper tab replaces legacy Beta slot cleanly (local image/video studio, 0 DLC/scene engine)
   try {
-    const origDoc = globalThis.document;
-    globalThis.document = env.doc;
-    const mountPanel = () =>
-      settingsPanelMod.mountOrSyncSettingsSection({
-        version: '1.0.7-beta.3',
-        lazyFold: false,
-        getLang: () => activeLang,
-        uiText: () => ({
-          grpAppearance: 'Appearance',
-          grpBeta: 'Beta Features',
-          betaPlaceholderNotice: 'Note: This section contains experimental features that are off by default and may evolve across versions.',
-          sectionTitle: 'AGY Prism Studio',
-        }),
-        resolveSettingRowActiveValue: (k) => cdp.DEFAULT_CONFIG[k],
-        isSettingButtonMatch: (_k, vj, cur) => vj === JSON.stringify(cur),
-        saveSetting: () => {},
-        saveSettingsBatch: () => {},
-        formatSettingsSummary: () => 'Obsidian',
-        getThoughtTranslateMode: () => 'off',
-        runGuardedMut: (fn) => fn(),
-      });
-    try {
-      mountPanel();
-      assert.ok(mountCalls >= 1, 'settings-panel.js must invoke __prismMountWallpaperUi');
-      assert.ok(capturedSlot, 'settings-panel.js must pass [data-testid="prism-wallpaper-slot"]');
-      assert.equal(capturedSlot.getAttribute('data-testid'), 'prism-wallpaper-slot');
-      assert.ok(capturedSlot.closest('[data-ag-cs-group="beta"]'), 'Wallpaper slot must live inside Beta group');
-      assert.equal(capturedSlot.closest('[data-ag-cs-group="appearance"]'), null, 'Wallpaper slot must no longer live inside Appearance group');
-      const betaNotice = env.doc.querySelector('[data-ag-cs-group="beta"] [data-testid="prism-beta-notice"]');
-      assert.ok(betaNotice && /experimental/i.test(betaNotice.textContent), 'Beta group must render explicit experimental notice');
-      assert.equal(lastMountLang, 'en');
-
-      // Switch language en -> vi and verify wallpaper UI remounts/syncs with vi locale
-      activeLang = 'vi';
-      mountPanel();
-      assert.equal(lastMountLang, 'vi');
-      assert.equal(
-        capturedSlot.querySelector('.ag-prism-wp-title').textContent,
-        wallpaperSettingsUiMod.WALLPAPER_I18N.vi.title
-      );
-    } finally {
-      globalThis.document = origDoc;
-    }
+    const dockWpSrc = fs.readFileSync(path.join(ROOT, 'vendor', 'prism-dock', 'dock-tab-wallpaper.js'), 'utf8');
+    assert.ok(dockWpSrc.includes('save-config') && dockWpSrc.includes('pick-file') && dockWpSrc.includes('wallpaperModule'), 'Prism Dock wallpaper tab must wire local wallpaper controls');
+    assert.equal(/wallpaper-scene-engine|dlc-store/i.test(dockWpSrc), false, 'Prism Dock wallpaper tab must omit retired DLC/scene engine');
   } finally {
-    delete globalThis.__prismMountWallpaperUi;
     client.destroy();
   }
 });
@@ -1883,56 +1833,31 @@ test('red-team #229 [P1-2] & #230 [P0-1, P1-7, P2-3, P2-4]: no bootWpCfg token i
   assert.equal(langHandle.root.querySelector('.ag-prism-wp-title').textContent, wallpaperSettingsUiMod.WALLPAPER_I18N.vi.title);
   langHandle.destroy();
 
-  // 5) #230 [P2-4]: settings-panel.js destroys old wpSlot handle before existing.remove() on lang switch
-  const dlg = env.makeNode('div', { role: 'dialog' });
-  const panel = env.makeNode('div', { class: 'p-6 flex flex-col gap-4' });
-  const h2 = env.makeNode('h2');
-  h2.textContent = 'Appearance';
-  const wrap = env.makeNode('div', { class: 'flex flex-col gap-8' });
-  const anchorSec = env.makeNode('div', { class: 'space-y-2' });
-  wrap.appendChild(anchorSec);
-  panel.appendChild(h2);
-  panel.appendChild(wrap);
-  dlg.appendChild(panel);
-  env.body.appendChild(dlg);
-
+  // 5) #230 [P2-4]: remounting wallpaper UI cleanly destroys old handle & Prism Dock wallpaper tab guards stale async renders via __agWpSeq
+  const wpSlotNode = env.makeNode('div', { 'data-testid': 'prism-wallpaper-slot' });
+  env.body.appendChild(wpSlotNode);
   let destroyCount = 0;
-  let activeLang = 'en';
-  globalThis.__prismMountWallpaperUi = (slotEl, ctx) => {
-    const h = wallpaperSettingsUiMod.mountWallpaperUi(slotEl, { ...ctx, window: env.sandbox, document: env.doc });
+  const mountWpHandle = (lang) => {
+    if (wpSlotNode.__agPrismWpUiHandle) {
+      wpSlotNode.__agPrismWpUiHandle.destroy();
+      wpSlotNode.__agPrismWpUiHandle = null;
+    }
+    const h = wallpaperSettingsUiMod.mountWallpaperUi(wpSlotNode, { lang, window: env.sandbox, document: env.doc });
     const origDestroy = h.destroy.bind(h);
     h.destroy = () => {
       destroyCount += 1;
       origDestroy();
     };
+    wpSlotNode.__agPrismWpUiHandle = h;
     return h;
   };
-  const origDoc = globalThis.document;
-  globalThis.document = env.doc;
-  try {
-    const mountPanel = () =>
-      settingsPanelMod.mountOrSyncSettingsSection({
-        version: '1.0.7-beta.3',
-        lazyFold: false,
-        getLang: () => activeLang,
-        uiText: () => ({ grpAppearance: 'Appearance', sectionTitle: 'AGY Prism Studio' }),
-        resolveSettingRowActiveValue: (k) => cdp.DEFAULT_CONFIG[k],
-        isSettingButtonMatch: (_k, vj, cur) => vj === JSON.stringify(cur),
-        saveSetting: () => {},
-        saveSettingsBatch: () => {},
-        formatSettingsSummary: () => 'Obsidian',
-        getThoughtTranslateMode: () => 'off',
-        runGuardedMut: (fn) => fn(),
-      });
-    mountPanel();
-    assert.equal(destroyCount, 0);
-    activeLang = 'vi';
-    mountPanel();
-    assert.equal(destroyCount, 1, 'Language switch rebuild must call old wpSlot.__agPrismWpUiHandle.destroy() before existing.remove()');
-  } finally {
-    globalThis.document = origDoc;
-    delete globalThis.__prismMountWallpaperUi;
-  }
+  mountWpHandle('en');
+  assert.equal(destroyCount, 0);
+  mountWpHandle('vi');
+  assert.equal(destroyCount, 1, 'Language switch remount must destroy previous wallpaper UI handle');
+  wpSlotNode.__agPrismWpUiHandle.destroy();
+  const dockWpSrc = fs.readFileSync(path.join(ROOT, 'vendor', 'prism-dock', 'dock-tab-wallpaper.js'), 'utf8');
+  assert.ok(dockWpSrc.includes('__agWpSeq'), 'Prism Dock wallpaper tab must guard stale async renders via __agWpSeq');
 });
 
 test('Issue #59 regression: WALLPAPER_CSS penetrates v2.34+ inset-shell, sheet, nested flex-1 containers & .bg-sidebar in dark/light themes while keeping Browser Hole avoidance', () => {

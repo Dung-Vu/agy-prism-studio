@@ -517,7 +517,7 @@ test('SPA ?tab= route debounce, 0-existsSync steady-state backoff, scoped trajec
   }
 });
 
-test('AntigravityClient: 120s Probe proxy reuse (15m OS recheck), iterative byte estimation, nonTransport guard & freshContext fast-refresh intact', async () => {
+test('AntigravityClient: 120s Probe proxy reuse (Risk #0 zero OS process scan), iterative byte estimation, nonTransport guard & freshContext fast-refresh intact', async () => {
   const tmpDir = mkTempDir('prism-client-rpc-');
   try {
     let fakeNow = 10000;
@@ -566,21 +566,21 @@ test('AntigravityClient: 120s Probe proxy reuse (15m OS recheck), iterative byte
     try {
       const srv1 = await client.discover();
       assert.equal(srv1.mode, 'renderer-proxy');
-      assert.equal(osDiscoverCalls, 1);
+      assert.equal(osDiscoverCalls, 0, 'Risk #0: renderer-proxy discovery must perform 0 OS process scans');
       assert.equal(probeCalls, 1);
 
-      // +130s (>120s cacheTtl, <15m OS recheck): Probe reuse only, 0 OS scans
+      // +130s (>120s cacheTtl): Probe re-verification only, 0 OS scans
       fakeNow += 130000;
       const srv2 = await client.discover();
       assert.equal(srv2.mode, 'renderer-proxy');
-      assert.equal(osDiscoverCalls, 1, 'TTL refresh within 15m must reuse renderer-proxy via Probe only');
+      assert.equal(osDiscoverCalls, 0, 'TTL refresh must reuse renderer-proxy via Probe with 0 OS scans');
       assert.equal(probeCalls, 2);
 
-      // +15m (>=900s): triggers OS recheck cleanly
+      // +15m (>=900s): still pure renderer-proxy Probe, 0 OS scans
       fakeNow += 900000;
       const srv3 = await client.discover();
       assert.equal(srv3.mode, 'renderer-proxy');
-      assert.equal(osDiscoverCalls, 2, '15m OS recheck boundary must scan processes once');
+      assert.equal(osDiscoverCalls, 0, 'Risk #0: 15m boundary must never invoke OS process scanning');
       assert.equal(probeCalls, 3);
 
       // 0e7ceaf freshContext & estimatedAfterCompaction fast-refresh must remain intact
@@ -602,7 +602,7 @@ test('AntigravityClient: 120s Probe proxy reuse (15m OS recheck), iterative byte
       oversizeToggle = true;
       await assert.rejects(() => client.call('GetCascadeTrajectory', { cascadeId: CID_A, force: true }), /exceeded collection limit/i);
       assert.equal(client.server?.mode, 'renderer-proxy', 'PROXY_PAYLOAD_LIMIT must not invalidate healthy renderer-proxy');
-      assert.equal(osDiscoverCalls, 2, 'Non-transport payload cap error must not trigger OS rescan');
+      assert.equal(osDiscoverCalls, 0, 'Non-transport payload cap error must never trigger OS rescan');
     } finally {
       client.dispose();
     }

@@ -5,6 +5,7 @@ import path from 'node:path';
 import { execFile } from 'node:child_process';
 import { canonicalRealpathSync, isPathWithinRoot } from './fs-atomic.mjs';
 import {
+  INLINE_DIFF_MAX_URI_LENGTH,
   INLINE_DIFF_MAX_DIFF_LINES,
   INLINE_DIFF_MAX_SNAPSHOT_LINES,
   INLINE_DIFF_MAX_LINE_CHARS,
@@ -23,6 +24,9 @@ import {
   truncateInlineDiffLine,
   resolveInlineDiffCandidatePath,
   parseInlineUnifiedDiff,
+  buildStructuredLinesFromProjected,
+  computeLineLcsDiff,
+  parseUnifiedDiffStructured,
 } from './inline-diff-filter.mjs';
 
 const INLINE_DIFF_CACHE_MAX = 128;
@@ -66,17 +70,11 @@ export function clearInlineDiffCaches() {
 
 function resolveSafeGitCwd() {
   const tmp = os.tmpdir();
-  if (typeof tmp !== 'string' || !tmp || tmp.includes('\0') || hasBlockedInlineDiffUnc(tmp)) {
-    return null;
-  }
+  if (typeof tmp !== 'string' || !tmp || tmp.includes('\0') || hasBlockedInlineDiffUnc(tmp)) return null;
   try {
-    const realTmp = canonicalRealpathSync(tmp);
-    const st = fs.lstatSync(realTmp);
-    if (st.isSymbolicLink() || !st.isDirectory() || hasBlockedInlineDiffUnc(realTmp)) return null;
-    return realTmp;
-  } catch {
-    return null;
-  }
+    const realTmp = canonicalRealpathSync(tmp), st = fs.lstatSync(realTmp);
+    return !st.isSymbolicLink() && st.isDirectory() && !hasBlockedInlineDiffUnc(realTmp) ? realTmp : null;
+  } catch { return null; }
 }
 
 function execGitInlineDiff(args, { timeoutMs = INLINE_DIFF_REV_PARSE_TIMEOUT_MS, maxBuffer = INLINE_DIFF_GIT_MAX_BUFFER } = {}) {
@@ -124,20 +122,15 @@ function execGitInlineDiff(args, { timeoutMs = INLINE_DIFF_REV_PARSE_TIMEOUT_MS,
 
 function normalizeComparablePath(p) {
   let norm = path.normalize(String(p || ''));
-  if (norm.length > 1 && (norm.endsWith(path.sep) || norm.endsWith('/'))) {
-    norm = norm.slice(0, -1);
-  }
+  if (norm.length > 1 && (norm.endsWith(path.sep) || norm.endsWith('/'))) norm = norm.slice(0, -1);
   return process.platform === 'win32' ? norm.toLowerCase() : norm;
 }
 
 function isSameCanonicalPath(candidatePath, realPath, allowDarwinSystemRootAlias = false) {
-  const a = normalizeComparablePath(candidatePath);
-  const b = normalizeComparablePath(realPath);
+  const a = normalizeComparablePath(candidatePath), b = normalizeComparablePath(realPath);
   if (a === b) return true;
   if (allowDarwinSystemRootAlias && process.platform === 'darwin') {
-    if ((a.startsWith('/var/') && `/private${a}` === b) || (a.startsWith('/tmp/') && `/private${a}` === b)) {
-      return true;
-    }
+    if ((a.startsWith('/var/') && `/private${a}` === b) || (a.startsWith('/tmp/') && `/private${a}` === b)) return true;
   }
   return false;
 }
@@ -145,18 +138,13 @@ function isSameCanonicalPath(candidatePath, realPath, allowDarwinSystemRootAlias
 function readSmallNoFollowFileSync(filePath, maxBytes) {
   let fd = null;
   try {
-    const openFlags =
-      process.platform !== 'win32' && typeof fs.constants?.O_NOFOLLOW === 'number'
-        ? fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW
-        : 'r';
+    const openFlags = process.platform !== 'win32' && typeof fs.constants?.O_NOFOLLOW === 'number' ? fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW : 'r';
     fd = fs.openSync(filePath, openFlags);
     const fdStat = fs.fstatSync(fd);
     if (!fdStat.isFile() || fdStat.size > maxBytes) return null;
     const postStat = fs.lstatSync(filePath);
     if (postStat.isSymbolicLink() || !postStat.isFile()) return null;
-    if (process.platform !== 'win32' && (fdStat.ino !== postStat.ino || fdStat.dev !== postStat.dev)) {
-      return null;
-    }
+    if (process.platform !== 'win32' && (fdStat.ino !== postStat.ino || fdStat.dev !== postStat.dev)) return null;
     const buf = Buffer.alloc(fdStat.size);
     let offset = 0;
     while (offset < fdStat.size) {
@@ -168,24 +156,15 @@ function readSmallNoFollowFileSync(filePath, maxBytes) {
   } catch {
     return null;
   } finally {
-    if (fd !== null) {
-      try { fs.closeSync(fd); } catch {}
-    }
+    if (fd !== null) { try { fs.closeSync(fd); } catch {} }
   }
 }
 
 function resolveValidatedCommonGitDir(realGitDir) {
   const commonPtrPath = path.join(realGitDir, 'commondir');
   let st;
-  try {
-    st = fs.lstatSync(commonPtrPath);
-  } catch (err) {
-    if (err && err.code === 'ENOENT') return realGitDir;
-    return null;
-  }
-  if (st.isSymbolicLink() || !st.isFile() || st.size <= 0 || st.size > INLINE_DIFF_MAX_GIT_POINTER_BYTES) {
-    return null;
-  }
+  try { st = fs.lstatSync(commonPtrPath); } catch (err) { return err && err.code === 'ENOENT' ? realGitDir : null; }
+  if (st.isSymbolicLink() || !st.isFile() || st.size <= 0 || st.size > INLINE_DIFF_MAX_GIT_POINTER_BYTES) return null;
   const rawCommon = readSmallNoFollowFileSync(commonPtrPath, INLINE_DIFF_MAX_GIT_POINTER_BYTES);
   if (typeof rawCommon !== 'string') return null;
   const trimmed = rawCommon.trim();
@@ -199,23 +178,15 @@ function resolveValidatedCommonGitDir(realGitDir) {
     if (hasBlockedInlineDiffUnc(realCommon)) return null;
     const rcst = fs.lstatSync(realCommon);
     if (rcst.isSymbolicLink() || !rcst.isDirectory()) return null;
-    if (!isSameCanonicalPath(commonPath, realCommon, path.isAbsolute(trimmed))) return null;
-    return realCommon;
-  } catch {
-    return null;
-  }
+    return isSameCanonicalPath(commonPath, realCommon, path.isAbsolute(trimmed)) ? realCommon : null;
+  } catch { return null; }
 }
 
 function readGitIndexMtimeSafe(realGitDir) {
-  const idxPath = path.join(realGitDir, 'index');
   try {
-    const idxSt = fs.lstatSync(idxPath);
-    if (idxSt.isSymbolicLink() || !idxSt.isFile()) return null;
-    return idxSt.mtimeMs || 0;
-  } catch (err) {
-    if (err && err.code === 'ENOENT') return 0;
-    return null;
-  }
+    const idxSt = fs.lstatSync(path.join(realGitDir, 'index'));
+    return !idxSt.isSymbolicLink() && idxSt.isFile() ? (idxSt.mtimeMs || 0) : null;
+  } catch (err) { return err && err.code === 'ENOENT' ? 0 : null; }
 }
 
 function setBoundedTtlEntry(map, key, val, maxSize = INLINE_DIFF_GIT_META_CACHE_MAX) {
@@ -267,45 +238,25 @@ function findGitRootFast(startDir, { noCache = false } = {}) {
     if (gst.isSymbolicLink()) return { status: 'invalid' };
 
     let realCur;
-    try {
-      realCur = canonicalRealpathSync(cur);
-    } catch {
-      return { status: 'invalid' };
-    }
+    try { realCur = canonicalRealpathSync(cur); } catch { return { status: 'invalid' }; }
     if (hasBlockedInlineDiffUnc(realCur)) return { status: 'invalid' };
 
+    let realGitDir = null;
     if (gst.isDirectory()) {
-      let realGitDir;
       try {
         realGitDir = canonicalRealpathSync(gitMarker);
         const rgst = fs.lstatSync(realGitDir);
         if (rgst.isSymbolicLink() || !rgst.isDirectory()) return { status: 'invalid' };
-      } catch {
-        return { status: 'invalid' };
-      }
-      if (hasBlockedInlineDiffUnc(realGitDir)) return { status: 'invalid' };
-      if (!isSameCanonicalPath(path.join(realCur, '.git'), realGitDir, false)) return { status: 'invalid' };
-      const commonGitDir = resolveValidatedCommonGitDir(realGitDir);
-      if (!commonGitDir) return { status: 'invalid' };
-      const indexMtimeMs = readGitIndexMtimeSafe(realGitDir);
-      if (indexMtimeMs === null) return { status: 'invalid' };
-      const res = { status: 'ok', root: realCur, gitDir: realGitDir, commonGitDir, indexMtimeMs };
-      if (!noCache && dirKey) setBoundedTtlEntry(gitRootTtlCache, dirKey, { at: now, res });
-      return res;
-    }
-
-    if (gst.isFile()) {
+      } catch { return { status: 'invalid' }; }
+      if (hasBlockedInlineDiffUnc(realGitDir) || !isSameCanonicalPath(path.join(realCur, '.git'), realGitDir, false)) return { status: 'invalid' };
+    } else if (gst.isFile()) {
       if (gst.size <= 0 || gst.size > INLINE_DIFF_MAX_GIT_POINTER_BYTES) return { status: 'invalid' };
       const gitPtrRaw = readSmallNoFollowFileSync(gitMarker, INLINE_DIFF_MAX_GIT_POINTER_BYTES);
-      if (typeof gitPtrRaw !== 'string') return { status: 'invalid' };
-      const gitPtr = gitPtrRaw.trim();
-      const m = /^gitdir:\s*([^\r\n]+)$/i.exec(gitPtr);
-      if (!m || !m[1]) return { status: 'invalid' };
-      const rawPtr = m[1].trim();
+      const m = typeof gitPtrRaw === 'string' ? /^gitdir:\s*([^\r\n]+)$/i.exec(gitPtrRaw.trim()) : null;
+      const rawPtr = m?.[1]?.trim() || '';
       if (!rawPtr || /[\x00-\x1f\x7f]/.test(rawPtr) || hasBlockedInlineDiffUnc(rawPtr)) return { status: 'invalid' };
       const gitDirPath = path.resolve(realCur, rawPtr);
       if (hasBlockedInlineDiffUnc(gitDirPath)) return { status: 'invalid' };
-      let realGitDir;
       try {
         const gdLstat = fs.lstatSync(gitDirPath);
         if (gdLstat.isSymbolicLink() || !gdLstat.isDirectory()) return { status: 'invalid' };
@@ -313,20 +264,19 @@ function findGitRootFast(startDir, { noCache = false } = {}) {
         if (hasBlockedInlineDiffUnc(realGitDir)) return { status: 'invalid' };
         const rgst = fs.lstatSync(realGitDir);
         if (rgst.isSymbolicLink() || !rgst.isDirectory()) return { status: 'invalid' };
-      } catch {
-        return { status: 'invalid' };
-      }
+      } catch { return { status: 'invalid' }; }
       if (!isSameCanonicalPath(gitDirPath, realGitDir, path.isAbsolute(rawPtr))) return { status: 'invalid' };
-      const commonGitDir = resolveValidatedCommonGitDir(realGitDir);
-      if (!commonGitDir) return { status: 'invalid' };
-      const indexMtimeMs = readGitIndexMtimeSafe(realGitDir);
-      if (indexMtimeMs === null) return { status: 'invalid' };
-      const res = { status: 'ok', root: realCur, gitDir: realGitDir, commonGitDir, indexMtimeMs };
-      if (!noCache && dirKey) setBoundedTtlEntry(gitRootTtlCache, dirKey, { at: now, res });
-      return res;
+    } else {
+      return { status: 'invalid' };
     }
 
-    return { status: 'invalid' };
+    const commonGitDir = resolveValidatedCommonGitDir(realGitDir);
+    if (!commonGitDir) return { status: 'invalid' };
+    const indexMtimeMs = readGitIndexMtimeSafe(realGitDir);
+    if (indexMtimeMs === null) return { status: 'invalid' };
+    const res = { status: 'ok', root: realCur, gitDir: realGitDir, commonGitDir, indexMtimeMs };
+    if (!noCache && dirKey) setBoundedTtlEntry(gitRootTtlCache, dirKey, { at: now, res });
+    return res;
   }
   return { status: 'none' };
 }
@@ -503,69 +453,120 @@ async function runWithInlineDiffSemaphore(taskFn) {
 }
 
 function projectInlineDiffEntry(rawEntry, { maxDiffLines, maxSnapshotLines, maxLineChars, hintAdd, hintDel, hintIsCreated, expand = false }) {
-  if (!rawEntry || !rawEntry.ok) {
-    return rawEntry || { ok: false, error: 'read_failed' };
-  }
+  if (!rawEntry || !rawEntry.ok) return rawEntry || { ok: false, error: 'read_failed' };
   if (rawEntry.kind === 'binary') {
-    return { ok: true, mode: 'binary', fileName: rawEntry.fileName, additions: 0, deletions: 0, truncated: false, totalLines: 0, lines: [] };
+    return { ok: true, mode: 'binary', fileName: rawEntry.fileName, additions: 0, deletions: 0, truncated: false, totalLines: 0, lines: [], structuredLines: [], stats: { added: 0, removed: 0 }, isNewFile: false };
   }
   if (rawEntry.kind === 'git-diff') {
     const parsed = parseInlineUnifiedDiff(rawEntry.rawDiff, {
-      maxLines: maxDiffLines,
-      maxLineChars,
+      maxLines: maxDiffLines, maxLineChars,
       hints: hintAdd > 0 || hintDel > 0 ? { additions: hintAdd, deletions: hintDel } : null,
       expand: Boolean(expand),
     });
-    if (parsed.ok === false || parsed.blocked) {
-      return { ok: false, reason: 'blocked', error: 'blocked' };
-    }
+    if (parsed.ok === false || parsed.blocked) return { ok: false, reason: 'blocked', error: 'blocked' };
     if (parsed.isBinary) {
-      return { ok: true, mode: 'binary', fileName: rawEntry.fileName, additions: 0, deletions: 0, truncated: false, totalLines: 0, lines: [] };
+      return { ok: true, mode: 'binary', fileName: rawEntry.fileName, additions: 0, deletions: 0, truncated: false, totalLines: 0, lines: [], structuredLines: [], stats: { added: 0, removed: 0 }, isNewFile: false };
     }
+    const { structuredLines, stats, isNewFile } = buildStructuredLinesFromProjected(parsed.lines, {
+      mode: 'git-diff', additions: parsed.additions, deletions: parsed.deletions,
+    });
     const projected = {
-      ok: true,
-      mode: 'git-diff',
-      fileName: rawEntry.fileName,
-      additions: parsed.additions,
-      deletions: parsed.deletions,
+      ok: true, mode: 'git-diff', fileName: rawEntry.fileName,
+      additions: parsed.additions, deletions: parsed.deletions,
       truncated: parsed.truncated || Boolean(rawEntry.bufferTruncated),
       focused: Boolean(parsed.focusedByHint),
       totalLines: Number.isFinite(parsed.totalLines) ? parsed.totalLines : parsed.lines.length,
-      lines: parsed.lines,
+      lines: parsed.lines, structuredLines, stats, isNewFile,
     };
     if (parsed.cumulativeDiff) projected.cumulativeDiff = true;
     if (Number.isInteger(parsed.focusHunk) && parsed.focusHunk >= 0) projected.focusHunk = parsed.focusHunk;
     return projected;
   }
   const textLines = rawEntry.rawText.length > 0 ? rawEntry.rawText.split('\n') : [];
-  if (!rawEntry.byteTruncated && textLines.length > 0 && textLines[textLines.length - 1] === '') {
-    textLines.pop();
-  }
+  if (!rawEntry.byteTruncated && textLines.length > 0 && textLines[textLines.length - 1] === '') textLines.pop();
   const lineTruncated = textLines.length > maxSnapshotLines;
   const capped = lineTruncated ? textLines.slice(0, maxSnapshotLines) : textLines;
-  const isNewFile = Boolean(rawEntry.isUntracked || hintIsCreated);
-  const mode = isNewFile ? 'new-file' : 'snapshot';
-  const kind = isNewFile ? 'add' : 'ctx';
-  const sign = isNewFile ? '+' : ' ';
-  const lines = capped.map((line, idx) => ({
-    kind,
-    ln: String(idx + 1),
-    sign,
-    text: truncateInlineDiffLine(line, maxLineChars),
-  }));
+  const isUntrackedOrCreated = Boolean(rawEntry.isUntracked || hintIsCreated);
+  const mode = isUntrackedOrCreated ? 'new-file' : 'snapshot';
+  const kind = isUntrackedOrCreated ? 'add' : 'ctx';
+  const sign = isUntrackedOrCreated ? '+' : ' ';
+  const lines = capped.map((line, idx) => ({ kind, ln: String(idx + 1), sign, text: truncateInlineDiffLine(line, maxLineChars) }));
+  const { structuredLines, stats, isNewFile } = buildStructuredLinesFromProjected(lines, {
+    mode, additions: isUntrackedOrCreated ? lines.length : 0, deletions: 0,
+  });
   return {
-    ok: true,
-    mode,
-    fileName: rawEntry.fileName,
-    additions: isNewFile ? lines.length : 0,
-    deletions: 0,
+    ok: true, mode, fileName: rawEntry.fileName,
+    additions: isUntrackedOrCreated ? lines.length : 0, deletions: 0,
     truncated: Boolean(rawEntry.byteTruncated || lineTruncated),
-    totalLines: textLines.length,
-    lines,
+    totalLines: textLines.length, lines, structuredLines, stats, isNewFile,
   };
 }
 
-// Restricted read-only inline diff reader: blocks UNC/NT device paths, traversal, symlink escapes, sensitive credentials, non-Git reads, and shell injection
+// Privacy hard-gate for Ch6 checkPath RPC (runs before ls.getCodeActionDiff on both Git and non-Git files)
+export function checkInlineDiffPath({ path: rawPath = '', uri: rawUri = '', workspaceRoot = '', fallbackWorkspaceRoot = '' } = {}) {
+  const uriStr = typeof rawUri === 'string' ? rawUri.trim() : '';
+  const pathStr = typeof rawPath === 'string' ? rawPath.trim() : '';
+  const wsStr = (typeof workspaceRoot === 'string' ? workspaceRoot.trim() : '') || (typeof fallbackWorkspaceRoot === 'string' ? fallbackWorkspaceRoot.trim() : '');
+  const primary = uriStr || pathStr;
+  if (!primary || primary.length > INLINE_DIFF_MAX_URI_LENGTH) return { ok: true, allowed: false, sensitive: false, code: 'invalid_uri' };
+  if (wsStr && (wsStr.length > INLINE_DIFF_MAX_URI_LENGTH || hasBlockedInlineDiffUnc(wsStr) || hasDotDotPathSegment(wsStr) || isSensitiveInlineDiffPath(wsStr))) {
+    return { ok: true, allowed: false, sensitive: true, code: 'blocked_sensitive' };
+  }
+  for (const cand of [uriStr, pathStr].filter(Boolean)) {
+    if (cand.length > INLINE_DIFF_MAX_URI_LENGTH) return { ok: true, allowed: false, sensitive: false, code: 'invalid_uri' };
+    if (hasBlockedInlineDiffUnc(cand)) return { ok: true, allowed: false, sensitive: false, code: 'blocked_unc' };
+    if (hasDotDotPathSegment(cand)) return { ok: true, allowed: false, sensitive: false, code: 'blocked_traversal' };
+    if (isSensitiveInlineDiffPath(cand)) return { ok: true, allowed: false, sensitive: true, code: 'blocked_sensitive' };
+  }
+  const wsResolved = wsStr ? (/^file:/i.test(wsStr) ? resolveInlineDiffCandidatePath(wsStr).candidatePath || wsStr : wsStr) : '';
+  let targetForResolve = primary;
+  const isAbsOrFileUri = /^file:/i.test(primary) || /^[A-Za-z]:[\\/]/.test(primary) || primary.startsWith('/');
+  if (!isAbsOrFileUri) {
+    if (!wsResolved) return { ok: true, allowed: false, sensitive: false, code: 'invalid_uri' };
+    targetForResolve = path.resolve(wsResolved, primary);
+    if (isSensitiveInlineDiffPath(targetForResolve)) return { ok: true, allowed: false, sensitive: true, code: 'blocked_sensitive' };
+  }
+  const resolved = resolveInlineDiffCandidatePath(targetForResolve);
+  if (!resolved.ok) {
+    const sens = resolved.error === 'blocked_sensitive' || isSensitiveInlineDiffPath(targetForResolve);
+    return { ok: true, allowed: false, sensitive: Boolean(sens), code: resolved.error || 'blocked' };
+  }
+  if (pathStr && pathStr !== targetForResolve) {
+    const absPathCand = /^[A-Za-z]:[\\/]/.test(pathStr) || pathStr.startsWith('/') || /^file:/i.test(pathStr) ? pathStr : (wsResolved ? path.resolve(wsResolved, pathStr) : '');
+    if (absPathCand) {
+      const altRes = resolveInlineDiffCandidatePath(absPathCand);
+      if (!altRes.ok) {
+        const sens = altRes.error === 'blocked_sensitive' || isSensitiveInlineDiffPath(absPathCand);
+        return { ok: true, allowed: false, sensitive: Boolean(sens), code: altRes.error || 'blocked' };
+      }
+    }
+  }
+  try {
+    const lst = fs.lstatSync(resolved.candidatePath);
+    const real = canonicalRealpathSync(resolved.candidatePath);
+    if (hasBlockedInlineDiffUnc(real) || isSensitiveInlineDiffPath(real)) return { ok: true, allowed: false, sensitive: true, code: 'blocked_sensitive' };
+    if (lst.isSymbolicLink()) return { ok: true, allowed: false, sensitive: false, code: 'symlink_blocked' };
+  } catch {
+    // Missing files (deleted or virtual pre-write) still verify nearest existing ancestor against symlink escape into sensitive dirs
+    let anc = path.dirname(resolved.candidatePath);
+    for (let d = 0; d < 16 && anc; d += 1) {
+      try {
+        const realAnc = canonicalRealpathSync(anc);
+        if (hasBlockedInlineDiffUnc(realAnc) || isSensitiveInlineDiffPath(path.join(realAnc, path.basename(resolved.candidatePath)))) {
+          return { ok: true, allowed: false, sensitive: true, code: 'blocked_sensitive' };
+        }
+        break;
+      } catch {
+        const nextAnc = path.dirname(anc);
+        if (!nextAnc || nextAnc === anc) break;
+        anc = nextAnc;
+      }
+    }
+  }
+  return { ok: true, allowed: true, sensitive: false };
+}
+
+// Restricted read-only inline diff reader: blocks UNC/NT device paths, traversal, symlink escapes, sensitive credentials, and shell injection; degrades pure non-Git files to controlled read-only snapshots
 export async function readSafeInlineDiff(rawUri, opts = {}) {
   const expand = opts?.expand === true;
   const defaultDiffLines = expand ? INLINE_DIFF_EXPAND_MAX_DIFF_LINES : INLINE_DIFF_MAX_DIFF_LINES;
@@ -612,46 +613,30 @@ export async function readSafeInlineDiff(rawUri, opts = {}) {
   const fileName = path.basename(realPath);
   const dir = path.dirname(realPath);
 
-  let realRepoRoot = null;
-  let realGitDir = null;
-  let realCommonGitDir = null;
-  let gitRelPath = '';
-  let gitIndexMtimeMs = 0;
+  let realRepoRoot = null, realGitDir = null, realCommonGitDir = null, gitRelPath = '', gitIndexMtimeMs = 0, isNonGit = false;
   const fastGit = findGitRootFast(dir, { noCache: Boolean(opts?.noCache) });
-  if (fastGit.status === 'invalid') {
-    return { ok: false, reason: 'outside_git_repo', error: 'outside_git_repo' };
-  }
+  if (fastGit.status === 'invalid') return { ok: false, reason: 'outside_git_repo', error: 'outside_git_repo' };
   if (fastGit.status === 'ok' && fastGit.root && fastGit.gitDir && !hasBlockedInlineDiffUnc(fastGit.root)) {
     try {
       const candidateRoot = canonicalRealpathSync(fastGit.root);
       const rootStat = fs.lstatSync(candidateRoot);
-      if (
-        rootStat.isDirectory() &&
-        !rootStat.isSymbolicLink() &&
-        !hasBlockedInlineDiffUnc(candidateRoot) &&
-        isPathWithinRoot(candidateRoot, realPath)
-      ) {
+      if (rootStat.isDirectory() && !rootStat.isSymbolicLink() && !hasBlockedInlineDiffUnc(candidateRoot) && isPathWithinRoot(candidateRoot, realPath)) {
         const relNative = path.relative(candidateRoot, realPath);
         const relPosix = relNative.split(path.sep).join('/');
         if (relPosix && !relPosix.includes('\0') && !path.isAbsolute(relNative) && !hasDotDotPathSegment(relPosix)) {
-          realRepoRoot = candidateRoot;
-          realGitDir = fastGit.gitDir;
-          realCommonGitDir = fastGit.commonGitDir || fastGit.gitDir;
-          gitRelPath = relPosix;
-          gitIndexMtimeMs = fastGit.indexMtimeMs || 0;
+          realRepoRoot = candidateRoot; realGitDir = fastGit.gitDir; realCommonGitDir = fastGit.commonGitDir || fastGit.gitDir; gitRelPath = relPosix; gitIndexMtimeMs = fastGit.indexMtimeMs || 0;
         }
       }
     } catch {}
-    if (!realRepoRoot || !gitRelPath || !realGitDir) {
-      return { ok: false, reason: 'outside_git_repo', error: 'outside_git_repo' };
-    }
+    if (!realRepoRoot || !gitRelPath || !realGitDir) return { ok: false, reason: 'outside_git_repo', error: 'outside_git_repo' };
   } else {
-    return { ok: false, reason: 'outside_git_repo', error: 'outside_git_repo' };
+    // Pure non-Git file that passed canonicalization, sensitive-path, UNC/ADS, and non-symlink checks: degrade to controlled read-only snapshot
+    isNonGit = true;
   }
 
-  const skipGitSubprocess = hasUnsafeGitConfig(realGitDir, realCommonGitDir, { noCache: Boolean(opts?.noCache) });
-  const wantCommitFallback = (hintAdd > 0 || hintDel > 0) && !hintIsCreated ? 1 : 0;
-  const rawCacheKey = `${realPath}|${st.mtimeMs}|${st.size}|${gitIndexMtimeMs}|${skipGitSubprocess ? 1 : 0}|${wantCommitFallback}|${maxReadBytes}|${gitMaxBuffer}`;
+  const skipGitSubprocess = isNonGit || hasUnsafeGitConfig(realGitDir, realCommonGitDir, { noCache: Boolean(opts?.noCache) });
+  const wantCommitFallback = !isNonGit && (hintAdd > 0 || hintDel > 0) && !hintIsCreated ? 1 : 0;
+  const rawCacheKey = `${realPath}|${st.mtimeMs}|${st.size}|${isNonGit ? 'nogit' : gitIndexMtimeMs}|${skipGitSubprocess ? 1 : 0}|${wantCommitFallback}|${maxReadBytes}|${gitMaxBuffer}`;
   const projectionOpts = { maxDiffLines, maxSnapshotLines, maxLineChars, hintAdd, hintDel, hintIsCreated, expand };
 
   if (!opts?.noCache) {
@@ -770,7 +755,7 @@ export async function readSafeInlineDiff(rawUri, opts = {}) {
 
       const rawText = slice.toString('utf8').replace(/\r\n/g, '\n');
       const byteTruncated = bytesRead < fileSize;
-      return { ok: true, kind: 'file', fileName, rawText, byteTruncated, isUntracked, isNonGit: false };
+      return { ok: true, kind: 'file', fileName, rawText, byteTruncated, isUntracked, isNonGit };
     });
 
   if (opts?.noCache) {
@@ -787,10 +772,8 @@ export async function readSafeInlineDiff(rawUri, opts = {}) {
     const rawResult = await inFlightPromise;
     return projectInlineDiffEntry(rawResult, projectionOpts);
   } finally {
-    if (inlineDiffInFlight.get(rawCacheKey) === inFlightPromise) {
-      inlineDiffInFlight.delete(rawCacheKey);
-    }
+    if (inlineDiffInFlight.get(rawCacheKey) === inFlightPromise) inlineDiffInFlight.delete(rawCacheKey);
   }
 }
 
-export { isSensitiveInlineDiffPath };
+export { isSensitiveInlineDiffPath, computeLineLcsDiff, parseUnifiedDiffStructured, buildStructuredLinesFromProjected };

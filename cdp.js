@@ -37,6 +37,7 @@ const { createRuntimeChannelBuilders } = require('./src/channels/builders-runtim
 const { createCh24Builders } = require('./src/channels/builders-ch24.cjs');
 const { createComposerDraftsBuilders } = require('./src/channels/builders-ch25.cjs');
 const { createCh26Builders } = require('./src/channels/builders-ch26.cjs');
+const { createPrismDockChannelBuilders } = require('./src/channels/builders-ch20.cjs');
 const { createChannelRegistry } = require('./src/channels/registry.cjs');
 
 const PLUGIN_VERSION = fsSafe.readPkgVersionSafe(ROOT_DIR);
@@ -100,8 +101,14 @@ const runtimeBuilders = createRuntimeChannelBuilders({ rootDir: ROOT_DIR, readCo
 const ch24Builders = createCh24Builders({ rootDir: ROOT_DIR, readConfig: configStore.readConfig, bundleCache });
 const ch25Builders = createComposerDraftsBuilders({ rootDir: ROOT_DIR, readConfig: configStore.readConfig, bundleCache });
 const ch26Builders = createCh26Builders({ rootDir: ROOT_DIR, readConfig: configStore.readConfig, bundleCache });
+const ch20Builders = createPrismDockChannelBuilders({
+  rootDir: ROOT_DIR,
+  readConfig: configStore.readConfig,
+  detectSystemUiLocale: localeDialog.detectSystemUiLocale,
+  bundleCache,
+});
 const channelRegistry = createChannelRegistry({
-  builders: { ...coreBuilders, ...studioBuilders, ...addonBuilders, ...runtimeBuilders, ...ch24Builders, ...ch25Builders, ...ch26Builders },
+  builders: { ...coreBuilders, ...studioBuilders, ...addonBuilders, ...runtimeBuilders, ...ch20Builders, ...ch24Builders, ...ch25Builders, ...ch26Builders },
   readConfig: configStore.readConfig,
 });
 
@@ -139,6 +146,7 @@ module.exports = {
   PARTITIONS_BINDING: schema.PARTITIONS_BINDING,
   DRAFTS_BINDING: schema.DRAFTS_BINDING,
   COMPOSER_DRAFTS_BINDING: schema.DRAFTS_BINDING,
+  PRISM_DOCK_BINDING: schema.PRISM_DOCK_BINDING,
   PORT_FILE: fsSafe.PORT_FILE,
   PID_FILE,
   CONFIG_FILE: configStore.CONFIG_FILE,
@@ -237,6 +245,7 @@ module.exports = {
   DEFERRED_ROOT_MODULES: partPreprocess.DEFERRED_ROOT_MODULES,
   ...publicTeardown,
   ...runtimeBuilders,
+  ...ch20Builders,
   ...ch24Builders,
   ...ch25Builders,
   ...ch26Builders,

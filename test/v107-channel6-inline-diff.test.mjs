@@ -9,7 +9,9 @@ import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const ROOT = path.resolve(import.meta.dirname, '..');
 const cdp = require(path.join(ROOT, 'cdp.js'));
+const ch6Builder = require(path.join(ROOT, 'src', 'channels', 'builders-ch6.cjs'));
 const inlineDiffMod = require(path.join(ROOT, 'vendor', 'inline-diff', 'inline-diff-client.js'));
+const inlineDiffI18n = require(path.join(ROOT, 'vendor', 'inline-diff', 'inline-diff-i18n.js'));
 
 const NO_TR_ATTRS = [
   ['translate', 'no'],
@@ -199,12 +201,17 @@ test('Channel 6 inline-diff standalone compilation, idempotent mount, missing-fi
   assert.equal(cdp.INLINE_DIFF_BINDING, '__agPrismInlineDiffCall');
   assert.equal(cdp.SYNC_VENDOR_FILES, undefined, 'Dead SYNC_VENDOR_FILES export must remain removed');
 
-  // 1) Compiles cleanly & mounts idempotently in a sandbox
+  // 1) Compiles cleanly & mounts idempotently in a sandbox (via cdp.js -> builders-core.cjs -> builders-ch6.cjs)
   const expr = cdp.buildInlineDiffInjectExpression(cdp.DEFAULT_CONFIG);
   assert.ok(expr.length > 1000, 'Channel 6 expression must be non-empty when vendor/inline-diff/inline-diff-client.js exists');
   assert.doesNotThrow(() => new vm.Script(expr));
+  assert.doesNotThrow(() => new vm.Script(ch6Builder.INLINE_DIFF_REMOVE_EXPRESSION));
   assert.doesNotThrow(() => new vm.Script(cdp.INLINE_DIFF_REMOVE_EXPRESSION));
   assert.doesNotThrow(() => new vm.Script(cdp.REMOVE_EXPRESSION));
+  const { CHANNEL_STATIC_SPECS } = require(path.join(ROOT, 'src', 'channels', 'registry.cjs'));
+  const ch6Spec = CHANNEL_STATIC_SPECS.find((c) => c.id === 'inlineDiff');
+  assert.deepEqual([...ch6Spec.files], [...ch6Builder.CH6_FILES], 'registry.cjs Ch6 files must match builders-ch6.cjs');
+  assert.equal(ch6Spec.budgetBytes, ch6Builder.CH6_BUDGET_BYTES, 'registry.cjs Ch6 budgetBytes must match 112 KB');
 
   const env = createDomSandbox();
   const mount1 = vm.runInNewContext(expr, env.sandbox);
@@ -246,12 +253,17 @@ test('Channel 6 inline-diff standalone compilation, idempotent mount, missing-fi
     assert.equal(diffBox.getAttribute(k), v, `.ag-cs-inline-diff-box must stamp ${k}="${v}"`);
   }
 
-  // Full uninstall via cdp.REMOVE_EXPRESSION cleans Channel 6 runtime, DOM, style, and root attrs
+  // Full uninstall via cdp.INLINE_DIFF_REMOVE_EXPRESSION + cdp.REMOVE_EXPRESSION cleans Channel 6 runtime, DOM, style, and root attrs
   env.html.setAttribute('data-ag-cs-sb-fold', 'on');
   env.html.setAttribute('data-ag-cs-scroll-bottom', 'smooth');
+  vm.runInNewContext(cdp.INLINE_DIFF_REMOVE_EXPRESSION, env.sandbox);
   vm.runInNewContext(cdp.REMOVE_EXPRESSION, env.sandbox);
   assert.equal(env.sandbox.__agPrismInlineDiff, undefined);
   assert.equal(env.sandbox.__agPrismInlineDiffFactory, undefined);
+  assert.equal(env.sandbox.__agPrismInlineDiffI18n, undefined);
+  assert.equal(env.sandbox.__agPrismInlineDiffCss, undefined);
+  assert.equal(env.sandbox.__agPrismInlineDiffSyntax, undefined);
+  assert.equal(env.sandbox.__agPrismInlineDiffRenderer, undefined);
   assert.equal(env.sandbox.__agPrismInlineDiffResolve, undefined);
   assert.equal(env.doc.getElementById('ag-prism-inline-diff-css'), null);
   assert.equal(colList.querySelector('.ag-cs-inline-diff-box'), null);
@@ -264,10 +276,10 @@ test('Channel 6 inline-diff standalone compilation, idempotent mount, missing-fi
     fs.copyFileSync(path.join(ROOT, 'cdp.js'), path.join(tmpDir, 'cdp.js'));
     fs.cpSync(path.join(ROOT, 'src'), path.join(tmpDir, 'src'), { recursive: true });
     fs.copyFileSync(path.join(ROOT, 'config.example.json'), path.join(tmpDir, 'config.example.json'));
-    const isolatedCdp = require(path.join(tmpDir, 'cdp.js'));
-    assert.equal(isolatedCdp.buildInlineDiffInjectExpression(isolatedCdp.DEFAULT_CONFIG), '');
+    const isolatedBuilder = require(path.join(tmpDir, 'src', 'channels', 'builders-ch6.cjs'));
+    assert.equal(isolatedBuilder.buildInlineDiffInjectExpression(cdp.DEFAULT_CONFIG), '');
   } finally {
-    delete require.cache[require.resolve(path.join(tmpDir, 'cdp.js'))];
+    delete require.cache[require.resolve(path.join(tmpDir, 'src', 'channels', 'builders-ch6.cjs'))];
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });
@@ -285,7 +297,10 @@ test('Channel 6 participates in 6-Channel .bundle-cache.json with SHA-256 invali
     fs.copyFileSync(path.join(ROOT, 'cdp.js'), path.join(tmpDir, 'cdp.js'));
     fs.cpSync(path.join(ROOT, 'src'), path.join(tmpDir, 'src'), { recursive: true });
     fs.copyFileSync(path.join(ROOT, 'config.example.json'), path.join(tmpDir, 'config.example.json'));
-    fs.copyFileSync(path.join(ROOT, 'vendor', 'inline-diff', 'inline-diff-client.js'), clientPath);
+    for (const rel of ch6Builder.CH6_FILES) {
+      const fName = path.basename(rel);
+      fs.copyFileSync(path.join(ROOT, rel), path.join(clientDir, fName));
+    }
 
     const loadCdp = () => {
       const p = require.resolve(path.join(tmpDir, 'cdp.js'));
@@ -356,12 +371,24 @@ test('Channel 1 size budget, Channel 6 XSS/CSS hygiene, A3 attrs, and C#/Swift C
   assert.equal(/[^\x00-\x7F]/.test(styleCss), false, 'style.css must have 0 non-ASCII');
   assert.equal((styleCss.match(/\{/g) || []).length, (styleCss.match(/\}/g) || []).length, 'style.css braces must balance');
 
-  // 3) inline-diff-client.js CSS + XSS + A3 redlines
+  // 3) modular vendor/inline-diff/* CSS + XSS + A3 + bilingual vi/en 0-CJK redlines
+  const CJK_RE = /[\u3000-\u30FF\u3400-\u9FFF\uAC00-\uD7AF\uF900-\uFAFF\uFF00-\uFFEF]/;
+  for (const rel of ch6Builder.CH6_FILES) {
+    const abs = path.join(ROOT, rel);
+    const buf = fs.readFileSync(abs);
+    const src = buf.toString('utf8');
+    assert.equal(buf.length >= 3 && buf[0] === 0xef && buf[1] === 0xbb && buf[2] === 0xbf, false, `${rel} must have 0 UTF-8 BOM`);
+    assert.equal(buf.includes(0x0d), false, `${rel} must have 0 CRLF`);
+    assert.equal(src.includes('innerHTML'), false, `${rel} must have 0 innerHTML`);
+    assert.equal(/\beval\s*\(/.test(src), false, `${rel} must have 0 eval()`);
+    assert.equal(/new\s+Function\b/.test(src), false, `${rel} must have 0 new Function`);
+    assert.equal(CJK_RE.test(src), false, `${rel} must contain 0 CJK characters`);
+    assert.ok(src.split('\n').length <= 800, `${rel} must stay <= 800 lines`);
+    assert.ok(buf.length <= 40960, `${rel} must stay <= 40,960 B`);
+  }
+  assert.deepEqual([...inlineDiffI18n.SUPPORTED_LOCALES], ['vi', 'en']);
   const clientSrc = fs.readFileSync(path.join(ROOT, 'vendor', 'inline-diff', 'inline-diff-client.js'), 'utf8');
   assert.equal(/:has\(/.test(inlineDiffMod.INLINE_DIFF_CSS), false, 'INLINE_DIFF_CSS must have 0 :has()');
-  assert.equal(clientSrc.includes('innerHTML'), false, 'inline-diff-client.js must have 0 innerHTML');
-  assert.equal(/\beval\s*\(/.test(clientSrc), false, 'inline-diff-client.js must have 0 eval()');
-  assert.equal(/new\s+Function\b/.test(clientSrc), false, 'inline-diff-client.js must have 0 new Function');
   assert.equal(/[^\x00-\x7F]/.test(inlineDiffMod.INLINE_DIFF_CSS), false, 'INLINE_DIFF_CSS must have 0 non-ASCII');
   assert.equal(
     (inlineDiffMod.INLINE_DIFF_CSS.match(/\{/g) || []).length,
@@ -372,12 +399,18 @@ test('Channel 1 size budget, Channel 6 XSS/CSS hygiene, A3 attrs, and C#/Swift C
     assert.ok(clientSrc.includes(k) && clientSrc.includes(v), `inline-diff-client.js must define ${k}="${v}"`);
   }
 
-  // 4) C# & Swift installer Channel 6 parity
+  // 4) C# & Swift installer Channel 6 parity (modular teardown globals + destroy hook)
   const csCdp = fs.readFileSync(path.join(ROOT, 'installer', 'common', 'CdpClient.cs'), 'utf8');
   const swiftCdp = fs.readFileSync(path.join(ROOT, 'installer', 'macos', 'Common', 'CdpClient.swift'), 'utf8');
   assert.ok(csCdp.includes('BuildInlineDiffExpression') && csCdp.includes('InlineDiffRemoveExpression'));
   assert.ok(swiftCdp.includes('buildInlineDiffExpression') && swiftCdp.includes('inlineDiffRemoveExpression'));
-  assert.ok(csCdp.includes('__agPrismInlineDiff?.destroy?.()') && swiftCdp.includes('__agPrismInlineDiff?.destroy?.()'));
+  const destroyRe = /(?:window\.__agPrismInlineDiff\|\|globalThis\.__agPrismInlineDiff\)|__agPrismInlineDiff)\?\.destroy\?\.\(\)/;
+  assert.match(csCdp, destroyRe, 'C# CdpClient.cs must destroy __agPrismInlineDiff on cleanup');
+  assert.match(swiftCdp, destroyRe, 'Swift CdpClient.swift must destroy __agPrismInlineDiff on cleanup');
+  for (const g of ['__agPrismInlineDiffI18n', '__agPrismInlineDiffCss', '__agPrismInlineDiffSyntax', '__agPrismInlineDiffRenderer']) {
+    assert.ok(csCdp.includes(g), `C# CdpClient.cs teardown missing modular global ${g}`);
+    assert.ok(swiftCdp.includes(g), `Swift CdpClient.swift teardown missing modular global ${g}`);
+  }
 });
 
 test('PR #198 regression: single overlay scrollbar, 3.5px horizontal thumb, 0 smooth drag lag, bleed-contain fit, and clean L-line hunk anchors', () => {
@@ -470,7 +503,9 @@ test('PR #198 regression: single overlay scrollbar, 3.5px horizontal thumb, 0 sm
     client.destroy();
   }
 
-  // 6) Channel 6 compiled & source byte budgets
-  const ch6Bytes = Buffer.byteLength(cdp.buildInlineDiffInjectExpression(cdp.DEFAULT_CONFIG, { noDiskCache: true }), 'utf8');
-  assert.ok(ch6Bytes > 0 && ch6Bytes <= 57344, `Channel 6 compiled size ${ch6Bytes} B exceeds 57,344 B budget`);
+  // 6) Channel 6 compiled & source byte budgets (112 KB modular v1.1.0 with LS bridge + annotation basket + i18n/styles/syntax/renderer/client)
+  const ch6Bytes = Buffer.byteLength(ch6Builder.buildInlineDiffInjectExpression(cdp.DEFAULT_CONFIG, { noDiskCache: true }), 'utf8');
+  assert.ok(ch6Bytes > 0 && ch6Bytes <= 114688, `Channel 6 compiled size ${ch6Bytes} B exceeds 114,688 B budget`);
+  assert.equal(ch6Builder.buildInlineDiffInjectExpression({ ...cdp.DEFAULT_CONFIG, inlineDiffModule: 'off' }, { noDiskCache: true }), '');
+  assert.equal(ch6Builder.buildInlineDiffInjectExpression({ inlineDiff: 'off' }, { noDiskCache: true }), '');
 });

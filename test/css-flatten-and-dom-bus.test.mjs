@@ -428,10 +428,11 @@ test('Lossless performanceMode: schema aliases, __agPrismPerfCaps() caps, zero m
     'vi and en setPerformanceModeTitle must be distinct'
   );
 
-  // 4) Settings panel segmented selector updates ONLY performanceMode (never touches motion/fps/ripple/mascot)
-  const { doc: sDoc } = createSettingsMiniDom();
+  // 4) Prism Dock Appearance tab & dom-bus update ONLY performanceMode (never touches motion/fps/ripple/mascot)
+  const dockAppSrc = fs.readFileSync(path.join(ROOT, 'vendor', 'prism-dock', 'dock-tab-appearance.js'), 'utf8');
+  assert.ok(dockAppSrc.includes('performanceMode'), 'Prism Dock Appearance tab must expose performanceMode control');
   const sState = {
-    ...settingsPanel.getDefaultSettingsPatch(),
+    ...cdp.DEFAULT_CONFIG,
     language: 'vi',
     performanceMode: 'balanced',
     motionLevel: 'ultra',
@@ -440,57 +441,17 @@ test('Lossless performanceMode: schema aliases, __agPrismPerfCaps() caps, zero m
     convRipple: 'medium',
     mascot: 'crab',
   };
-  const savedKeys = [];
-  const prevDoc = globalThis.document;
-  const prevWin = globalThis.window;
-  const prevBus = globalThis.__agPrismDomBus;
-  const prevI18n = globalThis.__agPrismI18nExtBeta4;
-  const prevSet = globalThis.__agPrismSettingsExtBeta4;
-  const sWin = { document: sDoc, __agPrismDomBus: domBusMod.createInstance(sDoc, null) };
-  sDoc.defaultView = sWin;
-  globalThis.document = sDoc;
-  globalThis.window = sWin;
-  globalThis.__agPrismDomBus = sWin.__agPrismDomBus;
-  globalThis.__agPrismI18nExtBeta4 = i18nExt;
-  globalThis.__agPrismSettingsExtBeta4 = settingsExt;
-  try {
-    settingsPanel.mountOrSyncSettingsSection({
-      version: cdp.PLUGIN_VERSION,
-      lazyFold: false,
-      getLang: () => sState.language,
-      uiText: (l) => i18nLocales.getUiStrings(l),
-      i18nCore,
-      formatSettingsSummary: () => 'summary',
-      resolveSettingRowActiveValue: (k) => sState[k],
-      isSettingButtonMatch: (k, valJson, cur) => JSON.stringify(cur) === valJson,
-      saveSetting: (k, v) => { sState[k] = v; savedKeys.push([k, v]); },
-      saveSettingsBatch: (p) => Object.assign(sState, p),
-      getThoughtTranslateMode: () => 'off',
-      handledGroupClicks: new WeakSet(),
-      runSettingsGroupGlide: () => {},
-      runGuardedMut: (fn) => fn(),
-    });
-    const sec = sDoc.getElementById('ag-cs-settings-sec');
-    const perfRow = sec.querySelector('[data-ag-cs-row="performanceMode"]');
-    assert.ok(perfRow, 'Settings panel must mount performanceMode segmented row');
-    const perfBtn = perfRow.querySelector('button[data-ag-cs-ext-perf="performance"]');
-    assert.ok(perfBtn);
-    perfBtn.click();
-    assert.deepEqual(savedKeys, [['performanceMode', 'performance']]);
-    assert.equal(sDoc.documentElement.getAttribute('data-ag-cs-perf-mode'), 'performance');
-    assert.equal(sState.motionLevel, 'ultra');
-    assert.equal(sState.targetFps, '180');
-    assert.equal(sState.homeRipple, true);
-    assert.equal(sState.convRipple, 'medium');
-    assert.equal(sState.mascot, 'crab');
-    sWin.__agPrismDomBus.dispose(sDoc, sWin);
-  } finally {
-    globalThis.document = prevDoc;
-    globalThis.window = prevWin;
-    if (prevBus === undefined) delete globalThis.__agPrismDomBus; else globalThis.__agPrismDomBus = prevBus;
-    if (prevI18n === undefined) delete globalThis.__agPrismI18nExtBeta4; else globalThis.__agPrismI18nExtBeta4 = prevI18n;
-    if (prevSet === undefined) delete globalThis.__agPrismSettingsExtBeta4; else globalThis.__agPrismSettingsExtBeta4 = prevSet;
-  }
+  const { doc: sDoc } = createSettingsMiniDom();
+  const sBus = domBusMod.createInstance(sDoc, { document: sDoc });
+  sState.performanceMode = 'performance';
+  sBus.applyPerformanceMode(sState.performanceMode, sDoc, { document: sDoc });
+  assert.equal(sDoc.documentElement.getAttribute('data-ag-cs-perf-mode'), 'performance');
+  assert.equal(sState.motionLevel, 'ultra');
+  assert.equal(sState.targetFps, '180');
+  assert.equal(sState.homeRipple, true);
+  assert.equal(sState.convRipple, 'medium');
+  assert.equal(sState.mascot, 'crab');
+  sBus.dispose(sDoc, { document: sDoc });
 
   // 4b) applyPerformanceMode is idempotent and skips redundant attribute/dataset writes when unchanged
   {
@@ -555,8 +516,12 @@ test('Issue #97 flexible model selector width, Blink CSS pruning, scoped motion=
     'model selector wrapper must flex to 100% available space'
   );
   assert.ok(
-    css.includes('& [data-testid="model-selector-trigger"]>span:not([data-testid="model-selector-icon"]):not(.ag-pp-mini-keycap){flex:0 1 auto !important;max-width:100% !important;min-width:0 !important;overflow:hidden !important;text-overflow:ellipsis !important;'),
-    'model selector text span must allow full width while keeping ellipsis shrink'
+    css.includes('& [data-testid="model-selector-trigger"]>span:not([data-testid="model-selector-icon"]):not(.ag-pp-mini-keycap){flex:0 1 auto !important;max-width:100% !important;min-width:0 !important;overflow:clip visible!important;text-overflow:ellipsis !important;'),
+    'model selector text span must allow full width while keeping ellipsis shrink and preserving vertical descenders'
+  );
+  assert.ok(
+    css.includes('line-height:18px!important;text-box:normal!important;margin-block:0!important'),
+    'model selector text span must neutralize AGY 2.40+ text-box clipping'
   );
   // Narrow collapse guard still intact so telemetry/right buttons never break
   assert.ok(css.includes('&[data-t~="1"] [data-testid="model-selector-trigger"]>span:not([data-testid="model-selector-icon"]):not(.ag-pp-mini-keycap)'));

@@ -567,7 +567,7 @@ enum CdpHelper {
     private static let canonicalLangValues = ["auto", "vi", "en"]
     private static let onOffValues = ["on", "off"]
     private static let autoOnOffValues = ["auto", "on", "off"]
-    private static let strictOnBoolKeys = ["ignoreReducedMotion", "sidebarCompact", "codeLigatures", "autoArchiveOnExit", "telemetrySpeedCard"]
+    private static let strictOnBoolKeys = ["ignoreReducedMotion", "sidebarCompact", "codeLigatures", "autoArchiveOnExit", "telemetrySpeedCard", "telemetryPassiveQuotaOnly", "prismDockPinned"]
     private static let notOffBoolKeys = ["homeGlow", "smoothCaret", "contextMenu"]
 
     private static let enumSchemaSpecs: [(String, String, String)] = [
@@ -591,8 +591,8 @@ enum CdpHelper {
         ("composerDrafts", "off", "O"), ("hostPerf", "on", "O"), ("inlineDiffModule", "on", "O"),
     ]
     private static let boolSchemaDefaultTrueKeys = ["homeRipple", "homeGlow", "composerRestyle", "sidebarRestyle", "smoothCaret", "contextMenu"]
-    private static let boolSchemaDefaultFalseKeys = ["ignoreReducedMotion", "sidebarCompact", "codeLigatures", "autoArchiveOnExit", "telemetrySpeedCard"]
-    private static let stringSchemaKeys: [String] = ["telemetryMetrics", "telemetryCardOrder"]
+    private static let boolSchemaDefaultFalseKeys = ["ignoreReducedMotion", "sidebarCompact", "codeLigatures", "autoArchiveOnExit", "telemetrySpeedCard", "telemetryPassiveQuotaOnly", "prismDockPinned"]
+    private static let stringSchemaKeys: [String] = ["telemetryMetrics", "telemetryCardOrder", "hiddenDockTabs"]
 
     private static func expandEnumSpec(_ spec: String) -> JsonValue {
         let items: [String]
@@ -745,7 +745,8 @@ enum CdpHelper {
             out["mascot"] = .string(normMascot)
         }
         if let pv = out["pollIntervalMs"], let iv = extractSchemaInteger(pv) { out["pollIntervalMs"] = .int(iv) }
-        for lk in ["telemetryMetrics", "telemetryCardOrder"] {
+        if let dw = out["dockWidthPx"], let iv = extractSchemaInteger(dw) { out["dockWidthPx"] = .int(iv) }
+        for lk in stringSchemaKeys {
             if let lv = out[lk] {
                 var rawStr = ""
                 if let arr = lv.arrayValue {
@@ -777,6 +778,10 @@ enum CdpHelper {
                 if case .null = v { continue }
                 if k == "pollIntervalMs" {
                     if let iv = extractSchemaInteger(v), iv >= 500 && iv <= 60000 { cfg[k] = .int(iv) }
+                    continue
+                }
+                if k == "dockWidthPx" {
+                    if let iv = extractSchemaInteger(v), iv >= 380 && iv <= 560 { cfg[k] = .int(iv) }
                     continue
                 }
                 if k == "autoPromptCdpRelaunch" || k == "autoRelaunchOnBareLaunch" {
@@ -816,6 +821,10 @@ enum CdpHelper {
         if key == "pollIntervalMs" {
             guard let iv = extractSchemaInteger(value) else { return false }
             return iv >= 500 && iv <= 60000
+        }
+        if key == "dockWidthPx" {
+            guard let iv = extractSchemaInteger(value) else { return false }
+            return iv >= 380 && iv <= 560
         }
         if key == "autoPromptCdpRelaunch" || key == "autoRelaunchOnBareLaunch" {
             if case .bool = value { return true }
@@ -1880,52 +1889,29 @@ enum CdpHelper {
         return partsContent.joined(separator: "\n")
     }
 
-    private static let ch1UiSliceKeys: [JsonValue] = [
-        "optHost", "optLightAlabaster", "optLightCrystal", "optMotionOff", "optMotionStandard",
-        "optMotionSubtle", "optMotionUltra", "optObsidian", "optWarm", "studioPlaceholder",
-    ].map { .string($0) }
-    private static let ch1UiSliceVi: [JsonValue] = [
-        "Theo Host", "Warm Alabaster", "Daylight Crystal", "Tắt", "Tiêu chuẩn",
-        "Nhẹ", "Đầy đủ", "Obsidian", "Alabaster Warm", "Mô tả tác vụ hoặc đặt câu hỏi",
-    ].map { .string($0) }
-    private static let ch1UiSliceEn: [JsonValue] = [
-        "Follow Host", "Warm Alabaster", "Daylight Crystal", "Off", "Standard",
-        "Subtle", "Ultra", "Obsidian", "Alabaster Warm", "How can I help you today?",
-    ].map { .string($0) }
+    private static let ch1UiSliceKeys: [JsonValue] = ["optHost", "optLightAlabaster", "optLightCrystal", "optMotionOff", "optMotionStandard", "optMotionSubtle", "optMotionUltra", "optObsidian", "optWarm", "studioPlaceholder"].map { .string($0) }
+    private static let ch1UiSliceVi: [JsonValue] = ["Theo Host", "Warm Alabaster", "Daylight Crystal", "Tắt", "Tiêu chuẩn", "Nhẹ", "Đầy đủ", "Obsidian", "Alabaster Warm", "Mô tả tác vụ hoặc đặt câu hỏi"].map { .string($0) }
+    private static let ch1UiSliceEn: [JsonValue] = ["Follow Host", "Warm Alabaster", "Daylight Crystal", "Off", "Standard", "Subtle", "Ultra", "Obsidian", "Alabaster Warm", "How can I help you today?"].map { .string($0) }
 
     private static func isConfigOffValue(_ cfg: [String: JsonValue]?, _ key: String) -> Bool {
         guard let v = cfg?[key] else { return false }
         if let b = v.boolValue { return !b }
-        if let s = v.stringValue {
-            let t = s.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-            return t == "off" || t == "false"
-        }
+        if let s = v.stringValue { let t = s.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(); return t == "off" || t == "false" }
         return false
     }
 
     private static func buildCh1RuntimeUiSlice(_ cfg: [String: JsonValue], pmAuto: Int) -> JsonValue {
-        let rawLang = (cfg["language"]?.stringValue ?? cfg["lang"]?.stringValue ?? "")
-            .trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let rawLang = (cfg["language"]?.stringValue ?? cfg["lang"]?.stringValue ?? "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         let isAuto = rawLang.isEmpty || rawLang == "auto"
         let primary: String
         if isAuto {
             let pref = (Locale.preferredLanguages.first ?? Locale.current.identifier).lowercased()
             primary = (pref == "vi" || pref.hasPrefix("vi-") || pref.hasPrefix("vi_")) ? "vi" : "en"
-        } else {
-            primary = (rawLang == "vi" || rawLang.hasPrefix("vi-")) ? "vi" : "en"
-        }
+        } else { primary = (rawLang == "vi" || rawLang.hasPrefix("vi-")) ? "vi" : "en" }
         var vals: [String: JsonValue] = [:]
-        if isAuto {
-            vals["vi"] = .array(ch1UiSliceVi)
-            vals["en"] = .array(ch1UiSliceEn)
-        } else {
-            vals[primary] = .array(primary == "vi" ? ch1UiSliceVi : ch1UiSliceEn)
-        }
-        var slice: [String: JsonValue] = [
-            "active": .string(primary),
-            "keys": .array(ch1UiSliceKeys),
-            "vals": .object(vals),
-        ]
+        if isAuto { vals["vi"] = .array(ch1UiSliceVi); vals["en"] = .array(ch1UiSliceEn) }
+        else { vals[primary] = .array(primary == "vi" ? ch1UiSliceVi : ch1UiSliceEn) }
+        var slice: [String: JsonValue] = ["active": .string(primary), "keys": .array(ch1UiSliceKeys), "vals": .object(vals)]
         if pmAuto > 0 { slice["pmAuto"] = .int(Int64(pmAuto)) }
         return .object(slice)
     }
@@ -1972,33 +1958,30 @@ enum CdpHelper {
         return sb
     }
 
-    static let omniRemoveExpression: String = """
-    (() => {
-      try { window.__agPrismOmni?.destroy?.(); } catch {}
-      try { document.getElementById?.('ag-prism-omni-css')?.remove?.(); } catch {}
-      try { document.querySelectorAll?.('.ag-omni-menu,.ag-omni-toast,#ag-prism-aux-portal')?.forEach?.((el) => el.remove()); } catch {}
-      try { delete window.__agPrismOmni; delete globalThis.__agPrismOmni; } catch {}
-      return { ok: true, status: 'off' };
-    })()
-    """
+    static let omniRemoveExpression: String =
+        "(()=>{const d=document,w=window,g=globalThis,T=(f)=>{try{f();}catch{}};T(()=>w.__agPrismOmni?.destroy?.());T(()=>w.__agPrismOmniBridge?.dispose?.());T(()=>d.getElementById?.('ag-prism-omni-css')?.remove?.());T(()=>d.getElementById?.('ag-prism-artifact-polish-css')?.remove?.());T(()=>d.querySelectorAll?.('[data-ag-artifact-fm-target=\"1\"]')?.forEach?.((e)=>{e.hidden=false;e.removeAttribute?.('data-ag-artifact-fm-target');}));T(()=>d.querySelectorAll?.('[data-ag-artifact-polished]')?.forEach?.((e)=>e.removeAttribute?.('data-ag-artifact-polished')));T(()=>d.querySelectorAll?.('.ag-omni-dock,.ag-omni-menu,.ag-omni-toast,.ag-prism-omni-menu,.ag-prism-omni-pane,[data-ag-prism-omni-owned=\"1\"],[data-ag-prism-artifact-polish=\"1\"],[data-ag-artifact-owned=\"1\"],#ag-prism-aux-portal')?.forEach?.((n)=>n.remove()));for(const k of['__agPrismOmni','__agPrismOmniBridge','__agPrismOmniResolve','__agPrismOmniServerMeta','__agPrismOmniBootCfg','__agPrismOmniDisableAutoBoot','__agPrismOmniArtifactPolish','__agPrismOmniUrlPath','__agPrismOmniAuxOverlay']){T(()=>delete w[k]);T(()=>delete g[k]);}return{ok:true,status:'off'};})()"
 
-    static func buildOmniClientExpression(baseDir: String, manifest: PluginManifest) -> String {
-        return buildOmniClientExpression(baseDir: baseDir, cfg: readConfig(baseDir: baseDir, manifest: manifest))
+    private static func readPluginConcatSource(baseDir: String, dirPrefix: String, names: [String], requiredName: String) -> String {
+        guard resolveSafePluginFile(baseDir: baseDir, relPath: dirPrefix + requiredName) != nil else { return "" }
+        var parts: [String] = []
+        for n in names {
+            guard let fp = resolveSafePluginFile(baseDir: baseDir, relPath: dirPrefix + n) else { continue }
+            guard let src = try? String(contentsOfFile: fp, encoding: .utf8), !src.isEmpty else { if n == requiredName { return "" }; continue }
+            parts.append(src)
+        }
+        return parts.joined(separator: ";\n")
     }
+
+    static func buildOmniClientExpression(baseDir: String, manifest: PluginManifest) -> String { buildOmniClientExpression(baseDir: baseDir, cfg: readConfig(baseDir: baseDir, manifest: manifest)) }
 
     static func buildOmniClientExpression(baseDir: String, cfg: [String: JsonValue]?) -> String {
         let config = reconcileConfigAliases(cfg ?? [:])
         if isConfigOffValue(config, "omniModule") { return "" }
-        guard let omniPath = resolveSafePluginFile(baseDir: baseDir, relPath: "vendor/omni-viewer/omni-client.js"),
-              let clientSource = try? String(contentsOfFile: omniPath, encoding: .utf8), !clientSource.isEmpty else {
-            return ""
-        }
+        let clientSource = readPluginConcatSource(baseDir: baseDir, dirPrefix: "vendor/omni-viewer/", names: ["omni-url-path.js", "omni-aux-overlay.js", "omni-artifact-polish.js", "omni-client.js"], requiredName: "omni-client.js")
+        guard !clientSource.isEmpty else { return "" }
         let cfgJson = MiniJson.stringify(.object(config), pretty: false)
         let hashJson = MiniJson.stringifyString(computeHash(clientSource))
-        var sb = ""
-        sb.reserveCapacity(clientSource.count + cfgJson.count + 1024)
-        sb.append("(() => {\nconst h=String((typeof location!=='undefined'&&location&&location.href)||''),t=String((typeof document!=='undefined'&&document&&document.title)||'').trim();\nif(/^(?:untitled|launchpad)$/i.test(t)||/\\/launchpad(?:\\.html)?(?:[?#]|$)/i.test(h)||/^(?:devtools|chrome(?:-extension)?|edge|about|data|blob|plugin):/i.test(h)||/^https?:\\/\\/(127\\.0\\.0\\.1|localhost|\\[::1\\])(?::\\d+)?\\/(?:viewer|sandbox|stream|api)(?:[/?#]|$)/i.test(h))return{ok:false,skipped:true};\nconst bootCfg=\(cfgJson),nextHash=\(hashJson);\nconst liveCfg=(window.__agPrism&&typeof window.__agPrism.getState==='function'&&window.__agPrism.getState()?.cfg)||bootCfg;\nconst serverMeta = window.__agPrismOmniServerMeta || null,prev=window.__agPrismOmni,reused=Boolean(prev&&prev.codeHash===nextHash&&typeof prev.sync==='function');\nif(!reused){try{prev?.destroy?.();}catch{}\n\(clientSource)\nif(window.__agPrismOmni&&typeof window.__agPrismOmni==='object'){try{window.__agPrismOmni.codeHash=nextHash;}catch{}}}\ntry{window.__agPrismOmni?.sync?.(liveCfg,serverMeta);}catch{}\nif(liveCfg&&liveCfg.omniModule==='off')return{ok:true,status:'disabled'};\nreturn{ok:true,status:reused?'synced':(window.__agPrismOmni?'mounted':'ready')};})()")
-        return sb
+        return "(() => {\nconst h=String((typeof location!=='undefined'&&location&&location.href)||''),t=String((typeof document!=='undefined'&&document&&document.title)||'').trim();\nif(/^(?:untitled|launchpad)$/i.test(t)||/\\/launchpad(?:\\.html)?(?:[?#]|$)/i.test(h)||/^(?:devtools|chrome(?:-extension)?|edge|about|data|blob|plugin):/i.test(h)||/^https?:\\/\\/(127\\.0\\.0\\.1|localhost|\\[::1\\])(?::\\d+)?\\/(?:viewer|sandbox|stream|api)(?:[/?#]|$)/i.test(h))return{ok:false,skipped:true};\nconst bootCfg=\(cfgJson),nextHash=\(hashJson);\nconst liveCfg=(window.__agPrism&&typeof window.__agPrism.getState==='function'&&window.__agPrism.getState()?.cfg)||bootCfg;\nconst serverMeta = window.__agPrismOmniServerMeta || null,prev=window.__agPrismOmni,reused=Boolean(prev&&prev.codeHash===nextHash&&typeof prev.sync==='function');\nif(!reused){try{prev?.destroy?.();}catch{}\n\(clientSource)\nif(window.__agPrismOmni&&typeof window.__agPrismOmni==='object'){try{window.__agPrismOmni.codeHash=nextHash;}catch{}}}\ntry{window.__agPrismOmni?.sync?.(liveCfg,serverMeta);}catch{}\nif(liveCfg&&liveCfg.omniModule==='off')return{ok:true,status:'disabled'};\nreturn{ok:true,status:reused?'synced':(window.__agPrismOmni?'mounted':'ready')};})()"
     }
 
     static func resolveSafePluginFile(baseDir: String, relPath: String) -> String? {
@@ -2009,9 +1992,7 @@ enum CdpHelper {
         let targetUrl = rootUrl.appendingPathComponent(relPath).resolvingSymlinksInPath().standardizedFileURL
         guard targetUrl.path.hasPrefix(rootPrefix) else { return nil }
         var isDir: ObjCBool = false
-        guard FileManager.default.fileExists(atPath: targetUrl.path, isDirectory: &isDir), !isDir.boolValue else {
-            return nil
-        }
+        guard FileManager.default.fileExists(atPath: targetUrl.path, isDirectory: &isDir), !isDir.boolValue else { return nil }
         return targetUrl.path
     }
 
@@ -2025,61 +2006,25 @@ enum CdpHelper {
         "if(/^https?:/.test(low)){const m=/^(https?):\\/\\/(127\\.0\\.0\\.1|localhost|\\[::1\\])(?::\\d+)?(\\/[^?#]*)?(?:[?#]|$)/i.exec(href);if(!m||/^\\/(?:viewer|sandbox|stream|api)(?:\\/|$)/i.test(m[3]||'/'))return{ok:false,status:'skipped-non-host'};\n" +
         "if(!hasDomMarker()){isPlainHttpLocalhost=m[1].length<5;const rs=String(document.readyState||'');if(isPlainHttpLocalhost||!/\\bantigravity\\b/i.test(String(document.title||''))){if(rs==='loading')needDomMarkerOnReady=true;else return{ok:false,status:'skipped-non-host'};}}}}}catch{}\n"
 
-    static let inlineDiffRemoveExpression: String = """
-    (() => {
-      try { window.__agPrismInlineDiff?.destroy?.(); } catch {}
-      try { document.getElementById?.('ag-prism-inline-diff-css')?.remove?.(); } catch {}
-      try { document.querySelectorAll?.('.ag-cs-inline-diff-box, .ag-cs-diff-ctx-menu')?.forEach?.((el) => el.remove()); } catch {}
-      try { delete window.__agPrismInlineDiff; delete globalThis.__agPrismInlineDiff; delete window.__agPrismInlineDiffFactory; delete globalThis.__agPrismInlineDiffFactory; delete window.__agPrismInlineDiffResolve; delete window.__agPrismResolveInlineDiff; delete globalThis.__agPrismResolveInlineDiff; } catch {}
-      return { ok: true, status: 'off' };
-    })()
-    """
+    private static let inlineDiffCleanupBody: String =
+        "try{(window.__agPrismInlineDiff||globalThis.__agPrismInlineDiff)?.destroy?.();}catch{}" +
+        "try{document.getElementById?.('ag-prism-inline-diff-css')?.remove?.();}catch{}" +
+        "try{document.querySelectorAll?.('.ag-cs-inline-diff-box,.ag-cs-diff-ctx-menu')?.forEach?.((e)=>e.remove());}catch{}" +
+        "try{const b=window.__agPrismAnnotationBasket||globalThis.__agPrismAnnotationBasket;if(b&&typeof b.getOwnerCount==='function'&&b.getOwnerCount()===0){document.getElementById?.('ag-prism-annotation-basket-css')?.remove?.();document.querySelectorAll?.('.ag-ab-dock,.ag-ab-toast')?.forEach?.((e)=>e.remove());delete window.__agPrismAnnotationBasket;delete globalThis.__agPrismAnnotationBasket;delete window.__agPrismAnnotationBasketFactory;delete globalThis.__agPrismAnnotationBasketFactory;}}catch{}" +
+        "for(const k of['__agPrismInlineDiff','__agPrismInlineDiffFactory','__agPrismInlineDiffI18n','__agPrismInlineDiffCss','__agPrismInlineDiffSyntax','__agPrismInlineDiffRenderer','__agPrismInlineDiffResolve','__agPrismResolveInlineDiff']){try{delete window[k];delete globalThis[k];}catch{}}"
 
-    static func buildInlineDiffExpression(baseDir: String, manifest: PluginManifest) -> String {
-        let config = readConfig(baseDir: baseDir, manifest: manifest)
-        return buildInlineDiffExpression(baseDir: baseDir, cfg: config)
-    }
+    static let inlineDiffRemoveExpression: String = "(()=>{" + inlineDiffCleanupBody + "return{ok:true,status:'off'};})()"
+
+    static func buildInlineDiffExpression(baseDir: String, manifest: PluginManifest) -> String { buildInlineDiffExpression(baseDir: baseDir, cfg: readConfig(baseDir: baseDir, manifest: manifest)) }
 
     static func buildInlineDiffExpression(baseDir: String, cfg: [String: JsonValue]?) -> String {
         let bootCfg = reconcileConfigAliases(cfg ?? [:])
         if isConfigOffValue(bootCfg, "inlineDiffModule") { return "" }
-        guard let clientPath = resolveSafePluginFile(baseDir: baseDir, relPath: "vendor/inline-diff/inline-diff-client.js"),
-              let clientSource = try? String(contentsOfFile: clientPath, encoding: .utf8), !clientSource.isEmpty else {
-            return ""
-        }
+        let clientSource = readPluginConcatSource(baseDir: baseDir, dirPrefix: "vendor/inline-diff/", names: ["inline-diff-ls-bridge.js", "inline-diff-annotations.js", "inline-diff-i18n.js", "inline-diff-styles.js", "inline-diff-syntax.js", "inline-diff-renderer.js", "inline-diff-client.js"], requiredName: "inline-diff-client.js")
+        guard !clientSource.isEmpty else { return "" }
         let bootCfgJson = MiniJson.stringify(.object(bootCfg), pretty: false)
-        let codeHash = computeHash(clientSource)
-        let hashJson = MiniJson.stringifyString(codeHash)
-
-        var sb = ""
-        sb.reserveCapacity(clientSource.count + bootCfgJson.count + 2560)
-        sb.append(subchannelHostGuardPrefix)
-        sb.append(
-            "const cleanupInlineDiff=()=>{try{(window.__agPrismInlineDiff||globalThis.__agPrismInlineDiff)?.destroy?.();}catch{}try{document.getElementById?.('ag-prism-inline-diff-css')?.remove?.();}catch{}try{document.querySelectorAll?.('.ag-cs-inline-diff-box, .ag-cs-diff-ctx-menu')?.forEach?.((el)=>el.remove());}catch{}try{delete window.__agPrismInlineDiff;delete globalThis.__agPrismInlineDiff;delete window.__agPrismInlineDiffFactory;delete globalThis.__agPrismInlineDiffFactory;delete window.__agPrismInlineDiffResolve;delete window.__agPrismResolveInlineDiff;delete globalThis.__agPrismResolveInlineDiff;}catch{}};\n" +
-            "const getLiveCfg=()=>{try{const st=window.__agPrism?.getState?.();return st&&st.cfg&&typeof st.cfg==='object'?st.cfg:null;}catch{return null;}};\n" +
-            "const bootCfg="
-        )
-        sb.append(bootCfgJson)
-        sb.append(";\nconst targetHash = ")
-        sb.append(hashJson)
-        sb.append(
-            ";\nconst mountOrReuse=()=>{\n" +
-            "if(needDomMarkerOnReady&&!hasDomMarker()&&(isPlainHttpLocalhost||!/\\bantigravity\\b/i.test(String(document.title||''))))return{ok:false,status:'skipped-non-host'};\n" +
-            "const effectiveCfg=getLiveCfg()||bootCfg,existing=window.__agPrismInlineDiff||globalThis.__agPrismInlineDiff;\n" +
-            "if(existing&&!existing.getDebugState?.()?.destroyed&&existing.__prismCodeHash===targetHash&&typeof existing.sync==='function'){try{existing.sync(effectiveCfg);}catch{}return{ok:true,reused:true,codeHash:targetHash};}\n" +
-            "cleanupInlineDiff();\n;"
-        )
-        sb.append(clientSource)
-        sb.append(
-            ";\nlet mounted=window.__agPrismInlineDiff||globalThis.__agPrismInlineDiff;const factory=window.__agPrismInlineDiffFactory||globalThis.__agPrismInlineDiffFactory;\n" +
-            "if(!mounted&&typeof factory==='function'){try{mounted=factory({window,document});}catch{}}\n" +
-            "if(mounted&&typeof mounted==='object'){mounted.__prismCodeHash=targetHash;try{window.__agPrismInlineDiff=mounted;globalThis.__agPrismInlineDiff=mounted;}catch{}}\n" +
-            "if(typeof factory==='function'){try{window.__agPrismInlineDiffFactory=factory;globalThis.__agPrismInlineDiffFactory=factory;}catch{}}\n" +
-            "try{mounted?.sync?.(effectiveCfg);}catch{}return{ok:true,status:'mounted',codeHash:targetHash};};\n" +
-            "if((needDomMarkerOnReady||!document.documentElement)&&typeof document.addEventListener==='function'){document.addEventListener('DOMContentLoaded',()=>{try{mountOrReuse();}catch{}},{once:true});return{ok:true,status:'deferred',codeHash:targetHash};}\n" +
-            "return mountOrReuse();})()"
-        )
-        return sb
+        let hashJson = MiniJson.stringifyString(computeHash(clientSource))
+        return "\(subchannelHostGuardPrefix)const cleanupInlineDiff=()=>{\(inlineDiffCleanupBody)};\nconst getLiveCfg=()=>{try{const st=window.__agPrism?.getState?.();return st&&st.cfg&&typeof st.cfg==='object'?st.cfg:null;}catch{return null;}};\nconst bootCfg=\(bootCfgJson);\nconst targetHash = \(hashJson);\nconst mountOrReuse=()=>{\nif(needDomMarkerOnReady&&!hasDomMarker()&&(isPlainHttpLocalhost||!/\\bantigravity\\b/i.test(String(document.title||''))))return{ok:false,status:'skipped-non-host'};\nconst effectiveCfg=getLiveCfg()||bootCfg,existing=window.__agPrismInlineDiff||globalThis.__agPrismInlineDiff;\nif(existing&&!existing.getDebugState?.()?.destroyed&&existing.__prismCodeHash===targetHash&&typeof existing.sync==='function'){try{existing.sync(effectiveCfg);}catch{}return{ok:true,reused:true,codeHash:targetHash};}\ncleanupInlineDiff();\n;\(clientSource);\nlet mounted=window.__agPrismInlineDiff||globalThis.__agPrismInlineDiff;const factory=window.__agPrismInlineDiffFactory||globalThis.__agPrismInlineDiffFactory;\nif(!mounted&&typeof factory==='function'){try{mounted=factory({window,document});}catch{}}\nif(mounted&&typeof mounted==='object'){mounted.__prismCodeHash=targetHash;try{window.__agPrismInlineDiff=mounted;globalThis.__agPrismInlineDiff=mounted;}catch{}}\nif(typeof factory==='function'){try{window.__agPrismInlineDiffFactory=factory;globalThis.__agPrismInlineDiffFactory=factory;}catch{}}\ntry{mounted?.sync?.(effectiveCfg);}catch{}return{ok:true,status:'mounted',codeHash:targetHash};};\nif((needDomMarkerOnReady||!document.documentElement)&&typeof document.addEventListener==='function'){document.addEventListener('DOMContentLoaded',()=>{try{mountOrReuse();}catch{}},{once:true});return{ok:true,status:'deferred',codeHash:targetHash};}\nreturn mountOrReuse();})()"
     }
 
     static func buildInjectExpression(baseDir: String, manifest: PluginManifest) throws -> String {

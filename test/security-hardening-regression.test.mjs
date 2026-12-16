@@ -315,19 +315,33 @@ test('hardening-regression 2: daemon enforces isTrustedHostContext across all pr
   }
 });
 
-// 3) inline-diff-service.mjs: [include] & [includeIf], GIT_CONFIG_NOSYSTEM/GLOBAL, no non-git fallback
-test('hardening-regression 3: inline-diff-service blocks [include]/[includeIf] without running git, isolates GIT_CONFIG_NOSYSTEM/GLOBAL, and rejects non-Git files', async () => {
+// 3) inline-diff-service.mjs: [include] & [includeIf], GIT_CONFIG_NOSYSTEM/GLOBAL, zero-Git safe bounded snapshot & sensitive fail-closed
+test('hardening-regression 3: inline-diff-service blocks [include]/[includeIf] without running git, isolates GIT_CONFIG_NOSYSTEM/GLOBAL, and serves bounded non-Git snapshots while failing closed on sensitive/malformed .git', async () => {
   const tmpDir = mkTmp('prism-sec-reg-3-');
   const outsideDir = mkTmp('prism-sec-reg-3-out-');
   const prevGlobalCfg = process.env.GIT_CONFIG_GLOBAL;
   try {
-    // 3a) Non-Git file outside any repo -> rejected with outside_git_repo
+    // 3a) Non-Git plain file degrades safely to bounded snapshot, while sensitive .env & malformed .git still fail closed
     const outsideFile = path.join(outsideDir, 'plain.txt');
     fs.writeFileSync(outsideFile, 'hello world\n', 'utf8');
     const outRes = await readSafeInlineDiff(outsideFile, { noCache: true });
-    assert.equal(outRes.ok, false);
-    assert.equal(outRes.reason, 'outside_git_repo');
-    assert.equal(outRes.error, 'outside_git_repo');
+    assert.equal(outRes.ok, true);
+    assert.equal(outRes.mode, 'snapshot');
+    assert.equal(outRes.additions, 0);
+    assert.equal(outRes.deletions, 0);
+    const outsideEnv = path.join(outsideDir, '.env');
+    fs.writeFileSync(outsideEnv, 'SECRET=1\n', 'utf8');
+    const envRes = await readSafeInlineDiff(outsideEnv, { noCache: true });
+    assert.equal(envRes.ok, false);
+    assert.equal(envRes.error, 'blocked_sensitive');
+    const badGitDir = path.join(outsideDir, 'bad-git');
+    fs.mkdirSync(badGitDir, { recursive: true });
+    fs.writeFileSync(path.join(badGitDir, '.git'), 'gitdir: \\\\evil.invalid\\share\\x\n', 'utf8');
+    const badFile = path.join(badGitDir, 'x.js');
+    fs.writeFileSync(badFile, 'const x = 1;\n', 'utf8');
+    const badRes = await readSafeInlineDiff(badFile, { noCache: true });
+    assert.equal(badRes.ok, false);
+    assert.equal(badRes.error, 'outside_git_repo');
 
     // 3b) Real Git repo -> verify GIT_CONFIG_NOSYSTEM & GIT_CONFIG_GLOBAL override poisoned parent GIT_CONFIG_GLOBAL
     const diffSrc = fs.readFileSync(path.join(ROOT_DIR, 'src', 'daemon', 'inline-diff-service.mjs'), 'utf8');
@@ -835,19 +849,22 @@ test('hardening-regression 10: periodic-picker.js and periodic-2d-picker.js bail
   }
 });
 
-// 11) Unified i18n-locales.js: accurate Vietnamese foldCollapseHint & uninstallDone + 0 CJK (retired split files absent)
-test('hardening-regression 11: i18n-locales.js has accurate Vietnamese foldCollapseHint & uninstallDone with 0 CJK chars and retired split locale files stay absent', () => {
+// 11) Unified i18n-locales.js & Prism Dock vi dictionary: accurate Vietnamese copy + 0 CJK (retired split files absent)
+test('hardening-regression 11: i18n-locales.js & Prism Dock vi pack have accurate Vietnamese strings with 0 CJK chars and retired split locale files stay absent', () => {
   assert.equal(fs.existsSync(path.join(ROOT_DIR, 'src', 'runtime', 'i18n-tr-locale.js')), false, 'Retired i18n-tr-locale.js must remain absent');
   assert.equal(fs.existsSync(path.join(ROOT_DIR, 'src', 'runtime', 'i18n-vi-locale.js')), false, 'Retired i18n-vi-locale.js must remain absent');
   const i18nLocales = require(path.join(ROOT_DIR, 'i18n-locales.js'));
   const vi = i18nLocales.getUiStrings('vi');
   assert.ok(vi && typeof vi === 'object', 'Expected vi UI strings dictionary');
-  assert.equal(vi.foldCollapseHint, 'Nhấp để thu gọn bảng cài đặt');
-  assert.equal(vi.uninstallDone, 'Đang gỡ cài đặt; khôi phục giao diện gốc');
+  assert.ok(typeof vi.studioPlaceholder === 'string' && vi.studioPlaceholder.length > 0);
   for (const [k, v] of Object.entries(vi)) {
     if (typeof v === 'string') {
       assert.equal(/[\u4e00-\u9fff]/.test(v), false, `Vietnamese locale key "${k}" must contain 0 CJK chars: ${v}`);
     }
+  }
+  const dockVi = require(path.join(ROOT_DIR, 'vendor', 'prism-dock', 'dock-i18n-vi.js')).packs.vi;
+  for (const [k, v] of Object.entries(dockVi)) {
+    assert.equal(/[\u4e00-\u9fff]/.test(String(v)), false, `Prism Dock Vietnamese key "${k}" must contain 0 CJK chars: ${v}`);
   }
 });
 

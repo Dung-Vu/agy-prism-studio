@@ -169,7 +169,7 @@ test('CONFIG_SCHEMA is the single source of truth for DEFAULT_CONFIG, VALIDATORS
   assert.equal(wbSpec.cfgSig({ sidebarRestyle: false, sidebarNavFold: false, scrollBottomMotion: 'off', motionLevel: 'off' }), 'off');
 });
 
-test('CHANNEL_REGISTRY contract covers all 18 delayed/on-demand channels with valid metadata and gating', () => {
+test('CHANNEL_REGISTRY contract covers all 19 delayed/on-demand channels with valid metadata and gating', () => {
   const expectedIds = [
     'omni',
     'sidebar',
@@ -186,6 +186,7 @@ test('CHANNEL_REGISTRY contract covers all 18 delayed/on-demand channels with va
     'workbenchEnhancer',
     'contextMenu',
     'projectPartitions',
+    'prismDock',
     'contextGuard',
     'composerDrafts',
     'hostPerf',
@@ -258,11 +259,14 @@ test('CHANNEL_REGISTRY contract covers all 18 delayed/on-demand channels with va
     sidebarRestyle: false,
     motionLevel: 'off',
     contextMenu: false,
+    prismDock: 'off',
   };
   assert.equal(cdp.findChannel('omni').shouldEnable(gatedOffCfg), false);
   assert.equal(cdp.findChannel('sidebar').shouldEnable(gatedOffCfg), false);
   assert.equal(cdp.findChannel('projectPartitions').shouldEnable(gatedOffCfg), false);
   assert.equal(cdp.findChannel('projectPartitions').build(gatedOffCfg), '');
+  assert.equal(cdp.findChannel('prismDock').shouldEnable(gatedOffCfg), false);
+  assert.equal(cdp.findChannel('prismDock').build(gatedOffCfg), '');
   assert.equal(cdp.findChannel('periodicPicker').shouldEnable(gatedOffCfg), false);
   assert.equal(cdp.findChannel('periodicPicker').build(gatedOffCfg), '');
   assert.equal(cdp.findChannel('mascot').shouldEnable(gatedOffCfg), false);
@@ -280,7 +284,7 @@ test('CHANNEL_REGISTRY contract covers all 18 delayed/on-demand channels with va
 
   const offReport = cdp.getChannelBudgetReport(gatedOffCfg, { noDiskCache: true });
   assert.equal(offReport.ok, true);
-  for (const id of ['omni', 'sidebar', 'periodicPicker', 'mascot', 'homeStudio', 'telemetry', 'effortSlider', 'workbenchEnhancer', 'contextMenu', 'projectPartitions']) {
+  for (const id of ['omni', 'sidebar', 'periodicPicker', 'mascot', 'homeStudio', 'telemetry', 'effortSlider', 'workbenchEnhancer', 'contextMenu', 'projectPartitions', 'prismDock']) {
     const row = offReport.channels.find((c) => c.id === id);
     assert.equal(row.enabled, false);
     assert.equal(row.bytes, 0);
@@ -385,16 +389,18 @@ test('Bundle source hash and channel cache automatically invalidate on 1-byte ed
   }
 });
 
-test('Phase 4D: settings-panel schema aligns with schema.cjs, cdp.js prunes 8 zombie exports, install-plugin decouples patch-asar, and teardown cleans all 16 audited globals safely', () => {
+test('Phase 4D: lean settings-panel bridge & dock store align with schema.cjs, cdp.js prunes 8 zombie exports, install-plugin decouples patch-asar, and teardown cleans all audited globals safely', () => {
   const settingsPanel = require(path.join(ROOT, 'settings-panel.js'));
+  const dockStore = require(path.join(ROOT, 'vendor', 'prism-dock', 'dock-store.js'));
   const processProbe = require(path.join(ROOT, 'src', 'platform', 'process-probe.cjs'));
 
-  // 1) settings-panel.js language & mascot enums/defaults aligned with src/config/schema.cjs
-  assert.deepEqual([...settingsPanel.PRISM_SETTINGS_SCHEMA.language.allowed], [...cdp.CONFIG_SCHEMA.language.values]);
-  assert.equal(settingsPanel.PRISM_SETTINGS_SCHEMA.language.default, cdp.CONFIG_SCHEMA.language.default);
-  assert.equal(settingsPanel.getDefaultSettingsPatch().language, 'vi');
-  assert.ok(settingsPanel.PRISM_SETTINGS_SCHEMA.mascot.allowed.includes('minis'), 'mascot enum must include minis');
-  assert.equal(settingsPanel.PRISM_SETTINGS_SCHEMA.mascot.default, cdp.CONFIG_SCHEMA.mascot.default);
+  // 1) Lean Ch9 bridge + Ch20 dock-store defaults align with src/config/schema.cjs
+  assert.equal(typeof settingsPanel.mountOrSyncSettingsSection, 'function');
+  assert.equal(typeof settingsPanel.openSettings, 'function');
+  assert.equal(typeof settingsPanel.buildSanitizedConfigExport, 'function');
+  assert.equal(dockStore.DEFAULT_CONFIG.language, cdp.CONFIG_SCHEMA.language.default);
+  assert.equal(dockStore.DEFAULT_CONFIG.mascot, cdp.CONFIG_SCHEMA.mascot.default);
+  assert.equal(dockStore.DEFAULT_CONFIG.palette, cdp.CONFIG_SCHEMA.palette.default);
 
   // 2) PRISM_STORAGE_KEYS + dynamic prefix sweep
   for (const k of [
@@ -527,7 +533,7 @@ test('Phase 4D: settings-panel schema aligns with schema.cjs, cdp.js prunes 8 zo
   assert.equal(rootAttrs.get('data-theme'), 'dark', 'REMOVE_EXPRESSION must NEVER delete host documentElement[data-theme]');
 });
 
-test('P1-7 regression: extractTargetCodeHash extracts exact embedded targetHash (not sha256 fallback) across all 18 channels', async () => {
+test('P1-7 regression: extractTargetCodeHash extracts exact embedded targetHash (not sha256 fallback) across all 19 channels', async () => {
   const { extractTargetCodeHash, computeChannelHash } = await import('../src/daemon/channel-coordinator.mjs');
   const allOnCfg = {
     ...cdp.DEFAULT_CONFIG,
@@ -555,7 +561,7 @@ test('P1-7 regression: extractTargetCodeHash extracts exact embedded targetHash 
     composerDrafts: 'on',
     hostPerf: 'on',
   };
-  assert.equal(cdp.CHANNEL_REGISTRY.length, 18, 'Expected all 18 channels in CHANNEL_REGISTRY');
+  assert.equal(cdp.CHANNEL_REGISTRY.length, 19, 'Expected all 19 channels in CHANNEL_REGISTRY');
   for (const ch of cdp.CHANNEL_REGISTRY) {
     const expr = ch.build(allOnCfg, { noDiskCache: true });
     assert.ok(expr.length > 0, `Channel ${ch.id} must build non-empty expression under allOnCfg`);
@@ -579,10 +585,16 @@ test('P1-7 regression: extractTargetCodeHash extracts exact embedded targetHash 
   assert.equal(extractTargetCodeHash(fullPeriodic3d), m3d[1], 'extractTargetCodeHash must match full 3D periodicPicker targetHash');
 });
 
-test('Native CdpClient.cs & CdpClient.swift align 100% bidirectionally with all 56 keys in src/config/schema.cjs', () => {
+test('Native CdpClient.cs & CdpClient.swift align 100% bidirectionally with all 60 keys in src/config/schema.cjs', () => {
   const schema = cdp.CONFIG_SCHEMA;
   const allSchemaKeys = Object.keys(schema).sort();
-  assert.equal(allSchemaKeys.length, 56, 'CONFIG_SCHEMA expected 56 keys');
+  assert.equal(allSchemaKeys.length, 60, 'CONFIG_SCHEMA expected 60 keys');
+  assert.equal(cdp.DEFAULT_CONFIG.telemetryPassiveQuotaOnly, false);
+  assert.equal(cdp.VALIDATORS.telemetryPassiveQuotaOnly, 'boolean');
+  assert.equal(cdp.DEFAULT_CONFIG.prismDockPinned, false);
+  assert.equal(cdp.DEFAULT_CONFIG.hiddenDockTabs, '');
+  assert.equal(schema.dockWidthPx.min, 380);
+  assert.equal(schema.dockWidthPx.max, 560);
 
   const canonicalLangs = [...schema.language.values];
   const autoOnOff = ['auto', 'on', 'off'];
@@ -717,14 +729,15 @@ test('Native CdpClient.cs & CdpClient.swift align 100% bidirectionally with all 
   );
 });
 
-test('settings-panel PRISM_SETTINGS_SCHEMA stays 100% in sync with all 45 user-facing keys in CONFIG_SCHEMA', () => {
-  const settingsPanel = require(path.join(ROOT, 'settings-panel.js'));
+test('Prism Dock store DEFAULT_CONFIG & CONFIG_SCHEMA metadata stay 100% in sync (aliases, daemon-only keys, user-facing defaults)', () => {
+  const dockStore = require(path.join(ROOT, 'vendor', 'prism-dock', 'dock-store.js'));
   const cfgSchema = cdp.CONFIG_SCHEMA;
-  const panelSchema = settingsPanel.PRISM_SETTINGS_SCHEMA;
+  const dockDefaults = dockStore.DEFAULT_CONFIG;
 
   const INTERNAL_ALIASES = new Set(['lang', 'homeMode', 'ripple', 'composer', 'promptStyle', 'sidebar']);
   const DAEMON_ONLY_KEYS = new Set([
     'pollIntervalMs',
+    'dockWidthPx',
     'autoPromptCdpRelaunch',
     'autoRelaunchOnBareLaunch',
     'wallpaperModule',
@@ -737,62 +750,14 @@ test('settings-panel PRISM_SETTINGS_SCHEMA stays 100% in sync with all 45 user-f
   assert.deepEqual(actualAliases, [...INTERNAL_ALIASES].sort(), 'Internal alias exclusion list must match schema.cjs aliasOf keys');
   assert.deepEqual(actualDaemonOnly, [...DAEMON_ONLY_KEYS].sort(), 'Daemon-only exclusion list must match schema.cjs inValidators:false keys');
 
-  for (const excluded of [...INTERNAL_ALIASES, ...DAEMON_ONLY_KEYS]) {
-    assert.equal(
-      Object.prototype.hasOwnProperty.call(panelSchema, excluded),
-      false,
-      `PRISM_SETTINGS_SCHEMA must exclude internal/daemon-only key '${excluded}'`
-    );
-  }
-
   const expectedUserFacingKeys = Object.keys(cfgSchema)
     .filter((k) => !INTERNAL_ALIASES.has(k) && !DAEMON_ONLY_KEYS.has(k))
     .sort();
-  assert.deepEqual(
-    Object.keys(panelSchema).sort(),
-    expectedUserFacingKeys,
-    'PRISM_SETTINGS_SCHEMA keys must match all user-facing keys in CONFIG_SCHEMA 1:1'
-  );
-
   for (const key of expectedUserFacingKeys) {
     const cfgSpec = cfgSchema[key];
-    const panelSpec = panelSchema[key];
-    assert.ok(panelSpec, `PRISM_SETTINGS_SCHEMA missing '${key}'`);
-    assert.equal(panelSpec.default, cfgSpec.default, `PRISM_SETTINGS_SCHEMA.${key}.default must match CONFIG_SCHEMA.${key}.default`);
-
-    if (cfgSpec.type === 'string') {
-      assert.equal(panelSpec.type, 'string', `PRISM_SETTINGS_SCHEMA.${key}.type must be 'string'`);
-      assert.equal(panelSpec.maxLength || 160, cfgSpec.maxLength || 160, `PRISM_SETTINGS_SCHEMA.${key}.maxLength must match CONFIG_SCHEMA`);
-      assert.equal(cdp.validateConfigEntry(key, panelSpec.default), true);
-    } else if (cfgSpec.type === 'boolean') {
-      assert.deepEqual([...panelSpec.allowed].sort(), [false, true], `PRISM_SETTINGS_SCHEMA.${key}.allowed must be boolean [true, false]`);
-      for (const val of panelSpec.allowed) {
-        assert.equal(cdp.validateConfigEntry(key, val), true, `CONFIG_SCHEMA must accept ${key}=${JSON.stringify(val)}`);
-      }
-    } else if (cfgSpec.type === 'enum') {
-      assert.ok(Array.isArray(panelSpec.allowed) && panelSpec.allowed.length > 0, `PRISM_SETTINGS_SCHEMA.${key}.allowed must be non-empty array`);
-      const legacyMap = cfgSpec.legacyMap ? { ...cfgSpec.legacyMap } : {};
-      if (key === 'mascot') legacyMap.dual = 'crab';
-
-      const expectedCanonical = cfgSpec.values.filter((v) => !Object.prototype.hasOwnProperty.call(legacyMap, v)).sort();
-      assert.deepEqual(
-        [...panelSpec.allowed].sort(),
-        expectedCanonical,
-        `PRISM_SETTINGS_SCHEMA.${key}.allowed must match canonical CONFIG_SCHEMA.${key}.values`
-      );
-      for (const [legacyVal, targetVal] of Object.entries(legacyMap)) {
-        assert.equal(
-          panelSpec.aliases?.[legacyVal],
-          targetVal,
-          `PRISM_SETTINGS_SCHEMA.${key}.aliases['${legacyVal}'] must map to '${targetVal}'`
-        );
-      }
-      for (const val of panelSpec.allowed) {
-        assert.equal(cdp.validateConfigEntry(key, val), true, `CONFIG_SCHEMA must accept ${key}=${JSON.stringify(val)}`);
-      }
-    } else {
-      assert.fail(`Unexpected CONFIG_SCHEMA.${key}.type: ${cfgSpec.type}`);
-    }
+    assert.ok(Object.prototype.hasOwnProperty.call(dockDefaults, key), `dock-store DEFAULT_CONFIG missing '${key}'`);
+    assert.equal(dockDefaults[key], cfgSpec.default, `dock-store DEFAULT_CONFIG.${key} must match CONFIG_SCHEMA.${key}.default`);
+    assert.equal(cdp.validateConfigEntry(key, dockDefaults[key]), true, `CONFIG_SCHEMA must accept default for '${key}'`);
   }
 });
 

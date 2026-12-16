@@ -273,14 +273,12 @@ test('normalizeLanguage, LANG_OPTIONS, and UI_TABLE support vi + en with yue/leg
 
   for (const lang of ['vi', 'en']) {
     const ui = i18nLocales.getUiStrings(lang);
-    assert.ok(ui.setLanguageTitle);
-    assert.ok(ui.setLanguageDesc);
-    assert.ok(ui.setSidebarCompactTitle);
-    assert.ok(ui.setPlaceholderTitle);
     assert.ok(ui.optHost);
     assert.ok(ui.tabOverview);
     assert.ok(ui.tabModels);
     assert.ok(ui.studioPlaceholder);
+    assert.ok(ui.sidebarMoreLabel);
+    assert.ok(ui.omniOpenBuiltin);
   }
   const viUi = i18nLocales.getUiStrings('vi');
   assert.equal(typeof viUi.showMoreN(11), 'string');
@@ -315,32 +313,10 @@ test('createDomTranslator returns null and leaves Antigravity host DOM untouched
   assert.equal(html.hasAttribute('data-ag-cs-cjk'), false);
 });
 
-test('v1.0.1 i18n keys cover all 8 languages for scene presets, 6 new config keys, sub-tabs, backup/reset & quotas', () => {
-  const requiredNewKeys = [
-    'presetBarLabel',
-    'presetUltra',
-    'presetFocus',
-    'presetEco',
-    'subTabAll',
-    'subTabAppearance',
-    'subTabInteraction',
-    'subTabModules',
-    'subTabAbout',
-    'setAccentToneTitle',
-    'setCornerStyleTitle',
-    'setCodeLigaturesTitle',
-    'setAmbientIntensityTitle',
-    'cfgExportBtn',
-    'cfgImportBtn',
-    'cfgResetBtn',
+test('v1.0.1+ runtime & Prism Dock i18n keys cover vi + en (with legacy fallback to en) for presets, omni, sidebar fold & quotas', () => {
+  const requiredRuntimeKeys = [
     'workspaceAll',
     'fiveHourLabel',
-    'setOmniTitle',
-    'setOmniDesc',
-    'setLinkTargetTitle',
-    'setLinkTargetDesc',
-    'optLinkBuiltin',
-    'optLinkExternal',
     'omniOpenBuiltin',
     'omniOpenPreview',
     'omniOpenExternal',
@@ -354,21 +330,8 @@ test('v1.0.1 i18n keys cover all 8 languages for scene presets, 6 new config key
     'omniZoomDiagram',
     'omniViewWorkbench',
     'omniViewRaw',
-    'setScrollBottomTitle',
-    'setScrollBottomDesc',
-    'optScrollBottomSmooth',
-    'optScrollBottomInstant',
-    'inlineDiffOpenSidebar',
-    'inlineDiffCollapse',
-    'inlineDiffLoading',
-    'inlineDiffBinary',
-    'inlineDiffNoPreview',
     'sidebarMoreLabel',
     'sidebarLessLabel',
-    'setSidebarNavFoldLabel',
-    'setSidebarNavFoldDesc',
-    'optSidebarNavFoldOff',
-    'optSidebarNavFoldOn',
   ];
   const removedPermKeys = [
     'permPolicyTitle',
@@ -379,191 +342,107 @@ test('v1.0.1 i18n keys cover all 8 languages for scene presets, 6 new config key
     'permAutoDesc',
     'permTurboDesc',
   ];
-  for (const lang of ['zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'es', 'fr', 'de']) {
+  for (const lang of ['vi', 'en', 'zh-CN', 'ja', 'ko', 'es', 'fr', 'de']) {
     const ui = i18nLocales.getUiStrings(lang);
-    for (const k of requiredNewKeys) {
+    for (const k of requiredRuntimeKeys) {
       assert.ok(typeof ui[k] === 'string' && ui[k].trim().length > 0, `Missing ${k} for language ${lang}`);
     }
     for (const removedKey of removedPermKeys) {
       assert.equal(ui[removedKey], undefined, `Obsolete ${removedKey} must be removed for language ${lang}`);
     }
   }
+  const dockEn = require('../vendor/prism-dock/dock-i18n-en.js').packs.en;
+  const dockVi = require('../vendor/prism-dock/dock-i18n-vi.js').packs.vi;
+  for (const [label, dict] of [['en', dockEn], ['vi', dockVi]]) {
+    for (const dk of ['appAccentTone', 'appCornerStyle', 'appCodeLigatures', 'appAmbient', 'appScenePreset', 'wsOmniModule', 'wsSidebarNavFold']) {
+      assert.ok(typeof dict[dk] === 'string' && dict[dk].trim().length > 0, `Missing dock key ${dk} for ${label}`);
+    }
+  }
 });
 
-test('settings-panel schema, scene presets, strict apiKey-stripping JSON export, and allowlist-validated JSON import', () => {
-  // Verify all 45 global config keys match exact contract
-  const { PRISM_SETTINGS_SCHEMA, SCENE_PRESETS, buildSanitizedConfigExport, validateImportedConfigJson, getDefaultSettingsPatch } =
-    settingsPanel;
-  assert.equal(Object.keys(PRISM_SETTINGS_SCHEMA).length, 45);
-  assert.deepEqual(PRISM_SETTINGS_SCHEMA.homeRipple.allowed, [true, false]);
-  assert.equal(PRISM_SETTINGS_SCHEMA.homeRipple.default, true);
-  assert.deepEqual(PRISM_SETTINGS_SCHEMA.homeGlow.allowed, [true, false]);
-  assert.equal(PRISM_SETTINGS_SCHEMA.homeGlow.default, true);
-  assert.deepEqual(PRISM_SETTINGS_SCHEMA.convRipple.allowed, ['off', 'subtle', 'medium', 'full']);
-  assert.equal(PRISM_SETTINGS_SCHEMA.convRipple.default, 'off');
-  assert.deepEqual(PRISM_SETTINGS_SCHEMA.darkAura.allowed, ['subtle', 'balanced', 'vivid']);
-  assert.equal(PRISM_SETTINGS_SCHEMA.darkAura.default, 'subtle');
-  assert.deepEqual(PRISM_SETTINGS_SCHEMA.darkAuraStyle.allowed, ['prism', 'neon']);
-  assert.equal(PRISM_SETTINGS_SCHEMA.darkAuraStyle.default, 'prism');
-  assert.deepEqual(PRISM_SETTINGS_SCHEMA.autoArchiveOnExit.allowed, [true, false]);
-  assert.equal(PRISM_SETTINGS_SCHEMA.autoArchiveOnExit.default, false);
-  assert.deepEqual(PRISM_SETTINGS_SCHEMA.effortMemory.allowed, ['on', 'off']);
-  assert.equal(PRISM_SETTINGS_SCHEMA.effortMemory.default, 'on');
-  assert.deepEqual(PRISM_SETTINGS_SCHEMA.periodicModelPicker.allowed, ['standard', 'keyboard3d', 'off']);
-  assert.equal(PRISM_SETTINGS_SCHEMA.periodicModelPicker.default, 'standard');
-  const i18nExtBeta4 = require('../src/runtime/i18n-ext-beta4.js');
-  for (const lang of ['zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'es', 'fr', 'de']) {
-    const ui = i18nLocales.getUiStrings(lang);
-    const extUi = i18nExtBeta4.getStrings(lang === 'en' ? 'en' : 'vi');
-    assert.ok(typeof ui.setPeriodicPickerTitle === 'string' && ui.setPeriodicPickerTitle.trim().length > 0, `Missing setPeriodicPickerTitle for ${lang}`);
-    assert.ok(typeof extUi.setPeriodicPickerDesc === 'string' && extUi.setPeriodicPickerDesc.trim().length > 0, `Missing setPeriodicPickerDesc in i18n-ext-beta4 for ${lang}`);
-  }
-  assert.deepEqual(PRISM_SETTINGS_SCHEMA.sidebarNavFold.allowed, ['off', 'on']);
-  assert.equal(PRISM_SETTINGS_SCHEMA.sidebarNavFold.default, 'off');
-  assert.deepEqual(PRISM_SETTINGS_SCHEMA.scrollBottomMotion.allowed, ['smooth', 'instant']);
-  assert.equal(PRISM_SETTINGS_SCHEMA.scrollBottomMotion.default, 'smooth');
-  assert.equal(PRISM_SETTINGS_SCHEMA.hostLocalization, undefined);
-  assert.equal(PRISM_SETTINGS_SCHEMA.thoughtTranslate, undefined);
-  assert.equal(PRISM_SETTINGS_SCHEMA.thoughtTrigger, undefined);
-  assert.equal(PRISM_SETTINGS_SCHEMA.thoughtView, undefined);
-  assert.equal(PRISM_SETTINGS_SCHEMA.chatFont, undefined);
-  assert.equal(PRISM_SETTINGS_SCHEMA.codeFont, undefined);
-  assert.deepEqual(PRISM_SETTINGS_SCHEMA.accentTone.allowed, ['follow', 'cobalt', 'iris', 'amber', 'mono']);
-  assert.deepEqual(PRISM_SETTINGS_SCHEMA.cornerStyle.allowed, ['sharp', 'balanced', 'soft']);
-  assert.deepEqual(PRISM_SETTINGS_SCHEMA.codeLigatures.allowed, [true, false]);
-  assert.deepEqual(PRISM_SETTINGS_SCHEMA.ambientIntensity.allowed, ['0', '35', '70', '100']);
-  assert.deepEqual(PRISM_SETTINGS_SCHEMA.omniModule.allowed, ['on', 'off']);
-  assert.equal(PRISM_SETTINGS_SCHEMA.omniModule.default, 'on');
-  assert.deepEqual(PRISM_SETTINGS_SCHEMA.linkTarget.allowed, ['builtin', 'external']);
-  assert.equal(PRISM_SETTINGS_SCHEMA.linkTarget.default, 'builtin');
-  assert.deepEqual(PRISM_SETTINGS_SCHEMA.sidebarStudio.allowed, ['on', 'off']);
-  assert.equal(PRISM_SETTINGS_SCHEMA.sidebarStudio.default, 'off');
-  assert.equal(PRISM_SETTINGS_SCHEMA.autoUpdate, undefined);
-  assert.equal(PRISM_SETTINGS_SCHEMA.updateChannel, undefined);
-  assert.ok(SCENE_PRESETS.ultra && SCENE_PRESETS.focus && SCENE_PRESETS.eco);
+test('Prism Dock store, schema.cjs validation & Ch9 bridge: strict apiKey-stripping export and allowlist-validated config patch', () => {
+  const dockStore = require('../vendor/prism-dock/dock-store.js');
+  const { buildSanitizedConfigExport } = settingsPanel;
+  const cfgSchema = cdp.CONFIG_SCHEMA;
 
-  // Export MUST strip apiKey, secret fields, and embedded sk-... tokens
+  assert.equal(cfgSchema.telemetryPassiveQuotaOnly.default, false);
+  assert.equal(cfgSchema.homeRipple.default, true);
+  assert.equal(cfgSchema.homeGlow.default, true);
+  assert.deepEqual([...cfgSchema.convRipple.values], ['off', 'subtle', 'medium', 'full']);
+  assert.deepEqual([...cfgSchema.darkAura.values], ['subtle', 'balanced', 'vivid']);
+  assert.deepEqual([...cfgSchema.darkAuraStyle.values], ['prism', 'neon']);
+  assert.equal(cfgSchema.autoArchiveOnExit.default, false);
+  assert.equal(cfgSchema.effortMemory.default, 'on');
+  assert.deepEqual([...cfgSchema.periodicModelPicker.values], ['standard', 'keyboard3d', 'off']);
+  assert.equal(cfgSchema.hostLocalization, undefined);
+  assert.equal(cfgSchema.thoughtTranslate, undefined);
+  assert.equal(cfgSchema.chatFont, undefined);
+  assert.equal(cfgSchema.autoUpdate, undefined);
+  assert.equal(cfgSchema.updateChannel, undefined);
+  assert.equal(dockStore.DEFAULT_CONFIG.language, 'vi');
+  assert.equal(dockStore.DEFAULT_CONFIG.prismDockPinned, false);
+
+  const i18nExtBeta4 = require('../src/runtime/i18n-ext-beta4.js');
+  for (const lang of ['vi', 'en']) {
+    const extUi = i18nExtBeta4.getStrings(lang);
+    assert.ok(typeof extUi.setPeriodicPickerDesc === 'string' && extUi.setPeriodicPickerDesc.trim().length > 0, `Missing setPeriodicPickerDesc for ${lang}`);
+  }
+
+  // Export MUST strip apiKey, secret fields, and embedded tokens
   const mockSkPrefix = 'sk' + '-';
   const exported = buildSanitizedConfigExport(
     { palette: 'warm', accentTone: 'cobalt', apiKey: mockSkPrefix + 'SUPERSECRET1234567890' },
-    null,
     '1.0.1'
   );
   const exportedJson = JSON.stringify(exported);
   assert.equal(exportedJson.includes('SUPERSECRET'), false);
   assert.equal(exported.thought, undefined);
   assert.equal(exported.settings.accentTone, 'cobalt');
+  assert.equal(exported.version, '1.0.1');
 
-  // Import MUST block prototype pollution, unknown keys, out-of-range values, and injected apiKeys
-  const maliciousRaw = JSON.stringify({
-    __proto__: { polluted: true },
-    constructor: { prototype: { polluted: true } },
-    settings: {
-      palette: 'claude', // legacy alias -> normalized to 'warm'
-      accentTone: 'iris',
-      cornerStyle: 'invalid-corner', // rejected
-      codeLigatures: true,
-      omniModule: 'off',
-      linkTarget: 'external',
-      unknownHackKey: 'evil', // rejected
-      apiKey: mockSkPrefix + 'EVILKEY1234567890', // rejected
-    },
-  });
-  const validated = validateImportedConfigJson(maliciousRaw);
-  assert.equal(validated.ok, true);
-  assert.equal(({}).polluted, undefined);
-  assert.deepEqual(validated.settings, {
-    palette: 'warm',
+  // schema.cjs reconcile + validateConfigEntry blocks unknown/out-of-range values and normalizes legacy aliases
+  const reconciled = cdp.reconcileConfigAliases({
+    palette: 'claude',
     accentTone: 'iris',
     codeLigatures: true,
-    omniModule: 'off',
-    linkTarget: 'external',
+    omniModule: false,
+    periodicModelPicker: false,
+    sidebarNavFold: true,
+    mascot: 'dual',
+    convRipple: true,
   });
-  assert.equal(validated.thought, undefined);
+  assert.equal(reconciled.palette, 'warm');
+  assert.equal(reconciled.omniModule, 'off');
+  assert.equal(reconciled.periodicModelPicker, 'off');
+  assert.equal(reconciled.sidebarNavFold, 'on');
+  assert.equal(reconciled.mascot, 'crab');
+  assert.equal(reconciled.convRipple, 'medium');
+  assert.equal(cdp.validateConfigEntry('cornerStyle', 'invalid-corner'), false);
+  assert.equal(cdp.validateConfigEntry('convRipple', 'subtle'), true);
 
-  // Boolean alias support for omniModule, periodicModelPicker & sidebarNavFold (true -> 'on', false -> 'off') + legacy mascot:'dual' & language:'auto'
-  const boolAlias = validateImportedConfigJson(JSON.stringify({ omniModule: false, periodicModelPicker: false, sidebarNavFold: true, linkTarget: 'builtin', mascot: 'dual', language: 'auto' }));
-  assert.equal(boolAlias.ok, true);
-  assert.equal(boolAlias.settings.omniModule, 'off');
-  assert.equal(boolAlias.settings.periodicModelPicker, 'off');
-  assert.equal(boolAlias.settings.sidebarNavFold, 'on');
-  assert.equal(boolAlias.settings.linkTarget, 'builtin');
-  assert.equal(boolAlias.settings.mascot, 'crab');
-  assert.ok(['vi', 'en'].includes(boolAlias.settings.language));
-
-  assert.equal(typeof i18nLocales.getUiStrings('vi').presetUltra, 'string');
-  assert.equal(i18nLocales.getUiStrings('en').presetUltra, 'Full Visuals');
-
-  assert.equal(validateImportedConfigJson('not-json').ok, false);
-  assert.equal(validateImportedConfigJson('{"unknownOnly": 1}').ok, false);
-  const defaultPatch = getDefaultSettingsPatch();
-  assert.equal(Object.keys(defaultPatch).length, 45);
-  assert.equal(defaultPatch.homeRipple, true);
-  assert.equal(defaultPatch.homeGlow, true);
-  assert.equal(defaultPatch.convRipple, 'off');
-  assert.equal(defaultPatch.darkAura, 'subtle');
-  assert.equal(defaultPatch.darkAuraStyle, 'prism');
-  assert.equal(defaultPatch.autoArchiveOnExit, false);
-  assert.equal(defaultPatch.effortMemory, 'on');
-  assert.equal(defaultPatch.periodicModelPicker, 'standard');
-  assert.equal(defaultPatch.sidebarNavFold, 'off');
-  assert.equal(defaultPatch.scrollBottomMotion, 'smooth');
-
-  // convRipple & darkAura/darkAuraStyle 8-language i18n coverage (0 CJK in en/es/fr/de, 0 runtime slice leak)
+  // convRipple & darkAura/darkAuraStyle bilingual dock i18n coverage (0 CJK, 0 runtime slice leak)
   const CJK_RE_CR = /[\u3000-\u30ff\u3400-\u9fff\uac00-\ud7af\uff00-\uffef]/;
   const runtimeKeySetCr = new Set(i18nLocales.RUNTIME_UI_KEYS);
-  const convI18nKeys = [
-    'setConvRippleTitle', 'setConvRippleDesc', 'optConvRippleOff', 'optConvRippleSubtle', 'optConvRippleMedium', 'optConvRippleFull',
-    'setDarkAuraStyleLabel', 'setDarkAuraStyleDesc', 'optDarkAuraPrism', 'optDarkAuraNeon',
-    'setDarkAuraLabel', 'setDarkAuraDesc', 'darkAuraHintLight', 'optDarkAuraSubtle', 'optDarkAuraBalanced', 'optDarkAuraVivid',
-  ];
-  for (const ck of convI18nKeys) {
-    assert.equal(runtimeKeySetCr.has(ck), false, `${ck} must NOT be in RUNTIME_UI_KEYS`);
-  }
-  for (const lang of ['vi', 'en']) {
-    const ui = i18nLocales.getUiStrings(lang);
-    for (const ck of convI18nKeys) {
-      assert.ok(typeof ui[ck] === 'string' && ui[ck].trim().length > 0, `Missing ${ck} for ${lang}`);
-      assert.equal(CJK_RE_CR.test(ui[ck]), false, `CJK leak in ${ck} (${lang})`);
+  assert.equal(runtimeKeySetCr.has('appConvRipple'), false);
+  const dockEn = require('../vendor/prism-dock/dock-i18n-en.js').packs.en;
+  const dockVi = require('../vendor/prism-dock/dock-i18n-vi.js').packs.vi;
+  for (const [label, dict] of [['vi', dockVi], ['en', dockEn]]) {
+    for (const ck of ['appConvRipple', 'appDarkAura', 'appDarkAuraStyle']) {
+      assert.ok(typeof dict[ck] === 'string' && dict[ck].trim().length > 0, `Missing ${ck} for ${label}`);
+      assert.equal(CJK_RE_CR.test(dict[ck]), false, `CJK leak in ${ck} (${label})`);
     }
   }
-  assert.equal(SCENE_PRESETS.ultra.homeRipple, true);
-  assert.equal(SCENE_PRESETS.focus.convRipple, 'off');
-  assert.equal(SCENE_PRESETS.eco.convRipple, 'off');
-  const expConvFull = buildSanitizedConfigExport({ convRipple: 'full' }, null, '1.0.8');
-  assert.equal(expConvFull.settings.convRipple, 'full');
-  const expConvLegacy = buildSanitizedConfigExport({ convRipple: true }, null, '1.0.8');
-  assert.equal(expConvLegacy.settings.convRipple, 'medium');
-  const impConvSubtle = validateImportedConfigJson(JSON.stringify({ settings: { convRipple: 'subtle' } }));
-  assert.equal(impConvSubtle.ok, true);
-  assert.equal(impConvSubtle.settings.convRipple, 'subtle');
-  const impConvLegacy = validateImportedConfigJson(JSON.stringify({ settings: { convRipple: true } }));
-  assert.equal(impConvLegacy.ok, true);
-  assert.equal(impConvLegacy.settings.convRipple, 'medium');
 });
 
-test('UX-1 / OP-5 / UX-4 / UX-9 regressions: sanitized config export omits retired thought block, preset sidebarCompact reset, lightPreset context hints, and Effort Slider off/i18n', () => {
-  const { SCENE_PRESETS, buildSanitizedConfigExport, validateImportedConfigJson } = settingsPanel;
+test('UX-1 / OP-5 / UX-4 / UX-9 regressions: sanitized config export omits retired thought block, and bilingual swarmSplitSub works cleanly', () => {
+  const { buildSanitizedConfigExport } = settingsPanel;
 
-  // 1. SCENE_PRESETS ultra & eco must explicitly reset sidebarCompact: false when leaving focus
-  assert.equal(SCENE_PRESETS.focus.sidebarCompact, true);
-  assert.equal(SCENE_PRESETS.ultra.sidebarCompact, false);
-  assert.equal(SCENE_PRESETS.eco.sidebarCompact, false);
-
-  // 2. buildSanitizedConfigExport & validateImportedConfigJson omit retired thought block cleanly
   const fromPromise = buildSanitizedConfigExport({ palette: 'obsidian' }, Promise.resolve({ stylePreset: 'technical' }), '1.0.1');
   assert.equal(fromPromise.thought, undefined, 'Must never serialize retired thought block');
   assert.equal(fromPromise.version, '1.0.1');
 
-  const thoughtOnlyImport = validateImportedConfigJson(JSON.stringify({ thought: { stylePreset: 'technical' } }));
-  assert.equal(thoughtOnlyImport.ok, false, 'Retired thought-only payload without valid settings must be rejected');
-
-  // 3. 8-language lightPreset context hints and swarmSplitSub
-  for (const lang of ['zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'es', 'fr', 'de']) {
+  for (const lang of ['vi', 'en', 'zh-CN', 'ja', 'ko', 'es', 'fr', 'de']) {
     const ui = i18nLocales.getUiStrings(lang);
-    assert.ok(ui.lightPresetHintDark && ui.lightPresetHintDark.length > 4);
-    assert.ok(ui.lightPresetHintWarm && ui.lightPresetHintWarm.length > 4);
-    assert.ok(ui.lightPresetHintHost && ui.lightPresetHintHost.length > 4);
     assert.equal(ui.optFontSfmono, undefined);
     assert.equal(typeof ui.swarmSplitSub, 'function');
     const splitStr = ui.swarmSplitSub(62, 38);
@@ -789,15 +668,14 @@ test('DEFAULT_CONFIG & config.example.json default to vi, vi+en runtime resolves
     vm.runInNewContext(cdp.buildHomeStudioChannelExpression({ ...cdp.DEFAULT_CONFIG, ...(cfgOverride || {}) }), sandbox);
     vm.runInNewContext(settingsCh9Expr, sandbox);
     const sec = doc.getElementById('ag-cs-settings-sec');
-    sec?.__ensureFoldBody?.();
     const langAttr = html.getAttribute('data-ag-cs-lang');
     const hasCjkAttr = html.hasAttribute('data-ag-cs-cjk');
-    const langTitle = sec?.querySelector('[data-ag-cs-row="language"] [data-k="t"]')?.textContent || '';
+    const bridgeBtnText = sec?.querySelector('[data-ag-prism-open-dock-btn]')?.textContent || '';
     const overviewTab = home.querySelector('.ag-cs-home-tab[data-tab="overview"]')?.textContent || '';
     const greetingText = h1.textContent;
     sandbox.__agPrism?.destroy?.();
     for (const id of timers) clearTimeout(id);
-    return { langAttr, hasCjkAttr, langTitle, overviewTab, greetingText };
+    return { langAttr, hasCjkAttr, bridgeBtnText, overviewTab, greetingText };
   };
 
   // Default config uses vi even when navigator.language is en-US
@@ -809,7 +687,7 @@ test('DEFAULT_CONFIG & config.example.json default to vi, vi+en runtime resolves
   const enRes = runRuntimeWithNav({ language: 'auto', lang: 'auto' }, { language: 'en-US', languages: ['en-US', 'vi-VN'] });
   assert.equal(enRes.langAttr, 'en');
   assert.equal(enRes.hasCjkAttr, false);
-  assert.equal(enRes.langTitle, 'UI Language');
+  assert.equal(enRes.bridgeBtnText, 'Open Prism Dock');
   assert.equal(enRes.overviewTab, 'Overview');
   assert.equal(enRes.greetingText, "What's up next?");
 
@@ -817,7 +695,7 @@ test('DEFAULT_CONFIG & config.example.json default to vi, vi+en runtime resolves
   const ptRes = runRuntimeWithNav({ language: 'auto', lang: 'auto' }, { language: 'pt-BR' });
   assert.equal(ptRes.langAttr, 'en');
   assert.equal(ptRes.hasCjkAttr, false);
-  assert.equal(ptRes.langTitle, 'UI Language');
+  assert.equal(ptRes.bridgeBtnText, 'Open Prism Dock');
 
   assert.equal(runRuntimeWithNav({ language: 'auto', lang: 'auto' }, { language: 'vi-VN' }).langAttr, 'vi');
   assert.equal(runRuntimeWithNav({ language: 'auto', lang: 'auto' }, { language: 'fr-FR' }).langAttr, 'en');
@@ -828,23 +706,8 @@ test('DEFAULT_CONFIG & config.example.json default to vi, vi+en runtime resolves
   assert.equal(runRuntimeWithNav({ language: 'vi', lang: 'vi' }, { language: 'en-US' }).langAttr, 'vi');
   assert.equal(runRuntimeWithNav({ language: 'en', lang: 'en' }, { language: 'vi-VN' }).langAttr, 'en');
 
-  // settingsPanel.validateImportedConfigJson({ language: 'auto' }) prioritizes navigator.languages[0] & falls back to 'en'
-  const origNavDesc = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
-  try {
-    Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { language: 'vi-VN', languages: ['en-US', 'vi-VN'] } });
-    assert.equal(settingsPanel.validateImportedConfigJson('{"language":"auto"}').settings.language, 'en');
-    Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { language: 'pt-BR' } });
-    assert.equal(settingsPanel.validateImportedConfigJson('{"language":"auto"}').settings.language, 'en');
-    Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { language: 'fr-FR' } });
-    assert.equal(settingsPanel.validateImportedConfigJson('{"language":"auto"}').settings.language, 'en');
-    Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { language: 'vi-VN' } });
-    assert.equal(settingsPanel.validateImportedConfigJson('{"language":"auto"}').settings.language, 'vi');
-    assert.equal(settingsPanel.buildSanitizedConfigExport({ language: 'auto' }).settings.language, 'auto');
-    assert.equal(settingsPanel.buildSanitizedConfigExport({ language: 'AUTO' }).settings.language, 'auto');
-  } finally {
-    if (origNavDesc) Object.defineProperty(globalThis, 'navigator', origNavDesc);
-    else delete globalThis.navigator;
-  }
+  assert.equal(settingsPanel.buildSanitizedConfigExport({ language: 'auto' }).settings.language, 'auto');
+  assert.equal(cdp.reconcileConfigAliases({ language: 'auto' }).language, 'auto');
 
   // pulse inline-fallback: prioritizes navigator.languages[0] & resets expLang when switching back to 'auto'
   const fbWin = {

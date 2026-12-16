@@ -111,10 +111,11 @@
 
   function createWallpaperBridge(win) {
     const pending = new Map();
+    const prevResolve = typeof win?.__agPrismWallpaperResolve === 'function' ? win.__agPrismWallpaperResolve : null;
     let seq = 1, disposed = false;
     function resolve(id, resp) {
       const n = Number(id), entry = pending.get(n);
-      if (!entry) return false;
+      if (!entry) return prevResolve ? Boolean(prevResolve(id, resp)) : false;
       pending.delete(n);
       if (entry.timer) try { clearTimeout(entry.timer); } catch {}
       entry.resolve(resp && typeof resp === 'object' ? resp : { ok: false, error: 'invalid-response' });

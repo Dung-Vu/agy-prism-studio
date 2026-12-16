@@ -69,7 +69,7 @@
       /\s*\(\s*(rất cao|tối đa|cao|trung bình|thấp|tối thiểu|tự động|tắt)\s*\)\s*$/i;
 
     var EN_EFFORT_PAREN_RE =
-      /\s*\(\s*(off|minimal|low|medium|med|high|xhigh|extra|max|auto)(?:\s+thinking)?\s*\)\s*$/i;
+      /\s*\(\s*(off|minimal|low|medium|med|high|xhigh|extra(?:\s+high)?|max|auto)(?:\s+thinking)?\s*\)\s*$/i;
 
     /* Compact 90-slot main periodic table (18 cols x 7 rows):
        [z, symbol, name, mass, row, col, group, numLabel?] */
@@ -772,8 +772,8 @@
     }
 
     function normalizeEnEffortWord(word) {
-      var w = String(word || '').toLowerCase();
-      if (w === 'extra') return 'xhigh';
+      var w = String(word || '').trim().toLowerCase().replace(/\s+/g, ' ');
+      if (w === 'extra' || w === 'extra high' || w === 'extrahigh') return 'xhigh';
       if (w === 'med') return 'medium';
       return w;
     }

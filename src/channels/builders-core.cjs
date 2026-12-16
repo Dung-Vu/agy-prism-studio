@@ -19,8 +19,8 @@ const { minifySingleSource } = require('../compiler/js-string-pool.cjs');
 const { packTextJsExpr } = require('../compiler/js-serializer.cjs');
 const {
   CHANNEL_OMNI_SIDEBAR_HOST_GUARD,
-  CHANNEL_MAIN_FRAME_HOST_GUARD,
 } = require('./host-guard.cjs');
+const { createCh6Builders } = require('./builders-ch6.cjs');
 
 const SIDEBAR_LOCALES_2 = new Set(['vi', 'en']);
 function normalizeSidebarLocale(raw, detectSystemUiLocale) {
@@ -54,11 +54,20 @@ function isSafeV2SidebarClientSource(src) {
 
 function createCoreChannelBuilders({ rootDir, pluginVersion, readConfig, bundleCache, detectSystemUiLocale }) {
   function readCompiledOmniClient(opts = null) {
+    const urlPathPath = path.join(rootDir, 'vendor', 'omni-viewer', 'omni-url-path.js');
+    const auxOverlayPath = path.join(rootDir, 'vendor', 'omni-viewer', 'omni-aux-overlay.js');
+    const polishPath = path.join(rootDir, 'vendor', 'omni-viewer', 'omni-artifact-polish.js');
     const omniPath = path.join(rootDir, 'vendor', 'omni-viewer', 'omni-client.js');
     if (!fs.existsSync(omniPath)) {
       return { minCode: '', codeHash: '' };
     }
-    const sig = getFileSig(omniPath);
+    const fileEntries = [
+      ...(fs.existsSync(urlPathPath) ? [{ rel: 'vendor/omni-viewer/omni-url-path.js', fullPath: urlPathPath }] : []),
+      ...(fs.existsSync(auxOverlayPath) ? [{ rel: 'vendor/omni-viewer/omni-aux-overlay.js', fullPath: auxOverlayPath }] : []),
+      ...(fs.existsSync(polishPath) ? [{ rel: 'vendor/omni-viewer/omni-artifact-polish.js', fullPath: polishPath }] : []),
+      { rel: 'vendor/omni-viewer/omni-client.js', fullPath: omniPath },
+    ];
+    const sig = fileEntries.map((f) => `${f.rel}:${getFileSig(f.fullPath)}`).join('|');
     const cachePath = resolveBundleCachePathOption(opts);
     const curMem = bundleCache.getChannelMemCache('omni');
     if (!cachePath && curMem && curMem.sig === sig && curMem.codeHash) {
@@ -67,10 +76,11 @@ function createCoreChannelBuilders({ rootDir, pluginVersion, readConfig, bundleC
     return bundleCache.resolveChannelAssetsWithDiskCache({
       channelName: 'omni',
       sig,
-      fileEntries: [{ rel: 'vendor/omni-viewer/omni-client.js', fullPath: omniPath }],
+      fileEntries,
       opts,
       compileFn: () => {
-        const minCode = minifySingleSource(fs.readFileSync(omniPath, 'utf8'), { allowMemberProps: false });
+        const rawCombined = fileEntries.map((f) => fs.readFileSync(f.fullPath, 'utf8')).join(';\n');
+        const minCode = minifySingleSource(rawCombined, { allowMemberProps: false });
         const codeHash = computeHash(minCode);
         return { minCode, codeHash };
       },
@@ -91,6 +101,13 @@ function createCoreChannelBuilders({ rootDir, pluginVersion, readConfig, bundleC
   // Ch2 standalone injection: kept outside main bundle budget; supports serverMeta hot-sync & codeHash fast skip
   function buildOmniClientExpression(serverMeta = null, customClientSource = null, opts = null) {
     const resolvedOpts = opts || (customClientSource && typeof customClientSource === 'object' ? customClientSource : null);
+    const explicitCfg = resolvedOpts && resolvedOpts.config && typeof resolvedOpts.config === 'object'
+      ? resolvedOpts.config
+      : (serverMeta && typeof serverMeta === 'object' && ('omniModule' in serverMeta || 'configVersion' in serverMeta || 'features' in serverMeta) ? serverMeta : null);
+    if (explicitCfg) {
+      const normCfg = reconcileConfigAliases(explicitCfg);
+      if (normCfg.omniModule === 'off' || normCfg.omniModule === false) return '';
+    }
     let minCode = '';
     let codeHash = '';
     if (typeof customClientSource === 'string') {
@@ -450,136 +467,17 @@ ${CHANNEL_OMNI_SIDEBAR_HOST_GUARD}
   })()`;
   }
 
-  function readCompiledInlineDiffClient(opts = null) {
-    const clientPath = path.join(rootDir, 'vendor', 'inline-diff', 'inline-diff-client.js');
-    if (!fs.existsSync(clientPath)) {
-      return { sig: '', minCode: '', codeHash: '' };
-    }
-    const sig = getFileSig(clientPath);
-    const cachePath = resolveBundleCachePathOption(opts);
-    const curMem = bundleCache.getChannelMemCache('inlineDiff');
-    if (!cachePath && curMem && curMem.sig === sig && curMem.codeHash) {
-      return curMem;
-    }
-    return bundleCache.resolveChannelAssetsWithDiskCache({
-      channelName: 'inlineDiff',
-      sig,
-      fileEntries: [{ rel: 'vendor/inline-diff/inline-diff-client.js', fullPath: clientPath }],
-      opts,
-      compileFn: () => {
-        const minCode = minifySingleSource(fs.readFileSync(clientPath, 'utf8'), { allowMemberProps: false });
-        const codeHash = computeHash(minCode);
-        return { minCode, codeHash };
-      },
-      toCacheEntry: (assets, sourceHash) => ({
-        sourceHash,
-        codeHash: assets.codeHash,
-        minCode: assets.minCode,
-        payloadSha256: sha256Text(`${assets.codeHash}\0${assets.minCode}`),
-        updatedAt: Date.now(),
-      }),
-      fromCacheEntry: (entry) => ({
-        minCode: entry.minCode,
-        codeHash: entry.codeHash,
-      }),
-    });
-  }
-
-  // Ch6 standalone injection (Inline Diff preview + styles & context menu): decoupled from Ch1, returns '' if missing, codeHash idempotent
-  function buildInlineDiffInjectExpression(config = null, opts = null) {
-    const cfg = config && typeof config === 'object' ? reconcileConfigAliases(config) : readConfig();
-    if (cfg.inlineDiffModule === 'off' || cfg.inlineDiffModule === false) return '';
-    let minCode = '';
-    let codeHash = '';
-    if (opts && typeof opts.customClientSource === 'string') {
-      minCode = opts.customClientSource ? minifySingleSource(opts.customClientSource, { allowMemberProps: false }) : '';
-      codeHash = minCode ? computeHash(minCode) : '';
-    } else {
-      const compiled = readCompiledInlineDiffClient(opts);
-      minCode = compiled.minCode;
-      codeHash = compiled.codeHash;
-    }
-    if (!minCode || !codeHash) {
-      return '';
-    }
-
-    const bootCfgJson = serializeJsonForEval(cfg);
-    const hashJson = serializeJsonForEval(codeHash);
-
-    return `(() => {
-  try {
-${CHANNEL_MAIN_FRAME_HOST_GUARD}
-
-    const cleanupInlineDiff = () => {
-      try { (window.__agPrismInlineDiff || globalThis.__agPrismInlineDiff)?.destroy?.(); } catch {}
-      try { document.getElementById?.('ag-prism-inline-diff-css')?.remove?.(); } catch {}
-      try { document.querySelectorAll?.('.ag-cs-inline-diff-box, .ag-cs-diff-ctx-menu')?.forEach?.((el) => el.remove()); } catch {}
-      try { delete window.__agPrismInlineDiff; } catch {}
-      try { delete globalThis.__agPrismInlineDiff; } catch {}
-      try { delete window.__agPrismInlineDiffFactory; } catch {}
-      try { delete globalThis.__agPrismInlineDiffFactory; } catch {}
-      try { delete window.__agPrismInlineDiffResolve; } catch {}
-    };
-    const getLiveCfg = () => {
-      try {
-        const st = window.__agPrism?.getState?.();
-        return st && st.cfg && typeof st.cfg === 'object' ? st.cfg : null;
-      } catch {
-        return null;
-      }
-    };
-
-    const bootCfg = ${bootCfgJson};
-    const targetHash = ${hashJson};
-    const mountOrReuse = () => {
-      if (needDomMarkerOnReady && !hasDomMarker() && (isPlainHttpLocalhost || !/\\bantigravity\\b/i.test(String(document.title || '')))) {
-        return { ok: false, status: 'skipped-non-host' };
-      }
-      const effectiveCfg = getLiveCfg() || bootCfg;
-      const existing = window.__agPrismInlineDiff || globalThis.__agPrismInlineDiff;
-      if (existing && !existing.getDebugState?.()?.destroyed && existing.__prismCodeHash === targetHash && typeof existing.sync === 'function') {
-        try { existing.sync(effectiveCfg); } catch {}
-        return { ok: true, reused: true, codeHash: targetHash };
-      }
-
-      cleanupInlineDiff();
-      ;${minCode};
-
-      let mounted = window.__agPrismInlineDiff || globalThis.__agPrismInlineDiff;
-      const factory = window.__agPrismInlineDiffFactory || globalThis.__agPrismInlineDiffFactory;
-      if (!mounted && typeof factory === 'function') {
-        try {
-          mounted = factory({ window, document });
-        } catch {}
-      }
-      if (mounted && typeof mounted === 'object') {
-        mounted.__prismCodeHash = targetHash;
-        try { window.__agPrismInlineDiff = mounted; } catch {}
-        try { globalThis.__agPrismInlineDiff = mounted; } catch {}
-      }
-      if (typeof factory === 'function') {
-        try { window.__agPrismInlineDiffFactory = factory; } catch {}
-        try { globalThis.__agPrismInlineDiffFactory = factory; } catch {}
-      }
-      try { mounted?.sync?.(effectiveCfg); } catch {}
-      return { ok: true, status: 'mounted', codeHash: targetHash };
-    };
-
-    if ((needDomMarkerOnReady || !document.documentElement) && typeof document.addEventListener === 'function') {
-      document.addEventListener('DOMContentLoaded', () => { try { mountOrReuse(); } catch {} }, { once: true });
-      return { ok: true, status: 'deferred', codeHash: targetHash };
-    }
-    return mountOrReuse();
-  } catch (err) {
-    return { ok: false, status: 'error', channel: 'inlineDiff', error: String(err && err.message || err).slice(0, 300), stack: String(err && err.stack || '').slice(0, 600) };
-  }
-  })()`;
-  }
+  const { shouldEnableInlineDiff, buildInlineDiffInjectExpression } = createCh6Builders({
+    rootDir,
+    readConfig,
+    bundleCache,
+  });
 
   return {
     isSafeV2SidebarClientSource,
     buildOmniClientExpression,
     buildSidebarStudioExpression,
+    shouldEnableInlineDiff,
     buildInlineDiffInjectExpression,
   };
 }

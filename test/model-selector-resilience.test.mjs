@@ -1874,3 +1874,19 @@ test('Scenario 12 (Issue #80 / v2.35.1 nested Orchestrator L3 inside L2): L2 nev
   assert.equal(l2Pos3.hasAttribute('data-ag-cs-model-submenu'), false);
   assert.equal(sharedL3.hasAttribute('data-ag-cs-orch-l3'), false);
 });
+
+test('AGY v2.40.0 (#413/#429): effort-slider preserves vertical descenders (overflow-x:clip;overflow-y:visible) and model-catalog parses (Extra High)', () => {
+  const clientSrc = fs.readFileSync(path.join(ROOT, 'vendor', 'effort-slider', 'upstream-client.js'), 'utf8');
+  assert.ok(
+    clientSrc.includes("[data-testid='model-selector-panel'] [role='menuitem']>:is(div,span):not(.shrink-0):not(.rounded-full):not([data-ces-has-icon='1']),[data-testid='model-selector-panel'] [role='menuitem'] [data-testid='model-selector-effort-group']{min-width:0;overflow-x:clip;overflow-y:visible;text-overflow:ellipsis}"),
+    'effort-slider SLIDER_CSS must use overflow-x:clip;overflow-y:visible to prevent descender clipping'
+  );
+  const catalog = require(path.join(ROOT, 'vendor', 'periodic-picker', 'model-catalog.js'));
+  const stripped = catalog.stripEffortSuffixFromLabel('Gemini 4 Carbon (Extra High)');
+  assert.equal(stripped.baseName, 'Gemini 4 Carbon');
+  assert.equal(stripped.effort, 'xhigh');
+  assert.equal(stripped.hasExplicitEffort, true);
+  const parsed = catalog.parseElementModelLabel('Gemini 4 Carbon (Extra High)');
+  assert.ok(parsed, 'parseElementModelLabel must parse parenthesized (Extra High)');
+  assert.equal(parsed.effort, 'xhigh');
+});

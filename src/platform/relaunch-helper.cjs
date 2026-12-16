@@ -421,6 +421,48 @@ function createRelaunchHelper({ rootDir = path.resolve(__dirname, '..', '..'), c
     }
   }
 
+  function isWindowsHostSidecarJobObject(opts = {}) {
+    if (opts && typeof opts.inHostJobObject === 'boolean') return opts.inHostJobObject;
+    const env = (opts && opts.env) || process.env;
+    const argv = Array.isArray(opts && opts.execArgv) ? opts.execArgv : process.execArgv || [];
+    if (argv.some((a) => /sidecar_sdk/i.test(String(a || '')))) return true;
+    if (String(env && env.AG_PRISM_STANDALONE_DAEMON ? env.AG_PRISM_STANDALONE_DAEMON : '').trim() === '1') return false;
+    const ep = String((opts && opts.execPath) || process.execPath || '');
+    return /^(?:antigravity|agy)\.exe$/i.test(path.win32.basename(ep));
+  }
+
+  function readWatcherInstallDirFromState(pluginDir) {
+    if (!pluginDir || typeof pluginDir !== 'string') return '';
+    try {
+      const stateFile = path.join(pluginDir, '.watcher-state.json');
+      if (!fs.existsSync(stateFile) || isSymlinkPathSync(stateFile)) return '';
+      const st = fs.lstatSync(stateFile);
+      if (!st || !st.isFile() || st.size > 4096) return '';
+      const parsed = JSON.parse(fs.readFileSync(stateFile, 'utf8'));
+      const raw = typeof parsed?.installDir === 'string' ? parsed.installDir.trim() : '';
+      if (!raw || raw.includes('\0') || /^[/\\]{2}/.test(raw) || !path.isAbsolute(raw)) return '';
+      return path.resolve(raw);
+    } catch {
+      return '';
+    }
+  }
+
+  function resolveWindowsWatcherExePath(opts = {}) {
+    if (opts && typeof opts.watcherExePath === 'string') return opts.watcherExePath.trim();
+    const stateDir = (opts && (opts.pluginDir || opts.stateDir)) || '';
+    const fromState = readWatcherInstallDirFromState(stateDir);
+    if (fromState) {
+      const stateExe = path.join(fromState, 'agy-prism-studio-watcher.exe');
+      if (fs.existsSync(stateExe)) return stateExe;
+    }
+    const env = (opts && opts.env) || process.env;
+    const localAppData =
+      typeof env.LOCALAPPDATA === 'string' && env.LOCALAPPDATA.trim()
+        ? env.LOCALAPPDATA.trim()
+        : path.join(os.homedir(), 'AppData', 'Local');
+    return path.join(localAppData, 'agy-prism-studio', 'agy-prism-studio-watcher.exe');
+  }
+
   // Spawn a detached micro-process outside the host process tree / Job Object to perform: graceful quit -> wait lock release -> relaunch with flags
   function spawnDetachedHostRelaunchHelper(task, opts = {}) {
     const hostPid = Number(task && task.hostPid);
@@ -466,6 +508,61 @@ function createRelaunchHelper({ rootDir = path.resolve(__dirname, '..', '..'), c
         maxBytes: RELAUNCH_TASK_MAX_BYTES,
         mode: 0o600,
       });
+
+      if (isWindowsHostSidecarJobObject(opts)) {
+        const watcherExe = resolveWindowsWatcherExePath({
+          ...opts,
+          pluginDir: opts.pluginDir || (task && task.pluginDir) || '',
+        });
+        let watcherUsable = false;
+        if (watcherExe) {
+          if (opts.watcherExeExists === true) {
+            watcherUsable = true;
+          } else {
+            try {
+              const st = fs.existsSync(watcherExe) ? assertSafeRegularFileSync(watcherExe, 50 * 1024 * 1024) : null;
+              watcherUsable = Boolean(st && st.resolved);
+            } catch {
+              watcherUsable = false;
+            }
+          }
+        }
+        if (watcherUsable) {
+          const cleanWatcherEnv = { ...(opts.env || process.env) };
+          delete cleanWatcherEnv.ELECTRON_RUN_AS_NODE;
+          try {
+            const wChild = spawnFn(watcherExe, ['--once-relaunch', '--task-file', privateTaskFile], {
+              cwd: path.dirname(watcherExe),
+              detached: true,
+              stdio: 'ignore',
+              windowsHide: true,
+              env: cleanWatcherEnv,
+            });
+            if (wChild) {
+              if (typeof wChild.on === 'function') wChild.on('error', () => {});
+              if (typeof wChild.unref === 'function') wChild.unref();
+              return {
+                spawned: true,
+                pid: wChild.pid || null,
+                method: 'watcher-oneshot-relaunch',
+                taskFile: privateTaskFile,
+                watcherExe,
+              };
+            }
+          } catch {}
+        }
+        try {
+          if (fs.existsSync(privateTaskFile)) fs.unlinkSync(privateTaskFile);
+        } catch {}
+        return {
+          spawned: false,
+          code: 'WATCHER_REQUIRED_WIN32_SIDECAR',
+          method: 'watcher-required',
+          watcherRequired: true,
+          watcherExe: watcherExe || null,
+          error: 'Missing or unusable agy-prism-studio-watcher.exe inside Windows host Job Object',
+        };
+      }
 
       const runtime = resolveWindowsDetachedNodeRuntime(opts);
       const helperPath = path.resolve(opts.helperPath || defaultHelperPath);
