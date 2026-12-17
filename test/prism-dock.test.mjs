@@ -525,3 +525,168 @@ test('RpcDispatcher __agPrismSetting binding resolves __agPrismSettingResolve to
   assert.equal(cfg.palette, 'obsidian');
   assert.equal(evalExprs.length, 3);
 });
+
+test('Prism Dock AI TTL sync: suggester-prefs-save broadcasts suggester sync across windows and AI tab updates active TTL pill on async hydration', async () => {
+  const { createPromptSuggesterService } = await import(path.join(ROOT, 'vendor', 'prompt-suggester', 'suggester-service.mjs'));
+  const tmpDir = makeTmpDir('agy-dock-ttl-');
+  try {
+    const cfg = { ...cdp.DEFAULT_CONFIG, suggesterModule: 'on' };
+    const aiStore = createAiProfileStore({ configPath: path.join(tmpDir, 'ai-profiles.json') });
+    const suggesterService = createPromptSuggesterService({ configDir: tmpDir, aiProfileStore: aiStore });
+    const curEvals = [];
+    const peerEvals = [];
+    const curEntry = { sidebarDocument: 1, contextFrames: new Map([[7, 'main']]), session: { id: 'cur' } };
+    const peerEntry = { sidebarDocument: 1, contextFrames: new Map([[9, 'main']]), session: { id: 'peer' } };
+    const fakeRpc = {
+      getCdp: () => ({ readConfig: () => ({ ...cfg }), CONFIG_PATH: path.join(tmpDir, 'config.json') }),
+      channelOrchestrator: {
+        isRunning: () => true,
+        services: {
+          ensureAiProfileStore: async () => aiStore,
+          ensureSuggesterService: async () => suggesterService,
+        },
+      },
+      sessionRegistry: { sessions: new Map([['cur', curEntry], ['peer', peerEntry]]) },
+    };
+
+    const res = await handlePrismDockBinding(
+      fakeRpc,
+      curEntry,
+      JSON.stringify({ id: 55, action: 'suggester-prefs-save', payload: { ttlMinutes: 60 } }),
+      7,
+      {
+        isTrustedHostContext: () => true,
+        resolveTrustedBroadcastContextId: (ent) => ({ ok: true, contextId: ent === peerEntry ? 9 : 7 }),
+        sendFireAndForgetEval: async (sess, expr) => {
+          if (sess === curEntry.session) curEvals.push(expr);
+          else if (sess === peerEntry.session) peerEvals.push(expr);
+        },
+      }
+    );
+    assert.equal(res.ok, true);
+    assert.equal(res.ttlMinutes, 60);
+    assert.equal(suggesterService.loadConfig().ttlMinutes, 60);
+    assert.ok(curEvals.some((e) => e.includes('__agPrismSuggester?.sync?.()')), 'Current window must receive __agPrismSuggester.sync() after suggester-prefs-save');
+    assert.ok(peerEvals.some((e) => e.includes('__agPrismSuggester?.sync?.()') && e.includes('__agPrismDock.sync()')), 'Peer windows must receive suggester + AI dock sync after suggester-prefs-save');
+
+    // Part B: dock-tab-ai.js updates active TTL pill when suggester-prefs-get resolves after llm-state, without clobbering user clicks
+    const makeNode = (tag) => {
+      const classes = new Set();
+      const attrs = new Map();
+      const listeners = new Map();
+      const children = [];
+      const node = {
+        tagName: String(tag || 'DIV').toUpperCase(),
+        children,
+        textContent: '',
+        hidden: false,
+        disabled: false,
+        value: '',
+        classList: {
+          add: (...cs) => cs.forEach((c) => c && classes.add(c)),
+          remove: (...cs) => cs.forEach((c) => classes.delete(c)),
+          contains: (c) => classes.has(c),
+          toggle: (c, f) => { if (f === undefined) { if (classes.has(c)) classes.delete(c); else classes.add(c); } else if (f) classes.add(c); else classes.delete(c); },
+        },
+        set className(v) { classes.clear(); String(v || '').split(/\s+/).filter(Boolean).forEach((c) => classes.add(c)); },
+        get className() { return [...classes].join(' '); },
+        setAttribute(k, v) { attrs.set(k, String(v)); if (k === 'class') node.className = String(v); },
+        getAttribute(k) { return attrs.has(k) ? attrs.get(k) : null; },
+        removeAttribute(k) { attrs.delete(k); },
+        appendChild(ch) { children.push(ch); return ch; },
+        addEventListener(ev, fn) { if (!listeners.has(ev)) listeners.set(ev, []); listeners.get(ev).push(fn); },
+        click() { for (const fn of listeners.get('click') || []) fn({ preventDefault() {}, stopPropagation() {} }); },
+        querySelectorAll(sel) {
+          const out = [];
+          const walk = (n) => {
+            for (const c of n.children || []) {
+              const hit =
+                (sel === '.seg-btn' && c.classList.contains('seg-btn')) ||
+                (sel.startsWith('[data-testid="') && c.getAttribute('data-testid') === sel.slice(14, -2));
+              if (hit) out.push(c);
+              walk(c);
+            }
+          };
+          walk(node);
+          return out;
+        },
+        querySelector(sel) { return node.querySelectorAll(sel)[0] || null; },
+      };
+      return node;
+    };
+
+    const doc = { createElement: (t) => makeNode(t) };
+    const mk = (_d, tag, opts = {}, kids = []) => {
+      const n = makeNode(tag);
+      if (opts?.class) n.className = opts.class;
+      if (opts?.text != null) n.textContent = String(opts.text);
+      if (opts?.value != null) n.value = String(opts.value);
+      for (const [k, v] of Object.entries(opts || {})) {
+        if (k === 'class' || k === 'text' || k === 'value' || k === 'attrs' || k === 'selected') continue;
+        if (k === 'onClick' && typeof v === 'function') n.addEventListener('click', v);
+        else if (k === 'onChange' && typeof v === 'function') n.addEventListener('change', v);
+        else n.setAttribute(k, v);
+      }
+      for (const [k, v] of Object.entries(opts?.attrs || {})) n.setAttribute(k, v);
+      for (const ch of Array.isArray(kids) ? kids : []) if (ch) n.appendChild(ch);
+      return n;
+    };
+    const uiKit = {
+      mk,
+      clr: (n) => { n.children.length = 0; },
+      toggleRow: () => makeNode('div'),
+    };
+    const pendingPrefs = [];
+    const savedTtls = [];
+    const callD = (_x, action, payload) => {
+      if (action === 'llm-state') {
+        return Promise.resolve({ ok: true, profiles: [], activeProfileId: '', bindings: { suggester: { enabled: true, profileId: '' } } });
+      }
+      if (action === 'suggester-prefs-get') {
+        return new Promise((resolve) => pendingPrefs.push(resolve));
+      }
+      if (action === 'suggester-prefs-save') {
+        savedTtls.push(payload.ttlMinutes);
+        return Promise.resolve({ ok: true, ttlMinutes: payload.ttlMinutes, cacheCount: 2 });
+      }
+      return Promise.resolve({ ok: true });
+    };
+
+    const sb = { window: null, globalThis: null, document: doc };
+    sb.window = sb;
+    sb.globalThis = sb;
+    vm.runInNewContext(fs.readFileSync(path.join(ROOT, 'vendor', 'prism-dock', 'dock-tab-ai.js'), 'utf8'), sb);
+    const aiMod = sb.__agPrismDockModules.ai;
+    assert.ok(aiMod && typeof aiMod.render === 'function');
+
+    const root1 = makeNode('div');
+    const ctxObj = { doc, uiKit, bridges: { callD, tx: (_x, k) => k, gCfg: () => ({ suggesterModule: 'on' }) }, toast() {} };
+    aiMod.render(root1, ctxObj);
+    await new Promise((r) => setTimeout(r, 10));
+    assert.equal(pendingPrefs.length, 1);
+    pendingPrefs.shift()({ ok: true, ttlMinutes: 60, cacheCount: 3 });
+    await new Promise((r) => setTimeout(r, 10));
+
+    const btn15 = root1.querySelector('[data-testid="prism-ai-suggester-ttl-15"]');
+    const btn60 = root1.querySelector('[data-testid="prism-ai-suggester-ttl-60"]');
+    assert.equal(btn60.classList.contains('is-active'), true, '60m button must become active after async suggester-prefs-get resolves');
+    assert.equal(btn60.getAttribute('aria-pressed'), 'true');
+    assert.equal(btn15.classList.contains('is-active'), false, '15m button must clear active state after hydration');
+    assert.equal(btn15.getAttribute('aria-pressed'), 'false');
+
+    // Late suggester-prefs-get must not overwrite an explicit user TTL click
+    const root2 = makeNode('div');
+    aiMod.render(root2, ctxObj);
+    await new Promise((r) => setTimeout(r, 10));
+    const btn30 = root2.querySelector('[data-testid="prism-ai-suggester-ttl-30"]');
+    btn30.click();
+    await new Promise((r) => setTimeout(r, 10));
+    pendingPrefs.shift()({ ok: true, ttlMinutes: 60, cacheCount: 3 });
+    await new Promise((r) => setTimeout(r, 10));
+    assert.deepEqual(savedTtls, [30]);
+    assert.equal(btn30.classList.contains('is-active'), true, 'User-selected 30m pill must not be overwritten by late initial prefs-get');
+    assert.equal(root2.querySelector('[data-testid="prism-ai-suggester-ttl-60"]').classList.contains('is-active'), false);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});

@@ -72,6 +72,7 @@ const AI_BROADCAST_MUTATIONS = new Set([
   'llm-delete-profile',
   'llm-undo-delete',
   'ai-clear-keys',
+  'suggester-prefs-save',
   'config-reset',
   'config-reset-preferences',
   'config-import',

@@ -426,7 +426,6 @@
     let settleTimer = null;
     let settleCascadeId = '';
     let settleCompletedAt = 0;
-    let ttlExpiryTimer = null;
     let composerSyncTimer = null;
     let isComposing = false, suppressUntilMs = 0, lastOverlayHost = null, lastOverlaySig = '', pendingHiddenCheck = false;
 
@@ -591,13 +590,6 @@
       }
     };
 
-    const clearTtlTimer = () => {
-      if (ttlExpiryTimer) {
-        clearTimeout(ttlExpiryTimer);
-        ttlExpiryTimer = null;
-      }
-    };
-
     const clearComposerSyncTimer = () => {
       if (composerSyncTimer) {
         clearTimeout(composerSyncTimer);
@@ -690,22 +682,14 @@
       if (!isComposerEmpty(snap.editor)) return null;
       const entry = sessionStore.get(snap.cascadeId);
       if (!entry || entry.dismissed || !entry.suggestion || !entry.turnSig) return null;
-      const ttlMs = getTtlMs();
-      const now = nowMs();
-      if (entry.createdAt > 0 && now - entry.createdAt > ttlMs) {
-        touchSessionEntry(snap.cascadeId, { suggestion: '', turnSig: '', createdAt: 0 });
-        return null;
-      }
       const curTurns = extractTurnsFromView(snap.view);
       if (curTurns.length === 0 || curTurns[curTurns.length - 1].role !== 'assistant') return null;
       const curSig = computeTurnSig(curTurns);
       if (curSig !== entry.turnSig) return null;
-      const remainMs = entry.createdAt > 0 ? Math.max(0, ttlMs - (now - entry.createdAt)) : ttlMs;
-      return { ...snap, suggestion: entry.suggestion, turnSig: entry.turnSig, remainMs };
+      return { ...snap, suggestion: entry.suggestion, turnSig: entry.turnSig };
     };
 
     const syncOverlayForActiveCascade = () => {
-      clearTtlTimer();
       const offered = getOfferedSuggestionForActiveCascade();
       if (!offered) {
         removeOverlayDom();
@@ -716,11 +700,6 @@
         removeOverlayDom();
         return false;
       }
-      ttlExpiryTimer = setTimeout(() => {
-        ttlExpiryTimer = null;
-        if (!destroyed && config.enabled) syncOverlayForActiveCascade();
-      }, Math.min(2147483600, offered.remainMs + 60));
-      if (ttlExpiryTimer && typeof ttlExpiryTimer.unref === 'function') ttlExpiryTimer.unref();
 
       const ariaAccept = getAria().accept;
       const nextSig = `${offered.cascadeId}\x1f${offered.suggestion}\x1f${ariaAccept}`;
@@ -790,7 +769,7 @@
       }
       acceptingNow = true;
       try {
-        // Keep cached suggestion within TTL so clearing an unsent draft restores it cleanly
+        // Keep cached suggestion so clearing an unsent draft restores it cleanly
         suppressUntilMs = nowMs() + 80;
         removeOverlayDom();
         return insertTextIntoComposer(doc, offered.editor, offered.suggestion);
@@ -1017,7 +996,6 @@
       if (!cid || !snap.view) {
         currentCascadeId = '';
         clearSettleTimer();
-        clearTtlTimer();
         removeOverlayDom();
         return;
       }
@@ -1218,7 +1196,6 @@ else { mutObserver = new win.MutationObserver(onMut); mutObserver.observe(doc.do
 const deactivateRuntime = () => {
 runtimeActive = false;
 clearSettleTimer();
-clearTtlTimer();
 clearComposerSyncTimer();
 clearMutDebounce();
 cancelMountRaf();

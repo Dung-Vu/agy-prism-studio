@@ -998,7 +998,7 @@ test('Auto-only Ghost UI: zero sparkle/3-card clutter, fires strictly ONCE after
   lexicalEl.dispatchEvent(escEv);
   assert.equal(fakeDoc.querySelector('[data-testid="prism-ghost-overlay"]'), null);
 
-  // 4) Background task completion + TTL expiry + delayed hydration
+  // 4) Background task completion + persistent rendered ghost + stale background TTL + delayed hydration
   dom.resetInserted();
   const rowFresh = fakeDoc.createElement('div');
   rowFresh.setAttribute('data-testid', 'conversation-row-sidebar');
@@ -1026,15 +1026,26 @@ test('Auto-only Ghost UI: zero sparkle/3-card clutter, fires strictly ONCE after
   assert.equal(suggestRpcCount, 2);
   assert.ok(fakeDoc.querySelector('[data-testid="prism-ghost-overlay"]'));
 
+  // Already-generated ghost suggestion persists beyond ttlMinutes without auto-hiding
   dom.advanceNow(20 * 60 * 1000);
   fakeWin.__agPrismSuggester.checkAgentStateTransition();
-  assert.equal(fakeDoc.querySelector('[data-testid="prism-ghost-overlay"]'), null);
+  assert.ok(
+    fakeDoc.querySelector('[data-testid="prism-ghost-overlay"]'),
+    'Rendered ghost suggestion must persist beyond ttlMinutes until dismissed or replaced'
+  );
 
+  // Unvisited stale background completion beyond ttlMinutes still skips new LLM RPC
   convView.setAttribute('data-cascade-id', 'cascade-bg-stale');
   fakeWin.__agPrismSuggester.checkAgentStateTransition();
   await new Promise((r) => setTimeout(r, 420));
   assert.equal(suggestRpcCount, 2);
   assert.equal(fakeDoc.querySelector('[data-testid="prism-ghost-overlay"]'), null);
+
+  // Returning to cascade-bg-fresh after 20+ min restores cached in-memory ghost with 0 extra RPC
+  convView.setAttribute('data-cascade-id', 'cascade-bg-fresh');
+  fakeWin.__agPrismSuggester.checkAgentStateTransition();
+  assert.equal(suggestRpcCount, 2);
+  assert.ok(fakeDoc.querySelector('[data-testid="prism-ghost-overlay"]'));
 
   const rowHydrate = fakeDoc.createElement('div');
   rowHydrate.setAttribute('data-testid', 'conversation-row-sidebar');

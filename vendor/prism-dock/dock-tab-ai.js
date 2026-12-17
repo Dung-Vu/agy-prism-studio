@@ -24,8 +24,13 @@ function render(ct,x){
   const spAi=gSp(x);
   const aiStatus=spAi?.renderSwissStatusHeader?spAi.renderSwissStatusHeader(x,{text:`AI \u00b7 ${t('swStatAiIdle','Needs Setup')}`,meta:'',active:false,testId:'prism-ai-status-bar'}):null;
 
+  const TTL_VALS=[5,15,30,60];
   const st={profiles:[],activeProfileId:'',suggester:{enabled:false,profileId:'',ttlMinutes:15,cacheCount:0}};
-  let llmErr=null,mutSeq=0,loadSeq=0,sgCacheEl=null,sgTtlSel=null;
+  let llmErr=null,mutSeq=0,loadSeq=0,ttlMutSeq=0,sgCacheEl=null,sgTtlSel=null;
+  const syncTtlUi=()=>{
+    const v=TTL_VALS.includes(Number(st.suggester.ttlMinutes))?Number(st.suggester.ttlMinutes):15;
+    if(sgTtlSel)for(const b of Array.from(sgTtlSel.querySelectorAll?.('.seg-btn')||[])){const on=b.getAttribute?.('data-value')===S(v);b.classList?.toggle?.('is-active',on);b.setAttribute?.('aria-pressed',on?'true':'false');}
+  };
 
   const syncAiStatus=()=>{
     if(!aiStatus?.updateStatus)return;
@@ -82,14 +87,13 @@ function render(ct,x){
       add(bindBox,[E('div','dock-row is-stacked',[E('span','dock-row-label',t('dock.ai.boundProfile')),sel]),efM?E('div','dock-row dock-effective-model','',{'data-testid':'prism-ai-effective-model-suggester'},[E('span','dock-muted',t('aiEffectiveModel')),E('span','dock-badge-subtle dock-mono',efM)]):0]);
     }
 
-    const ttlVals=[5,15,30,60],curTtl=ttlVals.includes(Number(st.suggester.ttlMinutes))?Number(st.suggester.ttlMinutes):15;
+    const curTtl=TTL_VALS.includes(Number(st.suggester.ttlMinutes))?Number(st.suggester.ttlMinutes):15;
     const applyTtl=(mins)=>{
-      const v=ttlVals.includes(Number(mins))?Number(mins):15;
-      st.suggester.ttlMinutes=v;
-      if(sgTtlSel)for(const b of Array.from(sgTtlSel.querySelectorAll?.('.seg-btn')||[])){const on=b.getAttribute?.('data-value')===S(v);b.classList?.toggle?.('is-active',on);b.setAttribute?.('aria-pressed',on?'true':'false');}
-      void callD(x,'suggester-prefs-save',{ttlMinutes:v}).then((r)=>{if(!stale()&&r&&r.ok!==false){if(typeof r.cacheCount==='number'){st.suggester.cacheCount=r.cacheCount;if(sgCacheEl)sgCacheEl.textContent=t('aiSugCache',{count:r.cacheCount});}x?.toast?.(t('statusSaved'),'ok');}else if(!stale()&&r&&r.ok===false)sErr(x,r);});
+      const v=TTL_VALS.includes(Number(mins))?Number(mins):15,seqT=++ttlMutSeq;
+      st.suggester.ttlMinutes=v;syncTtlUi();
+      void callD(x,'suggester-prefs-save',{ttlMinutes:v}).then((r)=>{if(!stale()&&r&&r.ok!==false){if(seqT===ttlMutSeq&&typeof r.ttlMinutes==='number'&&r.ttlMinutes>0){st.suggester.ttlMinutes=r.ttlMinutes;syncTtlUi();}if(typeof r.cacheCount==='number'){st.suggester.cacheCount=r.cacheCount;if(sgCacheEl)sgCacheEl.textContent=t('aiSugCache',{count:r.cacheCount});}x?.toast?.(t('statusSaved'),'ok');}else if(!stale()&&r&&r.ok===false)sErr(x,r);});
     };
-    sgTtlSel=E('div','seg-group is-row-4','',{'role':'group','data-dock-setting':'ttlMinutes','data-field-id':'ttlMinutes','data-testid':'prism-ai-suggester-ttl','data-seg-count':'4'},ttlVals.map((v)=>{
+    sgTtlSel=E('div','seg-group is-row-4','',{'role':'group','data-dock-setting':'ttlMinutes','data-field-id':'ttlMinutes','data-testid':'prism-ai-suggester-ttl','data-seg-count':'4'},TTL_VALS.map((v)=>{
       const on=curTtl===v;
       return E('button','seg-btn'+(on?' is-active':''),`${v}m`,{type:'button','data-value':S(v),'aria-pressed':on?'true':'false','data-testid':`prism-ai-suggester-ttl-${v}`,onClick:()=>applyTtl(v)});
     }));
@@ -141,9 +145,10 @@ function render(ct,x){
     return callD(x,'llm-state',{}).then((s)=>{if(stale()||mutSeq!==reqMut||loadSeq!==reqLoad)return;if(s&&s.ok!==false){llmErr=null;applySt(s);rAll();}else onFail(s);},onFail);
   };
   void loadLlm();
+  const initTtlSeq=ttlMutSeq;
   void callD(x,'suggester-prefs-get',{}).then((r)=>{
     if(stale()||!r||r.ok===false)return;
-    if(typeof r.ttlMinutes==='number'&&r.ttlMinutes>0)st.suggester.ttlMinutes=r.ttlMinutes;
+    if(ttlMutSeq===initTtlSeq&&typeof r.ttlMinutes==='number'&&r.ttlMinutes>0){st.suggester.ttlMinutes=r.ttlMinutes;syncTtlUi();}
     if(typeof (r.cacheCount??r.count)==='number')st.suggester.cacheCount=Number(r.cacheCount??r.count)||0;
     if(sgCacheEl)sgCacheEl.textContent=t('aiSugCache',{count:st.suggester.cacheCount});
     syncAiStatus();
