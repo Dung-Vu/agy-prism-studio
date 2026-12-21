@@ -366,9 +366,14 @@ test('2. Unified Ch16 binds capture contextmenu on window, silent Shift passthro
   assert.equal(menu.querySelectorAll('footer, hr').length, 0, '0 <footer> Shift hint and 0 <hr>');
   assert.equal(/Shift\s*\+/i.test(menu.textContent || ''), false);
 
+  const rail = menu.querySelector('.ag-cs-ctx-rail');
   const railBtns = menu.querySelectorAll('.ag-cs-ctx-rail-btn');
+  const railLbls = menu.querySelectorAll('.ag-cs-ctx-rail-lbl');
   const mainItems = menu.querySelectorAll('.ag-cs-ctx-item');
   assert.ok(railBtns.length >= 1 && railBtns.length <= 4);
+  assert.equal(rail?.getAttribute('data-count'), String(railBtns.length), 'rail must expose data-count matching action count');
+  assert.equal(railLbls.length, railBtns.length, 'Every quick-action rail button must render a visible .ag-cs-ctx-rail-lbl');
+  assert.ok(railLbls[0].textContent.trim().length > 0, 'Rail button label text must be non-empty');
   assert.ok(mainItems.length >= 1 && mainItems.length <= 5);
   assert.ok((railBtns.length ? 1 : 0) + mainItems.length <= 7, 'Total rows must stay <= 7');
 
@@ -555,4 +560,66 @@ test('5. Wave 4-B: turn-bar reads rect before appendChild and subscribes to __ag
     env.ctl.destroy();
   }
   assert.equal(busUnsubbed, 1);
+});
+
+test('6. PR #506: diff-chip openInSidebar uses mode:"workbench" for omni.openFile and bypasses inline-diff interception via data-ag-bypass-inline-diff', () => {
+  const { createInlineDiffClient } = require(path.join(ROOT, 'vendor', 'inline-diff', 'inline-diff-client.js'));
+  const env = createCtxUiEnv({ lang: 'en' });
+  const { doc, ctl } = env;
+  const winListeners = [];
+  const openFileCalls = [];
+  const win = {
+    document: doc,
+    addEventListener: (t, fn, o) => winListeners.push({ t, fn, o }),
+    removeEventListener: () => {},
+    __agPrismInlineDiffCall: () => {},
+    __agPrismHostLsBridge: { readStepMeta: () => ({ cascadeId: 'c1', stepIndex: 1, uri: '' }), callLs: async () => ({ lines: ['+ok'] }) },
+  };
+  const col = doc.createElement('div');
+  col.className = 'flex flex-col';
+  const row = doc.createElement('div');
+  row.className = 'group flex w-full';
+  row.setAttribute('data-ag-tool-row', '1');
+  const chip = doc.createElement('button');
+  chip.setAttribute('data-ag-diff-chip', '1');
+  const badge = doc.createElement('span');
+  badge.setAttribute('data-testid', 'diff-line-count');
+  badge.textContent = '+1 -0';
+  chip.appendChild(badge);
+  row.appendChild(chip);
+  col.appendChild(row);
+  doc.body.appendChild(col);
+
+  let nativeOpens = 0;
+  chip.click = () => {
+    let stopped = false;
+    const ev = { target: chip, preventDefault() {}, stopPropagation() { stopped = true; }, stopImmediatePropagation() { stopped = true; } };
+    for (const l of winListeners) if (l.t === 'click') l.fn(ev);
+    if (!stopped) nativeOpens += 1;
+  };
+
+  const idc = createInlineDiffClient({ win, doc });
+  try {
+    // 1) Primary path: omni.openFile receives { mode: 'workbench' }
+    const omni = { openFile: (p, opts) => { openFileCalls.push({ p, opts }); return true; } };
+    const m1 = actionsMod.buildDiffChipFlatMenu(
+      { zone: 'conversation', kind: 'diff-chip', target: chip, node: chip, uri: '/tmp/a.js', rawUri: '', isExpanded: false },
+      { doc, win, env: { omni }, t: (k) => k, quoteToComposer: () => {}, openTurnAllDiffs: () => {} }
+    );
+    m1.find((i) => i.id === 'openInSidebar').run();
+    assert.deepEqual(openFileCalls, [{ p: '/tmp/a.js', opts: { mode: 'workbench' } }]);
+
+    // 2) Fallback path (no rawRef, zero global coupling): bypasses inline-diff interception and cleans attribute afterward
+    const m2 = actionsMod.buildDiffChipFlatMenu(
+      { zone: 'conversation', kind: 'diff-chip', target: chip, node: chip, uri: '', rawUri: '', isExpanded: false },
+      { doc, win, env: {}, t: (k) => k, quoteToComposer: () => {}, openTurnAllDiffs: () => {} }
+    );
+    m2.find((i) => i.id === 'openInSidebar').run();
+    assert.equal(nativeOpens, 1, 'openInSidebar fallback must invoke host native click');
+    assert.equal(idc.getDebugState().inlineDiffToggleCount, 0, 'openInSidebar fallback must not toggle inline-diff');
+    assert.equal(chip.hasAttribute('data-ag-bypass-inline-diff'), false, 'temporary bypass attribute must be cleaned after click');
+  } finally {
+    idc.destroy();
+    ctl.destroy();
+  }
 });

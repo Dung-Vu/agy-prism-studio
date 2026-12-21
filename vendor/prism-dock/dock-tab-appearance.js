@@ -50,14 +50,16 @@ function render(ct,x){
   const mkDrawer=(num,foldId,secId,title,sumTxt,ch,testId)=>{
     const ks=ch.filter(Boolean);if(!ks.length)return null;
     if(sp?.renderDrawer)return sp.renderDrawer(x,{num,foldId,sectionId:secId,title,summary:sumTxt,children:ks,testId});
-    const atD={'data-dock-fold':foldId,'data-dock-section':secId,...(testId?{'data-testid':testId}:null)};
-    return M(x,'details',{class:'prism-fold swiss-drawer',attrs:atD},[
-      M(x,'summary',{class:'prism-fold-summary'},[
-        M(x,'span',{class:'swiss-drawer-title'},[M(x,'span',{class:'swiss-idx-num',text:num}),M(x,'span',{text:`/ ${title}`})]),
-        M(x,'span',{class:'swiss-drawer-right'},[sumTxt?M(x,'span',{class:'swiss-drawer-sum',text:sumTxt}):null,M(x,'span',{class:'prism-fold-chevron',text:'\u25be','aria-hidden':'true'})].filter(Boolean)),
-      ]),
-      M(x,'div',{class:'prism-fold-body'},ks),
-    ]);
+    return(/* CH20_ELIDE_START */(()=>{
+      const atD={'data-dock-fold':foldId,'data-dock-section':secId,...(testId?{'data-testid':testId}:null)};
+      return M(x,'details',{class:'prism-fold swiss-drawer',attrs:atD},[
+        M(x,'summary',{class:'prism-fold-summary'},[
+          M(x,'span',{class:'swiss-drawer-title'},[M(x,'span',{class:'swiss-idx-num',text:num}),M(x,'span',{text:`/ ${title}`})]),
+          M(x,'span',{class:'swiss-drawer-right'},[sumTxt?M(x,'span',{class:'swiss-drawer-sum',text:sumTxt}):null,M(x,'span',{class:'prism-fold-chevron',text:'\u25be','aria-hidden':'true'})].filter(Boolean)),
+        ]),
+        M(x,'div',{class:'prism-fold-body'},ks),
+      ]);
+    })()/* CH20_ELIDE_END */)||null;
   };
 
   const wH=wp&&rT==='dark'?t('ovWp'):'';

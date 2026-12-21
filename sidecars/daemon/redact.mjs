@@ -5,7 +5,10 @@ export const SECRET_TOKEN_RE =
   /(sk-[A-Za-z0-9_\-]{6,}|AIza[A-Za-z0-9_\-]{12,}|xai-[A-Za-z0-9_\-]{8,}|(?:rk|pk|ak)-[A-Za-z0-9_\-]{8,}|AKIA[0-9A-Z]{16}|gsk_[A-Za-z0-9_\-]{12,}|hf_[A-Za-z0-9]{12,}|glpat-[A-Za-z0-9_\-]{12,}|gh[pousr]_[A-Za-z0-9]{12,}|github_pat_[A-Za-z0-9_]{12,}|(?:Bearer|Basic)\s+[A-Za-z0-9._\-+/=]{8,}|(?:x-api-key|api[_-]?key)\s*[:=]\s*["']?[A-Za-z0-9._\-]{8,}["']?|eyJ[A-Za-z0-9_\-]{10,}\.eyJ[A-Za-z0-9_\-]{10,}\.[A-Za-z0-9_\-]{10,})/gi;
 
 export const URL_SECRET_QUERY_RE =
-  /([?&](?:token|auth|signature|key|secret|api_key|apikey|access_token|client_secret|password|passwd|X-Amz-Signature|X-Amz-Credential|X-Amz-Security-Token)=)[^&\s#"']+/gi;
+  /([?&](?:token|auth|signature|key|secret|csrf|_workstationAccessToken|_cloudshellAccessToken|api_key|apikey|access_token|client_secret|password|passwd|X-Amz-Signature|X-Amz-Credential|X-Amz-Security-Token)=)[^&\s#"']+/gi;
+
+const URL_FRAGMENT_RE = /#([^\s"'<>]*)/g;
+const BOOTSTRAP_FRAG_PARAM_RE = /(^|&)t=[^&]+/gi;
 
 const URL_USERINFO_RE = /((?:https?|wss?|ssh|git|socks5?):\/\/)[^/\s@]+@/gi;
 const HOME_DIR_RE_CACHE = new Map();
@@ -39,6 +42,7 @@ export function sanitizeSecretText(text) {
   return String(text || '')
     .replace(URL_USERINFO_RE, '$1***@')
     .replace(URL_SECRET_QUERY_RE, '$1<REDACTED>')
+    .replace(URL_FRAGMENT_RE, (_, frag) => '#' + frag.replace(BOOTSTRAP_FRAG_PARAM_RE, '$1t=<REDACTED>'))
     .replace(SECRET_TOKEN_RE, '***REDACTED***');
 }
 

@@ -22,7 +22,7 @@
   const A_TID = 'data-testid', A_EXP = 'aria-expanded', A_SB = 'data-ag-cs-sidebar', A_RR = 'data-ag-cs-row-running';
   const A_AU = 'data-ag-cs-auto-unfolded', A_OO = 'data-ag-cs-outer-open', A_TS = 'data-ag-cs-thought-streaming';
   const S_SUB = '[data-testid="subagent-tab-conversation"]', S_CV = '[data-testid="conversation-view"]', S_TKT = '[data-testid="thinking-collapsible-trigger"]';
-  const S_WF = '[data-testid="worked-for-collapsible"]', S_SBR = '[data-testid="conversation-row-sidebar"]', S_IB = '[data-testid="agent-input-box"]', S_SLS = '[data-testid="status-loading-spinner"]';
+  const S_WF = '[data-testid="worked-for-collapsible"]', S_SBR = '[data-testid="conversation-row-sidebar"]', S_SBL = '[data-testid="conversation-list-sidebar"]', S_IB = '[data-testid="agent-input-box"]', S_SLS = '[data-testid="status-loading-spinner"]';
   const S_VP = '[data-testid="autoscroll-viewport"]', S_UMB = '[data-testid="user-message-bubble"]', S_CFH = '[data-testid="changed-files-card-header"]', S_OVP = '[data-testid="overview-panel"]', S_SC = '.surface-composer-card';
 
   const isEl = (n) => !!(n && (n.nodeType === 1 || (n.nodeType === undefined && typeof n.tagName === 'string')));
@@ -118,6 +118,7 @@
     let sbIndex = -1;
     let sbCid = '';
     let sbRect = null;
+    let sbList = null;
     let sbRunning = false;
     const runningCidMap = new Map();
     const runningRowMap = new WeakMap();
@@ -708,8 +709,9 @@ if (!rows.length) return { e: true };
 const now = nowOf();
 pruneRunningCidMap(now);
 let selIdx = -1, selRow = null, selRun = false, batchRun = null;
-const states = [], listP = rows.length > 1 ? peOf(rows[0]) : null;
-const pBtns = listP && AF(rows).every((r) => peOf(r) === listP) ? gt(listP, 'button') : null;
+const listOf = (r) => closestOf(r, S_SBL) || peOf(r);
+const states = [], listP = rows.length > 1 ? listOf(rows[0]) : null;
+const pBtns = listP && AF(rows).every((r) => listOf(r) === listP) ? gt(listP, 'button') : null;
 if (pBtns) {
 batchRun = new Set();
 const mr = (n) => { const r = closestOf(n, S_SBR); if (r) batchRun.add(r); };
@@ -722,14 +724,14 @@ const r = rows[i], run = resolveSidebarRowRunning(r, batchRun ? batchRun.has(r) 
 if (selIdx < 0 && ga(r, 'data-selected') === 'true') { selIdx = i; selRow = r; selRun = run; }
 states.push([r, run]);
 }
-      if (!selRow) return { e: false, i: -1, cid: '', r: null, rn: false, s: null, l: null, t: 0, st: states };
+      if (!selRow) return { e: false, i: -1, cid: '', r: null, rn: false, s: null, l: null, le: null, t: 0, st: states };
       const curCid = getSidebarRowCid(selRow);
       if (sbInit && sbRect && (curCid && sbCid ? curCid === sbCid : selIdx === sbIndex)) return { e: false, i: selIdx, cid: curCid, r: selRow, rn: selRun, s: sbRect, st: states };
-      const list = peOf(selRow);
+      const list = listOf(selRow);
       if (getBus()?.isSkipped?.(selRow)) return { e: false, i: selIdx, cid: curCid, r: selRow, rn: selRun, s: sbRect, st: states };
       const rr = rectOf(selRow), lr = rectOf(list), stTop = list ? list.scrollTop || 0 : 0;
       const snap = rr ? { left: rr.left, top: rr.top, width: rr.width, height: rr.height, ry: lr ? rr.top - lr.top + stTop : rr.top, rx: lr ? rr.left - lr.left : rr.left } : null;
-      return { e: false, i: selIdx, cid: curCid, r: selRow, rn: selRun, s: snap, l: lr, t: stTop, st: states };
+      return { e: false, i: selIdx, cid: curCid, r: selRow, rn: selRun, s: snap, l: lr, le: list, t: stTop, st: states };
     };
 
     const SP = 'cubic-bezier(.22,1,.36,1)';
@@ -822,7 +824,7 @@ states.push([r, run]);
       sentBubbleUntil = nowOf() + 950;
     };
 
-    const rstSb = () => { sbInit = sbRunning = false; sbIndex = -1; sbCid = ''; sbRect = null; };
+    const rstSb = () => { sbInit = sbRunning = false; sbIndex = -1; sbCid = ''; sbRect = null; sbList = null; };
     const syncSidebarSelectionGlide = (snap) => {
       const d = docOf();
       if (!snap || !d) return;
@@ -834,14 +836,14 @@ states.push([r, run]);
       }
       if (snap.st) for (const [row, run] of snap.st) tAS(row, A_RR, run);
       if (snap.e) { clearSwapGuards(); return rstSb(); }
-      const selIdx = snap.i, curCid = snap.cid, selRow = snap.r, cs = snap.s, lr = snap.l, st = snap.t;
+      const selIdx = snap.i, curCid = snap.cid, selRow = snap.r, cs = snap.s, lr = snap.l, listEl = snap.le || null, st = snap.t;
       if (!selRow) return;
       const targetRun = !!(snap.rn || ha(selRow, A_RR));
-      if (!sbInit) { sbInit = true; sbIndex = selIdx; sbCid = curCid; sbRect = cs; sbRunning = targetRun; return; }
+      if (!sbInit) { sbInit = true; sbIndex = selIdx; sbCid = curCid; sbRect = cs; sbList = listEl; sbRunning = targetRun; return; }
       const sessionChanged = curCid && sbCid ? curCid !== sbCid : selIdx !== sbIndex;
       if (sessionChanged) { convSwapSeq++; clearSwapGuards(); }
       if (sbIndex >= 0 && selIdx >= 0 && sessionChanged && sbRect && cs && !(suppressEntryMotionUntil > nowOf())) {
-        const fromRect = lr ? { left: lr.left + sbRect.rx, top: lr.top + sbRect.ry - st, width: sbRect.width, height: sbRect.height } : sbRect;
+        const fromRect = lr && (!sbList || !listEl || listEl === sbList) ? { left: lr.left + sbRect.rx, top: lr.top + sbRect.ry - st, width: sbRect.width, height: sbRect.height } : sbRect;
         const dir = selIdx < sbIndex ? 'down' : 'up';
         const vps = AF(qsa(d, S_VP)).filter((vp) => !isSub(vp));
         const matchedVp = curCid ? vps.find((vp) => ga(closestOf(vp, '[data-cascade-id]'), 'data-cascade-id') === curCid) : null;
@@ -870,7 +872,7 @@ states.push([r, run]);
           }
         }
       }
-      sbIndex = selIdx; sbCid = curCid; sbRect = cs; sbRunning = targetRun;
+      sbIndex = selIdx; sbCid = curCid; sbRect = cs; sbList = listEl; sbRunning = targetRun;
     };
 
     const applyCaustic = (el) => { if (el && isMotionUltra()) { sa(el, 'data-ag-cs-caustic', '1'); clrA(el, 'data-ag-cs-caustic', 920); } };

@@ -28,7 +28,7 @@ function renderWallpaper(ct,c){
 
   // Master enable switch embedded in Swiss Viewfinder HUD
   const mSw=M('button',{type:'button',class:'prism-switch'+(cur.cfg.enabled?' is-on':''),attrs:{role:'switch','aria-checked':cur.cfg.enabled?'true':'false','aria-label':tr(c,'wpMasterEnable'),'data-testid':'prism-wp-master-switch'},on:{click:(e)=>{e?.stopPropagation?.();if(busy)return;const nx=!cur.cfg.enabled;void savePatch({enabled:nx},nx?{ensureModuleOn:true}:null);}}});
-  const vf=sp?.renderWallpaperViewfinder?sp.renderWallpaperViewfinder(c,{enabled:cur.cfg.enabled,masterToggle:mSw}):M('div',{class:'wp-current-strip swiss-viewfinder','data-testid':'prism-wp-current-strip'},[M('div',{class:'wp-thumb-mini'}),M('div',{class:'wp-strip-meta swiss-vf-hud'},[M('span',{class:'wp-strip-name'}),mSw])]);
+  const vf=sp?.renderWallpaperViewfinder?sp.renderWallpaperViewfinder(c,{enabled:cur.cfg.enabled,masterToggle:mSw}):/* CH20_ELIDE_START */M('div',{class:'wp-current-strip swiss-viewfinder','data-testid':'prism-wp-current-strip'},[M('div',{class:'wp-thumb-mini'}),M('div',{class:'wp-strip-meta swiss-vf-hud'},[M('span',{class:'wp-strip-name'}),mSw])])/* CH20_ELIDE_END */;
   const thumbEl=vf?.querySelector?.('.wp-thumb-mini'),nameEl=vf?.querySelector?.('.wp-strip-name'),dotEl=vf?.querySelector?.('[data-role="vf-signal-dot"]');
 
   const statusMeta=M('span',{class:'micro-badge',text:''});

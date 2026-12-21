@@ -57,6 +57,17 @@
         ctx.beginPath();
         ctx.arc(r * 0.55, -r * 0.55, r * 0.19, 0, TWO_PI);
         ctx.fill();
+      } else if (z === 2) {
+        ctx.beginPath();
+        ctx.arc(0, 0, r * 0.78, 0, TWO_PI);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(0, 0, r * 0.24, 0, TWO_PI);
+        ctx.fill();
+        ctx.beginPath();
+        ctx.arc(r * 0.56, -r * 0.56, r * 0.18, 0, TWO_PI);
+        ctx.arc(-r * 0.56, r * 0.56, r * 0.18, 0, TWO_PI);
+        ctx.fill();
       } else if (z === 6) {
         ctx.beginPath();
         for (var k = 0; k < 6; k++) {
@@ -105,7 +116,7 @@
       }
       var novParts = [];
       if (noveltyMap) {
-        var novKeys = ['1', '6', '10', '18'];
+        var novKeys = ['1', '2', '6', '10', '18'];
         for (var ni = 0; ni < novKeys.length; ni++) {
           var nk = novKeys[ni];
           var ne = noveltyMap[nk];
@@ -197,7 +208,7 @@
         var x0 = col * cellW;
         var y0 = row * cellH;
         var zNum = Number(slot.z) || 0;
-        var isCoreHero = zNum === 1 || zNum === 6 || zNum === 10 || zNum === 18;
+        var isCoreHero = zNum === 1 || zNum === 2 || zNum === 6 || zNum === 10 || zNum === 18;
         var numStr = String(slot.numLabel !== undefined && slot.numLabel !== '' ? slot.numLabel : slot.z || '').trim();
         var isRange = numStr.length > 3;
         var sym = String(slot.symbol || '');

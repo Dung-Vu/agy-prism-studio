@@ -13,6 +13,7 @@ export class RelaunchGuard {
     portFile = null,
     relaunchHooks = null,
     noPortRelaunchThresholdMs = 8000,
+    macColdStartAutoRelaunchMaxAgeMs = 45000,
     shortcutCheckIntervalMs = 300000,
     shortcutBackoffIntervalMs = 45 * 60 * 1000,
     getCdp = () => null,
@@ -25,6 +26,11 @@ export class RelaunchGuard {
     this._portFile = portFile;
     this._relaunchHooks = relaunchHooks;
     this.noPortRelaunchThresholdMs = Math.max(50, Number(noPortRelaunchThresholdMs) || 8000);
+    const macColdMax = Number(macColdStartAutoRelaunchMaxAgeMs);
+    this.macColdStartAutoRelaunchMaxAgeMs = Math.max(
+      this.noPortRelaunchThresholdMs,
+      Number.isFinite(macColdMax) && macColdMax > 0 ? macColdMax : 45000
+    );
     this.shortcutCheckIntervalMs = Math.max(1000, Number(shortcutCheckIntervalMs) || 300000);
     const backoffMs = Number(shortcutBackoffIntervalMs);
     this._shortcutBackoffIntervalMs = Math.max(
@@ -237,6 +243,34 @@ export class RelaunchGuard {
     }
   }
 
+  _canAutoRelaunchColdBareMacHost(rawCfg, host, hostAgeMs, now, cdp, extraDirs) {
+    const hooks = this._relaunchHooks;
+    const plat = hooks?.platform || process.platform;
+    if (plat !== 'darwin') return { allow: false, reason: 'non-darwin' };
+    const env = hooks?.env || process.env;
+    if (env.SSH_CONNECTION || env.SSH_TTY) return { allow: false, reason: 'ssh' };
+    if (
+      env.AG_PRISM_NO_AUTO_RELAUNCH === '1' ||
+      env.AG_PRISM_NO_RELAUNCH_PROMPT === '1' ||
+      env.PRISM_NO_RELAUNCH_PROMPT === '1'
+    ) {
+      return { allow: false, reason: 'env-disabled' };
+    }
+    if (rawCfg?.autoRelaunchOnBareLaunch === false || rawCfg?.autoPromptCdpRelaunch === false) {
+      return { allow: false, reason: 'config-disabled' };
+    }
+    if (!(host?.startMs > 0) || hostAgeMs > this.macColdStartAutoRelaunchMaxAgeMs) {
+      return { allow: false, reason: 'not-cold-start' };
+    }
+    if (typeof cdp?.evaluateAutoRelaunchCircuitBreaker === 'function') {
+      const cb = cdp.evaluateAutoRelaunchCircuitBreaker(this._rootDir, now, extraDirs);
+      if (cb && cb.allowed === false) {
+        return { allow: false, reason: cb.reason || 'circuit-breaker' };
+      }
+    }
+    return { allow: true, reason: 'cold-start' };
+  }
+
   async handleMissingCdpPort() {
     this._hasActiveCdpPort = false;
     this._shortcutAllClean = false;
@@ -301,6 +335,39 @@ export class RelaunchGuard {
 
     this._promptInFlight = true;
     try {
+      const spawnFn =
+        typeof this._relaunchHooks?.spawnRelaunch === 'function'
+          ? this._relaunchHooks.spawnRelaunch
+          : typeof cdp?.spawnDetachedHostRelaunchHelper === 'function'
+          ? (t) => cdp.spawnDetachedHostRelaunchHelper(t)
+          : () => ({ spawned: false });
+
+      const autoCheck = this._canAutoRelaunchColdBareMacHost(rawCfg, host, hostAgeMs, now, cdp, extraDirs);
+      if (autoCheck.allow) {
+        const portNow = discoverActivePort(this._overridePort, this._portFile);
+        if (portNow) {
+          this._noPortSinceMs = 0;
+          return;
+        }
+        if (typeof cdp?.recordRelaunchPromptState === 'function') {
+          cdp.recordRelaunchPromptState(this._rootDir, host.pid, host.startMs, 'auto-relaunch', extraDirs);
+        }
+        const spawnRes = await spawnFn({
+          hostPid: host.pid,
+          exePath: host.exePath || '',
+          pluginDir: this._rootDir,
+        });
+        this._log(
+          `[relaunch-guard] Host pid=${host.pid} fresh bare launch on macOS (age=${hostAgeMs}ms); triggered silent auto-relaunch (spawned=${Boolean(spawnRes?.spawned)}, method=${spawnRes?.method || 'custom'})`
+        );
+        return;
+      }
+      if (autoCheck.reason === 'cooldown' || autoCheck.reason === 'burst-limit') {
+        this._log(
+          `[relaunch-guard] Skipping macOS silent auto-relaunch for pid=${host.pid} (${autoCheck.reason}); falling back to prompt`
+        );
+      }
+
       if (typeof cdp?.recordRelaunchPromptState === 'function') {
         cdp.recordRelaunchPromptState(this._rootDir, host.pid, host.startMs, 'prompted', extraDirs);
       }
@@ -329,12 +396,6 @@ export class RelaunchGuard {
       if (typeof cdp?.recordRelaunchPromptState === 'function') {
         cdp.recordRelaunchPromptState(this._rootDir, host.pid, host.startMs, 'yes', extraDirs);
       }
-      const spawnFn =
-        typeof this._relaunchHooks?.spawnRelaunch === 'function'
-          ? this._relaunchHooks.spawnRelaunch
-          : typeof cdp?.spawnDetachedHostRelaunchHelper === 'function'
-          ? (t) => cdp.spawnDetachedHostRelaunchHelper(t)
-          : () => ({ spawned: false });
       const spawnRes = await spawnFn({
         hostPid: host.pid,
         exePath: host.exePath || '',

@@ -477,7 +477,7 @@
       return snap;
     };
     const gFb = (c, sc) => (c && SC.get(c)) || (!c && lS) || eSn(sc, c);
-    const iBy = (o) => !!(o?.force || o?.freshContext || o?.quotaRefresh);
+    const iBy = (o) => !!(o?.force || o?.freshContext || o?.quotaRefresh || o?.manualQuotaForceRefresh);
     const pMax = (o) => (isNum(o?.maxAgeMs) && o.maxAgeMs > 0 ? o.maxAgeMs : 0);
     const rSn = (inp, scN = null, onS = null, sUi = !1) => {
       bHk();
@@ -497,7 +497,7 @@
           const id = ++reqSeq, cold = iCd(cid) && !isPoll;
           let tm = null;
           const fail = (late) => { clrT(tm); if (late && cid) lruSet(LT, id, { cid, at: now() }, 16); PD.delete(id); onS?.(); resolve(fb()); };
-          tm = setTimeout(() => fail(1), cold ? 16000 : si.force || si.quotaRefresh ? 10000 : 4500);
+          tm = setTimeout(() => fail(1), cold ? 16000 : si.force || si.quotaRefresh || si.manualQuotaForceRefresh ? 10000 : 4500);
           PD.set(id, { resolve, timer: tm, cid, context: gLm()[QC], onSettle: onS, syncUi: sUi, inc, ne: nav.nEp, side: iSP(scN) });
           try { W[MB](JSON.stringify({ id, input: si })); }
           catch { fail(0); }

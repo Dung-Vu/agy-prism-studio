@@ -5,6 +5,7 @@
 const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
+const { readBoundedRegularFileSync } = require('../utils/fs-safe.cjs');
 const {
   DEFAULT_SYNC_SUBDIRS,
   SYNC_SRC_ALLOWED_EXTS,
@@ -15,6 +16,7 @@ const {
 } = require('../utils/sync-manifest.cjs');
 
 const INSTALL_MANIFEST_FILENAME = 'install-manifest.json';
+const MAX_INSTALL_MANIFEST_BYTES = 4 * 1024 * 1024;
 const INSTALL_MANIFEST_SCHEMA_VERSION = 2;
 const INSTALL_MANIFEST_LAYOUT_VERSION = 2;
 const VALID_SCOPES = Object.freeze(['install', 'plugin', 'both']);
@@ -96,6 +98,15 @@ const ATOMIC_UPGRADE_RETRY_BACKOFFS_MS = Object.freeze([100, 250, 500]);
 function computeBufferSha256(buf) {
   const raw = Buffer.isBuffer(buf) ? buf : Buffer.from(String(buf ?? ''), 'utf8');
   return crypto.createHash('sha256').update(raw).digest('hex');
+}
+
+function hashBoundedInstallFile(filePath, expectedBytes) {
+  try {
+    const bytes = readBoundedRegularFileSync(filePath, expectedBytes);
+    return bytes.length === expectedBytes ? computeBufferSha256(bytes) : 'unexpected size';
+  } catch {
+    return 'unreadable';
+  }
 }
 
 function computeFileSha256(filePath) {
@@ -197,13 +208,18 @@ function buildInstallManifest({
   };
 }
 
-function readInstallManifestFromDir(dirPath) {
+function readInstallManifestFromDir(dirPath, { requireSafeRead = false } = {}) {
   if (!dirPath) return null;
   const manifestPath = path.join(dirPath, INSTALL_MANIFEST_FILENAME);
+  let bytes;
   try {
-    const st = fs.lstatSync(manifestPath);
-    if (st.isSymbolicLink() || !st.isFile()) return null;
-    const parsed = JSON.parse(fs.readFileSync(manifestPath, 'utf8').replace(/^\uFEFF/, ''));
+    bytes = readBoundedRegularFileSync(manifestPath, MAX_INSTALL_MANIFEST_BYTES);
+  } catch (err) {
+    if (requireSafeRead && err.code !== 'ENOENT') throw err;
+    return null;
+  }
+  try {
+    const parsed = JSON.parse(bytes.toString('utf8').replace(/^\uFEFF/, ''));
     return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : null;
   } catch {
     return null;
@@ -301,7 +317,7 @@ function pruneEmptyParentDirs(filePath, stopRoot) {
     if (cmpCur === cmpStop || !cmpCur.startsWith(prefix)) break;
     try {
       const st = fs.lstatSync(cur);
-      if (st.isSymbolicLink() || !st.isDirectory() || fs.readdirSync(cur).length > 0) break;
+      if (st.isSymbolicLink() || !st.isDirectory()) break;
       fs.rmdirSync(cur);
       cur = path.dirname(cur);
     } catch { break; }
@@ -455,9 +471,8 @@ function applyManifestAtomicUpgrade({
     }
     if (typeof hooks.afterStage === 'function') hooks.afterStage({ stagingDir, deployPlan });
     for (const item of deployPlan) {
-      const actualBuf = fs.readFileSync(item.stageAbs);
-      const actualSha = computeBufferSha256(actualBuf);
-      if (actualBuf.length !== item.entry.size || actualSha !== item.entry.sha256) {
+      const actualSha = hashBoundedInstallFile(item.stageAbs, item.buf.length);
+      if (item.buf.length !== item.entry.size || actualSha !== item.entry.sha256) {
         const err = new Error(`SHA256_MISMATCH for "${item.entry.path}": expected ${item.entry.sha256}, got ${actualSha}`);
         err.code = 'SHA256_MISMATCH';
         throw err;
@@ -497,6 +512,9 @@ function applyManifestAtomicUpgrade({
     }
 
     // Stage 3: atomic swap into place (with retry backoff) + clean obsoletePaths
+    // Publish the daemon version only after its runtime has landed.
+    const versionRank = (item) => (item.entry.path === 'package.json' ? 2 : (item.entry.path === 'plugin.json' || item.entry.path === INSTALL_MANIFEST_FILENAME) ? 1 : 0);
+    deployPlan.sort((a, b) => versionRank(a) - versionRank(b));
     for (let idx = 0; idx < deployPlan.length; idx++) {
       const item = deployPlan[idx];
       if (typeof hooks.beforeCommitFile === 'function') hooks.beforeCommitFile(item.entry.path, idx, item);
@@ -528,7 +546,7 @@ function applyManifestAtomicUpgrade({
     // Stage 4: integrity verification
     if (typeof hooks.beforeVerify === 'function') hooks.beforeVerify({ targetDir: absTarget, deployPlan });
     for (const item of deployPlan) {
-      const diskSha = computeFileSha256(item.destAbs);
+      const diskSha = hashBoundedInstallFile(item.destAbs, item.buf.length);
       if (diskSha !== item.entry.sha256) {
         const err = new Error(`POST_COMMIT_VERIFY_FAILED for "${item.entry.path}": expected ${item.entry.sha256}, got ${diskSha}`);
         err.code = 'POST_COMMIT_VERIFY_FAILED';

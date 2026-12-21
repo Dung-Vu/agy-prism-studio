@@ -2032,11 +2032,10 @@ enum InstallerCore {
 
     private static func redactSensitiveUrl(_ raw: String) -> String {
         guard !raw.isEmpty else { return "" }
-        guard let re = try? NSRegularExpression(pattern: "([?&](?:token|auth|signature|key|secret)=)[^&\\s#\"']+", options: [.caseInsensitive]) else {
-            return raw
-        }
-        let range = NSRange(raw.startIndex..<raw.endIndex, in: raw)
-        return re.stringByReplacingMatches(in: raw, options: [], range: range, withTemplate: "$1<REDACTED>")
+        let q = raw.replacingOccurrences(of: "([?&](?:token|auth|signature|key|secret|csrf|_workstationAccessToken|_cloudshellAccessToken)=)[^&\\s#\"']+", with: "$1<REDACTED>", options: [.regularExpression, .caseInsensitive])
+        guard let h = q.firstIndex(of: "#") else { return q }
+        let fragRe = "(^|&)t=[^&\\s\"'<>]+"
+        return String(q[..<h]) + "#" + q[q.index(after: h)...].replacingOccurrences(of: fragRe, with: "$1t=<REDACTED>", options: [.regularExpression, .caseInsensitive])
     }
 
     static func readInstalledVersion(pluginDir: String, installDir: String) -> String? {

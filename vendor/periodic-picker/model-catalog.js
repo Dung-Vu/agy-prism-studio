@@ -56,11 +56,11 @@
       max: 'Max',
     };
     var EFFORT_LABELS_VI = EFFORT_LABELS;
-    var CATALOG_VI = {"grp":{"nonmetal":"Phi kim hoạt động","noble":"Khí hiếm","alkali":"Kim loại kiềm","alkaline":"Kim loại kiềm thổ","metalloid":"Á kim","halogen":"Halogen","post-transition":"Kim loại hậu chuyển tiếp","transition":"Kim loại chuyển tiếp","lanthanoid":"Dãy Lanthanoid","actinoid":"Dãy Actinoid"},"lore":{"1":"Nhóm 1 · Phi kim hoạt động · Suy luận nhanh, thông lượng cao","6":"Nhóm 14 · Carbon · Suy luận sâu & kiến trúc chủ lực","10":"Nhóm 18 · Khí hiếm · Đa phương thức độ trễ thấp","18":"Nhóm 18 · Khí hiếm · Chính xác cân bằng & kiểm tra thị giác"},"radar":{"aa":{"l":"AA v5","v":"AA"},"term":{"l":"TermBench","v":"Term"},"sci":{"l":"HLE-D","v":"K.học"},"swe":{"l":"SWE-Pro","v":"SWE"},"tps":{"l":"Tốc độ","v":"Tốc độ"}},"elSpec":{"1":{"tagline":"Nhóm 1 Phi kim hoạt động · Suy luận nhanh, thông lượng cao","scenes":["Tìm nhanh","512K Đa luồng","Độ trễ thấp"]},"6":{"tagline":"Nhóm 14 Carbon · Suy luận sâu & kiến trúc chủ lực","scenes":["Suy luận","512K Kiến trúc","Code Pro"]},"10":{"tagline":"Nhóm 18 Khí hiếm · Đa phương thức độ trễ thấp & tinh chỉnh UI","scenes":["Code trực tiếp","Đa phương thức","Dựng UI"]},"18":{"tagline":"Nhóm 18 Khí hiếm · Kiểm thử thị giác & độ chính xác cân bằng","scenes":["QA Thị giác","Rà soát 512K","Chính xác"]},"fallback":{"tagline":"Dòng nguyên tố Google · Context dài nguyên bản","scenes":["Suy luận","Sinh code","Context 512K"]}},"aux":{"orchestrator":{"tagline":"Chế độ lõi kép · Lập kế hoạch + chạy nền 1H","scenes":["Lõi kép","Định tuyến 512K","Chạy nền 1H"]},"flash":{"tagline":"Phản hồi siêu nhanh dưới 1 giây · Khám phá codebase & phân loại nhanh","scenes":["Tìm nhanh","Lọc log","Song song"]},"claude-opus":{"tagline":"Suy luận sâu hàng đầu · Rà soát code & tổng hợp chi tiết","scenes":["Rà soát code","Debug sâu","Soạn thảo"]},"claude-sonnet":{"tagline":"Lập trình linh hoạt · Dựng UI nhanh & dùng công cụ hiệu quả","scenes":["Dựng UI","Build nhanh","Dùng tool"]},"gpt-oss":{"tagline":"Suy luận logic · Đối chiếu backend & toán học","scenes":["Thuật toán","Rà soát","Kiểm logic"]},"blind":{"tagline":"Phím phụ dự phòng · Chưa gán model","scenes":["Dự phòng","Phím trống","AUX-06"]}}};
+    var CATALOG_VI = {"grp":{"nonmetal":"Phi kim hoạt động","noble":"Khí hiếm","alkali":"Kim loại kiềm","alkaline":"Kim loại kiềm thổ","metalloid":"Á kim","halogen":"Halogen","post-transition":"Kim loại hậu chuyển tiếp","transition":"Kim loại chuyển tiếp","lanthanoid":"Dãy Lanthanoid","actinoid":"Dãy Actinoid"},"lore":{"1":"Nhóm 1 · Phi kim hoạt động · Suy luận nhanh, thông lượng cao","2":"Nhóm 18 · Khí hiếm · Lõi thực thi nhanh và hiệu quả cao","6":"Nhóm 14 · Carbon · Suy luận sâu & kiến trúc chủ lực","10":"Nhóm 18 · Khí hiếm · Đa phương thức độ trễ thấp","18":"Nhóm 18 · Khí hiếm · Chính xác cân bằng & kiểm tra thị giác"},"radar":{"aa":{"l":"AA v5","v":"AA"},"term":{"l":"TermBench","v":"Term"},"sci":{"l":"HLE-D","v":"K.học"},"swe":{"l":"SWE-Pro","v":"SWE"},"tps":{"l":"Tốc độ","v":"Tốc độ"}},"elSpec":{"1":{"tagline":"Nhóm 1 Phi kim hoạt động · Suy luận nhanh, thông lượng cao","scenes":["Tìm nhanh","512K Đa luồng","Độ trễ thấp"]},"2":{"tagline":"Nhóm 18 Khí hiếm · Lõi thực thi tốc độ & hiệu quả cao","scenes":["Thực thi nhanh","512K Nhanh","Linh hoạt"]},"6":{"tagline":"Nhóm 14 Carbon · Suy luận sâu & kiến trúc chủ lực","scenes":["Suy luận","512K Kiến trúc","Code Pro"]},"10":{"tagline":"Nhóm 18 Khí hiếm · Đa phương thức độ trễ thấp & tinh chỉnh UI","scenes":["Code trực tiếp","Đa phương thức","Dựng UI"]},"18":{"tagline":"Nhóm 18 Khí hiếm · Kiểm thử thị giác & độ chính xác cân bằng","scenes":["QA Thị giác","Rà soát 512K","Chính xác"]},"fallback":{"tagline":"Dòng nguyên tố Google · Context dài nguyên bản","scenes":["Suy luận","Sinh code","Context 512K"]}},"aux":{"orchestrator":{"tagline":"Chế độ lõi kép · Lập kế hoạch + chạy nền 1H","scenes":["Lõi kép","Định tuyến 512K","Chạy nền 1H"]},"flash":{"tagline":"Phản hồi siêu nhanh dưới 1 giây · Khám phá codebase & phân loại nhanh","scenes":["Tìm nhanh","Lọc log","Song song"]},"claude-opus":{"tagline":"Suy luận sâu hàng đầu · Rà soát code & tổng hợp chi tiết","scenes":["Rà soát code","Debug sâu","Soạn thảo"]},"claude-sonnet":{"tagline":"Lập trình linh hoạt · Dựng UI nhanh & dùng công cụ hiệu quả","scenes":["Dựng UI","Build nhanh","Dùng tool"]},"gpt-oss":{"tagline":"Suy luận logic · Đối chiếu backend & toán học","scenes":["Thuật toán","Rà soát","Kiểm logic"]},"blind":{"tagline":"Phím phụ dự phòng · Chưa gán model","scenes":["Dự phòng","Phím trống","AUX-06"]}}};
     function _isCatVi(v) { return typeof v === 'string' && /^vi(?:\b|-)|^vietnamese$|^tieng[- ]viet$|^tiếng[- ]việt$/i.test(v.trim()); }
 
     var MODEL_TRIGGER_TEXT_RE =
-      /(?:gemini|hydrogen|carbon|neon|argon|flash|claude|sonnet|opus|haiku|gpt|openai|o1|o3|o4|codex|orchestrator)/i;
+      /(?:gemini|hydrogen|helium|carbon|neon|argon|flash|claude|sonnet|opus|haiku|gpt|openai|o1|o3|o4|codex|orchestrator)/i;
 
     var EXCLUDED_FAMILY_RE =
       /\b(?:orchestrator|claude|anthropic|sonnet|opus|haiku|gpt|openai|codex|deepseek|llama|mistral|qwen)\b|\bo[134](?:-[a-z0-9]+)?\b/i;
@@ -263,23 +263,17 @@
     };
 
     var ELEMENT_LORE = {
-      1: {
-        en: 'Group 1 · Reactive Nonmetal · Agile High-Throughput Reasoning',
-      },
-      6: {
-        en: 'Group 14 · Tetravalent Carbon Core · Flagship Deep Synthesis',
-      },
-      10: {
-        en: 'Group 18 · Noble Gas · Luminous Low-Latency Multimodal',
-      },
-      18: {
-        en: 'Group 18 · Noble Gas · Balanced Precision & Visual Craft',
-      },
+      1: { en: 'Group 1 · Reactive Nonmetal · Agile High-Throughput Reasoning' },
+      2: { en: 'Group 18 · Noble Gas · Speed & Efficiency Execution Core' },
+      6: { en: 'Group 14 · Tetravalent Carbon Core · Flagship Deep Synthesis' },
+      10: { en: 'Group 18 · Noble Gas · Luminous Low-Latency Multimodal' },
+      18: { en: 'Group 18 · Noble Gas · Balanced Precision & Visual Craft' },
     };
 
     /* V14.1 Theme-Native Frosted Hairline Micro-Badge Palette Resolver */
     var MINI_BADGE_SOUL_HEX = {
       1: { dark: '#56C8FA', light: '#0284C7' },
+      2: { dark: '#2DD4BF', light: '#0F766E' },
       6: { dark: '#669DF6', light: '#2563EB' },
       10: { dark: '#F4845F', light: '#D95D24' },
       18: { dark: '#9B7DF7', light: '#6D28D9' },
@@ -336,61 +330,20 @@
     /* V14 Google DeepMind Official Spectrum HUD Gem Tokens */
     var CORE_FOUR_ELEMENTS = [
       { slotZ: 1, symbol: 'H' },
+      { slotZ: 2, symbol: 'He' },
       { slotZ: 6, symbol: 'C' },
       { slotZ: 10, symbol: 'Ne' },
-      { slotZ: 18, symbol: 'Ar' },
     ];
 
     var HUD_GEM_STYLES = {
-      1: {
-        dot: 'linear-gradient(135deg, #38BDF8 0%, #7DD3FC 55%, #BAE6FD 100%)',
-        glow: 'rgba(56, 189, 248, 0.36)',
-        ring: 'rgba(56, 189, 248, 0.24)',
-        haloDark: 'rgba(56, 189, 248, 0.032)',
-        haloLight: 'rgba(2, 132, 199, 0.024)',
-      },
-      6: {
-        dot: 'linear-gradient(135deg, #2563EB 0%, #3B82F6 50%, #67E8F9 100%)',
-        glow: 'rgba(59, 130, 246, 0.38)',
-        ring: 'rgba(96, 165, 250, 0.26)',
-        haloDark: 'rgba(59, 130, 246, 0.034)',
-        haloLight: 'rgba(29, 78, 216, 0.024)',
-      },
-      10: {
-        dot: 'linear-gradient(135deg, #FF5A3D 0%, #FF6B4A 52%, #FFB347 100%)',
-        glow: 'rgba(255, 107, 74, 0.38)',
-        ring: 'rgba(255, 138, 92, 0.25)',
-        haloDark: 'rgba(255, 107, 74, 0.032)',
-        haloLight: 'rgba(234, 88, 12, 0.024)',
-      },
-      18: {
-        dot: 'linear-gradient(135deg, #3B66F5 0%, #7C5CFF 55%, #A78BFA 100%)',
-        glow: 'rgba(124, 92, 255, 0.38)',
-        ring: 'rgba(139, 92, 246, 0.26)',
-        haloDark: 'rgba(124, 92, 255, 0.034)',
-        haloLight: 'rgba(109, 40, 217, 0.024)',
-      },
-      fallback: {
-        dot: 'linear-gradient(180deg, #60A5FA 0%, #3B82F6 100%)',
-        glow: 'rgba(59, 130, 246, 0.34)',
-        ring: 'rgba(96, 165, 250, 0.22)',
-        haloDark: 'rgba(59, 130, 246, 0.048)',
-        haloLight: 'rgba(37, 99, 235, 0.036)',
-      },
-      monoDark: {
-        dot: 'linear-gradient(180deg, #F1F5F9 0%, #CBD5E1 100%)',
-        glow: 'rgba(226, 232, 240, 0.36)',
-        ring: 'rgba(226, 232, 240, 0.22)',
-        haloDark: 'rgba(208, 216, 230, 0.058)',
-        haloLight: 'rgba(100, 116, 139, 0.045)',
-      },
-      monoLight: {
-        dot: 'linear-gradient(180deg, #334155 0%, #0F172A 100%)',
-        glow: 'rgba(51, 65, 85, 0.26)',
-        ring: 'rgba(51, 65, 85, 0.18)',
-        haloDark: 'rgba(208, 216, 230, 0.058)',
-        haloLight: 'rgba(71, 85, 105, 0.045)',
-      },
+      1: { dot: 'linear-gradient(135deg,#38BDF8 0%,#7DD3FC 55%,#BAE6FD 100%)', glow: 'rgba(56,189,248,0.36)', ring: 'rgba(56,189,248,0.24)', haloDark: 'rgba(56,189,248,0.032)', haloLight: 'rgba(2,132,199,0.024)' },
+      2: { dot: 'linear-gradient(135deg,#10B981 0%,#2DD4BF 54%,#99F6E4 100%)', glow: 'rgba(45,212,191,0.36)', ring: 'rgba(94,234,212,0.25)', haloDark: 'rgba(45,212,191,0.032)', haloLight: 'rgba(15,118,110,0.024)' },
+      6: { dot: 'linear-gradient(135deg,#2563EB 0%,#3B82F6 50%,#67E8F9 100%)', glow: 'rgba(59,130,246,0.38)', ring: 'rgba(96,165,250,0.26)', haloDark: 'rgba(59,130,246,0.034)', haloLight: 'rgba(29,78,216,0.024)' },
+      10: { dot: 'linear-gradient(135deg,#FF5A3D 0%,#FF6B4A 52%,#FFB347 100%)', glow: 'rgba(255,107,74,0.38)', ring: 'rgba(255,138,92,0.25)', haloDark: 'rgba(255,107,74,0.032)', haloLight: 'rgba(234,88,12,0.024)' },
+      18: { dot: 'linear-gradient(135deg,#3B66F5 0%,#7C5CFF 55%,#A78BFA 100%)', glow: 'rgba(124,92,255,0.38)', ring: 'rgba(139,92,246,0.26)', haloDark: 'rgba(124,92,255,0.034)', haloLight: 'rgba(109,40,217,0.024)' },
+      fallback: { dot: 'linear-gradient(180deg,#60A5FA 0%,#3B82F6 100%)', glow: 'rgba(59,130,246,0.34)', ring: 'rgba(96,165,250,0.22)', haloDark: 'rgba(59,130,246,0.048)', haloLight: 'rgba(37,99,235,0.036)' },
+      monoDark: { dot: 'linear-gradient(180deg,#F1F5F9 0%,#CBD5E1 100%)', glow: 'rgba(226,232,240,0.36)', ring: 'rgba(226,232,240,0.22)', haloDark: 'rgba(208,216,230,0.058)', haloLight: 'rgba(100,116,139,0.045)' },
+      monoLight: { dot: 'linear-gradient(180deg,#334155 0%,#0F172A 100%)', glow: 'rgba(51,65,85,0.26)', ring: 'rgba(51,65,85,0.18)', haloDark: 'rgba(208,216,230,0.058)', haloLight: 'rgba(71,85,105,0.045)' },
     };
 
     function parseHexRgb255(hex, fallbackRgb) {
@@ -534,14 +487,22 @@
         defaultTier: 'high',
       },
       1: {
-        sciName: 'HLE-D',
-        sweName: 'AutoBench',
-        tps: 168,
+        sciName: 'HLE-D', sweName: 'AutoBench', tps: 168,
         tiers: {
           low: { aa: 38, term: 18.5, sci: 32.2, swe: 60.5 },
           medium: { aa: 46, term: 41.2, sci: 46.5, swe: 68.4 },
           high: { aa: 51, term: 54.0, sci: 54.6, swe: 74.2 },
           xhigh: { aa: 54, term: 53.5, sci: 58.8, swe: 76.1 },
+        },
+        defaultTier: 'high',
+      },
+      2: {
+        sciName: 'HLE-D', sweName: 'AutoBench', tps: 195,
+        tiers: {
+          low: { aa: 41, term: 26.4, sci: 36.8, swe: 63.2 },
+          medium: { aa: 49, term: 46.8, sci: 49.4, swe: 71.0 },
+          high: { aa: 54, term: 58.2, sci: 57.6, swe: 76.5 },
+          xhigh: { aa: 57, term: 60.4, sci: 62.1, swe: 78.4 },
         },
         defaultTier: 'high',
       },
@@ -593,16 +554,16 @@
 
     var ELEMENT_SPEC_PROFILES = {
       1: {
-        badge: '01 · H · AGILE',
-        accentHex: '#38BDF8',
-        secondaryHex: '#7DD3FC',
-        accentHexLight: '#0284C7',
-        secondaryHexLight: '#0EA5E9',
-        glowRgba: 'rgba(56, 189, 248, 0.28)',
-        roleTag: 'HIGH-THROUGHPUT',
-        switchSpecEn: 'Sky-Ice Crystal',
+        badge: '01 · H · AGILE', accentHex: '#38BDF8', secondaryHex: '#7DD3FC', accentHexLight: '#0284C7', secondaryHexLight: '#0EA5E9',
+        glowRgba: 'rgba(56, 189, 248, 0.28)', roleTag: 'HIGH-THROUGHPUT', switchSpecEn: 'Sky-Ice Crystal',
         taglineEn: 'Group 1 Reactive Nonmetal · Agile High-Throughput Reasoning Core',
         scenesEn: ['Fast Search', '512K Shard', 'Low Latency'],
+      },
+      2: {
+        badge: '02 · He · SWIFT', accentHex: '#2DD4BF', secondaryHex: '#6EE7B7', accentHexLight: '#0F766E', secondaryHexLight: '#0D9488',
+        glowRgba: 'rgba(45, 212, 191, 0.28)', roleTag: 'EMERALD · FAST', switchSpecEn: 'Emerald-Jade Crystal',
+        taglineEn: 'Group 18 Noble Gas · Speed & Efficiency Execution Core',
+        scenesEn: ['Fast Exec', '512K Fast', 'Agile Flow'],
       },
       6: {
         badge: '06 · C · PRO',
@@ -772,51 +733,44 @@
     }
 
     function normalizeEnEffortWord(word) {
-      var w = String(word || '').trim().toLowerCase().replace(/\s+/g, ' ');
-      if (w === 'extra' || w === 'extra high' || w === 'extrahigh') return 'xhigh';
+      var w = String(word || '').trim().toLowerCase().replace(/\s+/g, '');
+      if (w === 'extra' || w === 'extrahigh') return 'xhigh';
       if (w === 'med') return 'medium';
       return w;
     }
 
-    function stripEffortSuffixFromLabel(rawLabel) {
+    var BARE_EN_SPACE_RE = /\s+(extra\s+high|xhigh|extra|max|high|medium|med|low|minimal|off)\s*$/i;
+    var BARE_EN_HYPHEN_RE = /[\s-]+(extra[\s-]+high|xhigh|extra|max|high|medium|med|low|minimal|off)\s*$/i;
+    var BARE_VI_EFFORT_RE = /\s+(rất cao|tối đa|trung bình|tối thiểu|tự động|cao|thấp|tắt)\s*$/i;
+
+    function parseEffortSuffix(rawLabel, allowHyphen) {
       var clean = String(rawLabel || '').replace(/^.*?\bcurrent:\s*/i, '').trim();
       var effort = '';
       var hasExplicit = false;
-      var zhM = EFFORT_PAREN_RE.exec(clean);
-      if (zhM) {
-        effort = normalizeZhEffortWord(zhM[1]);
-        clean = clean.slice(0, zhM.index).trim();
-        hasExplicit = true;
-      } else {
-        var enM = EN_EFFORT_PAREN_RE.exec(clean);
-        if (enM) {
-          effort = normalizeEnEffortWord(enM[1]);
-          clean = clean.slice(0, enM.index).trim();
-          hasExplicit = true;
-        } else {
-          var bareEn = /\s+(extra\s+high|xhigh|extra|max|high|medium|med|low|minimal|off)\s*$/i.exec(clean);
-          if (bareEn) {
-            var rEff = bareEn[1].toLowerCase().replace(/\s+/g, '');
-            effort = rEff === 'extrahigh' ? 'xhigh' : normalizeEnEffortWord(rEff);
-            clean = clean.slice(0, bareEn.index).trim();
-            hasExplicit = true;
-          } else {
-            var bareZh =
-              /\s+(rất cao|tối đa|trung bình|tối thiểu|tự động|cao|thấp|tắt)\s*$/i.exec(
-                clean
-              );
-            if (bareZh) {
-              effort = normalizeZhEffortWord(bareZh[1]);
-              clean = clean.slice(0, bareZh.index).trim();
-              hasExplicit = true;
-            }
-          }
-        }
+      var m = EFFORT_PAREN_RE.exec(clean);
+      if (m) {
+        effort = normalizeZhEffortWord(m[1]);
+      } else if ((m = EN_EFFORT_PAREN_RE.exec(clean))) {
+        effort = normalizeEnEffortWord(m[1]);
+      } else if ((m = (allowHyphen ? BARE_EN_HYPHEN_RE : BARE_EN_SPACE_RE).exec(clean))) {
+        var rEff = m[1].toLowerCase().replace(allowHyphen ? /[\s-]+/g : /\s+/g, '');
+        effort = rEff === 'extrahigh' ? 'xhigh' : normalizeEnEffortWord(rEff);
+      } else if ((m = BARE_VI_EFFORT_RE.exec(clean))) {
+        effort = normalizeZhEffortWord(m[1]);
       }
+      if (m) {
+        clean = clean.slice(0, m.index).trim();
+        hasExplicit = true;
+      }
+      return { baseName: clean, effort: effort, hasExplicitEffort: hasExplicit };
+    }
+
+    function stripEffortSuffixFromLabel(rawLabel) {
+      var r = parseEffortSuffix(rawLabel, false);
       return {
-        baseName: clean || String(rawLabel || '').trim(),
-        effort: effort && EFFORT_LABELS[effort] ? effort : '',
-        hasExplicitEffort: hasExplicit,
+        baseName: r.baseName || String(rawLabel || '').trim(),
+        effort: r.effort && EFFORT_LABELS[r.effort] ? r.effort : '',
+        hasExplicitEffort: r.hasExplicitEffort,
       };
     }
 
@@ -840,41 +794,10 @@
         return null;
       }
 
-      var baseName = rawLabel.replace(/^.*?\bcurrent:\s*/i, '').trim();
-      var effort = '';
-      var hasExplicitEffort = false;
-
-      var zhMatch = EFFORT_PAREN_RE.exec(baseName);
-      if (zhMatch) {
-        effort = normalizeZhEffortWord(zhMatch[1]);
-        baseName = baseName.slice(0, zhMatch.index).trim();
-        hasExplicitEffort = true;
-      } else {
-        var enMatch = EN_EFFORT_PAREN_RE.exec(baseName);
-        if (enMatch) {
-          effort = normalizeEnEffortWord(enMatch[1]);
-          baseName = baseName.slice(0, enMatch.index).trim();
-          hasExplicitEffort = true;
-        } else {
-          var bareEnMatch = /\s+(extra\s+high|xhigh|extra|max|high|medium|med|low|minimal|off)\s*$/i.exec(baseName);
-          if (bareEnMatch) {
-            var rawEff = bareEnMatch[1].toLowerCase().replace(/\s+/g, '');
-            effort = rawEff === 'extrahigh' ? 'xhigh' : normalizeEnEffortWord(rawEff);
-            baseName = baseName.slice(0, bareEnMatch.index).trim();
-            hasExplicitEffort = true;
-          } else {
-            var bareZhMatch =
-              /\s+(rất cao|tối đa|trung bình|tối thiểu|tự động|cao|thấp|tắt)\s*$/i.exec(
-                baseName
-              );
-            if (bareZhMatch) {
-              effort = normalizeZhEffortWord(bareZhMatch[1]);
-              baseName = baseName.slice(0, bareZhMatch.index).trim();
-              hasExplicitEffort = true;
-            }
-          }
-        }
-      }
+      var parsed = parseEffortSuffix(rawLabel, true);
+      var baseName = parsed.baseName;
+      var effort = parsed.effort;
+      var hasExplicitEffort = parsed.hasExplicitEffort;
 
       if (!baseName || EXCLUDED_FAMILY_RE.test(baseName)) return null;
       if (effort === 'auto') return null;

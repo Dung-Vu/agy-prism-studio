@@ -902,3 +902,46 @@ test('AGY v2.39-v2.40.1 visual compat: forked scroll stage (#376), host top-mask
     'Issue #446: hovered sidecar-workspace-overlay must composite --sidebar-muted over opaque --sidebar'
   );
 });
+
+test('Sidebar project header hides machine suffix ([data-testid="project-header-machine"]) so only repo name renders', () => {
+  const flatRule =
+    'html[data-ag-cs-style][data-ag-cs-sidebar="on"] button[data-testid="project-header"] [data-testid="project-header-machine"]{display:none!important}';
+  assert.ok(
+    flatStyleCss.includes(flatRule),
+    `flattened style.css must hide project-header-machine via: ${flatRule}`
+  );
+});
+
+test('Issue #479 & v2.42.0 CSS/wallpaper compat: hide non-animated host SVG inside injected icon buttons and suppress [data-plugin-theme-wallpaper]', () => {
+  const flatRules = [...flatStyleCss.matchAll(/([^{}]+)\{([^{}]+)\}/g)].map((m) => ({
+    selector: m[1].trim(),
+    body: m[2].trim(),
+  }));
+
+  // #479: hide non-.ag-anim-icon host SVGs inside [data-ag-cs-icon-injected] buttons even if React resets data-ag-cs-orig-svg
+  const hideHostSvg = flatRules.find(
+    (r) =>
+      r.selector.includes(':is(svg[data-ag-cs-orig-svg],[data-ag-cs-icon-injected] svg:not(.ag-anim-icon))') &&
+      r.body.includes('display:none!important')
+  );
+  assert.ok(
+    hideHostSvg,
+    'CSS must hide non-.ag-anim-icon host SVGs inside [data-ag-cs-icon-injected] buttons even if React resets data-ag-cs-orig-svg'
+  );
+
+  // v2.42.0 [data-plugin-theme-wallpaper] suppression in classic obsidian home, home child z-index exemption, and wallpaper-client
+  const classicPrefix = 'html[data-ag-cs-style][data-ag-cs-palette=obsidian][data-ag-cs-home=classic]:not([data-ag-prism-wallpaper=on])';
+  const pluginWpRule = flatRules.find(
+    (r) => r.selector === `${classicPrefix} .agy-home>[data-plugin-theme-wallpaper=home]` && r.body.includes('display:none!important')
+  );
+  assert.ok(pluginWpRule, 'classic obsidian home must also hide [data-plugin-theme-wallpaper=home]');
+  assert.ok(
+    styleCss.includes(':not([data-plugin-theme-wallpaper])'),
+    'style.css .agy-home>div z-index rule must exempt [data-plugin-theme-wallpaper]'
+  );
+  const wpClientSrc = fs.readFileSync(path.join(ROOT, 'vendor', 'wallpaper', 'wallpaper-client.js'), 'utf8');
+  assert.ok(
+    wpClientSrc.includes('[data-plugin-theme-wallpaper]'),
+    'vendor/wallpaper/wallpaper-client.js must suppress [data-plugin-theme-wallpaper] while Prism wallpaper is active'
+  );
+});

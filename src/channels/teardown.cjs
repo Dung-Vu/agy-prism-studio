@@ -289,7 +289,7 @@ const REMOVE_EXPRESSION = `(() => {
   delete globalThis.__agPrismHostEnhancer;
   delete globalThis.__agPrismConvAura;
   delete globalThis.__agPrismSmoothCaret;
-  for (const k of ['__agPrismSvgUtil', '__agPrismRipple', '__agRippleForce2D', '__agPulseExternalBridge']) {
+  for (const k of ['__agPrismSvgUtil', '__agPrismRipple', '__agRippleForce2D', '__agPulseExternalBridge', '__agPrismRendererRpc', '__agPrismLazyQuota', '__agPrismMetricsLast', '__agPrismMetricsInflight']) {
     try { delete window[k]; } catch {}
     try { delete globalThis[k]; } catch {}
   }

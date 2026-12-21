@@ -256,8 +256,15 @@ const el = mkBox('ag-cs-ctx-menu', { tabindex: '-1', 'data-ag-cs-ctx-mode': sel 
 const qaList = Array.isArray(spec.quickActions) ? spec.quickActions.slice(0, 4) : [], qaIds = new Set(qaList.map((q) => q.id)), rows = (Array.isArray(spec.items) ? spec.items : []).filter((r) => r && (r.separator || !qaIds.has(r.id))).slice(0, 9);
 items = [];
 if (qaList.length) {
-  const rail = sa(mk('div'), { class: 'ag-cs-ctx-rail', role: 'group' });
-  for (const q of qaList) { const qb = sa(mk('button'), { class: 'ag-cs-ctx-rail-btn', role: 'menuitem', 'data-ctx-action': q.id, type: 'button', title: q.label || q.id, 'aria-label': q.label || q.id }); qb.appendChild(mkSvg(infI(q.id, q.icon, iMap()), 14)); qb.addEventListener('click', runAct(q.run)); rail.appendChild(qb); }
+  const rail = sa(mk('div'), { class: 'ag-cs-ctx-rail', role: 'group', 'data-count': String(qaList.length) });
+  for (const q of qaList) {
+    const lb = q.label || q.id;
+    const qb = sa(mk('button'), { class: 'ag-cs-ctx-rail-btn', role: 'menuitem', 'data-ctx-action': q.id, type: 'button', title: lb, 'aria-label': lb });
+    qb.appendChild(mkSvg(infI(q.id, q.icon, iMap()), 14));
+    qb.appendChild(sa(mk('span', lb), { class: 'ag-cs-ctx-rail-lbl' }));
+    qb.addEventListener('click', runAct(q.run));
+    rail.appendChild(qb);
+  }
   el.appendChild(rail); if (rows.length) el.appendChild(sa(mk('div'), { role: 'separator' }));
 }
 for (const row of rows) {

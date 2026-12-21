@@ -690,3 +690,93 @@ test('Prism Dock AI TTL sync: suggester-prefs-save broadcasts suggester sync acr
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });
+
+test('Prism Dock v3 polish: solid @ SVG tab icons (ce444d44), proportional reset buttons & ag-th-sw outside-click guard (716cf900)', () => {
+  const htMod = require(path.join(ROOT, 'vendor', 'prism-dock', 'dock-host-trigger.js'));
+  assert.equal(Object.hasOwn(htMod.ICONS, 'themes'), false, 'Local Prism Dock must not expose retired themes gallery icon');
+  const mkNode = (tag, ns = '') => {
+    const attrs = new Map(), classes = new Set(), children = [];
+    const n = {
+      tagName: String(tag || 'div').toUpperCase(), ns, nodeType: 1, children, childNodes: children, style: {}, parentNode: null,
+      classList: {
+        add: (...cs) => cs.forEach((c) => c && classes.add(c)),
+        remove: (...cs) => cs.forEach((c) => classes.delete(c)),
+        contains: (c) => classes.has(c),
+        toggle: (c, f) => (f === undefined ? (classes.has(c) ? (classes.delete(c), false) : (classes.add(c), true)) : (f ? classes.add(c) : classes.delete(c), !!f)),
+      },
+      set className(v) { classes.clear(); String(v || '').split(/\s+/).filter(Boolean).forEach((c) => classes.add(c)); },
+      get className() { return [...classes].join(' '); },
+      setAttribute(k, v) { attrs.set(k, String(v)); if (k === 'class') n.className = String(v); },
+      getAttribute(k) { return attrs.has(k) ? attrs.get(k) : null; },
+      removeAttribute(k) { attrs.delete(k); },
+      appendChild(c) { if (c) { c.parentNode = n; children.push(c); } return c; },
+      remove() { if (n.parentNode) n.parentNode.children = n.parentNode.children.filter((x) => x !== n); n.parentNode = null; },
+      contains(t) { return t === n || children.some((c) => c.contains?.(t)); },
+      querySelector: () => null, querySelectorAll: () => [], addEventListener() {}, removeEventListener() {},
+      attachShadow() { return n; },
+    };
+    return n;
+  };
+  const svgDoc = { createElement: (t) => mkNode(t), createElementNS: (ns, t) => mkNode(t, ns) };
+  for (const tab of ['appearance', 'wallpaper', 'workspace', 'system', 'mascot', 'ai']) {
+    assert.ok(String(htMod.ICONS[tab] || '').startsWith('@'), `${tab} icon must use solid @ SVG path`);
+    const g = htMod.mkIcon(svgDoc, tab, 17);
+    assert.equal(g.getAttribute('fill'), 'currentColor');
+    assert.equal(g.getAttribute('stroke'), 'none');
+    assert.equal(g.getAttribute('fill-rule'), 'evenodd');
+    assert.ok(g.children.length >= 1 && g.children.every((p) => p.getAttribute('fill-rule') === 'evenodd' && !p.getAttribute('d').startsWith('@')));
+  }
+  for (const chrome of ['prism', 'pin', 'close', 'plus', 'peek', 'search']) {
+    const g = htMod.mkIcon(svgDoc, chrome, 16);
+    assert.equal(g.getAttribute('fill'), 'none');
+    assert.equal(g.getAttribute('stroke'), 'currentColor');
+    assert.equal(g.getAttribute('stroke-width'), '1.8');
+  }
+
+  const compCss = fs.readFileSync(path.join(ROOT, 'vendor', 'prism-dock', 'dock-components.css'), 'utf8');
+  assert.ok(compCss.includes('.ctrl-label-line,.prism-row-title-line') && compCss.includes('min-height:calc('), 'dock-components.css must stabilize label-line height with reset button');
+  assert.ok(compCss.includes('.dock-reset-btn') && compCss.includes('var(--ag-dock-font-size,13px)'), 'dock-components.css must size .dock-reset-btn proportionally');
+  assert.ok(compCss.includes('.dock-inline-group>.dock-reset-btn[hidden]') && compCss.includes('visibility:hidden'), 'dock-components.css must reserve inline hidden reset slot');
+
+  // Runtime check: dock-shell.js ignores outside clicks during & spanning ag-th-sw ViewTransition
+  const docEv = new Map(), winEv = new Map();
+  const rootEl = mkNode('html'), bodyEl = mkNode('body'), outsideEl = mkNode('div');
+  bodyEl.appendChild(outsideEl);
+  const doc = {
+    documentElement: rootEl, body: bodyEl, head: mkNode('head'),
+    createElement: (t) => mkNode(t), createElementNS: (ns, t) => mkNode(t, ns),
+    getElementById: () => null, querySelector: () => null, querySelectorAll: () => [],
+    addEventListener: (e, fn) => { (docEv.get(e) || docEv.set(e, []).get(e)).push(fn); },
+    removeEventListener: (e, fn) => { const a = docEv.get(e); if (a) docEv.set(e, a.filter((x) => x !== fn)); },
+  };
+  const win = {
+    document: doc, navigator: { platform: 'MacIntel' }, innerWidth: 1200,
+    addEventListener: (e, fn) => { (winEv.get(e) || winEv.set(e, []).get(e)).push(fn); },
+    removeEventListener: (e, fn) => { const a = winEv.get(e); if (a) winEv.set(e, a.filter((x) => x !== fn)); },
+    setTimeout, clearTimeout,
+  };
+  const sb = { window: win, document: doc, globalThis: null, setTimeout, clearTimeout };
+  sb.globalThis = sb;
+  for (const f of ['dock-bridges.js', 'dock-host-trigger.js', 'dock-shell.js']) {
+    vm.runInNewContext(fs.readFileSync(path.join(ROOT, 'vendor', 'prism-dock', f), 'utf8'), sb);
+  }
+  const dock = sb.__agPrismDock;
+  const fireDoc = (evName, tg) => {
+    const ev = { target: tg, composedPath: () => [tg, bodyEl, rootEl], preventDefault() {}, stopPropagation() {}, stopImmediatePropagation() {} };
+    for (const fn of [...(docEv.get(evName) || [])]) fn(ev);
+  };
+  assert.equal(dock.open({ skipHydrate: true }), true);
+  assert.equal(dock.getState().open, true);
+  rootEl.classList.add('ag-th-sw');
+  fireDoc('pointerdown', outsideEl);
+  fireDoc('click', outsideEl);
+  assert.equal(dock.getState().open, true, 'Outside click during active ag-th-sw must not close dock');
+  fireDoc('pointerdown', outsideEl);
+  rootEl.classList.remove('ag-th-sw');
+  fireDoc('click', outsideEl);
+  assert.equal(dock.getState().open, true, 'Click whose pointerdown started during ag-th-sw must not close dock');
+  fireDoc('pointerdown', outsideEl);
+  fireDoc('click', outsideEl);
+  assert.equal(dock.getState().open, false, 'Normal outside click after ag-th-sw ends must close overlay dock');
+  dock.destroy();
+});

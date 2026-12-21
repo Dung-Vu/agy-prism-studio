@@ -7,15 +7,10 @@ import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import {
-  BLOCKED_AI_PORTS,
-  parseIpv4Octets,
-  isExplicitLoopbackHost,
-  isBlockedSsrfHost,
-  isPrivateOrReservedIp,
-  verifyOutboundUrlSafety,
-  pinnedOutboundRequest,
-  assertNoSymlink,
-  atomicWriteFileExclusiveSync,
+  BLOCKED_AI_PORTS, parseIpv4Octets, isExplicitLoopbackHost, isBlockedSsrfHost,
+  isLanModelEndpoint, isPrivateOrReservedIp, isRemoteInsecureHttpWithCredentials,
+  REMOTE_HTTP_CREDENTIALS_ERROR, verifyOutboundUrlSafety, pinnedOutboundRequest,
+  assertNoSymlink, atomicWriteFileExclusiveSync,
 } from '../../src/security/net-guard.mjs';
 
 const DEFAULT_BASE_URL = 'https://api.openai.com/v1';
@@ -183,7 +178,8 @@ export function validateUpstreamUrl(rawUrl, opts = {}) {
       return { ok: false, reason: 'blocked-port', error: `Blocked Base URL port: ${parsed.port}` };
     }
     const isLoopback = isExplicitLoopbackHost(cleanHost);
-    if (!isLoopback && net.isIP(cleanHost) !== 0 && isPrivateOrReservedIp(cleanHost) && opts?.allowPrivateIp !== true) {
+    const allowLan = opts?.allowPrivateIp === true || isLanModelEndpoint(parsed, opts?.allowInsecureHttp === true);
+    if (!isLoopback && net.isIP(cleanHost) !== 0 && isPrivateOrReservedIp(cleanHost) && !allowLan) {
       return { ok: false, reason: 'blocked-private-ip', error: 'Blocked private or reserved IP address (SSRF protection)' };
     }
     const insecureHttp = Boolean(parsed.protocol === 'http:' && !isLoopback);
@@ -618,6 +614,9 @@ export class AiProfileStore {
     }
     const cleanHost = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, '').replace(/\.$/, '');
     const allowHttp = opts?.allowInsecureHttp === true || this._allowInsecureHttp;
+    if (isRemoteInsecureHttpWithCredentials(parsed, '', opts?.headers, allowHttp)) {
+      throw new Error(REMOTE_HTTP_CREDENTIALS_ERROR);
+    }
     if (parsed.protocol === 'http:' && !isExplicitLoopbackHost(cleanHost) && !allowHttp) {
       throw new Error('Plaintext http:// is blocked for non-loopback endpoints');
     }
@@ -628,6 +627,7 @@ export class AiProfileStore {
       dnsLookup: this._dnsLookup,
       skipDnsLookup: useCustomFetch && !this._dnsLookup,
       allowPrivateIp: this._allowPrivateIp,
+      allowInsecureHttp: allowHttp,
     });
     if (useCustomFetch && !this.fetchImpl) throw new Error('Fetch unavailable in runtime');
 
@@ -650,6 +650,7 @@ export class AiProfileStore {
         safety,
         dnsLookup: this._dnsLookup,
         allowPrivateIp: this._allowPrivateIp,
+        allowInsecureHttp: allowHttp,
       });
     } finally {
       if (managedTimeout) managedTimeout.cleanup();

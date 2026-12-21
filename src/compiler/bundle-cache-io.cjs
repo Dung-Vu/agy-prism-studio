@@ -107,8 +107,8 @@ function createBundleCacheIo({ rootDir, pluginVersion, templates }) {
     const chanDir = path.join(rootDir, 'src', 'channels');
     let cMtime = -1;
     let chMtime = -1;
-    try { cMtime = fs.statSync(compDir).mtimeMs; } catch {}
-    try { chMtime = fs.statSync(chanDir).mtimeMs; } catch {}
+    try { cMtime = statFileWithSelfMemo(compDir).mtimeMs; } catch {}
+    try { chMtime = statFileWithSelfMemo(chanDir).mtimeMs; } catch {}
     if (
       _selfFilesDirCache.files &&
       _selfFilesDirCache.compilerMtime === cMtime &&
@@ -118,7 +118,7 @@ function createBundleCacheIo({ rootDir, pluginVersion, templates }) {
     }
     const files = listSelfFingerprintFiles(rootDir);
     const pathSet = new Set(files.map((f) => f.fullPath));
-    _selfStatMemo.clear();
+    if (!_statEpochDepth) _selfStatMemo.clear();
     _selfFilesDirCache = { compilerMtime: cMtime, channelsMtime: chMtime, files, pathSet };
     return files;
   }
@@ -153,7 +153,7 @@ function createBundleCacheIo({ rootDir, pluginVersion, templates }) {
   }
 
   function invalidateBundleCacheRootCache(targetPath = null) {
-    _selfStatMemo.clear();
+    if (!targetPath || !_statEpochDepth) _selfStatMemo.clear();
     if (!targetPath) {
       _bundleCacheRootCache = { resolved: '', sig: '', cachedAt: 0, parsed: null };
       _shardRootCache.clear();

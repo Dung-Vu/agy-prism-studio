@@ -49,8 +49,8 @@ const HOST_SELECTOR_CONTRACTS = Object.freeze([
   mkContract(
     'composerFooter', 'major', 'conversation', '2.33.0',
     ['style.css', 'ui-runtime.js', 'vendor/effort-slider/slider-coexist.js'],
-    ['.agy-composer-footer, [data-testid="composer-footer"], [data-testid="agent-input-footer"]', 'Composer footer action bar stable anchor (v2.37+ .agy-composer-footer with v2.35/v2.36 testid fallback)'],
-    ['[data-testid="input-box-bottom-toolbar"], [data-testid="agent-input-box"] footer', 'Input box bottom toolbar or footer child semantic fallback'],
+    ['.agy-composer-footer', 'Composer footer action bar stable anchor (v2.37+ semantic class .agy-composer-footer)'],
+    ['[data-testid="input-box-bottom-toolbar"], [data-testid="agent-input-box"] footer, [data-testid="composer-footer"], [data-testid="agent-input-footer"]', 'Input box bottom toolbar, footer child, and retired v2.35/v2.36 testid semantic fallback'],
     ['[data-testid="agent-input-box"] > div:last-child', 'Input box trailing child container structural fallback']
   ),
   mkContract(
@@ -91,15 +91,15 @@ const HOST_SELECTOR_CONTRACTS = Object.freeze([
   mkContract(
     'stepPlan', 'optional', 'overlay', '2.34.0',
     ['style.css', 'ui-runtime.js'],
-    ['[data-testid="step-plan-chip"], [data-testid="thinking-collapsible-trigger"], [data-testid="tool-group-collapsible"], [data-testid="worked-for-collapsible"], [data-testid="step-plan"], [data-testid="agent-plan-card"]', 'Task plan / thought step & collapsible tool card stable anchor (v2.37+ with v2.35/v2.36 compat)'],
-    ['[data-testid*="thought"], [data-testid*="plan-step"]', 'Thought/step fuzzy attribute semantic fallback'],
+    ['[data-testid="step-plan-chip"], [data-testid="thinking-collapsible-trigger"], [data-testid="tool-group-collapsible"], [data-testid="worked-for-collapsible"]', 'Task plan / thought step & collapsible tool card stable anchor (v2.37+ mainline)'],
+    ['[data-testid="step-plan"], [data-testid="agent-plan-card"], [data-testid*="thought"], [data-testid*="plan-step"]', 'Retired v2.35/v2.36 testid and thought/step fuzzy attribute semantic fallback'],
     ['[data-testid="conversation-view"] details', 'Collapsible details tag structural fallback']
   ),
   mkContract(
     'sideQuestionButton', 'optional', 'overlay', '2.35.0',
     ['context-menu-btw.js', 'ui-runtime.js'],
-    ['[data-testid="side-question-toolbar-button"], [data-testid="side-question-button"], [data-testid="btw-button"]', 'Side question (/btw) native trigger button anchor (v2.38+ shown on demand during active runs/side-questions)'],
-    ['button[aria-label*="side question" i]:not([data-testid="model-selector-trigger"]), button[aria-label*="/btw" i]:not([data-testid="model-selector-trigger"])', 'Side question ARIA label semantic fallback (excludes v2.41+ model-selector-trigger aria-label mentioning /btw)'],
+    ['[data-testid="side-question-toolbar-button"]', 'Side question (/btw) native trigger button anchor (v2.38+ shown on demand during active runs/side-questions)'],
+    ['[data-testid="side-question-button"], [data-testid="btw-button"], button[aria-label*="side question" i]:not([data-testid="model-selector-trigger"]), button[aria-label*="/btw" i]:not([data-testid="model-selector-trigger"])', 'Retired v2.35/v2.36 testid and side question ARIA label semantic fallback (excludes v2.41+ model-selector-trigger aria-label mentioning /btw)'],
     ['.agy-composer-footer button[title*="btw" i], [data-testid="composer-footer"] button[title*="btw" i]', 'Footer fuzzy title structural fallback']
   ),
   mkContract(
@@ -252,7 +252,7 @@ const HOST_INTERACTION_SELECTORS = Object.freeze({
   subagentConversation: '[data-testid="subagent-tab-conversation"]',
   sideQuestionTabConversation: '[data-testid="side-question-tab-conversation"]',
   sideQuestionTabContent: '[data-testid="side-question-tab-content"]',
-  sideQuestionConversation: '[data-testid="side-question-conversation"]',
+  sideQuestionConversation: '[data-testid="side-question-tab-conversation"], [data-testid="side-question-conversation"]',
   scrollToBottomButton: '.agy-scroll-bottom',
   autoscrollOverlayHost: '[data-autoscroll-overlay-host]',
   auxPaneSplit: '[data-testid="aux-pane-split"]',
@@ -279,6 +279,8 @@ const HOST_INTERACTION_SELECTORS = Object.freeze({
   hoverCardPopup: '[data-hover-card-popup]',
   sidebarConversationList: '[data-testid="conversation-list-sidebar"]',
   sidebarStickySection: '[data-testid="conversation-list-sidebar"] [data-sidebar-section-drop-id][style*="sticky"]',
+  projectHeader: 'button[data-testid="project-header"]',
+  projectHeaderMachine: '[data-testid="project-header-machine"]',
   modelOverlay: '.agy-overlay[data-ag-cs-model-overlay="1"]',
   modelSubmenu: '[data-ag-cs-model-submenu="1"]',
   modelSelectorTrigger: '[data-testid="model-selector-trigger"]',
@@ -289,7 +291,8 @@ const HOST_INTERACTION_SELECTORS = Object.freeze({
   permissionsSelectorTrigger: '[data-testid="permissions-selector-trigger"]',
   permissionsMenu: '[data-testid="permissions-menu"]',
   permissionsPresetOption: '[data-testid^="permissions-preset-option-"]',
-  permissionsGlobalSettingsOption: '[data-testid="permissions-global-settings-option"]',
+  permissionsGlobalSettingsOption: '[data-testid="permissions-use-global-settings"], [data-testid="permissions-global-settings-option"]',
+  rightClusterFade: '[data-testid="pane-titlebar-toolbar"] > div[aria-hidden="true"].right-full, [data-testid="right-cluster-fade"]',
   agySheet: '.agy-sheet',
   browserHoleActive: '[data-browser-hole]:not([data-browser-hole="false"])',
   statusLoadingSpinner: '[data-testid="status-loading-spinner"], [data-testid="status-task-running"]',

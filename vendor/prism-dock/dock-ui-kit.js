@@ -4,8 +4,8 @@ const isO=(v)=>!!(v&&typeof v==='object'&&!Array.isArray(v)),isF=(v)=>typeof v==
 const gD=(x)=>isF(x?.createElement)?x:(x?.doc||x?.win?.document||(typeof document!=='undefined'?document:null));
 const gS=(x)=>x?.store||G?.__agPrismDockStore||(typeof window!=='undefined'?window.__agPrismDockStore:null)||null;
 const gB=(x)=>x?.bridges||G?.__agPrismDockBridges||(typeof window!=='undefined'?window.__agPrismDockBridges:null)||null;
-const tx=(x,k,fb)=>{const f=gB(x)?.tx;if(isF(f))return f(x,k,fb);if(isF(x?.t)){try{const r=x.t(k,fb);if(typeof r==='string'&&r.trim()&&r!==k)return r;}catch{}}return typeof fb==='string'?fb:String(k??'');};
-const clr=(n)=>{const f=gB()?.clearNode;if(isF(f))return f(n);if(n)n.replaceChildren?n.replaceChildren():(n.textContent='');};
+const tx=(x,k,fb)=>{const f=gB(x)?.tx;if(isF(f))return f(x,k,fb);return(/* CH20_ELIDE_START */(()=>{if(isF(x?.t)){try{const r=x.t(k,fb);if(typeof r==='string'&&r.trim()&&r!==k)return r;}catch{}}return typeof fb==='string'?fb:String(k??'');})()/* CH20_ELIDE_END */)||'';};
+const clr=(n)=>{const f=gB()?.clearNode;if(isF(f))return f(n);return(/* CH20_ELIDE_START */(n&&(n.replaceChildren?n.replaceChildren():(n.textContent='')))/* CH20_ELIDE_END */);};
 const SP=new Set('class className text textContent hidden disabled title type attrs props on'.split(' '));
 const mk=(x,tg,o={},ch=[])=>{
   const p=isO(o)?o:(typeof o==='string'?{class:o,text:typeof ch==='string'||typeof ch==='number'?String(ch):void 0}:{}),d=gD(x),n=isF(x?.el)?x.el(tg):d?.createElement?.(tg);if(!n)return null;

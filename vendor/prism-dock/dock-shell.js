@@ -159,10 +159,11 @@ function createDockShell(io={}){
   if(path&&path.length){for(let i=0;i<path.length;i++)if(hit(path[i]))return!0;return!1;}
   return hit(tg);
  };
- const onDocPd=(ev)=>{pDownIn=(!dead&&S.open&&isEvInDock(ev))?1:0;};
+ const inThSw=()=>!!D?.documentElement?.classList?.contains?.('ag-th-sw');
+ const onDocPd=(ev)=>{pDownIn=(!dead&&S.open&&(isEvInDock(ev)||inThSw()))?1:0;};
  const onDocClick=(ev)=>{
   const wasIn=pDownIn;pDownIn=0;
-  if(dead||!S.open||S.layout!=='overlay'||wasIn||B.hasOpenModal?.(modL))return;
+  if(dead||!S.open||S.layout!=='overlay'||wasIn||B.hasOpenModal?.(modL)||inThSw())return;
   if(isEvInDock(ev))return;
   ev.preventDefault?.();ev.stopPropagation?.();ev.stopImmediatePropagation?.();
   rCl({restoreFocus:!1});

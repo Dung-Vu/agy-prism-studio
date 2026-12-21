@@ -688,23 +688,19 @@ namespace AgyClaudeStyle
             return false;
         }
 
+        private static readonly string[] BlockedTargetPrefixes = new string[] {
+            "devtools://", "data:", "about:", "chrome:", "chrome-extension:", "edge:", "blob:", "plugin:",
+            "agy-mcp-app:", "agy-browser-stream:", "agy-favicon:"
+        };
+
         public static bool IsEligibleTarget(string type, string wsUrl, string title, string pageUrl)
         {
             if (type != "page" || string.IsNullOrEmpty(wsUrl)) return false;
             string url = (pageUrl ?? "").Trim();
             string ttl = (title ?? "").Trim();
             if (url.Length == 0) return false;
-            if (url.StartsWith("devtools://", StringComparison.OrdinalIgnoreCase) ||
-                url.StartsWith("data:", StringComparison.OrdinalIgnoreCase) ||
-                url.StartsWith("about:", StringComparison.OrdinalIgnoreCase) ||
-                url.StartsWith("chrome:", StringComparison.OrdinalIgnoreCase) ||
-                url.StartsWith("chrome-extension:", StringComparison.OrdinalIgnoreCase) ||
-                url.StartsWith("edge:", StringComparison.OrdinalIgnoreCase) ||
-                url.StartsWith("blob:", StringComparison.OrdinalIgnoreCase) ||
-                url.StartsWith("plugin:", StringComparison.OrdinalIgnoreCase))
-            {
-                return false;
-            }
+            foreach (string pfx in BlockedTargetPrefixes)
+                if (url.StartsWith(pfx, StringComparison.OrdinalIgnoreCase)) return false;
             if (IsBareAuxiliaryTarget(ttl, url))
             {
                 return false;
@@ -2351,7 +2347,7 @@ namespace AgyClaudeStyle
 
             try
             {
-                string args = "\"" + mainMjs + "\" --root \"" + pluginDir.TrimEnd('\\', '/') + "\"";
+                string args = "--max-old-space-size=768 \"" + mainMjs + "\" --root \"" + pluginDir.TrimEnd('\\', '/') + "\"";
                 if (explicitOverridePort.HasValue && explicitOverridePort.Value > 0)
                 {
                     args += " --port " + explicitOverridePort.Value;
@@ -3411,7 +3407,7 @@ namespace AgyClaudeStyle
             string cfgJson = MiniJson.Stringify(config, false), hashJson = MiniJson.StringifyString(ComputeHash(clientSource));
             var sb = new StringBuilder(clientSource.Length + cfgJson.Length + 1024);
             sb.Append("(() => {\nconst h=String((typeof location!=='undefined'&&location&&location.href)||''),t=String((typeof document!=='undefined'&&document&&document.title)||'').trim();\n" +
-                "if(/^(?:untitled|launchpad)$/i.test(t)||/\\/launchpad(?:\\.html)?(?:[?#]|$)/i.test(h)||/^(?:devtools|chrome(?:-extension)?|edge|about|data|blob|plugin):/i.test(h)||/^https?:\\/\\/(127\\.0\\.0\\.1|localhost|\\[::1\\])(?::\\d+)?\\/(?:viewer|sandbox|stream|api)(?:[/?#]|$)/i.test(h))return{ok:false,skipped:true};\n" +
+                "if(/^(?:untitled|launchpad)$/i.test(t)||/\\/launchpad(?:\\.html)?(?:[?#]|$)/i.test(h)||/^(?:devtools|chrome(?:-extension)?|edge|about|data|blob|plugin|agy-mcp-app|agy-browser-stream|agy-favicon):/i.test(h)||/^https?:\\/\\/(127\\.0\\.0\\.1|localhost|\\[::1\\])(?::\\d+)?\\/(?:viewer|sandbox|stream|api)(?:[/?#]|$)/i.test(h))return{ok:false,skipped:true};\n" +
                 "const bootCfg=").Append(cfgJson).Append(",nextHash=").Append(hashJson).Append(";\n" +
                 "const liveCfg=(window.__agPrism&&typeof window.__agPrism.getState==='function'&&window.__agPrism.getState()?.cfg)||bootCfg;\n" +
                 "const serverMeta = window.__agPrismOmniServerMeta || null,prev=window.__agPrismOmni,reused=Boolean(prev&&prev.codeHash===nextHash&&typeof prev.sync==='function');\n" +
@@ -3448,7 +3444,7 @@ namespace AgyClaudeStyle
             "const hasDomMarker=()=>{try{const c=document.body?.classList;if(c&&(c.contains('theme-standalone')||c.contains('monaco-workbench')))return true;return Boolean(typeof document.querySelector==='function'&&document.querySelector('.agy-shell,.agy-home,[data-testid=\"aux-pane-split\"],[data-testid=\"conversation-view\"],[data-testid=\"agent-input-box\"],[data-testid=\"model-selector-trigger\"],.monaco-workbench'));}catch{return false;}};\n" +
             "let needDomMarkerOnReady=false,isPlainHttpLocalhost=false;\n" +
             "try{const href=(typeof window!=='undefined'&&window.location&&typeof window.location.href==='string')?window.location.href:'';if(href){const low=href.toLowerCase();\n" +
-            "if(/^(?:devtools:\\/\\/|(?:data|chrome(?:-extension)?|edge|blob|plugin):)/.test(low))return{ok:false,status:'skipped-non-host'};\n" +
+            "if(/^(?:devtools:\\/\\/|(?:data|chrome(?:-extension)?|edge|blob|plugin|agy-mcp-app|agy-browser-stream|agy-favicon):)/.test(low))return{ok:false,status:'skipped-non-host'};\n" +
             "if(/^(?:vscode-file|app):\\/\\/|^about:/.test(low)&&(/^(?:untitled|launchpad)$/i.test(String(document.title||'').trim())||/\\/launchpad(?:\\.html)?(?:[?#]|$)/i.test(low)))return{ok:false,status:'skipped-non-host'};\n" +
             "if(/^https?:/.test(low)){const m=/^(https?):\\/\\/(127\\.0\\.0\\.1|localhost|\\[::1\\])(?::\\d+)?(\\/[^?#]*)?(?:[?#]|$)/i.exec(href);if(!m||/^\\/(?:viewer|sandbox|stream|api)(?:\\/|$)/i.test(m[3]||'/'))return{ok:false,status:'skipped-non-host'};\n" +
             "if(!hasDomMarker()){isPlainHttpLocalhost=m[1].length<5;const rs=String(document.readyState||'');if(isPlainHttpLocalhost||!/\\bantigravity\\b/i.test(String(document.title||''))){if(rs==='loading')needDomMarkerOnReady=true;else return{ok:false,status:'skipped-non-host'};}}}}}catch{}\n";
@@ -3528,7 +3524,7 @@ namespace AgyClaudeStyle
                 "let status='ok',mounted=!1;\n" +
                 "const stripForeignMount=()=>{T(()=>W.__agPrismRippleWorker?.disposeAll?.());j('__agPrismTelemetry,__agPrismEffortSlider,__agPrismThought,__agPrismInlineDiff,__agPrismOmni,__agPrismContextMenu,__agPrismHostI18n,__agPrismSwarmI18n,__agPrismPeriodicStub,__agPrismPeriodicPicker,__agPrismProjectPartitions,__agPrismContextGuard,__agPrismComposerDrafts,__agPrismHostPerf,__agPrismHostMediaReclaim,__agPrismCssMgr,__agPrism',(k)=>T(()=>W[k]?.destroy?.()));T(()=>{const de=D.documentElement;j('data-ag-prism,data-ag-prism-host-i18n,data-ag-prism-swarm-i18n,data-ag-prism-thought-view,data-ag-prism-periodic-picker,data-ag-pp-open,data-ag-cs-model-menu',(a)=>de?.removeAttribute?.(a));j('data-ag-cs-aux-dual,data-ag-cs-model-overlay',(a)=>Q('['+a+']').forEach((n)=>n.removeAttribute(a)));Q('[data-testid=\"prism-thought-ai-config\"],[data-testid=\"prism-thought-general-config\"],.ag-cs-ctx-menu,.ag-cs-ctx-toast,.ag-cs-inline-diff-box,.ag-cs-diff-ctx-menu,.ag-pp-hold-ring,.ag-pp-mini-keycap').forEach((n)=>n.remove());});j('__agPrismRepoBridge,__agPrismUsageBridge,__agPrismOmniBridge',(k)=>T(()=>W[k]?.dispose?.()));[I,L,...p('ag-prism-settings-v101-css,ag-prism-studio-v101-css,ag-prism-omni-css,ag-prism-inline-diff-css,ag-prism-periodic-stub-css,ag-prism-periodic-picker-css')].map((id)=>T(()=>g(id)?.remove()));j('__agPrismCssMgr,__agPrismPeriodicStub,__agPrismPeriodicStubFactory,__agPeriodicPendingOpen,__agPeriodicFullLoaded,__agPeriodicStubHash,__agPrismHostI18n,__agPrismSwarmI18n,__agPrismSwarmI18nFactory,__agPrismThought,__agPrismToolStepVerbs,__agPrismThoughtSettingsUi,__agPrismInlineDiff,__agPrismInlineDiffFactory,__agPrismInlineDiffResolve,__agPrismResolveInlineDiff,__agPrismOmni,__agPrismContextMenu,__agPrism,__agClaudeStyle',(k)=>{T(()=>delete W[k]);T(()=>delete G[k]);});j(',Factory,Ui,Host',(x)=>{const k='__agPrismProjectPartitions'+x;T(()=>delete W[k]);T(()=>delete G[k]);});};\n" +
                 "const hasDom=()=>Boolean(T(()=>{const c=D.body?.classList;return(c&&(c.contains('theme-standalone')||c.contains('monaco-workbench')))||q('.agy-shell,.agy-home,[data-testid=\"aux-pane-split\"],[data-testid=\"conversation-view\"],[data-testid=\"agent-input-box\"],[data-testid=\"model-selector-trigger\"],.monaco-workbench');}));\n" +
-                "const checkHostIdentity=()=>T(()=>{const a=S(W.location?.href)?W.location.href:'';if(!a)return'ok';const l=a.toLowerCase(),t=String(D.title||''),x='reject',k='ok';if(/^(?:devtools:\\/\\/|(?:data|chrome(?:-extension)?|edge|blob|plugin):)/.test(l))return x;const bare=/^(?:untitled|launchpad)$/i.test(t.trim())||/(?:^|\\/)launchpad(?:\\.html)?(?:[?#]|$)/.test(l);if(/^(?:vscode-file|app):\\/\\/|^about:/.test(l))return bare?x:k;if(bare)return x;const z=/^(https?):\\/\\/(127\\.0\\.0\\.1|localhost|\\[::1\\])(?::\\d+)?(\\/[^?#]*)?(?:[?#]|$)/.exec(l);if(!z)return /^https?:/.test(l)?x:k;if(/^\\/(?:viewer|sandbox|stream|api)(?:\\/|$)/.test(z[3]||'/'))return x;if(hasDom())return k;const y=String(D.readyState||'');return z[1].length<5?(y==='loading'?'defer':x):(/\\bantigravity\\b/i.test(t)||y!=='complete'?k:x);})||'ok';\n" +
+                "const checkHostIdentity=()=>T(()=>{const a=S(W.location?.href)?W.location.href:'';if(!a)return'ok';const l=a.toLowerCase(),t=String(D.title||''),x='reject',k='ok';if(/^(?:devtools:\\/\\/|(?:data|chrome(?:-extension)?|edge|blob|plugin|agy-mcp-app|agy-browser-stream|agy-favicon):)/.test(l))return x;const bare=/^(?:untitled|launchpad)$/i.test(t.trim())||/(?:^|\\/)launchpad(?:\\.html)?(?:[?#]|$)/.test(l);if(/^(?:vscode-file|app):\\/\\/|^about:/.test(l))return bare?x:k;if(bare)return x;const z=/^(https?):\\/\\/(127\\.0\\.0\\.1|localhost|\\[::1\\])(?::\\d+)?(\\/[^?#]*)?(?:[?#]|$)/.exec(l);if(!z)return /^https?:/.test(l)?x:k;if(/^\\/(?:viewer|sandbox|stream|api)(?:\\/|$)/.test(z[3]||'/'))return x;if(hasDom())return k;const y=String(D.readyState||'');return z[1].length<5?(y==='loading'?'defer':x):(/\\bantigravity\\b/i.test(t)||y!=='complete'?k:x);})||'ok';\n" +
                 "const mount=()=>{if(mounted||!D.documentElement)return;const hv=checkHostIdentity();if(hv==='reject'){status='skipped-non-host';stripForeignMount();return;}if(hv==='defer'){status='deferred';D.addEventListener('DOMContentLoaded',mount,{once:!0});return;}mounted=!0;status='ok';String(D.readyState||'')!=='complete'&&W.addEventListener?.('load',()=>{checkHostIdentity()==='reject'&&stripForeignMount();},{once:!0});try{clr();eBr();if(D.head)applyStyle();else D.addEventListener('DOMContentLoaded',applyStyle,{once:!0});\n" +
                 "const bootCfg=").Append(MiniJson.Stringify(initCfg, false)).Append(
                 ";\nconst existingPrism=W.__agPrism||W.__agClaudeStyle,autoPm=()=>{try{(window.__agDomBus || globalThis.__agDomBus)?.resolveAutoBootPerfMode?.(bootCfg, window);}catch{}};\n" +

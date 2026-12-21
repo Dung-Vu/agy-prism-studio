@@ -407,9 +407,45 @@ function hasRelaunchBeenPromptedForHost(pluginDir, hostPid, hostStartMs = 0, ext
   return false;
 }
 
+function collectAutoRelaunchAttempts(files, nowMs) {
+  const uniq = new Set();
+  for (const file of files) {
+    try {
+      if (!fs.existsSync(file)) continue;
+      const parsed = JSON.parse(fs.readFileSync(file, 'utf8'));
+      if (!Array.isArray(parsed?.autoRelaunchAttempts)) continue;
+      for (const raw of parsed.autoRelaunchAttempts) {
+        const ts = Math.trunc(Number(raw));
+        if (Number.isFinite(ts) && ts > 0 && nowMs - ts < 24 * 3600 * 1000) uniq.add(ts);
+      }
+    } catch {}
+  }
+  return Array.from(uniq).sort((a, b) => a - b);
+}
+
+// Cross-restart silent auto-relaunch circuit breaker: 60s cooldown + max 3 attempts per 10 min
+function evaluateAutoRelaunchCircuitBreaker(pluginDir, nowMs = Date.now(), extraDirs = [], opts = {}) {
+  const now = Number(nowMs) > 0 ? Math.trunc(Number(nowMs)) : Date.now();
+  const cooldownMs = Number(opts?.cooldownMs) > 0 ? Number(opts.cooldownMs) : 60000;
+  const burstWindowMs = Number(opts?.burstWindowMs) > 0 ? Number(opts.burstWindowMs) : 600000;
+  const maxAttempts = Number(opts?.maxAttemptsPerWindow) > 0 ? Number(opts.maxAttemptsPerWindow) : 3;
+  const files = getRelaunchPromptStatePaths(pluginDir, extraDirs);
+  const attempts = collectAutoRelaunchAttempts(files, now).filter((ts) => ts <= now + 5000);
+  const recent = attempts.filter((ts) => now - ts < burstWindowMs);
+  const latest = recent.length > 0 ? recent[recent.length - 1] : 0;
+  if (latest > 0 && now - latest < cooldownMs) {
+    return { allowed: false, reason: 'cooldown', elapsedMs: Math.max(0, now - latest), count: recent.length };
+  }
+  if (recent.length >= maxAttempts) {
+    return { allowed: false, reason: 'burst-limit', count: recent.length };
+  }
+  return { allowed: true, count: recent.length };
+}
+
 function recordRelaunchPromptState(pluginDir, hostPid, hostStartMs = 0, decision = 'prompted', extraDirs = []) {
   const pid = Number(hostPid);
   if (!Number.isInteger(pid) || pid <= 0 || !pluginDir) return null;
+  const nowMs = Date.now();
   const startMs = Number(hostStartMs) > 0 ? Math.trunc(Number(hostStartMs)) : 0;
   const key = `${pid}:${startMs}`;
   const files = getRelaunchPromptStatePaths(pluginDir, extraDirs);
@@ -423,9 +459,12 @@ function recordRelaunchPromptState(pluginDir, hostPid, hostStartMs = 0, decision
       }
     } catch {}
   }
-  const promptedKeys = Array.from(new Set([...prevKeys.slice(-24), key]));
   const decStr = String(decision || 'prompted');
-  const nowMs = Date.now();
+  const prevAttempts = collectAutoRelaunchAttempts(files, nowMs);
+  const autoRelaunchAttempts = (
+    decStr === 'auto-relaunch' ? [...prevAttempts, nowMs] : prevAttempts
+  ).slice(-16);
+  const promptedKeys = Array.from(new Set([...prevKeys.slice(-24), key]));
   const payload = {
     hostPid: pid,
     startTimeMs: startMs,
@@ -433,6 +472,7 @@ function recordRelaunchPromptState(pluginDir, hostPid, hostStartMs = 0, decision
     key,
     hostKey: key,
     promptedKeys,
+    autoRelaunchAttempts,
     decision: decStr,
     reason: decStr,
     ...(decStr.toLowerCase() === 'no' ? { declinedAtMs: nowMs } : {}),
@@ -614,6 +654,7 @@ function createHostRelaunch({ rootDir = path.resolve(__dirname, '..', '..') } = 
     detectRunningAntigravityHost,
     getRelaunchPromptStatePaths,
     hasRelaunchBeenPromptedForHost,
+    evaluateAutoRelaunchCircuitBreaker,
     recordRelaunchPromptState,
   };
 }
@@ -631,6 +672,7 @@ module.exports = {
   parsePosixPsHostCandidates,
   getRelaunchPromptStatePaths,
   hasRelaunchBeenPromptedForHost,
+  evaluateAutoRelaunchCircuitBreaker,
   recordRelaunchPromptState,
   createHostRelaunch,
 };

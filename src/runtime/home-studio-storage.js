@@ -171,7 +171,7 @@
   const MODEL_ALL_FALLBACKS = [...P_OV, ...P_GM, ...P_CL, ...P_GP, ...P_DS];
   const detectModelCamp = (id) => {
     const s = String(id || '').toLowerCase();
-    return /gemini|neon|carbon|hydrogen|argon|orchestrator|palm|bard/.test(s) ? 'gemini' : /claude|anthropic|opus|sonnet|haiku/.test(s) ? 'claude' : /gpt|openai|codex|chatgpt|\bo[134](?:-|\b)/.test(s) ? 'gpt' : /deepseek/.test(s) ? 'deepseek' : 'other';
+    return /gemini|neon|carbon|hydrogen|argon|helium|orchestrator|palm|bard/.test(s) ? 'gemini' : /claude|anthropic|opus|sonnet|haiku/.test(s) ? 'claude' : /gpt|openai|codex|chatgpt|\bo[134](?:-|\b)/.test(s) ? 'gpt' : /deepseek/.test(s) ? 'deepseek' : 'other';
   };
   const hslToHex = (hDeg, sPct, lPct) => {
     const h = (((hDeg % 360) + 360) % 360) / 360, s = sPct / 100, l = lPct / 100, q = l < 0.5 ? l * (1 + s) : l + s - l * s, p = 2 * l - q;
@@ -181,9 +181,14 @@
   const resolveHomeModelColours = (ids, fbIdx) => {
     const usedD = new Set(), usedL = new Set(), out = {};
     let seq = 0;
-    for (const id of [...new Set((Array.isArray(ids) ? ids : []).filter(Boolean))].sort()) {
+    const uniq = [...new Set((Array.isArray(ids) ? ids : []).filter(Boolean))].sort();
+    const ordered = [...uniq.filter((id) => /\bhelium\b/i.test(id)), ...uniq.filter((id) => !/\bhelium\b/i.test(id))];
+    for (const id of ordered) {
       const camp = detectModelCamp(id);
-      let picked = [...(MODEL_CAMP_PALETTES[camp] || []), ...MODEL_ALL_FALLBACKS].find((p) => !usedD.has(p[0]) && !usedL.has(p[1])) || null;
+      let picked =
+        (/\bhelium\b/i.test(id) && !usedD.has('#2DD4BF') && !usedL.has('#0D9488') ? ['#2DD4BF', '#0D9488'] : null) ||
+        [...(MODEL_CAMP_PALETTES[camp] || []), ...MODEL_ALL_FALLBACKS].find((p) => !usedD.has(p[0]) && !usedL.has(p[1])) ||
+        null;
       if (!picked) {
         let h = 2166136261;
         for (let i = 0; i < id.length; i += 1) h = Math.imul(h ^ id.charCodeAt(i), 16777619);

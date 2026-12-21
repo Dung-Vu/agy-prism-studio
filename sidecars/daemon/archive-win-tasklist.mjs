@@ -4,7 +4,7 @@ export const WIN_ANTIGRAVITY_EXE_RE = /^antigravity\.exe$/i;
 export const WIN_TASKLIST_BASE_ARGS = ['/NH', '/FO', 'CSV'];
 export const WIN_TASKLIST_ANTIGRAVITY_VERBOSE_ARGS = ['/FI', 'IMAGENAME eq Antigravity.exe', '/NH', '/FO', 'CSV', '/V'];
 
-const WIN_TASKLIST_NO_MATCH_RE = /^(?:INFO|\u4fe1\u606f|\u8cc7\u8a0a|\u60c5\u5831|\uc815\ubcf4|INFORMACI[\u00d3O]N|INFORMATION|B[\u0130I]LG[\u0130I]|\u0418\u041d\u0424\u041e\u0420\u041c\u0410\u0426\u0418\u042f)\s*[:\uff1a]/i;
+export const WIN_TASKLIST_NO_MATCH_RE = /^(?:INFO|\u4fe1\u606f|\u8cc7\u8a0a|\u60c5\u5831|\uc815\ubcf4|INFORMACI[\u00d3O]N|INFORMATION|B[\u0130I]LG[\u0130I]|\u0418\u041d\u0424\u041e\u0420\u041c\u0410\u0426\u0418\u042f)\s*[:\uff1a]/i;
 const WIN_TASKLIST_LS_ARGS = ['/FI', 'IMAGENAME eq language_server*', '/NH', '/FO', 'CSV'];
 const WIN_TASKLIST_AGY_ARGS = ['/FI', 'IMAGENAME eq agy.exe', '/NH', '/FO', 'CSV'];
 const WIN_TASKLIST_SENTINEL_ROW = '"System Idle Process","0","Services","0","8 K"';
@@ -119,7 +119,7 @@ export function mergeWindowsAntigravityVerboseCsv(baseCsvText, verboseCsvRaw) {
   return merged.join('\r\n');
 }
 
-function parseTargetedTasklistBatch(rawBuf, minCols = 2) {
+function parseTargetedTasklistBatch(rawBuf, expected, minCols = 2) {
   const text = decodeWindowsConsoleOutput(rawBuf).trim();
   if (!text) return { ok: false, rows: [] };
   const lines = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
@@ -127,19 +127,17 @@ function parseTargetedTasklistBatch(rawBuf, minCols = 2) {
   const rows = [];
   for (const line of lines) {
     const fields = parseCsvFields(line);
-    if (fields.length >= minCols && fields[0] && Number.isInteger(Number(fields[1]))) {
-      rows.push(line);
-    }
+    if (lines.length === 1 && WIN_TASKLIST_NO_MATCH_RE.test(line)) return { ok: true, rows: [] };
+    if (fields.length < minCols || !expected.test(fields[0]) || !/^[1-9]\d*$/.test(fields[1])) return { ok: false };
+    rows.push(line);
   }
-  if (rows.length > 0) return { ok: true, rows };
-  if (lines.every((l) => WIN_TASKLIST_NO_MATCH_RE.test(l))) return { ok: true, rows: [] };
-  return { ok: false, rows: [] };
+  return { ok: true, rows };
 }
 
 function combineTargetedGateCsv(lsRaw, agRaw, agyRaw) {
-  const ls = parseTargetedTasklistBatch(lsRaw, 2);
-  const ag = parseTargetedTasklistBatch(agRaw, 9);
-  const agy = parseTargetedTasklistBatch(agyRaw, 2);
+  const ls = parseTargetedTasklistBatch(lsRaw, /^language_server.*\.exe$/i);
+  const ag = parseTargetedTasklistBatch(agRaw, WIN_ANTIGRAVITY_EXE_RE, 9);
+  const agy = parseTargetedTasklistBatch(agyRaw, /^agy\.exe$/i);
   if (!ls.ok || !ag.ok || !agy.ok) return '';
   return [WIN_TASKLIST_SENTINEL_ROW, ...ls.rows, ...ag.rows, ...agy.rows].join('\r\n');
 }

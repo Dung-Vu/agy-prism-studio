@@ -618,7 +618,7 @@ function createCh1Templates({
         T(() => {
           const a = S(W.location?.href) ? W.location.href : ''; if (!a) return;
           const l = a.toLowerCase(), t = String(D.title || ''), sk = 'skipped-non-host';
-          if (/^(?:devtools:\\/\\/|(?:data|chrome(?:-extension)?|edge|blob|plugin):)/.test(l)) { out.s = sk; return; }
+          if (/^(?:devtools:\\/\\/|(?:data|chrome(?:-extension)?|edge|blob|plugin|agy-(?:mcp-app|browser-stream|favicon)):)/.test(l)) { out.s = sk; return; }
           if (/^(?:vscode-file|app):\\/\\/|^about:/.test(l)) { if (/^(?:untitled|launchpad)$/i.test(t.trim()) || /\\/launchpad(?:\\.html)?(?:[?#]|$)/.test(l)) out.s = sk; return; }
           if (!/^https?:/.test(l)) return;
           const z = /^(https?):\\/\\/(127\\.0\\.0\\.1|localhost|\\[::1\\])(?::\\d+)?(\\/[^?#]*)?(?:[?#]|$)/.exec(l);

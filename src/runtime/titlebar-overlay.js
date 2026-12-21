@@ -12,6 +12,7 @@
   'use strict';
 
   let lastOverlay = null;
+  let lastWcvColor = '';
   let cvCtx = null;
   let boundWin = null;
   let savedOpts = null;
@@ -30,6 +31,14 @@
       s?.removeProperty?.(CB);
       s?.removeProperty?.(CF);
     }
+  };
+  const syncWcvThemeColor = (en, bg, td) => {
+    const fn = en?.wcvBrowser?.setThemeColor;
+    if (typeof fn !== 'function' || !bg || (!td && bg === lastWcvColor)) return;
+    lastWcvColor = td ? '' : bg;
+    try {
+      Promise.resolve(fn.call(en.wcvBrowser, bg)).catch(() => {});
+    } catch {}
   };
 
   const onWinFocus = () => {
@@ -181,11 +190,12 @@
     const customCtrls =
       en.customWindowControls === true ||
       Boolean(doc?.querySelector?.('[data-testid="custom-window-controls"]'));
-    if (!customCtrls && typeof en.setTitleBarOverlay !== 'function') {
+    const hasWcv = typeof en.wcvBrowser?.setThemeColor === 'function';
+    if (!customCtrls && typeof en.setTitleBarOverlay !== 'function' && !hasWcv) {
       applyCustomWinVars(html);
       return null;
     }
-    if (teardown && customCtrls) {
+    if (teardown && customCtrls && !hasWcv) {
       unbindWin();
       applyCustomWinVars(html);
       lastOverlay = null;
@@ -237,12 +247,23 @@
     const symRgb = canReadCss ? parseOverlayRgb(readVar('--secondary-foreground'), fgBase, doc) : null;
     const symbolColor = symRgb ? rgbToHex(symRgb) : fbSym;
 
-    lastOverlay = teardown ? null : { color, symbolColor };
+    if (hasWcv && baseBg) syncWcvThemeColor(en, rgbToHex(baseBg).toUpperCase(), teardown);
     if (customCtrls) {
-      applyCustomWinVars(html, color, symbolColor);
+      if (teardown) {
+        unbindWin();
+        applyCustomWinVars(html);
+        lastOverlay = null;
+      } else {
+        applyCustomWinVars(html, color, symbolColor);
+      }
       return null;
     }
     applyCustomWinVars(html);
+    if (typeof en.setTitleBarOverlay !== 'function') {
+      lastOverlay = null;
+      return null;
+    }
+    lastOverlay = teardown ? null : { color, symbolColor };
     try {
       en.setTitleBarOverlay({ color, symbolColor });
     } catch {}
@@ -258,6 +279,7 @@
       unbindWin();
       syncTitleBarOverlay({ win: win || (typeof window !== 'undefined' ? window : G), doc, teardown: true });
       lastOverlay = null;
+      lastWcvColor = '';
       cvCtx = null;
     },
   };

@@ -86,7 +86,7 @@ export function buildTestPlan(argv = process.argv.slice(2), envOpts = {}) {
 
 function runStage(files, concurrency) {
   if (files.length === 0) return 0;
-  const res = spawnSync(process.execPath, ['--test', `--test-concurrency=${concurrency}`, ...files], {
+  const res = spawnSync(process.execPath, ['--max-old-space-size=1536', '--test', `--test-concurrency=${concurrency}`, ...files], {
     cwd: ROOT,
     stdio: 'inherit',
   });

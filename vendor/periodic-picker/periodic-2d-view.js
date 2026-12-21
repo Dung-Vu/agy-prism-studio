@@ -19,7 +19,7 @@
       pickerAria: a[0], emptyTitle: a[1], closeAria: a[2], ctx512k: a[3], thinkAria: a[4],
       orchShort: '#0 ORCH', orchActive: a[5], orchTitle: a[6], orchLockedNote: a[7], orch1hNote: a[8],
       noTiersNote: a[9], grpPre: a[10], grpSuf: a[11], noModels: a[12], effLabels: eff,
-      groups: mkObj(GRP_K, g), elSub: { 1: el[0], 6: el[1], 10: el[2], 18: el[3] }, auxSub: mkObj(AUX_K, ax),
+      groups: mkObj(GRP_K, g), elSub: { 1: el[0], 2: el[1], 6: el[2], 10: el[3], 18: el[4] }, auxSub: mkObj(AUX_K, ax),
     };
   }
 
@@ -28,14 +28,14 @@
       ['Periodic Table Model Picker', 'Periodic Table', 'Close model picker (Esc)', '512K context', 'Thinking Level', '#0 ORCH · ACTIVE', 'Dual-core planning & 1H background execution', '#0 Orchestrator active · Planners only (click #0 to turn off)', '#0 Orchestrator active · 1H runs background steps (click #0 to turn off)', 'Adaptive reasoning · No thinking tiers', 'Group ', '', 'No live models detected'],
       mkEff('Off|Min|Low|Medium|High|Extra|Max'),
       ['Reactive Nonmetal', 'Noble Gas', 'Alkali Metal', 'Alkaline Earth', 'Metalloid', 'Halogen', 'Post-Transition', 'Transition Metal', 'Lanthanoid', 'Actinoid'],
-      ['Fast lightweight reasoning & high throughput', 'Deep reasoning & complex engineering', 'Low-latency multimodal & UI building', 'Balanced reasoning & visual verification'],
+      ['Fast lightweight reasoning & high throughput', 'Fast & efficient execution core', 'Deep reasoning & complex engineering', 'Low-latency multimodal & UI building', 'Balanced reasoning & visual verification'],
       ['Deep code audit, architecture & writing', 'Everyday coding & fast iteration', 'Lightweight low-latency assistant', 'Fast lightweight responses', 'General reasoning & open tasks', 'Focused code generation & refactoring']
     ),
     vi: mkPack(
       ["Trình chọn Model Bảng tuần hoàn","Bảng tuần hoàn","Đóng trình chọn model (Esc)","Context 512K","Mức độ suy nghĩ","#0 ORCH · BẬT","Lập kế hoạch lõi kép & chạy nền 1H","#0 Orchestrator đang bật · Chỉ dùng Planner (nhấp #0 để tắt)","#0 Orchestrator đang bật · 1H chạy tác vụ nền (nhấp #0 để tắt)","Suy luận thích ứng · Không chia mức suy nghĩ","Nhóm ","","Không phát hiện model nào"],
       mkEff("Off|Min|Low|Medium|High|Extra|Max"),
       ["Phi kim hoạt động","Khí hiếm","Kim loại kiềm","Kim loại kiềm thổ","Á kim","Halogen","Hậu chuyển tiếp","Kim loại chuyển tiếp","Lanthanoid","Actinoid"],
-      ["Suy luận nhẹ, nhanh & thông lượng cao","Suy luận sâu & kỹ thuật phức tạp","Đa phương thức độ trễ thấp & dựng UI","Suy luận cân bằng & kiểm tra thị giác"],
+      ["Suy luận nhẹ, nhanh & thông lượng cao","Lõi thực thi nhanh và hiệu quả cao","Suy luận sâu & kỹ thuật phức tạp","Đa phương thức độ trễ thấp & dựng UI","Suy luận cân bằng & kiểm tra thị giác"],
       ["Rà soát code sâu, kiến trúc & soạn thảo","Lập trình hằng ngày & lặp nhanh","Trợ lý nhẹ, độ trễ thấp","Phản hồi nhẹ, cực nhanh","Suy luận tổng quát & tác vụ mở","Chuyên sinh code & tái cấu trúc"]
     ),
   };

@@ -69,6 +69,42 @@ function assertSafeRegularFileSync(filePath, maxBytes = DEFAULT_MAX_SAFE_FILE_BY
   return { resolved, stat: st };
 }
 
+function withBoundedFileSync(filePath, maxBytes, consume) {
+  if (!Number.isSafeInteger(maxBytes) || maxBytes < 0) throw new Error('Invalid file byte budget');
+  const before = fs.lstatSync(filePath);
+  if (!before.isFile() || before.nlink !== 1) throw new Error('Invalid bounded file');
+  if (before.size > maxBytes) throw new Error('File exceeds byte budget');
+  const flags = fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW || 0) | (fs.constants.O_NONBLOCK || 0);
+  const fd = fs.openSync(filePath, flags);
+  try {
+    const opened = fs.fstatSync(fd);
+    if (!opened.isFile() || opened.nlink !== 1 || opened.dev !== before.dev || opened.ino !== before.ino) {
+      throw new Error('Invalid bounded file');
+    }
+    if (opened.size > maxBytes) throw new Error('File exceeds byte budget');
+    const result = consume(fd, opened.size, opened.mode & 0o777);
+    const after = fs.fstatSync(fd);
+    if (after.size !== opened.size || after.mtimeMs !== opened.mtimeMs || after.nlink !== 1) {
+      throw new Error('File changed while reading');
+    }
+    return result;
+  } finally {
+    fs.closeSync(fd);
+  }
+}
+
+function readBoundedRegularFileSync(filePath, maxBytes) {
+  return withBoundedFileSync(filePath, maxBytes, (fd, size) => {
+    const bytes = Buffer.allocUnsafe(size);
+    for (let offset = 0; offset < size;) {
+      const count = fs.readSync(fd, bytes, offset, size - offset, offset);
+      if (count === 0) throw new Error('File changed while reading');
+      offset += count;
+    }
+    return bytes;
+  });
+}
+
 function writeFileAtomicNoSymlinkSync(filePath, data, opts = null) {
   const resolved = path.resolve(String(filePath || ''));
   const dir = path.dirname(resolved);
@@ -207,6 +243,7 @@ module.exports = {
   isSymlinkPathSync,
   normalizeFsComparePath,
   assertSafeRegularFileSync,
+  readBoundedRegularFileSync,
   writeFileAtomicNoSymlinkSync,
   getFileSig,
   sha256Text,

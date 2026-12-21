@@ -1336,3 +1336,127 @@ test('Disk upgrade daemon auto-restart: channel-set drift, external disk ESM dri
     fs.rmSync(workDir, { recursive: true, force: true });
   }
 });
+
+test('RelaunchGuard: macOS cold-start silent auto-relaunch handles login/update race with circuit breaker & opt-out', async () => {
+  const { RelaunchGuard } = await import('../src/daemon/relaunch-guard.mjs');
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-rg-mac-auto-'));
+  const mirrorDir = path.join(tmpDir, 'mirror');
+  fs.mkdirSync(mirrorDir, { recursive: true });
+  const missingPortFile = path.join(tmpDir, 'DevToolsActivePort');
+  try {
+    const makeGuard = ({ host, cfg = {}, platform = 'darwin', env = {}, maxAgeMs = 45000 } = {}) => {
+      fs.writeFileSync(path.join(tmpDir, 'config.json'), JSON.stringify(cfg, null, 2));
+      const logs = [];
+      const prompts = [];
+      const spawns = [];
+      const rg = new RelaunchGuard({
+        rootDir: tmpDir,
+        portFile: missingPortFile,
+        noPortRelaunchThresholdMs: 50,
+        macColdStartAutoRelaunchMaxAgeMs: maxAgeMs,
+        getCdp: () => cdp,
+        isRunning: () => true,
+        hasLoopTimer: () => true,
+        log: (m) => logs.push(m),
+        relaunchHooks: {
+          platform,
+          env,
+          stateExtraDirs: [mirrorDir],
+          detectHost: async () => host,
+          syncShortcuts: async () => ({ matched: 0, patched: [], skipped: [], alreadySet: [] }),
+          promptUser: async (o) => {
+            prompts.push(o);
+            return false;
+          },
+          spawnRelaunch: async (t) => {
+            spawns.push(t);
+            return { spawned: true, method: 'mock-nohup' };
+          },
+        },
+      });
+      rg._noPortSinceMs = Date.now() - 10000;
+      return { rg, logs, prompts, spawns };
+    };
+
+    // 1) Fresh bare macOS launch (age=18s <= 45s) silently auto-relaunches with 0 modal prompts
+    const freshHost = {
+      pid: 475,
+      startMs: Date.now() - 18000,
+      exePath: '/Applications/Antigravity.app',
+      commandLine: '/Applications/Antigravity.app/Contents/MacOS/Antigravity',
+      hasDebugPortSwitch: false,
+      hasDebugPipeSwitch: false,
+    };
+    const r1 = makeGuard({ host: freshHost });
+    await r1.rg.handleMissingCdpPort();
+    assert.equal(r1.prompts.length, 0, 'fresh macOS bare launch must skip modal prompt');
+    assert.equal(r1.spawns.length, 1, 'fresh macOS bare launch must trigger detached relaunch helper');
+    assert.equal(r1.spawns[0].hostPid, 475);
+    assert.ok(r1.logs.some((l) => l.includes('triggered silent auto-relaunch')));
+    const state1 = JSON.parse(fs.readFileSync(path.join(tmpDir, '.relaunch-prompt-state.json'), 'utf8'));
+    assert.equal(state1.decision, 'auto-relaunch');
+    assert.equal(state1.autoRelaunchAttempts.length, 1);
+
+    // 2) Second bare PID within 60s cooldown trips circuit breaker & falls back to prompt (no loop)
+    const retryHost = { ...freshHost, pid: 476, startMs: Date.now() - 15000 };
+    const r2 = makeGuard({ host: retryHost });
+    await r2.rg.handleMissingCdpPort();
+    assert.equal(r2.spawns.length, 0, 'cooldown must block immediate repeated silent auto-relaunch');
+    assert.equal(r2.prompts.length, 1, 'cooldown fallback must prompt user once instead of looping');
+    assert.ok(r2.logs.some((l) => l.includes('(cooldown); falling back to prompt')));
+
+    // 3) Burst-limit deduplicates mirrored state files & trips at >=3 attempts within 10 min
+    const now = Date.now();
+    const seeded = {
+      hostPid: 400,
+      startTimeMs: now - 500000,
+      promptedKeys: [],
+      autoRelaunchAttempts: [now - 300000, now - 200000, now - 100000],
+      decision: 'auto-relaunch',
+      updatedAt: now - 100000,
+    };
+    fs.writeFileSync(path.join(tmpDir, '.relaunch-prompt-state.json'), JSON.stringify(seeded));
+    fs.writeFileSync(path.join(mirrorDir, '.relaunch-prompt-state.json'), JSON.stringify(seeded));
+    const cbBurst = cdp.evaluateAutoRelaunchCircuitBreaker(tmpDir, now, [mirrorDir]);
+    assert.equal(cbBurst.allowed, false);
+    assert.equal(cbBurst.reason, 'burst-limit');
+    assert.equal(cbBurst.count, 3, 'mirrored state files must deduplicate identical timestamps');
+
+    // Clear state files helper so local 24h decline cooldown does not leak across independent opt-out/boundary cases
+    const clearState = () => {
+      fs.rmSync(path.join(tmpDir, '.relaunch-prompt-state.json'), { force: true });
+      fs.rmSync(path.join(mirrorDir, '.relaunch-prompt-state.json'), { force: true });
+    };
+
+    // 4) Config opt-out (autoRelaunchOnBareLaunch: false) falls back to prompt
+    clearState();
+    const rOptOut = makeGuard({ host: { ...freshHost, pid: 477 }, cfg: { autoRelaunchOnBareLaunch: false } });
+    await rOptOut.rg.handleMissingCdpPort();
+    assert.equal(rOptOut.spawns.length, 0);
+    assert.equal(rOptOut.prompts.length, 1);
+
+    // 5) Env opt-out (AG_PRISM_NO_AUTO_RELAUNCH=1) falls back to prompt
+    clearState();
+    const rEnvOut = makeGuard({ host: { ...freshHost, pid: 478 }, env: { AG_PRISM_NO_AUTO_RELAUNCH: '1' } });
+    await rEnvOut.rg.handleMissingCdpPort();
+    assert.equal(rEnvOut.spawns.length, 0);
+    assert.equal(rEnvOut.prompts.length, 1);
+
+    // 6) Active session older than cold-start window (>45s) never auto-relaunches silently
+    clearState();
+    const oldHost = { ...freshHost, pid: 479, startMs: Date.now() - 60000 };
+    const rOld = makeGuard({ host: oldHost });
+    await rOld.rg.handleMissingCdpPort();
+    assert.equal(rOld.spawns.length, 0);
+    assert.equal(rOld.prompts.length, 1);
+
+    // 7) Non-macOS platform never runs macOS silent auto-relaunch path
+    clearState();
+    const rLinux = makeGuard({ host: { ...freshHost, pid: 480 }, platform: 'linux' });
+    await rLinux.rg.handleMissingCdpPort();
+    assert.equal(rLinux.spawns.length, 0);
+    assert.equal(rLinux.prompts.length, 1);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});

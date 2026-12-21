@@ -20,6 +20,7 @@ import {
   isProtectedUserPath,
   shouldExcludeSyncRelPath,
   buildInstallManifest,
+  readInstallManifestFromDir,
   applyManifestAtomicUpgrade,
 } from '../src/platform/install-manifest.cjs';
 import { copyUpdatedRuntimeFromRepo, syncPluginDirWithManifest } from '../src/platform/repo-sync.cjs';
@@ -1296,4 +1297,40 @@ test('install-manifest rejects malformed non-object stagedFiles entries, marks e
     true,
     'Non-system symlink inside /var must still be rejected'
   );
+});
+
+test('#448 + bab75b5f: same-SHA repair restores mixed files, publishes version last, rejects incomplete sources, and enforces bounded manifest reads', (t) => {
+  const root = mkTmp('prism-repair-448-');
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const src = path.join(root, 'repo');
+  const dest = path.join(root, 'dest');
+  fs.mkdirSync(src, { recursive: true });
+  const files = ['package.json', 'plugin.json', 'ui-runtime.js', 'style.css', 'cdp.js'];
+  for (const file of files) fs.writeFileSync(path.join(src, file), file.endsWith('.json') ? '{}' : '/* new */');
+  const order = [];
+  const sync = () =>
+    copyUpdatedRuntimeFromRepo(src, dest, files, {
+      verifyRuntime: true,
+      onlyIfChanged: true,
+      _testHooks: { beforeCommitFile: (file) => order.push(file) },
+    });
+  assert.equal(sync(), files.length);
+  assert.deepEqual(order.slice(-2), ['plugin.json', 'package.json']);
+  assert.equal(sync(), 0);
+  fs.writeFileSync(path.join(dest, 'ui-runtime.js'), 'old');
+  assert.equal(sync(), files.length);
+  assert.equal(fs.readFileSync(path.join(dest, 'ui-runtime.js'), 'utf8'), '/* new */');
+  fs.unlinkSync(path.join(src, 'style.css'));
+  assert.throws(sync, /Incomplete runtime/);
+
+  // Bounded regular-file read rejects symlinked install-manifest.json when requireSafeRead=true
+  if (process.platform !== 'win32') {
+    const symDir = path.join(root, 'sym-manifest');
+    fs.mkdirSync(symDir, { recursive: true });
+    const realTarget = path.join(root, 'real-manifest.json');
+    fs.writeFileSync(realTarget, '{"schemaVersion":2,"files":[]}', 'utf8');
+    fs.symlinkSync(realTarget, path.join(symDir, INSTALL_MANIFEST_FILENAME));
+    assert.equal(readInstallManifestFromDir(symDir), null);
+    assert.throws(() => readInstallManifestFromDir(symDir, { requireSafeRead: true }), /Invalid bounded file|ELOOP/i);
+  }
 });

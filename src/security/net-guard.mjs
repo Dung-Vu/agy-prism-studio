@@ -41,8 +41,82 @@ export function isPrivateOrLoopbackIpv4(a, b, c, d) {
   if (a === 172 && b >= 16 && b <= 31) return true; // 172.16.0.0/12
   if (a === 192 && b === 168) return true; // 192.168.0.0/16
   if (a === 100 && b >= 64 && b <= 127) return true; // 100.64.0.0/10 CGNAT
+  if (a === 198 && (b === 18 || b === 19)) return true; // 198.18.0.0/15 benchmark / Clash fake-ip range
   if (a >= 224) return true; // multicast & reserved
   return false;
+}
+
+// #437: profile-only HTTP exception. Never infer LAN permission from DNS,
+// the proxy setting or a service-wide default. Permit HTTP port 80 or an allowed application port.
+export function isLanModelEndpoint(url, allowInsecureHttp) {
+  if (allowInsecureHttp !== true) return false;
+  let target;
+  try {
+    target = url instanceof URL ? url : new URL(url);
+  } catch {
+    return false;
+  }
+  const port = Number(target.port || 80);
+  if (target.protocol !== 'http:' || target.username || target.password || (port !== 80 && port < 1024) || BLOCKED_AI_PORTS.has(port)) return false;
+  const ip = parseIpv4Octets(target.hostname);
+  if (!ip || isBlockedCloudOrUnspecifiedIpv4(...ip)) return false;
+  const [a, b] = ip;
+  return a === 10 || (a === 172 && b >= 16 && b <= 31) ||
+    (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127);
+}
+
+export function isClashFakeIp(rawIp) {
+  let ip = String(rawIp || '').trim().toLowerCase().replace(/^\[|\]$/g, '');
+  if (!ip) return false;
+  if (ip.startsWith('::ffff:')) {
+    const tail = ip.slice(7);
+    const v4 = parseIpv4Octets(tail);
+    if (v4) return v4[0] === 198 && (v4[1] === 18 || v4[1] === 19);
+    const hexParts = tail.split(':');
+    if (hexParts.length === 2 && /^[0-9a-f]{1,4}$/.test(hexParts[0]) && /^[0-9a-f]{1,4}$/.test(hexParts[1])) {
+      const hi = parseInt(hexParts[0], 16);
+      const a = (hi >> 8) & 0xff;
+      const b = hi & 0xff;
+      return a === 198 && (b === 18 || b === 19);
+    }
+    return false;
+  }
+  const v4 = parseIpv4Octets(ip);
+  return Boolean(v4 && v4[0] === 198 && (v4[1] === 18 || v4[1] === 19));
+}
+
+/** Normalize and deduplicate pre-validated IP strings/records into { address, family } entries. */
+export function normalizePinnedAddresses(rawAddresses) {
+  const seen = new Set();
+  const out = [];
+  for (const entry of Array.isArray(rawAddresses) ? rawAddresses : rawAddresses ? [rawAddresses] : []) {
+    const address = String(typeof entry === 'string' ? entry : entry?.address || '').trim().replace(/^\[|\]$/g, '');
+    const family = net.isIP(address);
+    if (!family || seen.has(address)) continue;
+    seen.add(address);
+    out.push({ address, family });
+  }
+  return out;
+}
+
+/** Build a Node http/https lookup callback strictly pinned to pre-validated addresses (supports Happy Eyeballs). */
+export function createPinnedLookup(pinnedList) {
+  const list = normalizePinnedAddresses(pinnedList);
+  return (_host, opts, cb) => {
+    const fn = typeof opts === 'function' ? opts : cb;
+    if (typeof fn !== 'function') return;
+    const rawFam = typeof opts === 'number' ? opts : opts?.family;
+    const want = rawFam === 'IPv4' ? 4 : rawFam === 'IPv6' ? 6 : Number(rawFam) || 0;
+    const matched = want === 4 || want === 6 ? list.filter((e) => e.family === want) : list;
+    process.nextTick(() => {
+      if (matched.length === 0) {
+        fn(Object.assign(new Error('No pinned address matching family'), { code: 'ENOTFOUND' }));
+        return;
+      }
+      if (opts && typeof opts === 'object' && opts.all) fn(null, matched);
+      else fn(null, matched[0].address, matched[0].family);
+    });
+  };
 }
 
 export function parseIpv6Hextets(raw) {
@@ -108,6 +182,30 @@ function extractEmbeddedIpv4FromIpv6(h) {
     return [h[1] >> 8, h[1] & 0xff, h[2] >> 8, h[2] & 0xff];
   }
   return null;
+}
+
+export const REMOTE_HTTP_CREDENTIALS_ERROR = 'API credentials require HTTPS for non-loopback endpoints unless allowInsecureHttp is explicitly enabled. For plain HTTP without opting in, use HTTPS or enable allowInsecureHttp.';
+
+const MODEL_CREDENTIAL_HEADERS = new Set(['authorization', 'x-api-key', 'x-goog-api-key']);
+
+export function isRemoteInsecureHttpWithCredentials(rawUrl, apiKey = '', headers = null, allowInsecureHttp = false) {
+  let url;
+  try {
+    url = rawUrl instanceof URL ? rawUrl : new URL(rawUrl);
+  } catch {
+    return false;
+  }
+  if (url.protocol !== 'http:' || isExplicitLoopbackHost(url.hostname)) return false;
+  if (allowInsecureHttp === true) return false;
+  if (url.username || url.password || String(apiKey || '').trim()) return true;
+
+  const entries = Array.isArray(headers) ? headers
+    : typeof headers?.entries === 'function' ? headers.entries()
+      : Object.entries(headers || {});
+  for (const [name, value] of entries) {
+    if (MODEL_CREDENTIAL_HEADERS.has(String(name).trim().toLowerCase()) && String(value || '').trim()) return true;
+  }
+  return false;
 }
 
 export function isExplicitLoopbackHost(rawHost) {
@@ -222,9 +320,16 @@ export async function verifyOutboundUrlSafety(urlStr, opts = {}) {
     return resolvedAddresses ? { ok: true, host, loopback: true, resolvedAddresses } : { ok: true, host, loopback: true };
   }
 
-  // Non-loopback IP literal: block private/reserved ranges unless allowPrivateIp is explicitly set
+  // Non-loopback IP literal: always reject 198.18.0.0/15 literal IP; block private/reserved ranges unless explicitly allowed
   if (net.isIP(host) !== 0) {
-    if (isPrivateOrReservedIp(host) && !opts.allowPrivateIp) {
+    const h6 = host.includes(':') ? parseIpv6Hextets(host) : null;
+    const embV4 = h6 ? extractEmbeddedIpv4FromIpv6(h6) : null;
+    const embFake = Boolean(embV4 && embV4[0] === 198 && (embV4[1] === 18 || embV4[1] === 19));
+    if (isClashFakeIp(host) || embFake) {
+      throw new Error('Blocked private or reserved IP address (SSRF protection)');
+    }
+    const allowPrivate = opts.allowPrivateIp === true || isLanModelEndpoint(target, opts.allowInsecureHttp === true);
+    if (isPrivateOrReservedIp(host) && !allowPrivate) {
       throw new Error('Blocked private or reserved IP address (SSRF protection)');
     }
     return { ok: true, host, resolvedAddresses: [host] };
@@ -337,9 +442,16 @@ export async function pinnedOutboundRequest(urlStr, init = {}, guardOpts = {}) {
       : await verifyOutboundUrlSafety(parsed.href, {
           dnsLookup: guardOpts?.dnsLookup,
           allowPrivateIp: guardOpts?.allowPrivateIp === true,
+          allowInsecureHttp: guardOpts?.allowInsecureHttp === true,
         });
 
   const cleanHost = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, '').replace(/\.$/, '');
+  const port = parsed.port ? Number(parsed.port) : parsed.protocol === 'https:' ? 443 : 80;
+  if (!cleanHost || /[\r\n\0\s]/.test(cleanHost)) throw new Error('Invalid target host');
+  if (BLOCKED_AI_PORTS.has(port)) throw new Error(`Blocked target port: ${port}`);
+  if (isBlockedSsrfHost(cleanHost) || (net.isIP(cleanHost) !== 0 && isClashFakeIp(cleanHost))) {
+    throw new Error('Blocked target host (SSRF protection)');
+  }
   let verifiedIps = Array.isArray(safety.resolvedAddresses)
     ? safety.resolvedAddresses.filter((ip) => net.isIP(ip) !== 0)
     : [];
@@ -364,25 +476,27 @@ export async function pinnedOutboundRequest(urlStr, init = {}, guardOpts = {}) {
     }
   }
 
-  if (verifiedIps.length === 0) {
+  const rawPinned = Array.isArray(guardOpts?.pinnedAddresses) && guardOpts.pinnedAddresses.length > 0
+    ? [...verifiedIps, ...guardOpts.pinnedAddresses]
+    : verifiedIps;
+  const pinnedList = normalizePinnedAddresses(rawPinned);
+  if (pinnedList.length === 0) {
     throw new Error(`No verified IP address available for pinned request to ${cleanHost}`);
   }
-
-  const pinnedEntries = verifiedIps.map((ip) => ({ address: ip, family: net.isIP(ip) }));
-  const pinnedLookup = (_hostname, lookupOpts, cb) => {
-    const callback = typeof lookupOpts === 'function' ? lookupOpts : cb;
-    const wantAll = typeof lookupOpts === 'object' && lookupOpts !== null && lookupOpts.all === true;
-    const reqFamily = typeof lookupOpts === 'object' && lookupOpts !== null ? Number(lookupOpts.family || 0) : 0;
-    const matching = reqFamily === 4 || reqFamily === 6
-      ? pinnedEntries.filter((e) => e.family === reqFamily)
-      : pinnedEntries;
-    const chosen = matching.length > 0 ? matching : pinnedEntries;
-    if (wantAll) {
-      callback(null, chosen.map((e) => ({ address: e.address, family: e.family })));
-    } else {
-      callback(null, chosen[0].address, chosen[0].family);
+  const allowPrivate = guardOpts?.allowPrivateIp === true || isLanModelEndpoint(parsed, guardOpts?.allowInsecureHttp === true);
+  for (const { address } of pinnedList) {
+    if (isBlockedSsrfHost(address)) throw new Error('Blocked target host (SSRF protection)');
+    if (safety.loopback && isExplicitLoopbackHost(cleanHost)) {
+      if (!isLoopbackIpAddress(address)) {
+        throw new Error(`Blocked non-loopback pinned IP for loopback host ${cleanHost}`);
+      }
+      continue;
     }
-  };
+    if (isClashFakeIp(address)) throw new Error('Blocked target host (SSRF protection)');
+    if (!allowPrivate && !isExplicitLoopbackHost(cleanHost) && isPrivateOrReservedIp(address)) {
+      throw new Error('Blocked target host (SSRF protection)');
+    }
+  }
 
   const signal = init?.signal || null;
   if (signal?.aborted) throw buildAbortError(signal);
@@ -400,15 +514,19 @@ export async function pinnedOutboundRequest(urlStr, init = {}, guardOpts = {}) {
 
   const isHttps = parsed.protocol === 'https:';
   const transport = isHttps ? https : http;
+  const reqFn = typeof guardOpts?.requestImpl === 'function' ? guardOpts.requestImpl : transport.request;
+  const multi = pinnedList.length > 1 && net.isIP(cleanHost) === 0;
   const reqOpts = {
     protocol: parsed.protocol,
     hostname: cleanHost,
-    port: parsed.port ? Number(parsed.port) : isHttps ? 443 : 80,
+    port,
     path: `${parsed.pathname}${parsed.search}`,
     method,
     headers,
     agent: false,
-    lookup: pinnedLookup,
+    autoSelectFamily: multi,
+    ...(multi ? { autoSelectFamilyAttemptTimeout: 250 } : {}),
+    lookup: createPinnedLookup(pinnedList),
     ...(isHttps && net.isIP(cleanHost) === 0 ? { servername: cleanHost } : {}),
   };
 
@@ -430,7 +548,7 @@ export async function pinnedOutboundRequest(urlStr, init = {}, guardOpts = {}) {
       }
     };
 
-    const req = transport.request(reqOpts, (res) => {
+    const req = reqFn(reqOpts, (res) => {
       activeRes = res;
       const status = Number(res.statusCode || 0);
       if (status >= 300 && status < 400 && redirectMode !== 'manual') {

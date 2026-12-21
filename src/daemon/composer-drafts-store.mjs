@@ -52,8 +52,14 @@ function safeEntries(obj) {
   return out;
 }
 function parseDraftsJson(raw) {
-  try { return safeEntries(JSON.parse(String(raw || '').replace(/^\uFEFF/, ''))?.entries); }
-  catch { return emptyRecord(); }
+  let data;
+  try { data = JSON.parse(raw.replace(/^\uFEFF/, '')); }
+  catch { throw new Error('Invalid drafts JSON'); }
+  const entries = data?.entries;
+  if (data?.version !== DRAFTS_SCHEMA_VERSION || !entries || typeof entries !== 'object' || Array.isArray(entries)) {
+    throw new Error('Invalid drafts store format');
+  }
+  return safeEntries(entries);
 }
 function applyDelta(target, delta) {
   for (const [k, d] of delta) {
@@ -227,9 +233,8 @@ export class ComposerDraftsStore {
   async _readDiskEntriesAsync() {
     const st = await assertSafeFileAsync(this.filePath, true);
     if (!st) return { entries: emptyRecord(), mtimeMs: -1, size: -1 };
-    if (st.size > DRAFTS_MAX_FILE_BYTES) return { entries: emptyRecord(), mtimeMs: st.mtimeMs, size: st.size };
-    let entries = emptyRecord();
-    try { entries = parseDraftsJson(await fs.promises.readFile(this.filePath, 'utf8')); } catch {}
+    if (st.size > DRAFTS_MAX_FILE_BYTES) throw new Error('Drafts file too large');
+    const entries = parseDraftsJson(await fs.promises.readFile(this.filePath, 'utf8'));
     return { entries, mtimeMs: st.mtimeMs, size: st.size };
   }
   async _syncFromDiskAsync() {
@@ -242,7 +247,7 @@ export class ComposerDraftsStore {
       return changed;
     }
     if (this._loaded && st.mtimeMs === this._diskMtimeMs && st.size === this._diskSize) return false;
-    const disk = st.size > DRAFTS_MAX_FILE_BYTES ? { entries: emptyRecord(), mtimeMs: st.mtimeMs, size: st.size } : await this._readDiskEntriesAsync();
+    const disk = await this._readDiskEntriesAsync();
     if (this._disposed || this._writeEpoch !== startEpoch || this._dirty) return false;
     this.entries = disk.entries; this._diskMtimeMs = disk.mtimeMs; this._diskSize = disk.size; this._loaded = true;
     return true;
@@ -270,9 +275,8 @@ export class ComposerDraftsStore {
 
   _readDisk() {
     const st = assertSafeFileSync(this.filePath, false);
-    if (!st || st.size > DRAFTS_MAX_FILE_BYTES) return { version: DRAFTS_SCHEMA_VERSION, entries: emptyRecord() };
-    try { return { version: DRAFTS_SCHEMA_VERSION, entries: parseDraftsJson(fs.readFileSync(this.filePath, 'utf8')) }; }
-    catch { return { version: DRAFTS_SCHEMA_VERSION, entries: emptyRecord() }; }
+    if (st?.size > DRAFTS_MAX_FILE_BYTES) throw new Error('Drafts file too large');
+    return { version: DRAFTS_SCHEMA_VERSION, entries: st ? parseDraftsJson(fs.readFileSync(this.filePath, 'utf8')) : emptyRecord() };
   }
   _enforceLimits(entries, keepKey) {
     const ordered = sortAndTrimEntries(entries, keepKey);
@@ -444,7 +448,7 @@ export class ComposerDraftsStore {
 
   async _deleteLoadedAsync(sk, rev, clientId, opEpoch, withCount) {
     let existed = hasOwn(this.entries, sk);
-    if (!existed && this._dirty) { try { existed = hasOwn((await this._readDiskEntriesAsync()).entries, sk); } catch { existed = false; } }
+    if (!existed && this._dirty) existed = hasOwn((await this._readDiskEntriesAsync()).entries, sk);
     if (this._disposed || this._writeEpoch !== opEpoch) return this._aborted(withCount ? null : { deleted: false });
     this._applyAsyncDelta(sk, existed ? { op: 'delete', text: '', updatedAt: 0 } : null, rev, clientId);
     return withCount ? { ok: true, scopeKey: sk, deleted: true, count: Object.keys(this.entries).length } : { ok: true, scopeKey: sk, deleted: existed };
@@ -519,8 +523,8 @@ export class ComposerDraftsStore {
   }
 
   clear() {
+    assertSafeFileSync(this.filePath);
     this._resetState('store_cleared');
-    this._readDisk();
     const committed = this._commit(emptyRecord(), '');
     return { ok: true, count: Object.keys(committed.entries).length };
   }

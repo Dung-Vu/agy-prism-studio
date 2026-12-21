@@ -10,7 +10,6 @@ const {
   BUNDLE_CACHE_SHARD_DIRNAME,
   BUNDLE_CACHE_MAX_ENTRIES,
   CHANNEL_CACHE_NAMES,
-  CHANNEL_SUB_SLOTS,
   SHA256_HEX_RE,
   resolveBundleCachePathOption,
   isShardedCachePath,
@@ -108,6 +107,15 @@ function createBundleCache({
     if (opts && opts.sharded !== undefined) bucket.opts = opts;
   }
 
+  // A batch can succeed for just one shard. Only acknowledge the record that
+  // reached disk, and only if it still matches the current in-memory build.
+  function markChannelWritten(resolved, name, record, mode) {
+    const mem = _channelMemCaches.get(name);
+    if (mem?.cacheMode === mode && mem.sourceHash === record.sourceHash) {
+      mem.cachedPaths.add(resolved);
+    }
+  }
+
   function persistChannelsOnlySync(cachePath, channelUpdates, opts = null) {
     if (!cachePath || !channelUpdates || typeof channelUpdates !== 'object') return false;
     const resolved = path.resolve(cachePath);
@@ -120,6 +128,7 @@ function createBundleCache({
       for (const name of keys) {
         if (io.writeChannelShardAtomicSync(resolved, name, validUpdates[name], opts)) {
           stats.diskWrites += 1;
+          markChannelWritten(resolved, name, validUpdates[name], 'sharded');
           anyOk = true;
         } else {
           stats.diskWriteFailures += 1;
@@ -160,6 +169,7 @@ function createBundleCache({
           };
     if (io.writeBundleCacheAtomicSync(resolved, payload, opts)) {
       stats.diskWrites += 1;
+      for (const name of keys) markChannelWritten(resolved, name, validUpdates[name], 'single');
       return true;
     }
     stats.diskWriteFailures += 1;
@@ -363,10 +373,9 @@ function createBundleCache({
         ...extractValidChannelsMap(pendingForPath),
         ...extractValidChannelsMap(extraChannels),
       };
-      if (Object.keys(shardChannels).length > 0) {
+      const channelWritten = Object.keys(shardChannels).length > 0 &&
         persistChannelsOnlySync(resolved, shardChannels, opts);
-      }
-      return ch1Ok;
+      return ch1Ok || channelWritten;
     }
 
     const mergedChannels = {
@@ -388,23 +397,13 @@ function createBundleCache({
     };
     if (io.writeBundleCacheAtomicSync(resolved, payload, opts)) {
       stats.diskWrites += 1;
+      for (const [name, record] of Object.entries(mergedChannels)) {
+        markChannelWritten(resolved, name, record, 'single');
+      }
       return true;
     }
     stats.diskWriteFailures += 1;
     return false;
-  }
-
-  function markChannelCachedOnPath(cachePath, chMap) {
-    if (!cachePath || !chMap || typeof chMap !== 'object') return;
-    const resolved = path.resolve(cachePath);
-    const allNames = [...CHANNEL_CACHE_NAMES, ...Object.keys(CHANNEL_SUB_SLOTS)];
-    for (const name of allNames) {
-      const rec = chMap[name];
-      const mem = _channelMemCaches.get(name);
-      if (rec && mem && mem.sourceHash && mem.sourceHash === rec.sourceHash && mem.cachedPaths) {
-        mem.cachedPaths.add(resolved);
-      }
-    }
   }
 
   function flushPendingBundleCache() {
@@ -440,7 +439,6 @@ function createBundleCache({
           pending.opts || matchedBucket?.opts || null
         )
       ) {
-        markChannelCachedOnPath(resolved, matchedChannels);
         anyWritten = true;
       }
     }
@@ -448,7 +446,6 @@ function createBundleCache({
     for (const [chPath, bucket] of pendingChannelsSnapshot.entries()) {
       const chMap = bucket?.records || null;
       if (chMap && persistChannelsOnlySync(chPath, chMap, bucket?.opts || null)) {
-        markChannelCachedOnPath(chPath, chMap);
         anyWritten = true;
       }
     }

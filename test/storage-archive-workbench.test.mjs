@@ -2423,6 +2423,16 @@ test('Issue #381: macOS memory_pressure + kernel pressure level + vm_stat purgea
     assert.equal(mildRes.shown, false);
     assert.equal(mildRes.reason, 'nothing-archivable');
 
+    // Issue #480: macOS kernel vm_pressure_level=2 with ample free RAM (>= 2560 MB) and healthy host metrics suppresses noise banner
+    const ampleOsWarnRes = await daemon._checkStorageGuardAndNotify({
+      convDir, archiveDir, brainMb: 236, brainCount: 12, osFreeMb: 6100, osTotalMb: 16384, osPressureLevel: 2,
+      agyFamilyMb: 1200, lsMemoryMb: 280, gomemlimitCurrent: '2GiB',
+      summaries: new Map([[mainId, { title: 'Main', status: 'IDLE', lastModifiedMs: Date.now() - 10000 }]]),
+      checkIdle: async () => ({ idle: true }),
+    });
+    assert.equal(ampleOsWarnRes.shown, false);
+    assert.equal(ampleOsWarnRes.reason, 'nothing-archivable');
+
     const warnRes = await daemon._checkStorageGuardAndNotify({
       convDir, archiveDir, brainMb: 349, brainCount: 12, osFreeMb: 2000, osTotalMb: 16384, osPressureLevel: 2,
       agyFamilyMb: 1200, lsMemoryMb: 100, gomemlimitCurrent: '',
@@ -2602,4 +2612,123 @@ test('PR #352 + PR #454 + 949004f: Windows targeted /FI /V exit gate, rescue rel
   assert.equal(memExecCalls, 1);
   assert.equal(combinedMem.ls.totalMb, 100);
   assert.equal(combinedMem.agyFamily.totalMb, 300);
+});
+
+test('Issue #453 + cca0b847: fast loop probe rejects malformed CSV without caching, and EXDEV live pre-commit check rolls back mid-triplet in archive and restore', async () => {
+  const gate = await import('../sidecars/daemon/archive-process-gate.mjs');
+  // 1) #453: malformed or blocked probe must never grant a cached clear interval
+  const state = { lastCheckedAt: 0 };
+  for (const output of ['', 'truncated', '"unexpected","0"', '"language_server.exe","42"']) {
+    const result = gate.evaluateWindowsFastLoopGuardSync({
+      probeLockfileFn: () => ({ released: true }),
+      lsCheckState: state,
+      lsCheckIntervalMs: 500,
+      nowFn: () => 1234,
+      exec: () => output,
+    });
+    assert.equal(result.running, true);
+    assert.equal(state.lastCheckedAt, 0);
+  }
+
+  // 2) cca0b847: EXDEV live pre-commit check aborts mid-triplet even when throttled loop probe is within 250ms, rolling back atomically
+  const tmpDir = makeTempDir('prism-archive-exdev-');
+  const convDir = path.join(tmpDir, 'conversations');
+  const archiveDir = path.join(tmpDir, 'archive');
+  fs.mkdirSync(convDir, { recursive: true });
+  fs.mkdirSync(archiveDir, { recursive: true });
+
+  const id1 = '11111111-2222-3333-4444-555555550101';
+  const id2 = '11111111-2222-3333-4444-555555550102';
+  const mainId = '11111111-2222-3333-4444-555555550199';
+  const now = Date.now();
+  const oldMs = now - 10 * 3600 * 1000;
+  for (const fn of [`${id1}.db`, `${id1}.db-wal`, `${id1}.db-shm`, `${id2}.db`, `${mainId}.db`]) {
+    const p = path.join(convDir, fn);
+    fs.writeFileSync(p, `payload-${fn}`, 'utf8');
+    fs.utimesSync(p, new Date(oldMs), new Date(oldMs));
+  }
+  const summaries = {
+    [id1]: { status: 'CASCADE_RUN_STATUS_IDLE', lastModifiedTime: new Date(oldMs).toISOString(), trajectoryMetadata: { parentConversationId: mainId } },
+    [id2]: { status: 'CASCADE_RUN_STATUS_IDLE', lastModifiedTime: new Date(oldMs).toISOString(), trajectoryMetadata: { parentConversationId: mainId } },
+    [mainId]: { status: 'CASCADE_RUN_STATUS_IDLE', lastModifiedTime: new Date(oldMs).toISOString() },
+  };
+
+  let hostRestarted = false;
+  let liveProbeCalls = 0;
+  const throttledProbe = () => {
+    liveProbeCalls += 1;
+    return hostRestarted;
+  };
+  throttledProbe.__allowLoopThrottle = true;
+
+  const origRename = fs.renameSync;
+  let renameCount = 0;
+  try {
+    fs.renameSync = (src, dst) => {
+      if (String(src).endsWith(`${id1}.db-wal`) && String(dst).includes(archiveDir)) {
+        renameCount += 1;
+        hostRestarted = true;
+        throw Object.assign(new Error('EXDEV: cross-device link not permitted'), { code: 'EXDEV' });
+      }
+      return origRename(src, dst);
+    };
+    const res = arch.archiveConversations({
+      convDir,
+      archiveDir,
+      includeBrain: false,
+      summaries,
+      mode: 'subagents',
+      subagentMaxAgeHours: 1,
+      checkRunning: throttledProbe,
+    });
+    assert.equal(res.ok, false);
+    assert.equal(res.code, 'LANGUAGE_SERVER_RUNNING');
+    assert.equal(renameCount, 1);
+    assert.ok(liveProbeCalls >= 3, 'Live uncached pre-commit probe must fire during EXDEV commit');
+    assert.equal(res.partialSplits.length, 0, 'Already-moved triplet file must roll back cleanly');
+    assert.equal(fs.existsSync(path.join(convDir, `${id1}.db`)), true, 'id1.db must be rolled back to convDir');
+    assert.equal(fs.existsSync(path.join(convDir, `${id1}.db-wal`)), true, 'id1.db-wal must remain intact in convDir');
+    assert.equal(fs.existsSync(path.join(convDir, `${id2}.db`)), true, 'Subsequent item id2 must not be touched after abort');
+
+    // 3) Archive cleanly, then verify restoreArchiveBatch also triggers EXDEV live pre-commit abort + rollback
+    fs.renameSync = origRename;
+    hostRestarted = false;
+    const cleanArch = arch.archiveConversations({
+      convDir,
+      archiveDir,
+      includeBrain: false,
+      summaries,
+      mode: 'subagents',
+      subagentMaxAgeHours: 1,
+      checkRunning: () => false,
+    });
+    assert.equal(cleanArch.ok, true);
+    assert.equal(cleanArch.movedCount, 2);
+
+    let restoreRestarted = false;
+    const restoreProbe = () => restoreRestarted;
+    restoreProbe.__allowLoopThrottle = true;
+    fs.renameSync = (src, dst) => {
+      if (String(src).endsWith(`${id1}.db-wal`) && String(dst).includes(convDir)) {
+        restoreRestarted = true;
+        throw Object.assign(new Error('EXDEV: cross-device link not permitted'), { code: 'EXDEV' });
+      }
+      return origRename(src, dst);
+    };
+    const restRes = arch.restoreArchiveBatch({
+      convDir,
+      archiveDir,
+      includeBrain: false,
+      batchName: cleanArch.batchName,
+      checkRunning: restoreProbe,
+    });
+    assert.equal(restRes.ok, false);
+    assert.equal(restRes.partialSplits.length, 0);
+    assert.equal(fs.existsSync(path.join(convDir, `${id1}.db`)), false, 'id1.db must be rolled back to archive batch');
+    assert.equal(fs.existsSync(path.join(cleanArch.batchDir, `${id1}.db`)), true);
+    assert.equal(fs.existsSync(path.join(cleanArch.batchDir, `${id1}.db-wal`)), true);
+  } finally {
+    fs.renameSync = origRename;
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
 });

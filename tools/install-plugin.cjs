@@ -1496,7 +1496,7 @@ async function installPlugin(opts = {}) {
 
   if (startDaemon) {
     const daemonScript = path.join(targetDir, "sidecars", "daemon", "main.mjs");
-    const daemonArgs = [daemonScript, "--root", targetDir, "--repo", sourceDir];
+    const daemonArgs = ["--max-old-space-size=768", daemonScript, "--root", targetDir, "--repo", sourceDir];
     if (cdpPort) daemonArgs.push("--port", String(cdpPort));
 
     const spawnRes = spawnBreakawayNodeProcess(daemonArgs, {

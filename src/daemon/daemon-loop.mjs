@@ -241,7 +241,12 @@ export class DaemonLoop {
       if (!this.running) return;
       try {
         await this._tick();
-      } catch {}
+      } catch (err) {
+        this._tickErrors = (this._tickErrors || 0) + 1;
+        if (this._tickErrors === 1 || this._tickErrors % 20 === 0) {
+          this.log(`[!] tick failed (#${this._tickErrors}): ${this.redact(err?.message || err)}`);
+        }
+      }
       if (this.running) this._scheduleNextPollTimer();
     }, delayMs);
   }

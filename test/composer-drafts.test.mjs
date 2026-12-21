@@ -105,16 +105,8 @@ function createFakeEnv({ pathname = '/c/abc', search = '', hash = '', excludedSe
   };
   return {
     win, doc, root, editor, actions, call,
-    takeLoad(scopeKey) {
-      const idx = loads.findIndex((l) => l.scopeKey === scopeKey && !l.taken);
-      if (idx < 0) return null;
-      loads[idx].taken = true;
-      return loads[idx];
-    },
-    typeInto(text) {
-      editor.value = text;
-      editor.dispatchEvent(fakeEvent('input', { target: editor }));
-    },
+    takeLoad(sk) { const i = loads.findIndex((l) => l.scopeKey === sk && !l.taken); if (i < 0) return null; loads[i].taken = true; return loads[i]; },
+    typeInto(text) { editor.value = text; editor.dispatchEvent(fakeEvent('input', { target: editor })); },
   };
 }
 
@@ -128,19 +120,14 @@ test('1. Builder: off-state 0 B, on-state <= 32 KiB, targetHash parity, VM mount
   assert.equal(ch25Builder.shouldEnableComposerDrafts({ composerDrafts: 'off' }), false);
   assert.equal(ch25Builder.shouldEnableComposerDrafts({}), false);
   assert.equal(ch25Builder.buildComposerDraftsChannelExpression({ composerDrafts: 'off' }), '');
-
   assert.equal(ch25Builder.shouldEnableComposerDrafts({ composerDrafts: 'on' }), true);
   assert.equal(ch25Builder.shouldEnableComposerDrafts({ composerDrafts: true }), true);
   const expr = ch25Builder.buildComposerDraftsChannelExpression({ composerDrafts: 'on', language: 'vi' }, { noCache: true });
   const bytes = Buffer.byteLength(expr, 'utf8');
-  assert.ok(bytes > 0 && bytes <= 32768, `Ch25 compiled expression must be <= 32 KiB (got ${bytes} B)`);
-  assert.ok(expr.includes('__agPrismComposerDrafts'));
-  assert.ok(expr.includes('__agPrismComposerDraftsDom'));
-  assert.ok(expr.includes('retryPendingLoad'));
-
+  assert.ok(bytes > 0 && bytes <= 32768, `Ch25 bundle ${bytes} B > 32 KiB`);
+  for (const sym of ['__agPrismComposerDrafts', '__agPrismComposerDraftsDom', 'retryPendingLoad']) assert.ok(expr.includes(sym));
   const extractedHash = extractTargetCodeHash(expr);
   assert.ok(extractedHash && extractedHash.length > 0);
-
   // VM dual-file mount, reuse & full 6-global teardown
   const env = createFakeEnv({ pathname: '/c/vm-check' });
   env.doc.documentElement = { isConnected: true, hasAttribute: (k) => k === 'data-ag-prism-host', getAttribute: () => '1' };
@@ -150,30 +137,18 @@ test('1. Builder: off-state 0 B, on-state <= 32 KiB, targetHash parity, VM mount
     Object, String, Number, Boolean, Array, Date, Math, JSON,
     __agPrism: { getState: () => ({ cfg: { composerDrafts: 'on', language: 'vi' } }) },
   });
-  const ctx = vm.createContext(env.win);
-  const mountRes = vm.runInContext(expr, ctx);
-  assert.equal(mountRes.ok, true);
-  assert.equal(mountRes.status, 'mounted');
-  assert.equal(mountRes.codeHash, extractedHash, 'extractTargetCodeHash must match mounted.__prismCodeHash');
+  const ctx = vm.createContext(env.win), mountRes = vm.runInContext(expr, ctx);
+  assert.equal(mountRes.ok, true); assert.equal(mountRes.status, 'mounted');
+  assert.equal(mountRes.codeHash, extractedHash);
   assert.equal(ctx.__agPrismComposerDrafts.__prismCodeHash, extractedHash);
   assert.equal(typeof ctx.__agPrismComposerDraftsDom?.resolveDraftScopeKey, 'function');
-
-  // Re-running same expression hits reuse branch and invokes retryPendingLoad
-  let retryHits = 0;
-  const origRetry = ctx.__agPrismComposerDrafts.retryPendingLoad;
+  let retryHits = 0; const origRetry = ctx.__agPrismComposerDrafts.retryPendingLoad;
   ctx.__agPrismComposerDrafts.retryPendingLoad = () => { retryHits += 1; return origRetry(); };
   const reuseRes = vm.runInContext(expr, ctx);
-  assert.equal(reuseRes.ok, true);
-  assert.equal(reuseRes.reused, true);
-  assert.equal(retryHits, 1, 'reuse branch must invoke retryPendingLoad');
-
+  assert.equal(reuseRes.ok, true); assert.equal(reuseRes.reused, true); assert.equal(retryHits, 1);
   const removeRes = vm.runInContext(ch25Builder.COMPOSER_DRAFTS_REMOVE_EXPRESSION, ctx);
-  assert.equal(removeRes.ok, true);
-  assert.equal(removeRes.status, 'off');
-  for (const key of [
-    '__agPrismComposerDrafts', '__agPrismComposerDraftsFactory', '__agPrismComposerDraftsDom',
-    '__agPrismComposerDraftsBridge', '__agPrismComposerDraftsResolve', '__agPrismComposerDraftsPending',
-  ]) {
+  assert.equal(removeRes.ok, true); assert.equal(removeRes.status, 'off');
+  for (const key of ['__agPrismComposerDrafts', '__agPrismComposerDraftsFactory', '__agPrismComposerDraftsDom', '__agPrismComposerDraftsBridge', '__agPrismComposerDraftsResolve', '__agPrismComposerDraftsPending']) {
     assert.equal(ctx[key], undefined, `teardown must delete global ${key}`);
   }
 
@@ -230,55 +205,42 @@ test('2. Store: atomic 0o600 write, prototype-pollution guard, limits, oversize 
   assert.equal(Object.prototype.hasOwnProperty.call(trimmed, 'c:0'), false);
   assert.ok(Object.prototype.hasOwnProperty.call(trimmed, 'c:89'));
 
-  // 1 MiB byte cap & oversize recovery
-  const fileBytes = path.join(dir, 'bytes.json');
-  const sBytes = new ComposerDraftsStore({ filePath: fileBytes });
+  // 1 MiB byte cap & oversize recovery (explicit clear required)
+  const fileBytes = path.join(dir, 'bytes.json'), sBytes = new ComposerDraftsStore({ filePath: fileBytes });
   for (let i = 0; i < 40; i++) sBytes.upsert(`c:${i}`, 'y'.repeat(DRAFTS_MAX_CHARS), 2000 + i);
   assert.ok(fs.statSync(fileBytes).size <= DRAFTS_MAX_FILE_BYTES);
-
   const fileOver = path.join(dir, 'oversize.json');
   fs.writeFileSync(fileOver, 'x'.repeat(DRAFTS_MAX_FILE_BYTES + 2048), 'utf8');
   const sOver = new ComposerDraftsStore({ filePath: fileOver });
+  assert.throws(() => sOver.upsert('c:rec', 'fresh', 500), /too large/);
+  assert.equal(fs.statSync(fileOver).size, DRAFTS_MAX_FILE_BYTES + 2048);
+  sOver.clear();
   assert.equal(sOver.upsert('c:rec', 'fresh', 500).ok, true);
   assert.equal(sOver.load('c:rec').text, 'fresh');
 
   // Multi-window merge & scope-level delta preservation
-  const fileMulti = path.join(dir, 'multi.json');
-  const seed = new ComposerDraftsStore({ filePath: fileMulti });
-  seed.upsert('c:init', 'seed-init', 100);
-  seed.upsert('c:pre-del', 'ext-del', 101);
-  seed.upsert('c:del-a', 'del-by-a', 102);
-  const storeA = new ComposerDraftsStore({ filePath: fileMulti, debounceMs: 200 });
-  const storeB = new ComposerDraftsStore({ filePath: fileMulti, debounceMs: 10 });
+  const fileMulti = path.join(dir, 'multi.json'), seed = new ComposerDraftsStore({ filePath: fileMulti });
+  seed.upsert('c:init', 'seed-init', 100); seed.upsert('c:pre-del', 'ext-del', 101); seed.upsert('c:del-a', 'del-by-a', 102);
+  const storeA = new ComposerDraftsStore({ filePath: fileMulti, debounceMs: 200 }), storeB = new ComposerDraftsStore({ filePath: fileMulti, debounceMs: 10 });
   t.after(() => { storeA.dispose({ flush: false }); storeB.dispose({ flush: false }); });
   assert.equal((await storeA.loadAsync('c:init')).text, 'seed-init');
-  await storeA.upsertAsync('c:dirty-a', 'from-a', 200, 1, 'cliA');
-  await storeA.deleteAsync('c:del-a', 2, 'cliA');
-  storeB.upsert('c:ext-keep', 'from-b', 300);
-  storeB.delete('c:pre-del');
+  await storeA.upsertAsync('c:dirty-a', 'from-a', 200, 1, 'cliA'); await storeA.deleteAsync('c:del-a', 2, 'cliA');
+  storeB.upsert('c:ext-keep', 'from-b', 300); storeB.delete('c:pre-del');
   await storeA.flush();
   const after = new ComposerDraftsStore({ filePath: fileMulti });
-  assert.equal(after.load('c:ext-keep').text, 'from-b');
-  assert.equal(after.load('c:pre-del').found, false);
-  assert.equal(after.load('c:dirty-a').text, 'from-a');
-  assert.equal(after.load('c:del-a').found, false);
+  assert.equal(after.load('c:ext-keep').text, 'from-b'); assert.equal(after.load('c:pre-del').found, false);
+  assert.equal(after.load('c:dirty-a').text, 'from-a'); assert.equal(after.load('c:del-a').found, false);
 
   // Symlink rejection (sync & async)
   if (await canSymlink(dir)) {
-    const target = path.join(dir, 'sym-real.json');
+    const target = path.join(dir, 'sym-real.json'), link = path.join(dir, 'sym-drafts.json');
     fs.writeFileSync(target, '{"version":1,"entries":{}}', 'utf8');
-    const link = path.join(dir, 'sym-drafts.json');
     fs.symlinkSync(target, link, 'file');
-    const symSync = new ComposerDraftsStore({ filePath: link });
-    assert.throws(() => symSync.load('c:1'), /symbolic link|non-regular/i);
-    assert.throws(() => symSync.upsert('c:1', 'x'), /symbolic link|non-regular/i);
-    assert.throws(() => symSync.purgeDraftsSync(), /symbolic link|non-regular/i);
+    const symSync = new ComposerDraftsStore({ filePath: link }), symRe = /symbolic link|non-regular/i;
+    for (const fn of [() => symSync.load('c:1'), () => symSync.upsert('c:1', 'x'), () => symSync.purgeDraftsSync()]) assert.throws(fn, symRe);
     const symAsync = new ComposerDraftsStore({ filePath: link, debounceMs: 10 });
     t.after(() => symAsync.dispose({ flush: false }));
-    await assert.rejects(() => symAsync.loadAsync('c:1'), /symbolic link|non-regular/i);
-    await assert.rejects(() => symAsync.upsertAsync('c:1', 'x'), /symbolic link|non-regular/i);
-    await assert.rejects(() => symAsync.deleteAsync('c:1'), /symbolic link|non-regular/i);
-    await assert.rejects(() => symAsync.clearAsync(), /symbolic link|non-regular/i);
+    for (const fn of [() => symAsync.loadAsync('c:1'), () => symAsync.upsertAsync('c:1', 'x'), () => symAsync.deleteAsync('c:1'), () => symAsync.clearAsync()]) await assert.rejects(fn, symRe);
     assert.equal(fs.existsSync(target), true);
   }
 });
@@ -348,35 +310,26 @@ test('3. Store async: coalescing, cache hit, clientId+rev isolation, clearAsync/
   const sDrain = new ComposerDraftsStore({ filePath: file2, debounceMs: 400 });
   t.after(() => sDrain.dispose({ flush: false }));
   let clrEntered, clrRelease;
-  const enteredP = new Promise((r) => { clrEntered = r; });
-  const origDrainCommit = sDrain._commitAsync.bind(sDrain);
-  sDrain._commitAsync = async (...args) => { clrEntered(); await new Promise((r) => { clrRelease = r; }); return origDrainCommit(...args); };
-  const cp = sDrain.clearAsync();
-  await enteredP;
-  const sp = sDrain.shutdown();
-  await flushMicrotasks();
+  const enteredP = new Promise((r) => { clrEntered = r; }), origDrainCommit = sDrain._commitAsync.bind(sDrain);
+  sDrain._commitAsync = async (...a) => { clrEntered(); await new Promise((r) => { clrRelease = r; }); return origDrainCommit(...a); };
+  const cp = sDrain.clearAsync(); await enteredP;
+  const sp = sDrain.shutdown(); await flushMicrotasks();
   assert.equal(sDrain._disposed, false, 'shutdown must wait for active clearAsync');
   clrRelease();
   const [cr, sr] = await Promise.all([cp, sp]);
   assert.deepEqual(cr, { ok: true, count: 0 });
-  assert.equal(sr.ok, true);
-  assert.equal(sDrain._disposed, true);
-  assert.equal(sDrain._flushTimer, null);
+  assert.equal(sr.ok, true); assert.equal(sDrain._disposed, true); assert.equal(sDrain._flushTimer, null);
   assert.equal(new ComposerDraftsStore({ filePath: file2 }).load('c:old').found, false);
 
   // disableAndPurgeAsync waits for in-flight commit then unlinks cleanly
-  const file3 = path.join(dir, 'purge.json');
-  const sPurge = new ComposerDraftsStore({ filePath: file3, debounceMs: 10 });
+  const file3 = path.join(dir, 'purge.json'), sPurge = new ComposerDraftsStore({ filePath: file3, debounceMs: 10 });
   let pStart, pRel;
-  const pGate = new Promise((r) => { pStart = r; });
-  const origPCommit = sPurge._commitAsync.bind(sPurge);
-  sPurge._commitAsync = async (...args) => { pStart(); await new Promise((r) => { pRel = r; }); return origPCommit(...args); };
+  const pGate = new Promise((r) => { pStart = r; }), origPCommit = sPurge._commitAsync.bind(sPurge);
+  sPurge._commitAsync = async (...a) => { pStart(); await new Promise((r) => { pRel = r; }); return origPCommit(...a); };
   await sPurge.upsertAsync('c:p', 'in-flight', 1, 1, 'cliP');
-  const pf = sPurge.flush();
-  await pGate;
+  const pf = sPurge.flush(); await pGate;
   const pp = sPurge.disableAndPurgeAsync({ dispose: true });
-  pRel();
-  await Promise.all([pf.catch(() => {}), pp]);
+  pRel(); await Promise.all([pf.catch(() => {}), pp]);
   assert.equal(fs.existsSync(file3), false);
   assert.equal((await sPurge.upsertAsync('c:after', 'denied')).ok, false);
 
@@ -491,19 +444,13 @@ test('5. Client: debounce, 0ms clear, echo suppression, submitIntent home->c gua
   assert.equal(env.editor.value, 'loaded draft');
 
   // Post-load echo within 40ms suppressed; zero-width clear deletes immediately at 0ms
-  now += 15;
-  env.editor.dispatchEvent(fakeEvent('input', { target: env.editor }));
-  await wait(270);
+  now += 15; env.editor.dispatchEvent(fakeEvent('input', { target: env.editor })); await wait(270);
   assert.equal(env.actions.filter((a) => a.action === 'drafts-upsert').length, 0);
   env.typeInto('\u200B\uFEFF  ');
   assert.equal(env.actions.filter((a) => a.action === 'drafts-delete' && a.payload.scopeKey === 'c:main').length, 1);
-
   // Untouched empty box blur/pagehide never emits drafts-delete
-  env.win.location.pathname = '/c/untouched';
-  rt.refreshTarget();
-  await flushMicrotasks();
-  env.editor.dispatchEvent(fakeEvent('blur', { target: env.editor }));
-  env.win.dispatchEvent('pagehide');
+  env.win.location.pathname = '/c/untouched'; rt.refreshTarget(); await flushMicrotasks();
+  env.editor.dispatchEvent(fakeEvent('blur', { target: env.editor })); env.win.dispatchEvent('pagehide');
   assert.equal(env.actions.filter((a) => a.action === 'drafts-delete' && a.payload.scopeKey === 'c:untouched').length, 0);
 
   // submitIntent: confirmed home->c deletes home; rejected home Enter flushes instead of deleting
@@ -517,32 +464,22 @@ test('5. Client: debounce, 0ms clear, echo suppression, submitIntent home->c gua
 
   capEnv.typeInto('launch prompt');
   for (const fn of docKeyCap) fn(fakeEvent('keydown', { key: 'Enter', target: capEnv.editor }));
-  capEnv.editor.value = '';
-  capEnv.win.location.pathname = '/c/new-conv';
-  capEnv.win.location.search = '';
-  rt2.refreshTarget();
-  await flushMicrotasks();
+  capEnv.editor.value = ''; capEnv.win.location.pathname = '/c/new-conv'; capEnv.win.location.search = '';
+  rt2.refreshTarget(); await flushMicrotasks();
   assert.equal(capEnv.actions.filter((a) => a.action === 'drafts-upsert' && a.payload.scopeKey === 'home:ws-home').length, 0);
   assert.equal(capEnv.actions.filter((a) => a.action === 'drafts-delete' && a.payload.scopeKey === 'home:ws-home').length, 1);
 
   // Rejected home send (editor stays non-empty) preserves home draft via flush on switch
-  capEnv.win.location.pathname = '/home';
-  capEnv.win.location.search = '?project=ws-keep';
-  rt2.refreshTarget();
-  await flushMicrotasks();
-  capEnv.takeLoad('home:ws-keep')?.resolve({ ok: true, text: '', found: false });
-  await flushMicrotasks();
+  capEnv.win.location.pathname = '/home'; capEnv.win.location.search = '?project=ws-keep';
+  rt2.refreshTarget(); await flushMicrotasks();
+  capEnv.takeLoad('home:ws-keep')?.resolve({ ok: true, text: '', found: false }); await flushMicrotasks();
   capEnv.typeInto('keep on reject');
   for (const fn of docKeyCap) fn(fakeEvent('keydown', { key: 'Enter', target: capEnv.editor }));
-  capEnv.win.location.pathname = '/c/other';
-  capEnv.win.location.search = '';
-  rt2.refreshTarget();
-  await flushMicrotasks();
+  capEnv.win.location.pathname = '/c/other'; capEnv.win.location.search = '';
+  rt2.refreshTarget(); await flushMicrotasks();
   assert.equal(capEnv.actions.some((a) => a.action === 'drafts-upsert' && a.payload.scopeKey === 'home:ws-keep' && a.payload.text === 'keep on reject'), true);
   assert.equal(capEnv.actions.some((a) => a.action === 'drafts-delete' && a.payload.scopeKey === 'home:ws-keep'), false);
-
-  rt.destroy();
-  rt2.destroy();
+  rt.destroy(); rt2.destroy();
 });
 
 test('6. Client race guards: delete-switch safety, serialized scopeQueues, 150ms retry & unified historyHook', async () => {
@@ -675,35 +612,22 @@ test('7. RPC binding sanitization: trust guard, disabled/stopped, safe JSON eval
   const entry = { session: {}, contextFrames: new Map(), sidebarDocument: 1 };
 
   // Safe JSON escaping against </script> breakout
-  const rUp = await handleComposerDraftsBinding(
-    rpc, entry, JSON.stringify({ id: 7, action: 'drafts-upsert', payload: { scopeKey: 'c:1', text: '</script><b>x</b>', rev: 1, clientId: 'cid_A' } }), undefined, helpers
-  );
-  assert.equal(rUp.ok, true);
-  assert.equal(evals.length, 1);
-  assert.ok(evals[0].includes('__agPrismComposerDraftsResolve(7'));
-  assert.equal(evals[0].includes('</script>'), false);
-
+  assert.equal((await handleComposerDraftsBinding(rpc, entry, JSON.stringify({ id: 7, action: 'drafts-upsert', payload: { scopeKey: 'c:1', text: '</script><b>x</b>', rev: 1, clientId: 'cid_A' } }), undefined, helpers)).ok, true);
+  assert.equal(evals.length, 1); assert.ok(evals[0].includes('__agPrismComposerDraftsResolve(7')); assert.equal(evals[0].includes('</script>'), false);
   // % in URL-encoded scopeKey + invalid clientId sanitization
-  const pct = await handleComposerDraftsBinding(
-    rpc, entry, JSON.stringify({ id: 8, action: 'drafts-upsert', payload: { scopeKey: 'home:proj%20alpha', text: 'pct', rev: 2, clientId: 'bad space!' } }), undefined, helpers
-  );
-  assert.equal(pct.ok, true);
-  const pctStale = await handleComposerDraftsBinding(
-    rpc, entry, JSON.stringify({ id: 9, action: 'drafts-upsert', payload: { scopeKey: 'home:proj%20alpha', text: 'old', rev: 1, clientId: 'bad space!' } }), undefined, helpers
-  );
-  assert.equal(pctStale.stale, true);
+  assert.equal((await handleComposerDraftsBinding(rpc, entry, JSON.stringify({ id: 8, action: 'drafts-upsert', payload: { scopeKey: 'home:proj%20alpha', text: 'pct', rev: 2, clientId: 'bad space!' } }), undefined, helpers)).ok, true);
+  assert.equal((await handleComposerDraftsBinding(rpc, entry, JSON.stringify({ id: 9, action: 'drafts-upsert', payload: { scopeKey: 'home:proj%20alpha', text: 'old', rev: 1, clientId: 'bad space!' } }), undefined, helpers)).stale, true);
 
   // Unknown action, oversized payload, disabled, untrusted & stopped guards
   assert.equal((await handleComposerDraftsBinding(rpc, entry, JSON.stringify({ id: 10, action: 'drafts-hack' }), undefined, helpers)).ok, false);
   const evalsBeforeDrop = evals.length;
-  await handleComposerDraftsBinding(rpc, entry, 'x'.repeat(COMPOSER_DRAFTS_MAX_PAYLOAD + 16), undefined, helpers);
-  await handleComposerDraftsBinding(rpc, entry, '{not-json', undefined, helpers);
-  await handleComposerDraftsBinding(rpc, entry, JSON.stringify({ id: 11, action: 'drafts-load', payload: { scopeKey: 'c:1' } }), undefined, { ...helpers, isTrustedHostContext: () => false });
-  await handleComposerDraftsBinding(
-    { ...rpc, channelOrchestrator: { ...rpc.channelOrchestrator, services: { _composerDraftsStopped: true } } },
-    entry, JSON.stringify({ id: 12, action: 'drafts-load', payload: { scopeKey: 'c:1' } }), undefined, helpers
-  );
-  assert.equal(evals.length, evalsBeforeDrop, 'oversized, invalid JSON, untrusted & stopped calls must emit 0 eval replies');
+  for (const [p, r, h] of [
+    ['x'.repeat(COMPOSER_DRAFTS_MAX_PAYLOAD + 16), rpc, helpers],
+    ['{not-json', rpc, helpers],
+    [JSON.stringify({ id: 11, action: 'drafts-load', payload: { scopeKey: 'c:1' } }), rpc, { ...helpers, isTrustedHostContext: () => false }],
+    [JSON.stringify({ id: 12, action: 'drafts-load', payload: { scopeKey: 'c:1' } }), { ...rpc, channelOrchestrator: { ...rpc.channelOrchestrator, services: { _composerDraftsStopped: true } } }, helpers],
+  ]) await handleComposerDraftsBinding(r, entry, p, undefined, h);
+  assert.equal(evals.length, evalsBeforeDrop, 'invalid/untrusted/stopped calls emit 0 replies');
 
   enabled = false;
   assert.deepEqual(
@@ -713,24 +637,42 @@ test('7. RPC binding sanitization: trust guard, disabled/stopped, safe JSON eval
 
   // Disk write failure rejects coalesced RPCs while preserving dirty delta for retry
   enabled = true;
-  const errFile = path.join(dir, 'eio.json');
-  const errStore = new ComposerDraftsStore({ filePath: errFile, debounceMs: 20 });
+  const errFile = path.join(dir, 'eio.json'), errStore = new ComposerDraftsStore({ filePath: errFile, debounceMs: 20 });
   t.after(() => errStore.dispose({ flush: false }));
-  const origCommit = errStore._commitAsync.bind(errStore);
-  let failIo = true;
+  const origCommit = errStore._commitAsync.bind(errStore); let failIo = true;
   errStore._commitAsync = async (...a) => { if (failIo) throw new Error('EIO: token=sk-secret-1234567890'); return origCommit(...a); };
   const errRpc = { ...rpc, channelOrchestrator: { getComposerDraftsStore: () => errStore, isRunning: () => true } };
   const [e1, e2] = await Promise.all([
     handleComposerDraftsBinding(errRpc, entry, JSON.stringify({ id: 21, action: 'drafts-upsert', payload: { scopeKey: 'c:e1', text: 'v1', rev: 1, clientId: 'cA' } }), undefined, helpers),
     handleComposerDraftsBinding(errRpc, entry, JSON.stringify({ id: 22, action: 'drafts-upsert', payload: { scopeKey: 'c:e2', text: 'v2', rev: 1, clientId: 'cA' } }), undefined, helpers),
   ]);
-  assert.equal(e1.ok, false);
-  assert.equal(e2.ok, false);
-  assert.match(String(e1.error), /EIO/);
+  assert.equal(e1.ok, false); assert.equal(e2.ok, false); assert.match(String(e1.error), /EIO/);
   assert.equal(String(e1.error).includes('sk-secret-1234567890'), false, 'RPC error must be secret-sanitized');
   failIo = false;
-  const e3 = await handleComposerDraftsBinding(errRpc, entry, JSON.stringify({ id: 23, action: 'drafts-upsert', payload: { scopeKey: 'c:e3', text: 'v3', rev: 1, clientId: 'cA' } }), undefined, helpers);
-  assert.equal(e3.ok, true);
+  assert.equal((await handleComposerDraftsBinding(errRpc, entry, JSON.stringify({ id: 23, action: 'drafts-upsert', payload: { scopeKey: 'c:e3', text: 'v3', rev: 1, clientId: 'cA' } }), undefined, helpers)).ok, true);
   assert.equal(new ComposerDraftsStore({ filePath: errFile }).load('c:e1').text, 'v1');
   assert.equal(new ComposerDraftsStore({ filePath: errFile }).load('c:e3').text, 'v3');
+});
+
+test('8. #478: fail-closed reads preserve unreadable data and merge pending changes on recovery', async (t) => {
+  const dir = makeTmpDir('agy-draft-read-'), fp = path.join(dir, DRAFTS_STORE_FILENAME);
+  const s = new ComposerDraftsStore({ filePath: fp });
+  t.after(() => { s.dispose({ flush: false }); fs.rmSync(dir, { recursive: true, force: true }); });
+  s.upsert('c:a', 'old');
+  const orig = fs.readFileSync(fp, 'utf8');
+  await s.upsertAsync('c:b', 'new');
+  const rf = fs.promises.readFile;
+  const mock = t.mock.method(fs.promises, 'readFile', async (p, ...a) => (p === fp ? Promise.reject(new Error('EIO')) : rf(p, ...a)));
+  await assert.rejects(s.flush(), /EIO/);
+  mock.mock.restore();
+  assert.equal(fs.readFileSync(fp, 'utf8'), orig);
+  await s.flush();
+  assert.equal(readRaw(fp).entries['c:a'].text, 'old');
+  assert.equal(readRaw(fp).entries['c:b'].text, 'new');
+  for (const bad of ['{', '{}', '{"entries":[]}', '{"version":2,"entries":{}}']) {
+    fs.writeFileSync(fp, bad);
+    assert.throws(() => s.upsert('c:c', 'other'));
+    await assert.rejects(new ComposerDraftsStore({ filePath: fp }).upsertAsync('c:c', 'other'));
+    assert.equal(fs.readFileSync(fp, 'utf8'), bad);
+  }
 });
