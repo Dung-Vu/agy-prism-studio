@@ -56,6 +56,19 @@ const ROOT_DIR = path.resolve(__dirname, '..');
 const cdp = require(path.join(ROOT_DIR, 'cdp.js'));
 const cliInstaller = require(path.join(ROOT_DIR, 'tools', 'install-plugin.cjs'));
 
+function canonPath(p) {
+  const abs = path.resolve(p);
+  try {
+    return fs.realpathSync.native(abs).toLowerCase();
+  } catch {
+    try {
+      return path.join(fs.realpathSync.native(path.dirname(abs)), path.basename(abs)).toLowerCase();
+    } catch {
+      return abs.toLowerCase();
+    }
+  }
+}
+
 function createMockCdpServer(options = {}) {
   const extraTargets = Array.isArray(options.extraTargets) ? options.extraTargets : [];
   const receivedCalls = [];
@@ -527,8 +540,8 @@ test(
       const watcherStatePath = path.join(nativePluginDir, '.watcher-state.json');
       assert.ok(fs.existsSync(watcherStatePath), 'RunInstall must write <pluginDir>/.watcher-state.json');
       const watcherState = JSON.parse(fs.readFileSync(watcherStatePath, 'utf8'));
-      assert.equal(path.resolve(watcherState.pidFile).toLowerCase(), path.resolve(path.join(installDir, '.watch.pid')).toLowerCase());
-      assert.equal(path.resolve(watcherState.installDir).toLowerCase(), path.resolve(installDir).toLowerCase());
+      assert.equal(canonPath(watcherState.pidFile), canonPath(path.join(installDir, '.watch.pid')));
+      assert.equal(canonPath(watcherState.installDir), canonPath(installDir));
       assert.ok(fs.existsSync(path.join(nativePluginDir, 'vendor', 'clawd-mascot', 'tavern-atlas-data.js')));
       assert.ok(fs.existsSync(path.join(nativePluginDir, 'vendor', 'clawd-mascot', 'octopath-stage-webgl.js')));
 
@@ -3061,8 +3074,8 @@ test(
       assert.equal(childEnv.removedPresent, false, 'null extraEnv entry must remove inherited var');
 
       const stateJson = JSON.parse(fs.readFileSync(path.join(pluginDir, '.watcher-state.json'), 'utf8'));
-      assert.equal(path.resolve(stateJson.pidFile).toLowerCase(), path.resolve(pidFile).toLowerCase());
-      assert.equal(path.resolve(stateJson.installDir).toLowerCase(), path.resolve(customInstallDir).toLowerCase());
+      assert.equal(canonPath(stateJson.pidFile), canonPath(pidFile));
+      assert.equal(canonPath(stateJson.installDir), canonPath(customInstallDir));
     } finally {
       if (childPid > 0) {
         try { process.kill(childPid); } catch {}
