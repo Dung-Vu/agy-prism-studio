@@ -162,7 +162,8 @@ function createMockCdpServer(options = {}) {
           expr.includes('__agPrismTelemetry') ||
           expr.includes('__agPrismEffortSlider') ||
           expr.includes('__agPrismHostEnhancer') ||
-          expr.includes('__agPrismContextMenu'))
+          expr.includes('__agPrismContextMenu') ||
+          expr.includes('__agPrismHostPerf'))
       ) {
         result = {
           result: {
@@ -1415,7 +1416,6 @@ test('Windows C# CdpClient ReconcileConfigAliases (#5) & BuildConfigRefreshExpre
           effortSliderModule: false,
           omniModule: false,
           sidebarStudio: true,
-          autoUpdate: true,
         }),
         'utf8'
       );
@@ -1476,7 +1476,6 @@ test('Windows C# CdpClient ReconcileConfigAliases (#5) & BuildConfigRefreshExpre
       assert.equal(parsed.cfg.effortSliderModule, 'off');
       assert.equal(parsed.cfg.omniModule, 'off');
       assert.equal(parsed.cfg.sidebarStudio, 'on');
-      assert.equal(parsed.cfg.autoUpdate, 'on');
 
       // Execute C#-generated BuildConfigRefreshExpression in VM for sidebarStudio on vs off
       assert.doesNotThrow(() => new vm.Script(parsed.exprOff), 'C# BuildConfigRefreshExpression must be valid JS');
@@ -2471,6 +2470,7 @@ test('Phase 4A P0: C# CdpClient fixes bundleUnchanged/destroy() and static runti
           '    allOff["effortSliderModule"] = "off";',
           '    allOff["workbenchEnhancer"] = "off";',
           '    allOff["contextMenu"] = false;',
+          '    allOff["hostPerf"] = "off";',
           '    var loadedOff = RuntimeChannelFallback.LoadEnabledExpressions(dir, allOff);',
           '    var outObj = new Dictionary<string, object>(StringComparer.Ordinal);',
           '    outObj["onCount"] = loadedOn.Count;',
@@ -2480,6 +2480,7 @@ test('Phase 4A P0: C# CdpClient fixes bundleUnchanged/destroy() and static runti
           '    outObj["hasEff"] = loadedOn.ContainsKey("effortSlider");',
           '    outObj["hasWb"] = loadedOn.ContainsKey("workbenchEnhancer");',
           '    outObj["hasCtx"] = loadedOn.ContainsKey("contextMenu");',
+          '    outObj["hasHostPerf"] = loadedOn.ContainsKey("hostPerf");',
           '    var man = new PluginManifest();',
           '    man.Validators = new Dictionary<string, object>(StringComparer.Ordinal);',
           '    man.Validators["chatFontCustom"] = "string";',
@@ -2520,13 +2521,14 @@ test('Phase 4A P0: C# CdpClient fixes bundleUnchanged/destroy() and static runti
         { stdio: 'pipe' }
       );
       const parsed = JSON.parse(execFileSync(probeExe, [baseDir], { encoding: 'utf8' }));
-      assert.equal(parsed.onCount, 5);
+      assert.equal(parsed.onCount, 6);
       assert.equal(parsed.offCount, 0);
       assert.equal(parsed.hasRip, true);
       assert.equal(parsed.hasTel, true);
       assert.equal(parsed.hasEff, true);
       assert.equal(parsed.hasWb, true);
       assert.equal(parsed.hasCtx, true);
+      assert.equal(parsed.hasHostPerf, true);
       assert.equal(parsed.strOk, true);
       assert.equal(parsed.strMax, true);
       assert.equal(parsed.strTooLong, false);

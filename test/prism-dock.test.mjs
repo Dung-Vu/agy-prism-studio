@@ -5,14 +5,16 @@ import os from 'node:os';
 import path from 'node:path';
 import vm from 'node:vm';
 import { createRequire } from 'node:module';
+import { pathToFileURL } from 'node:url';
 
 const require = createRequire(import.meta.url);
 const ROOT = path.resolve(import.meta.dirname, '..');
+const importRel = (...segs) => import(pathToFileURL(path.join(ROOT, ...segs)).href);
 const cdp = require(path.join(ROOT, 'cdp.js'));
-const { extractTargetCodeHash } = await import(path.join(ROOT, 'src', 'daemon', 'channel-coordinator.mjs'));
-const { executePrismDockAction, handlePrismDockBinding } = await import(path.join(ROOT, 'src', 'daemon', 'prism-dock-rpc.mjs'));
-const { RpcDispatcher } = await import(path.join(ROOT, 'src', 'daemon', 'rpc-dispatcher.mjs'));
-const { createAiProfileStore } = await import(path.join(ROOT, 'vendor', 'prompt-suggester', 'ai-profile-store.mjs'));
+const { extractTargetCodeHash } = await importRel('src', 'daemon', 'channel-coordinator.mjs');
+const { executePrismDockAction, handlePrismDockBinding } = await importRel('src', 'daemon', 'prism-dock-rpc.mjs');
+const { RpcDispatcher } = await importRel('src', 'daemon', 'rpc-dispatcher.mjs');
+const { createAiProfileStore } = await importRel('vendor', 'prompt-suggester', 'ai-profile-store.mjs');
 
 const CJK_RE = /[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\uac00-\ud7af]/;
 
@@ -527,7 +529,7 @@ test('RpcDispatcher __agPrismSetting binding resolves __agPrismSettingResolve to
 });
 
 test('Prism Dock AI TTL sync: suggester-prefs-save broadcasts suggester sync across windows and AI tab updates active TTL pill on async hydration', async () => {
-  const { createPromptSuggesterService } = await import(path.join(ROOT, 'vendor', 'prompt-suggester', 'suggester-service.mjs'));
+  const { createPromptSuggesterService } = await importRel('vendor', 'prompt-suggester', 'suggester-service.mjs');
   const tmpDir = makeTmpDir('agy-dock-ttl-');
   try {
     const cfg = { ...cdp.DEFAULT_CONFIG, suggesterModule: 'on' };

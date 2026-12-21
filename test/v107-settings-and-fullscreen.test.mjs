@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
 import { createRequire } from 'node:module';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '..');
@@ -688,7 +688,7 @@ test('CSS hygiene, dual-split :not([data-split-overlaid]), dead brand SVG CSS re
 
 test('Phase 4 settings UX: offline-only (no Auto Update), static UPSTREAM_CREDITS removed, and Mascot Stage loads WebGL2 on demand via Prism Dock RPC', async () => {
   const settingsPanel = require(path.join(ROOT, 'settings-panel.js'));
-  const { executePrismDockAction } = await import(path.join(ROOT, 'src', 'daemon', 'prism-dock-rpc.mjs'));
+  const { executePrismDockAction } = await import(pathToFileURL(path.join(ROOT, 'src', 'daemon', 'prism-dock-rpc.mjs')).href);
 
   // 1) Static UPSTREAM_CREDITS removed from settings-panel.js
   assert.equal(settingsPanel.UPSTREAM_CREDITS, undefined);

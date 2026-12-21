@@ -6,6 +6,7 @@ import path from 'node:path';
 import vm from 'node:vm';
 import { execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
+import { pathToFileURL } from 'node:url';
 
 import * as arch from '../sidecars/daemon/conversation-archive.mjs';
 import {
@@ -1583,7 +1584,7 @@ test('Adversarial review regressions: stop/auto-exit Map.size flush, v2.34 searc
 
     // 8) Bug 8 & 9: Schema includes autoArchiveOnExit, restore HOST_BUSY localizes in EN (0 CJK), and purge-data lists align
     assert.equal(cdp.DEFAULT_CONFIG.autoArchiveOnExit, false);
-    const { formatDockHumanError } = await import(path.join(ROOT, 'src', 'daemon', 'dock-human-errors.mjs'));
+    const { formatDockHumanError } = await import(pathToFileURL(path.join(ROOT, 'src', 'daemon', 'dock-human-errors.mjs')).href);
     const busyErrEn = formatDockHumanError('host_busy', {}, 'en');
     assert.ok(busyErrEn && typeof busyErrEn.message === 'string' && busyErrEn.message.length > 0);
     assert.equal(CJK_RE.test(busyErrEn.message), false, `EN restore HOST_BUSY must not leak CJK: ${busyErrEn.message}`);
