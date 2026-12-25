@@ -782,3 +782,281 @@ test('Prism Dock v3 polish: solid @ SVG tab icons (ce444d44), proportional reset
   assert.equal(dock.getState().open, false, 'Normal outside click after ag-th-sw ends must close overlay dock');
   dock.destroy();
 });
+
+function createMiniDockDom() {
+  const makeEl = (tag) => {
+    const attrs = new Map();
+    const evs = new Map();
+    const cls = new Set();
+    const el = {
+      tagName: String(tag || 'DIV').toUpperCase(),
+      nodeType: 1,
+      isConnected: true,
+      parentElement: null,
+      parentNode: null,
+      children: [],
+      childNodes: [],
+      hidden: false,
+      disabled: false,
+      textContent: '',
+      style: { setProperty() {}, removeProperty() {} },
+      get className() { return [...cls].join(' '); },
+      set className(v) { cls.clear(); for (const c of String(v || '').split(/\s+/).filter(Boolean)) cls.add(c); },
+      classList: {
+        add(...cs) { for (const c of cs) if (c) cls.add(c); },
+        remove(...cs) { for (const c of cs) cls.delete(c); },
+        contains(c) { return cls.has(c); },
+        toggle(c, force) { const on = force !== undefined ? !!force : !cls.has(c); on ? cls.add(c) : cls.delete(c); return on; },
+      },
+      getAttribute(k) { return attrs.has(k) ? attrs.get(k) : null; },
+      setAttribute(k, v) { attrs.set(k, String(v)); if (k === 'hidden') el.hidden = true; },
+      hasAttribute(k) { return attrs.has(k); },
+      removeAttribute(k) { attrs.delete(k); if (k === 'hidden') el.hidden = false; },
+      appendChild(c) { if (c && typeof c === 'object') { c.parentElement = el; c.parentNode = el; el.children.push(c); el.childNodes.push(c); } return c; },
+      remove() {
+        if (el.parentElement) {
+          const i = el.parentElement.children.indexOf(el);
+          if (i >= 0) el.parentElement.children.splice(i, 1);
+        }
+        el.isConnected = false;
+      },
+      addEventListener(t, fn) { if (!evs.has(t)) evs.set(t, []); evs.get(t).push(fn); },
+      removeEventListener(t, fn) { const a = evs.get(t); if (a) evs.set(t, a.filter((x) => x !== fn)); },
+      dispatchEvent(ev) { for (const fn of [...(evs.get(ev.type) || [])]) fn(ev); },
+      click() { if (!el.disabled) el.dispatchEvent({ type: 'click', target: el, stopPropagation() {}, preventDefault() {} }); },
+      matches(sel) {
+        return String(sel || '').split(',').some((part) => {
+          const s = part.trim();
+          if (!s) return false;
+          if (s.startsWith('.')) return s.slice(1).split('.').every((c) => cls.has(c));
+          const m = /^\[([^=\]]+)(?:="([^"]*)")?\]$/.exec(s);
+          if (m) return m[2] === undefined ? attrs.has(m[1]) : attrs.get(m[1]) === m[2];
+          return el.tagName === s.toUpperCase();
+        });
+      },
+      closest(sel) { for (let cur = el; cur && cur.nodeType === 1; cur = cur.parentElement) if (cur.matches(sel)) return cur; return null; },
+      querySelectorAll(sel) {
+        const out = [];
+        const walk = (n) => { for (const c of n.children || []) { if (c.matches?.(sel)) out.push(c); walk(c); } };
+        walk(el);
+        return out;
+      },
+      querySelector(sel) { return el.querySelectorAll(sel)[0] || null; },
+      getBoundingClientRect() { return { left: 0, top: 0, width: 100, height: 28 }; },
+    };
+    return el;
+  };
+  const html = makeEl('html');
+  const body = makeEl('body');
+  html.appendChild(body);
+  const doc = {
+    documentElement: html,
+    body,
+    createElement: makeEl,
+    createTextNode: (t) => ({ nodeType: 3, nodeValue: String(t), textContent: String(t) }),
+    querySelector: (s) => html.querySelector(s),
+    querySelectorAll: (s) => html.querySelectorAll(s),
+  };
+  return { doc, html, body };
+}
+
+test('eqVal (c1141180): dock-bridges and dock-store compare plain objects order-insensitively and cycle-safely', () => {
+  const bridges = require(path.join(ROOT, 'vendor', 'prism-dock', 'dock-bridges.js'));
+  const storeMod = require(path.join(ROOT, 'vendor', 'prism-dock', 'dock-store.js'));
+
+  assert.equal(bridges.eqVal({ a: 'high', b: 'low' }, { b: 'low', a: 'high' }), true);
+  assert.equal(bridges.eqVal({ a: { x: 1, y: 2 } }, { a: { y: 2, x: 1 } }), true);
+  assert.equal(bridges.eqVal({ a: 'high' }, { a: 'medium' }), false);
+  assert.equal(bridges.eqVal({ a: 'high' }, { a: 'high', b: 'low' }), false);
+  assert.equal(bridges.eqVal([], {}), false);
+
+  const cycA = {}; cycA.self = cycA;
+  const cycB = {}; cycB.self = cycB;
+  assert.doesNotThrow(() => bridges.eqVal(cycA, cycB));
+  assert.equal(bridges.eqVal(cycA, cycB), false, 'Cyclic object depth guard must fail closed without throwing');
+
+  assert.deepEqual(storeMod.DEFAULT_CONFIG.effortMemoryMap, {});
+  const st = storeMod.createDockStore({ initialConfig: { effortMemoryMap: {} } });
+  assert.equal(st.isModified('effortMemoryMap'), false);
+  st.syncFromShell({ config: { effortMemoryMap: { 'Gemini 4 Neon': 'xhigh' } } });
+  assert.equal(st.isModified('effortMemoryMap'), true);
+  assert.equal(storeMod.eqVal({ a: 'high', b: 'low' }, { b: 'low', a: 'high' }), true);
+});
+
+test('PR #537: dock-ui-kit resetButton, segmentRow, and toggleRow sync state & string-boolean defaults immediately', () => {
+  const { doc } = createMiniDockDom();
+  const sb = { window: null, document: doc, globalThis: null };
+  sb.window = sb; sb.globalThis = sb;
+  vm.runInNewContext(fs.readFileSync(path.join(ROOT, 'vendor', 'prism-dock', 'dock-bridges.js'), 'utf8'), sb);
+  vm.runInNewContext(fs.readFileSync(path.join(ROOT, 'vendor', 'prism-dock', 'dock-ui-kit.js'), 'utf8'), sb);
+  const kit = sb.__agPrismDockUiKit;
+  const ctx = { doc, win: sb, state: { config: { language: 'en' } } };
+
+  let segResetArg = null;
+  const segRow = kit.segmentRow(ctx, {
+    key: 'effortSliderModule',
+    title: 'Effort Slider',
+    value: 'off',
+    defaultValue: 'auto',
+    itemRole: 'radio',
+    options: [['auto', 'Auto'], ['on', 'On'], ['off', 'Off']],
+    onReset: (def, k) => { segResetArg = [def, k]; },
+  });
+  const segResetBtn = segRow.querySelector('[data-reset-key="effortSliderModule"]');
+  assert.equal(segResetBtn.hidden, false);
+  assert.equal(segResetBtn.classList.contains('is-modified'), true);
+  segResetBtn.click();
+  assert.deepEqual(segResetArg, ['auto', 'effortSliderModule']);
+  assert.equal(segResetBtn.hidden, true);
+  assert.equal(segResetBtn.classList.contains('is-modified'), false);
+  const autoBtn = segRow.querySelector('[data-value="auto"]');
+  const offBtn = segRow.querySelector('[data-value="off"]');
+  assert.equal(autoBtn.classList.contains('is-active'), true);
+  assert.equal(autoBtn.getAttribute('aria-checked'), 'true');
+  assert.equal(offBtn.classList.contains('is-active'), false);
+  assert.equal(offBtn.getAttribute('aria-checked'), 'false');
+  offBtn.click();
+  assert.equal(segResetBtn.hidden, false);
+  assert.equal(segResetBtn.classList.contains('is-modified'), true);
+  assert.equal(segResetBtn.hasAttribute('hidden'), false);
+
+  let togResetArg = null;
+  const togRow = kit.toggleRow(ctx, {
+    key: 'contextGuard',
+    title: 'Context Guard',
+    checked: true,
+    defaultValue: 'off',
+    onReset: (def, k) => { togResetArg = [def, k]; },
+  });
+  const togResetBtn = togRow.querySelector('[data-reset-key="contextGuard"]');
+  const togSw = togRow.querySelector('[role="switch"]');
+  assert.equal(togResetBtn.hidden, false);
+  assert.equal(togSw.classList.contains('is-on'), true);
+  togResetBtn.click();
+  assert.deepEqual(togResetArg, ['off', 'contextGuard']);
+  assert.equal(togResetBtn.hidden, true);
+  assert.equal(togResetBtn.hasAttribute('hidden'), true);
+  assert.equal(togResetBtn.classList.contains('is-modified'), false);
+  assert.equal(togSw.classList.contains('is-on'), false, 'defaultValue: "off" must reset toggleRow to unchecked');
+  assert.equal(togSw.getAttribute('aria-checked'), 'false');
+  togSw.click();
+  assert.equal(togResetBtn.hidden, false);
+  assert.equal(togResetBtn.classList.contains('is-modified'), true);
+});
+
+test('PR #538: bindDockMotion retries FLIP via rAF on st===-1, returns -2 without animate, and animates reset clicks', async () => {
+  const { doc } = createMiniDockDom();
+  const rafQ = [];
+  let nextRaf = 1;
+  const anims = [];
+  let enableAnimate = true;
+  const origCreate = doc.createElement.bind(doc);
+  const attachBox = (el) => {
+    if (!el || el.__flipPatched) return el;
+    el.__flipPatched = true;
+    el.getBoundingClientRect = () => {
+      const v = el.getAttribute?.('data-value');
+      if (v === 'auto') return { left: 0, top: 0, width: 88, height: 28 };
+      if (v === 'on') return { left: 91, top: 0, width: 88, height: 28 };
+      if (v === 'off') return { left: 182, top: 0, width: 88, height: 28 };
+      return { left: 0, top: 0, width: 274, height: 34 };
+    };
+    Object.defineProperty(el, 'animate', {
+      configurable: true,
+      get() {
+        if (!enableAnimate) return undefined;
+        return (kf, opt) => {
+          anims.push({ cls: el.className, kf, opt });
+          return { cancel() {}, onfinish: null, oncancel: null };
+        };
+      },
+    });
+    return el;
+  };
+  doc.createElement = (t) => attachBox(origCreate(t));
+
+  const sb = {
+    window: null,
+    document: doc,
+    globalThis: null,
+    queueMicrotask,
+    requestAnimationFrame: (cb) => { const id = nextRaf++; rafQ.push({ id, cb }); return id; },
+    cancelAnimationFrame: (id) => { const i = rafQ.findIndex((r) => r.id === id); if (i >= 0) rafQ.splice(i, 1); },
+    performance: { now: () => Date.now() },
+    Date,
+    Promise,
+  };
+  sb.window = sb; sb.globalThis = sb;
+  vm.runInNewContext(fs.readFileSync(path.join(ROOT, 'vendor', 'prism-dock', 'dock-bridges.js'), 'utf8'), sb);
+  vm.runInNewContext(fs.readFileSync(path.join(ROOT, 'vendor', 'prism-dock', 'dock-ui-kit.js'), 'utf8'), sb);
+  vm.runInNewContext(fs.readFileSync(path.join(ROOT, 'vendor', 'prism-dock', 'dock-specimen.js'), 'utf8'), sb);
+
+  const dock = doc.createElement('aside');
+  dock.className = 'prism-dock';
+  dock.setAttribute('data-active-tab', 'system');
+  dock.setAttribute('data-motion', 'ultra');
+  const main = doc.createElement('div');
+  dock.appendChild(main);
+  doc.body.appendChild(dock);
+
+  const row = sb.__agPrismDockUiKit.segmentRow(
+    { doc, win: sb, state: { config: { effortSliderModule: 'auto' } } },
+    {
+      key: 'effortSliderModule', fieldId: 'effortSliderModule', title: 'Effort Slider',
+      value: 'auto', defaultValue: 'auto', segClass: 'dock-segment', btnClass: 'dock-seg-btn',
+      itemRole: 'radio', settingAttr: 'effortSliderModule',
+      options: [['auto', 'Auto'], ['on', 'On'], ['off', 'Off']],
+      onChange: () => {},
+      onReset: (dv) => {
+        for (const b of [autoBtn, offBtn]) b.classList.toggle('is-active', b.getAttribute('data-value') === dv);
+      },
+    },
+  );
+  main.appendChild(row);
+  const autoBtn = row.querySelector('[data-value="auto"]');
+  const offBtn = row.querySelector('[data-value="off"]');
+  const resetBtn = row.querySelector('[data-reset-key="effortSliderModule"]');
+  const motion = sb.__agPrismDockSpecimen.bindDockMotion({ dock, main, doc, win: sb, getMotion: () => 'ultra' });
+
+  try {
+    // 1) Microtask drains BEFORE button click toggles .is-active -> st===-1 schedules bounded rAF retry
+    dock.dispatchEvent({ type: 'click', target: offBtn, composedPath: () => [offBtn, row, main, dock] });
+    await Promise.resolve();
+    await Promise.resolve();
+    assert.equal(anims.length, 0);
+    assert.equal(rafQ.length, 1, 'st===-1 must schedule a rAF retry');
+    offBtn.click();
+    rafQ.shift().cb();
+    assert.equal(anims.length, 1, 'rAF retry must animate FLIP thumb once .is-active moves');
+    assert.equal(anims[0].cls, 'swiss-flip-thumb');
+
+    // 2) Disabled reset button must be ignored
+    anims.length = 0; rafQ.length = 0;
+    resetBtn.disabled = true;
+    dock.dispatchEvent({ type: 'click', target: resetBtn, composedPath: () => [resetBtn, row, main, dock] });
+    await Promise.resolve();
+    assert.equal(rafQ.length, 0, 'Disabled reset button must not schedule FLIP');
+    resetBtn.disabled = false;
+
+    // 3) Clicking enabled reset button inside segmentRow animates FLIP back to default
+    dock.dispatchEvent({ type: 'click', target: resetBtn, composedPath: () => [resetBtn, row, main, dock] });
+    resetBtn.click();
+    await Promise.resolve();
+    await Promise.resolve();
+    assert.equal(anims.length, 1, 'resetButton click inside segmentRow must animate FLIP back to default');
+    assert.equal(anims[0].cls, 'swiss-flip-thumb');
+    assert.equal(autoBtn.classList.contains('is-active'), true);
+
+    // 4) Missing Element.prototype.animate returns -2 and does NOT spin rAF retries
+    anims.length = 0; rafQ.length = 0;
+    enableAnimate = false;
+    dock.dispatchEvent({ type: 'click', target: offBtn, composedPath: () => [offBtn, row, main, dock] });
+    offBtn.click();
+    await Promise.resolve();
+    await Promise.resolve();
+    assert.equal(anims.length, 0);
+    assert.equal(rafQ.length, 0, 'Missing animate() (-2) must not schedule rAF retries');
+  } finally {
+    motion.dispose();
+  }
+});

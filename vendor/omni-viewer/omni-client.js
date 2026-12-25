@@ -778,7 +778,10 @@
       try { ce.focus?.(); } catch (_) {}
       let inserted = false;
       try {
-        if (typeof D.execCommand === 'function') {
+        if (W?.__agPrismComposerDraftsDom?.appendEditorPlainText?.(W, D, ce, mentionStr)) inserted = true;
+      } catch (_) {}
+      try {
+        if (!inserted && typeof D.execCommand === 'function') {
           const before = ce.textContent;
           if (D.execCommand('insertText', false, mentionStr) && ce.textContent !== before) inserted = true;
         }

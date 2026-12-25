@@ -186,11 +186,23 @@ export function detectRouteMismatch({ selectedModel = null, routedModel = null, 
 }
 
 function resolveChatRouting(chat, usage, knownModelEnums, knownModelLabels) {
+  const isPlaceholderStr = (v) => /^model_placeholder_/i.test(String(v || '').trim());
   const rawKey = chat?.model ?? usage?.model;
   const keyStr = rawKey != null && String(rawKey) !== '0' ? String(rawKey) : '';
-  const modelEnum = cleanStr(chat?.customMetadata?.model_enum) || cleanStr(chat?.modelEnum) || mapLookup(knownModelEnums, keyStr) || (keyStr && !/^\d+$/.test(keyStr) ? keyStr : '') || null;
+  const baseEnum = cleanStr(chat?.customMetadata?.model_enum) || cleanStr(chat?.modelEnum) || mapLookup(knownModelEnums, keyStr) || (keyStr && !/^\d+$/.test(keyStr) ? keyStr : '') || null;
   const selectedModel = cleanStr(chat?.selectedModel) || cleanStr(chat?.modelDisplayName) || mapLookup(knownModelLabels, keyStr) || null;
-  const routedModel = cleanStr(chat?.responseModelFull) || cleanStr(chat?.responseModel) || modelEnum || null;
+  const rawRouted = cleanStr(chat?.responseModelFull) || cleanStr(chat?.responseModel) || baseEnum || null;
+  const modelEnum = baseEnum || (rawRouted && isPlaceholderStr(rawRouted) ? rawRouted : null);
+  let routedModel = rawRouted;
+  if (rawRouted && isPlaceholderStr(rawRouted)) {
+    const resolved = formatModelName(rawRouted);
+    if (resolved && !isPlaceholderStr(resolved)) {
+      routedModel = resolved;
+    } else {
+      const friendlyFb = cleanStr(chat?.modelDisplayName) || selectedModel;
+      routedModel = friendlyFb && !isPlaceholderStr(friendlyFb) ? friendlyFb : null;
+    }
+  }
   const rawReqModel = cleanStr(typeof chat?.model === 'string' ? chat.model : '');
   const requestedEnum = (rawReqModel && !/^\d+$/.test(rawReqModel) ? rawReqModel : '') || (resolveAuthoritativeModelId(knownModelEnums, keyStr) ? keyStr : '') || null;
   const routeMismatch = detectRouteMismatch({
@@ -204,9 +216,10 @@ function resolveChatRouting(chat, usage, knownModelEnums, knownModelLabels) {
   });
   const routedRecognized = routedModel && (QUOTA_KNOWN_RE.test(formatModelName(routedModel) || routedModel) || modelContextCapacity(routedModel));
   const routedDisplay = routedRecognized ? (formatModelName(routedModel) || routedModel) : '';
+  const safeDisp = cleanStr(chat?.modelDisplayName);
   const effectiveModel = (routeMismatch && routedDisplay)
     ? routedDisplay
-    : cleanStr(chat?.modelDisplayName) || selectedModel || routedDisplay || routedModel || keyStr || '';
+    : (safeDisp && !isPlaceholderStr(safeDisp) ? safeDisp : '') || (selectedModel && !isPlaceholderStr(selectedModel) ? selectedModel : '') || routedDisplay || routedModel || (keyStr && !isPlaceholderStr(keyStr) ? keyStr : '') || '';
   return { effectiveModel, routedModel, selectedModel, modelEnum, routeMismatch };
 }
 
@@ -290,6 +303,8 @@ export function trajectoryMetrics(response, storage = null, options = null) {
         genStepObjs.every(
           s =>
             /CHECKPOINT|COMPACT/i.test(String(s.type || '')) ||
+            String(s.type || '') === 'CORTEX_STEP_TYPE_23' ||
+            Number(s.type) === 23 ||
             s.stepCase === 'checkpoint' ||
             Boolean(s.checkpoint && typeof s.checkpoint === 'object')
         );

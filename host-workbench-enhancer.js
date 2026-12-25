@@ -836,6 +836,7 @@ pendingOpenRail=rail;
 if(!openOutlineRaf)openOutlineRaf=win.requestAnimationFrame(()=>{const r=pendingOpenRail;openOutlineRaf=0;pendingOpenRail=null;if(!isDead())openNavOutline(r);});
 }
 const cancelHideOutlineTimer=()=>{hideOutlineTimer=cTO(hideOutlineTimer);};
+const inNavHov=(rel)=>Boolean(rel&&((outlinePopover&&isDescOf(outlinePopover,rel))||(activeNavRail&&isDescOf(activeNavRail,rel))));
 function scheduleHideOutline(){cancelOpenOutlineRaf();cancelHideOutlineTimer();hideOutlineTimer=setTimeout(()=>{hideOutlineTimer=0;closeNavOutline();},OUTLINE_HIDE_DELAY_MS);}
 
 function ensureOutlinePopover(hostParent){
@@ -869,7 +870,7 @@ else if(k==='Home'||k==='End'){ev.preventDefault();bs[k==='Home'?0:bs.length-1]?
 const pop=markOwn(mk('div','ag-cs-nav-outline-popover',null,mk('div','ag-cs-nav-outline-head',null,title,foldBtn),mk('div','ag-cs-nav-outline-search-wrap',null,search),list));
 sa(pop,'role','region');sa(pop,'aria-label',ui.outlineBtn||'Outline');pop.hidden=true;
 pop.addEventListener('pointerenter',cancelHideOutlineTimer);
-pop.addEventListener('pointerleave',()=>{if(doc.activeElement!==search)scheduleHideOutline();});
+pop.addEventListener('pointerleave',(ev)=>{if(doc.activeElement===search||inNavHov(ev?.relatedTarget))return;scheduleHideOutline();});
 hostParent.appendChild(pop);
 outlinePopover=pop;outlineTitleEl=title;outlineFoldBtn=foldBtn;outlineSearchInput=search;outlineListEl=list;
 lastOutlineStructSig='';lastOutlineActiveIdx=-1;activeOutlineBtn=null;outlineItemBtnByIdx.clear();
@@ -1029,7 +1030,7 @@ return;
 if(outlineOpen&&activeNavRail===rail&&outlinePopover&&outlinePopover.isConnected!==false){cancelHideOutlineTimer();return;}
 if(!isHostGroupCardVisible())scheduleOpenNavOutline(rail);
 };
-const onLeave=()=>{lHT=null;lHTy='';scheduleHideOutline();};
+const onLeave=(ev)=>{if(ev?.relatedTarget&&(isDescOf(rail,ev.relatedTarget)||inNavHov(ev.relatedTarget)))return;lHT=null;lHTy='';scheduleHideOutline();};
 rail.addEventListener('pointerenter',onPointerHover,PO);
 rail.addEventListener('pointerover',onPointerHover,PO);
 rail.addEventListener('pointerleave',onLeave,PO);

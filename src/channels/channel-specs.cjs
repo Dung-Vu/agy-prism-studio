@@ -397,7 +397,7 @@ const CHANNEL_STATIC_SPECS = Object.freeze([
   }),
   defineSpec({
     id: 'effortSlider', channelNumber: 14, order: 140, tier: 'runtime', staticRuntimePack: true,
-    label: 'Reasoning Effort Slider', configKeys: ['effortSliderModule', 'effortMemory', 'language'],
+    label: 'Reasoning Effort Slider', configKeys: ['effortSliderModule', 'effortMemory', 'effortMemoryMap', 'language'],
     files: [
       'crystal-prism-core.js',
       'src/runtime/orch-crystal-panel.js',

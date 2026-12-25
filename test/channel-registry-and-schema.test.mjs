@@ -111,13 +111,13 @@ test('CONFIG_SCHEMA is the single source of truth for DEFAULT_CONFIG, VALIDATORS
     'VALIDATORS derived from CONFIG_SCHEMA must match all inValidators !== false keys'
   );
   for (const key of requiredSchemaKeys) {
-    assert.equal(exampleCfg[key], schema[key].default, `config.example.json.${key} must match CONFIG_SCHEMA.${key}.default`);
+    assert.deepEqual(exampleCfg[key], schema[key].default, `config.example.json.${key} must match CONFIG_SCHEMA.${key}.default`);
   }
 
   // Every required entry in CONFIG_SCHEMA appears in DEFAULT_CONFIG with matching default
   for (const [key, def] of Object.entries(schema)) {
     if (!def.optional) {
-      assert.equal(cdp.DEFAULT_CONFIG[key], def.default, `DEFAULT_CONFIG.${key} must match CONFIG_SCHEMA.${key}.default`);
+      assert.deepEqual(cdp.DEFAULT_CONFIG[key], def.default, `DEFAULT_CONFIG.${key} must match CONFIG_SCHEMA.${key}.default`);
     } else {
       assert.equal(Object.prototype.hasOwnProperty.call(cdp.DEFAULT_CONFIG, key), false);
     }
@@ -585,10 +585,10 @@ test('P1-7 regression: extractTargetCodeHash extracts exact embedded targetHash 
   assert.equal(extractTargetCodeHash(fullPeriodic3d), m3d[1], 'extractTargetCodeHash must match full 3D periodicPicker targetHash');
 });
 
-test('Native CdpClient.cs & CdpClient.swift align 100% bidirectionally with all 60 keys in src/config/schema.cjs', () => {
+test('Native CdpClient.cs & CdpClient.swift align 100% bidirectionally with all 61 keys in src/config/schema.cjs', () => {
   const schema = cdp.CONFIG_SCHEMA;
   const allSchemaKeys = Object.keys(schema).sort();
-  assert.equal(allSchemaKeys.length, 60, 'CONFIG_SCHEMA expected 60 keys');
+  assert.equal(allSchemaKeys.length, 61, 'CONFIG_SCHEMA expected 61 keys');
   assert.equal(cdp.DEFAULT_CONFIG.telemetryPassiveQuotaOnly, false);
   assert.equal(cdp.VALIDATORS.telemetryPassiveQuotaOnly, 'boolean');
   assert.equal(cdp.DEFAULT_CONFIG.prismDockPinned, false);
@@ -641,6 +641,8 @@ test('Native CdpClient.cs & CdpClient.swift align 100% bidirectionally with all 
     }
     assert.match(src, patterns.pollDefault, `${label} must set default pollIntervalMs = 2500`);
     defaults.pollIntervalMs = 2500;
+    assert.match(src, patterns.effortMemoryMapDefault, `${label} must set default effortMemoryMap = {}`);
+    defaults.effortMemoryMap = {};
 
     // Bidirectional 1:1 parity for all 48 non-optional keys & defaults and all 47 validators
     assert.deepEqual(Object.keys(defaults).sort(), Object.keys(cdp.DEFAULT_CONFIG).sort(), `${label} default keys must match DEFAULT_CONFIG 1:1`);
@@ -673,6 +675,7 @@ test('Native CdpClient.cs & CdpClient.swift align 100% bidirectionally with all 
     boolFalse: /BoolSchemaDefaultFalseKeys\s*=\s*new\s+string\[\]\s*\{([^}]+)\}/,
     strKeys: /StringSchemaKeys\s*=\s*new\s+string\[\]\s*\{([^}]*)\}/,
     pollDefault: /d\["pollIntervalMs"\]\s*=\s*2500L;/,
+    effortMemoryMapDefault: /d\["effortMemoryMap"\]\s*=\s*new\s+Dictionary<string,\s*object>\(StringComparer\.Ordinal\);/,
     strictOn: /StrictOnBoolKeys\s*=\s*new\s+string\[\]\s*\{([^}]+)\}/,
     notOff: /NotOffBoolKeys\s*=\s*new\s+string\[\]\s*\{([^}]+)\}/,
     boolToOnOff: /BoolToOnOffKeys\s*=\s*new\s+string\[\]\s*\{([^}]+)\}/,
@@ -692,6 +695,7 @@ test('Native CdpClient.cs & CdpClient.swift align 100% bidirectionally with all 
     boolFalse: /boolSchemaDefaultFalseKeys\s*=\s*\[([^\]]+)\]/,
     strKeys: /stringSchemaKeys(?:\s*:\s*\[String\])?\s*=\s*\[([^\]]*)\]/,
     pollDefault: /d\["pollIntervalMs"\]\s*=\s*\.int\(2500\)/,
+    effortMemoryMapDefault: /d\["effortMemoryMap"\]\s*=\s*\.object\(\[:\]\)/,
     strictOn: /strictOnBoolKeys\s*=\s*\[([^\]]+)\]/,
     notOff: /notOffBoolKeys\s*=\s*\[([^\]]+)\]/,
     boolToOnOff: /for k in \[([^\]]+)\] \{\s*\n\s*if let v = out\[k\], case \.bool/,
@@ -742,6 +746,7 @@ test('Prism Dock store DEFAULT_CONFIG & CONFIG_SCHEMA metadata stay 100% in sync
     'autoRelaunchOnBareLaunch',
     'wallpaperModule',
     'suggesterModule',
+    'effortMemoryMap',
   ]);
 
   // Verify exclusion sets match schema.cjs metadata exactly

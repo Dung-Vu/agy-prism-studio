@@ -7,8 +7,30 @@ const aliases=new Map([
  ['model_placeholder_m318','Gemini 3.8 Flash (High)'],
  ['model_placeholder_m319','Gemini 3.8 Flash (Medium)'],
  ['model_placeholder_m320','Gemini 3.8 Flash (Low)'],
+ ['model_placeholder_m381','Gemini Flash Next'],
+ ['model_placeholder_m400','Claude Opus 5.5 (Low)'],
+ ['model_placeholder_m401','Claude Opus 5.5 (Medium)'],
+ ['model_placeholder_m402','Claude Opus 5.5 (High)'],
+ ['model_placeholder_m403','Claude Sonnet 5.5 (Low)'],
+ ['model_placeholder_m404','Claude Sonnet 5.5 (Medium)'],
+ ['model_placeholder_m405','Claude Sonnet 5.5 (High)'],
  ['model_placeholder_m427','Gemini Carbon (High)'],
+ ['model_placeholder_m437','Gemini Carbon (Medium)'],
+ ['model_placeholder_m438','Gemini Carbon (Low)'],
+ ['model_placeholder_m525','Gemini Hydrogen (High)'],
+ ['model_placeholder_m526','Gemini Hydrogen (Medium)'],
+ ['model_placeholder_m527','Gemini Hydrogen (Low)'],
+ ['model_placeholder_m528','Gemini Hydrogen (XHigh)'],
+ ['model_placeholder_m532','Gemini Neon (High)'],
+ ['model_placeholder_m533','Gemini Neon (Medium)'],
+ ['model_placeholder_m534','Gemini Neon (Low)'],
  ['model_placeholder_m535','Gemini Neon (XHigh)'],
+ ['model_placeholder_m537','Orchestrator (Neon)'],
+ ['model_placeholder_m556','Gemini Helium (High)'],
+ ['model_placeholder_m557','Gemini Helium (Medium)'],
+ ['model_placeholder_m558','Gemini Helium (Low)'],
+ ['model_placeholder_m559','Gemini Helium (XHigh)'],
+ ['model_placeholder_m667','Orchestrator (Carbon)'],
  ['model_placeholder_m35','Claude Sonnet 4.6 (Thinking)'],
  ['model_placeholder_m26','Claude Opus 4.6 (Thinking)'],
  ['model_openai_gpt_oss_120b_medium','GPT-OSS 120B (Medium)'],
@@ -43,13 +65,13 @@ function identify(model){
   .replace(/(?:^|[\s_-])\d+(?:\.\d+)?\s*[km]-context(?=$|[\s_(-])/ig,' ')
   .replace(/(?:^|[\s_-])(?:(?:100|128|200|256|400|512|1000|1024)k|[12]m)(?=$|[\s_(-])/ig,' ')
   .replace(/\s+/g,' ').trim();
- const normalized=cleaned.toLowerCase().replace(/(\d)[._-](\d)/g,'$1.$2').replace(/[\s()_]+/g,'-').replace(/(?:^|-)tiered(?=-|$)/g,'').replace(/-+/g,'-').replace(/^-|-$/g,'');
+ const normalized=cleaned.toLowerCase().replace(/^model[-_]+(?!placeholder)/,'').replace(/(\d)[._-](\d)/g,'$1.$2').replace(/[\s()_]+/g,'-').replace(/(?:^|-)tiered(?=-|$)/g,'').replace(/-+/g,'-').replace(/^-|-$/g,'');
  let match=normalized.match(/^gemini-(3(?:\.\d+)?)-(flash-lite|flash|pro|ultra|lite)(?:-(n|xhigh|extra-high|extra|high|medium|low|thinking|default))?(?:-([a-z]))?$/);
  if(match){const fam=match[2].split('-').map(w=>w[0].toUpperCase()+w.slice(1)).join(' ');const eff=fmtEffort(match[3]);return {key:`gemini-${match[1]}-${match[2]}`,explicit,display:`Gemini ${match[1]} ${fam}`+(eff?` (${eff})`:'')};}
  match=normalized.match(/^gemini-(2\.5)-(flash-lite|flash|pro)(?:-(n|xhigh|extra-high|extra|high|medium|low|thinking|default))?(?:-([a-z]))?$/);
  if(match){const fam=match[2].split('-').map(w=>w[0].toUpperCase()+w.slice(1)).join(' ');const eff=fmtEffort(match[3]);return {key:`gemini-2.5-${match[2]}`,explicit,display:`Gemini 2.5 ${fam}`+(eff?` (${eff})`:'')};}
- match=normalized.match(/^gemini-(?:4-)?(neon|carbon|argon|hydrogen|helium|pro|flash|ultra|lite)(?:-(?:[a-z]-)?(xhigh|extra-high|extra|high|medium|low|thinking|default|n)(?:-[a-z])?|-[a-z])?$/);
- if(match){const fam=match[1][0].toUpperCase()+match[1].slice(1);const eff=fmtEffort(match[2]);return {key:`gemini-${match[1]}`,explicit,display:`Gemini ${fam}`+(eff?` (${eff})`:'')};}
+ match=normalized.match(/^gemini-(?:4-)?(neon|carbon|argon|hydrogen|helium|pro|flash(?:-next)?|ultra|lite)(?:-(?:[a-z]-)?(xhigh|extra-high|extra|high|medium|low|thinking|default|n)(?:-[a-z])?|-[a-z])?$/);
+ if(match){const fam=match[1].split('-').map(w=>w[0].toUpperCase()+w.slice(1)).join(' ');const eff=fmtEffort(match[2]);return {key:`gemini-${match[1]}`,explicit,display:`Gemini ${fam}`+(eff?` (${eff})`:'')};}
  match=normalized.match(/^gemini-4(?:\.\d+)?(?:-(n|xhigh|extra-high|extra|high|medium|low|thinking|default))?$/);
  if(match){const eff=fmtEffort(match[1]);return {key:'gemini-4',explicit,display:'Gemini 4'+(eff?` (${eff})`:'')};}
  match=normalized.match(/^(?:gemini-pro-)?orchestrator(?:-(neon|carbon|argon|hydrogen|helium))?$/);
@@ -65,6 +87,12 @@ function identify(model){
  return {key:null,explicit,display:name};
 }
 export function formatModelName(model){return identify(model)?.display||null;}
+const PH_RE=/^model_placeholder_/i;
+export function resolveDisplayModel(value,fallback=''){
+ const n=v=>String(v||'').replace(/[\x00-\x1f\x7f]/g,'').trim().slice(0,120);
+ const s=n(value),f=s?(formatModelName(s)||s):'';if(f&&!PH_RE.test(f))return f.slice(0,120);
+ const b=n(fallback),bf=b?(formatModelName(b)||b):'';return bf&&!PH_RE.test(bf)?bf.slice(0,120):'Unknown';
+}
 function familyReference(key){
  if(key==='gemini-3.8-flash')return {tokens:1048576,label:'1,048,576',kind:'provider-input-limit',source:'https://ai.google.dev/gemini-api/docs/models/gemini-3.8-flash',checkedAt:'2026-10-14'};
  if(/^gemini-(?:helium|neon|carbon|argon|hydrogen|pro|flash|ultra|lite|4|3(?:\.\d+)?|2\.5)(?:-|$)/.test(key)||key==='orchestrator'){

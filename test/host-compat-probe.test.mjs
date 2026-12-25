@@ -130,6 +130,24 @@ test('evaluateSelectorsInDoc distinguishes OK / FALLBACK_ONLY / BROKEN_CRITICAL 
   assert.equal(convRow.matchedLayer, 'none');
 });
 
+test('2.43 home defers the absent overview despite aux-pane-split, conversations still report fallback', () => {
+  const conversation = buildFullPrimarySnapshotHtml().replace('overview-panel-host', 'aux-pane-split');
+  const home = conversation.replace('data-testid="conversation-view"', 'class="agy-home" data-cascade-id="sidebar"');
+  for (const [html, expected, overall] of [
+    [home, 'DEFERRED_DYNAMIC', 'OK'],
+    [conversation, 'FALLBACK_ONLY', 'FALLBACK_ONLY'],
+  ]) {
+    const document = parseHtmlToReadonlyDoc(html);
+    const live = vm.runInNewContext(selectorsMod.buildLiveProbeExpression(), { document, location: {} });
+    for (const report of [selectorsMod.evaluateSelectorsInDoc(document), live]) {
+      const row = report.results.find((r) => r.id === 'overviewPanelHost');
+      assert.equal(row.status, expected);
+      assert.equal(row.scope, 'conversation');
+      assert.equal(report.overallStatus, overall);
+    }
+  }
+});
+
 test('buildLiveProbeExpression has valid syntax and strictly performs zero writes, clicks, or side effects', () => {
   const expr = selectorsMod.buildLiveProbeExpression();
   assert.equal(typeof expr, 'string');
@@ -243,6 +261,7 @@ test('scripts/probe-host-compat.mjs CLI exit-code contract on valid and broken s
   assert.ok(matrixDoc.includes('v2.33') && matrixDoc.includes('v2.34') && matrixDoc.includes('v2.35'));
   assert.ok(matrixDoc.includes('v2.41.1'));
   assert.ok(matrixDoc.includes('v2.42.0'));
+  assert.ok(matrixDoc.includes('v2.43.x'));
   assert.ok(matrixDoc.includes('N-2'));
 });
 

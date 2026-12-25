@@ -130,143 +130,63 @@ if (_tr.length > 200) _tr.splice(0, _tr.length - 200);
 var _SAN_HOME_RE = /(?:[A-Za-z]:[\\/]+Users[\\/]+[^\\/\s"'`]+|\/(?:Users|home)\/[^/\s"'`]+)/g;
 function _sanTr(v) { return typeof v === "string" ? v.replace(_SAN_HOME_RE, "<USER_HOME>") : Array.isArray(v) ? v.map(_sanTr) : v && typeof v === "object" ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, _sanTr(x)])) : v; }
 function dumpTrace(win) { var w = _win(win); return _sanTr({ plugin: "antigravity-codex-effort-slider@1.2.1", time: new Date().toISOString(), ua: w?.navigator ? w.navigator.userAgent : "node", settings: readSettings(w), events: _tr.slice() }); }
-function clamp01(v) { var n = Number(v); return !Number.isFinite(n) || n <= 0 ? 0 : n >= 1 ? 1 : n; }
-function clampAbs(v, l) { var m = Math.max(0, Number(l) || 0), n = Number(v) || 0; return n > m ? m : n < -m ? -m : n; }
-function pctFromIndex(i, c) { var n = Number(c) || 0; return n <= 1 ? 0 : Math.max(0, Math.min(n - 1, Math.round(Number(i) || 0))) / (n - 1); }
-function indexFromPct(p, c) { var n = Number(c) || 0; return n <= 1 ? 0 : Math.max(0, Math.min(n - 1, Math.round(clamp01(p) * (n - 1)))); }
-function detentTargetIndex(currentIndex, ptrPct, count) {
-var n = Number(count) || 0, p = clamp01(ptrPct);
-if (n <= 1) return 0;
-if (typeof currentIndex !== "number" || currentIndex < 0 || currentIndex >= n) return indexFromPct(p, n);
-var step = 1 / (n - 1), idx = currentIndex;
-if (p >= idx * step) { while (idx < n - 1 && p >= (idx + 1 / 3) * step - 1e-9) idx += 1; }
-else { while (idx > 0 && p <= (idx - 1 / 3) * step + 1e-9) idx -= 1; }
+function clamp01(v){var n=Number(v);return!Number.isFinite(n)||n<=0?0:n>=1?1:n;}
+function clampAbs(v,l){var m=Math.max(0,Number(l)||0),n=Number(v)||0;return n>m?m:n<-m?-m:n;}
+function pctFromIndex(i,c){var n=Number(c)||0;return n<=1?0:Math.max(0,Math.min(n-1,Math.round(Number(i)||0)))/(n-1);}
+function indexFromPct(p,c){var n=Number(c)||0;return n<=1?0:Math.max(0,Math.min(n-1,Math.round(clamp01(p)*(n-1))));}
+function detentTargetIndex(ci,pp,c){
+var n=Number(c)||0,p=clamp01(pp);if(n<=1)return 0;
+if(typeof ci!=="number"||ci<0||ci>=n)return indexFromPct(p,n);
+var st=1/(n-1),idx=ci;
+if(p>=idx*st){while(idx<n-1&&p>=(idx+1/3)*st-1e-9)idx+=1;}
+else{while(idx>0&&p<=(idx-1/3)*st+1e-9)idx-=1;}
 return idx;
 }
-function knobOffsetOf(pct, radiusPx) {
-var p = clamp01(pct);
-var r = _isN(radiusPx) && Number.isFinite(radiusPx) ? radiusPx : KNOB_RADIUS;
-return "calc(" + r + "px + (100% - " + (r * 2) + "px) * " + p + ")";
+function knobOffsetOf(pct,rp){var p=clamp01(pct),r=_isN(rp)&&Number.isFinite(rp)?rp:KNOB_RADIUS;return"calc("+r+"px + (100% - "+(r*2)+"px) * "+p+")";}
+function motionSettled(s,pm){if(!s)return true;var c=pm||MOTION;return Math.abs((Number(s.target)||0)-(Number(s.x)||0))<=c.snapEps&&Math.abs(Number(s.v)||0)<=c.velEps;}
+function motionStep(s,dtS,pm){
+if(!s)return;var c=pm||MOTION,dt=Number(dtS);if(!Number.isFinite(dt)||dt<=0)return;if(dt>0.05)dt=0.05;
+var tg=clamp01(s.target),x=clamp01(s.x),v=Number(s.v)||0,df=tg-x,ds=Math.abs(df);
+if(ds<=c.snapEps&&Math.abs(v)<=c.velEps){s.x=tg;s.v=s.a=0;return;}
+var dr=df>=0?1:-1,a=(v*dr>=0&&(v*v)/(2*c.decel)>=ds)?-dr*c.decel:dr*c.accel,nv=clampAbs(v+a*dt,c.maxSpeed),nx=x+nv*dt;
+if((tg-x)*(tg-nx)<=0&&Math.abs(nv)<=c.maxSpeed){s.x=tg;s.v=s.a=0;return;}
+s.a=a;s.x=nx<=0?(s.v=Math.max(0,nv),0):nx>=1?(s.v=Math.min(0,nv),1):(s.v=nv,nx);
 }
-function motionSettled(state, params) {
-if (!state) return true;
-var cfg = params || MOTION;
-var dist = Math.abs((Number(state.target) || 0) - (Number(state.x) || 0));
-var vel = Math.abs(Number(state.v) || 0);
-return dist <= cfg.snapEps && vel <= cfg.velEps;
-}
-function motionStep(state, dtSeconds, params) {
-if (!state) return;
-var cfg = params || MOTION, dt = Number(dtSeconds);
-if (!Number.isFinite(dt) || dt <= 0) return;
-if (dt > 0.05) dt = 0.05;
-var target = clamp01(state.target), x = clamp01(state.x), v = Number(state.v) || 0, diff = target - x, dist = Math.abs(diff);
-if (dist <= cfg.snapEps && Math.abs(v) <= cfg.velEps) { state.x = target; state.v = state.a = 0; return; }
-var dir = diff >= 0 ? 1 : -1;
-var a = (v * dir >= 0 && (v * v) / (2 * cfg.decel) >= dist) ? -dir * cfg.decel : dir * cfg.accel;
-var nextV = clampAbs(v + a * dt, cfg.maxSpeed), nextX = x + nextV * dt;
-if ((target - x) * (target - nextX) <= 0 && Math.abs(nextV) <= cfg.maxSpeed) { state.x = target; state.v = state.a = 0; return; }
-state.a = a;
-state.x = nextX <= 0 ? (state.v = Math.max(0, nextV), 0) : nextX >= 1 ? (state.v = Math.min(0, nextV), 1) : (state.v = nextV, nextX);
-}
-function decayPointerSpeed(rawSpeed, idleSeconds) {
-var v = Number(rawSpeed) || 0;
-var idle = Number(idleSeconds) || 0;
-if (idle <= _PS_STL) return v;
-var decay = Math.exp(-(idle - _PS_STL) / _PS_TAU);
-var out = v * decay;
-return Math.abs(out) < 1e-4 ? 0 : out;
-}
-function releaseIndexFor(ptrPct, rawSpeed, idleSeconds, count) {
-var v = decayPointerSpeed(rawSpeed, idleSeconds);
-var projected = clamp01((Number(ptrPct) || 0) + v * _REL_PRJ);
-return indexFromPct(projected, count);
-}
-var PARTICLE_COUNT = 22, _SF_MEAN = 1.5, _SF_SPR = 0.08, STARFIELD_MIN = 0.5;
-var GOLDEN_RATIO = 0.6180339887498949;
-var MAX_SPEED_FACTOR = 2;
-var _RM_SLOW = 2.6;
-function starHash01(index, salt) {
-var value = ((index + 1) * (salt || 1) * 2654435761) % 4294967296;
-return ((value >>> 8) % 1000) / 1000;
-}
-var PARTICLES = (function () {
-var count = PARTICLE_COUNT, out = [], byPhase = [], i;
-for (i = 0; i < count; i += 1) {
-var b = STARFIELD_MIN + (1 - STARFIELD_MIN) * starHash01(i, 61);
-out.push({ id: i, y: 0, phase: ((i + 1) * GOLDEN_RATIO) % 1, threshold: i / count, brightness: Math.round(b * 1000) / 1000 });
-byPhase.push(i);
-}
-byPhase.sort(function (a, b) { return out[a].phase - out[b].phase; });
-var slots = [10, 21, 1, 8, 19, 6, 17, 4, 15, 2, 13, 20, 0, 11, 18, 9, 16, 7, 14, 5, 12, 3];
-for (var r = 0; r < count; r += 1) out[byPhase[r]].y = Math.round((8 + (slots[r] / (count - 1)) * 84) * 100) / 100;
-for (i = 0; i < count; i += 1) _F(out[i]);
-return _F(out);
+function decayPointerSpeed(rs,is){var v=Number(rs)||0,id=Number(is)||0;if(id<=_PS_STL)return v;var o=v*Math.exp(-(id-_PS_STL)/_PS_TAU);return Math.abs(o)<1e-4?0:o;}
+function releaseIndexFor(pp,rs,is,c){return indexFromPct(clamp01((Number(pp)||0)+decayPointerSpeed(rs,is)*_REL_PRJ),c);}
+var PARTICLE_COUNT=22,_SF_MEAN=1.5,_SF_SPR=0.08,STARFIELD_MIN=0.5,GOLDEN_RATIO=0.6180339887498949,MAX_SPEED_FACTOR=2,_RM_SLOW=2.6;
+function starHash01(i,s){return((((i+1)*(s||1)*2654435761)%4294967296>>>8)%1000)/1000;}
+var PARTICLES=(function(){
+var n=PARTICLE_COUNT,out=[],bp=[],i,sl=[10,21,1,8,19,6,17,4,15,2,13,20,0,11,18,9,16,7,14,5,12,3];
+for(i=0;i<n;i+=1){var b=STARFIELD_MIN+(1-STARFIELD_MIN)*starHash01(i,61);out.push({id:i,y:0,phase:((i+1)*GOLDEN_RATIO)%1,threshold:i/n,brightness:Math.round(b*1000)/1000});bp.push(i);}
+bp.sort((a,b)=>out[a].phase-out[b].phase);
+for(var r=0;r<n;r+=1)out[bp[r]].y=Math.round((8+(sl[r]/(n-1))*84)*100)/100;
+for(i=0;i<n;i+=1)_F(out[i]);return _F(out);
 })();
-function isOffLevel(text) {
-if (text === null || text === undefined) return false;
-if (typeof text === "object") return isOffLevel(text.id || text.name || text.effort || text.label || "");
-return /^(?:off|none|disabled|0|tắt)$/.test(String(text).trim().toLowerCase());
+function isOffLevel(t){if(t==null)return false;if(typeof t==="object")return isOffLevel(t.id||t.name||t.effort||t.label||"");return/^(?:off|none|disabled|0|tắt)$/.test(String(t).trim().toLowerCase());}
+function hash01(a,b,c){var h=(a|0)*374761393+(b|0)*668265263+(c|0)*1274126177;h=(h^(h>>>13))*1274126177;return(((h^(h>>>16))>>>0)%100000)/100000;}
+function ditherAlphaAt(x,w,c,r){return clamp01((0.92+0.08*clamp01(x/Math.max(1,w)))*(0.25+0.75*hash01(c,r,7)));}
+var _DRW=[];
+for(var _r=0;_r<6;_r+=1){var _w1=3+((hash01(0,_r,47)*5)|0),_s1=(5+10*hash01(0,_r,43))/6.2831853,_w2=2+((hash01(0,_r,61)*4)|0);_DRW.push([_w1,_s1,hash01(0,_r,53),_w2,_s1*(_w2/_w1),hash01(0,_r,71)]);}
+var _ditherLightLut=null;
+function _getLightLut(){
+if(_ditherLightLut)return _ditherLightLut;
+var l=[],cl=(v,a,b)=>v<a?a:v>b?b:(v+0.5)|0;
+for(var i=0;i<256;i+=1){var tv=(i>>5)/7,ov=-40+(((i>>2)&7)/7)*96,pv=(i&3)/3;l.push("rgb("+cl(187-32*tv+ov+12*pv,124,240)+","+cl(184-46*tv+(ov<0?ov:ov*1.05)+12*pv,100,232)+","+cl(206+4*tv+(ov<0?ov:ov*0.65)+8*pv,180,252)+")");}
+return(_ditherLightLut=l);
 }
-function hash01(a, b, c) {
-var h = (a | 0) * 374761393 + (b | 0) * 668265263 + (c | 0) * 1274126177;
-h = (h ^ (h >>> 13)) * 1274126177;
-h = h ^ (h >>> 16);
-return ((h >>> 0) % 100000) / 100000;
+function valueNoise(c,r,ts,sp,sd){var tt=ts*sp+hash01(c,r,sd)*17,st=Math.floor(tt),f=tt-st,e=f*f*(3-2*f),a=hash01(c,r,(st%997)+sd*11);return a+(hash01(c,r,((st+1)%997)+sd*11)-a)*e;}
+var mergeCache=null,mergeCacheKey="";
+function getMergeMap(cols,rows){
+var key=cols+"x"+rows;if(mergeCache&&mergeCacheKey===key)return mergeCache;
+var map=new Uint8Array(cols*rows);
+for(var r=0;r<rows;r+=1)for(var c=0;c<cols;c+=1){
+var i=r*cols+c;if(map[i])continue;var h=hash01(c,r,91);
+if(h<0.02&&c+1<cols&&r+1<rows&&!map[i+1]&&!map[i+cols]&&!map[i+cols+1]){map[i]=1;map[i+1]=map[i+cols]=map[i+cols+1]=2;}
+else if(h<0.06&&c+1<cols&&!map[i+1]){map[i]=3;map[i+1]=2;}
+else if(h<0.08&&r+1<rows&&!map[i+cols]){map[i]=4;map[i+cols]=2;}
 }
-function ditherAlphaAt(x, w, col, row) {
-var t = clamp01(x / Math.max(1, w));
-var ramp = 0.92 + 0.08 * t;
-var jitter = 0.25 + 0.75 * hash01(col, row, 7);
-return clamp01(ramp * jitter);
-}
-var _DRW = [];
-for (var _r = 0; _r < 6; _r += 1) {
-var _w1 = 3 + ((hash01(0, _r, 47) * 5) | 0), _s1 = (5 + 10 * hash01(0, _r, 43)) / 6.2831853, _w2 = 2 + ((hash01(0, _r, 61) * 4) | 0);
-_DRW.push([_w1, _s1, hash01(0, _r, 53), _w2, _s1 * (_w2 / _w1), hash01(0, _r, 71)]);
-}
-var _ditherLightLut = null;
-function _getLightLut() {
-if (_ditherLightLut) return _ditherLightLut;
-var lut = [], cl = function (v, a, b) { return v < a ? a : v > b ? b : (v + 0.5) | 0; };
-for (var i = 0; i < 256; i += 1) {
-var tv = (i >> 5) / 7, ov = -40 + (((i >> 2) & 7) / 7) * 96, pv = (i & 3) / 3;
-lut.push("rgb(" + cl(187 - 32 * tv + ov + 12 * pv, 124, 240) + "," + cl(184 - 46 * tv + (ov < 0 ? ov : ov * 1.05) + 12 * pv, 100, 232) + "," + cl(206 + 4 * tv + (ov < 0 ? ov : ov * 0.65) + 8 * pv, 180, 252) + ")");
-}
-return (_ditherLightLut = lut);
-}
-function valueNoise(col, row, timeSec, speed, seed) {
-var tt = timeSec * speed + hash01(col, row, seed) * 17;
-var step = Math.floor(tt);
-var f = tt - step;
-var e = f * f * (3 - 2 * f);
-var a = hash01(col, row, (step % 997) + seed * 11);
-var b = hash01(col, row, ((step + 1) % 997) + seed * 11);
-return a + (b - a) * e;
-}
-var mergeCache = null;
-var mergeCacheKey = "";
-function getMergeMap(cols, rows) {
-var key = cols + "x" + rows;
-if (mergeCache && mergeCacheKey === key) return mergeCache;
-var map = new Uint8Array(cols * rows);
-for (var r = 0; r < rows; r += 1) {
-for (var c = 0; c < cols; c += 1) {
-var i = r * cols + c;
-if (map[i]) continue;
-var h = hash01(c, r, 91);
-if (h < 0.02 && c + 1 < cols && r + 1 < rows && !map[i + 1] && !map[i + cols] && !map[i + cols + 1]) {
-map[i] = 1; map[i + 1] = 2; map[i + cols] = 2; map[i + cols + 1] = 2;
-} else if (h < 0.06 && c + 1 < cols && !map[i + 1]) {
-map[i] = 3; map[i + 1] = 2;
-} else if (h < 0.08 && r + 1 < rows && !map[i + cols]) {
-map[i] = 4; map[i + cols] = 2;
-}
-}
-}
-mergeCache = map;
-mergeCacheKey = key;
-return map;
+mergeCache=map;mergeCacheKey=key;return map;
 }
 function surfaceIsDark(win, doc) {
 try {
@@ -1429,24 +1349,50 @@ var MO = o.MutationObserver || w?.MutationObserver || (typeof MutationObserver =
 if (_isF(MO)) { obs = new MO(scan); obs.observe(d.body, { childList: true, subtree: true }); }
 return { stop: () => { obs?.disconnect(); obs = null; detach(); }, rescan: scan, getCurrent: () => cur };
 }
-var EFFORT_MEMORY_KEY = "ag.prism.effortMemory.v1", _EFF_V = Object.create(null);
+var EFFORT_MEMORY_KEY = "ag.prism.effortMemory.v1", _EFF_V = Object.create(null), _EFF_CFG_RE = /^(?:low|medium|high|xhigh|max)$/, _BAD_EFF_KEY = /^(?:__proto__|constructor|prototype)$/, _CTRL_EFF_RE = /[\x00-\x1f\x7f]/;
 AG_EFFORT_ORDER.forEach((k) => { _EFF_V[k] = 1; });
-function _loadEffMem(w) {
-var o = { models: new Map(), orch: new Map() }, s = resolveStorage(w);
+var _okEffKey = (k) => Boolean(k && k.length <= 120 && !_BAD_EFF_KEY.test(k) && !_CTRL_EFF_RE.test(k));
+function _readCfgEffMem(w, ex) {
+if (ex && typeof ex === "object" && !Array.isArray(ex)) return ex;
+try { var c = (w?.__agPrism || w?.__agClaudeStyle)?.getState?.()?.cfg?.effortMemoryMap; return c && typeof c === "object" && !Array.isArray(c) ? c : null; } catch { return null; }
+}
+function _toFlatEffMem(m1, m2) {
+var ent = [], out = {}, p = (m, pf) => m?.forEach((v, rk) => { var k = String(rk || "").trim().replace(/^orch:/i, ""), fk = pf ? "orch:" + k : k, vv = String(v || "").trim().toLowerCase(); if (_okEffKey(k) && _okEffKey(fk) && _EFF_CFG_RE.test(vv)) ent.push([fk, vv]); });
+p(m1, 0); p(m2, 1);
+for (var i = Math.max(0, ent.length - 32); i < ent.length; i++) out[ent[i][0]] = ent[i][1];
+return out;
+}
+function _loadEffMem(w, ex) {
+var o = { models: new Map(), orch: new Map() };
+var f = (src, dst, fl) => {
+if (!src || typeof src !== "object" || Array.isArray(src)) return;
+for (var rk of Object.keys(src)) {
+var kk = String(rk || "").trim(), v = String(src[rk] || "").trim().toLowerCase();
+if (!_okEffKey(kk) || !_EFF_V[v]) continue;
+if (fl && !kk.indexOf("orch:")) { var ok = kk.slice(5).trim(); if (_okEffKey(ok) && o.orch.size < 64) o.orch.set(ok, v); }
+else if (dst.size < 64) dst.set(kk, v);
+}
+};
+f(_readCfgEffMem(w, ex), o.models, 1);
+var s = resolveStorage(w);
 if (!s) return o;
-try {
-var p = JSON.parse(s.getItem(EFFORT_MEMORY_KEY) || "null");
-var f = (src, dst) => { if (!src || typeof src !== "object") return; for (var k of Object.keys(src)) { if (dst.size >= 64) break; var kk = k.trim(), v = String(src[k] || "").trim().toLowerCase(); if (kk && _EFF_V[v]) dst.set(kk, v); } };
-if (p && typeof p === "object") { f(p.models, o.models); f(p.orch, o.orch); }
-} catch {}
+try { var p = JSON.parse(s.getItem(EFFORT_MEMORY_KEY) || "null"); if (p && typeof p === "object") { f(p.models, o.models, 0); f(p.orch, o.orch, 0); } } catch {}
 return o;
 }
-function _saveEffMem(w, m1, m2) {
+function _saveEffMem(w, m1, m2, ref) {
 var s = resolveStorage(w);
-if (!s) return;
-try {
-var d = (m) => { var o = Object.create(null), a = m ? Array.from(m.entries()) : []; for (var i = Math.max(0, a.length - 64); i < a.length; i++) { var k = String(a[i][0] || "").trim(), v = String(a[i][1] || "").trim().toLowerCase(); if (k && _EFF_V[v]) o[k] = v; } return o; };
+if (s) try {
+var d = (m) => { var o = Object.create(null), a = m ? Array.from(m.entries()) : []; for (var i = Math.max(0, a.length - 64); i < a.length; i++) { var k = String(a[i][0] || "").trim(), v = String(a[i][1] || "").trim().toLowerCase(); if (_okEffKey(k) && _EFF_V[v]) o[k] = v; } return o; };
 s.setItem(EFFORT_MEMORY_KEY, JSON.stringify({ v: 1, models: d(m1), orch: d(m2) }));
+} catch {}
+if (!ref) return;
+try {
+var fl = _toFlatEffMem(m1, m2), js = JSON.stringify(fl);
+if (js === ref.j) return;
+var a = w && (w.__agPrism || w.__agClaudeStyle);
+if (typeof a?.saveSettingsBatch === "function") { a.saveSettingsBatch({ effortMemoryMap: fl }); ref.j = js; return; }
+var sn = w?.__agPrismSetting;
+if (typeof sn === "function") { sn(JSON.stringify({ id: "em-" + Date.now(), key: "effortMemoryMap", value: fl })); ref.j = js; }
 } catch {}
 }
 function _setTxtNode(el, s, fd) {
@@ -1483,10 +1429,12 @@ var memOnly = Boolean(opts.memoryOnly);
 if (!doc?.body) return { stop: () => {}, rescan: () => {}, setRememberEffort: () => {}, getMemory: () => ({ models: {}, orch: {} }) };
 if (!memOnly) installStyles(doc);
 var rememberEffort = memOnly ? true : opts.rememberEffort !== false;
-var _loadedMem = rememberEffort ? _loadEffMem(win) : { models: new Map(), orch: new Map() };
-var _effMap = _loadedMem.models, _orchEffMap = _loadedMem.orch;
+var _loadedMem = rememberEffort ? _loadEffMem(win, opts.effortMemoryMap) : { models: new Map(), orch: new Map() };
+var _effMap = _loadedMem.models, _orchEffMap = _loadedMem.orch, _lastHostEff = new Map();
+var _cfgMemRef = { j: JSON.stringify(_toFlatEffMem(_effMap, _orchEffMap)), h: Boolean(_readCfgEffMem(win, opts.effortMemoryMap)) };
 var _curEffMap = () => (rememberEffort ? _effMap : null);
-var _recEff = (m, b, e) => { if (!rememberEffort || !b || !e || !_EFF_V[e] || m.get(b) === e) return; m.set(b, e); _saveEffMem(win, _effMap, _orchEffMap); };
+var _recEff = (m, b, e) => { if (!rememberEffort || !b || !e || !_EFF_V[e] || m.get(b) === e) return; m.delete(b); m.set(b, e); _saveEffMem(win, _effMap, _orchEffMap, _cfgMemRef); };
+var _syncHostEff = (o, b, e, m) => { if (!rememberEffort || !b || !e || !_EFF_V[e]) return; var sk = (o ? "orch:" : "") + b; if (!_lastHostEff.has(sk)) { _lastHostEff.set(sk, e); if (!m.has(b)) _recEff(m, b, e); return; } if (_lastHostEff.get(sk) !== e) { _lastHostEff.set(sk, e); _recEff(m, b, e); } };
 var lk = null, qM = typeof queueMicrotask === "function" ? queueMicrotask : (fn) => Promise.resolve().then(fn);
 var activeMount = null, activePanel = null, activeShell = null, activeSection = null, activeRow = null, activeValueEl = null, activeHostEl = null, _seatLs = new Set(), activeBaseOverride = null, _actOptOvr = null, _orchPlanOvr = null, _lastHostLbl = "", _ovrTrig = null, _mntTrig = null, _boundSubs = new Set(), _hiddenL3 = new Map(), _hiddenEffSubs = new Set(), observer = null, _intMut = false, trackedTrigger = null, trackedPane = null;
 function syncPanelShell(panel) {
@@ -1548,7 +1496,10 @@ return ctx ? resolveModelEffortProfile(ctx, _actOptOvr || activeBaseOverride || 
 function _syncAgDom(ctx, activeProfile, propagateOpt) {
 var profile = ctx && (activeProfile || getActiveProfile(ctx));
 if (!profile) return;
-if (!profile.locked && profile.baseName && profile.currentEffort) _recEff(profile.isOrchestrator ? _orchEffMap : _effMap, profile.baseName, profile.currentEffort);
+if (!_actOptOvr && !_orchPlanOvr && !activeBaseOverride) {
+var _hS = ctx.selectedModel, _hO = _isOrch(_hS), _hOpt = _hO ? _resOrch(ctx)?.opt : _hS, _hP = _hOpt?.label ? parseModelLabel(_hOpt.label) : null;
+if (_hP?.base && _hP.effort && (_hO || (_luEff(ctx.effortIndex, _hP.base)?.size || 0) >= 2)) _syncHostEff(_hO, _hP.base, _hP.effort, _hO ? _orchEffMap : _effMap);
+}
 var trig = _resolveCurTrigger(), count = profile.levels.length, idx = profile.currentIndex, isMax = !profile.locked && count > 1 && idx === count - 1 && !isOffLevel(profile.currentLabel);
 if (_MS) { _MS.syncAllVisibleTriggers(doc, trig, ctx, profile, { hasOverride: Boolean(_actOptOvr || activeBaseOverride), propagateOpt, isOffLevel, parseModelLabel, sameEffTxt: _sameEffTxt, setEffTxt: _setEffTxt, syncTriggerColor, mainTrigs: _mainTrigs, isVis: _isTrigVisible, rdFiber: _rdAgFiber, resolveProfile: resolveModelEffortProfile, curEffMap: _curEffMap }); }
 else {
@@ -2017,6 +1968,15 @@ _withMut(() => { var liveCtx = getLiveContext(); if (liveCtx) _syncAgDom(liveCtx
 }
 function scan() {
 if (_intMut) return;
+if (rememberEffort && !_cfgMemRef.h) {
+var _lc = _readCfgEffMem(win, opts.effortMemoryMap);
+if (_lc) {
+var _ll = _loadEffMem(null, _lc);
+_ll.models.forEach((v, k) => { if (!_effMap.has(k)) _effMap.set(k, v); });
+_ll.orch.forEach((v, k) => { if (!_orchEffMap.has(k)) _orchEffMap.set(k, v); });
+_cfgMemRef.j = JSON.stringify(_toFlatEffMem(_ll.models, _ll.orch)); _cfgMemRef.h = true;
+}
+}
 _withMut(() => {
 var ctx = getLiveContext();
 if (memOnly) {
@@ -2026,8 +1986,8 @@ if (lk && Date.now() > lk.u) lk = null;
 var pi = isO ? _resOrch(ctx) : null, mp = isO ? (pi?.opt && parseModelLabel(pi.opt.label)) : (sel?.label && parseModelLabel(sel.label)), lbl = isO ? pi?.opt?.label : sel?.label;
 if (mp?.base && mp.effort && (isO || (_luEff(ctx.effortIndex, mp.base)?.size || 0) >= 2)) {
 var dst = isO ? _orchEffMap : _effMap;
-if (lk && lk.o === isO && lk.b === mp.base) { if (lbl === lk.t.label) { lk = null; _recEff(dst, mp.base, mp.effort); } }
-else _recEff(dst, mp.base, mp.effort);
+if (lk && lk.o === isO && lk.b === mp.base) { if (lbl === lk.t.label) { lk = null; _lastHostEff.set((isO ? "orch:" : "") + mp.base, mp.effort); _recEff(dst, mp.base, mp.effort); } }
+else _syncHostEff(isO, mp.base, mp.effort, dst);
 }
 var p0 = findAntigravityPanel(doc);
 if (!p0) return;
@@ -2134,11 +2094,11 @@ observer?.disconnect();observer=null;oS?.clear?.();doc.removeEventListener?.("po
 trackedTrigger=trackedPane=_ovrTrig=_mntTrig=null;if(_lastTrigStateByDoc)_lastTrigStateByDoc.delete(doc);
 if(memOnly){if(onMC)doc.removeEventListener?.("click",onMC,true);lk=null;_clrSibs(doc);}else{_unmntSec();_clrAgDom(doc);}
 },
-rescan:scan,
+rescan:()=>{scan();bP?.();},
 setRememberEffort:(on)=>{
-var nx=on!==false;if(nx===rememberEffort)return;rememberEffort=nx;
-if(nx){var ld=_loadEffMem(win);ld.models.forEach((v,k)=>{if(!_effMap.has(k))_effMap.set(k,v);});ld.orch.forEach((v,k)=>{if(!_orchEffMap.has(k))_orchEffMap.set(k,v);});}
-else{_effMap.clear();_orchEffMap.clear();}
+var nx=on!==false;if(nx===rememberEffort)return;rememberEffort=nx;_lastHostEff.clear();
+if(nx){var ld=_loadEffMem(win,opts.effortMemoryMap);ld.models.forEach((v,k)=>{if(!_effMap.has(k))_effMap.set(k,v);});ld.orch.forEach((v,k)=>{if(!_orchEffMap.has(k))_orchEffMap.set(k,v);});_cfgMemRef.j=JSON.stringify(_toFlatEffMem(_effMap,_orchEffMap));}
+else{_effMap.clear();_orchEffMap.clear();_cfgMemRef.j="{}";}
 scan();
 },
 getMemory:()=>({models:Object.fromEntries(_effMap),orch:Object.fromEntries(_orchEffMap)}),
@@ -2152,7 +2112,7 @@ try{w?.__agCodexEffortSliderInstance?.stop?.();}catch{}
 installStyles(d);
 var _onS=(ev)=>{if(!ev||ev.key===SETTINGS_KEY||ev.key===LEGACY_SETTINGS_KEY)_invCfg();},noop={stop:()=>{},rescan:()=>{}};
 w?.addEventListener?.("storage",_onS);w?.addEventListener?.(SETTINGS_EVENT,_onS);
-var sUi=o.disableContextMenuSettings?noop:installSettingsUi({document:d,window:w}),agObs=installAntigravityObserver({document:d,window:w,MutationObserver:o.MutationObserver,rememberEffort:o.rememberEffort}),_act=null;
+var sUi=o.disableContextMenuSettings?noop:installSettingsUi({document:d,window:w}),agObs=installAntigravityObserver({document:d,window:w,MutationObserver:o.MutationObserver,rememberEffort:o.rememberEffort,effortMemoryMap:o.effortMemoryMap}),_act=null;
 var menuObs=o.skipGenericMenuObserver?noop:installMenuObserver({document:d,window:w,MutationObserver:o.MutationObserver,onChange:(cur)=>{_act?.unmount();_act=null;var seat=cur?.container&&(o.seat||findSeatEffort(w));if(seat)_act=mountCodexEffortSlider({container:cur.container,row:cur.row,seat,document:d,window:w});}});
 var inst={
 stop:()=>{_act?.unmount();_act=null;menuObs.stop();agObs.stop();sUi.stop();w?.removeEventListener?.("storage",_onS);w?.removeEventListener?.(SETTINGS_EVENT,_onS);_invCfg();if(w?.__agCodexEffortSliderInstance===inst)delete w.__agCodexEffortSliderInstance;},

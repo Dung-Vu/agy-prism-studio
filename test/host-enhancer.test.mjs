@@ -901,7 +901,6 @@ test('style.css covers all 6 Wave-2 config hooks, eliminates double borders & en
     '.agy-textarea',
     '.agy-select-trigger',
     '[data-slot="toggle-group"]',
-    '.agy-live-dock-slot',
     '[data-testid="autonomous-mode-inline"]',
     '[data-testid="background-task-row"]',
     '[data-testid="subagent-stop"]',
@@ -936,6 +935,9 @@ test('style.css covers all 6 Wave-2 config hooks, eliminates double borders & en
     '.agy-sidebar-raised',
   ]) {
     assert.ok(css.includes(d11Sel), `Expected style.css to cover D11 native surface selector/token: ${d11Sel}`);
+  }
+  for (const voiceOverlaySel of ['[data-testid="live-docked"]', '.agy-live-dock-slot']) {
+    assert.equal(css.includes(voiceOverlaySel), false, `style.css must not treat docked voice overlay ${voiceOverlaySel} as an inline pill`);
   }
   assert.equal(/[^\x00-\x7F]/.test(css), false, 'style.css must contain zero non-ASCII chars');
   assert.equal(/:has\(/.test(css), false, 'style.css must contain zero :has()');
@@ -2820,4 +2822,57 @@ test('Issue #267: Streaming scroll-steal guard locks on scroll-up, blocks forced
   }
   assert.equal(env.doc.querySelector('#ag-prism-scroll-guard-css'), null, 'destroy() must remove scroll-guard style element');
   assert.equal(env.doc.querySelector('.ag-af-new-out-dot'), null, 'destroy() must remove any indicator dots');
+});
+
+test('Issue #524: prompt-outline hover bridge keeps outline open when pointer crosses between nav rail and outline popover', () => {
+  const env = createMockEnv();
+  const conv = env.createElement('div', { 'data-testid': 'conversation-view' });
+  const vp = env.createElement('div', { 'data-testid': 'autoscroll-viewport' });
+  const turn = env.createElement('div', { 'data-testid': 'user-input-step' });
+  turn.textContent = 'Check outline hover bridge';
+  vp.appendChild(turn);
+  const navRail = env.createElement('nav', { 'data-testid': 'conversation-navigator' });
+  conv.appendChild(vp);
+  conv.appendChild(navRail);
+  env.body.appendChild(conv);
+
+  let scheduledHide = 0;
+  const origSetTimeout = globalThis.setTimeout;
+  const pendingTimers = [];
+  const ctl = enhancerMod.createHostEnhancerController({
+    doc: env.doc,
+    win: env.win,
+    getLang: () => 'en',
+  });
+  try {
+    ctl.sync();
+    assert.equal(ctl.openNavOutline(navRail), true);
+    const pop = env.doc.querySelector('.ag-cs-nav-outline-popover');
+    assert.ok(pop && !pop.hidden);
+    const insidePop = pop.querySelector('.ag-cs-nav-outline-title');
+    assert.ok(insidePop);
+
+    globalThis.setTimeout = (fn, ms) => {
+      if (ms === 220) scheduledHide += 1;
+      pendingTimers.push(fn);
+      return pendingTimers.length;
+    };
+    // Moving from navRail into popover (or child inside popover) must NOT schedule hide timer
+    navRail.dispatchEvent({ type: 'pointerleave', relatedTarget: insidePop });
+    assert.equal(scheduledHide, 0, 'pointerleave from navRail into popover must not schedule 220ms hide');
+    // Moving from popover back into navRail must NOT schedule hide timer
+    pop.dispatchEvent({ type: 'pointerleave', relatedTarget: navRail });
+    assert.equal(scheduledHide, 0, 'pointerleave from popover back to navRail must not schedule 220ms hide');
+    assert.equal(ctl.getDebugState().outlineOpen, true, 'outline must remain open across bridge traversal');
+
+    // Moving completely outside both rail and popover DOES schedule hide timer
+    const outside = env.createElement('div');
+    pop.dispatchEvent({ type: 'pointerleave', relatedTarget: outside });
+    assert.equal(scheduledHide, 1, 'pointerleave to unrelated target must schedule 220ms hide');
+    pendingTimers.pop()();
+    assert.equal(ctl.getDebugState().outlineOpen, false, 'outline must close after hide timer fires');
+  } finally {
+    globalThis.setTimeout = origSetTimeout;
+    ctl.destroy();
+  }
 });

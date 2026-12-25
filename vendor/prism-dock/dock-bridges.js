@@ -4,7 +4,8 @@ const O=(v)=>!!(v&&typeof v==='object'&&!Array.isArray(v)),Fn=(v)=>typeof v==='f
 const dW=(w)=>w||(typeof window!=='undefined'&&window?window:G),dD=(d,w)=>d||dW(w)?.document||(typeof document!=='undefined'?document:null);
 const bV=(v)=>v===true||v==='true'||v==='on'?true:(v===false||v==='false'||v==='off'?false:null);
 const nNum=(v)=>typeof v==='number'?(NF(v)?v:NaN):(S(v)&&v.trim()!==''?Number(v):NaN);
-const eqVal=(a,b)=>{if(a==null||b==null)return a===b;if((typeof a==='number'&&!NF(a))||(typeof b==='number'&&!NF(b)))return false;if(a===b)return true;const ba=bV(a),bb=bV(b);if(typeof a==='boolean'||typeof b==='boolean'||(ba!==null&&bb!==null))return ba!==null&&ba===bb;if(typeof a==='number'||typeof b==='number'){const na=nNum(a),nb=nNum(b);return NF(na)&&NF(nb)&&Math.abs(na-nb)<=1e-6;}return false;};
+const eqO=(a,b,d=0)=>{if(a===b)return true;if(d>4||!O(a)||!O(b))return false;const ka=Object.keys(a),kb=Object.keys(b);if(ka.length!==kb.length)return false;for(const k of ka)if(!Object.prototype.hasOwnProperty.call(b,k)||!eqO(a[k],b[k],d+1))return false;return true;};
+const eqVal=(a,b)=>{if(a==null||b==null)return a===b;if((typeof a==='number'&&!NF(a))||(typeof b==='number'&&!NF(b)))return false;if(a===b)return true;if(O(a)&&O(b))return eqO(a,b);const ba=bV(a),bb=bV(b);if(typeof a==='boolean'||typeof b==='boolean'||(ba!==null&&bb!==null))return ba!==null&&ba===bb;if(typeof a==='number'||typeof b==='number'){const na=nNum(a),nb=nNum(b);return NF(na)&&NF(nb)&&Math.abs(na-nb)<=1e-6;}return false;};
 const sa=(n,k,v)=>{if(n&&Fn(n.setAttribute)&&n.getAttribute?.(k)!==String(v))n.setAttribute(k,String(v));};
 const sas=(n,m)=>{if(n&&O(m))for(const[k,v]of Object.entries(m))sa(n,k,v);};
 const isPrev=(p,a,b)=>{if(!p||!a||!b||a.parentNode!==p||b.parentNode!==p)return false;if(a.nextElementSibling!==void 0)return a.nextElementSibling===b;const c=p.children;if(!Array.isArray(c))return false;const i=c.indexOf(a);return i>=0&&i===c.indexOf(b)-1;};

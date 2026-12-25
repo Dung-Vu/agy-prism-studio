@@ -22,8 +22,17 @@
   var closestSafe = (el, sel) => (el && el.closest ? el.closest(sel) : null);
   var isExcluded = (el) => Boolean(closestSafe(el, EXCL_SEL));
   var getAttr = (el, key) => String((el && el.getAttribute && el.getAttribute(key)) || '').trim();
+  var isLexAttr = (el) => getAttr(el, 'data-lexical-editor') === 'true';
   var normNewlines = (text) => String(text).replace(/\r\n?/g, '\n');
   var pickCtor = (win, name) => (win && win[name]) || G[name] || null;
+  var findLexCmd = (lx, n) => { for (var k of (lx?._commands?.keys?.() || [])) if (k?.type === n) return k; return null; };
+  var lxUpd = (lx, fn) => (isFn(lx?.update) ? lx.update(fn, { discrete: true }) : fn());
+  var lxCmd = (lx, n, a) => { var c = findLexCmd(lx, n); return c ? lx.dispatchCommand(c, a) : 0; };
+  var selectEdRange = (doc, ed, collapse) => {
+    if (!doc || !isFn(doc.createRange) || !isFn(doc.getSelection)) return;
+    var sel = doc.getSelection(), rng = sel && isFn(sel.removeAllRanges) && isFn(sel.addRange) ? doc.createRange() : null;
+    if (rng) { rng.selectNodeContents(ed); if (collapse && isFn(rng.collapse)) rng.collapse(false); sel.removeAllRanges(); sel.addRange(rng); }
+  };
   function focusSafe(el) {
     try { el.focus({ preventScroll: true }); } catch { try { el.focus(); } catch {} }
   }
@@ -56,15 +65,12 @@
     return out;
   }
 
-  function readEditorPlainText(ed) {
+  var readEditorPlainText = (ed) => {
     if (!ed) return '';
     if (isStr(ed.value)) return normNewlines(ed.value);
-    if (isStr(ed.__lexicalTextContent)) return normNewlines(ed.__lexicalTextContent);
-    if (ed.childNodes && ed.childNodes.length) {
-      return normNewlines(extractBlockPlainText(ed));
-    }
-    return normNewlines(ed.textContent || '');
-  }
+    var d = normNewlines(ed.childNodes && ed.childNodes.length ? extractBlockPlainText(ed) : ed.textContent || ''), lx = ed.__lexicalTextContent;
+    return isStr(lx) && (!isEmptyText(lx) || isEmptyText(d)) ? normNewlines(lx) : d;
+  };
 
   function stripForSave(text) {
     var norm = normNewlines(text == null ? '' : text).replace(/\u0000/g, '');
@@ -188,101 +194,142 @@
 
   function findComposer(doc) { return findComposers(doc)[0] || null; }
 
-  function writeMultilineDom(doc, ed, text) {
-    while (ed.firstChild) ed.removeChild(ed.firstChild);
-    var lines = text.split('\n');
-    for (var idx = 0; idx < lines.length; idx++) {
-      var para = doc.createElement('p');
-      para.appendChild(lines[idx] === '' ? doc.createElement('br') : doc.createTextNode(lines[idx]));
-      ed.appendChild(para);
+  function wrMl(doc, ed, text, keep) {
+    if (!keep) while (ed.firstChild) ed.removeChild(ed.firstChild);
+    for (var ln of text.split('\n')) {
+      var p = doc.createElement('p');
+      p.appendChild(ln === '' ? doc.createElement('br') : doc.createTextNode(ln));
+      ed.appendChild(p);
     }
   }
 
-  function writeEditorPlainText(win, doc, ed, text) {
+  function allowAndFocus(win, doc, ed) {
+    try { ((win && win.__agPrismStrictInputFocus) || G.__agPrismStrictInputFocus)?.allowReturnFocus?.(doc, ed, 320); } catch {}
+    focusSafe(ed);
+  }
+
+  function collapseEnd(win, doc, ed) {
+    selectEdRange(doc, ed, true);
+    try { evOut(win, doc, 'selectionchange'); } catch {}
+  }
+
+  function makePaste(win, ed, fillFn) {
+    var DT = pickCtor(win, 'DataTransfer'), CEv = pickCtor(win, 'ClipboardEvent');
+    if (!DT || !CEv || !isFn(ed.dispatchEvent)) return null;
+    var dt = new DT();
+    if (fillFn(dt) === false) return null;
+    var ev = new CEv('paste', { bubbles: true, cancelable: true, clipboardData: dt });
+    if (ev.clipboardData !== dt) { try { Object.defineProperty(ev, 'clipboardData', { value: dt, configurable: true }); } catch {} }
+    ed.dispatchEvent(ev);
+    return ev;
+  }
+
+  function evOut(w, el, tp, ct, init) { var C = pickCtor(w, ct || 'Event') || pickCtor(w, 'Event'); if (C && isFn(el?.dispatchEvent)) el.dispatchEvent(new C(tp, init || { bubbles: true })); }
+  function exLn(d, s) {
+    if (!isFn(d?.execCommand)) return false;
+    try {
+      var ls = s.split('\n'), i = 0;
+      for (; i < ls.length; i++) {
+        if (i > 0 && !d.execCommand('insertLineBreak', false, '')) break;
+        if (ls[i] !== '' && !d.execCommand('insertText', false, ls[i])) break;
+      }
+      return i === ls.length;
+    } catch { return false; }
+  }
+  function setInp(w, ed, nv, c) {
+    var ok = 0;
+    try { var d = Object.getOwnPropertyDescriptor(w?.['HTML' + (/^I/i.test(ed.tagName) ? 'Input' : 'TextArea') + 'Element']?.prototype, 'value'); if (d?.set) { d.set.call(ed, nv); ok = 1; } } catch {}
+    if (!ok) ed.value = nv;
+    try { ed.selectionStart = ed.selectionEnd = c; } catch {}
+    evOut(w, ed, 'input');
+  }
+
+  function pasteDom(w, d, ed, p) {
+    var ev = makePaste(w, ed, (dt) => isFn(dt.setData) && dt.setData('text/plain', p));
+    return Boolean((ev && ev.defaultPrevented && p !== '') || exLn(d, p));
+  }
+
+  function writeEditorPlainText(w, d, ed, text, opts) {
     if (!ed || !isStr(text)) return false;
     try {
-      if (isStr(ed.value)) {
-        ed.value = text;
-        try { ed.selectionStart = ed.selectionEnd = text.length; } catch {}
-        var EvCtor = pickCtor(win, 'Event');
-        if (isFn(EvCtor) && isFn(ed.dispatchEvent)) ed.dispatchEvent(new EvCtor('input', { bubbles: true }));
-        return true;
-      }
-      var prevActive = doc.activeElement || null;
-      var isOtherEl = (el) => Boolean(el && el !== ed && el !== doc.body && el !== doc.documentElement);
-      var otherFocused = isOtherEl(prevActive);
-      var isLexical = Boolean((ed.getAttribute && ed.getAttribute('data-lexical-editor') === 'true') || (ed.dataset && ed.dataset.lexicalEditor === 'true') || ('__lexicalTextContent' in ed));
-      var ok = false;
-      if (!otherFocused) {
-        var didFocusEd = false;
-        var setFocusSel = () => {
-          if (prevActive !== ed && isFn(ed.focus)) { didFocusEd = true; focusSafe(ed); }
-          if (isFn(doc.createRange) && isFn(doc.getSelection)) {
-            var sel = doc.getSelection(), range = sel && isFn(sel.removeAllRanges) && isFn(sel.addRange) ? doc.createRange() : null;
-            if (range) { range.selectNodeContents(ed); sel.removeAllRanges(); sel.addRange(range); }
-          }
-        };
-        var restoreFocus = () => {
-          if (isOtherEl(prevActive) && isFn(prevActive.focus)) {
-            if (doc.activeElement === ed) focusSafe(prevActive);
-          } else if ((didFocusEd || (prevActive !== ed && doc.activeElement === ed)) && isFn(ed.blur)) {
-            try { ed.blur(); } catch {}
-          }
-        };
-        if (isLexical) {
-          try {
-            var DT = pickCtor(win, 'DataTransfer'), CEv = pickCtor(win, 'ClipboardEvent');
-            if (DT && CEv && isFn(ed.dispatchEvent)) {
-              var dt = new DT();
-              if (isFn(dt.setData)) dt.setData('text/plain', text);
-              var pasteEv = new CEv('paste', { bubbles: true, cancelable: true, clipboardData: dt });
-              if (pasteEv.clipboardData !== dt) { try { Object.defineProperty(pasteEv, 'clipboardData', { value: dt, configurable: true }); } catch {} }
-              setFocusSel();
-              ed.dispatchEvent(pasteEv);
-              var norm = normNewlines(text), afterPaste = readEditorPlainText(ed);
-              if (isEmptyText(norm) ? isEmptyText(afterPaste) : (afterPaste === norm || afterPaste.indexOf(norm) >= 0)) ok = true;
-            }
-          } catch {}
-          if (!ok && isFn(doc.execCommand)) {
-            try {
-              setFocusSel();
-              var lines = normNewlines(text).split('\n'), stepOk = true;
-              for (var lineIdx = 0; lineIdx < lines.length; lineIdx++) {
-                if (lineIdx > 0 && !doc.execCommand('insertLineBreak', false, '')) { stepOk = false; break; }
-                if (lines[lineIdx] !== '' && !doc.execCommand('insertText', false, lines[lineIdx])) { stepOk = false; break; }
-              }
-              if (stepOk) ok = true;
+      if (isStr(ed.value)) { setInp(w, ed, text, text.length); return true; }
+      var ua = Boolean(opts?.user);
+      if (ua) allowAndFocus(w, d, ed);
+      var pa = d.activeElement || null, isOt = (el) => Boolean(el && el !== ed && el !== d.body && el !== d.documentElement);
+      var lex = ed.__lexicalEditor, isLx = Boolean(isLexAttr(ed) || ed.dataset?.lexicalEditor === 'true' || ('__lexicalTextContent' in ed));
+      var nm = normNewlines(text), em = isEmptyText(nm), ok = false, df = false;
+      var sfs = () => { if (pa !== ed && isFn(ed.focus)) { df = true; focusSafe(ed); } selectEdRange(d, ed, false); };
+      var rfc = () => { if (ua) return; if (isOt(pa) && isFn(pa.focus)) { if (d.activeElement === ed) focusSafe(pa); } else if ((df || (pa !== ed && d.activeElement === ed)) && isFn(ed.blur)) try { ed.blur(); } catch {} };
+      if (ua || !isOt(pa)) {
+        if (isLx) {
+          var ht = (c) => em ? isEmptyText(c) : (c === nm || c.indexOf(nm) >= 0);
+          var rEx = () => { if (!isFn(d.execCommand)) return false; try { sfs(); if (!em) return exLn(d, nm); try { d.execCommand('selectAll', false); } catch {} d.execCommand('delete', false); return ht(readEditorPlainText(ed)); } catch { return false; } };
+          var pAcc = false;
+          if (em) {
+            if (lex && isFn(lex.dispatchCommand)) try {
+              sfs(); focusSafe(lex);
+              lxUpd(lex, () => {
+                lxCmd(lex, 'CLEAR_EDITOR_COMMAND');
+                if (!ht(readEditorPlainText(ed))) { lxCmd(lex, 'SELECT_ALL_COMMAND'); lxCmd(lex, 'REMOVE_TEXT_COMMAND'); }
+                if (!ht(readEditorPlainText(ed))) lxCmd(lex, 'CONTROLLED_TEXT_INSERTION_COMMAND', '');
+              });
+              ok = ht(readEditorPlainText(ed));
             } catch {}
+            if (!ok) ok = rEx();
+          } else {
+            try { var pe = makePaste(w, ed, (dt) => { if (isFn(dt.setData)) dt.setData('text/plain', text); sfs(); return 1; }); if (pe) { if (ht(readEditorPlainText(ed))) ok = true; else if (pe.defaultPrevented) { ok = true; pAcc = true; } } } catch {}
+            if (!ok && rEx()) ok = true;
           }
-          restoreFocus();
-        } else {
-          try {
-            if (isFn(doc.execCommand) && isFn(doc.createRange) && isFn(doc.getSelection)) {
-              setFocusSel();
-              if (doc.execCommand('insertText', false, text)) ok = true;
-              restoreFocus();
-            }
-          } catch {}
-        }
+          rfc();
+          if (pAcc && !em && isFn(d.execCommand)) Promise.resolve().then(() => { if (ed.isConnected === false || ht(readEditorPlainText(ed))) return; var ca = d.activeElement || null; if (isOt(ca)) return; pa = ca; df = false; rEx(); rfc(); });
+        } else try { if (isFn(d.execCommand) && isFn(d.createRange) && isFn(d.getSelection)) { sfs(); if (d.execCommand('insertText', false, text)) ok = true; rfc(); } } catch {}
       }
       if (!ok) {
-        if (text.indexOf('\n') >= 0 && isFn(doc.createElement) && isFn(doc.createTextNode) && isFn(ed.appendChild) && isFn(ed.removeChild)) {
-          writeMultilineDom(doc, ed, text);
-        } else {
-          ed.textContent = text;
-        }
-        if ('__lexicalTextContent' in ed) { try { ed.__lexicalTextContent = text; } catch {} }
-        var InputEv = pickCtor(win, 'InputEvent') || pickCtor(win, 'Event');
-        if (isFn(InputEv) && isFn(ed.dispatchEvent)) {
-          ed.dispatchEvent(new InputEv('input', { bubbles: true, data: text, inputType: 'insertReplacementText' }));
-        }
+        if (em && lex) return false;
+        if (text.indexOf('\n') >= 0 && isFn(d.createElement) && isFn(d.createTextNode) && isFn(ed.appendChild) && isFn(ed.removeChild)) wrMl(d, ed, text); else ed.textContent = text;
+        if (!lex && '__lexicalTextContent' in ed) try { ed.__lexicalTextContent = text; } catch {}
+        evOut(w, ed, 'input', 'InputEvent', { bubbles: true, data: text, inputType: 'insertReplacementText' });
       }
       return true;
     } catch { return false; }
   }
 
+  function writePlainAt(w, d, ed, t, ap, sr) {
+    if (!ed || !isStr(t) || !t) return false;
+    try {
+      allowAndFocus(w, d, ed);
+      var n = normNewlines(t), p = n;
+      if (ap) { var cur = readEditorPlainText(ed); p = (isEmptyText(cur) ? '' : /\n\n$/.test(cur) || /^\n/.test(n) ? '' : /\n$/.test(cur) ? '\n' : '\n\n') + n; }
+      if (isStr(ed.value)) {
+        var v = String(ed.value || ''), a = ap ? v.length : (ed.selectionStart ?? v.length), b = ap ? v.length : (ed.selectionEnd ?? a);
+        if (!ap && isFn(ed.setRangeText)) { ed.setRangeText(p, a, b, 'end'); evOut(w, ed, 'input'); }
+        else setInp(w, ed, v.slice(0, a) + p + v.slice(b), a + p.length);
+        return true;
+      }
+      var sel = d?.getSelection?.() || w?.getSelection?.() || null;
+      if (ap) collapseEnd(w, d, ed);
+      else if (sr && sel?.removeAllRanges && (!ed.contains || ed.contains(sr.startContainer))) { try { sel.removeAllRanges(); sel.addRange(sr); evOut(w, d, 'selectionchange'); } catch {} }
+      else if (sel && (!sel.rangeCount || (ed.contains && !ed.contains(sel.getRangeAt(0).startContainer)))) collapseEnd(w, d, ed);
+      var lx = !ap && ed.__lexicalEditor;
+      if (findLexCmd(lx, 'CONTROLLED_TEXT_INSERTION_COMMAND')) { var hd = 0; lxUpd(lx, () => { hd = lxCmd(lx, 'CONTROLLED_TEXT_INSERTION_COMMAND', p); }); if (hd) return true; }
+      if (pasteDom(w, d, ed, p)) return true;
+      if (!ap && sel?.rangeCount > 0 && d?.createTextNode) {
+        var rng = sel.getRangeAt(0), tn = rng.deleteContents && rng.insertNode && d.createTextNode(p);
+        if (tn) { rng.deleteContents(); rng.insertNode(tn); if (rng.setStartAfter) { rng.setStartAfter(tn); rng.collapse(true); sel.removeAllRanges(); sel.addRange(rng); } evOut(w, ed, 'input', 'InputEvent', { bubbles: true, data: p, inputType: 'insertFromPaste' }); return true; }
+      }
+      if (d?.createElement && p.indexOf('\n') >= 0 && ed.appendChild) wrMl(d, ed, p, true);
+      else if (d?.createTextNode && ed.appendChild) ed.appendChild(d.createTextNode(p));
+      else ed.textContent = String(ed.textContent || '') + p;
+      evOut(w, ed, 'input', 'InputEvent', { bubbles: true, data: p, inputType: 'insertText' });
+      return true;
+    } catch { return false; }
+  }
+  function insertOrReplaceEditorPlainText(w, d, e, t, r) { return writePlainAt(w, d, e, t, false, r); }
+  function appendEditorPlainText(w, d, e, t) { return writePlainAt(w, d, e, t, true, null); }
+
   var domApi = {
     readEditorPlainText: readEditorPlainText, writeEditorPlainText: writeEditorPlainText,
+    appendEditorPlainText: appendEditorPlainText, insertOrReplaceEditorPlainText: insertOrReplaceEditorPlainText,
     stripForSave: stripForSave, isEmptyText: isEmptyText, sanitizeScopeId: sanitizeScopeId,
     safeLocation: safeLocation, resolveDraftScopeKey: resolveDraftScopeKey,
     findComposers: findComposers, findComposer: findComposer, isVisible: isVisible, isExcluded: isExcluded,

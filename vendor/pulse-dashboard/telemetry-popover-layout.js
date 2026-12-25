@@ -36,11 +36,11 @@ const apply=(h,c)=>{
   }
   ch&&svP(h.g,h.p);
   const{st,rE,qK,T}=c,kS=iF(c.kS)?c.kS:dK,fS=iF(c.fS)?c.fS:dF,cs=c.cs||st?.cs,wn=c.win??c.w,i=lI(c.lang??c.l,wn),{blocks:B,items:I}=h.p;
-  const pct=M.round(M.max(0,M.min(9.99,Number(st?.f)||0))*100),mx=st?.mx>0?st.mx:512e3,okS=v=>(v=tr0(v))&&v!=="—"?v:"",fk=(a,b)=>okS(st?.[a])||okS(st?.[b]),m=okS(st?.m),rm=fk("rm","routedModel"),sm=fk("sm","selectedModel"),me=fk("me","modelEnum"),mm=!!(st?.mm===!0||st?.routeMismatch===!0),dM=rm||sm||m,hs=typeof st?.hs==="number"?st.hs:-1,sK=["sys","msg","tool"];
+  const pct=M.round(M.max(0,M.min(9.99,Number(st?.f)||0))*100),mx=st?.mx>0?st.mx:512e3,okS=v=>(v=tr0(v))&&v!=="—"?v:"",isP=v=>/^model_placeholder_/i.test(v),noP=v=>isP(v)?"":v,fk=(a,b)=>okS(st?.[a])||okS(st?.[b]),m=okS(st?.m),rm=fk("rm","routedModel"),sm=fk("sm","selectedModel"),me=fk("me","modelEnum"),rmD=noP(rm),smD=noP(sm),mm=!!(st?.mm===!0||st?.routeMismatch===!0)&&!isP(rm),dM=rmD||smD||noP(m),hs=typeof st?.hs==="number"?st.hs:-1,sK=["sys","msg","tool"];
   tx(h.P,pct+"%");so(h.P,DW,st?.cr?2:st?.wn?1:0);
   tx(h.S,`${tr("used",i)} · ${M.max(0,100-pct)}% ${tr("free",i)}`);tx(h.T,`${st?.u!=null?kS(st.u):pct+"%"} / ${kS(mx)}`);
   h.M[HD]=!(I.model&&dM);
-  if(dM){tx(h.N,dM);so(h.M,"data-mismatch",mm?1:0);const sS=!!(mm&&sm&&sm!==dM);h.MS[HD]=!sS;sS&&tx(h.MS,sm+" \u2192");h.MB[HD]=!mm;so(h.M,"title",(rm||sm||me)?`Selected: ${sm||m||"—"} | Routed: ${rm||m||"—"}${me?` (${me})`:""}`:dM)}
+  if(dM){tx(h.N,dM);so(h.M,"data-mismatch",mm?1:0);const sS=!!(mm&&smD&&smD!==dM);h.MS[HD]=!sS;sS&&tx(h.MS,smD+" \u2192");h.MB[HD]=!mm;so(h.M,"title",(rm||sm||me)?`Selected: ${sm||m||"—"} | Routed: ${rm||m||"—"}${me?` (${me})`:""}`:dM)}
   else{ra(h.M,"data-mismatch");ra(h.M,"title");h.MS[HD]=h.MB[HD]=!0}
   h.B[HD]=!I.comp;
   for(let k=0;k<3;k++){cs?.[k]&&h.I[k][0]?.style?.setProperty?.("--ldc",cs[k]);tx(h.I[k][1],tr(sK[k],i))}

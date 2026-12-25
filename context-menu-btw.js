@@ -210,7 +210,7 @@ const closeSub = (imm = false) => {
   if (imm || mLvl === 'off' || typeof W.getComputedStyle !== 'function') { safe(() => prev.remove()); return; }
   safe(() => prev.setAttribute('data-closing', '1')); defer(() => safe(() => prev.remove()), 100);
 };
-const setActive = (idx) => { if (!items.length) { actI = -1; return; } actI = ((idx % items.length) + items.length) % items.length; items.forEach((it, i) => { if (i === actI) { it.el.setAttribute('data-active', '1'); safe(() => it.el.focus?.()); } else it.el.removeAttribute('data-active'); }); };
+const setActive = (idx, fo = 1) => { if (!items.length) { actI = -1; return; } actI = ((idx % items.length) + items.length) % items.length; items.forEach((it, i) => { if (i === actI) { it.el.setAttribute('data-active', '1'); if (fo) safe(() => it.el.focus?.()); } else it.el.removeAttribute('data-active'); }); };
 const onOtherOpen = (ev) => safe(() => { if (ev?.detail?.source !== 'btw') close(); });
 const emitOpen = () => safe(() => { W.__agPrismInlineDiff?.closeMenuIfOpen?.(); const CE = W.CustomEvent || (typeof CustomEvent === 'function' ? CustomEvent : null); win?.dispatchEvent?.(CE ? new CE('ag-prism:ctx-open', { detail: { source: 'btw' } }) : { type: 'ag-prism:ctx-open', detail: { source: 'btw' } }); });
 const tOpen = (on) => { if (oBnd === on) return; oBnd = on; const m = on ? 'addEventListener' : 'removeEventListener'; for (const [t, e, f, o] of [[doc, 'mousedown', onOut, true], [doc, 'keydown', onKey, true], [doc, 'scroll', onScr, { capture: true, passive: true }], [win, 'blur', close], [win, 'resize', close], [win, 'ag-prism:ctx-open', onOtherOpen]]) t?.[m]?.(e, f, o); };
@@ -270,8 +270,8 @@ if (qaList.length) {
 for (const row of rows) {
   if (row.separator) { el.appendChild(sa(mk('div'), { role: 'separator' })); continue; }
   const btn = mkRowBtn(row, 14), idx = items.length;
-  if (row.submenu?.length) { btn.appendChild(sa(mkSvg('chev', 13), { class: 'ag-cs-ctx-chev' })); btn.setAttribute('aria-haspopup', 'menu'); btn.onmouseenter = () => { setActive(idx); clrSubT(); subTid = defer(() => { subTid = null; openSub(btn, row.submenu); }, 140); }; btn.addEventListener('click', (e) => { stop(e); clrSubT(); openSub(btn, row.submenu); }); }
-  else { btn.onmouseenter = () => { setActive(idx); closeSub(); }; btn.addEventListener('click', runAct(row.run)); }
+  if (row.submenu?.length) { btn.appendChild(sa(mkSvg('chev', 13), { class: 'ag-cs-ctx-chev' })); btn.setAttribute('aria-haspopup', 'menu'); btn.onmouseenter = () => { setActive(idx, 0); clrSubT(); subTid = defer(() => { subTid = null; openSub(btn, row.submenu); }, 140); }; btn.addEventListener('click', (e) => { stop(e); clrSubT(); openSub(btn, row.submenu); }); }
+  else { btn.onmouseenter = () => { setActive(idx, 0); closeSub(); }; btn.addEventListener('click', runAct(row.run)); }
   items.push({ id: row.id, el: btn, row }); el.appendChild(btn);
 }
 (getPo() || doc.body).appendChild(el); menuEl = el;

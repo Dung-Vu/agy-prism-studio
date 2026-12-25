@@ -959,3 +959,22 @@ test('composer horizontal inset and narrow footer 28px rail alignment contracts'
     'narrow data-t~="2" model trigger must keep SVG icons unshrunk, hide trailing chevron/text span, clear keycap right margin, and center icon symmetrically'
   );
 });
+
+test('Issues #513/#514 & v2.43.1: active voice-live-pill unlocks height, live-docked excluded from inline pills, and review-detail selector retired', () => {
+  const css = fs.readFileSync(path.join(ROOT, 'style.css'), 'utf8');
+  const cssFlatten = require(path.join(ROOT, 'src', 'compiler', 'css-flatten.cjs'));
+  const flat = cdp.minifyCss(cssFlatten.flattenNestedCss(cdp.minifyCss(css)));
+
+  assert.ok(
+    flat.includes('[data-testid="voice-live-pill"]:is(.bg-red-600,[data-recording="true"],[data-phase="recording"],[data-phase="paused"]){width:auto!important;height:auto!important;min-height:28px!important}'),
+    'Active voice-live-pill must unlock width:auto and height:auto with min-height:28px'
+  );
+  assert.ok(
+    flat.includes('[data-testid="voice-live-pill"]:not(.bg-red-600,[data-recording="true"],[data-phase="recording"],[data-phase="paused"])>span:nth-child(2)'),
+    'voice-live-pill 28px child lock must apply only when idle (not active recording/paused states)'
+  );
+  assert.equal(css.includes('[data-testid="live-docked"]'), false, 'style.css must not style live-docked as an inline pill');
+  assert.equal(css.includes('.agy-live-dock-slot'), false, 'style.css must not style .agy-live-dock-slot as an inline pill');
+  assert.equal(css.includes('overview-panel-row-review-detail'), false, 'v2.43.1 retired overview-panel-row-review-detail must be removed from style.css');
+  assert.ok(css.includes('[data-testid="overview-decorator-row"]'), 'overview-decorator-row styling must remain intact');
+});

@@ -337,14 +337,14 @@ test('3. Store async: coalescing, cache hit, clientId+rev isolation, clearAsync/
   assert.equal(process.listenerCount('beforeExit'), beforeExitBase);
 });
 
-test('4. DOM plain-text extraction (0 innerText reflow), Lexical/multiline write & split-pane scope isolation', () => {
+test('4. DOM plain-text extraction (0 innerText reflow), Lexical/multiline write & split-pane scope isolation', async () => {
   const mkNode = (tag, childNodes = [], textContent = '') => ({
     nodeType: tag ? 1 : 3, tagName: tag ? tag.toUpperCase() : undefined, childNodes, textContent,
   });
   const mkText = (t) => mkNode(null, [], t);
   const noReflow = (ed) => Object.defineProperty(ed, 'innerText', { configurable: true, get() { throw new Error('FORCED_REFLOW'); } });
 
-  // Multiline, nested span, Vietnamese Unicode, BR edges, and placeholder emptiness
+  // Multiline, Vietnamese Unicode, BR edges, empty check
   const vnEd = noReflow({
     tagName: 'DIV',
     childNodes: [
@@ -362,7 +362,7 @@ test('4. DOM plain-text extraction (0 innerText reflow), Lexical/multiline write
   assert.equal(domMod.isEmptyText('  \u200B\u200C\u200D\u2060\uFEFF \n '), true);
   assert.equal(domMod.isEmptyText('\u200Ba\uFEFF'), false);
 
-  // Lexical ClipboardEvent paste + body-origin blur + silent preventDefault execCommand fallback
+  // Lexical paste + blur + deferred microtask execCommand fallback
   class FakeDT { constructor() { this.m = new Map(); } setData(k, v) { this.m.set(k, v); } getData(k) { return this.m.get(k) || ''; } }
   class FakeClipEv {
     constructor(type, init) { this.type = type; this.clipboardData = init?.clipboardData || null; this.defaultPrevented = false; }
@@ -399,9 +399,11 @@ test('4. DOM plain-text extraction (0 innerText reflow), Lexical/multiline write
     execCommand: (cmd, _ui, val) => { execCalls.push([cmd, val ?? '']); return true; },
   };
   assert.equal(domMod.writeEditorPlainText(fakeWin, doc2, lexSilent, 'a\n\nb'), true);
+  assert.deepEqual(execCalls, []);
+  await flushMicrotasks();
   assert.deepEqual(execCalls, [['insertText', 'a'], ['insertLineBreak', ''], ['insertLineBreak', ''], ['insertText', 'b']]);
 
-  // Focus preservation when another element is active -> falls back to multiline <p>+<br> DOM (0 innerHTML)
+  // Focus preservation -> multiline <p>+<br> DOM (0 innerHTML)
   const otherEl = { focus() {} };
   const ceEd = mkLex(null);
   ceEd.focus = () => { throw new Error('must not steal focus'); };

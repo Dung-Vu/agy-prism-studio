@@ -113,141 +113,20 @@
       return clean || String(rawLabel || '').trim();
     }
 
-    /* ── Shared Effort Memory (ag.prism.effortMemory.v1) ────────────────────── */
-
-    function resolveStorage(rt) {
-      try {
-        if (rt && rt.localStorage && typeof rt.localStorage.getItem === 'function') {
-          return rt.localStorage;
-        }
-      } catch (e) {}
-      try {
-        if (typeof globalThis === 'object' && globalThis && globalThis.localStorage) {
-          return globalThis.localStorage;
-        }
-      } catch (e2) {}
-      try {
-        if (typeof localStorage !== 'undefined' && localStorage) return localStorage;
-      } catch (e3) {}
-      return null;
-    }
-
-    function isEffortMemoryEnabled(doc, opts) {
-      if (opts && (opts.effortMemory === 'off' || opts.effortMemory === false || opts.rememberEffort === false)) {
-        return false;
-      }
-      try {
-        var de = doc && doc.documentElement;
-        if (de && typeof de.getAttribute === 'function') {
-          if (de.getAttribute('data-ag-cs-effort-memory') === 'off') return false;
-        }
-      } catch (e) {}
-      return true;
-    }
-
-    function sanitizeEffortBucket(src) {
-      var out = Object.create(null);
-      if (!src || typeof src !== 'object') return out;
-      var keys = Object.keys(src);
-      var count = 0;
-      for (var i = 0; i < keys.length && count < EFFORT_MEMORY_CAP; i += 1) {
-        var k = String(keys[i] || '').trim();
-        var v = normalizeEffortToken(src[keys[i]]);
-        if (k && v) {
-          out[k] = v;
-          count += 1;
-        }
-      }
-      return out;
-    }
-
-    function trimEffortBucket(obj) {
-      var out = Object.create(null);
-      var keys = Object.keys(obj || {});
-      var start = Math.max(0, keys.length - EFFORT_MEMORY_CAP);
-      for (var i = start; i < keys.length; i += 1) {
-        var k = String(keys[i] || '').trim();
-        var v = normalizeEffortToken(obj[keys[i]]);
-        if (k && v) out[k] = v;
-      }
-      return out;
-    }
-
-    function readSharedEffortMemory(rt, doc, opts) {
-      var enabled = isEffortMemoryEnabled(doc, opts);
-      var empty = { v: 1, enabled: enabled, models: Object.create(null), orch: Object.create(null) };
-      if (!enabled) return empty;
-      var storage = resolveStorage(rt);
-      if (!storage) return empty;
-      try {
-        var raw = storage.getItem(EFFORT_MEMORY_KEY);
-        if (!raw) return empty;
-        var parsed = JSON.parse(raw);
-        if (parsed && typeof parsed === 'object') {
-          empty.models = sanitizeEffortBucket(parsed.models);
-          empty.orch = sanitizeEffortBucket(parsed.orch);
-        }
-      } catch (e) {}
-      return empty;
-    }
-
-    function writeSharedEffortMemory(rt, doc, keyOrPatch, effort, isOrch, opts) {
-      var effOpts =
-        keyOrPatch && typeof keyOrPatch === 'object' && typeof effort === 'object' && effort !== null
-          ? effort
-          : opts;
-      if (!isEffortMemoryEnabled(doc, effOpts)) return false;
-      var storage = resolveStorage(rt);
-      if (!storage || typeof storage.setItem !== 'function') return false;
-
-      var cur = readSharedEffortMemory(rt, doc, effOpts);
-      if (keyOrPatch && typeof keyOrPatch === 'object') {
-        if (keyOrPatch.models && typeof keyOrPatch.models === 'object') {
-          var mKeys = Object.keys(keyOrPatch.models);
-          for (var mi = 0; mi < mKeys.length; mi += 1) {
-            var mk = String(mKeys[mi] || '').trim();
-            var mv = normalizeEffortToken(keyOrPatch.models[mKeys[mi]]);
-            if (mk && mv) {
-              delete cur.models[mk];
-              cur.models[mk] = mv;
-            }
-          }
-        }
-        if (keyOrPatch.orch && typeof keyOrPatch.orch === 'object') {
-          var oKeys = Object.keys(keyOrPatch.orch);
-          for (var oi = 0; oi < oKeys.length; oi += 1) {
-            var ok = String(oKeys[oi] || '').trim();
-            var ov = normalizeEffortToken(keyOrPatch.orch[oKeys[oi]]);
-            if (ok && ov) {
-              delete cur.orch[ok];
-              cur.orch[ok] = ov;
-            }
-          }
-        }
-      } else {
-        var baseKey = stripEffortBaseName(keyOrPatch, rt);
-        var normEff = normalizeEffortToken(effort);
-        if (!baseKey || !normEff) return false;
-        var bucket = isOrch ? cur.orch : cur.models;
-        if (bucket[baseKey] === normEff) return true;
-        delete bucket[baseKey];
-        bucket[baseKey] = normEff;
-      }
-
-      try {
-        storage.setItem(
-          EFFORT_MEMORY_KEY,
-          JSON.stringify({
-            v: 1,
-            models: trimEffortBucket(cur.models),
-            orch: trimEffortBucket(cur.orch),
-          })
-        );
-        return true;
-      } catch (e) {
-        return false;
-      }
-    }
+    /* ── Shared Effort Memory (localStorage + effortMemoryMap) ── */
+    var CFG_EFF_RE=/^(?:low|medium|high|xhigh|max)$/,BAD_K=/^(?:__proto__|constructor|prototype)$/,CTRL_K=/[\x00-\x1f\x7f]/,lastCfgWm=typeof WeakMap==='function'?new WeakMap():null,lastCfgFb='';
+    function gLC(rt){return lastCfgWm&&rt&&typeof rt==='object'?lastCfgWm.get(rt)||'':lastCfgFb;}
+    function sLC(rt,s){if(lastCfgWm&&rt&&typeof rt==='object')lastCfgWm.set(rt,s);else lastCfgFb=s;}
+    function okK(k){return Boolean(k&&k.length<=120&&!BAD_K.test(k)&&!CTRL_K.test(k));}
+    function rdCM(rt,o){if(o&&o.effortMemoryMap&&typeof o.effortMemoryMap==='object'&&!Array.isArray(o.effortMemoryMap))return o.effortMemoryMap;try{var a=rt&&(rt.__agPrism||rt.__agClaudeStyle),s=a&&typeof a.getState==='function'?a.getState():null,c=s&&s.cfg?s.cfg.effortMemoryMap:null;return c&&typeof c==='object'&&!Array.isArray(c)?c:null;}catch(e){return null;}}
+    function toFlat(m1,m2){var e=[],out={};function p(src,pf){if(!src||typeof src!=='object')return;for(var i=0,ks=Object.keys(src);i<ks.length;i++){var k=String(ks[i]||'').trim().replace(/^orch:/i,''),fk=pf?'orch:'+k:k,v=normalizeEffortToken(src[ks[i]]);if(okK(k)&&okK(fk)&&CFG_EFF_RE.test(v))e.push([fk,v]);}}p(m1,0);p(m2,1);for(var j=Math.max(0,e.length-32);j<e.length;j++)out[e[j][0]]=e[j][1];return out;}
+    function wrCM(rt,m1,m2){try{var f=toFlat(m1,m2),j=JSON.stringify(f);if(j===gLC(rt))return;var a=rt&&(rt.__agPrism||rt.__agClaudeStyle);if(a&&typeof a.saveSettingsBatch==='function'){a.saveSettingsBatch({effortMemoryMap:f});sLC(rt,j);return;}var sn=rt&&rt.__agPrismSetting;if(typeof sn==='function'){sn(JSON.stringify({id:'em-'+Date.now(),key:'effortMemoryMap',value:f}));sLC(rt,j);}}catch(e){}}
+    function resolveStorage(rt){try{if(rt&&rt.localStorage&&typeof rt.localStorage.getItem==='function')return rt.localStorage;}catch(e){}try{if(typeof globalThis==='object'&&globalThis&&globalThis.localStorage)return globalThis.localStorage;}catch(e2){}try{if(typeof localStorage!=='undefined'&&localStorage)return localStorage;}catch(e3){}return null;}
+    function isEffortMemoryEnabled(doc,opts){if(opts&&(opts.effortMemory==='off'||opts.effortMemory===false||opts.rememberEffort===false))return false;try{var de=doc&&doc.documentElement;if(de&&typeof de.getAttribute==='function'&&de.getAttribute('data-ag-cs-effort-memory')==='off')return false;}catch(e){}return true;}
+    function mgB(src,dst,cap,flat,oDst){if(!src||typeof src!=='object')return;for(var i=0,ks=Object.keys(src),n=0;i<ks.length&&n<cap;i++){var k=String(ks[i]||'').trim(),v=normalizeEffortToken(src[ks[i]]);if(!okK(k)||!v)continue;if(flat&&k.indexOf('orch:')===0){var ok=k.slice(5).trim();if(okK(ok))oDst[ok]=v;}else{dst[k]=v;n++;}}}
+    function trimEffortBucket(obj){var out=Object.create(null),ks=Object.keys(obj||{});for(var i=Math.max(0,ks.length-EFFORT_MEMORY_CAP);i<ks.length;i++){var k=String(ks[i]||'').trim(),v=normalizeEffortToken(obj[ks[i]]);if(okK(k)&&v)out[k]=v;}return out;}
+    function readSharedEffortMemory(rt,doc,opts){var en=isEffortMemoryEnabled(doc,opts),em={v:1,enabled:en,models:Object.create(null),orch:Object.create(null)};if(!en)return em;var cm=rdCM(rt,opts);if(cm){mgB(cm,em.models,64,1,em.orch);if(!gLC(rt))sLC(rt,JSON.stringify(toFlat(em.models,em.orch)));}var st=resolveStorage(rt);if(!st)return em;try{var p=JSON.parse(st.getItem(EFFORT_MEMORY_KEY)||'null');if(p&&typeof p==='object'){mgB(p.models,em.models,EFFORT_MEMORY_CAP,0,null);mgB(p.orch,em.orch,EFFORT_MEMORY_CAP,0,null);}}catch(e){}return em;}
+    function writeSharedEffortMemory(rt,doc,kP,ef,isO,opts){var eo=kP&&typeof kP==='object'&&typeof ef==='object'&&ef!==null?ef:opts;if(!isEffortMemoryEnabled(doc,eo))return false;var st=resolveStorage(rt);if(!st||typeof st.setItem!=='function')return false;var cur=readSharedEffortMemory(rt,doc,eo);if(kP&&typeof kP==='object'){['models','orch'].forEach(function(b){var s=kP[b];if(s&&typeof s==='object')Object.keys(s).forEach(function(k){var kk=String(k||'').trim(),v=normalizeEffortToken(s[k]);if(okK(kk)&&v){delete cur[b][kk];cur[b][kk]=v;}});});}else{var bk=stripEffortBaseName(kP,rt),ne=normalizeEffortToken(ef);if(!okK(bk)||!ne)return false;var bu=isO?cur.orch:cur.models;if(bu[bk]===ne)return true;delete bu[bk];bu[bk]=ne;}var nm=trimEffortBucket(cur.models),no=trimEffortBucket(cur.orch);try{st.setItem(EFFORT_MEMORY_KEY,JSON.stringify({v:1,models:nm,orch:no}));wrCM(rt,nm,no);return true;}catch(e){return false;}}
 
     function getRememberedEffort(rt, doc, modelKey, isOrch, opts) {
       var mem = readSharedEffortMemory(rt, doc, opts);

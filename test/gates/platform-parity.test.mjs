@@ -57,6 +57,8 @@ test('Law 14a: 3-Platform Config Schema parity (schema.cjs <-> CdpClient.cs <-> 
     }
     assert.match(src, p.pollDefault, `${label} must default pollIntervalMs to 2500`);
     defaults.pollIntervalMs = 2500;
+    assert.match(src, p.effortMemoryMapDefault, `${label} must default effortMemoryMap to {}`);
+    defaults.effortMemoryMap = {};
 
     assert.deepEqual(defaults, cdp.DEFAULT_CONFIG, `${label} defaults drifted from src/config/schema.cjs`);
     assert.deepEqual(validators, cdp.VALIDATORS, `${label} validators drifted from src/config/schema.cjs`);
@@ -73,6 +75,7 @@ test('Law 14a: 3-Platform Config Schema parity (schema.cjs <-> CdpClient.cs <-> 
     boolFalse: /BoolSchemaDefaultFalseKeys\s*=\s*new\s+string\[\]\s*\{([^}]+)\}/,
     strKeys: /StringSchemaKeys\s*=\s*new\s+string\[\]\s*\{([^}]*)\}/,
     pollDefault: /d\["pollIntervalMs"\]\s*=\s*2500L;/,
+    effortMemoryMapDefault: /d\["effortMemoryMap"\]\s*=\s*new\s+Dictionary<string,\s*object>\(StringComparer\.Ordinal\);/,
     strictOn: /StrictOnBoolKeys\s*=\s*new\s+string\[\]\s*\{([^}]+)\}/,
     notOff: /NotOffBoolKeys\s*=\s*new\s+string\[\]\s*\{([^}]+)\}/,
     boolToOnOff: /BoolToOnOffKeys\s*=\s*new\s+string\[\]\s*\{([^}]+)\}/,
@@ -86,6 +89,7 @@ test('Law 14a: 3-Platform Config Schema parity (schema.cjs <-> CdpClient.cs <-> 
     boolFalse: /boolSchemaDefaultFalseKeys\s*=\s*\[([^\]]+)\]/,
     strKeys: /stringSchemaKeys(?:\s*:\s*\[String\])?\s*=\s*\[([^\]]*)\]/,
     pollDefault: /d\["pollIntervalMs"\]\s*=\s*\.int\(2500\)/,
+    effortMemoryMapDefault: /d\["effortMemoryMap"\]\s*=\s*\.object\(\[:\]\)/,
     strictOn: /strictOnBoolKeys\s*=\s*\[([^\]]+)\]/,
     notOff: /notOffBoolKeys\s*=\s*\[([^\]]+)\]/,
     boolToOnOff: /for k in \[([^\]]+)\] \{\s*\n\s*if let v = out\[k\], case \.bool/,

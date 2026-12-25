@@ -53,5 +53,6 @@
   "inlineDiffModule": "on",
   "prismDockPinned": false,
   "hiddenDockTabs": "",
+  "effortMemoryMap": {},
   "pollIntervalMs": 2500
 }

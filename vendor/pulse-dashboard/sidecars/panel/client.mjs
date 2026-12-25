@@ -264,6 +264,7 @@ export class AntigravityClient {
     let totalGm = null;
     let gmSteps = 0;
     let offset = 0;
+    let reachedEnd = false;
     for (let pageIdx = 0; pageIdx < HEAVY_GM_MAX_PAGES; pageIdx += 1) {
       const page = await this.rendererRpc('GetCascadeTrajectoryGeneratorMetadata', {
         cascadeId,
@@ -277,10 +278,17 @@ export class AntigravityClient {
       if (page?.numTotalSteps !== undefined && page?.numTotalSteps !== null) {
         gmSteps = Math.max(gmSteps, Number(page.numTotalSteps) || 0);
       }
-      if (!Array.isArray(chunk) || chunk.length === 0) break;
-      heavyGms.push(...chunk);
-      offset += chunk.length;
-      if (totalGm !== null && offset >= totalGm) break;
+      const rawStep = page?.rawCount !== undefined && page?.rawCount !== null ? Number(page.rawCount) : (Array.isArray(chunk) ? chunk.length : 0);
+      if (!Number.isFinite(rawStep) || rawStep <= 0) {
+        if (totalGm === null || offset >= totalGm) reachedEnd = true;
+        break;
+      }
+      if (Array.isArray(chunk) && chunk.length > 0) heavyGms.push(...chunk);
+      offset += rawStep;
+      if (totalGm !== null && offset >= totalGm) {
+        reachedEnd = true;
+        break;
+      }
     }
     const base = cached?.data && typeof cached.data === 'object' ? cached.data : null;
     const baseGms = Array.isArray(base?.trajectory?.generatorMetadata) ? base.trajectory.generatorMetadata : [];
@@ -291,7 +299,7 @@ export class AntigravityClient {
       heavyCircuitOpen: true,
       status: peek?.status ?? base?.status ?? optsObj?.summary?.status ?? '',
       numTotalSteps: stepCount,
-      numTotalGeneratorMetadata: heavyGms.length > 0 ? (totalGm ?? heavyGms.length) : (base?.numTotalGeneratorMetadata ?? gms.length),
+      numTotalGeneratorMetadata: heavyGms.length > 0 ? (reachedEnd ? heavyGms.length : (totalGm ?? heavyGms.length)) : (base?.numTotalGeneratorMetadata ?? gms.length),
       ...(peek?.contextWindowUsage ? { contextWindowUsage: peek.contextWindowUsage } : {}),
       ...(Array.isArray(peek?.compactedAtStepIndices) ? { compactedAtStepIndices: peek.compactedAtStepIndices } : {}),
       trajectory: {
@@ -525,24 +533,27 @@ export class AntigravityClient {
   // Backward-compatible lightweight metadata-only fetcher used by PrismDaemon.fetchUsageRollupBatch
   async _fetchMetadataOnly(id) {
     const generatorMetadata = [];
+    let offset = 0;
     let total = null;
     while (true) {
       const page = await this.call('GetCascadeTrajectoryGeneratorMetadata', {
         cascadeId: id,
-        generatorMetadataOffset: generatorMetadata.length,
+        generatorMetadataOffset: offset,
         includeMessages: false,
       });
       const items = page?.generatorMetadata || page?.generatorMetadatas || [];
       if (page?.numTotalGeneratorMetadata !== undefined && page?.numTotalGeneratorMetadata !== null) {
         total = Number(page.numTotalGeneratorMetadata);
       }
-      if (!items.length) {
+      const rawStep = page?.rawCount !== undefined && page?.rawCount !== null ? Number(page.rawCount) : (Array.isArray(items) ? items.length : 0);
+      if (!Number.isFinite(rawStep) || rawStep <= 0) {
         if (generatorMetadata.length === 0 && total === null) throw new Error('No statistics available for this session yet');
-        if (total !== null && generatorMetadata.length < total) throw new Error('Complete session statistics pagination unavailable');
+        if (total !== null && offset < total) throw new Error('Complete session statistics pagination unavailable');
         break;
       }
-      generatorMetadata.push(...items);
-      if (total !== null && generatorMetadata.length >= total) break;
+      if (Array.isArray(items) && items.length) generatorMetadata.push(...items);
+      offset += rawStep;
+      if (total !== null && offset >= total) break;
     }
     const inferredSteps = generatorMetadata.reduce((max, g) => {
       for (const i of g.stepIndices || []) if (Number.isInteger(i) && i >= max) max = i + 1;

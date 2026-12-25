@@ -263,7 +263,8 @@
     const insCmd = findLexCmd(lex, 'CONTROLLED_TEXT_INSERTION_COMMAND');
     let deleted = false;
     if (lex && typeof lex.dispatchCommand === 'function' && insCmd) {
-      deleted = Boolean(lex.dispatchCommand(insCmd, ''));
+      const runIns = () => { deleted = Boolean(lex.dispatchCommand(insCmd, '')); };
+      if (typeof lex.update === 'function') lex.update(runIns, { discrete: true }); else runIns();
     }
     if (!deleted) {
       // Preserve adjacent spaces when the browser normalizes a plain contenteditable deletion.
@@ -398,8 +399,10 @@
     const fsLabel = isFullscreen ? t('exitFullscreen') : t('enterFullscreen');
     const fsIcon = isFullscreen ? 'exitFullscreen' : 'maximize';
     const runFullscreen = () => { if (auxAct?.('toggle-fullscreen', ctx)) return true; doc?.querySelector?.('[data-testid="toggle-maximize-pane"]')?.click?.(); return true; };
-    const wbHasPath = Boolean(ctx.isWorkspaceFile || (ctx.filePath && !ctx.isArtifact));
-    const canWidth = ctx.isWorkbenchMd ? Boolean(ctx.canToggleWidth) : Boolean(artApi?.canToggleWidth?.());
+    const isReview = Boolean(ctx.isNativeReview);
+    const isOmniSurf = Boolean(ctx.isWorkbenchMd || ctx.isCanvasMode || ctx.isOmniWorkbench || ctx.bodyEl?.querySelector?.('.ag-omni-aux-layer'));
+    const wbHasPath = Boolean(!isReview && (ctx.isWorkspaceFile || (ctx.filePath && !ctx.isArtifact)));
+    const canWidth = !isReview && (ctx.isWorkbenchMd ? Boolean(ctx.canToggleWidth) : Boolean(artApi?.canToggleWidth?.()));
     const widthMode = ctx.isWorkbenchMd ? (ctx.widthMode || 'centered') : (artApi?.getWidthMode?.() || 'centered');
 
     if (ctx.kind === 'aux-tab' || ctx.kind === 'aux-strip') {
@@ -459,6 +462,9 @@
       if (ctx.workbenchKind === 'html') items.push({ id: 'reloadWb', icon: 'refresh', label: t('reloadWb'), run: () => auxAct?.('reload', ctx) });
       else items.push({ id: 'copyText', icon: 'copy', label: t('railCopy'), run: () => copyWithToast(win, ctx.markdownText || ctx.tabTitle || copyPayload, env, t('copied'), t('copyFailedToast')) });
       if (wbHasPath) items.push({ id: 'openExternal', icon: 'openExternal', label: t('openExternal'), run: () => auxAct?.('open-external', ctx) });
+    } else if (isReview) {
+      if (copyPayload) qa.push({ id: 'copy', icon: 'copy', label: t('railCopy'), run: () => copyWithToast(win, copyPayload, env, t('copied'), t('copyFailedToast')) });
+      qa.push({ id: 'toggleFullscreen', icon: fsIcon, label: fsLabel, run: runFullscreen });
     } else {
       const isMd = !ctx.workbenchKind || ctx.workbenchKind === 'markdown';
       qa.push({ id: 'copyFullMarkdown', icon: 'copy', label: isMd ? t('copyFullMarkdown') : t('railCopy'), run: () => copyWithToast(win, resolveAuxMarkdown(ctx, artApi) || copyPayload, env, t('copied'), t('copyFailedToast')) });
@@ -470,7 +476,7 @@
           { id: 'openToc', icon: 'toc', label: t('openToc'), run: () => (ctx.isWorkbenchMd ? auxAct?.('toggle-toc', ctx) : artApi?.toggleToc?.()) }
         );
       }
-      if (wbHasPath) {
+      if (wbHasPath && isOmniSurf) {
         items.push(
           { id: 'togglePreviewSource', icon: 'togglePreviewSource', label: t('togglePreviewSource'), run: () => auxAct?.('toggle-source', ctx) },
           { id: 'openExternal', icon: 'openExternal', label: t('openExternal'), run: () => auxAct?.('open-external', ctx) }

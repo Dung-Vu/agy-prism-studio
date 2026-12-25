@@ -357,8 +357,10 @@
         } catch {}
         for (const cmdKey of lex._commands.keys()) {
           if (cmdKey && cmdKey.type === 'CONTROLLED_TEXT_INSERTION_COMMAND') {
-            lex.dispatchCommand(cmdKey, text);
-            return true;
+            let ok = false;
+            const run = () => { ok = lex.dispatchCommand(cmdKey, text) !== false; };
+            if (typeof lex.update === 'function') lex.update(run, { discrete: true }); else run();
+            return ok;
           }
         }
       }

@@ -228,6 +228,7 @@ function buildMacosApp({
 
   try {
     const commonMiniJson = path.join(ROOT_DIR, 'installer', 'macos', 'Common', 'MiniJson.swift');
+    const commonConfigMapValidators = path.join(ROOT_DIR, 'installer', 'macos', 'Common', 'ConfigMapValidators.swift');
     const commonCdpClient = path.join(ROOT_DIR, 'installer', 'macos', 'Common', 'CdpClient.swift');
     const commonLaunchGuard = path.join(ROOT_DIR, 'installer', 'macos', 'Common', 'LaunchGuard.swift');
     const commonRuntimeChannels = path.join(ROOT_DIR, 'installer', 'macos', 'Common', 'RuntimeChannels.swift');
@@ -241,7 +242,7 @@ function buildMacosApp({
       swiftc,
       lipo,
       sdkPath,
-      sources: [commonMiniJson, commonCdpClient, commonLaunchGuard, commonRuntimeChannels, watcherMain],
+      sources: [commonMiniJson, commonConfigMapValidators, commonCdpClient, commonLaunchGuard, commonRuntimeChannels, watcherMain],
       frameworks: ['AppKit'],
       outputPath: watcherOut,
       stageDir,
@@ -254,7 +255,7 @@ function buildMacosApp({
       swiftc,
       lipo,
       sdkPath,
-      sources: [commonMiniJson, commonCdpClient, commonLaunchGuard, commonRuntimeChannels, commonInstallManifest, commonInstallerStrings, setupMain],
+      sources: [commonMiniJson, commonConfigMapValidators, commonCdpClient, commonLaunchGuard, commonRuntimeChannels, commonInstallManifest, commonInstallerStrings, setupMain],
       frameworks: ['Cocoa'],
       outputPath: setupOut,
       stageDir,

@@ -39,13 +39,74 @@ function normalizeFsComparePath(p) {
   return IS_WIN ? resolved.toLowerCase() : resolved;
 }
 
+const WIN_TRUSTED_GEMINI_SUBDIRS = ['config', 'antigravity', 'antigravity-cli'];
+const WIN_SYSTEM_SENSITIVE_DIR_RE = /^[a-z]:[\\/](?:windows|programdata|system volume information|\$recycle\.bin)(?:[\\/]|$)/i;
+
+function resolveTrustedWinJunctionDir(targetPath, fsImpl) {
+  try {
+    const lst = fsImpl.lstatSync(targetPath);
+    if (!lst || !lst.isSymbolicLink()) return null;
+    const st = fsImpl.statSync(targetPath);
+    if (!st || !st.isDirectory()) return null;
+    const rawReal = typeof fsImpl.realpathSync?.native === 'function'
+      ? fsImpl.realpathSync.native(targetPath)
+      : fsImpl.realpathSync(targetPath);
+    const real = String(rawReal || '').replace(/^\\\\\?\\(?=[a-zA-Z]:\\)/, '');
+    if (!real || real.startsWith('\\\\') || WIN_SYSTEM_SENSITIVE_DIR_RE.test(real)) return null;
+    return real;
+  } catch {
+    return null;
+  }
+}
+
+function resolveTrustedWindowsGeminiRootJunction(dirPath, { platform = process.platform, fsImpl = fs, homeDir = os.homedir() } = {}) {
+  if (platform !== 'win32') return null;
+  const pImpl = path.win32;
+  const resolvedDir = pImpl.resolve(String(dirPath || ''));
+  const normDir = resolvedDir.toLowerCase();
+  const geminiRoot = pImpl.resolve(pImpl.join(pImpl.resolve(homeDir), '.gemini'));
+  if (normDir === geminiRoot.toLowerCase()) {
+    return resolveTrustedWinJunctionDir(dirPath, fsImpl);
+  }
+  const matchedSub = WIN_TRUSTED_GEMINI_SUBDIRS.find(
+    (sub) => pImpl.resolve(pImpl.join(geminiRoot, sub)).toLowerCase() === normDir
+  );
+  if (!matchedSub) return null;
+  const directReal = resolveTrustedWinJunctionDir(dirPath, fsImpl);
+  if (directReal) return directReal;
+  const rootReal = resolveTrustedWinJunctionDir(geminiRoot, fsImpl);
+  if (!rootReal) return null;
+  try {
+    const lst = fsImpl.lstatSync(dirPath);
+    if (lst.isSymbolicLink() || !lst.isDirectory()) return null;
+    const rawReal = typeof fsImpl.realpathSync?.native === 'function'
+      ? fsImpl.realpathSync.native(dirPath)
+      : fsImpl.realpathSync(dirPath);
+    const real = String(rawReal || '').replace(/^\\\\\?\\(?=[a-zA-Z]:\\)/, '');
+    if (!real || real.startsWith('\\\\') || WIN_SYSTEM_SENSITIVE_DIR_RE.test(real)) return null;
+    return real;
+  } catch (err) {
+    if (err && err.code === 'ENOENT') {
+      const joined = pImpl.join(rootReal, matchedSub);
+      if (!joined || joined.startsWith('\\\\') || WIN_SYSTEM_SENSITIVE_DIR_RE.test(joined)) return null;
+      return joined;
+    }
+    return null;
+  }
+}
+
+function isTrustedWindowsGeminiRootJunction(dirPath, opts = {}) {
+  return Boolean(resolveTrustedWindowsGeminiRootJunction(dirPath, opts));
+}
+
 function assertSafeRegularFileSync(filePath, maxBytes = DEFAULT_MAX_SAFE_FILE_BYTES, opts = null) {
   const resolved = path.resolve(String(filePath || ''));
   if (!resolved) throw new Error('Empty file path');
-  const parentDir = path.dirname(resolved);
+  const rawParentDir = path.dirname(resolved);
+  const parentDir = resolveTrustedWindowsGeminiRootJunction(rawParentDir) || rawParentDir;
   const parentStat = fs.lstatSync(parentDir);
   if (parentStat.isSymbolicLink() || !parentStat.isDirectory()) {
-    throw new Error(`Refusing symbolic link or non-directory parent: ${parentDir}`);
+    throw new Error(`Refusing symbolic link or non-directory parent: ${rawParentDir}`);
   }
   const st = fs.lstatSync(resolved);
   if (st.isSymbolicLink() || !st.isFile()) {
@@ -53,8 +114,10 @@ function assertSafeRegularFileSync(filePath, maxBytes = DEFAULT_MAX_SAFE_FILE_BY
   }
   if (!opts || opts.checkRealpath !== false) {
     try {
-      const real = fs.realpathSync(resolved);
-      const realParent = fs.realpathSync(parentDir);
+      const rp = typeof fs.realpathSync.native === 'function' ? fs.realpathSync.native : fs.realpathSync;
+      const stripExt = (s) => String(s || '').replace(/^\\\\\?\\(?=[a-zA-Z]:\\)/, '');
+      const real = stripExt(rp(resolved));
+      const realParent = stripExt(rp(parentDir));
       const expected = path.join(realParent, path.basename(resolved));
       if (normalizeFsComparePath(real) !== normalizeFsComparePath(expected)) {
         throw new Error(`Refusing reparse point or redirected file: ${resolved}`);
@@ -106,8 +169,11 @@ function readBoundedRegularFileSync(filePath, maxBytes) {
 }
 
 function writeFileAtomicNoSymlinkSync(filePath, data, opts = null) {
-  const resolved = path.resolve(String(filePath || ''));
-  const dir = path.dirname(resolved);
+  const rawResolved = path.resolve(String(filePath || ''));
+  const rawDir = path.dirname(rawResolved);
+  const trustedDir = resolveTrustedWindowsGeminiRootJunction(rawDir);
+  const dir = trustedDir || rawDir;
+  const resolved = trustedDir ? path.join(dir, path.basename(rawResolved)) : rawResolved;
   const ensureDir = Boolean(opts && opts.mkdir);
   const maxBytes = opts && opts.maxBytes !== undefined ? opts.maxBytes : DEFAULT_MAX_SAFE_FILE_BYTES;
   const mode = (opts && opts.mode) || 0o600;
@@ -126,6 +192,9 @@ function writeFileAtomicNoSymlinkSync(filePath, data, opts = null) {
     const dirStat = fs.lstatSync(dir);
     if (dirStat.isSymbolicLink() || !dirStat.isDirectory()) {
       throw new Error(`Refusing symbolic link directory: ${dir}`);
+    }
+    if (isSymlinkPathSync(resolved)) {
+      throw new Error(`Refusing symbolic link path: ${resolved}`);
     }
   }
 
@@ -241,6 +310,8 @@ module.exports = {
   PORT_FILE,
   readPkgVersionSafe,
   isSymlinkPathSync,
+  resolveTrustedWindowsGeminiRootJunction,
+  isTrustedWindowsGeminiRootJunction,
   normalizeFsComparePath,
   assertSafeRegularFileSync,
   readBoundedRegularFileSync,

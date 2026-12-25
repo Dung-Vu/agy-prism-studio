@@ -72,20 +72,12 @@ namespace AgyClaudeStyle
     public class CdpPageInfo { public string Id; public string Title; public string Url; public string WebSocketDebuggerUrl; }
     public class ActivePortProbeResult { public int? RawPort; public int? LivePort; public List<CdpPageInfo> Pages; public bool IsStalePort; public bool IsConnectionRefused; public bool IsTransientTimeout; public int ConsecutiveFailures; }
 
-    public class PluginManifest
-    {
-        public string Version;
-        public string StyleId;
-        public string SettingBinding;
-        public List<string> Parts;
-        public Dictionary<string, object> DefaultConfig;
-        public Dictionary<string, object> Validators;
-        public string RemoveExpression;
-
-        public static PluginManifest Load(string baseDir)
-        {
-            string manifestPath = Path.Combine(baseDir, "manifest.json");
-            Dictionary<string, object> raw = MiniJson.ParseObject(File.ReadAllText(manifestPath, Encoding.UTF8));
+    public class PluginManifest {
+        public string Version; public string StyleId; public string SettingBinding;
+        public List<string> Parts; public Dictionary<string, object> DefaultConfig;
+        public Dictionary<string, object> Validators; public string RemoveExpression;
+        public static PluginManifest Load(string baseDir) {
+            Dictionary<string, object> raw = MiniJson.ParseObject(File.ReadAllText(Path.Combine(baseDir, "manifest.json"), Encoding.UTF8));
             PluginManifest m = new PluginManifest();
             m.Version = GetString(raw, "version", "1.0.9-beta.2");
             m.StyleId = GetString(raw, "styleId", "ag-prism-css");
@@ -93,72 +85,31 @@ namespace AgyClaudeStyle
             m.RemoveExpression = GetString(raw, "removeExpression", "");
             m.Parts = new List<string>();
             List<object> partsObj = raw.ContainsKey("parts") ? raw["parts"] as List<object> : null;
-            if (partsObj != null)
-            {
-                for (int i = 0; i < partsObj.Count; i++)
-                {
-                    string s = partsObj[i] as string;
-                    if (!string.IsNullOrEmpty(s)) m.Parts.Add(s);
-                }
-            }
-            Dictionary<string, object> defaults = CdpHelper.CreateDefaultConfig();
-            Dictionary<string, object> rawDefaults = raw.ContainsKey("defaultConfig") ? raw["defaultConfig"] as Dictionary<string, object> : null;
-            if (rawDefaults != null)
-            {
-                foreach (KeyValuePair<string, object> kv in rawDefaults)
-                {
-                    if (kv.Value != null) defaults[kv.Key] = kv.Value;
-                }
-            }
+            if (partsObj != null) for (int i = 0; i < partsObj.Count; i++) { string s = partsObj[i] as string; if (!string.IsNullOrEmpty(s)) m.Parts.Add(s); }
+            Dictionary<string, object> defaults = CdpHelper.CreateDefaultConfig(), rawDefaults = raw.ContainsKey("defaultConfig") ? raw["defaultConfig"] as Dictionary<string, object> : null;
+            if (rawDefaults != null) foreach (KeyValuePair<string, object> kv in rawDefaults) if (kv.Value != null) defaults[kv.Key] = kv.Value;
             m.DefaultConfig = defaults;
-            Dictionary<string, object> validators = CdpHelper.CreateDefaultValidators();
-            Dictionary<string, object> rawValidators = raw.ContainsKey("validators") ? raw["validators"] as Dictionary<string, object> : null;
-            if (rawValidators != null)
-            {
-                foreach (KeyValuePair<string, object> kv in rawValidators)
-                {
-                    if (kv.Value != null) validators[kv.Key] = kv.Value;
-                }
-            }
+            Dictionary<string, object> validators = CdpHelper.CreateDefaultValidators(), rawValidators = raw.ContainsKey("validators") ? raw["validators"] as Dictionary<string, object> : null;
+            if (rawValidators != null) foreach (KeyValuePair<string, object> kv in rawValidators) if (kv.Value != null) validators[kv.Key] = kv.Value;
             m.Validators = validators;
             return m;
         }
-
-        private static string GetString(Dictionary<string, object> d, string k, string fallback)
-        {
-            object v;
-            if (d.TryGetValue(k, out v) && v is string) return (string)v;
-            return fallback;
-        }
+        private static string GetString(Dictionary<string, object> d, string k, string fallback) { object v; return d.TryGetValue(k, out v) && v is string ? (string)v : fallback; }
     }
 
-    public sealed class CdpSession : IDisposable
-    {
+    public sealed class CdpSession : IDisposable {
         private readonly ClientWebSocket _ws;
         private readonly SemaphoreSlim _sendLock = new SemaphoreSlim(1, 1);
-        private readonly ConcurrentDictionary<int, TaskCompletionSource<Dictionary<string, object>>> _pending =
-            new ConcurrentDictionary<int, TaskCompletionSource<Dictionary<string, object>>>();
-        private readonly Dictionary<string, List<Action<Dictionary<string, object>>>> _listeners =
-            new Dictionary<string, List<Action<Dictionary<string, object>>>>(StringComparer.Ordinal);
+        private readonly ConcurrentDictionary<int, TaskCompletionSource<Dictionary<string, object>>> _pending = new ConcurrentDictionary<int, TaskCompletionSource<Dictionary<string, object>>>();
+        private readonly Dictionary<string, List<Action<Dictionary<string, object>>>> _listeners = new Dictionary<string, List<Action<Dictionary<string, object>>>>(StringComparer.Ordinal);
         private readonly object _listenerLock = new object();
         private readonly CancellationTokenSource _cts = new CancellationTokenSource();
         private int _nextId = 0;
         private volatile bool _closed = false;
-
-        public bool IsClosed
-        {
-            get { return _closed; }
-        }
-
+        public bool IsClosed { get { return _closed; } }
         public Action OnClose;
-
-        private CdpSession(ClientWebSocket ws)
-        {
-            _ws = ws;
-        }
-
-        public static bool IsAllowedLoopbackWsUri(Uri uri)
-        {
+        private CdpSession(ClientWebSocket ws) { _ws = ws; }
+        public static bool IsAllowedLoopbackWsUri(Uri uri) {
             if (uri == null || !uri.IsAbsoluteUri || !string.IsNullOrEmpty(uri.UserInfo)) return false;
             string s = uri.Scheme.ToLowerInvariant();
             if (s != "ws" && s != "wss") return false;
@@ -167,487 +118,194 @@ namespace AgyClaudeStyle
             IPAddress ip;
             return IPAddress.TryParse(h, out ip) && ip.AddressFamily == AddressFamily.InterNetworkV6 && IPAddress.IPv6Loopback.Equals(ip);
         }
-
-        public static bool IsAllowedCdpMethod(string method)
-        {
+        public static bool IsAllowedCdpMethod(string method) {
             if (string.IsNullOrEmpty(method)) return false;
             if (method == "Browser.close") return true;
             int dot = method.IndexOf('.');
             if (dot <= 0 || dot >= method.Length - 1) return false;
             string d = method.Substring(0, dot);
             if (d != "Page" && d != "Runtime" && d != "Target") return false;
-            for (int i = dot + 1; i < method.Length; i++)
-            {
-                char c = method[i];
-                if (!((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9'))) return false;
-            }
+            for (int i = dot + 1; i < method.Length; i++) { char c = method[i]; if (!((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9'))) return false; }
             return true;
         }
-
-        public static async Task<CdpSession> ConnectAsync(string wsUrl, int timeoutMs)
-        {
+        public static async Task<CdpSession> ConnectAsync(string wsUrl, int timeoutMs) {
             Uri uri;
             if (string.IsNullOrEmpty(wsUrl) || !Uri.TryCreate(wsUrl.Trim(), UriKind.Absolute, out uri) || !IsAllowedLoopbackWsUri(uri))
                 throw new InvalidOperationException("Refused non-loopback CDP WebSocket URL");
             ClientWebSocket ws = new ClientWebSocket();
             ws.Options.Proxy = null;
             CancellationTokenSource cts = new CancellationTokenSource(timeoutMs);
-            try
-            {
-                await ws.ConnectAsync(uri, cts.Token).ConfigureAwait(false);
-                CdpSession session = new CdpSession(ws);
-                session.StartReceiveLoop();
-                return session;
-            }
-            catch
-            {
-                try { ws.Dispose(); } catch { }
-                throw;
-            }
+            try { await ws.ConnectAsync(uri, cts.Token).ConfigureAwait(false); CdpSession session = new CdpSession(ws); session.StartReceiveLoop(); return session; }
+            catch { try { ws.Dispose(); } catch { } throw; }
             finally { cts.Dispose(); }
         }
-
-        public void On(string method, Action<Dictionary<string, object>> callback)
-        {
-            lock (_listenerLock)
-            {
+        public void On(string method, Action<Dictionary<string, object>> callback) {
+            lock (_listenerLock) {
                 List<Action<Dictionary<string, object>>> list;
-                if (!_listeners.TryGetValue(method, out list))
-                {
-                    list = new List<Action<Dictionary<string, object>>>();
-                    _listeners[method] = list;
-                }
+                if (!_listeners.TryGetValue(method, out list)) { list = new List<Action<Dictionary<string, object>>>(); _listeners[method] = list; }
                 list.Add(callback);
             }
         }
-
-        public async Task<Dictionary<string, object>> SendAsync(string method, Dictionary<string, object> parameters, int timeoutMs)
-        {
+        public async Task<Dictionary<string, object>> SendAsync(string method, Dictionary<string, object> parameters, int timeoutMs) {
             if (!IsAllowedCdpMethod(method)) throw new InvalidOperationException("Blocked CDP method: " + (method ?? ""));
             if (_closed) throw new InvalidOperationException("CDP connection closed");
             int id = Interlocked.Increment(ref _nextId);
-            Dictionary<string, object> payload = new Dictionary<string, object>(StringComparer.Ordinal);
-            payload["id"] = id;
-            payload["method"] = method;
-            payload["params"] = parameters ?? new Dictionary<string, object>(StringComparer.Ordinal);
-            string json = MiniJson.Stringify(payload, false);
-            byte[] bytes = Encoding.UTF8.GetBytes(json);
-
-            TaskCompletionSource<Dictionary<string, object>> tcs =
-                new TaskCompletionSource<Dictionary<string, object>>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var payload = new Dictionary<string, object>(StringComparer.Ordinal) { { "id", id }, { "method", method }, { "params", parameters ?? new Dictionary<string, object>(StringComparer.Ordinal) } };
+            byte[] bytes = Encoding.UTF8.GetBytes(MiniJson.Stringify(payload, false));
+            var tcs = new TaskCompletionSource<Dictionary<string, object>>(TaskCreationOptions.RunContinuationsAsynchronously);
             _pending[id] = tcs;
-
-            try
-            {
+            try {
                 await _sendLock.WaitAsync(_cts.Token).ConfigureAwait(false);
-                try
-                {
+                try {
                     if (_closed) throw new InvalidOperationException("CDP connection closed");
                     const int chunkSize = 65536;
-                    int offset = 0;
-                    while (offset < bytes.Length)
-                    {
+                    for (int offset = 0; offset < bytes.Length; ) {
                         int count = Math.Min(chunkSize, bytes.Length - offset);
-                        bool endOfMessage = (offset + count) >= bytes.Length;
-                        await _ws.SendAsync(
-                            new ArraySegment<byte>(bytes, offset, count),
-                            WebSocketMessageType.Text,
-                            endOfMessage,
-                            _cts.Token
-                        ).ConfigureAwait(false);
+                        await _ws.SendAsync(new ArraySegment<byte>(bytes, offset, count), WebSocketMessageType.Text, (offset + count) >= bytes.Length, _cts.Token).ConfigureAwait(false);
                         offset += count;
                     }
-                }
-                finally
-                {
-                    _sendLock.Release();
-                }
-
-                using (CancellationTokenSource delayCts = CancellationTokenSource.CreateLinkedTokenSource(_cts.Token))
-                {
+                } finally { _sendLock.Release(); }
+                using (CancellationTokenSource delayCts = CancellationTokenSource.CreateLinkedTokenSource(_cts.Token)) {
                     Task delayTask = Task.Delay(timeoutMs, delayCts.Token);
-                    Task completed = await Task.WhenAny(tcs.Task, delayTask).ConfigureAwait(false);
-                    if (completed == tcs.Task)
-                    {
-                        delayCts.Cancel();
-                        return await tcs.Task.ConfigureAwait(false);
-                    }
+                    if (await Task.WhenAny(tcs.Task, delayTask).ConfigureAwait(false) == tcs.Task) { delayCts.Cancel(); return await tcs.Task.ConfigureAwait(false); }
                 }
-                TaskCompletionSource<Dictionary<string, object>> removed;
-                _pending.TryRemove(id, out removed);
+                TaskCompletionSource<Dictionary<string, object>> removed; _pending.TryRemove(id, out removed);
                 if (_closed) throw new InvalidOperationException("CDP connection closed");
                 throw new TimeoutException("CDP " + method + " timeout");
-            }
-            catch
-            {
-                TaskCompletionSource<Dictionary<string, object>> removed;
-                _pending.TryRemove(id, out removed);
-                throw;
-            }
+            } catch { TaskCompletionSource<Dictionary<string, object>> removed; _pending.TryRemove(id, out removed); throw; }
         }
-
-        public async Task<object> EvaluateAsync(string expression, bool awaitPromise)
-        {
-            Dictionary<string, object> parameters = new Dictionary<string, object>(StringComparer.Ordinal);
-            parameters["expression"] = expression;
-            parameters["returnByValue"] = true;
-            parameters["awaitPromise"] = awaitPromise;
+        public async Task<object> EvaluateAsync(string expression, bool awaitPromise) {
+            var parameters = new Dictionary<string, object>(StringComparer.Ordinal) { { "expression", expression }, { "returnByValue", true }, { "awaitPromise", awaitPromise } };
             Dictionary<string, object> res = await SendAsync("Runtime.evaluate", parameters, 15000).ConfigureAwait(false);
-
             object exObj;
-            if (res.TryGetValue("exceptionDetails", out exObj) && exObj is Dictionary<string, object>)
-            {
+            if (res.TryGetValue("exceptionDetails", out exObj) && exObj is Dictionary<string, object>) {
                 Dictionary<string, object> exDetails = (Dictionary<string, object>)exObj;
-                string msg = null;
-                object innerEx;
-                if (exDetails.TryGetValue("exception", out innerEx) && innerEx is Dictionary<string, object>)
-                {
-                    object desc;
-                    if (((Dictionary<string, object>)innerEx).TryGetValue("description", out desc) && desc is string)
-                    {
-                        msg = (string)desc;
-                    }
-                }
-                if (string.IsNullOrEmpty(msg))
-                {
-                    object text;
-                    if (exDetails.TryGetValue("text", out text) && text is string) msg = (string)text;
-                }
+                string msg = null; object innerEx;
+                if (exDetails.TryGetValue("exception", out innerEx) && innerEx is Dictionary<string, object>) { object desc; if (((Dictionary<string, object>)innerEx).TryGetValue("description", out desc) && desc is string) msg = (string)desc; }
+                if (string.IsNullOrEmpty(msg)) { object text; if (exDetails.TryGetValue("text", out text) && text is string) msg = (string)text; }
                 throw new Exception(msg ?? "Runtime.evaluate exception");
             }
-
             object resultObj;
-            if (res.TryGetValue("result", out resultObj) && resultObj is Dictionary<string, object>)
-            {
-                object val;
-                if (((Dictionary<string, object>)resultObj).TryGetValue("value", out val)) return val;
-            }
+            if (res.TryGetValue("result", out resultObj) && resultObj is Dictionary<string, object>) { object val; if (((Dictionary<string, object>)resultObj).TryGetValue("value", out val)) return val; }
             return null;
         }
-
-        private void StartReceiveLoop()
-        {
-            Task.Run(async () =>
-            {
+        private void StartReceiveLoop() {
+            Task.Run(async () => {
                 byte[] buffer = new byte[65536];
                 MemoryStream ms = new MemoryStream();
-                try
-                {
-                    while (!_cts.IsCancellationRequested && _ws.State == WebSocketState.Open)
-                    {
+                try {
+                    while (!_cts.IsCancellationRequested && _ws.State == WebSocketState.Open) {
                         ms.SetLength(0);
                         WebSocketReceiveResult result;
-                        do
-                        {
+                        do {
                             result = await _ws.ReceiveAsync(new ArraySegment<byte>(buffer), _cts.Token).ConfigureAwait(false);
-                            if (result.MessageType == WebSocketMessageType.Close)
-                            {
-                                return;
-                            }
-                            if (result.Count > 0)
-                            {
-                                ms.Write(buffer, 0, result.Count);
-                            }
+                            if (result.MessageType == WebSocketMessageType.Close) return;
+                            if (result.Count > 0) ms.Write(buffer, 0, result.Count);
                         } while (!result.EndOfMessage);
-
-                        if (result.MessageType == WebSocketMessageType.Text && ms.Length > 0)
-                        {
-                            string text = Encoding.UTF8.GetString(ms.GetBuffer(), 0, (int)ms.Length);
-                            HandleMessage(text);
-                        }
+                        if (result.MessageType == WebSocketMessageType.Text && ms.Length > 0) HandleMessage(Encoding.UTF8.GetString(ms.GetBuffer(), 0, (int)ms.Length));
                     }
-                }
-                catch
-                {
-                }
-                finally
-                {
-                    ms.Dispose();
-                    MarkClosed();
-                }
+                } catch { } finally { ms.Dispose(); MarkClosed(); }
             });
         }
-
-        private void HandleMessage(string text)
-        {
+        private void HandleMessage(string text) {
             Dictionary<string, object> msg;
-            try
-            {
-                msg = MiniJson.ParseObject(text);
-            }
-            catch
-            {
-                return;
-            }
-
+            try { msg = MiniJson.ParseObject(text); } catch { return; }
             object methodObj;
-            if (msg.TryGetValue("method", out methodObj) && methodObj is string)
-            {
+            if (msg.TryGetValue("method", out methodObj) && methodObj is string) {
                 string method = (string)methodObj;
-                Dictionary<string, object> p = msg.ContainsKey("params") && msg["params"] is Dictionary<string, object>
-                    ? (Dictionary<string, object>)msg["params"]
-                    : new Dictionary<string, object>(StringComparer.Ordinal);
+                Dictionary<string, object> p = msg.ContainsKey("params") && msg["params"] is Dictionary<string, object> ? (Dictionary<string, object>)msg["params"] : new Dictionary<string, object>(StringComparer.Ordinal);
                 List<Action<Dictionary<string, object>>> snapshot = null;
-                lock (_listenerLock)
-                {
-                    List<Action<Dictionary<string, object>>> list;
-                    if (_listeners.TryGetValue(method, out list) && list.Count > 0)
-                    {
-                        snapshot = new List<Action<Dictionary<string, object>>>(list);
-                    }
-                }
-                if (snapshot != null)
-                {
-                    for (int i = 0; i < snapshot.Count; i++)
-                    {
-                        try { snapshot[i](p); } catch { }
-                    }
-                }
+                lock (_listenerLock) { List<Action<Dictionary<string, object>>> list; if (_listeners.TryGetValue(method, out list) && list.Count > 0) snapshot = new List<Action<Dictionary<string, object>>>(list); }
+                if (snapshot != null) for (int i = 0; i < snapshot.Count; i++) { try { snapshot[i](p); } catch { } }
                 return;
             }
-
             object idObj;
-            if (msg.TryGetValue("id", out idObj) && idObj != null)
-            {
-                int id = Convert.ToInt32(idObj);
+            if (msg.TryGetValue("id", out idObj) && idObj != null) {
                 TaskCompletionSource<Dictionary<string, object>> tcs;
-                if (_pending.TryRemove(id, out tcs))
-                {
+                if (_pending.TryRemove(Convert.ToInt32(idObj), out tcs)) {
                     object errObj;
-                    if (msg.TryGetValue("error", out errObj) && errObj != null)
-                    {
-                        string errMsg = null;
+                    if (msg.TryGetValue("error", out errObj) && errObj != null) {
                         Dictionary<string, object> errDict = errObj as Dictionary<string, object>;
-                        if (errDict != null && errDict.ContainsKey("message")) errMsg = errDict["message"] as string;
-                        if (string.IsNullOrEmpty(errMsg)) errMsg = MiniJson.Stringify(errObj, false);
-                        tcs.TrySetException(new Exception(errMsg));
-                    }
-                    else
-                    {
-                        Dictionary<string, object> resDict = msg.ContainsKey("result") && msg["result"] is Dictionary<string, object>
-                            ? (Dictionary<string, object>)msg["result"]
-                            : new Dictionary<string, object>(StringComparer.Ordinal);
-                        tcs.TrySetResult(resDict);
+                        string errMsg = errDict != null && errDict.ContainsKey("message") ? errDict["message"] as string : null;
+                        tcs.TrySetException(new Exception(string.IsNullOrEmpty(errMsg) ? MiniJson.Stringify(errObj, false) : errMsg));
+                    } else {
+                        tcs.TrySetResult(msg.ContainsKey("result") && msg["result"] is Dictionary<string, object> ? (Dictionary<string, object>)msg["result"] : new Dictionary<string, object>(StringComparer.Ordinal));
                     }
                 }
             }
         }
-
-        private void MarkClosed()
-        {
+        private void MarkClosed() {
             if (_closed) return;
             _closed = true;
-            foreach (KeyValuePair<int, TaskCompletionSource<Dictionary<string, object>>> kv in _pending)
-            {
-                TaskCompletionSource<Dictionary<string, object>> tcs;
-                if (_pending.TryRemove(kv.Key, out tcs))
-                {
-                    tcs.TrySetException(new Exception("CDP connection closed"));
-                }
-            }
+            foreach (KeyValuePair<int, TaskCompletionSource<Dictionary<string, object>>> kv in _pending) { TaskCompletionSource<Dictionary<string, object>> tcs; if (_pending.TryRemove(kv.Key, out tcs)) tcs.TrySetException(new Exception("CDP connection closed")); }
             Action cb = OnClose;
-            if (cb != null)
-            {
-                try { cb(); } catch { }
-            }
+            if (cb != null) { try { cb(); } catch { } }
         }
-
-        public void Close()
-        {
+        public void Close() {
             MarkClosed();
             try { _cts.Cancel(); } catch { }
-            try
-            {
-                if (_ws.State == WebSocketState.Open)
-                {
-                    _ws.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, "", CancellationToken.None).Wait(300);
-                }
-            }
-            catch { }
+            try { if (_ws.State == WebSocketState.Open) _ws.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, "", CancellationToken.None).Wait(300); } catch { }
             try { _ws.Dispose(); } catch { }
         }
-
-        public void Dispose()
-        {
-            Close();
-            try { _cts.Dispose(); } catch { }
-            try { _sendLock.Dispose(); } catch { }
-        }
+        public void Dispose() { Close(); try { _cts.Dispose(); } catch { } try { _sendLock.Dispose(); } catch { } }
     }
 
     public static class CdpHelper
     {
         private static readonly HttpClient SharedHttp = CreateSharedHttpClient();
-
-        private static HttpClient CreateSharedHttpClient()
-        {
-            HttpClientHandler handler = new HttpClientHandler();
-            handler.UseProxy = false;
-            HttpClient client = new HttpClient(handler);
-            client.Timeout = TimeSpan.FromMilliseconds(3000);
-            return client;
-        }
-
-        public static string GetPortFilePath()
-        {
-            string appData = Environment.GetEnvironmentVariable("APPDATA");
-            if (string.IsNullOrEmpty(appData))
-            {
-                appData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
-            }
-            return Path.Combine(appData, "Antigravity", "DevToolsActivePort");
-        }
-
-        public static int? ReadPort(int? overridePort)
-        {
+        private static HttpClient CreateSharedHttpClient() { HttpClientHandler h = new HttpClientHandler(); h.UseProxy = false; HttpClient c = new HttpClient(h); c.Timeout = TimeSpan.FromMilliseconds(3000); return c; }
+        public static string GetPortFilePath() { string a = Environment.GetEnvironmentVariable("APPDATA"); if (string.IsNullOrEmpty(a)) a = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData); return Path.Combine(a, "Antigravity", "DevToolsActivePort"); }
+        public static int? ReadPort(int? overridePort) {
             if (overridePort.HasValue && overridePort.Value > 0) return overridePort.Value;
             string envPort = Environment.GetEnvironmentVariable("AG_CDP_PORT");
-            if (!string.IsNullOrEmpty(envPort))
-            {
-                int p;
-                if (int.TryParse(envPort.Trim(), out p) && p > 0) return p;
-            }
-            try
-            {
-                string portFile = GetPortFilePath();
-                if (!File.Exists(portFile)) return null;
-                string[] lines = File.ReadAllLines(portFile, Encoding.UTF8);
-                if (lines.Length == 0) return null;
-                int p;
-                if (int.TryParse(lines[0].Trim(), out p) && p > 0) return p;
-            }
-            catch { }
+            if (!string.IsNullOrEmpty(envPort)) { int p; if (int.TryParse(envPort.Trim(), out p) && p > 0) return p; }
+            try { string f = GetPortFilePath(); if (!File.Exists(f)) return null; string[] lines = File.ReadAllLines(f, Encoding.UTF8); int p; if (lines.Length > 0 && int.TryParse(lines[0].Trim(), out p) && p > 0) return p; } catch { }
             return null;
         }
-
-        public static async Task<bool> IsPortAliveAsync(int port, int timeoutMs = 1200)
-        {
+        public static async Task<bool> IsPortAliveAsync(int port, int timeoutMs = 1200) {
             if (port <= 0 || port > 65535) return false;
-            int effectiveMs = timeoutMs > 100 ? timeoutMs : 1200;
-            using (CancellationTokenSource cts = new CancellationTokenSource(effectiveMs))
-            {
-                try
-                {
-                    string url = string.Format("http://127.0.0.1:{0}/json/list", port);
-                    using (HttpResponseMessage resp = await SharedHttp.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, cts.Token).ConfigureAwait(false))
-                    {
-                        return resp.IsSuccessStatusCode;
-                    }
-                }
-                catch
-                {
-                    return false;
-                }
+            using (CancellationTokenSource cts = new CancellationTokenSource(timeoutMs > 100 ? timeoutMs : 1200)) {
+                try { using (HttpResponseMessage resp = await SharedHttp.GetAsync(string.Format("http://127.0.0.1:{0}/json/list", port), HttpCompletionOption.ResponseHeadersRead, cts.Token).ConfigureAwait(false)) return resp.IsSuccessStatusCode; } catch { return false; }
             }
         }
-
-        private static bool IsConnectionRefusedException(Exception ex)
-        {
+        private static bool IsConnectionRefusedException(Exception ex) {
             if (ex == null) return false;
-            Queue<Exception> q = new Queue<Exception>();
-            q.Enqueue(ex);
-            while (q.Count > 0)
-            {
-                Exception cur = q.Dequeue();
-                if (cur == null) continue;
-                SocketException sex = cur as SocketException;
-                if (sex != null && sex.SocketErrorCode == SocketError.ConnectionRefused)
-                {
-                    return true;
-                }
-                AggregateException agg = cur as AggregateException;
-                if (agg != null && agg.InnerExceptions != null)
-                {
-                    for (int i = 0; i < agg.InnerExceptions.Count; i++) q.Enqueue(agg.InnerExceptions[i]);
-                }
+            Queue<Exception> q = new Queue<Exception>(); q.Enqueue(ex);
+            while (q.Count > 0) {
+                Exception cur = q.Dequeue(); if (cur == null) continue;
+                SocketException sex = cur as SocketException; if (sex != null && sex.SocketErrorCode == SocketError.ConnectionRefused) return true;
+                AggregateException agg = cur as AggregateException; if (agg != null && agg.InnerExceptions != null) for (int i = 0; i < agg.InnerExceptions.Count; i++) q.Enqueue(agg.InnerExceptions[i]);
                 if (cur.InnerException != null) q.Enqueue(cur.InnerException);
             }
             return false;
         }
-
-        private static bool IsTransientTimeoutException(Exception ex)
-        {
+        private static bool IsTransientTimeoutException(Exception ex) {
             if (ex == null) return false;
-            Queue<Exception> q = new Queue<Exception>();
-            q.Enqueue(ex);
-            while (q.Count > 0)
-            {
-                Exception cur = q.Dequeue();
-                if (cur == null) continue;
-                if (cur is TaskCanceledException || cur is OperationCanceledException || cur is TimeoutException)
-                {
-                    return true;
-                }
-                WebException wex = cur as WebException;
-                if (wex != null && wex.Status == WebExceptionStatus.Timeout)
-                {
-                    return true;
-                }
-                SocketException sex = cur as SocketException;
-                if (sex != null && sex.SocketErrorCode == SocketError.TimedOut)
-                {
-                    return true;
-                }
-                AggregateException agg = cur as AggregateException;
-                if (agg != null && agg.InnerExceptions != null)
-                {
-                    for (int i = 0; i < agg.InnerExceptions.Count; i++) q.Enqueue(agg.InnerExceptions[i]);
-                }
+            Queue<Exception> q = new Queue<Exception>(); q.Enqueue(ex);
+            while (q.Count > 0) {
+                Exception cur = q.Dequeue(); if (cur == null) continue;
+                if (cur is TaskCanceledException || cur is OperationCanceledException || cur is TimeoutException) return true;
+                WebException wex = cur as WebException; if (wex != null && wex.Status == WebExceptionStatus.Timeout) return true;
+                SocketException sex = cur as SocketException; if (sex != null && sex.SocketErrorCode == SocketError.TimedOut) return true;
+                AggregateException agg = cur as AggregateException; if (agg != null && agg.InnerExceptions != null) for (int i = 0; i < agg.InnerExceptions.Count; i++) q.Enqueue(agg.InnerExceptions[i]);
                 if (cur.InnerException != null) q.Enqueue(cur.InnerException);
             }
             return false;
         }
-
-        public static Task<ActivePortProbeResult> ProbeActivePortAsync(int? overridePort)
-        {
-            return ProbeActivePortAsync(overridePort, false, 0);
-        }
-
-        public static async Task<ActivePortProbeResult> ProbeActivePortAsync(
-            int? overridePort,
-            bool hasActiveAttachedSession,
-            int consecutiveTimeoutFailures
-        )
-        {
+        public static Task<ActivePortProbeResult> ProbeActivePortAsync(int? overridePort) { return ProbeActivePortAsync(overridePort, false, 0); }
+        public static async Task<ActivePortProbeResult> ProbeActivePortAsync(int? overridePort, bool hasActiveAttachedSession, int consecutiveTimeoutFailures) {
             ActivePortProbeResult res = new ActivePortProbeResult();
-            int? rawPort = ReadPort(overridePort);
-            res.RawPort = rawPort;
-            if (!rawPort.HasValue)
-            {
-                res.LivePort = null;
-                res.Pages = null;
-                res.IsStalePort = false;
-                res.IsConnectionRefused = false;
-                res.IsTransientTimeout = false;
-                res.ConsecutiveFailures = 0;
-                return res;
-            }
-            try
-            {
+            int? rawPort = ReadPort(overridePort); res.RawPort = rawPort;
+            if (!rawPort.HasValue) return res;
+            try {
                 List<CdpPageInfo> pages = await ListPagesAsync(rawPort.Value).ConfigureAwait(false);
-                if (pages != null)
-                {
-                    res.LivePort = rawPort;
-                    res.Pages = pages;
-                    res.IsStalePort = false;
-                    res.IsConnectionRefused = false;
-                    res.IsTransientTimeout = false;
-                    res.ConsecutiveFailures = 0;
-                    return res;
-                }
-                res.LivePort = null;
-                res.Pages = null;
-                res.IsStalePort = true;
-                res.ConsecutiveFailures = (consecutiveTimeoutFailures > 0 ? consecutiveTimeoutFailures : 0) + 1;
-                return res;
-            }
-            catch (Exception ex)
-            {
+                if (pages != null) { res.LivePort = rawPort; res.Pages = pages; return res; }
+                res.IsStalePort = true; res.ConsecutiveFailures = (consecutiveTimeoutFailures > 0 ? consecutiveTimeoutFailures : 0) + 1; return res;
+            } catch (Exception ex) {
                 bool isRefused = IsConnectionRefusedException(ex);
                 bool isTimeout = !isRefused && IsTransientTimeoutException(ex);
                 int nextFailures = (consecutiveTimeoutFailures > 0 ? consecutiveTimeoutFailures : 0) + 1;
-                res.LivePort = null;
-                res.Pages = null;
+                res.LivePort = null; res.Pages = null;
                 res.IsConnectionRefused = isRefused;
                 res.IsTransientTimeout = isTimeout;
                 res.ConsecutiveFailures = nextFailures;
@@ -814,6 +472,7 @@ namespace AgyClaudeStyle
             for (int i = 0; i < BoolSchemaDefaultFalseKeys.Length; i++) d[BoolSchemaDefaultFalseKeys[i]] = false;
             for (int i = 0; i < StringSchemaKeys.Length; i++) d[StringSchemaKeys[i]] = "";
             d["pollIntervalMs"] = 2500L;
+            d["effortMemoryMap"] = new Dictionary<string, object>(StringComparer.Ordinal);
             return d;
         }
         public static Dictionary<string, object> CreateDefaultValidators() {
@@ -880,6 +539,26 @@ namespace AgyClaudeStyle
             string t = s.Trim();
             return string.Equals(t, "on", StringComparison.OrdinalIgnoreCase) || string.Equals(t, "true", StringComparison.OrdinalIgnoreCase);
         }
+        private static bool HasControlChars(string s) {
+            if (s == null) return false;
+            for (int i = 0; i < s.Length; i++) { char c = s[i]; if (c < 0x20 || c == 0x7F) return true; }
+            return false;
+        }
+        private static bool TryNormalizeEffortMemoryMap(object value, out Dictionary<string, object> normalized) {
+            normalized = null;
+            Dictionary<string, object> src = value as Dictionary<string, object>;
+            if (src == null || src.Count > 32) return false;
+            Dictionary<string, object> dst = new Dictionary<string, object>(StringComparer.Ordinal);
+            foreach (KeyValuePair<string, object> kv in src) {
+                if (kv.Key == "__proto__" || kv.Key == "constructor" || kv.Key == "prototype") return false;
+                if (string.IsNullOrEmpty(kv.Key) || kv.Key.Length > 120 || HasControlChars(kv.Key)) return false;
+                string lv = kv.Value as string;
+                if (lv != "low" && lv != "medium" && lv != "high" && lv != "xhigh" && lv != "max") return false;
+                dst[kv.Key] = lv;
+            }
+            normalized = dst;
+            return true;
+        }
         public static Dictionary<string, object> ReconcileConfigAliases(Dictionary<string, object> raw) {
             var res = raw != null ? new Dictionary<string, object>(raw, StringComparer.Ordinal) : new Dictionary<string, object>(StringComparer.Ordinal);
             if (res.ContainsKey("language")) res["lang"] = res["language"]; else if (res.ContainsKey("lang")) res["language"] = res["lang"];
@@ -913,6 +592,9 @@ namespace AgyClaudeStyle
                 s = s.Replace("\0", "").Replace("\r", "").Replace("\n", "");
                 res[lk] = s.Length > 160 ? s.Substring(0, 160) : s;
             }
+            object emVal;
+            Dictionary<string, object> cleanEm;
+            if (res.TryGetValue("effortMemoryMap", out emVal) && TryNormalizeEffortMemoryMap(emVal, out cleanEm)) res["effortMemoryMap"] = cleanEm;
             return res;
         }
 
@@ -944,6 +626,7 @@ namespace AgyClaudeStyle
                         if (kv.Key == "dockWidthPx") { long iv; if (TryGetSchemaInteger(kv.Value, out iv) && iv >= 380L && iv <= 560L) cfg[kv.Key] = iv; continue; }
                         if (kv.Key == "autoPromptCdpRelaunch" || kv.Key == "autoRelaunchOnBareLaunch") { if (kv.Value is bool) cfg[kv.Key] = kv.Value; continue; }
                         if (IsOptOnOffKey(kv.Key)) { string mv = kv.Value as string; if (mv == "on" || mv == "off") cfg[kv.Key] = mv; continue; }
+                        if (kv.Key == "effortMemoryMap") { Dictionary<string, object> normEm; if (TryNormalizeEffortMemoryMap(kv.Value, out normEm)) cfg["effortMemoryMap"] = normEm; continue; }
                         bool isKnown = BuiltinValidators.ContainsKey(kv.Key) || (manifest != null && manifest.Validators != null && manifest.Validators.ContainsKey(kv.Key));
                         if (!isKnown || ValidateConfigEntry(manifest, kv.Key, kv.Value))
                         {
@@ -975,6 +658,7 @@ namespace AgyClaudeStyle
         public static bool ValidateConfigEntry(PluginManifest manifest, string key, object value)
         {
             if (string.IsNullOrEmpty(key)) return false;
+            if (key == "effortMemoryMap") { Dictionary<string, object> normEm; return TryNormalizeEffortMemoryMap(value, out normEm); }
             if (key == "mascot")
             {
                 return value is string && NormalizeMascotConfigValue((string)value) != null;
@@ -1051,6 +735,69 @@ namespace AgyClaudeStyle
 
         [DllImport("kernel32.dll", SetLastError = true)]
         private static extern bool FindClose(IntPtr hFindFile);
+
+        private const uint FILE_FLAG_BACKUP_SEMANTICS = 0x02000000u;
+        private const uint FILE_SHARE_ALL = 0x00000007u;
+        private const uint OPEN_EXISTING = 3u;
+        private const uint VOLUME_NAME_DOS = 0x0u;
+
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+        private static extern IntPtr CreateFileW(string lpFileName, uint dwDesiredAccess, uint dwShareMode, IntPtr lpSecurityAttributes, uint dwCreationDisposition, uint dwFlagsAndAttributes, IntPtr hTemplateFile);
+
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+        private static extern uint GetFinalPathNameByHandleW(IntPtr hFile, StringBuilder lpszFilePath, uint cchFilePath, uint dwFlags);
+
+        public static bool TryResolveTrustedGeminiJunctionTarget(string path, out string realTarget) {
+            realTarget = null;
+            if (string.IsNullOrEmpty(path)) return false;
+            try {
+                string userHome = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+                if (string.IsNullOrEmpty(userHome)) userHome = Environment.GetEnvironmentVariable("USERPROFILE");
+                if (string.IsNullOrEmpty(userHome)) return false;
+                string norm = NormalizeChainPath(path);
+                string geminiRoot = NormalizeChainPath(Path.Combine(userHome, ".gemini"));
+                string[] trustedDirs = new string[] {
+                    geminiRoot,
+                    NormalizeChainPath(Path.Combine(geminiRoot, "config")),
+                    NormalizeChainPath(Path.Combine(geminiRoot, "config", "plugins")),
+                    NormalizeChainPath(Path.Combine(geminiRoot, "antigravity")),
+                    NormalizeChainPath(Path.Combine(geminiRoot, "antigravity-cli")),
+                };
+                bool isTrustedSlot = false;
+                for (int i = 0; i < trustedDirs.Length; i++) if (string.Equals(norm, trustedDirs[i], StringComparison.OrdinalIgnoreCase)) { isTrustedSlot = true; break; }
+                if (!isTrustedSlot) return false;
+                uint tag;
+                if (!TryGetReparseTag(norm, out tag) || tag != IO_REPARSE_TAG_MOUNT_POINT) return false;
+                IntPtr handle = CreateFileW(norm, 0u, FILE_SHARE_ALL, IntPtr.Zero, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, IntPtr.Zero);
+                if (handle == INVALID_HANDLE_VALUE || handle == IntPtr.Zero) return false;
+                string resolved;
+                try {
+                    StringBuilder sb = new StringBuilder(1024);
+                    uint len = GetFinalPathNameByHandleW(handle, sb, (uint)sb.Capacity, VOLUME_NAME_DOS);
+                    if (len == 0u) return false;
+                    if (len >= (uint)sb.Capacity) {
+                        sb = new StringBuilder((int)len + 2);
+                        len = GetFinalPathNameByHandleW(handle, sb, (uint)sb.Capacity, VOLUME_NAME_DOS);
+                        if (len == 0u || len >= (uint)sb.Capacity) return false;
+                    }
+                    resolved = sb.ToString();
+                } finally { CloseHandle(handle); }
+                if (string.IsNullOrEmpty(resolved) || resolved.StartsWith(@"\\?\UNC\", StringComparison.OrdinalIgnoreCase)) return false;
+                if (resolved.StartsWith(@"\\?\", StringComparison.Ordinal) && resolved.Length >= 7 && char.IsLetter(resolved[4]) && resolved[5] == ':' && resolved[6] == '\\') resolved = resolved.Substring(4);
+                if (resolved.StartsWith(@"\\", StringComparison.Ordinal) || resolved.Length < 4 || !char.IsLetter(resolved[0]) || resolved[1] != ':' || resolved[2] != '\\') return false;
+                string targetNorm = NormalizeChainPath(resolved), targetRoot = Path.GetPathRoot(targetNorm);
+                if (string.IsNullOrEmpty(targetRoot) || string.Equals(targetNorm.TrimEnd('\\', '/'), targetRoot.TrimEnd('\\', '/'), StringComparison.OrdinalIgnoreCase)) return false;
+                if (System.Text.RegularExpressions.Regex.IsMatch(targetNorm, @"^[a-z]:\\(?:windows|programdata|system volume information|\$recycle\.bin)(?:\\|$)", System.Text.RegularExpressions.RegexOptions.IgnoreCase)) return false;
+                if (!Directory.Exists(targetNorm) || IsUnsafeReparsePoint(targetNorm)) return false;
+                realTarget = targetNorm;
+                return true;
+            } catch { realTarget = null; return false; }
+        }
+
+        public static bool IsTrustedGeminiRootJunction(string path) {
+            string realTarget;
+            return TryResolveTrustedGeminiJunctionTarget(path, out realTarget);
+        }
 
         public static bool IsSafeNonRedirectReparseTag(uint tag)
         {
@@ -1242,253 +989,120 @@ namespace AgyClaudeStyle
             }
         }
 
-        private static string NormalizeChainPath(string rawPath)
-        {
+        private static string NormalizeChainPath(string rawPath) {
             if (string.IsNullOrEmpty(rawPath)) return "";
-            string full = Path.GetFullPath(rawPath);
-            string root = Path.GetPathRoot(full);
-            if (!string.IsNullOrEmpty(root) &&
-                string.Equals(full.TrimEnd('\\', '/'), root.TrimEnd('\\', '/'), StringComparison.OrdinalIgnoreCase))
-            {
-                return root;
-            }
+            string full = Path.GetFullPath(rawPath), root = Path.GetPathRoot(full);
+            if (!string.IsNullOrEmpty(root) && string.Equals(full.TrimEnd('\\', '/'), root.TrimEnd('\\', '/'), StringComparison.OrdinalIgnoreCase)) return root;
             return full.TrimEnd('\\', '/');
         }
-
-        public static bool HasUnsafeReparsePointInChain(string dirPath, out string unsafePath, out uint reparseTag)
-        {
-            unsafePath = dirPath ?? "";
-            reparseTag = 0u;
+        public static bool HasUnsafeReparsePointInChain(string dirPath, out string unsafePath, out uint reparseTag) {
+            unsafePath = dirPath ?? ""; reparseTag = 0u;
             if (string.IsNullOrEmpty(dirPath)) return false;
-            try
-            {
-                string probeQuery;
-                bool probeIsRoot;
-                if (!TryBuildFindFirstQuery(dirPath, out probeQuery, out probeIsRoot))
-                {
-                    unsafePath = dirPath;
-                    return true;
-                }
+            try {
+                string probeQuery; bool probeIsRoot;
+                if (!TryBuildFindFirstQuery(dirPath, out probeQuery, out probeIsRoot)) { unsafePath = dirPath; return true; }
                 string cur = NormalizeChainPath(dirPath);
                 if (string.IsNullOrEmpty(cur)) return true;
-
-                string stopRoot = null;
-                string userHome = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+                string stopRoot = null, userHome = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
                 if (string.IsNullOrEmpty(userHome)) userHome = Environment.GetEnvironmentVariable("USERPROFILE");
                 string normHome = !string.IsNullOrEmpty(userHome) ? NormalizeChainPath(userHome) : null;
-                if (!string.IsNullOrEmpty(normHome))
-                {
+                if (!string.IsNullOrEmpty(normHome)) {
                     string defaultGemini = NormalizeChainPath(Path.Combine(normHome, ".gemini"));
-                    string defaultGeminiPrefix = defaultGemini.TrimEnd('\\', '/') + Path.DirectorySeparatorChar;
-                    if (string.Equals(cur, defaultGemini, StringComparison.OrdinalIgnoreCase) ||
-                        cur.StartsWith(defaultGeminiPrefix, StringComparison.OrdinalIgnoreCase))
-                    {
-                        stopRoot = defaultGemini;
-                    }
+                    if (string.Equals(cur, defaultGemini, StringComparison.OrdinalIgnoreCase) || cur.StartsWith(defaultGemini.TrimEnd('\\', '/') + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)) stopRoot = defaultGemini;
                 }
-                if (string.IsNullOrEmpty(stopRoot))
-                {
+                if (string.IsNullOrEmpty(stopRoot)) {
                     string scan = cur;
-                    for (int depth = 0; depth < 64 && !string.IsNullOrEmpty(scan); depth++)
-                    {
-                        if (string.Equals(Path.GetFileName(scan), ".gemini", StringComparison.OrdinalIgnoreCase))
-                        {
-                            stopRoot = scan;
-                            break;
-                        }
+                    for (int depth = 0; depth < 64 && !string.IsNullOrEmpty(scan); depth++) {
+                        if (string.Equals(Path.GetFileName(scan), ".gemini", StringComparison.OrdinalIgnoreCase)) { stopRoot = scan; break; }
                         string up = Path.GetDirectoryName(scan);
                         if (string.IsNullOrEmpty(up) || string.Equals(up, scan, StringComparison.OrdinalIgnoreCase)) break;
                         scan = NormalizeChainPath(up);
                     }
                 }
-                if (string.IsNullOrEmpty(stopRoot))
-                {
-                    if (!string.IsNullOrEmpty(normHome) && (string.Equals(cur, normHome, StringComparison.OrdinalIgnoreCase) || cur.StartsWith(normHome.TrimEnd('\\', '/') + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)))
-                        stopRoot = normHome;
-                    else
-                    {
-                        string pr = Path.GetPathRoot(cur);
-                        if (!string.IsNullOrEmpty(pr)) stopRoot = NormalizeChainPath(pr);
-                    }
+                if (string.IsNullOrEmpty(stopRoot)) {
+                    if (!string.IsNullOrEmpty(normHome) && (string.Equals(cur, normHome, StringComparison.OrdinalIgnoreCase) || cur.StartsWith(normHome.TrimEnd('\\', '/') + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))) stopRoot = normHome;
+                    else { string pr = Path.GetPathRoot(cur); if (!string.IsNullOrEmpty(pr)) stopRoot = NormalizeChainPath(pr); }
                 }
-
-                string walk = cur;
-                bool reachedStop = false;
-                for (int step = 0; step < 64 && !string.IsNullOrEmpty(walk); step++)
-                {
+                string walk = cur; bool reachedStop = false;
+                for (int step = 0; step < 64 && !string.IsNullOrEmpty(walk); step++) {
                     uint tag;
-                    if (IsUnsafeReparsePoint(walk, out tag))
-                    {
-                        unsafePath = walk;
-                        reparseTag = tag;
-                        return true;
-                    }
-                    if (string.Equals(walk, stopRoot, StringComparison.OrdinalIgnoreCase))
-                    {
-                        reachedStop = true;
-                        break;
-                    }
+                    if (IsUnsafeReparsePoint(walk, out tag) && !(tag == IO_REPARSE_TAG_MOUNT_POINT && IsTrustedGeminiRootJunction(walk))) { unsafePath = walk; reparseTag = tag; return true; }
+                    if (string.Equals(walk, stopRoot, StringComparison.OrdinalIgnoreCase)) { reachedStop = true; break; }
                     string parent = Path.GetDirectoryName(walk);
-                    if (string.IsNullOrEmpty(parent) || string.Equals(parent, walk, StringComparison.OrdinalIgnoreCase))
-                    {
-                        break;
-                    }
+                    if (string.IsNullOrEmpty(parent) || string.Equals(parent, walk, StringComparison.OrdinalIgnoreCase)) break;
                     walk = NormalizeChainPath(parent);
                 }
-                if (!reachedStop)
-                {
-                    unsafePath = dirPath;
-                    return true;
-                }
+                if (!reachedStop) { unsafePath = dirPath; return true; }
                 return false;
-            }
-            catch
-            {
-                unsafePath = dirPath;
-                reparseTag = 0u;
-                return true;
-            }
+            } catch { unsafePath = dirPath; reparseTag = 0u; return true; }
         }
-
-        public static void ClearReadOnlyAndHiddenAttributes(string path)
-        {
+        public static void ClearReadOnlyAndHiddenAttributes(string path) {
             if (string.IsNullOrEmpty(path)) return;
-            try
-            {
-                if (IsUnsafeReparsePoint(path)) return;
-                if (!File.Exists(path) && !Directory.Exists(path)) return;
-                FileAttributes attrs = File.GetAttributes(path);
-                FileAttributes toStrip = FileAttributes.ReadOnly | FileAttributes.Hidden | FileAttributes.System;
-                if ((attrs & toStrip) != 0)
-                {
-                    FileAttributes next = attrs & ~toStrip;
-                    File.SetAttributes(path, next == 0 ? FileAttributes.Normal : next);
-                }
-            }
-            catch { }
+            try {
+                if (IsUnsafeReparsePoint(path) || (!File.Exists(path) && !Directory.Exists(path))) return;
+                FileAttributes attrs = File.GetAttributes(path), toStrip = FileAttributes.ReadOnly | FileAttributes.Hidden | FileAttributes.System;
+                if ((attrs & toStrip) != 0) { FileAttributes next = attrs & ~toStrip; File.SetAttributes(path, next == 0 ? FileAttributes.Normal : next); }
+            } catch { }
         }
-
-        private static void AssertSafeJsonWriteTarget(string parentDir, string cfgPath, bool isFallback)
-        {
-            if (!string.IsNullOrEmpty(parentDir))
-            {
-                string badDir;
-                uint badTag;
+        private static void AssertSafeJsonWriteTarget(string parentDir, string cfgPath, bool isFallback) {
+            if (!string.IsNullOrEmpty(parentDir)) {
+                string badDir; uint badTag;
                 if (HasUnsafeReparsePointInChain(parentDir, out badDir, out badTag))
-                {
                     throw new InvalidOperationException(InstallerI18n.TrFormat(
                         isFallback ? "Chuỗi thư mục đích chứa liên kết tượng trưng hoặc reparse point [{0}]; từ chối ghi dự phòng: {1}" : "Chuỗi thư mục đích chứa liên kết tượng trưng hoặc reparse point [{0}]; từ chối ghi: {1}",
                         isFallback ? "Target directory chain contains a symbolic link or reparse point [{0}]; fallback write refused: {1}" : "Target directory chain contains a symbolic link or reparse point [{0}]; write refused: {1}",
-                        DescribeReparseTag(badTag),
-                        badDir
-                    ));
-                }
+                        DescribeReparseTag(badTag), badDir));
             }
             if (IsUnsafeReparsePoint(cfgPath))
-            {
                 throw new InvalidOperationException(InstallerI18n.TrFormat(
                     isFallback ? "Tệp đích là liên kết tượng trưng hoặc reparse point; từ chối ghi đè dự phòng: {0}" : "Tệp đích là liên kết tượng trưng hoặc reparse point; từ chối ghi đè: {0}",
-                    isFallback ? "Target file is a symbolic link or reparse point; fallback overwrite refused: {0}" : "Target file is a symbolic link or reparse point; overwrite refused: {0}",
-                    cfgPath
-                ));
-            }
+                    isFallback ? "Target file is a symbolic link or reparse point; fallback overwrite refused: {0}" : "Target file is a symbolic link or reparse point; overwrite refused: {0}", cfgPath));
         }
-
-        private static void AtomicWriteJson(string cfgPath, Dictionary<string, object> next)
-        {
+        private static void AtomicWriteJson(string cfgPath, Dictionary<string, object> next) {
             if (string.IsNullOrEmpty(cfgPath)) return;
             string parentDir = Path.GetDirectoryName(cfgPath);
             AssertSafeJsonWriteTarget(parentDir, cfgPath, false);
             int seq = Interlocked.Increment(ref _atomicWriteSeq);
             string tmpPath = cfgPath + ".tmp." + Process.GetCurrentProcess().Id + "." + seq;
-            string content = MiniJson.Stringify(next, true) + "\n";
-            byte[] utf8Bytes = new UTF8Encoding(false).GetBytes(content);
+            byte[] utf8Bytes = new UTF8Encoding(false).GetBytes(MiniJson.Stringify(next, true) + "\n");
             int[] backoffs = new int[] { 50, 100, 200, 350 };
             Exception lastErr = null;
-            for (int attempt = 0; attempt <= backoffs.Length; attempt++)
-            {
-                try
-                {
+            for (int attempt = 0; attempt <= backoffs.Length; attempt++) {
+                try {
                     AssertSafeJsonWriteTarget(parentDir, cfgPath, false);
                     if (IsUnsafeReparsePoint(tmpPath))
-                    {
-                        throw new InvalidOperationException(InstallerI18n.TrFormat(
-                            "Tệp tạm là liên kết tượng trưng hoặc reparse point; từ chối ghi: {0}",
-                            "Temporary file is a symbolic link or reparse point; write refused: {0}",
-                            tmpPath
-                        ));
-                    }
+                        throw new InvalidOperationException(InstallerI18n.TrFormat("Tệp tạm là liên kết tượng trưng hoặc reparse point; từ chối ghi: {0}", "Temporary file is a symbolic link or reparse point; write refused: {0}", tmpPath));
                     if (File.Exists(tmpPath)) File.Delete(tmpPath);
-                    using (FileStream tmpFs = new FileStream(tmpPath, FileMode.CreateNew, FileAccess.Write, FileShare.None))
-                    {
-                        tmpFs.Write(utf8Bytes, 0, utf8Bytes.Length);
-                    }
-                    if (File.Exists(cfgPath))
-                    {
+                    using (FileStream tmpFs = new FileStream(tmpPath, FileMode.CreateNew, FileAccess.Write, FileShare.None)) tmpFs.Write(utf8Bytes, 0, utf8Bytes.Length);
+                    if (File.Exists(cfgPath)) {
                         ClearReadOnlyAndHiddenAttributes(cfgPath);
-                        try
-                        {
-                            AtomicReplaceFile(tmpPath, cfgPath);
-                        }
-                        catch (Exception replaceEx)
-                        {
+                        try { AtomicReplaceFile(tmpPath, cfgPath); }
+                        catch (Exception replaceEx) {
                             if ((!(replaceEx is IOException) && !(replaceEx is UnauthorizedAccessException)) || attempt < backoffs.Length) throw;
                             AssertSafeJsonWriteTarget(parentDir, cfgPath, true);
                             ClearReadOnlyAndHiddenAttributes(cfgPath);
-                            using (FileStream fs = new FileStream(cfgPath, FileMode.Create, FileAccess.Write, FileShare.ReadWrite))
-                            {
-                                fs.Write(utf8Bytes, 0, utf8Bytes.Length);
-                            }
+                            using (FileStream fs = new FileStream(cfgPath, FileMode.Create, FileAccess.Write, FileShare.ReadWrite)) fs.Write(utf8Bytes, 0, utf8Bytes.Length);
                             try { if (File.Exists(tmpPath)) File.Delete(tmpPath); } catch { }
                         }
-                    }
-                    else
-                    {
-                        AssertSafeJsonWriteTarget(null, cfgPath, false);
-                        File.Move(tmpPath, cfgPath);
-                    }
+                    } else { AssertSafeJsonWriteTarget(null, cfgPath, false); File.Move(tmpPath, cfgPath); }
                     return;
-                }
-                catch (IOException ioEx)
-                {
-                    lastErr = ioEx;
-                    try { if (File.Exists(tmpPath)) File.Delete(tmpPath); } catch { }
+                } catch (IOException ioEx) {
+                    lastErr = ioEx; try { if (File.Exists(tmpPath)) File.Delete(tmpPath); } catch { }
                     if (attempt < backoffs.Length) Thread.Sleep(backoffs[attempt]);
-                }
-                catch (UnauthorizedAccessException uaEx)
-                {
-                    lastErr = uaEx;
-                    try { if (File.Exists(tmpPath)) File.Delete(tmpPath); } catch { }
+                } catch (UnauthorizedAccessException uaEx) {
+                    lastErr = uaEx; try { if (File.Exists(tmpPath)) File.Delete(tmpPath); } catch { }
                     if (attempt < backoffs.Length) Thread.Sleep(backoffs[attempt]);
-                }
-                catch
-                {
-                    try { if (File.Exists(tmpPath)) File.Delete(tmpPath); } catch { }
-                    throw;
-                }
+                } catch { try { if (File.Exists(tmpPath)) File.Delete(tmpPath); } catch { } throw; }
             }
             if (lastErr != null) throw lastErr;
         }
-
-        public static bool UpdateConfigBatch(string baseDir, PluginManifest manifest, Dictionary<string, object> entries)
-        {
+        public static bool UpdateConfigBatch(string baseDir, PluginManifest manifest, Dictionary<string, object> entries) {
             if (entries == null || entries.Count == 0) return false;
             Dictionary<string, object> validPatch = new Dictionary<string, object>(StringComparer.Ordinal);
-            foreach (KeyValuePair<string, object> kv in entries)
-            {
-                if (ValidateConfigEntry(manifest, kv.Key, kv.Value))
-                {
-                    validPatch[kv.Key] = kv.Value;
-                }
-            }
+            foreach (KeyValuePair<string, object> kv in entries) if (ValidateConfigEntry(manifest, kv.Key, kv.Value)) validPatch[kv.Key] = kv.Value;
             if (validPatch.Count == 0) return false;
-
-            Dictionary<string, object> reconciledPatch = ReconcileConfigAliases(validPatch);
-            Dictionary<string, object> next = ReadConfig(baseDir, manifest);
-            foreach (KeyValuePair<string, object> kv in reconciledPatch)
-            {
-                next[kv.Key] = kv.Value;
-            }
+            Dictionary<string, object> reconciledPatch = ReconcileConfigAliases(validPatch), next = ReadConfig(baseDir, manifest);
+            foreach (KeyValuePair<string, object> kv in reconciledPatch) next[kv.Key] = kv.Value;
             next = ReconcileConfigAliases(next);
             AtomicWriteJson(Path.Combine(baseDir, "config.json"), next);
             return true;

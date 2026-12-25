@@ -16,14 +16,12 @@
     '.ag-cs-hs-tg{padding:0 8px;&[aria-pressed="true"]{color:var(--_a);border-color:color-mix(in srgb,currentColor 32%,#0000);background:color-mix(in srgb,currentColor 11%,#0000)}}.ag-cs-home-settings-btn{width:24px;padding:0;color:var(--muted-foreground);&:hover{color:var(--foreground)}}' +
     ':is(.ag-cs-home-ws-select,.ag-cs-hs-tg,.ag-cs-home-settings-btn,.ag-cs-quota-refresh):focus-visible{outline:2px solid var(--_a);outline-offset:1px}.ag-cs-home-local-note{line-height:1.4;color:var(--muted-foreground);opacity:.86;padding-top:8px;border-top:var(--_b)}' +
     'html :is(.ag-cs-home-chart-seg,.ag-cs-home-model-swatch,.ag-cs-home-focus-swatch)[data-ag-mc]{background-color:var(--_mc-d);}:is(html[data-ag-cs-theme="light"],html>body:is(.theme-light,.light-theme,.light)) :is(.ag-cs-home-chart-seg,.ag-cs-home-model-swatch,.ag-cs-home-focus-swatch)[data-ag-mc]{background-color:var(--_mc-l);}' +
-    '.ag-cs-home-chart-seg{cursor:pointer;transition:opacity 150ms ease,filter 150ms ease,box-shadow 150ms ease}.ag-cs-home-model[data-model-id]{cursor:pointer;transition:opacity 150ms ease,background-color 150ms ease,box-shadow 150ms ease}.ag-cs-home-chart-dot{cursor:pointer;pointer-events:auto;transition:opacity 150ms ease,r 150ms ease}' +
-    '.ag-cs-home-models-wrap[data-has-focus="1"] .ag-cs-home-chart-col{opacity:1}.ag-cs-home-models-wrap[data-has-focus="1"] [data-focus="dim"]{opacity:0.24}' +
-    '.ag-cs-home-models-wrap[data-has-focus="1"] .ag-cs-home-chart-seg[data-focus="active"]{opacity:1;filter:brightness(1.16);box-shadow:inset 0 0 0 1px rgba(255,255,255,0.52),0 0 8px color-mix(in srgb,var(--ag-cs-accent) 42%,transparent)}' +
-    '.ag-cs-home-models-wrap[data-has-focus="1"] .ag-cs-home-model[data-focus="active"]{opacity:1;background:color-mix(in srgb,var(--ag-cs-accent) 12%,transparent);box-shadow:inset 2px 0 0 var(--ag-cs-accent)}.ag-cs-home-models-wrap[data-has-focus="1"] .ag-cs-home-chart-dot[data-focus="active"]{opacity:1}' +
-    '.ag-cs-home-focus-bar{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:5px 9px;border-radius:6px;background:var(--_k1);border:1px solid var(--_kb);font-size:11px;color:var(--foreground)}.ag-cs-home-focus-info{display:inline-flex;align-items:center;gap:6px;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}.ag-cs-home-focus-swatch{flex:none;width:8px;height:8px;border-radius:2px}' +
-    '.ag-cs-home-focus-reset{appearance:none;flex:none;height:22px;padding:0 8px;border-radius:5px;border:1px solid var(--_kb);background:var(--_tb);color:var(--_a);font-family:inherit;font-size:11px;font-weight:500;cursor:pointer}.ag-cs-home-focus-reset:hover{background:var(--ag-cs-hover-wash)}' +
-    '.ag-cs-home-metrics{display:inline-flex;align-items:center;gap:2px;padding:2px;border-radius:999px;background:var(--_k1);border:1px solid var(--_kb);box-shadow:var(--_kw)}.ag-cs-home-metric{appearance:none;margin:0;padding:2px 8px;border:1px solid transparent;border-radius:999px;background:0 0;color:var(--muted-foreground);font-family:inherit;font-size:11.5px;line-height:18px;white-space:nowrap;cursor:pointer;transition:var(--_t2),box-shadow .12s}.ag-cs-home-metric:hover:not([data-active]){background:var(--ag-cs-hover-wash);color:var(--foreground)}.ag-cs-home-metric[data-active]{background:var(--_k2);border-color:var(--_td);box-shadow:var(--_ks2);color:var(--foreground);font-weight:600}.ag-cs-home-metric:focus-visible{outline:2px solid var(--_a);outline-offset:1px}' +
-    '.ag-cs-quota-apikey-note{padding:8px 10px;border-radius:6px;border:1px solid var(--_kb);background:var(--_k1);color:var(--muted-foreground);font-size:11.5px;line-height:1.45}';
+    '.ag-cs-home-chart-seg{cursor:pointer;transition:opacity .15s,filter .15s,box-shadow .15s}.ag-cs-home-model[data-model-id]{cursor:pointer;transition:opacity .15s,background .15s,box-shadow .15s}.ag-cs-home-chart-dot{cursor:pointer;pointer-events:auto;transition:opacity .15s,r .15s}' +
+    '.ag-cs-home-models-wrap[data-has-focus="1"]{& .ag-cs-home-chart-col,& .ag-cs-home-chart-dot[data-focus="active"]{opacity:1}& [data-focus="dim"]{opacity:.24}& .ag-cs-home-chart-seg[data-focus="active"]{opacity:1;filter:brightness(1.16);box-shadow:inset 0 0 0 1px #FFFFFF85,0 0 8px color-mix(in srgb,var(--_a) 42%,#0000)}& .ag-cs-home-model[data-focus="active"]{opacity:1;background:color-mix(in srgb,var(--_a) 12%,#0000);box-shadow:inset 2px 0 0 var(--_a)}}' +
+    '.ag-cs-home-focus-bar{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:5px 9px;border-radius:6px;background:var(--_k1);border:var(--_b);font-size:11px;color:var(--foreground)}.ag-cs-home-focus-info{display:inline-flex;align-items:center;gap:6px;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}.ag-cs-home-focus-swatch{flex:none;width:8px;height:8px;border-radius:2px}' +
+    '.ag-cs-home-focus-reset{appearance:none;flex:none;height:22px;padding:0 8px;border-radius:5px;border:var(--_b);background:var(--_tb);color:var(--_a);font-family:inherit;font-size:11px;font-weight:500;cursor:pointer;&:hover{background:var(--ag-cs-hover-wash)}}' +
+    '.ag-cs-home-metrics{display:inline-flex;align-items:center;gap:2px;padding:2px;border-radius:999px;background:var(--_k1);border:var(--_b);box-shadow:var(--_kw)}.ag-cs-home-metric{appearance:none;margin:0;padding:2px 8px;border:1px solid transparent;border-radius:999px;background:0 0;color:var(--muted-foreground);font-family:inherit;font-size:11.5px;line-height:18px;white-space:nowrap;cursor:pointer;transition:var(--_t2),box-shadow .12s;&:hover:not([data-active]){background:var(--ag-cs-hover-wash);color:var(--foreground)}&[data-active]{background:var(--_k2);border-color:var(--_td);box-shadow:var(--_ks2);color:var(--foreground);font-weight:600}&:focus-visible{outline:2px solid var(--_a);outline-offset:1px}}' +
+    '.ag-cs-quota-apikey-note{padding:8px 10px;border-radius:6px;border:var(--_b);background:var(--_k1);color:var(--muted-foreground);font-size:11.5px;line-height:1.45}';
 
   const REMOTE_TITLE_RE = /\[(SSH|WSL|Dev Container|Codespaces|Tunnel|Remote):\s*([^\]]+)\]/i;
   const LOCAL_URI_RE = /^(?:file:\/\/|[a-z]:[\\/])/i;
@@ -367,9 +365,11 @@ vi|Tổng|Tính phí|Token tính phí|Gồm tất cả token (cả đọc cache)
         if (!hit?.id || !hit.record?.days) continue;
         const cur = usageRecords.get(hit.id);
         let cr = fixRec(hit.id, hit.record);
+        if (hit.forkSliced && !cr.forkSliced) cr = { ...cr, forkSliced: 1 };
         if (!!hit.archived !== !!cr.archived) cr = setArch(cr, !!hit.archived);
         const curDayN = Object.keys(cur?.days || {}).length, nextDayN = Object.keys(cr.days || {}).length;
-        const hasUsageUpgrade = Boolean(cur && hasRealUsage(cr) && (cur._do || !hasRealUsage(cur) || toNum(cr.stepCount) > toNum(cur.stepCount) || toNum(cr.lastModifiedSec) > toNum(cur.lastModifiedSec) || recTokSum(cr) > recTokSum(cur) || toNum(cr.calls) > toNum(cur.calls) || nextDayN > curDayN));
+        const forkHeal = Boolean(cur && cr.forkSliced && !cur.forkSliced);
+        const hasUsageUpgrade = Boolean(cur && (forkHeal || (hasRealUsage(cr) && (cur._do || !hasRealUsage(cur) || toNum(cr.stepCount) > toNum(cur.stepCount) || toNum(cr.lastModifiedSec) > toNum(cur.lastModifiedSec) || recTokSum(cr) > recTokSum(cur) || toNum(cr.calls) > toNum(cur.calls) || nextDayN > curDayN))));
         if (!cur || fixRec(hit.id, cur) !== cur || !!cur.archived !== !!cr.archived || hasUsageUpgrade) { putRec(hit.id, cr); seededCache = true; }
       }
 
@@ -530,9 +530,16 @@ vi|Tổng|Tính phí|Token tính phí|Gồm tất cả token (cả đọc cache)
         const b = minRem > 1 ? ['idle', '—'] : minRem <= 0.15 ? ['low', ui.quotaLow || qFb[5]] : minRem <= 0.35 ? ['tight', ui.quotaTight || qFb[6]] : ['ok', ui.quotaHealthy || qFb[7]];
         ap(card, ap(dv(QC + 'card-head'), sp(QC + 'name', usageCore.quotaGroupLabel?.(grp, lang) || grp.name || grp.id), sp(QC + 'pace', b[1], { 'data-pace': b[0] })));
         for (const [wk, fc, rem] of wins) {
-          const eta = fc.resetInMs > 0 && usageCore.shortEta ? ` · ${usageCore.shortEta(fc.resetInMs, lang)}` : '', solid = mk('i', 'ag-cs-qbar-solid');
+          const eta = fc.resetInMs > 0 && usageCore.shortEta ? ` · ${usageCore.shortEta(fc.resetInMs, lang)}` : '', solid = mk('i', 'ag-cs-qbar-solid'), pm = usageCore.quotaPaceMeta?.(fc, lang) || null;
           solid.style.width = `${(rem * 100).toFixed(1)}%`;
-          ap(card, ap(dv(QC + 'win', rem <= 0.35 ? { 'data-warn': rem <= 0.15 ? '2' : '1' } : null), ap(dv(QC + 'win-row'), sp(QC + 'win-lbl', wk === 'weekly' ? ui.weeklyLabel || 'Weekly' : ui.fiveHourLabel || '5h'), sp(QC + 'win-val', `${Math.round(rem * 100)}%${eta}`)), ap(dv(QC + 'bar'), solid)));
+          const bar = ap(dv(QC + 'bar'), solid);
+          if (pm) {
+            const mark = mk('i', 'ag-cs-qbar-mark', null, { 'data-pace-trend': pm.trend, 'data-expected-pct': String(pm.expectedPct), 'aria-hidden': 'true' });
+            mark.style.left = `${(pm.expectedRemaining * 100).toFixed(1)}%`;
+            ap(bar, mark);
+          }
+          const winAttrs = { ...(rem <= 0.35 ? { 'data-warn': rem <= 0.15 ? '2' : '1' } : {}), ...(pm ? { 'data-pace-trend': pm.trend, title: pm.full } : {}) };
+          ap(card, ap(dv(QC + 'win', Object.keys(winAttrs).length ? winAttrs : null), ap(dv(QC + 'win-row'), sp(QC + 'win-lbl', wk === 'weekly' ? ui.weeklyLabel || 'Weekly' : ui.fiveHourLabel || '5h'), sp(QC + 'win-val', `${Math.round(rem * 100)}%${eta}`)), bar));
         }
         const tok = qUsage?.[grp.id]?.totalTokens;
         if (tok > 0) ap(card, dv(QC + 'foot', `${fmtTok(tok)} tok`));

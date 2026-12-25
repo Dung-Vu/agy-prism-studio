@@ -178,7 +178,8 @@ namespace AgyClaudeStyle.Installer
             for (int depth = 0; depth < 64 && !string.IsNullOrEmpty(cur); depth++)
             {
                 uint tag;
-                if (IsReparsePoint(cur, out tag))
+                if (IsReparsePoint(cur, out tag) &&
+                    !(tag == 0xA0000003u && CdpHelper.IsTrustedGeminiRootJunction(cur)))
                 {
                     throw new InvalidOperationException(InstallerI18n.TrFormat(
                         "Phát hiện thư mục liên kết tượng trưng hoặc reparse point [{0}]; đã từ chối thao tác: {1}",

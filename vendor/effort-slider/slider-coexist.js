@@ -269,7 +269,7 @@
   function createEffortSliderController(envOpts) {
     const gW = () => (envOpts && envOpts.window) || (typeof window !== 'undefined' ? window : globalRoot);
     const gD = () => (envOpts && envOpts.document) || gW()?.document || null;
-    let mode = 'auto', rememberEffort = true, inst = null, memGuard = null, yielded = false;
+    let mode = 'auto', rememberEffort = true, effortMemoryMap = null, inst = null, memGuard = null, yielded = false;
     const perfStats = { rawMutations: 0, executedScans: 0, skippedIrrelevant: 0 };
 
     function hasExtInst() {
@@ -344,6 +344,7 @@
         document: d,
         window: w,
         MutationObserver: mkThrottledMO(getMO(w), d, perfStats) || undefined,
+        effortMemoryMap,
       });
       return !!memGuard;
     }
@@ -357,6 +358,7 @@
         MutationObserver: mkThrottledMO(getMO(w), d, perfStats) || undefined,
         skipGenericMenuObserver: true,
         rememberEffort,
+        effortMemoryMap,
       });
       if (!next) return false;
       next.__prismOwned = true;
@@ -374,6 +376,7 @@
       const raw = cfg && cfg.effortSliderModule;
       mode = raw === 'on' || raw === 'off' ? raw : 'auto';
       rememberEffort = !(cfg && (cfg.effortMemory === 'off' || cfg.effortMemory === false));
+      effortMemoryMap = cfg && cfg.effortMemoryMap && typeof cfg.effortMemoryMap === 'object' && !Array.isArray(cfg.effortMemoryMap) ? cfg.effortMemoryMap : null;
       if (mode === 'off') {
         yielded = false;
         stopInst();

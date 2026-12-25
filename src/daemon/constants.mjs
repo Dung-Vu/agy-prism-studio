@@ -61,9 +61,9 @@ export const SUGGESTER_ALLOWED_ACTIONS = new Set([
 export const GUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const RPC_ROUTE_STORAGE = new AsyncLocalStorage();
 export const USAGE_CACHE_MAX_BYTES = 4 * 1024 * 1024;
-export const USAGE_CACHE_MAX_PER_SCOPE = 1200;
+export const USAGE_CACHE_MAX_PER_SCOPE = 4000;
 export const USAGE_CACHE_MAX_SCOPES = 32;
-export const USAGE_CACHE_MAX_TOTAL_RECORDS = 2400;
+export const USAGE_CACHE_MAX_TOTAL_RECORDS = 8000;
 export const LOCAL_COLD_WAKEUP_CAP = 12;
 export const FORBIDDEN_SCOPE_SEGMENTS = new Set(['__proto__', 'constructor', 'prototype']);
 

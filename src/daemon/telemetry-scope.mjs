@@ -368,6 +368,7 @@ export function createScopedRendererClient(tel, entry, scopeKey, extraOpts = nul
         let heavyTotalGm = null;
         let heavyGmSteps = 0;
         let gmOffset = 0;
+        let reachedEnd = false;
         for (let gmPage = 0; gmPage < 64; gmPage += 1) {
           const page = await tel
             .invokeRendererLsRpc(
@@ -383,10 +384,17 @@ export function createScopedRendererClient(tel, entry, scopeKey, extraOpts = nul
           if (page?.numTotalSteps !== undefined && page?.numTotalSteps !== null) {
             heavyGmSteps = Math.max(heavyGmSteps, Number(page.numTotalSteps) || 0);
           }
-          if (!Array.isArray(chunk) || chunk.length === 0) break;
-          heavyGms.push(...chunk);
-          gmOffset += chunk.length;
-          if (heavyTotalGm !== null && gmOffset >= heavyTotalGm) break;
+          const rawStep = page?.rawCount !== undefined && page?.rawCount !== null ? Number(page.rawCount) : (Array.isArray(chunk) ? chunk.length : 0);
+          if (!Number.isFinite(rawStep) || rawStep <= 0) {
+            if (heavyTotalGm === null || gmOffset >= heavyTotalGm) reachedEnd = true;
+            break;
+          }
+          if (Array.isArray(chunk) && chunk.length > 0) heavyGms.push(...chunk);
+          gmOffset += rawStep;
+          if (heavyTotalGm !== null && gmOffset >= heavyTotalGm) {
+            reachedEnd = true;
+            break;
+          }
         }
         const base = existingHit?.data && typeof existingHit.data === 'object' ? existingHit.data : null;
         const baseGms = Array.isArray(base?.trajectory?.generatorMetadata) ? base.trajectory.generatorMetadata : [];
@@ -397,7 +405,7 @@ export function createScopedRendererClient(tel, entry, scopeKey, extraOpts = nul
           heavyCircuitOpen: true,
           status: peek?.status ?? base?.status ?? trajOpts?.summary?.status ?? '',
           numTotalSteps: heavySteps,
-          numTotalGeneratorMetadata: heavyGms.length > 0 ? (heavyTotalGm ?? heavyGms.length) : (base?.numTotalGeneratorMetadata ?? gms.length),
+          numTotalGeneratorMetadata: heavyGms.length > 0 ? (reachedEnd ? heavyGms.length : (heavyTotalGm ?? heavyGms.length)) : (base?.numTotalGeneratorMetadata ?? gms.length),
           ...(peek?.contextWindowUsage ? { contextWindowUsage: peek.contextWindowUsage } : {}),
           ...(Array.isArray(peek?.compactedAtStepIndices) ? { compactedAtStepIndices: peek.compactedAtStepIndices } : {}),
           trajectory: {

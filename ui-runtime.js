@@ -706,7 +706,7 @@ const acc = getAccentTone(), cn = getCornerStyle(), lig = isCodeLigaturesEnabled
 runGuardedMut(() => {
 const csA = {
 style:'1',theme:dk?'dark':'light',palette:pal,'light-preset':lp,motion:mLv,
-'perf-mode':pm,'target-fps':tf,telemetry:tel,'telemetry-quota':cfg.telemetryQuotaMode,'telemetry-metrics':String(cfg.telemetryMetrics||''),'telemetry-speed-card':cfg.telemetrySpeedCard===true?'1':'0','telemetry-card-order':String(cfg.telemetryCardOrder||''),'effort-slider':eff,
+'perf-mode':pm,'target-fps':tf,telemetry:tel,'telemetry-quota':cfg.telemetryQuotaMode,'telemetry-metrics':String(cfg.telemetryMetrics||''),'telemetry-speed-card':cfg.telemetrySpeedCard===true?'1':'0','telemetry-card-order':String(cfg.telemetryCardOrder||''),'effort-slider':eff,'effort-memory':onOffMode('effortMemory'),
 accent:acc,corners:cn,'scroll-bottom':cfg.scrollBottomMotion,ligatures:lig,
 ambient:String(Number(amb)/100),'dark-aura':cfg.darkAura,'dark-aura-style':cfg.darkAuraStyle,home:cfg.homeLayout,
 composer:cfg.composer,'logo-ink':cfg.logoInk==='foreground'?'foreground':'accent',
@@ -1705,165 +1705,164 @@ if (hb) dirtyAddedRoots.add(el);
 }
 };
 
-  const measureSyncPhase = (flags, isFullSync = false) => {
-    const inHome = !!(qs(D, '.agy-home')), ih = inHome && !!(qs(D, '.agy-home [data-testid="home-greeting"]')), sc = streamChoreoCtl, hs = sc.heroState;
-    const formalConv = !inHome ? (isLiveMainConv(activeConvView) ? activeConvView : sc.findFormalConvView()) : null;
-    const ci = formalConv ? ga(formalConv, 'data-cascade-id') || resolveCascadeId(qs(formalConv, S_IB) || formalConv) || '' : '';
-    const prevDetached = !!(lastFormalConvEl && lastFormalConvEl[K_IC] === false);
-    const sw = !!(
-      formalConv &&
-      ((lastFormalConvEl && formalConv !== lastFormalConvEl && prevDetached) ||
-        (ci && lastFormalCascadeId && ci !== lastFormalCascadeId && (!lastFormalConvEl || formalConv === lastFormalConvEl || prevDetached)))
-    );
-    const cidSwitched = !!(formalConv && ci !== lastFormalCascadeId && (ci || lastFormalCascadeId));
-    const ae = !isFullSync && !inHome && !!formalConv && (!hs.wasInFormalConv || sw);
-    const homeComposerSampled = inHome && (flags.f || flags.r || flags.c) ? (sc.sampleHomeComposerRect(), true) : false;
-    const convInputRect = hs.routeInitialized && hs.wasInHome && !inHome && formalConv && isMotionUltra() && !sc.isEntryMotionSuppressed?.() ? rc(qs(formalConv, S_IB) || qs(D, S_IB)) : null;
-    const sidebarSnap = cfg.sidebarRestyle !== false && (flags.f || flags.s || flags.r) ? sc.measureSidebarSelectionSnapshot() : null;
-    const visibleChangedHeaders = isMotionStandardOrUltra() && !ae && (flags.f || flags.cf || flags.r) ? sc.measureVisibleChangedHeaders() : [];
-    const lo = (flags.f || flags.o) && isMotionStandardOrUltra() ? sc.measureNewLensOverlays() : [];
-    const clList = !ae && (flags.f || flags.c) && isCaretOn() ? smoothCaretCtl.measureSnapshot(false, false) : null;
-    const mp = isFullSync || flags.c || flags.o ? qs(D, MODEL_PANEL_SEL) : null;
-    const mc = !!(flags.o) && (!!mp || hadModelPanelOpen);
-    const cp = isFullSync || flags.c ? measureCrabClearanceAll(sw) : null;
-    if (flags.f || flags.r || flags.c || flags.t) convAuraCtl.prime?.();
-    return { inHome, ih, formalConv, ci, sw, cidSwitched, ae, homeComposerSampled, convInputRect, sidebarSnap, visibleChangedHeaders, lo, cl: clList, mp, mc, cp, checkCaustics: isMotionStandardOrUltra() && !ae && !!(flags.f || flags.cf || flags.r) };
-  };
-
-  let enhancerSyncTimer = 0, enhancerSyncRaf = 0, lastEnhancerSyncAt = 0, enhConv = null;
-  const ENH_KEYS = 'frlcbtsgo'.split(''), enhancerDirty = {}, enhRoots = new Set();
-  const resetEnhancerDirty = () => { for (const k of ENH_KEYS) enhancerDirty[k] = false; enhRoots.clear(); enhConv = null; };
-  resetEnhancerDirty();
-  const mergeEnhancerDirty = (src, roots, conv) => {
-    if (!src) { enhancerDirty.f = true; enhRoots.clear(); return; }
-    for (const k of ENH_KEYS) if (src[k]) enhancerDirty[k] = true;
-    if (conv?.[K_IC] !== false) enhConv = conv;
-    if (enhancerDirty.f) enhRoots.clear();
-    else if (roots) for (const r of roots) if (r && r[K_IC] !== false && enhRoots.size < 32) enhRoots.add(r);
-  };
-  const cancelHostEnhancerSync = () => { enhancerSyncTimer = cT(enhancerSyncTimer); enhancerSyncRaf = cAF(enhancerSyncRaf); };
-  const flushHostEnhancerSync = () => {
-    cancelHostEnhancerSync(); if (destroyed) return;
-    lastEnhancerSyncAt = dNow();
-    const mask = { ...enhancerDirty }, ac = !isDis(enhConv) ? enhConv : (!isDis(activeConvView) ? activeConvView : null);
-    if (!mask.f && enhRoots.size) mask.dirtyAddedRoots = AF(enhRoots);
-    if (!mask.f && ac) mask.activeConv = ac;
-    resetEnhancerDirty();
-    safe(() => hostEnhancerCtl.sync?.(mask.f ? undefined : mask));
-    if (!destroyed) runGuardedMut(syncOffscreenRunningIo);
-  };
-  const queueHostEnhancerAsync = () => {
-    if (destroyed || enhancerSyncRaf) return;
-    if (!D.hidden && (enhancerSyncRaf = rAF(() => { enhancerSyncRaf = 0; flushHostEnhancerSync(); }))) return;
-    if (!enhancerSyncTimer) enhancerSyncTimer = ST(flushHostEnhancerSync, 0);
-  };
-  const scheduleHostEnhancerSync = (immediate, srcFlags, roots = null, conv = null) => {
-    if (destroyed) return;
-    mergeEnhancerDirty(srcFlags, roots, conv);
-    const elapsed = dNow() - lastEnhancerSyncAt;
-    if (immediate || !isConvRunning(true) || elapsed >= 200) { enhancerSyncTimer = cT(enhancerSyncTimer); return queueHostEnhancerAsync(); }
-    if (!enhancerSyncTimer && !enhancerSyncRaf) enhancerSyncTimer = ST(() => { enhancerSyncTimer = 0; queueHostEnhancerAsync(); }, mx(32, 200 - elapsed));
-  };
-  let hadModelPanelOpen = false;
-  const runSync = (forceFull = false) => {
-    if (destroyed) return;
-    const t0 = pNow(), sc = streamChoreoCtl;
-    if (forceFull) markAllDirty();
-    const flags = { ...dirtyFlags }, addedRoots = AF(dirtyAddedRoots);
-    const collapsibleScope = dirtyCollapsibleTargets.size > 0 ? new Set(dirtyCollapsibleTargets) : null;
-    const bgCmdNodes = dirtyBgCmds.size > 0 ? AF(dirtyBgCmds) : null, turboRoots = dirtyTurboRoots.size > 0 ? AF(dirtyTurboRoots) : null;
-    const tableRoots = dirtyTableRoots.size > 0 ? AF(dirtyTableRoots) : [], tableRemoved = dirtyTableRemoved;
-    dirtyTableRemoved = false;
-    dirtyAddedRoots.clear(); dirtyCollapsibleTargets.clear(); dirtyBgCmds.clear(); dirtyTurboRoots.clear(); dirtyTableRoots.clear(); setAllDirty(false);
-    const prevWasInHome = sc.heroState.wasInHome, prevWasInConv = sc.heroState.wasInFormalConv, effectiveFull = !!(forceFull || flags.f);
-    const measured = measureSyncPhase(flags, effectiveFull), { inHome, ih, formalConv: fc, ci, sw, cidSwitched, ae: deferHeavyConvWork, mp: modelPanelNow, mc: modelOverlayChanged, sidebarSnap, visibleChangedHeaders, lo } = measured;
-    if (inHome) { lastFormalConvEl = null; lastFormalCascadeId = ''; }
-    else if (fc) { lastFormalConvEl = fc; if (ci) lastFormalCascadeId = ci; }
-    if (cidSwitched && fc) notifyActivePaneModules(activePaneCard, fc, true);
-    if (sw || (inHome && prevWasInConv)) { sc.cancelDeferredHydration(); getDomBus()?.cancelGroup?.('conv:'); }
-    const actualRouteJump = sw || inHome !== prevWasInHome || !!fc !== prevWasInConv, routeJumped = effectiveFull || actualRouteJump;
-    const { f, r, c, l, o, t, s, g, a, b, m, tk, cf } = flags, frc = !!(f || r || c);
-    runGuardedMut(() => {
-      applyRootAttrs(effectiveFull);
-      if (actualRouteJump) {
-        for (const k of ['data-ag-cs-stage-glide', 'data-ag-cs-sonar', 'data-ag-cs-caustic']) raAll(k);
-        if (fc && !inHome) sc.armConvEntryBottomPin?.(fc);
-      }
-      if (effectiveFull || m) stampBgCmdWrap(effectiveFull ? D : bgCmdNodes);
-      if (!deferHeavyConvWork && (frc || l)) syncBleedTables(effectiveFull || routeJumped || tableRemoved ? null : tableRoots);
-      if (effectiveFull || turboRoots) syncHostTurbo(effectiveFull ? D : turboRoots);
-      if (effectiveFull || r || s || a || isDis(axE)) syncAuxSplit();
-      if (isStudioHome() && (ih || inHome) && !getHomeStudioMod()) requestHomeStudioChannelIfNeeded();
-      if (f || r || ih !== homeStudioCtl.wasHero()) {
-        homeStudioCtl.syncGreeting(ih);
-        if (!isStudioHome()) { homeStudioCtl.unmountPanelSeat(); markRim(); }
-        else if (ih) {
-          homeStudioCtl.renderHomePanel();
-          const hp = qs(D, '.ag-cs-home-panel');
-          if (hp && (ga(hp, A_PB) !== '1' || ga(hp, A_PM) !== '1')) { setAttrIfChanged(hp, A_PB, '1'); setAttrIfChanged(hp, A_PM, '1'); markRim(); }
-        } else { homeStudioCtl.parkPanelSeat(); markRim(); }
-      }
-      if (f || t || (r && (inHome || prevWasInHome || cfg.convRipple !== 'off'))) safe(() => rippleCtl.sync());
-      if (frc || t) safe(() => convAuraCtl.sync(true));
-      if (effectiveFull || c || o) { hadModelPanelOpen = !!(modelPanelNow); syncModelMenuRootAttrs(modelPanelNow); }
-      if (f || c) syncComposers(measured, deferHeavyConvWork);
-      else {
-        if (!deferHeavyConvWork && tk) sc.syncThinkingSparks(latestPrimaryModelInfo, latestPaneModelMap);
-        if (flags.mp) modelGlyphCtl.syncModelSelectorPanel(latestPrimaryModelInfo);
-        else if (modelOverlayChanged) syncMP(latestPrimaryModelInfo);
-      }
-      if (frc) sc.syncHeroRouteChoreography(measured);
-      else {
-        if (s && sidebarSnap) sc.syncSidebarSelectionGlide(sidebarSnap);
-        if (cf) sc.syncHeroCCaustics(visibleChangedHeaders);
-      }
-      if (!deferHeavyConvWork && (frc || l)) syncDs();
-      if (f || o) { sc.syncLensOverlayOrigins(lo); syncPopupOverlayMirrors(); }
-      if (routeJumped || r || c || (o && !modelOverlayChanged)) markRim(sw);
-
-      if (deferHeavyConvWork) {
-        const outR = addedRoots.filter((x) => !isDis(x) && (!fc || !hasIn(fc, x)));
-        if (outR.length) syncHostAnimatedIcons(outR);
-        const expCid = ci || '';
-        const verifyConv = () => {
-          if (destroyed) return null;
-          const cv = sc.findFormalConvView();
-          if (!cv) return null;
-          const cid = ga(cv, 'data-cascade-id') || resolveCascadeId(null) || '';
-          if (cv !== fc || (expCid && cid && cid !== expCid)) { dirtyFlags.r = true; scheduleSync(); return null; }
-          return cv;
-        };
-        sc.scheduleDeferredConvEntry(() => {
-          const cv = verifyConv(); if (!cv) return false;
-          const cp = qs(cv, `${TK_SUB_SEL}, ${S_RP}`) ? measureCrabClearanceAll() : null;
-          runGuardedMut(() => { if (cp) syncComposers({ cp }, false); stampBgCmdWrap(cv); syncBleedTables(); sc.syncThinkingSparks(latestPrimaryModelInfo, latestPaneModelMap); syncDs(); sc.syncHeroCCaustics(); });
-          scheduleHostEnhancerSync(false, { f: true }); smoothCaretCtl.queue(false, false, false);
-          return true;
-        }, 140, () => {
-          const cv = verifyConv(); if (!cv) return;
-          runGuardedMut(() => syncHostAnimatedIcons([cv]));
-          syncWf();
-        });
-      } else {
-        if (f) syncHostAnimatedIcons(null);
-        else if (routeJumped) { const jr = [qs(D, '.agy-home'), fc, ...addedRoots].filter(Boolean); syncHostAnimatedIcons(jr.length ? jr : null); }
-        else if (b && addedRoots.length) syncHostAnimatedIcons(addedRoots);
-      }
-      if (f || g) ensureSettingsSection();
-      if (frc || t) ensurePulseBridge(!!(f || t));
-      if (effectiveFull || s || c || o || r) syncOffscreenRunningIo();
-    });
-    if (effectiveFull || c || r || routeJumped) safe(() => { W.__agPrismPeriodicPicker?.onHostTriggerChanged?.(); W.__agPrismPeriodicStub?.onHostTriggerChanged?.(); });
-    if (!deferHeavyConvWork && (frc || l || b || t || s || g || o)) {
-      const enhFlags = routeJumped ? { ...flags, f: true } : flags;
-      const scopeRoots = !enhFlags.f && (addedRoots.length || collapsibleScope) ? [...addedRoots, ...(collapsibleScope || [])] : null;
-      scheduleHostEnhancerSync(!!(f || routeJumped || g || o || (t && !isConvRunning(true))), enhFlags, scopeRoots, fc || activeConvView);
-    }
-    if (!deferHeavyConvWork) { if (f || routeJumped) syncWf(); else if (l) syncWf(collapsibleScope); }
-
-    perfStats.lastSyncMs = +(pNow() - t0).toFixed(3);
-    perfStats.syncCount += 1;
-  };
+const measureSyncPhase = (flags, isFullSync = false) => {
+const inHome = !!(qs(D, '.agy-home')), ih = inHome && !!(qs(D, '.agy-home [data-testid="home-greeting"]')), sc = streamChoreoCtl, hs = sc.heroState;
+const formalConv = !inHome ? (isLiveMainConv(activeConvView) ? activeConvView : sc.findFormalConvView()) : null;
+const ci = formalConv ? ga(formalConv, 'data-cascade-id') || resolveCascadeId(qs(formalConv, S_IB) || formalConv) || '' : '';
+const prevDetached = !!(lastFormalConvEl && lastFormalConvEl[K_IC] === false);
+const sw = !!(formalConv && ((lastFormalConvEl && formalConv !== lastFormalConvEl && prevDetached) || (ci && lastFormalCascadeId && ci !== lastFormalCascadeId && (!lastFormalConvEl || formalConv === lastFormalConvEl || prevDetached))));
+const cidSwitched = !!(formalConv && ci !== lastFormalCascadeId && (ci || lastFormalCascadeId));
+const ae = !isFullSync && !inHome && !!formalConv && (!hs.wasInFormalConv || sw);
+const homeComposerSampled = inHome && (flags.f || flags.r || flags.c) ? (sc.sampleHomeComposerRect(), true) : false;
+const convInputRect = hs.routeInitialized && hs.wasInHome && !inHome && formalConv && isMotionUltra() && !sc.isEntryMotionSuppressed?.() ? rc(qs(formalConv, S_IB) || qs(D, S_IB)) : null;
+const sidebarSnap = cfg.sidebarRestyle !== false && (flags.f || flags.s || flags.r) ? sc.measureSidebarSelectionSnapshot() : null;
+const visibleChangedHeaders = isMotionStandardOrUltra() && !ae && (flags.f || flags.cf || flags.r) ? sc.measureVisibleChangedHeaders() : [];
+const lo = (flags.f || flags.o) && isMotionStandardOrUltra() ? sc.measureNewLensOverlays() : [];
+const clList = !ae && (flags.f || flags.c) && isCaretOn() ? smoothCaretCtl.measureSnapshot(false, false) : null;
+const mp = isFullSync || flags.c || flags.o ? qs(D, MODEL_PANEL_SEL) : null;
+const mc = !!(flags.o) && (!!mp || hadModelPanelOpen);
+const cp = isFullSync || flags.c ? measureCrabClearanceAll(sw) : null;
+if (flags.f || flags.r || flags.c || flags.t) convAuraCtl.prime?.();
+return { inHome, ih, formalConv, ci, sw, cidSwitched, ae, homeComposerSampled, convInputRect, sidebarSnap, visibleChangedHeaders, lo, cl: clList, mp, mc, cp, checkCaustics: isMotionStandardOrUltra() && !ae && !!(flags.f || flags.cf || flags.r) };
+};
+let enhancerSyncTimer = 0, enhancerSyncRaf = 0, lastEnhancerSyncAt = 0, enhConv = null;
+const ENH_KEYS = 'frlcbtsgo'.split(''), enhancerDirty = {}, enhRoots = new Set();
+const resetEnhancerDirty = () => { for (const k of ENH_KEYS) enhancerDirty[k] = false; enhRoots.clear(); enhConv = null; };
+resetEnhancerDirty();
+const mergeEnhancerDirty = (src, roots, conv) => {
+if (!src) { enhancerDirty.f = true; enhRoots.clear(); return; }
+for (const k of ENH_KEYS) if (src[k]) enhancerDirty[k] = true;
+if (conv?.[K_IC] !== false) enhConv = conv;
+if (enhancerDirty.f) enhRoots.clear();
+else if (roots) for (const r of roots) if (r && r[K_IC] !== false && enhRoots.size < 32) enhRoots.add(r);
+};
+const cancelHostEnhancerSync = () => { enhancerSyncTimer = cT(enhancerSyncTimer); enhancerSyncRaf = cAF(enhancerSyncRaf); };
+const flushHostEnhancerSync = () => {
+cancelHostEnhancerSync(); if (destroyed) return;
+lastEnhancerSyncAt = dNow();
+const mask = { ...enhancerDirty }, ac = !isDis(enhConv) ? enhConv : (!isDis(activeConvView) ? activeConvView : null);
+if (!mask.f && enhRoots.size) mask.dirtyAddedRoots = AF(enhRoots);
+if (!mask.f && ac) mask.activeConv = ac;
+resetEnhancerDirty();
+safe(() => hostEnhancerCtl.sync?.(mask.f ? undefined : mask));
+if (!destroyed) runGuardedMut(syncOffscreenRunningIo);
+};
+const queueHostEnhancerAsync = () => {
+if (destroyed || enhancerSyncRaf) return;
+if (!D.hidden && (enhancerSyncRaf = rAF(() => { enhancerSyncRaf = 0; flushHostEnhancerSync(); }))) return;
+if (!enhancerSyncTimer) enhancerSyncTimer = ST(flushHostEnhancerSync, 0);
+};
+const scheduleHostEnhancerSync = (immediate, srcFlags, roots = null, conv = null) => {
+if (destroyed) return;
+mergeEnhancerDirty(srcFlags, roots, conv);
+const elapsed = dNow() - lastEnhancerSyncAt;
+if (immediate || !isConvRunning(true) || elapsed >= 200) { enhancerSyncTimer = cT(enhancerSyncTimer); return queueHostEnhancerAsync(); }
+if (!enhancerSyncTimer && !enhancerSyncRaf) enhancerSyncTimer = ST(() => { enhancerSyncTimer = 0; queueHostEnhancerAsync(); }, mx(32, 200 - elapsed));
+};
+const isConvPinTgt=(e)=>isElementLike(e)&&tidOf(e)!=='autoscroll-viewport'&&ga(e,'data-has-browser-hole')!=='true'&&(tidOf(e)===T_CV||ga(e,'data-tiling-pane')==='top');
+const pinConvOuter=(el)=>{if(isConvPinTgt(el)&&typeof el.scrollTop==='number'&&el.scrollTop!==0)el.scrollTop=0;};
+const measureConvPin=(fc)=>{if(!fc||isDis(fc))return null;const ib=qs(fc,S_IB);let cw=ib;while(cw&&cw[K_PE]!==fc)cw=cw[K_PE];if(!cw&&ib&&chOf(fc))for(const ch of chOf(fc))if(ch===ib||hasIn(ch,ib)||qs(ch,S_IB)){cw=ch;break;}if(!cw||cw===fc)return{cw:null,ov:false};const h=fc.clientHeight||rc(fc)?.height||0,sh=cw.scrollHeight||rc(cw)?.height||0,fh=fc.scrollHeight||0;return{cw,ov:(h>160&&sh>M.floor(h*0.62))||(h>0&&fh>h+2&&sh>mx(120,h-96))};};
+const syncConvPin=(fc,o)=>{if(!fc||isDis(fc))return;pinConvOuter(fc);pinConvOuter(cl(fc,'[data-tiling-pane="top"]'));const cw=o?.cw,A='data-ag-cs-comp-overflow';if(cw)o.ov?setAttrIfChanged(cw,A,'1'):ha(cw,A)&&ra(cw,A);for(const ch of chOf(fc)||[])if(ch!==cw&&ha(ch,A))ra(ch,A);};
+let hadModelPanelOpen = false;
+const runSync = (forceFull = false) => {
+if (destroyed) return;
+const t0 = pNow(), sc = streamChoreoCtl;
+if (forceFull) markAllDirty();
+const flags = { ...dirtyFlags }, addedRoots = AF(dirtyAddedRoots);
+const collapsibleScope = dirtyCollapsibleTargets.size > 0 ? new Set(dirtyCollapsibleTargets) : null;
+const bgCmdNodes = dirtyBgCmds.size > 0 ? AF(dirtyBgCmds) : null, turboRoots = dirtyTurboRoots.size > 0 ? AF(dirtyTurboRoots) : null;
+const tableRoots = dirtyTableRoots.size > 0 ? AF(dirtyTableRoots) : [], tableRemoved = dirtyTableRemoved;
+dirtyTableRemoved = false;
+dirtyAddedRoots.clear(); dirtyCollapsibleTargets.clear(); dirtyBgCmds.clear(); dirtyTurboRoots.clear(); dirtyTableRoots.clear(); setAllDirty(false);
+const prevWasInHome = sc.heroState.wasInHome, prevWasInConv = sc.heroState.wasInFormalConv, effectiveFull = !!(forceFull || flags.f);
+const measured = measureSyncPhase(flags, effectiveFull), { inHome, ih, formalConv: fc, ci, sw, cidSwitched, ae: deferHeavyConvWork, mp: modelPanelNow, mc: modelOverlayChanged, sidebarSnap, visibleChangedHeaders, lo } = measured;
+const pinCv = fc || (!inHome ? findConvForTarget(qs(D, S_CV)) : null), pinInfo = !inHome && pinCv ? measureConvPin(pinCv) : null;
+if (inHome) { lastFormalConvEl = null; lastFormalCascadeId = ''; }
+else if (fc) { lastFormalConvEl = fc; if (ci) lastFormalCascadeId = ci; }
+if (cidSwitched && fc) notifyActivePaneModules(activePaneCard, fc, true);
+if (sw || (inHome && prevWasInConv)) { sc.cancelDeferredHydration(); getDomBus()?.cancelGroup?.('conv:'); }
+const actualRouteJump = sw || inHome !== prevWasInHome || !!fc !== prevWasInConv, routeJumped = effectiveFull || actualRouteJump;
+const { f, r, c, l, o, t, s, g, a, b, m, tk, cf } = flags, frc = !!(f || r || c);
+runGuardedMut(() => {
+if (!inHome && pinCv) syncConvPin(pinCv, pinInfo);
+applyRootAttrs(effectiveFull);
+if (actualRouteJump) {
+for (const k of ['data-ag-cs-stage-glide', 'data-ag-cs-sonar', 'data-ag-cs-caustic']) raAll(k);
+if (fc && !inHome) sc.armConvEntryBottomPin?.(fc);
+}
+if (effectiveFull || m) stampBgCmdWrap(effectiveFull ? D : bgCmdNodes);
+if (!deferHeavyConvWork && (frc || l)) syncBleedTables(effectiveFull || routeJumped || tableRemoved ? null : tableRoots);
+if (effectiveFull || turboRoots) syncHostTurbo(effectiveFull ? D : turboRoots);
+if (effectiveFull || r || s || a || isDis(axE)) syncAuxSplit();
+if (isStudioHome() && (ih || inHome) && !getHomeStudioMod()) requestHomeStudioChannelIfNeeded();
+if (f || r || ih !== homeStudioCtl.wasHero()) {
+homeStudioCtl.syncGreeting(ih);
+if (!isStudioHome()) { homeStudioCtl.unmountPanelSeat(); markRim(); }
+else if (ih) {
+homeStudioCtl.renderHomePanel();
+const hp = qs(D, '.ag-cs-home-panel');
+if (hp && (ga(hp, A_PB) !== '1' || ga(hp, A_PM) !== '1')) { setAttrIfChanged(hp, A_PB, '1'); setAttrIfChanged(hp, A_PM, '1'); markRim(); }
+} else { homeStudioCtl.parkPanelSeat(); markRim(); }
+}
+if (f || t || (r && (inHome || prevWasInHome || cfg.convRipple !== 'off'))) safe(() => rippleCtl.sync());
+if (frc || t) safe(() => convAuraCtl.sync(true));
+if (effectiveFull || c || o) { hadModelPanelOpen = !!(modelPanelNow); syncModelMenuRootAttrs(modelPanelNow); }
+if (f || c) syncComposers(measured, deferHeavyConvWork);
+else {
+if (!deferHeavyConvWork && tk) sc.syncThinkingSparks(latestPrimaryModelInfo, latestPaneModelMap);
+if (flags.mp) modelGlyphCtl.syncModelSelectorPanel(latestPrimaryModelInfo);
+else if (modelOverlayChanged) syncMP(latestPrimaryModelInfo);
+}
+if (frc) sc.syncHeroRouteChoreography(measured);
+else {
+if (s && sidebarSnap) sc.syncSidebarSelectionGlide(sidebarSnap);
+if (cf) sc.syncHeroCCaustics(visibleChangedHeaders);
+}
+if (!deferHeavyConvWork && (frc || l)) syncDs();
+if (f || o) { sc.syncLensOverlayOrigins(lo); syncPopupOverlayMirrors(); }
+if (routeJumped || r || c || (o && !modelOverlayChanged)) markRim(sw);
+if (deferHeavyConvWork) {
+const outR = addedRoots.filter((x) => !isDis(x) && (!fc || !hasIn(fc, x)));
+if (outR.length) syncHostAnimatedIcons(outR);
+const expCid = ci || '';
+const verifyConv = () => {
+if (destroyed) return null;
+const cv = sc.findFormalConvView();
+if (!cv) return null;
+const cid = ga(cv, 'data-cascade-id') || resolveCascadeId(null) || '';
+if (cv !== fc || (expCid && cid && cid !== expCid)) { dirtyFlags.r = true; scheduleSync(); return null; }
+return cv;
+};
+sc.scheduleDeferredConvEntry(() => {
+const cv = verifyConv(); if (!cv) return false;
+const cp = qs(cv, `${TK_SUB_SEL}, ${S_RP}`) ? measureCrabClearanceAll() : null;
+runGuardedMut(() => { if (cp) syncComposers({ cp }, false); stampBgCmdWrap(cv); syncBleedTables(); sc.syncThinkingSparks(latestPrimaryModelInfo, latestPaneModelMap); syncDs(); sc.syncHeroCCaustics(); });
+scheduleHostEnhancerSync(false, { f: true }); smoothCaretCtl.queue(false, false, false);
+return true;
+}, 140, () => {
+const cv = verifyConv(); if (!cv) return;
+runGuardedMut(() => syncHostAnimatedIcons([cv]));
+syncWf();
+});
+} else {
+if (f) syncHostAnimatedIcons(null);
+else if (routeJumped) { const jr = [qs(D, '.agy-home'), fc, ...addedRoots].filter(Boolean); syncHostAnimatedIcons(jr.length ? jr : null); }
+else if (b && addedRoots.length) syncHostAnimatedIcons(addedRoots);
+}
+if (f || g) ensureSettingsSection();
+if (frc || t) ensurePulseBridge(!!(f || t));
+if (effectiveFull || s || c || o || r) syncOffscreenRunningIo();
+});
+if (effectiveFull || c || r || routeJumped) safe(() => { W.__agPrismPeriodicPicker?.onHostTriggerChanged?.(); W.__agPrismPeriodicStub?.onHostTriggerChanged?.(); });
+if (!deferHeavyConvWork && (frc || l || b || t || s || g || o)) {
+const enhFlags = routeJumped ? { ...flags, f: true } : flags;
+const scopeRoots = !enhFlags.f && (addedRoots.length || collapsibleScope) ? [...addedRoots, ...(collapsibleScope || [])] : null;
+scheduleHostEnhancerSync(!!(f || routeJumped || g || o || (t && !isConvRunning(true))), enhFlags, scopeRoots, fc || activeConvView);
+}
+if (!deferHeavyConvWork) { if (f || routeJumped) syncWf(); else if (l) syncWf(collapsibleScope); }
+perfStats.lastSyncMs = +(pNow() - t0).toFixed(3);
+perfStats.syncCount += 1;
+};
 
   function scheduleSync() {
     if (destroyed) return;
@@ -2265,6 +2264,7 @@ if (w[S] === k) delete w[S];
 let rootObsHandle = null;
 // Never bind click/mousedown on D
 const CAP_PASSIVE = { capture: true, passive: true };
+const onDocScrollPin = (ev) => { if (!destroyed) pinConvOuter(ev?.target); };
 const CARET_LISTENERS = 'keyup:1|mouseup:0|input:1|selectionchange:1|focusin:0|focusout:0|scroll:0|compositionupdate:1|compositionend:1'.split('|').map((s) => { const [e, c] = s.split(':'); return [e, onDocCaretEvent, c === '1' ? true : CAP_PASSIVE]; });
 const DOC_LISTENERS = [
 ['pointerdown', onDocPointerDown, CAP_PASSIVE],
@@ -2281,6 +2281,7 @@ if (!want && !destroyed) { caretEditorFocused = false; smoothCaretCtl.teardown()
 };
 const P_PASS = { passive: true };
 const WIN_LISTENERS = [
+['scroll', onDocScrollPin, CAP_PASSIVE],
 ['pointermove', onWinPointerMove, CAP_PASSIVE],
 ['pointerup', onWinPointerUp, P_PASS],
 ['pointercancel', onWinPointerUp, P_PASS],
@@ -2307,7 +2308,7 @@ clearWinBlur(); finishResizing(false); unmountCrab(); msLastHostSleep = false;
 safe(() => offIo?.disconnect?.()); offIo = null; offObs.clear(); raAll(OFF_A);
 crabRemoveAttrTimer = cT(crabRemoveAttrTimer);
 for (const t of pulseHealTimers) CT(t);
-pulseHealTimers.clear(); syncMotionOffStyle(false); syncTelemetryExtGuardStyle(false); streamChoreoCtl.disconnectStreamObserver();
+pulseHealTimers.clear(); syncMotionOffStyle(false); syncTelemetryExtGuardStyle(false); raAll('data-ag-cs-comp-overflow'); streamChoreoCtl.disconnectStreamObserver();
 cPoll();
 cancelHostEnhancerSync(); resetEnhancerDirty();
 storeDebounce = cT(storeDebounce) || null;
@@ -2460,7 +2461,7 @@ rmAll(pfx('#ag-prism-', 'overlay-portal,aux-portal,mascot-hop-style,periodic-pic
 const html = de();
 if (html) {
 ra(html, 'data-ag-perf-busy');
-for (const s of 'style|theme|palette|light-preset|motion|ignore-rm|perf-mode|stream-active|target-fps|telemetry|telemetry-quota|effort-slider|home|composer|logo-ink|sidebar|sidebar-compact|sidebar-collapsed|sb-fold|has-crab|model-menu|takeover-open|lang|accent|corners|ligatures|ambient|dark-aura|dark-aura-style|win-blur|blur-p|scroll-bottom|resizing|mascot-drag|conv-ripple'.split('|')) ra(html, 'data-ag-cs-' + s);
+for (const s of 'style|theme|palette|light-preset|motion|ignore-rm|perf-mode|stream-active|target-fps|telemetry|telemetry-quota|effort-slider|effort-memory|home|composer|logo-ink|sidebar|sidebar-compact|sidebar-collapsed|sb-fold|has-crab|model-menu|takeover-open|lang|accent|corners|ligatures|ambient|dark-aura|dark-aura-style|win-blur|blur-p|scroll-bottom|resizing|mascot-drag|conv-ripple'.split('|')) ra(html, 'data-ag-cs-' + s);
 for (const s of '|omni|link-target|sidebar-studio|sidebar-host-sync|project-partitions'.split('|')) ra(html, s ? 'data-ag-prism-' + s : 'data-ag-prism');
 rp(html, '--ag-spring-sidebar-ease'); rp(html, '--ag-spring-sidebar-dur');
 }

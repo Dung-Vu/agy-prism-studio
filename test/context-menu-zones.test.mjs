@@ -651,3 +651,214 @@ test('8. #472/#478: delayed paste cancels after edits, selection changes or deta
     assert.equal(writes, mode === 'unchanged' ? 1 : 0, mode);
   }
 });
+
+test('9. #1077 regression: collapsed Lexical clear (CLEAR_EDITOR / SELECT_ALL+REMOVE_TEXT), hover focus safety, non-poisoning failure & retryable menu', () => {
+  const draftDomPath = path.join(ROOT, 'vendor', 'composer-drafts', 'composer-drafts-dom.js');
+  const draftDomSrc = fs.readFileSync(draftDomPath, 'utf8');
+  const loadDraftDom = (win = {}) => {
+    const sb = { window: win, globalThis: win, module: { exports: {} }, exports: {}, console, Promise, Set, Map, RegExp, Object, String, Boolean, Array };
+    vm.createContext(sb);
+    vm.runInContext(draftDomSrc, sb, { filename: 'composer-drafts-dom.js' });
+    return win.__agPrismComposerDraftsDom;
+  };
+  const { zones } = loadContextModules();
+  const makeLexEd = (initialText, cmds, handler) => {
+    const updates = [];
+    const ed = makeNode('div', { contenteditable: 'true', 'data-lexical-editor': 'true' }, initialText);
+    ed.__lexicalTextContent = initialText;
+    ed.focus = () => { if (ed.ownerDocument) ed.ownerDocument.activeElement = ed; };
+    ed.__lexicalEditor = {
+      _commands: new Map(cmds.map((c) => [c, []])),
+      focus: () => ed.focus(),
+      update(fn, opts) { updates.push(opts); fn(); },
+      dispatchCommand(cmd, payload) { return handler(cmd, payload, ed); },
+    };
+    return { ed, updates };
+  };
+
+  // (a) Collapsed cursor + menu button holding activeElement clears via discrete CLEAR_EDITOR_COMMAND
+  {
+    const { doc } = makeDoc();
+    const dd = loadDraftDom({});
+    doc.activeElement = makeNode('button', { role: 'menuitem' }, 'Clear');
+    const clearCmd = { type: 'CLEAR_EDITOR_COMMAND' };
+    const { ed, updates } = makeLexEd('draft without selection', [clearCmd], (cmd, _p, el) => {
+      if (cmd === clearCmd) { el.textContent = ''; el.__lexicalTextContent = ''; return true; }
+      return false;
+    });
+    ed.ownerDocument = doc;
+    makeNode('div', { 'data-testid': 'agent-input-box' }).appendChild(ed);
+    const win = { __agPrismComposerDraftsDom: dd };
+    const ctx = zones.detectContextZone(ed, '', { doc, win });
+    assert.equal(ctx.hasText, true);
+    const clearItem = zones.buildMenuSpec(ctx, { doc, win }).items.find((it) => it.id === 'clearComposer');
+    assert.equal(clearItem.disabled, false);
+    assert.equal(clearItem.run(), true);
+    assert.equal(ed.textContent, '');
+    assert.equal(ed.__lexicalTextContent, '');
+    assert.deepEqual(updates.map((o) => o && o.discrete), [true]);
+  }
+
+  // (b) Only SELECT_ALL_COMMAND + REMOVE_TEXT_COMMAND registered still clears collapsed editor
+  {
+    const { doc } = makeDoc();
+    const dd = loadDraftDom({});
+    const selCmd = { type: 'SELECT_ALL_COMMAND' };
+    const remCmd = { type: 'REMOVE_TEXT_COMMAND' };
+    const seq = [];
+    const { ed, updates } = makeLexEd('hello remove-text', [selCmd, remCmd], (cmd, _p, el) => {
+      seq.push(cmd.type);
+      if (cmd === remCmd && seq.includes('SELECT_ALL_COMMAND')) { el.textContent = ''; el.__lexicalTextContent = ''; return true; }
+      return true;
+    });
+    ed.ownerDocument = doc;
+    doc.activeElement = makeNode('button', { role: 'menuitem' }, 'Clear');
+    const win = { __agPrismComposerDraftsDom: dd };
+    assert.equal(dd.writeEditorPlainText(win, doc, ed, '', { user: true }), true);
+    assert.equal(ed.textContent, '');
+    assert.equal(ed.__lexicalTextContent, '');
+    assert.deepEqual(seq, ['SELECT_ALL_COMMAND', 'REMOVE_TEXT_COMMAND']);
+    assert.deepEqual(updates.map((o) => o && o.discrete), [true]);
+  }
+
+  // (c) Fake paste defaultPrevented / unresponsive Lexical never lies or poisons __lexicalTextContent; menu stays retryable
+  {
+    const { doc } = makeDoc();
+    const dd = loadDraftDom({});
+    let pasteCalls = 0;
+    const { ed } = makeLexEd('keep my text', [{ type: 'NOOP_CMD' }], () => false);
+    ed.ownerDocument = doc;
+    ed.dispatchEvent = (ev) => { pasteCalls += 1; ev.preventDefault?.(); };
+    class FakeDT { setData() {} }
+    class FakeCE { constructor(t, i) { this.type = t; this.clipboardData = i?.clipboardData; this.defaultPrevented = false; } preventDefault() { this.defaultPrevented = true; } }
+    const win = { DataTransfer: FakeDT, ClipboardEvent: FakeCE, __agPrismComposerDraftsDom: dd };
+    doc.activeElement = makeNode('button', { role: 'menuitem' }, 'Clear');
+    assert.equal(dd.writeEditorPlainText(win, doc, ed, '', { user: true }), false);
+    assert.equal(pasteCalls, 0, 'empty clear must never dispatch blank paste');
+    assert.equal(ed.__lexicalTextContent, 'keep my text', 'failed clear must not poison __lexicalTextContent');
+    assert.equal(ed.textContent, 'keep my text');
+    ed.__lexicalTextContent = '';
+    makeNode('div', { 'data-testid': 'agent-input-box' }).appendChild(ed);
+    assert.equal(dd.readEditorPlainText(ed), 'keep my text');
+    const ctxRetry = zones.detectContextZone(ed, '', { doc, win });
+    assert.equal(ctxRetry.hasText, true);
+    assert.equal(zones.buildMenuSpec(ctxRetry, { doc, win }).items.find((it) => it.id === 'clearComposer').disabled, false);
+  }
+
+  // (d) Plain textarea & non-Lexical contenteditable clear cleanly + unified append/insert helpers
+  {
+    const { doc } = makeDoc();
+    const dd = loadDraftDom({});
+    const ta = makeNode('textarea', {});
+    ta.value = 'plain ta text';
+    ta.setSelectionRange = () => {};
+    assert.equal(dd.writeEditorPlainText({}, doc, ta, '', { user: true }), true);
+    assert.equal(ta.value, '');
+
+    ta.value = 'hello';
+    assert.equal(dd.appendEditorPlainText({}, doc, ta, '@src/app.js '), true);
+    assert.equal(ta.value, 'hello\n\n@src/app.js ');
+
+    ta.value = 'abc def';
+    ta.selectionStart = 4;
+    ta.selectionEnd = 7;
+    assert.equal(dd.insertOrReplaceEditorPlainText({}, doc, ta, 'XYZ', null), true);
+    assert.equal(ta.value, 'abc XYZ');
+
+    const ce = makeNode('div', { contenteditable: 'true' }, 'plain ce text');
+    ce.ownerDocument = doc;
+    doc.activeElement = makeNode('button', { role: 'menuitem' }, 'Clear');
+    assert.equal(dd.writeEditorPlainText({}, doc, ce, '', { user: true }), true);
+    assert.equal(ce.textContent, '');
+  }
+
+  // (e) context-menu-btw.js hover uses setActive(idx, 0) so hovering a menu item never steals composer focus
+  const btwSrc = fs.readFileSync(BTW_PATH, 'utf8');
+  assert.ok(btwSrc.includes('const setActive = (idx, fo = 1) =>'), 'setActive must gate focus behind fo flag');
+  assert.equal(/btn\.onmouseenter\s*=\s*\(\)\s*=>\s*\{\s*setActive\(idx\)/.test(btwSrc), false, 'onmouseenter must pass fo=0 to avoid stealing editor focus');
+  assert.equal((btwSrc.match(/setActive\(idx, 0\)/g) || []).length, 2, 'both submenu and leaf hover handlers must pass fo=0');
+
+  // (f) omni-client.js and suggester-client.js use unified composer write & discrete Lexical update
+  const omniSrc = fs.readFileSync(path.join(ROOT, 'vendor', 'omni-viewer', 'omni-client.js'), 'utf8');
+  const sugSrc = fs.readFileSync(path.join(ROOT, 'vendor', 'prompt-suggester', 'suggester-client.js'), 'utf8');
+  assert.ok(omniSrc.includes('__agPrismComposerDraftsDom?.appendEditorPlainText?.(W, D, ce, mentionStr)'), 'omni-client must try composerDraftsDom.appendEditorPlainText first');
+  assert.ok(sugSrc.includes('lex.update(run, { discrete: true })'), 'suggester-client must wrap CONTROLLED_TEXT_INSERTION_COMMAND in discrete lex.update');
+});
+
+test('10. Issue #530: readFileRef rejects prose titles with "/", native Review panel hides dead preview/external/MD actions (0 startCapture in fork)', () => {
+  const { zones } = loadContextModules();
+  const { doc, root } = makeDoc();
+
+  // (a) Prose title with "/" (e.g. "For Turn / learn") inside native Review panel must NOT be treated as a workspace file path
+  const sheet = makeNode('div', { class: 'agy-sheet' });
+  const strip = makeNode('div', { 'data-side-panel-strip': '1', 'data-active-tab-id': 'review-changes' });
+  strip.appendChild(makeNode('button', { 'data-tab-id': 'review-changes', 'aria-selected': 'true' }, 'Review'));
+  const auxBody = makeNode('div', { 'data-side-panel-body': '1' });
+  const diffView = makeNode('div', { 'data-testid': 'diff-view' });
+  const proseBtn = makeNode('div', { title: 'For Turn / learn' }, 'Diff hunk text');
+  diffView.appendChild(proseBtn);
+  auxBody.appendChild(diffView);
+  sheet.appendChild(strip);
+  sheet.appendChild(auxBody);
+  root.appendChild(sheet);
+
+  const reviewCtx = zones.detectContextZone(proseBtn, '', { doc, win: {} });
+  assert.equal(reviewCtx.zone, 'aux');
+  assert.equal(reviewCtx.isNativeReview, true, 'Native Review/diff panel must be flagged isNativeReview');
+  assert.equal(reviewCtx.filePath, '', 'Prose title containing "/" must not be misread as filePath');
+  assert.equal(reviewCtx.isWorkspaceFile, false);
+
+  const reviewSpec = zones.buildMenuSpec(reviewCtx, { doc, win: {}, cfg: { language: 'vi' } });
+  const reviewIds = reviewSpec.items.map((x) => x.id);
+  for (const deadId of ['togglePreviewSource', 'openExternal', 'exportMarkdown', 'openToc', 'startCapture']) {
+    assert.equal(reviewIds.includes(deadId), false, `Native Review panel must hide ${deadId}`);
+  }
+  assert.ok(reviewSpec.quickActions.some((q) => q.id === 'toggleFullscreen'));
+
+  // (b) Vietnamese Review tab label ("Xem xét" / "Thay đổi") is recognized as native review without any diff-view wrapper
+  const viSheet = makeNode('div', { class: 'agy-sheet' });
+  const viStrip = makeNode('div', { 'data-side-panel-strip': '1', 'data-active-tab-id': 'tab-vi' });
+  viStrip.appendChild(makeNode('button', { 'data-tab-id': 'tab-vi', 'aria-selected': 'true' }, 'Thay đổi'));
+  const viBody = makeNode('div', { 'data-side-panel-body': '1' });
+  const viItem = makeNode('span', { title: 'Changes / Review' }, 'Plain review text');
+  viBody.appendChild(viItem);
+  viSheet.appendChild(viStrip);
+  viSheet.appendChild(viBody);
+  root.appendChild(viSheet);
+  const viCtx = zones.detectContextZone(viItem, '', { doc, win: {} });
+  assert.equal(viCtx.isNativeReview, true);
+  assert.equal(viCtx.filePath, '');
+  assert.equal(viCtx.isWorkspaceFile, false);
+
+  // (c) Non-review auxBody with prose title="Changes / Review" still never falsely flags isWorkspaceFile
+  const plainSheet = makeNode('div', { class: 'agy-sheet' });
+  const plainStrip = makeNode('div', { 'data-side-panel-strip': '1', 'data-active-tab-id': 'doc-1' });
+  plainStrip.appendChild(makeNode('button', { 'data-tab-id': 'doc-1', 'aria-selected': 'true' }, 'notes.md'));
+  const plainBody = makeNode('div', { 'data-side-panel-body': '1' });
+  const plainNode = makeNode('span', { title: 'Changes / Review' }, 'Plain text');
+  plainBody.appendChild(plainNode);
+  plainSheet.appendChild(plainStrip);
+  plainSheet.appendChild(plainBody);
+  root.appendChild(plainSheet);
+  const plainCtx = zones.detectContextZone(plainNode, '', { doc, win: {} });
+  assert.equal(plainCtx.isNativeReview, false);
+  assert.equal(plainCtx.filePath, '');
+  assert.equal(plainCtx.isWorkspaceFile, false);
+
+  // (d) Omni workbench markdown surface with workspace file path still shows togglePreviewSource & openExternal (and never startCapture)
+  const wbBody = makeNode('div', { 'data-side-panel-body': '1' });
+  const omniLayer = makeNode('div', { class: 'ag-omni-aux-layer', 'data-active-mode': 'workbench', 'data-omni-path': '/repo/README.md' });
+  const wbSpan = makeNode('span', { 'data-omni-path': '/repo/README.md' }, 'Hello');
+  omniLayer.appendChild(wbSpan);
+  wbBody.appendChild(omniLayer);
+  root.appendChild(wbBody);
+  const wbCtx = zones.detectContextZone(wbSpan, '', { doc, win: {} });
+  assert.equal(wbCtx.isOmniWorkbench, true);
+  assert.equal(wbCtx.isNativeReview, false);
+  assert.equal(wbCtx.isWorkspaceFile, true);
+  const wbSpec = zones.buildMenuSpec(wbCtx, { doc, win: {}, cfg: { language: 'en' } });
+  const wbIds = wbSpec.items.map((x) => x.id);
+  assert.ok(wbIds.includes('togglePreviewSource'), 'Omni workbench file must keep togglePreviewSource');
+  assert.ok(wbIds.includes('openExternal'), 'Omni workbench file must keep openExternal');
+  assert.equal(wbIds.includes('startCapture'), false, 'Fork without SideStage must never emit startCapture');
+});

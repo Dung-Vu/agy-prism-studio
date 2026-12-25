@@ -54,6 +54,36 @@ function normalizeMascotConfigValue(raw) {
   return 'r:' + parts.join(',') + (minis ? '+m' : '');
 }
 
+const EFFORT_MEMORY_LEVELS = new Set(['low', 'medium', 'high', 'xhigh', 'max']);
+const MAX_EFFORT_MEMORY_KEYS = 32;
+const CONTROL_CHAR_RE = /[\x00-\x1f\x7f]/;
+
+function isPlainRecordObject(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return false;
+  const proto = Object.getPrototypeOf(raw);
+  return proto === Object.prototype || proto === null;
+}
+
+function isForbiddenProtoKey(key) {
+  return key === '__proto__' || key === 'constructor' || key === 'prototype';
+}
+
+function validateEffortMemoryMap(raw) {
+  if (!isPlainRecordObject(raw)) return null;
+  if (Object.prototype.hasOwnProperty.call(raw, '__proto__')) return null;
+  const keys = Object.keys(raw);
+  if (keys.length > MAX_EFFORT_MEMORY_KEYS) return null;
+  const out = {};
+  for (const key of keys) {
+    if (isForbiddenProtoKey(key)) return null;
+    if (typeof key !== 'string' || key.length < 1 || key.length > 120 || CONTROL_CHAR_RE.test(key)) return null;
+    const val = raw[key];
+    if (typeof val !== 'string' || !EFFORT_MEMORY_LEVELS.has(val)) return null;
+    out[key] = val;
+  }
+  return out;
+}
+
 // Declarative config schema: preserves field order aligned with DEFAULT_CONFIG / VALIDATORS / config.example.json
 const CONFIG_SCHEMA = Object.freeze({
   language: Object.freeze({ type: 'enum', values: CANONICAL_LANG_VALUES, default: 'vi', aliasPair: 'lang', aliasKind: 'string' }),
@@ -110,6 +140,7 @@ const CONFIG_SCHEMA = Object.freeze({
   inlineDiffModule: Object.freeze({ type: 'enum', values: ON_OFF_VALUES, default: 'on', coerceBoolToOnOff: true }),
   prismDockPinned: Object.freeze({ type: 'boolean', default: false, stringBoolMode: 'strictOn' }),
   hiddenDockTabs: Object.freeze({ type: 'string', default: '', maxLength: 160 }),
+  effortMemoryMap: Object.freeze({ type: 'object', default: Object.freeze({}), inValidators: false, customValidate: validateEffortMemoryMap }),
   pollIntervalMs: Object.freeze({ type: 'integer', default: 2500, min: 500, max: 60000, inValidators: false }),
   dockWidthPx: Object.freeze({ type: 'integer', min: 380, max: 560, optional: true, inValidators: false }),
   autoPromptCdpRelaunch: Object.freeze({ type: 'boolean', optional: true, strictBoolean: true, inValidators: false }),
@@ -293,6 +324,11 @@ function reconcileConfigAliases(raw) {
     }
   }
 
+  if (has('effortMemoryMap')) {
+    const cleanMap = validateEffortMemoryMap(out.effortMemoryMap);
+    if (cleanMap !== null) out.effortMemoryMap = cleanMap;
+  }
+
   if (rawPerfAuto) _autoPerfModeConfigs.add(out);
   return out;
 }
@@ -314,6 +350,7 @@ module.exports = {
   DEFAULT_CONFIG,
   VALIDATORS,
   normalizeMascotConfigValue,
+  validateEffortMemoryMap,
   validateConfigEntry,
   isPerformanceModeExplicit,
   wasPerformanceModeAuto,

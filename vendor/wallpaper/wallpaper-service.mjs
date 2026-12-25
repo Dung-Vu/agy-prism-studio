@@ -145,92 +145,46 @@ function normalizeConvOverlay(val, fallback = null) {
 
 function stripTrailingSlashes(str) {
   let s = String(str || '');
-  while (s.endsWith('/')) {
-    s = s.slice(0, -1);
-  }
+  while (s.endsWith('/')) s = s.slice(0, -1);
   return s;
 }
-
-function stripExtendedWinPrefix(p) {
-  const s = String(p || '');
-  // Strip drive-letter \\?\C:\ only; never strip \\?\UNC\ or device prefixes
-  if (/^\\\\\?\\[a-zA-Z]:\\/.test(s)) {
-    return s.slice(4);
-  }
-  return s;
-}
-
+function stripExtendedWinPrefix(p) { const s = String(p || ''); return /^\\\\\?\\[a-zA-Z]:\\/.test(s) ? s.slice(4) : s; }
 function realpathNativeCleanSync(targetPath) {
   const fn = typeof fs.realpathSync.native === 'function' ? fs.realpathSync.native : fs.realpathSync;
   return stripExtendedWinPrefix(fn(targetPath));
 }
-
 function isWindowsShortNameSegment(seg) {
   const idx = seg.lastIndexOf('~');
   if (idx < 0 || idx === seg.length - 1) return false;
-  for (let i = idx + 1; i < seg.length; i++) {
-    const code = seg.charCodeAt(i);
-    if (code < 48 || code > 57) return false;
-  }
+  for (let i = idx + 1; i < seg.length; i++) { const c = seg.charCodeAt(i); if (c < 48 || c > 57) return false; }
   return true;
 }
-
 function hasWindowsShortNameSegment(candidatePath) {
   const s = String(candidatePath || '');
-  if (process.platform !== 'win32' && !/^[a-zA-Z]:[\\/]/.test(s)) {
-    return false;
-  }
-  const norm = normalizePosixLower(s);
-  const segs = norm.split('/');
-  for (let i = 0; i < segs.length; i++) {
-    if (segs[i] && isWindowsShortNameSegment(segs[i])) {
-      return true;
-    }
-  }
-  return false;
+  if (process.platform !== 'win32' && !/^[a-zA-Z]:[\\/]/.test(s)) return false;
+  return normalizePosixLower(s).split('/').some((seg) => seg && isWindowsShortNameSegment(seg));
 }
-
 function hasRedlineSegment(targetPath) {
-  const parts = path.resolve(targetPath).split(/[\\/]+/).filter(Boolean);
-  for (const seg of parts) {
-    if (REDLINE_DIR_SEGMENTS.has(seg.toLowerCase())) {
-      return true;
-    }
-  }
-  return false;
+  return path.resolve(targetPath).split(/[\\/]+/).some((seg) => seg && REDLINE_DIR_SEGMENTS.has(seg.toLowerCase()));
 }
-
-function normalizeCmpPath(p) {
-  const resolved = path.resolve(p);
-  return process.platform === 'win32' ? resolved.toLowerCase() : resolved;
-}
-
+function normalizeCmpPath(p) { const r = path.resolve(p); return process.platform === 'win32' ? r.toLowerCase() : r; }
 function isWithinOrEqualDir(targetPath, rootDir) {
   if (!targetPath || !rootDir) return false;
-  const t = normalizeCmpPath(targetPath);
-  const r = normalizeCmpPath(rootDir);
-  if (t === r) return true;
-  const prefix = r.endsWith(path.sep) ? r : r + path.sep;
-  return t.startsWith(prefix);
+  const t = normalizeCmpPath(targetPath), r = normalizeCmpPath(rootDir);
+  return t === r || t.startsWith(r.endsWith(path.sep) ? r : r + path.sep);
 }
-
 function isAllowedDarwinSystemSymlink(cur, resolved, st) {
   if (process.platform === 'win32' || cur === resolved || !st || st.uid !== 0) return false;
   const norm = stripTrailingSlashes(cur.replace(/\\/g, '/'));
   return norm === '/var' || norm === '/tmp' || norm === '/etc';
 }
-
-function hasSymlinkInChain(targetPath, stopRoot = '') {
-  const resolved = path.resolve(targetPath);
-  let cur = resolved;
-  const stop = stopRoot ? normalizeCmpPath(stopRoot) : '';
-  for (let depth = 0; depth < 64; depth++) {
+export function hasSymlinkInChain(targetPath, stopRoot = '') {
+  const resolved = path.resolve(targetPath), stop = stopRoot ? normalizeCmpPath(stopRoot) : '';
+  for (let depth = 0, cur = resolved; depth < 64; depth++) {
     try {
       const st = fs.lstatSync(cur);
-      if (st.isSymbolicLink() && !isAllowedDarwinSystemSymlink(cur, resolved, st)) return true;
-    } catch (err) {
-      if (err && err.code !== 'ENOENT') return true;
-    }
+      if (st.isSymbolicLink() && !isAllowedDarwinSystemSymlink(cur, resolved, st) && !isTrustedWinGeminiJunctionPath(cur)) return true;
+    } catch (err) { if (err && err.code !== 'ENOENT') return true; }
     if (stop && normalizeCmpPath(cur) === stop) break;
     const parent = path.dirname(cur);
     if (!parent || parent === cur) break;
@@ -238,84 +192,85 @@ function hasSymlinkInChain(targetPath, stopRoot = '') {
   }
   return false;
 }
-
 function isSystemOrBlockedSubpath(candidatePath, opts = {}) {
   const norm = normalizePosixLower(candidatePath).replace(/\/+/g, '/');
   if (!norm) return true;
-
-  // System root checks (Windows & POSIX)
-  if (/^[a-z]:\/(?:windows|programdata|system volume information|\$recycle\.bin)(?:\/|$)/.test(norm)) {
-    return true;
-  }
-  if (/^\/(?:etc|proc|sys|dev|boot|root|sbin|usr\/sbin|var\/run|run|private\/etc|private\/var\/db|system\/library)(?:\/|$)/.test(norm)) {
-    return true;
-  }
-  // Handle Windows /etc/... -> c:/etc/... paths
-  if (/^[a-z]:\/(?:etc|proc|sys|dev|boot|root)(?:\/|$)/.test(norm)) {
-    return true;
-  }
-
+  if (/^[a-z]:\/(?:windows|programdata|system volume information|\$recycle\.bin)(?:\/|$)/.test(norm)) return true;
+  if (/^\/(?:etc|proc|sys|dev|boot|root|sbin|usr\/sbin|var\/run|run|private\/etc|private\/var\/db|system\/library)(?:\/|$)/.test(norm)) return true;
+  if (/^[a-z]:\/(?:etc|proc|sys|dev|boot|root)(?:\/|$)/.test(norm)) return true;
   for (const envVar of [process.env.SystemRoot, process.env.WINDIR]) {
     if (!envVar) continue;
     const envNorm = stripTrailingSlashes(normalizePosixLower(envVar));
-    if (envNorm && (norm === envNorm || norm.startsWith(`${envNorm}/`))) {
-      return true;
-    }
+    if (envNorm && (norm === envNorm || norm.startsWith(`${envNorm}/`))) return true;
   }
-
   if (Array.isArray(opts.extraBlockedDirs)) {
     for (const dir of opts.extraBlockedDirs) {
       if (typeof dir !== 'string' || !dir.trim()) continue;
       const dNorm = stripTrailingSlashes(normalizePosixLower(path.resolve(dir)));
-      if (dNorm && (norm === dNorm || norm.startsWith(`${dNorm}/`))) {
-        return true;
-      }
+      if (dNorm && (norm === dNorm || norm.startsWith(`${dNorm}/`))) return true;
     }
   }
-
-  const lastSlash = norm.lastIndexOf('/');
-  const dirPart = lastSlash >= 0 ? norm.slice(0, lastSlash) : '';
-  const paddedDir = `${dirPart}/`;
-  for (const sub of BLOCKED_SUBPATHS) {
-    if (paddedDir.includes(`${sub}/`)) {
-      return true;
-    }
-  }
-
-  return false;
+  const lastSlash = norm.lastIndexOf('/'), paddedDir = `${lastSlash >= 0 ? norm.slice(0, lastSlash) : ''}/`;
+  return BLOCKED_SUBPATHS.some((sub) => paddedDir.includes(`${sub}/`));
 }
 
-function collectAllowedConfigRoots() {
-  const baseRoots = [path.join(os.homedir(), '.gemini'), os.tmpdir()].filter(Boolean);
-  const allRoots = [];
-  const realRoots = [];
-  const seenAll = new Set();
-  const seenReal = new Set();
-
+const TRUSTED_WIN_GEMINI_SUBDIRS = new Set(['config', 'antigravity', 'antigravity-cli']);
+const isSafeWinRealDir = (real) => Boolean(real && !isUncOrDevicePath(real) && !hasWindowsShortNameSegment(real) && !hasRedlineSegment(real) && !isSystemOrBlockedSubpath(`${real}/placeholder.txt`));
+function resolveTrustedWinJunctionTarget(dirPath) {
+  if (process.platform !== 'win32') return null;
+  try {
+    if (!fs.lstatSync(dirPath).isSymbolicLink() || !fs.statSync(dirPath).isDirectory()) return null;
+    const real = realpathNativeCleanSync(dirPath);
+    return isSafeWinRealDir(real) ? real : null;
+  } catch { return null; }
+}
+const resolveTrustedGeminiRoot = (homeDir = os.homedir()) => { const r = path.join(path.resolve(homeDir), '.gemini'); return resolveTrustedWinJunctionTarget(r) || r; };
+function isTrustedWinGeminiJunctionPath(targetPath, homeDir = os.homedir()) {
+  if (process.platform !== 'win32') return false;
+  const norm = normalizeCmpPath(targetPath), root = path.join(path.resolve(homeDir), '.gemini');
+  return [root, ...[...TRUSTED_WIN_GEMINI_SUBDIRS].map((s) => path.join(root, s))].some((c) => norm === normalizeCmpPath(c) && Boolean(resolveTrustedWinJunctionTarget(c)));
+}
+function canonicalizeTrustedGeminiPath(targetPath, homeDir = os.homedir()) {
+  const resolved = path.resolve(targetPath);
+  if (process.platform !== 'win32') return { effectivePath: resolved, effectiveRoot: '' };
+  const root = path.join(path.resolve(homeDir), '.gemini');
+  const pairs = [...[...TRUSTED_WIN_GEMINI_SUBDIRS].map((s) => [path.join(root, s), () => resolveTrustedGeminiSubdir(s, homeDir)]), [root, () => resolveTrustedGeminiRoot(homeDir)]];
+  for (const [rawBase, getReal] of pairs) {
+    if (!isWithinOrEqualDir(resolved, rawBase)) continue;
+    const realBase = getReal();
+    if (normalizeCmpPath(realBase) === normalizeCmpPath(rawBase)) continue;
+    const rel = path.relative(rawBase, resolved);
+    return { effectivePath: rel ? path.join(realBase, rel) : realBase, effectiveRoot: realBase };
+  }
+  return { effectivePath: resolved, effectiveRoot: '' };
+}
+export function resolveTrustedGeminiSubdir(subdir, homeDir = os.homedir()) {
+  const rawRoot = path.join(path.resolve(homeDir), '.gemini'), base = path.join(rawRoot, subdir);
+  if (process.platform !== 'win32' || !TRUSTED_WIN_GEMINI_SUBDIRS.has(subdir)) return base;
+  const direct = resolveTrustedWinJunctionTarget(base);
+  if (direct) return direct;
+  const trustedRoot = resolveTrustedGeminiRoot(homeDir), candidate = path.join(trustedRoot, subdir);
+  if (normalizeCmpPath(trustedRoot) === normalizeCmpPath(rawRoot)) return base;
+  try {
+    const lst = fs.lstatSync(candidate);
+    if (lst.isSymbolicLink()) return resolveTrustedWinJunctionTarget(candidate) || base;
+    if (!lst.isDirectory()) return base;
+    const real = realpathNativeCleanSync(candidate);
+    return isSafeWinRealDir(real) ? real : base;
+  } catch (err) { return err?.code === 'ENOENT' ? candidate : base; }
+}
+export function collectAllowedConfigRoots(homeDir = os.homedir()) {
+  const h = path.resolve(homeDir);
+  const baseRoots = [resolveTrustedGeminiRoot(h), path.join(h, '.gemini'), resolveTrustedGeminiSubdir('config', h), resolveTrustedGeminiSubdir('antigravity', h), resolveTrustedGeminiSubdir('antigravity-cli', h), os.tmpdir()].filter(Boolean);
+  const allRoots = [], realRoots = [], seenAll = new Set(), seenReal = new Set();
   for (const root of baseRoots) {
-    const resolved = path.resolve(root);
-    const key = normalizeCmpPath(resolved);
-    if (!seenAll.has(key)) {
-      seenAll.add(key);
-      allRoots.push(resolved);
-    }
+    const resolved = path.resolve(root), key = normalizeCmpPath(resolved);
+    if (!seenAll.has(key)) { seenAll.add(key); allRoots.push(resolved); }
     try {
-      const real = realpathNativeCleanSync(resolved);
-      const rKey = normalizeCmpPath(real);
-      if (!seenAll.has(rKey)) {
-        seenAll.add(rKey);
-        allRoots.push(real);
-      }
-      if (!seenReal.has(rKey)) {
-        seenReal.add(rKey);
-        realRoots.push(real);
-      }
-    } catch {
-      if (!seenReal.has(key)) {
-        seenReal.add(key);
-        realRoots.push(resolved);
-      }
-    }
+      const real = realpathNativeCleanSync(resolved), rKey = normalizeCmpPath(real);
+      if (!seenAll.has(rKey)) { seenAll.add(rKey); allRoots.push(real); }
+      if (!seenReal.has(rKey)) { seenReal.add(rKey); realRoots.push(real); }
+    } catch { if (!seenReal.has(key)) { seenReal.add(key); realRoots.push(resolved); } }
   }
   return { allRoots, realRoots };
 }
@@ -323,51 +278,29 @@ function collectAllowedConfigRoots() {
 function resolveSafeConfigPathOverride(rawCandidate) {
   if (typeof rawCandidate !== 'string') return null;
   const trimmed = rawCandidate.trim();
-  if (!trimmed || trimmed.length > 4096) return null;
-  if (CONTROL_CHAR_RE.test(trimmed) || URL_SCHEME_RE.test(trimmed)) return null;
-  if (isUncOrDevicePath(trimmed)) return null;
-
+  if (!trimmed || trimmed.length > 4096 || CONTROL_CHAR_RE.test(trimmed) || URL_SCHEME_RE.test(trimmed) || isUncOrDevicePath(trimmed)) return null;
   const expanded = expandLeadingTilde(trimmed);
   if (isUncOrDevicePath(expanded)) return null;
-
-  const resolved = path.resolve(expanded);
-  if (isUncOrDevicePath(resolved)) return null;
-  if (path.basename(resolved).toLowerCase() !== WALLPAPER_CONFIG_FILENAME) return null;
-  if (hasRedlineSegment(resolved)) return null;
-  if (isSystemOrBlockedSubpath(resolved)) return null;
-
-  const parentDir = path.dirname(resolved);
-  const { allRoots, realRoots } = collectAllowedConfigRoots();
-  const matchedRoot = allRoots.find((root) => isWithinOrEqualDir(parentDir, root));
+  const rawResolved = path.resolve(expanded);
+  if (isUncOrDevicePath(rawResolved) || path.basename(rawResolved).toLowerCase() !== WALLPAPER_CONFIG_FILENAME || hasRedlineSegment(rawResolved) || isSystemOrBlockedSubpath(rawResolved)) return null;
+  const canon = canonicalizeTrustedGeminiPath(rawResolved), resolved = canon.effectivePath;
+  if (isUncOrDevicePath(resolved) || hasRedlineSegment(resolved) || isSystemOrBlockedSubpath(resolved)) return null;
+  const parentDir = path.dirname(resolved), { allRoots, realRoots } = collectAllowedConfigRoots();
+  const matchedRoot = (canon.effectiveRoot && isWithinOrEqualDir(parentDir, canon.effectiveRoot) ? canon.effectiveRoot : null) || allRoots.find((root) => isWithinOrEqualDir(parentDir, root));
   if (!matchedRoot) return null;
-
-  // Reject sensitive, redline, or short-name segments under allowlisted roots
   const relDir = path.relative(matchedRoot, parentDir);
   if (relDir) {
-    const relSegs = relDir.split(/[\\/]+/).filter(Boolean);
-    for (const seg of relSegs) {
+    for (const seg of relDir.split(/[\\/]+/).filter(Boolean)) {
       const low = seg.toLowerCase();
-      if (low === '..' || BLOCKED_DIR_SEGMENTS.has(low) || REDLINE_DIR_SEGMENTS.has(low)) {
-        return null;
-      }
-      if ((process.platform === 'win32' || /^[a-zA-Z]:[\\/]/.test(resolved)) && isWindowsShortNameSegment(low)) {
-        return null;
-      }
+      if (low === '..' || BLOCKED_DIR_SEGMENTS.has(low) || REDLINE_DIR_SEGMENTS.has(low)) return null;
+      if ((process.platform === 'win32' || /^[a-zA-Z]:[\\/]/.test(resolved)) && isWindowsShortNameSegment(low)) return null;
     }
   }
-
-  // Verify zero symlinks up to allowlisted root
   if (hasSymlinkInChain(resolved, matchedRoot)) return null;
-
-  // Verify nearest existing ancestor stays inside allowlisted real roots
-  let existingCur = parentDir;
-  let realExisting = '';
+  let existingCur = parentDir, realExisting = '';
   for (let depth = 0; depth < 64; depth++) {
-    try {
-      fs.lstatSync(existingCur);
-      realExisting = realpathNativeCleanSync(existingCur);
-      break;
-    } catch (err) {
+    try { fs.lstatSync(existingCur); realExisting = realpathNativeCleanSync(existingCur); break; }
+    catch (err) {
       if (!err || err.code !== 'ENOENT') return null;
       if (normalizeCmpPath(existingCur) === normalizeCmpPath(matchedRoot)) break;
       const up = path.dirname(existingCur);
@@ -376,146 +309,57 @@ function resolveSafeConfigPathOverride(rawCandidate) {
     }
   }
   if (realExisting) {
-    if (isUncOrDevicePath(realExisting) || hasWindowsShortNameSegment(realExisting)) return null;
-    if (hasRedlineSegment(realExisting) || isSystemOrBlockedSubpath(path.join(realExisting, WALLPAPER_CONFIG_FILENAME))) {
-      return null;
-    }
-    if (!realRoots.some((root) => isWithinOrEqualDir(realExisting, root))) {
-      return null;
-    }
+    if (isUncOrDevicePath(realExisting) || hasWindowsShortNameSegment(realExisting) || hasRedlineSegment(realExisting) || isSystemOrBlockedSubpath(path.join(realExisting, WALLPAPER_CONFIG_FILENAME))) return null;
+    if (!realRoots.some((root) => isWithinOrEqualDir(realExisting, root))) return null;
   }
-
   return resolved;
 }
-
 export function resolveWallpaperConfigPath(opts = {}) {
-  const defaultPath = path.join(os.homedir(), '.gemini', 'config', WALLPAPER_CONFIG_FILENAME);
+  const defaultPath = path.join(resolveTrustedGeminiSubdir('config'), WALLPAPER_CONFIG_FILENAME);
   if (opts && typeof opts.configPath === 'string' && opts.configPath.trim()) {
     const trimmed = opts.configPath.trim();
     if (!CONTROL_CHAR_RE.test(trimmed) && !URL_SCHEME_RE.test(trimmed) && !isUncOrDevicePath(trimmed)) {
-      const resolved = path.resolve(expandLeadingTilde(trimmed));
-      if (!isUncOrDevicePath(resolved) && !hasRedlineSegment(resolved)) {
-        return resolved;
+      const rawResolved = path.resolve(expandLeadingTilde(trimmed));
+      if (!isUncOrDevicePath(rawResolved) && !hasRedlineSegment(rawResolved)) {
+        const resolved = canonicalizeTrustedGeminiPath(rawResolved).effectivePath;
+        if (!isUncOrDevicePath(resolved) && !hasRedlineSegment(resolved)) return resolved;
       }
     }
     return defaultPath;
   }
   const envPath = String(process.env.PRISM_WALLPAPER_CONFIG_PATH || '').trim();
-  if (envPath) {
-    const safeOverride = resolveSafeConfigPathOverride(envPath);
-    if (safeOverride) return safeOverride;
-  }
-  return defaultPath;
+  return (envPath && resolveSafeConfigPathOverride(envPath)) || defaultPath;
 }
-
-function isSymlinkPathSync(targetPath) {
-  try {
-    return fs.lstatSync(targetPath).isSymbolicLink();
-  } catch {
-    return false;
-  }
-}
-
+function isSymlinkPathSync(targetPath) { try { return fs.lstatSync(targetPath).isSymbolicLink(); } catch { return false; } }
 function isUncOrDevicePath(rawStr) {
   const s = String(rawStr || '');
   if (!s) return false;
-  // UNC (\\server\share, //server/share), extended/device prefixes (\\?\, \\.\, //?/, //./)
-  if (s.startsWith('\\\\') || s.startsWith('//')) return true;
-  if (/^[\\/]{2}[?.][\\/]/.test(s)) return true;
-  // Check Windows reserved device names
-  const parts = s.split(/[\\/]+/).filter(Boolean);
-  for (const part of parts) {
-    const base = part.split('.')[0];
-    if (WIN_RESERVED_DEVICE_RE.test(base)) return true;
-  }
-  return false;
+  if (s.startsWith('\\\\') || s.startsWith('//') || /^[\\/]{2}[?.][\\/]/.test(s)) return true;
+  return s.split(/[\\/]+/).some((part) => part && WIN_RESERVED_DEVICE_RE.test(part.split('.')[0]));
 }
-
-function normalizePosixLower(p) {
-  return String(p || '').replace(/\\/g, '/').toLowerCase();
-}
-
+function normalizePosixLower(p) { return String(p || '').replace(/\\/g, '/').toLowerCase(); }
 function isSensitiveSystemOrCredentialPath(candidatePath, opts = {}) {
   const norm = normalizePosixLower(candidatePath).replace(/\/+/g, '/');
-  if (!norm) return true;
-
-  if (isSystemOrBlockedSubpath(candidatePath, opts)) {
-    return true;
-  }
-
-  // Check directory segments only (avoid false positives on filenames)
+  if (!norm || isSystemOrBlockedSubpath(candidatePath, opts)) return true;
   const lastSlash = norm.lastIndexOf('/');
-  const dirPart = lastSlash >= 0 ? norm.slice(0, lastSlash) : '';
-  const dirSegments = dirPart.split('/').filter(Boolean);
-  for (const seg of dirSegments) {
-    if (BLOCKED_DIR_SEGMENTS.has(seg)) {
-      return true;
-    }
-  }
-
-  return false;
+  return (lastSlash >= 0 ? norm.slice(0, lastSlash) : '').split('/').some((seg) => seg && BLOCKED_DIR_SEGMENTS.has(seg));
 }
-
 export function verifyMediaMagicBytes(ext, headerBuf, bytesRead = headerBuf?.length || 0) {
   if (!Buffer.isBuffer(headerBuf) || bytesRead < 4) return false;
   const e = String(ext || '').toLowerCase();
-
-  if (e === '.jpg' || e === '.jpeg') {
-    return bytesRead >= 3 && headerBuf[0] === 0xff && headerBuf[1] === 0xd8 && headerBuf[2] === 0xff;
-  }
-  if (e === '.png') {
-    return (
-      bytesRead >= 8 &&
-      headerBuf[0] === 0x89 &&
-      headerBuf[1] === 0x50 &&
-      headerBuf[2] === 0x4e &&
-      headerBuf[3] === 0x47 &&
-      headerBuf[4] === 0x0d &&
-      headerBuf[5] === 0x0a &&
-      headerBuf[6] === 0x1a &&
-      headerBuf[7] === 0x0a
-    );
-  }
-  if (e === '.gif') {
-    if (bytesRead < 6) return false;
-    const sig = headerBuf.subarray(0, 6).toString('ascii');
-    return sig === 'GIF87a' || sig === 'GIF89a';
-  }
-  if (e === '.webp') {
-    if (bytesRead < 12) return false;
-    return (
-      headerBuf.subarray(0, 4).toString('ascii') === 'RIFF' &&
-      headerBuf.subarray(8, 12).toString('ascii') === 'WEBP'
-    );
-  }
-  if (e === '.webm') {
-    return (
-      bytesRead >= 4 &&
-      headerBuf[0] === 0x1a &&
-      headerBuf[1] === 0x45 &&
-      headerBuf[2] === 0xdf &&
-      headerBuf[3] === 0xa3
-    );
-  }
+  if (e === '.jpg' || e === '.jpeg') return bytesRead >= 3 && headerBuf[0] === 0xff && headerBuf[1] === 0xd8 && headerBuf[2] === 0xff;
+  if (e === '.png') return bytesRead >= 8 && headerBuf[0] === 0x89 && headerBuf[1] === 0x50 && headerBuf[2] === 0x4e && headerBuf[3] === 0x47 && headerBuf[4] === 0x0d && headerBuf[5] === 0x0a && headerBuf[6] === 0x1a && headerBuf[7] === 0x0a;
+  if (e === '.gif') { if (bytesRead < 6) return false; const sig = headerBuf.subarray(0, 6).toString('ascii'); return sig === 'GIF87a' || sig === 'GIF89a'; }
+  if (e === '.webp') return bytesRead >= 12 && headerBuf.subarray(0, 4).toString('ascii') === 'RIFF' && headerBuf.subarray(8, 12).toString('ascii') === 'WEBP';
+  if (e === '.webm') return bytesRead >= 4 && headerBuf[0] === 0x1a && headerBuf[1] === 0x45 && headerBuf[2] === 0xdf && headerBuf[3] === 0xa3;
   if (e === '.avif' || e === '.mp4') {
-    if (bytesRead < 12) return false;
-    if (headerBuf.subarray(4, 8).toString('ascii') !== 'ftyp') return false;
+    if (bytesRead < 12 || headerBuf.subarray(4, 8).toString('ascii') !== 'ftyp') return false;
     const boxSize = headerBuf.readUInt32BE(0);
-    // Reject malformed ftyp boxSize (1 or 2..15) immediately
     if (boxSize === 1 || (boxSize >= 2 && boxSize < 16)) return false;
-    const limit = boxSize === 0 ? bytesRead : Math.min(bytesRead, boxSize);
-    const major = headerBuf.subarray(8, 12).toString('ascii');
-    const compat = [];
-    for (let off = 16; off + 4 <= limit; off += 4) {
-      compat.push(headerBuf.subarray(off, off + 4).toString('ascii'));
-    }
-    if (e === '.avif') {
-      return AVIF_BRANDS.has(major) || compat.some((b) => AVIF_BRANDS.has(b));
-    }
-    // .mp4: reject avif/avis spoofing; require valid MP4/ISO-BMFF brand
-    if (AVIF_BRANDS.has(major) && !compat.some((b) => MP4_BRANDS.has(b))) {
-      return false;
-    }
+    const limit = boxSize === 0 ? bytesRead : Math.min(bytesRead, boxSize), major = headerBuf.subarray(8, 12).toString('ascii'), compat = [];
+    for (let off = 16; off + 4 <= limit; off += 4) compat.push(headerBuf.subarray(off, off + 4).toString('ascii'));
+    if (e === '.avif') return AVIF_BRANDS.has(major) || compat.some((b) => AVIF_BRANDS.has(b));
+    if (AVIF_BRANDS.has(major) && !compat.some((b) => MP4_BRANDS.has(b))) return false;
     return MP4_BRANDS.has(major) || compat.some((b) => MP4_BRANDS.has(b));
   }
   return false;
@@ -724,46 +568,25 @@ function migrateLegacyWallpaperConfigSync(resolved) {
 
 function readConfigFileSync(configPath) {
   try {
-    const resolved = path.resolve(configPath);
-    const dir = path.dirname(resolved);
-    if (isSymlinkPathSync(dir) || isSymlinkPathSync(resolved)) {
-      return { ...DEFAULT_WALLPAPER_CONFIG };
-    }
+    const resolved = path.resolve(configPath), dir = path.dirname(resolved);
+    if (isSymlinkPathSync(dir) || isSymlinkPathSync(resolved)) return { ...DEFAULT_WALLPAPER_CONFIG };
     migrateLegacyWallpaperConfigSync(resolved);
     const lst = fs.lstatSync(resolved);
-    if (!lst.isFile() || lst.isSymbolicLink() || lst.size > MAX_CONFIG_FILE_BYTES) {
-      return { ...DEFAULT_WALLPAPER_CONFIG };
-    }
-    const parsed = JSON.parse(fs.readFileSync(resolved, 'utf8'));
-    return sanitizeStoredConfig(parsed);
-  } catch {
-    return { ...DEFAULT_WALLPAPER_CONFIG };
-  }
+    if (!lst.isFile() || lst.isSymbolicLink() || lst.size > MAX_CONFIG_FILE_BYTES) return { ...DEFAULT_WALLPAPER_CONFIG };
+    return sanitizeStoredConfig(JSON.parse(fs.readFileSync(resolved, 'utf8')));
+  } catch { return { ...DEFAULT_WALLPAPER_CONFIG }; }
 }
-
 export function writeConfigFileAtomicSync(configPath, cfg, fsImpl = fs) {
-  const resolved = path.resolve(configPath);
-  if (isUncOrDevicePath(resolved)) {
-    throw new Error(`Refusing UNC or device wallpaper config path: ${resolved}`);
-  }
-  if (hasRedlineSegment(resolved)) {
-    throw new Error(`Refusing protected user data directory for wallpaper config: ${resolved}`);
-  }
-  const dir = path.dirname(resolved);
-  const { allRoots } = collectAllowedConfigRoots();
-  const matchedRoot = allRoots.find((root) => isWithinOrEqualDir(dir, root)) || '';
-  if (isSymlinkPathSync(dir) || isSymlinkPathSync(resolved) || hasSymlinkInChain(resolved, matchedRoot)) {
-    throw new Error(`Refusing symbolic link wallpaper config path: ${resolved}`);
-  }
+  const canon = canonicalizeTrustedGeminiPath(path.resolve(configPath)), resolved = canon.effectivePath;
+  if (isUncOrDevicePath(resolved)) throw new Error(`Refusing UNC or device wallpaper config path: ${resolved}`);
+  if (hasRedlineSegment(resolved)) throw new Error(`Refusing protected user data directory for wallpaper config: ${resolved}`);
+  const dir = path.dirname(resolved), { allRoots } = collectAllowedConfigRoots();
+  const matchedRoot = (canon.effectiveRoot && isWithinOrEqualDir(dir, canon.effectiveRoot) ? canon.effectiveRoot : '') || allRoots.find((root) => isWithinOrEqualDir(dir, root)) || '';
+  if (isSymlinkPathSync(dir) || isSymlinkPathSync(resolved) || hasSymlinkInChain(resolved, matchedRoot)) throw new Error(`Refusing symbolic link wallpaper config path: ${resolved}`);
   fsImpl.mkdirSync(dir, { recursive: true });
-  if (isSymlinkPathSync(dir) || isSymlinkPathSync(resolved) || hasSymlinkInChain(resolved, matchedRoot)) {
-    throw new Error(`Refusing symbolic link wallpaper config path: ${resolved}`);
-  }
-  const content = JSON.stringify(sanitizeStoredConfig(cfg), null, 2) + '\n';
-  atomicWriteFileExclusiveSync(resolved, content, 0o600);
-  try {
-    fsImpl.chmodSync(resolved, 0o600);
-  } catch {}
+  if (isSymlinkPathSync(dir) || isSymlinkPathSync(resolved) || hasSymlinkInChain(resolved, matchedRoot)) throw new Error(`Refusing symbolic link wallpaper config path: ${resolved}`);
+  atomicWriteFileExclusiveSync(resolved, JSON.stringify(sanitizeStoredConfig(cfg), null, 2) + '\n', 0o600);
+  try { fsImpl.chmodSync(resolved, 0o600); } catch {}
 }
 
 function timingSafeStrEqual(a, b) {

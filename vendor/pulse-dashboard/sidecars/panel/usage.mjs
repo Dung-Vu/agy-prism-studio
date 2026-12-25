@@ -6,7 +6,7 @@ import {readFile,writeFile,mkdir,rename,readdir,unlink,open,stat,lstat} from 'no
 import {join} from 'node:path';
 import {createHash,randomUUID} from 'node:crypto';
 import {tokenCount,resolveInputTokens,requestCacheMetrics} from './metrics.mjs';
-import {formatModelName} from './context.mjs';
+import {resolveDisplayModel} from './context.mjs';
 import {platformPaths} from '../../compat/platform.mjs';
 import {discoverLocalConversations,conversationId} from './local-conversations.mjs';
 import {setImmediate as yieldToLiveRequests} from 'node:timers/promises';
@@ -46,7 +46,7 @@ function finalizeQuotaWindows(specs,counts={}){
   }
   return out;
 }
-const cleanModel=value=>{const s=String(value||'Unknown').replace(/[\x00-\x1f\x7f]/g,'').slice(0,120);return (formatModelName(s)||s).slice(0,120);};
+const cleanModel=resolveDisplayModel;
 const stamp=value=>typeof value==='string'&&/^20\d\d-\d\d-\d\dT/.test(value)&&Number.isFinite(Date.parse(value))?Date.parse(value):null;
 const sum=r=>keys.reduce((n,k)=>n+(r[k]??0),0);
 function mergeUsageRow(row,old){const record={...row,at:row.at??old?.at??null,timeBasis:row.at===null&&old?.at!==null&&old?.at!==undefined?old.timeBasis:row.timeBasis};for(const key of keys)record[key]=row[key]??old?.[key]??null;return record;}
@@ -99,7 +99,7 @@ export function usageRecords(raw,conversationId,{maxRows=Infinity,maxBytes=Infin
     const at=stamp(chat.chatStartMetadata?.createdAt)??(times.length?Math.min(...times):null);
     const identity=u.responseId?`response:${u.apiProvider||''}:${u.responseId}`:u.messageId?`message:${u.apiProvider||''}:${u.messageId}`:
       `fallback:${conversationId}:${JSON.stringify(g.stepIndices||[index])}:${at??'undated'}`;
-    const row={id:hash(identity),at,model:cleanModel(chat.responseModelFull||chat.responseModel||chat.modelDisplayName||chat.selectedModel||u.model||chat.model),
+    const row={id:hash(identity),at,model:cleanModel(chat.responseModelFull||chat.responseModel||chat.modelDisplayName||chat.selectedModel||u.model||chat.model,chat.modelDisplayName||chat.selectedModel),
       uncached,cacheRead:read,cacheWrite:write,output,partial:uncached===null||read===null||write===null||output===null||!cache&&uncached>0,
       timeBasis:stamp(chat.chatStartMetadata?.createdAt)!==null?'request-start':at!==null?'planner-created':'unknown'};
     const old=rows.get(row.id);

@@ -28,6 +28,7 @@ const DEF=(()=>{
     ambientIntensity:'100',
     linkTarget:'builtin',
     compactThreshold:'80',
+    effortMemoryMap:F({}),
     pollIntervalMs:2500,
   };
   for(const[k,v]of Object.entries({lang:'vi',homeMode:'studio',ripple:'on',composer:'on',promptStyle:'studio',sidebar:'on'}))Object.defineProperty(o,k,{value:v,enumerable:false});
@@ -61,7 +62,7 @@ const cW=(w)=>{
   else if(src.serverRunning!==void 0)o.serverRunning=!!src.serverRunning;
   return o;
 };
-/* CH20_ELIDE_START */const bV=(v)=>v===true||v==='true'||v==='on'?true:(v===false||v==='false'||v==='off'?false:null),nNum=(v)=>typeof v==='number'?(Number.isFinite(v)?v:NaN):(typeof v==='string'&&v.trim()!==''?Number(v):NaN),eqFb=(a,b)=>{if(a==null||b==null)return a===b;if((typeof a==='number'&&!Number.isFinite(a))||(typeof b==='number'&&!Number.isFinite(b)))return false;if(a===b)return true;const ba=bV(a),bb=bV(b);if(typeof a==='boolean'||typeof b==='boolean'||(ba!==null&&bb!==null))return ba!==null&&ba===bb;if(typeof a==='number'||typeof b==='number'){const na=nNum(a),nb=nNum(b);return Number.isFinite(na)&&Number.isFinite(nb)&&Math.abs(na-nb)<=1e-6;}return false;};/* CH20_ELIDE_END */;
+/* CH20_ELIDE_START */const bV=(v)=>v===true||v==='true'||v==='on'?true:(v===false||v==='false'||v==='off'?false:null),nNum=(v)=>typeof v==='number'?(Number.isFinite(v)?v:NaN):(typeof v==='string'&&v.trim()!==''?Number(v):NaN),eqO=(a,b,d=0)=>{if(a===b)return true;if(d>4||!O(a)||!O(b))return false;const ka=Object.keys(a),kb=Object.keys(b);if(ka.length!==kb.length)return false;for(const k of ka)if(!own(b,k)||!eqO(a[k],b[k],d+1))return false;return true;},eqFb=(a,b)=>{if(a==null||b==null)return a===b;if((typeof a==='number'&&!Number.isFinite(a))||(typeof b==='number'&&!Number.isFinite(b)))return false;if(a===b)return true;if(O(a)&&O(b))return eqO(a,b);const ba=bV(a),bb=bV(b);if(typeof a==='boolean'||typeof b==='boolean'||(ba!==null&&bb!==null))return ba!==null&&ba===bb;if(typeof a==='number'||typeof b==='number'){const na=nNum(a),nb=nNum(b);return Number.isFinite(na)&&Number.isFinite(nb)&&Math.abs(na-nb)<=1e-6;}return false;};/* CH20_ELIDE_END */;
 const eq=(a,b)=>{const f=G?.__agPrismDockBridges?.eqVal||(typeof window!=='undefined'?window.__agPrismDockBridges?.eqVal:null);return Fn(f)?f(a,b):(typeof eqFb==='function'?eqFb(a,b):a===b);};
 function mkStore(init={}){
   const o=O(init)?init:{},ls=new Set(),c0={...DEF,lang:'vi',homeMode:'studio',ripple:'on',composer:'on',promptStyle:'studio',sidebar:'on',...(O(o.config)?o.config:null)};

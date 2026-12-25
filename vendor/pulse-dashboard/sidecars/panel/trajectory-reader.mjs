@@ -206,14 +206,20 @@ export class TrajectoryReader {
    }
    // Full step semantics retain the tool-only timing markers. Their text and
    // large tool payloads are discarded by the streaming projector.
+   let gmOffset=0;
    for(;;){
     check();if(++pageCount>this.maxPages)throw new Error('Session statistics page count exceeded limit');
-    const offset=generators.length;if(metadataPages.has(offset))throw new Error('Session statistics pagination made no progress');metadataPages.add(offset);
-    const page=await this.client.call('GetCascadeTrajectoryGeneratorMetadata',{cascadeId:id,generatorMetadataOffset:offset,includeMessages:false});check();
+    if(metadataPages.has(gmOffset))throw new Error('Session statistics pagination made no progress');metadataPages.add(gmOffset);
+    const page=await this.client.call('GetCascadeTrajectoryGeneratorMetadata',{cascadeId:id,generatorMetadataOffset:gmOffset,includeMessages:false});check();
     const items=page.generatorMetadata||page.generatorMetadatas||[];if(!Array.isArray(items))throw new Error('Invalid session statistics page format');
-    if(!items.length)break;append(generators,items,nextGenSizes);
-    const ids=items.map(item=>item?.id??item?.generatorId??item?.responseId??item?.chatModel?.responseId).filter(Boolean);
-    if(ids.length===items.length){const fingerprint='page:'+JSON.stringify(ids);if(metadataPages.has(fingerprint))throw new Error('Duplicate session statistics page returned');metadataPages.add(fingerprint);}
+    const rawStep=page?.rawCount!==undefined&&page?.rawCount!==null?Number(page.rawCount):items.length;
+    if(!Number.isFinite(rawStep)||rawStep<=0)break;
+    if(items.length){
+     append(generators,items,nextGenSizes);
+     const ids=items.map(item=>item?.id??item?.generatorId??item?.responseId??item?.chatModel?.responseId).filter(Boolean);
+     if(ids.length===items.length){const fingerprint='page:'+JSON.stringify(ids);if(metadataPages.has(fingerprint))throw new Error('Duplicate session statistics page returned');metadataPages.add(fingerprint);}
+    }
+    gmOffset+=rawStep;
    }
    // A growing host may return newer metadata than the step-count snapshot.
    // Do not cache or persist a mixed/incomplete revision.
